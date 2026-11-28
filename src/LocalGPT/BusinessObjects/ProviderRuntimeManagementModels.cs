@@ -177,6 +177,9 @@ public sealed class ProviderStorageVolumeInfo
 /// <summary>Captures one provider-management refresh used by the DevExpress runtime and disk-management workbench.</summary>
 public sealed class ProviderRuntimeManagementSnapshot
 {
+    /// <summary>Whether the configured Ollama endpoint returned a valid installed-model inventory.</summary>
+    public bool OllamaInventoryAvailable { get; set; }
+
     /// <summary>
     /// Gets or sets the stable profile key used to identify or correlate this provider runtime management snapshot instance with related application state.
     /// </summary>

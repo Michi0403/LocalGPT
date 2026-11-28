@@ -740,7 +740,14 @@ def _audio_generate(parameters: dict, cancel_path: str) -> dict:
         "audio", model_path, bool(parameters.get("trust_remote_code", False)), device, cache_models)
     _require_not_cancelled(cancel_path)
     with torch.inference_mode():
-        result = pipe(text)
+        if pipe.model.config.model_type == "vits":
+            # VITS token IDs must stay integers; some Transformers releases pass dtype to BatchEncoding.to().
+            inputs = pipe.tokenizer(text, return_tensors="pt").to(device)
+            waveform = pipe.model(**inputs).waveform[0]
+            result = {"audio": waveform.to(device="cpu", dtype=torch.float32).numpy(),
+                      "sampling_rate": pipe.model.config.sampling_rate}
+        else:
+            result = pipe(text)
     _require_not_cancelled(cancel_path)
 
     sample_rate = int(result["sampling_rate"])

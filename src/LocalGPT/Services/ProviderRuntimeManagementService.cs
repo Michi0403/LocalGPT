@@ -81,7 +81,8 @@ public sealed class ProviderRuntimeManagementService(
                 snapshot.Status = "This provider is OpenAI-compatible, but LocalGPT has no provider-specific local disk lifecycle API for it.";
 
             snapshot.InstalledModelBytes = snapshot.Models.Where(item => item.SizeBytes.HasValue).Sum(item => item.SizeBytes!.Value);
-            PopulateDiskCapacity(snapshot);
+            if (snapshot.IsLocalHost)
+                PopulateDiskCapacity(snapshot);
             return snapshot;
         }
         catch (OperationCanceledException exception)
@@ -454,19 +455,18 @@ public sealed class ProviderRuntimeManagementService(
         try
         {
             snapshot.ModelDirectoryEditable = snapshot.IsLocalHost;
-            snapshot.ProviderDefaultModelDirectory = NormalizeModelDirectoryEvidence(ollamaPlatform.ResolveDefaultModelDirectory());
-            snapshot.InheritedModelDirectory = NormalizeModelDirectoryEvidence(Environment.GetEnvironmentVariable("OLLAMA_MODELS"));
-            snapshot.MountedStorageRoots = ollamaPlatform.ResolveMountedStorageRoots()
-                .Where(path => !string.IsNullOrWhiteSpace(path))
-                .Distinct(PathComparer)
-                .ToList();
-            snapshot.DetectedModelDirectories = ollamaPlatform.DiscoverModelDirectories()
-                .Where(path => !string.IsNullOrWhiteSpace(path))
-                .Distinct(PathComparer)
-                .ToList();
-
             if (snapshot.IsLocalHost)
             {
+                snapshot.ProviderDefaultModelDirectory = NormalizeModelDirectoryEvidence(ollamaPlatform.ResolveDefaultModelDirectory());
+                snapshot.InheritedModelDirectory = NormalizeModelDirectoryEvidence(Environment.GetEnvironmentVariable("OLLAMA_MODELS"));
+                snapshot.MountedStorageRoots = ollamaPlatform.ResolveMountedStorageRoots()
+                    .Where(path => !string.IsNullOrWhiteSpace(path))
+                    .Distinct(PathComparer)
+                    .ToList();
+                snapshot.DetectedModelDirectories = ollamaPlatform.DiscoverModelDirectories()
+                    .Where(path => !string.IsNullOrWhiteSpace(path))
+                    .Distinct(PathComparer)
+                    .ToList();
                 var listener = await ollamaProcesses.GetEndpointStatusAsync(new Uri(profile.Endpoint), cancellationToken).ConfigureAwait(false);
                 snapshot.EffectiveModelDirectory = listener.VerifiedModelDirectory ?? string.Empty;
                 snapshot.EffectiveModelDirectorySource = listener.VerifiedModelDirectory is null ? "Unknown for the live listener" : "Verified against the live listener";
@@ -485,19 +485,20 @@ public sealed class ProviderRuntimeManagementService(
             else
             {
                 snapshot.ModelDirectory = "Remote provider host";
-                snapshot.ModelDirectoryGuidance = "Filesystem storage is intentionally not inspected for remote provider endpoints. Configure storage on that host itself.";
-            }
-
-            if (!snapshot.IsLocalHost)
-            {
-                snapshot.Status = "Remote Ollama runtime storage is not inspected from this LocalGPT host; the configured provider endpoint remains available to Councils independently of local runtime management.";
-                return;
+                snapshot.ModelDirectoryGuidance = "Open Install on the Ollama host to inspect its active listeners, verify its model directory and change its storage settings.";
             }
 
             try
             {
-                using var tagsRequest = new HttpRequestMessage(HttpMethod.Get, BuildProviderUri(profile, "/api/tags"));
-                using var tagsResponse = await SendProviderRequestAsync(tagsRequest, cancellationToken).ConfigureAwait(false);
+                if (!Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https"))
+                {
+                    snapshot.Status = "Ollama inventory requires an HTTP or HTTPS endpoint.";
+                    return;
+                }
+                using var inventoryTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                inventoryTimeout.CancelAfter(TimeSpan.FromSeconds(6));
+                using var tagsRequest = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "/api/tags"));
+                using var tagsResponse = await SendProviderRequestAsync(tagsRequest, inventoryTimeout.Token).ConfigureAwait(false);
                 if (!tagsResponse.IsSuccessStatusCode)
                 {
                     snapshot.Status = snapshot.Models.Count > 0
@@ -506,42 +507,62 @@ public sealed class ProviderRuntimeManagementService(
                     return;
                 }
 
-                using var tagsDoc = JsonDocument.Parse(await tagsResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
-                var loaded = await ReadOllamaLoadedModelsAsync(profile, cancellationToken).ConfigureAwait(false);
+                using var tagsDoc = JsonDocument.Parse(await tagsResponse.Content.ReadAsStringAsync(inventoryTimeout.Token).ConfigureAwait(false));
+                if (tagsDoc.RootElement.ValueKind != JsonValueKind.Object ||
+                    !tagsDoc.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array)
+                {
+                    snapshot.Status = "The endpoint replied, but it did not return an Ollama model inventory.";
+                    return;
+                }
+                var loaded = snapshot.IsLocalHost
+                    ? await ReadOllamaLoadedModelsAsync(profile, cancellationToken).ConfigureAwait(false)
+                    : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var localById = snapshot.Models.ToDictionary(item => item.ModelId, StringComparer.OrdinalIgnoreCase);
                 var merged = new List<ProviderManagedModelInfo>();
-                if (tagsDoc.RootElement.TryGetProperty("models", out var models) && models.ValueKind == JsonValueKind.Array)
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in models.EnumerateArray())
                 {
-                    foreach (var item in models.EnumerateArray())
+                    if (item.ValueKind != JsonValueKind.Object)
+                        continue;
+                    var id = GetString(item, "name", "model");
+                    if (string.IsNullOrWhiteSpace(id) || !seen.Add(id))
+                        continue;
+                    var details = item.TryGetProperty("details", out var detailsElement) ? detailsElement : default;
+                    localById.Remove(id, out var local);
+                    var isLoaded = loaded.Contains(id);
+                    merged.Add(new ProviderManagedModelInfo
                     {
-                        var id = GetString(item, "name", "model");
-                        if (string.IsNullOrWhiteSpace(id))
-                            continue;
-                        var details = item.TryGetProperty("details", out var detailsElement) ? detailsElement : default;
-                        localById.TryGetValue(id, out var local);
-                        var isLoaded = loaded.Contains(id);
-                        merged.Add(new ProviderManagedModelInfo
-                        {
-                            ModelId = id,
-                            DisplayName = id,
-                            SizeBytes = GetInt64(item, "size") ?? local?.SizeBytes,
-                            ParameterSize = details.ValueKind == JsonValueKind.Object ? GetString(details, "parameter_size") : local?.ParameterSize ?? string.Empty,
-                            Architecture = details.ValueKind == JsonValueKind.Object ? GetString(details, "family", "families") : local?.Architecture ?? string.Empty,
-                            IsLoaded = isLoaded,
-                            CanUnload = isLoaded,
-                            CanDelete = snapshot.IsLocalHost,
-                            ProviderPath = local?.ProviderPath ?? string.Empty,
-                            StorageRoot = local?.StorageRoot ?? string.Empty,
-                            StorageDrive = local?.StorageDrive ?? string.Empty,
-                            InventorySource = local is null ? "Ollama API" : "Ollama API + local manifest"
-                        });
-                        localById.Remove(id);
-                    }
+                        ModelId = id,
+                        DisplayName = id,
+                        SizeBytes = GetInt64(item, "size") ?? local?.SizeBytes,
+                        ParameterSize = details.ValueKind == JsonValueKind.Object ? GetString(details, "parameter_size") : local?.ParameterSize ?? string.Empty,
+                        Architecture = details.ValueKind == JsonValueKind.Object ? GetString(details, "family", "families") : local?.Architecture ?? string.Empty,
+                        IsLoaded = isLoaded,
+                        CanUnload = isLoaded,
+                        CanDelete = snapshot.IsLocalHost,
+                        ProviderPath = local?.ProviderPath ?? string.Empty,
+                        StorageRoot = local?.StorageRoot ?? string.Empty,
+                        StorageDrive = local?.StorageDrive ?? string.Empty,
+                        InventorySource = local is null ? "Ollama API" : "Ollama API + local manifest"
+                    });
                 }
                 foreach (var local in localById.Values.OrderBy(item => item.ModelId, StringComparer.OrdinalIgnoreCase))
                     merged.Add(local);
                 snapshot.Models = merged;
-                snapshot.Status = $"Loaded {snapshot.Models.Count} Ollama model(s); {snapshot.Models.Count(item => item.IsLoaded)} currently in memory. {snapshot.EffectiveModelDirectorySource}.";
+                snapshot.OllamaInventoryAvailable = true;
+                snapshot.Status = snapshot.IsLocalHost
+                    ? $"Loaded {snapshot.Models.Count} Ollama model(s); {snapshot.Models.Count(item => item.IsLoaded)} currently in memory. {snapshot.EffectiveModelDirectorySource}."
+                    : snapshot.Models.Count == 0
+                        ? "Remote Ollama answered and reported an empty model inventory. On its host, verify the active listener and model directory before downloading anything."
+                        : $"Remote Ollama answered and reported {snapshot.Models.Count} installed model(s). Verify the live model directory on its host.";
+            }
+            catch (JsonException)
+            {
+                snapshot.Status = "The endpoint replied with invalid Ollama inventory data.";
+            }
+            catch (HttpRequestException) when (!snapshot.IsLocalHost)
+            {
+                snapshot.Status = "Could not connect to remote Ollama. Check its current network address and listening port on the provider host.";
             }
             catch (HttpRequestException)
             {
@@ -549,7 +570,11 @@ public sealed class ProviderRuntimeManagementService(
                     ? $"Ollama is not reachable; showing {snapshot.Models.Count} model(s) from the effective local manifest store. Confirmed deletion remains available for exact local manifests."
                     : "Ollama is not reachable; saved runtime/storage settings remain editable and will apply to a LocalGPT-started Ollama process.";
             }
-            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (!snapshot.IsLocalHost && !cancellationToken.IsCancellationRequested)
+            {
+                snapshot.Status = "Remote Ollama did not answer before the inventory timeout. Its model inventory and storage could not be checked.";
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 snapshot.Status = snapshot.Models.Count > 0
                     ? $"Ollama timed out; showing {snapshot.Models.Count} model(s) from the effective local manifest store."

@@ -37,8 +37,15 @@
         <div class="provider-runtime-summary">
             <div><span>@T("Provider")</span><strong>@management.ProviderName</strong></div>
             <div><span>@T("Endpoint")</span><strong class="provider-runtime-summary-path">@management.Endpoint</strong></div>
-            <div><span>@T("Downloaded models")</span><strong>@management.Models.Count</strong></div>
-            <div><span>@T("Logical model bytes")</span><strong>@FormatBytes(management.InstalledModelBytes)</strong></div>
+            @if (management.IsLocalHost || management.IsOllama && management.OllamaInventoryAvailable)
+            {
+                <div><span>@T("Downloaded models")</span><strong>@management.Models.Count</strong></div>
+                <div><span>@T("Logical model bytes")</span><strong>@FormatBytes(management.InstalledModelBytes)</strong></div>
+            }
+            else if (management.IsOllama)
+            {
+                <div><span>@T("Downloaded models")</span><strong>@T("Inventory unavailable")</strong></div>
+            }
         </div>
 
         @if (management.DiskFreeBytes is > 0 && management.DiskTotalBytes is > 0 && management.DiskFreeBytes.Value < Math.Max(20L * 1024 * 1024 * 1024, management.DiskTotalBytes.Value / 10))
@@ -63,7 +70,7 @@
                 </DxFormLayoutItem>
             </DxFormLayoutGroup>
 
-            @if (management.IsOllama)
+            @if (management.IsOllama && management.IsLocalHost)
             {
                 <DxFormLayoutGroup Caption="@T("Ollama storage & server")" ColSpanMd="12">
                     <DxFormLayoutItem Caption="@T("Model storage directory")" ColSpanMd="12">
@@ -220,6 +227,13 @@
                         <small>@T("A new model directory changes OLLAMA_MODELS for LocalGPT-started Ollama. LocalGPT does not silently move old blobs/manifests; stop Ollama and relocate existing data deliberately before deleting the old store.")</small>
                     </DxFormLayoutItem>
                 </DxFormLayoutGroup>
+            }
+            else if (management.IsOllama || management.IsLmStudio && !management.IsLocalHost)
+            {
+                <DxFormLayoutItem Caption="@T("Model storage directory")" ColSpanMd="12">
+                    <strong>@T(management.ModelDirectory)</strong>
+                    <div>@T(management.ModelDirectoryGuidance)</div>
+                </DxFormLayoutItem>
             }
             else if (management.IsLmStudio)
             {
