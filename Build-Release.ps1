@@ -850,15 +850,21 @@ function Publish-Runtime {
         "-p:RequireLocalGptDocumentationPdf=$requireDocumentationPdf"
     ) -FailureMessage "LocalGPT application publish failed for $Rid."
 
-    Write-Host "Publishing LocalGPT setup through profile $($profile.SetupProfile)..." -ForegroundColor Cyan
-    Invoke-DotNet -Arguments @(
-        "publish", $setupProject,
-        "-c", $Configuration,
+    $setupPublishProperties = @(
+        "-p:Configuration=$Configuration",
         "-p:Version=$setupVersion",
         "-p:PublishProfile=$($profile.SetupProfile)",
         "-p:PublishDir=$setupPublishDir",
         "-p:PublishUrl=$setupPublishDir"
-    ) -FailureMessage "LocalGPT setup publish failed for $Rid."
+    )
+    # Single-file publishing bundles the DLL into the installer executable.
+    # Resolve the managed build output using the same profile as the publish.
+    $builtSetupAssembly = & dotnet msbuild $setupProject '-nologo' '-getProperty:TargetPath' @setupPublishProperties
+    if ($LASTEXITCODE -ne 0 -or $builtSetupAssembly -isnot [string] -or [string]::IsNullOrWhiteSpace($builtSetupAssembly)) {
+        throw "MSBuild could not resolve the LocalGPT setup assembly path for $Rid."
+    }
+    Write-Host "Publishing LocalGPT setup through profile $($profile.SetupProfile)..." -ForegroundColor Cyan
+    Invoke-DotNet -Arguments (@('publish', $setupProject) + $setupPublishProperties) -FailureMessage "LocalGPT setup publish failed for $Rid."
 
     if (-not (Test-Path (Join-Path $appFolder $appExecutable))) {
         throw "Published LocalGPT executable not found in the publish-profile output: $(Join-Path $appFolder $appExecutable)"
@@ -878,9 +884,7 @@ function Publish-Runtime {
     if (-not [string]::Equals($publishedSemanticVersion, $appVersion, [StringComparison]::Ordinal)) {
         throw "Published LocalGPT assembly identity mismatch for ${Rid}: expected $appVersion, found $publishedSemanticVersion. Refusing to package a stale runtime."
     }
-    # The setup has its own version. Inspect its managed assembly from the just-built
-    # Release output rather than treating an archive marker as evidence of compilation.
-    $builtSetupAssembly = Join-Path (Split-Path -Parent $setupProject) "bin/$Configuration/net10.0/LocalGPTInstallerConsole.dll"
+    # Read the setup version from the assembly that was compiled for this publish.
     if (-not (Test-Path -LiteralPath $builtSetupAssembly -PathType Leaf)) {
         throw "LocalGPT setup build output is missing: $builtSetupAssembly"
     }
