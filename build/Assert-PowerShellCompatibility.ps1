@@ -271,11 +271,12 @@ if ((Test-Path -LiteralPath $buildStorageHelperPath -PathType Leaf) -and
     $browserProfileNeedle = 'Join-Path $documentationToolCacheRoot ''bp'''
     if ($documentationEntryText.IndexOf($browserProfileNeedle, [System.StringComparison]::Ordinal) -lt 0 -or
         $documentationEntryText.IndexOf('DocumentationBrowserProfiles', [System.StringComparison]::Ordinal) -ge 0) {
-        $failures.Add('build/Build-Documentation.ps1 must place isolated browser profiles inside the repository-owned documentation cache. Architectural repair: use the short $documentationToolCacheRoot/bp directory instead of the operating-system temp directory.')
+        $failures.Add('build/Build-Documentation.ps1 must default to isolated browser profiles in the repository-owned documentation cache.')
     }
 
     foreach ($requiredPdfToken in @(
-        'Assert-LocalGptBrowserPdfPaths -PdfPath $PdfPath -ProfileCacheRoot $profileCacheRoot',
+        'Assert-LocalGptBrowserPdfPaths -PdfPath $renderPdfPath -ProfileCacheRoot $profileCacheRoot',
+        'Move-Item -LiteralPath $renderPdfPath -Destination $PdfPath -Force -ErrorAction Stop',
         'Join-Path $documentationCacheEntryRoot ''p''',
         '"v2-p{0}-n{1}"'
     )) {

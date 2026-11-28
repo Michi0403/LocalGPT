@@ -935,6 +935,7 @@ function Publish-Runtime {
             Invoke-DotNet -Arguments @(
                 "publish", $wrapperProject,
                 "-c", $Configuration,
+                "-p:BuildLocalGptDocumentation=$buildDocumentation",
                 "-p:PublishProfile=$($profile.WrapperProfile)",
                 "-p:PublishDir=$wrapperPublishDir",
                 "-p:PublishUrl=$wrapperPublishDir"
