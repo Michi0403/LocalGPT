@@ -42,7 +42,7 @@ function Assert-HtmlSite([string]$Root) {
         }
         # The Mermaid recovery module is resolved relative to the injected theme script.
         # Validate the local generated chunk just as we validate ordinary page links.
-        foreach ($script in [regex]::Matches($text, '(?is)<script\b[^>]*\bdata-localgpt-mermaid-module\s*=\s*"(?<module>[^"]+)"[^>]*>')) {
+        foreach ($script in [regex]::Matches($text, '(?is)<script\b[^>]*\b(?:data-localgpt-mermaid-module|data-docs-mermaid)\s*=\s*"(?<module>[^"]+)"[^>]*>')) {
             $scriptSource = [regex]::Match($script.Value, '(?i)\bsrc\s*=\s*"(?<src>[^"]+)"')
             if (-not $scriptSource.Success) { throw "Mermaid module declaration has no theme script source: $($file.FullName)" }
             $sourcePath = ($scriptSource.Groups['src'].Value -split '[?#]', 2)[0]

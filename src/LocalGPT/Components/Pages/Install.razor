@@ -203,11 +203,35 @@
                 <div class="ollama-process-status">
                     <strong>Ollama process</strong>
                     <span>@OllamaProcessStatus.Message</span>
-                    @if (OllamaProcessStatus.Processes.Count > 0)
+                    @if (!string.IsNullOrWhiteSpace(OllamaProcessStatus.ProcessSummary))
                     {
                         <small>@OllamaProcessStatus.ProcessSummary</small>
                     }
                 </div>
+                @if (OllamaProcessStatus.Processes.Count > 0)
+                {
+                    <details>
+                        <summary>Review Ollama listeners</summary>
+                        @foreach (var listener in OllamaProcessStatus.Processes)
+                        {
+                            <div @key="listener.ProcessId">
+                                  <span>Ollama PID @listener.ProcessId · @listener.ListeningAddresses</span>
+                                  @if (pendingOllamaStop == listener)
+                                {
+                                    <p>Stopping this listener can interrupt its active requests. Ollama Desktop or a service may restart it.</p>
+                                    <DxButton Text="@($"Confirm stop PID {listener.ProcessId}")" RenderStyle="ButtonRenderStyle.Danger"
+                                                Enabled="@(!IsOllamaProcessBusy)" Click="@(() => ConfirmOllamaListenerStopAsync(listener))" />
+                                      <DxButton Text="Cancel" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => { pendingOllamaStop = null; })" />
+                                }
+                                else
+                                {
+                                    <DxButton Text="@($"Review stop PID {listener.ProcessId}")" RenderStyle="ButtonRenderStyle.Secondary"
+                                                Enabled="@(!IsOllamaProcessBusy)" Click="@(() => { pendingOllamaStop = listener; })" />
+                                }
+                            </div>
+                        }
+                    </details>
+                }
                 <div class="ollama-process-actions">
                     <DxButton Text="Start Ollama"
                               CssClass="provider-action-button"
@@ -215,11 +239,11 @@
                               RenderStyleMode="ButtonRenderStyleMode.Contained"
                               Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled && (!OllamaProcessStatus.IsRunning || !OllamaProcessStatus.IsResponsive))"
                               Click="StartOllamaAsync" />
-                    <DxButton Text="Stop Ollama"
+                      <DxButton Text="Stop LocalGPT-started Ollama"
                               CssClass="provider-action-button"
                               RenderStyle="ButtonRenderStyle.Danger"
                               RenderStyleMode="ButtonRenderStyleMode.Outline"
-                              Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsRunning)"
+                                Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.Processes.Any(listener => listener.IsManaged))"
                               Click="StopOllamaAsync" />
                     <DxButton Text="Restart Ollama"
                               CssClass="provider-action-button"
@@ -1592,6 +1616,10 @@
 
             <details class="provider-install-guide" open>
                 <summary><strong>2 · Python capability packages</strong> · isolated profiles, no global package pollution</summary>
+                <p class="field-help">
+                    <strong>@T("Install.LocalAi.ActiveDevice", "Active Python device")</strong>
+                    @(LocalAiStatus?.DeviceSummary is { Length: > 0 } device ? device : T("Install.LocalAi.ProbeDevice", "Run Probe Python.NET above to detect the active device."))
+                </p>
                 <p class="field-help">The core profile keeps the managed environment minimal. PyTorch stays separate so CUDA, ROCm, Apple/MPS or other vendor-specific installs are never silently replaced by a generic wheel. OpenAI Whisper dependencies also avoid replacing PyTorch. Package/profile and Whisper installs run in the isolated environment process even after Python.NET was probed; when that happens LocalGPT marks a restart as required before the embedded runtime uses the changed packages.</p>
                 <article class="toolchain-card">
                     <h4>LoRA training</h4>
@@ -1635,6 +1663,13 @@
                             <header><div><h4>@profile.DisplayName</h4><small>@profile.Key</small></div></header>
                             <p>@profile.Description</p>
                             <small>@LocalAiRuntime.FormatPackageList(profile.Packages)</small>
+                            @if (LocalAiDetectedAcceleratorProfiles.TryGetValue(profile.Key, out var detectedGpus))
+                            {
+                                <p>
+                                    <strong>@T("Install.LocalAi.MatchingGpu", "Matching GPU detected")</strong> · @LocalAiRuntime.FormatPackageList(detectedGpus)
+                                </p>
+                                <p class="field-help">@T("Install.LocalAi.VerifyGpu", "Install this profile to check driver compatibility and run a test on the GPU.")</p>
+                            }
                             @if (profile.IncludesTorch)
                             {
                                 <p class="local-ai-warning">This profile changes the PyTorch installation in the managed environment. Select the profile that matches this machine and its GPU driver.</p>

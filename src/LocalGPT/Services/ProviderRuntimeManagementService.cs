@@ -11,6 +11,7 @@ namespace LocalGPT.Services;
 /// <param name="httpClientFactory">Factory used for provider-local HTTP lifecycle calls.</param>
 /// <param name="console">Shared bounded command service used for documented LM Studio CLI operations.</param>
 /// <param name="ollamaPlatform">Platform boundary used to resolve Ollama's default model store.</param>
+/// <param name="ollamaProcesses">Inspects the selected listener and reads durable Ollama launch settings.</param>
 /// <param name="lmStudioPlatform">Platform boundary used to resolve the LM Studio CLI executable.</param>
 /// <param name="optionsRoot">Current LocalGPT configuration.</param>
 /// <param name="platform">Host filesystem semantics supplied through the cross-platform runtime boundary.</param>
@@ -23,6 +24,7 @@ public sealed class ProviderRuntimeManagementService(
     IHttpClientFactory httpClientFactory,
     IConsoleCommandService console,
     IOllamaPlatformService ollamaPlatform,
+    IOllamaProcessService ollamaProcesses,
     ILmStudioPlatformService lmStudioPlatform,
     IOptionsMonitor<LocalGptConfigurationRoot> optionsRoot,
     IPlatformRuntimeService platform,
@@ -65,7 +67,7 @@ public sealed class ProviderRuntimeManagementService(
                 IsLocalHost = Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var providerUri) && providerUri.IsLoopback,
                 IsOllama = isOllama,
                 IsLmStudio = isLmStudio,
-                Ollama = Clone(current.OllamaRuntime),
+                Ollama = Clone(isOllama && providerUri?.IsLoopback == true ? ollamaProcesses.ReadRuntimeOptions() : current.OllamaRuntime),
                 LmStudio = Clone(current.LmStudioRuntime),
                 DefaultMaxOutputTokens = await variables.GetAsync<int>(systemVariables.DefaultMaxOutputTokens.Name, cancellationToken).ConfigureAwait(false),
                 DefaultContextTokens = await variables.GetAsync<int>(systemVariables.DefaultContextTokens.Name, cancellationToken).ConfigureAwait(false)
@@ -141,15 +143,15 @@ public sealed class ProviderRuntimeManagementService(
             ValidateNonNegative(options.MaxQueue, nameof(options.MaxQueue));
             if (!string.IsNullOrWhiteSpace(options.ModelDirectory))
             {
-                var fullPath = NormalizeModelDirectory(options.ModelDirectory);
-                Directory.CreateDirectory(fullPath);
+                var fullPath = ollamaProcesses.NormalizeStore(options.ModelDirectory);
+                ollamaProcesses.VerifyWritableStore(fullPath, create: true);
                 options.ModelDirectory = fullPath;
             }
             options.BindAddress = NormalizeBindAddress(options.BindAddress);
             options.KeepAlive = options.KeepAlive.Trim();
             await SaveAiCoreAsync(draft =>
             {
-                var previousPort = draft.OllamaRuntime?.Port is > 0 and <= 65535 ? draft.OllamaRuntime.Port : 11434;
+                var previousPort = ollamaProcesses.GetLocalEndpoint(ollamaProcesses.ReadRuntimeOptions()).Port;
                 draft.OllamaRuntime = Clone(options);
                 SynchronizeLocalOllamaEndpoints(draft, previousPort, options);
             }, cancellationToken).ConfigureAwait(false);
@@ -247,27 +249,26 @@ public sealed class ProviderRuntimeManagementService(
             if (!IsOllama(profile))
                 throw new NotSupportedException("Permanent model deletion is exposed here only for Ollama because LM Studio does not document a downloaded-model delete CLI/API. Use LM Studio My Models for permanent LM Studio removal.");
 
-            try
+            var deleteEndpoint = BuildProviderUri(profile, OllamaDeleteRoute);
+            if (deleteEndpoint.IsLoopback)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Delete, BuildProviderUri(profile, OllamaDeleteRoute))
+                var listener = await ollamaProcesses.GetEndpointStatusAsync(new Uri(profile.Endpoint), cancellationToken).ConfigureAwait(false);
+                if (!listener.ListenerInspectionSucceeded || listener.IsRunning && !listener.IsResponsive)
+                    return new ProviderModelManagementResult { Succeeded = false, Message = listener.Message };
+                if (!listener.IsRunning)
                 {
-                    Content = JsonContent.Create(new { model = modelId.Trim() })
-                };
-                using var response = await SendProviderRequestAsync(request, cancellationToken).ConfigureAwait(false);
-                if (response.IsSuccessStatusCode)
-                    return FromResponse(response, "Ollama model permanently removed from the local model store.");
-
-                var fallback = DeleteOllamaModelFromLocalStore(profile, modelId);
-                return fallback.Succeeded ? fallback : FromResponse(response, "Ollama model permanently removed from the local model store.");
+                    var saved = ollamaProcesses.ReadRuntimeOptions();
+                    if (deleteEndpoint.Port != saved.Port || string.IsNullOrWhiteSpace(saved.ModelDirectory))
+                        return new ProviderModelManagementResult { Succeeded = false, Message = "To remove files while Ollama is offline, first save the exact model folder and port in Install." };
+                    return DeleteOllamaModelFromLocalStore(modelId, saved.ModelDirectory);
+                }
             }
-            catch (HttpRequestException)
+            using var request = new HttpRequestMessage(HttpMethod.Delete, deleteEndpoint)
             {
-                return DeleteOllamaModelFromLocalStore(profile, modelId);
-            }
-            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                return DeleteOllamaModelFromLocalStore(profile, modelId);
-            }
+                Content = JsonContent.Create(new { model = modelId.Trim() })
+            };
+            using var response = await SendProviderRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return FromResponse(response, "Ollama model permanently removed from the selected model store.");
         }
         catch (OperationCanceledException exception)
         {
@@ -347,11 +348,25 @@ public sealed class ProviderRuntimeManagementService(
             ArgumentNullException.ThrowIfNull(options);
             ValidatePort(options.Port);
             var bind = NormalizeBindAddress(options.BindAddress);
-            await ExecuteLmStudioAsync("Stop LM Studio server", ["server", "stop"], isReadOnly: false, userConfirmed: true, cancellationToken).ConfigureAwait(false);
+            var before = await ReadLmStudioServerStatusAsync(cancellationToken).ConfigureAwait(false);
+            if (before is null)
+                return new() { Message = "The LM Studio CLI could not verify which local server it controls. Refresh or update the LM Studio CLI before restarting." };
+            if (before.Value.Running)
+            {
+                var stopped = await ExecuteLmStudioAsync("Stop LM Studio server", ["server", "stop"], isReadOnly: false, userConfirmed: true, cancellationToken).ConfigureAwait(false);
+                if (!stopped.Succeeded)
+                    return stopped;
+            }
             var args = new List<string> { "server", "start", "--bind", bind, "--port", options.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             if (options.EnableCors)
                 args.Add("--cors");
-            return await ExecuteLmStudioAsync("Start LM Studio server", args, isReadOnly: false, userConfirmed: true, cancellationToken).ConfigureAwait(false);
+            var started = await ExecuteLmStudioAsync("Start LM Studio server", args, isReadOnly: false, userConfirmed: true, cancellationToken).ConfigureAwait(false);
+            if (!started.Succeeded)
+                return started;
+            var after = await ReadLmStudioServerStatusAsync(cancellationToken).ConfigureAwait(false);
+            return after is { Running: true } && after.Value.Port == options.Port
+                ? started
+                : new() { Message = $"LM Studio did not verify a running server on port {options.Port}. Check the port and Developer tab." };
         }
         catch (OperationCanceledException exception)
         {
@@ -362,6 +377,70 @@ public sealed class ProviderRuntimeManagementService(
         {
             logger.LogError(exception, "Restarting LM Studio server failed.");
             throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<LocalConsoleCommandResult> DownloadLmStudioModelAsync(
+        AiProviderBootstrapProfile profile, string modelId, bool userConfirmed, CancellationToken cancellationToken = default)
+    {
+        RequireConfirmation(userConfirmed);
+        RequireLmStudio(profile);
+        var requested = modelId.Split('@', 2);
+        var repository = requested[0];
+        if (repository.Split('/') is not [var owner, var name] || owner.Length == 0 || name.Length == 0 || owner.StartsWith('-'))
+            return new() { Status = "Enter a full publisher/model identifier from LM Studio's model catalog. Append @quantization to choose a specific variant." };
+
+        var before = await ExecuteLmStudioRawAsync("Verify LM Studio model inventory", ["ls", "--json", "--detailed"], true, false, cancellationToken).ConfigureAwait(false);
+        if (!before.Succeeded)
+            return before;
+        var download = await ExecuteLmStudioRawAsync("Download LM Studio model", ["get", "--yes", modelId], false, true, cancellationToken).ConfigureAwait(false);
+        if (!download.Succeeded)
+            return download;
+
+        var after = await ExecuteLmStudioRawAsync("Verify LM Studio model inventory", ["ls", "--json", "--detailed"], true, false, cancellationToken).ConfigureAwait(false);
+        if (!after.Succeeded)
+            return after;
+
+        var inventory = ReadLmStudioDownloadedModels(after.StandardOutput);
+        var matching = inventory.Where(item => item.ModelId.Equals(modelId, StringComparison.OrdinalIgnoreCase)
+            || item.ProviderPath.Replace('\\', '/').StartsWith($"{repository}/", StringComparison.OrdinalIgnoreCase)
+                && (requested.Length == 1 || item.Quantization.Equals(requested[1], StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (matching.Length != 1)
+            return new() { Status = "The download finished, but LocalGPT could not identify the exact model in My Models. Refresh the inventory and select the model there." };
+
+        var verified = matching[0];
+        var load = await ExecuteLmStudioRawAsync("Load verified LM Studio model", ["load", verified.ModelId], false, true, cancellationToken).ConfigureAwait(false);
+        return new()
+        {
+            OperationId = load.OperationId,
+            Shell = load.Shell,
+            Succeeded = load.Succeeded,
+            ExitCode = load.ExitCode,
+            Status = load.Succeeded ? $"Verified {verified.ModelId} in the active LM Studio inventory and loaded it."
+                : $"Verified {verified.ModelId} in the active LM Studio inventory. Loading failed. Review the provider output.",
+            StandardOutput = load.StandardOutput,
+            StandardError = load.StandardError
+        };
+    }
+
+    private async Task<(bool Running, int? Port)?> ReadLmStudioServerStatusAsync(CancellationToken cancellationToken)
+    {
+        var result = await ExecuteLmStudioRawAsync("Check LM Studio server", ["server", "status", "--json", "--quiet"], true, false, cancellationToken).ConfigureAwait(false);
+        if (!result.Succeeded)
+            return null;
+        try
+        {
+            using var status = JsonDocument.Parse(result.StandardOutput);
+            if (status.RootElement.ValueKind != JsonValueKind.Object
+                || !status.RootElement.TryGetProperty("running", out var running)
+                || running.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return null;
+            return (running.GetBoolean(), GetInt32(status.RootElement, "port"));
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
@@ -388,10 +467,18 @@ public sealed class ProviderRuntimeManagementService(
 
             if (snapshot.IsLocalHost)
             {
-                ResolveEffectiveOllamaStore(snapshot);
-                snapshot.ModelDirectory = snapshot.EffectiveModelDirectory;
-                snapshot.ModelDirectoryGuidance = "Changing the LocalGPT override affects LocalGPT-started Ollama after restart. Existing model files are not moved implicitly. Each detected store is shown with its own drive/mount and physical blob usage; logical model sizes can overlap when models share blobs.";
+                var listener = await ollamaProcesses.GetEndpointStatusAsync(new Uri(profile.Endpoint), cancellationToken).ConfigureAwait(false);
+                snapshot.EffectiveModelDirectory = listener.VerifiedModelDirectory ?? string.Empty;
+                snapshot.EffectiveModelDirectorySource = listener.VerifiedModelDirectory is null ? "Unknown for the live listener" : "Verified against the live listener";
+                snapshot.ModelDirectory = snapshot.Ollama.ModelDirectory;
+                snapshot.ModelDirectoryGuidance = "Save & restart applies the selected directory to the LocalGPT-started server. Existing model files stay in their original directory. Detected folders are listed separately from the verified live store.";
                 PopulateOllamaStorageEvidence(snapshot);
+                if (!listener.IsResponsive)
+                {
+                    snapshot.Status = string.IsNullOrWhiteSpace(listener.ProcessSummary)
+                        ? listener.Message : $"{listener.Message} {listener.ProcessSummary}";
+                    return;
+                }
                 foreach (var localModel in ReadOllamaFilesystemModels(snapshot.EffectiveModelDirectory))
                     snapshot.Models.Add(localModel);
             }
@@ -454,7 +541,7 @@ public sealed class ProviderRuntimeManagementService(
                 foreach (var local in localById.Values.OrderBy(item => item.ModelId, StringComparer.OrdinalIgnoreCase))
                     merged.Add(local);
                 snapshot.Models = merged;
-                snapshot.Status = $"Loaded {snapshot.Models.Count} Ollama model(s); {snapshot.Models.Count(item => item.IsLoaded)} currently in memory.";
+                snapshot.Status = $"Loaded {snapshot.Models.Count} Ollama model(s); {snapshot.Models.Count(item => item.IsLoaded)} currently in memory. {snapshot.EffectiveModelDirectorySource}.";
             }
             catch (HttpRequestException)
             {
@@ -472,50 +559,6 @@ public sealed class ProviderRuntimeManagementService(
         catch (Exception exception)
         {
             logger.LogDebug(exception, "Provider/runtime helper ProviderRuntimeManagementService.PopulateOllamaAsync failed; caller-controlled path/model values were omitted.");
-            throw;
-        }
-    }
-
-    /// <summary>Resolves the effective local Ollama store without treating other detected drives as interchangeable.</summary>
-    /// <param name="snapshot">Snapshot value supplied to the provider runtime management operation and used when producing its result.</param>
-    private void ResolveEffectiveOllamaStore(ProviderRuntimeManagementSnapshot snapshot)
-    {
-        try
-        {
-            var localOverride = NormalizeModelDirectoryEvidence(snapshot.Ollama.ModelDirectory);
-            var defaultLinkTarget = ResolveDirectoryLinkTarget(snapshot.ProviderDefaultModelDirectory);
-            if (!string.IsNullOrWhiteSpace(localOverride))
-            {
-                snapshot.EffectiveModelDirectory = localOverride;
-                snapshot.EffectiveModelDirectorySource = "LocalGPT override";
-            }
-            else if (!string.IsNullOrWhiteSpace(snapshot.InheritedModelDirectory))
-            {
-                snapshot.EffectiveModelDirectory = snapshot.InheritedModelDirectory;
-                snapshot.EffectiveModelDirectorySource = "Inherited OLLAMA_MODELS environment";
-            }
-            else if (!string.IsNullOrWhiteSpace(defaultLinkTarget))
-            {
-                snapshot.EffectiveModelDirectory = NormalizeModelDirectoryEvidence(defaultLinkTarget);
-                snapshot.EffectiveModelDirectorySource = "Filesystem link target";
-            }
-            else if (snapshot.DetectedModelDirectories.Count == 1
-                && !snapshot.DetectedModelDirectories[0].Equals(snapshot.ProviderDefaultModelDirectory, PathComparison))
-            {
-                snapshot.EffectiveModelDirectory = snapshot.DetectedModelDirectories[0];
-                snapshot.EffectiveModelDirectorySource = "Detected provider-shaped store";
-            }
-            else
-            {
-                snapshot.EffectiveModelDirectory = snapshot.ProviderDefaultModelDirectory;
-                snapshot.EffectiveModelDirectorySource = string.IsNullOrWhiteSpace(snapshot.ProviderDefaultModelDirectory)
-                    ? "Unresolved"
-                    : "Provider documented default";
-            }
-        }
-        catch (Exception exception)
-        {
-            logger.LogDebug(exception, "Resolving the authoritative local Ollama model store failed; model-store paths were omitted.");
             throw;
         }
     }
@@ -832,24 +875,12 @@ public sealed class ProviderRuntimeManagementService(
     }
 
     /// <summary>Deletes an exact local Ollama manifest and only blobs proven unreferenced by every retained readable manifest.</summary>
-    /// <param name="profile">Profile value supplied to the provider runtime management operation and used when producing its result.</param>
     /// <param name="modelId">Identifier of the model to use for this operation.</param>
+    /// <param name="savedDirectory">The exact directory explicitly saved for the offline endpoint.</param>
     /// <returns>The provider model management result produced by the operation.</returns>
-    private ProviderModelManagementResult DeleteOllamaModelFromLocalStore(AiProviderBootstrapProfile profile, string modelId)
+    private ProviderModelManagementResult DeleteOllamaModelFromLocalStore(string modelId, string savedDirectory)
     {
-        if (!Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var endpoint) || !endpoint.IsLoopback)
-            return new ProviderModelManagementResult { Succeeded = false, Message = "Direct model-store deletion is limited to Ollama on this computer." };
-
-        var current = optionsRoot.CurrentValue.AICore ?? new AICoreOptions();
-        var temporary = new ProviderRuntimeManagementSnapshot
-        {
-            Ollama = Clone(current.OllamaRuntime),
-            ProviderDefaultModelDirectory = NormalizeModelDirectoryEvidence(ollamaPlatform.ResolveDefaultModelDirectory()),
-            InheritedModelDirectory = NormalizeModelDirectoryEvidence(Environment.GetEnvironmentVariable("OLLAMA_MODELS")),
-            DetectedModelDirectories = ollamaPlatform.DiscoverModelDirectories().Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(PathComparer).ToList()
-        };
-        ResolveEffectiveOllamaStore(temporary);
-        var storeRoot = ResolvePhysicalDirectoryPath(temporary.EffectiveModelDirectory);
+        var storeRoot = ResolvePhysicalDirectoryPath(savedDirectory);
         if (string.IsNullOrWhiteSpace(storeRoot))
             return new ProviderModelManagementResult { Succeeded = false, Message = "Ollama is offline and LocalGPT could not resolve one authoritative local model store, so no files were changed." };
         var manifestsRoot = Path.Combine(storeRoot, "manifests");
@@ -986,8 +1017,13 @@ public sealed class ProviderRuntimeManagementService(
     try
     {
                 snapshot.ModelDirectoryEditable = false;
-                snapshot.ModelDirectory = "Managed by LM Studio → My Models";
-                snapshot.ModelDirectoryGuidance = "LM Studio's documented CLI reflects the directory selected in My Models, but does not expose a supported command to change or permanently delete downloaded model files. LocalGPT therefore never reverse-engineers or deletes that storage behind LM Studio's back.";
+                snapshot.ModelDirectory = "LM Studio → My Models";
+                snapshot.ModelDirectoryGuidance = "Choose the model directory in LM Studio My Models, then refresh here. Guided downloads use that provider's active directory. An absolute file path is shown when the CLI reports one.";
+                if (!snapshot.IsLocalHost)
+                {
+                    snapshot.Status = "Manage model storage in LM Studio on the selected server's host.";
+                    return;
+                }
                 var executable = lmStudioPlatform.ResolveExecutable();
                 if (string.IsNullOrWhiteSpace(executable))
                 {
@@ -1010,7 +1046,16 @@ public sealed class ProviderRuntimeManagementService(
                     item.CanDelete = false;
                     snapshot.Models.Add(item);
                 }
-                snapshot.Status = $"Loaded {snapshot.Models.Count} LM Studio downloaded model(s); {snapshot.Models.Count(item => item.IsLoaded)} currently in memory.";
+                var server = await ReadLmStudioServerStatusAsync(cancellationToken).ConfigureAwait(false);
+                var selectedPort = new Uri(snapshot.Endpoint).Port;
+                var serverSummary = server switch
+                {
+                    { Running: true, Port: int port } when port == selectedPort => $"LM Studio server verified on port {port}.",
+                    { Running: true, Port: int port } => $"LM Studio is listening on port {port}. This profile points to port {selectedPort}. Use the running port or restart with the selected port.",
+                    { Running: false } => "The LM Studio HTTP server is stopped. Start it in Developer or restart it here.",
+                    _ => "The LM Studio CLI could not verify the HTTP server and port."
+                };
+                snapshot.Status = $"{serverSummary} {snapshot.Models.Count} downloaded model(s), {snapshot.Models.Count(item => item.IsLoaded)} loaded.";
     }
     catch (Exception exception)
     {
@@ -1066,13 +1111,17 @@ public sealed class ProviderRuntimeManagementService(
                     var id = GetString(item, "modelKey", "model_key", "identifier", "key");
                     if (string.IsNullOrWhiteSpace(id))
                         continue;
+                    var reportedPath = GetString(item, "path");
                     values.Add(new ProviderManagedModelInfo
                     {
                         ModelId = id,
                         DisplayName = GetString(item, "displayName", "display_name") is { Length: > 0 } name ? name : id,
-                        ProviderPath = GetString(item, "path"),
+                        ProviderPath = reportedPath,
+                        StorageRoot = Path.IsPathFullyQualified(reportedPath) && File.Exists(reportedPath)
+                            ? Path.GetDirectoryName(reportedPath) ?? string.Empty : string.Empty,
                         SizeBytes = GetInt64(item, "sizeBytes", "size_bytes", "size"),
                         ParameterSize = GetString(item, "paramsString", "params_string", "params"),
+                        Quantization = GetString(item, "quantization", "quantizationName", "quantName"),
                         Architecture = GetString(item, "architecture"),
                         MaxContextLengthTokens = GetInt32(item, "maxContextLength", "max_context_length"),
                         CanDelete = false
@@ -1617,8 +1666,8 @@ public sealed class ProviderRuntimeManagementService(
     {
     try
     {
-                if (!IsLmStudio(profile))
-                    throw new NotSupportedException("The selected provider profile is not LM Studio.");
+                if (!IsLmStudio(profile) || !Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var endpoint) || !endpoint.IsLoopback)
+                    throw new NotSupportedException("This operation requires a local LM Studio profile. Manage remote LM Studio models on their host.");
     }
     catch (Exception exception)
     {

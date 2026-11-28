@@ -110,6 +110,9 @@ public interface ILocalAiRuntimeService
     /// <returns>The collection produced by the operation.</returns>
     IReadOnlyList<LocalAiPackageProfile> GetPackageProfiles();
 
+    /// <summary>Returns platform-available profiles that match detected local GPUs by vendor.</summary>
+    Task<IReadOnlyDictionary<string, string[]>> GetDetectedAcceleratorProfilesAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Returns whether LocalGPT has a runtime adapter for the capability.</summary>
     bool SupportsModelCapability(LocalAiCapability capability);
     /// <summary>

@@ -1,4 +1,5 @@
 using LocalGPT.BusinessObjects;
+using LocalGPT.WireProtocol;
 
 namespace LocalGPT.Services;
 
@@ -13,7 +14,8 @@ public sealed partial class LocalAiRuntimeService
         string Backend,
         int MinPythonMinor,
         int MaxPythonMinor,
-        string[] Packages);
+        string[] Packages,
+        string? SourcePackage = null);
 
     private readonly AcceleratorProfile[] acceleratorProfiles =
     [
@@ -24,7 +26,8 @@ public sealed partial class LocalAiRuntimeService
         new("pytorch-rocm", "PyTorch for AMD ROCm",
             "For AMD GPUs supported by ROCm 10.2 on x64 Windows or Linux with a compatible driver. Requires CPython 3.11–3.14.",
             "https://stable.repo.amd.com/rocm/whl-next/", "rocm", 11, 14,
-            ["torch[device-all]==2.14.0+rocm10.2.0", "torchvision[device-all]==0.29.0+rocm10.2.0", "torchaudio==2.11.0.3+rocm10.2.0"]),
+            ["torch[device-all]==2.14.0+rocm10.2.0", "torchvision[device-all]==0.29.0+rocm10.2.0", "torchaudio==2.11.0.3+rocm10.2.0"],
+            "rocm @ https://stable.repo.amd.com/rocm/whl-next/rocm/rocm-10.2.0.tar.gz#sha256=1ed367cf6fcaeb183ac2cb930605320c6486888881b7d523c998f521f328f027"),
         new("pytorch-xpu", "PyTorch for Intel Arc",
             "For supported Intel Arc GPUs on x64 Windows 11 or Linux with the Intel graphics driver. Requires CPython 3.10–3.15.",
             "https://download.pytorch.org/whl/xpu/", "xpu", 10, 15,
@@ -36,6 +39,27 @@ public sealed partial class LocalAiRuntimeService
     ];
 
     private bool IsAcceleratorPlatformSupported(AcceleratorProfile profile) => platform.SupportsPyTorchBackend(profile.Backend);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<string, string[]>> GetDetectedAcceleratorProfilesAsync(CancellationToken cancellationToken = default)
+    {
+        var hardware = await hardwareInventory.GetHardwareAsync(cancellationToken).ConfigureAwait(false);
+        var matches = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var profile in acceleratorProfiles.Where(IsAcceleratorPlatformSupported))
+        {
+            var names = hardware.Where(gpu => gpu.IsOnline && gpu.Kind == OneWireHardwareKind.Gpu && (profile.Backend switch
+            {
+                "cuda" => gpu.Vendor.Equals("NVIDIA", StringComparison.OrdinalIgnoreCase),
+                "rocm" => gpu.Vendor.Equals("AMD", StringComparison.OrdinalIgnoreCase),
+                "xpu" => gpu.Vendor.Equals("Intel", StringComparison.OrdinalIgnoreCase) && gpu.Name.Contains("Arc", StringComparison.OrdinalIgnoreCase),
+                "mps" => gpu.Vendor.Equals("Apple", StringComparison.OrdinalIgnoreCase),
+                _ => false
+            })).Select(gpu => gpu.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (names.Length > 0)
+                matches.Add(profile.Key, names);
+        }
+        return matches;
+    }
 
     private LocalAiPackageProfile ToPackageProfile(AcceleratorProfile profile) => new()
     {

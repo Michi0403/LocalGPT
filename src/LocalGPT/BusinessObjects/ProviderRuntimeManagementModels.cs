@@ -85,6 +85,8 @@ public sealed class ProviderManagedModelInfo
     /// </summary>
     /// <value>The model architecture when available.</value>
     public string Architecture { get; set; } = string.Empty;
+    /// <summary>Provider-reported model quantization, when available.</summary>
+    public string Quantization { get; set; } = string.Empty;
     /// <summary>Gets or sets the provider-reported maximum context length when available from machine-readable inventory.</summary>
     /// <value>The maximum context length in tokens, or <see langword="null"/> when the provider does not report it.</value>
     public int? MaxContextLengthTokens { get; set; }

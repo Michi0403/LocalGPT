@@ -9,7 +9,17 @@ namespace LocalGPT.BusinessObjects;
 public sealed record OllamaProcessInfo(
     int ProcessId,
     string ProcessName,
-    string? ExecutablePath);
+    string? ExecutablePath)
+{
+    /// <summary>Process start time used to protect a reviewed stop against PID reuse.</summary>
+    public DateTime StartedAtUtc { get; init; }
+
+    /// <summary>Network addresses where this process is listening.</summary>
+    public string ListeningAddresses { get; init; } = string.Empty;
+
+    /// <summary>Whether this listener was started by the current LocalGPT process.</summary>
+    public bool IsManaged { get; init; }
+}
 
 /// <summary>
 /// Represents an Ollama process status application type, grouping the state and behavior that belong to that domain concept.
@@ -28,4 +38,14 @@ public sealed record OllamaProcessStatus(
     IReadOnlyList<OllamaProcessInfo> Processes,
     string ProcessSummary,
     string Message,
-    bool IsResponsive = false);
+    bool IsResponsive = false)
+{
+    /// <summary>Model directory verified against the live listener or its known launch environment.</summary>
+    public string? VerifiedModelDirectory { get; init; }
+
+    /// <summary>Whether LocalGPT could enumerate the host listeners for this endpoint.</summary>
+    public bool ListenerInspectionSucceeded { get; init; }
+
+    /// <summary>Whether the requested lifecycle action reached its intended state.</summary>
+    public bool OperationSucceeded { get; init; }
+}

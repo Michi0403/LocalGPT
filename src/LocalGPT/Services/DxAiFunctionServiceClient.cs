@@ -137,6 +137,8 @@ public sealed class DxAiFunctionServiceClient(
             var invocation = new DxAiFunctionInvocationRequest
             {
                 OperationId = operationId,
+                PreviewOnly = request.PreviewOnly,
+                ExpectedPreviewFingerprint = request.ExpectedPreviewFingerprint,
                 Parameters = request.Parameters.ValueKind == JsonValueKind.Undefined
                     ? JsonSerializer.SerializeToElement(new { })
                     : request.Parameters.Clone(),

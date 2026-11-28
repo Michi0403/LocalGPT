@@ -31,14 +31,19 @@ $buildStorage = if (-not [string]::IsNullOrWhiteSpace($env:FUTURE2_BUILD_STORAGE
 & (Join-Path $root 'build/Assert-CrossPlatformBoundaries.ps1')
 & (Join-Path $root 'build/Assert-SessionSandboxIsolation.ps1')
 & (Join-Path $root 'build/Initialize-BuildPrerequisites.ps1') -AllowMissingDevExpressLicense:$AllowMissingDevExpressLicense
-& (Join-Path $root 'build/Initialize-DotNetBuildTools.ps1') -ToolManifest @('.config/dotnet-tools.json', 'src/LocalGPT/dotnet-tools.json') -DotNetWorkloads $DotNetWorkloads
+& (Join-Path $root 'build/Initialize-DotNetBuildTools.ps1') -ToolManifest '.config/dotnet-tools.json' -DotNetWorkloads $DotNetWorkloads
 Write-Host "Refreshing reviewed LocalGPT frontend SHA-256 inventory before the ordered CLI build..." -ForegroundColor DarkCyan
 & (Join-Path $root 'build/Update-JavaScriptDiagnosticsManifest.ps1')
 & (Join-Path $root 'build/Assert-JavaScriptDiagnostics.ps1')
-Write-Host "Clearing repository-local obj restore state before the ordered CLI build..." -ForegroundColor DarkCyan
 $solutionRoot = Join-Path $root "src"
-. (Join-Path $root 'build/RepositoryBuildCleanup.Common.ps1')
-$null = Clear-LocalGptProjectBuildState -SourceRoot $solutionRoot -IncludeBin:$Clean -BestEffort
+if ($Clean) {
+    Write-Host "Cleaning LocalGPT project bin and obj directories..." -ForegroundColor Cyan
+    . (Join-Path $root 'build/RepositoryBuildCleanup.Common.ps1')
+    $removed = Clear-LocalGptProjectBuildState -SourceRoot $solutionRoot -IncludeBin
+    Write-Host "Removed $removed LocalGPT build directories." -ForegroundColor Cyan
+}
+$restoreOptions = @("--disable-parallel")
+if ($Clean -or $UseWireProtocolPackage) { $restoreOptions += "--force-evaluate" }
 $wireProject = Join-Path $solutionRoot "LocalGPT.WireProtocolVersion/LocalGPT.WireProtocolVersion.csproj"
 $appProject = Join-Path $solutionRoot "LocalGPT/LocalGPT.csproj"
 $setupProject = Join-Path $solutionRoot "LocalGPTInstallerConsole/LocalGPTInstallerConsole.csproj"
@@ -62,8 +67,14 @@ $requireDocumentationPdf = $true
 
 function Invoke-DotNet {
     param([Parameter(Mandatory)][string[]]$Arguments, [Parameter(Mandatory)][string]$FailureMessage)
-    & dotnet @Arguments
-    if ($LASTEXITCODE -ne 0) { throw $FailureMessage }
+    Push-Location -LiteralPath $root
+    try {
+        & dotnet @Arguments
+        if ($LASTEXITCODE -ne 0) { throw $FailureMessage }
+    }
+    finally {
+        Pop-Location
+    }
 }
 
 function Assert-LocalGptDocumentation {
@@ -112,7 +123,7 @@ $wireBuildProperties = @(
 )
 
 Write-Host "Restoring and building the RID-neutral protocol project..." -ForegroundColor Cyan
-Invoke-DotNet -Arguments (@("restore", $wireProject, "--disable-parallel", "--force-evaluate") + $wireBuildProperties) -FailureMessage "Wire protocol restore failed."
+Invoke-DotNet -Arguments (@("restore", $wireProject) + $restoreOptions + $wireBuildProperties) -FailureMessage "Wire protocol restore failed."
 Invoke-DotNet -Arguments (@("build", $wireProject, "-c", $Configuration, "--no-restore", "-maxcpucount:1") + $wireBuildProperties) -FailureMessage "Wire protocol build failed."
 
 Remove-Item -LiteralPath $wirePackage -Force -ErrorAction SilentlyContinue
@@ -137,7 +148,7 @@ $appProperties = @(
 )
 if ($UseWireProtocolPackage) { $appProperties += "-p:RestorePackagesPath=$packageRestoreCache" }
 Write-Host "Restoring and building LocalGPT..." -ForegroundColor Cyan
-Invoke-DotNet -Arguments (@("restore", $appProject, "--disable-parallel", "--force-evaluate") + $appProperties) -FailureMessage "LocalGPT application restore failed."
+Invoke-DotNet -Arguments (@("restore", $appProject) + $restoreOptions + $appProperties) -FailureMessage "LocalGPT application restore failed."
 # The application build skips project references for speed, so the small plugin-contract library must be built first;
 # otherwise a clean or partially cleaned obj folder fails with CS0006 (missing ref\LocalGPT.PluginContracts.dll).
 $pluginContractsProject = Join-Path $solutionRoot "LocalGPT.PluginContracts/LocalGPT.PluginContracts.csproj"
@@ -145,7 +156,7 @@ Invoke-DotNet -Arguments @("build", $pluginContractsProject, "-c", $Configuratio
 Invoke-DotNet -Arguments (@("build", $appProject, "-c", $Configuration, "--no-restore", "-maxcpucount:1", "-p:BuildProjectReferences=false", "-p:BuildLocalGptDocumentation=false", "-p:SeedLocalGptGitHubPagesSnapshotOnBuild=false") + $appProperties) -FailureMessage "LocalGPT application build failed."
 
 Write-Host "Restoring and building the installer..." -ForegroundColor Cyan
-Invoke-DotNet -Arguments @("restore", $setupProject, "--disable-parallel", "--force-evaluate") -FailureMessage "LocalGPT installer restore failed."
+Invoke-DotNet -Arguments (@("restore", $setupProject) + $restoreOptions) -FailureMessage "LocalGPT installer restore failed."
 Invoke-DotNet -Arguments @("build", $setupProject, "-c", $Configuration, "--no-restore", "-maxcpucount:1") -FailureMessage "LocalGPT installer build failed."
 
 # Keep the selected dependency graph for the complete development run. The protocol package is still
@@ -194,7 +205,7 @@ if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropS
     )
     if ($UseWireProtocolPackage) { $wrapperProperties += "-p:RestorePackagesPath=$packageRestoreCache" }
     Write-Host "Restoring and building the optional WinUI wrapper..." -ForegroundColor Cyan
-    Invoke-DotNet -Arguments (@("restore", $wrapperProject, "--disable-parallel", "--force-evaluate") + $wrapperProperties) -FailureMessage "LocalGPT WinUI wrapper restore failed."
+    Invoke-DotNet -Arguments (@("restore", $wrapperProject) + $restoreOptions + $wrapperProperties) -FailureMessage "LocalGPT WinUI wrapper restore failed."
     # The WinUI XAML compiler resolves protocol types through LocalGPT's transitive project reference.
     # Release publish builds that graph normally; the previous development-only BuildProjectReferences=false
     # skipped the architecture-specific protocol target and left the compiler looking for

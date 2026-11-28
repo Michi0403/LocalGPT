@@ -25,6 +25,7 @@ namespace LocalGPT.Components.Pages
         /// Stores the in-memory local AI package profiles collection maintained internally by <see cref="Install"/> for its current workflow state.
         /// </summary>
         private IReadOnlyList<LocalAiPackageProfile> LocalAiPackageProfiles = [];
+        private IReadOnlyDictionary<string, string[]> LocalAiDetectedAcceleratorProfiles = new Dictionary<string, string[]>();
         /// <summary>
         /// Stores the in-memory local AI installed models collection maintained internally by <see cref="Install"/> for its current workflow state.
         /// </summary>
@@ -127,6 +128,7 @@ namespace LocalGPT.Components.Pages
             LocalAiRuntimePolicy = await LocalAiRuntime.GetRuntimeConfigurationAsync();
             LocalAiWhisperVariant = LocalAiRuntimePolicy.DefaultWhisperModel;
             LocalAiPackageProfiles = LocalAiRuntime.GetPackageProfiles();
+            LocalAiDetectedAcceleratorProfiles = await LocalAiRuntime.GetDetectedAcceleratorProfilesAsync();
             LocalAiInstalledModels = LocalAiRuntime.GetInstalledModels();
             LocalAiKnownModels = LocalAiAcquisition.GetKnownModels();
             if (TrainingSettingJson is null)

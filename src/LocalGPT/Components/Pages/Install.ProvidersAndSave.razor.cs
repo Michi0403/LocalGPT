@@ -47,6 +47,7 @@ namespace LocalGPT.Components.Pages
         try
         {
             IsOllamaProcessBusy = true;
+            pendingOllamaStop = null;
             OllamaProcessStatus = await OllamaProcesses.GetStatusAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -118,11 +119,21 @@ namespace LocalGPT.Components.Pages
         }
     }
 
-    /// <summary>
-    /// Performs run Ollama process action for <see cref="Install"/>, keeping the operation consistent with the state and invariants of the surrounding install workflow.
-    /// </summary>
-    /// <param name="action">Cancellation token that allows the caller to stop the asynchronous operation.</param>
-    /// <param name="operation">Operation value supplied to the install operation and used when producing its result.</param>
+    private OllamaProcessInfo? pendingOllamaStop;
+
+    private Task ConfirmOllamaListenerStopAsync(OllamaProcessInfo listener)
+    {
+        if (pendingOllamaStop != listener)
+            return Task.CompletedTask;
+        pendingOllamaStop = null;
+        return RunOllamaProcessActionAsync(
+            cancellationToken => OllamaProcesses.StopListenerAsync(listener, cancellationToken),
+            $"Stop Ollama PID {listener.ProcessId}");
+    }
+
+    /// <summary>Runs an Ollama action and refreshes the visible process and provider status.</summary>
+    /// <param name="action">The selected Ollama process operation.</param>
+    /// <param name="operation">The operation label shown in the activity log and notifications.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task RunOllamaProcessActionAsync(
         Func<CancellationToken, Task<OllamaProcessStatus>> action,
@@ -135,9 +146,7 @@ namespace LocalGPT.Components.Pages
             OllamaProcessStatus = await action(default).ConfigureAwait(false);
             await Append($"{operation}: {OllamaProcessStatus.Message}").ConfigureAwait(false);
 
-            if (OllamaProcessStatus.IsRunning)
-                Notifier.ShowSuccess(toastName, OllamaProcessStatus.Message, operation);
-            else if (CouncilText.StartsWithText(operation, "Stop"))
+            if (OllamaProcessStatus.OperationSucceeded)
                 Notifier.ShowSuccess(toastName, OllamaProcessStatus.Message, operation);
             else
                 Notifier.ShowWarning(toastName, OllamaProcessStatus.Message, operation);

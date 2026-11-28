@@ -261,7 +261,7 @@
                                                             TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)" />
                                             </DxFormLayoutItem>
                                             <DxFormLayoutItem Caption="JSON parameters" ColSpanMd="12">
-                                                <DxMemo @bind-Text="_workbenchParametersJson" Rows="6" />
+                                                <DxMemo @bind-Text="_workbenchParametersJson" BindValueMode="BindValueMode.OnInput" Rows="6" />
                                             </DxFormLayoutItem>
                                             <DxFormLayoutItem ColSpanMd="12">
                                                 <div class="d-flex gap-2 flex-wrap">
@@ -481,7 +481,7 @@
     /// <summary>
     /// Stores the internal view mode state used by <see cref="DxFunctionCatalog"/> while executing its surrounding workflow.
     /// </summary>
-    private string _viewMode = "Cards";
+    private string _viewMode = "Grid";
     /// <summary>
     /// Stores the internal busy state used by <see cref="DxFunctionCatalog"/> while executing its surrounding workflow.
     /// </summary>
@@ -947,9 +947,11 @@
         try
         {
             _workbenchExecution = null;
-            _workbenchPreview = await FunctionWorkbench.PreviewAsync(_workbenchFunctionName, _workbenchParametersJson).ConfigureAwait(true);
-            _workbenchPreviewFunctionName = _workbenchFunctionName;
-            _workbenchPreviewParameters = _workbenchParametersJson;
+            var functionName = _workbenchFunctionName;
+            var parametersJson = _workbenchParametersJson;
+            _workbenchPreview = await FunctionWorkbench.PreviewAsync(functionName, parametersJson).ConfigureAwait(true);
+            _workbenchPreviewFunctionName = functionName;
+            _workbenchPreviewParameters = parametersJson;
         }
         catch (Exception exception)
         {

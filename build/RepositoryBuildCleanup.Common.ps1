@@ -27,6 +27,7 @@ function Clear-LocalGptProjectBuildState {
             }
 
             try {
+                Write-Host "Removing $($output.FullName)"
                 Remove-Item -LiteralPath $output.FullName -Recurse -Force -ErrorAction Stop
                 $removed++
             }

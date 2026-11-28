@@ -5,6 +5,9 @@ namespace LocalGPT.Interfaces;
 /// <summary>Provides provider-supported model lifecycle, storage, token, and local-network controls for the LocalGPT provider workbench.</summary>
 public interface IProviderRuntimeManagementService
 {
+    /// <summary>Downloads and verifies a model in the active local LM Studio provider's inventory after confirmation.</summary>
+    Task<LocalConsoleCommandResult> DownloadLmStudioModelAsync(AiProviderBootstrapProfile profile, string modelId, bool userConfirmed, CancellationToken cancellationToken = default);
+
     /// <summary>Loads one detached management snapshot for the selected provider profile.</summary>
     /// <param name="profile">Selected provider bootstrap profile.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>

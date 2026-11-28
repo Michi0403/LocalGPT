@@ -20,6 +20,7 @@ namespace LocalGPT.Services;
 /// <param name="artifacts">Local ai artifact service dependency used by the local AI runtime workflow to provide the corresponding application capability.</param>
 /// <param name="uploads">Chat upload workspace service dependency used by the local AI runtime workflow to provide the corresponding application capability.</param>
 /// <param name="platform">Platform runtime service dependency used by the local AI runtime workflow to provide the corresponding application capability.</param>
+/// <param name="hardwareInventory">Local hardware discovery used for accelerator profile suggestions.</param>
 /// <param name="environment">Web host environment dependency used by the local AI runtime workflow to provide the corresponding application capability.</param>
 /// <param name="runtimePolicy">Local gpt runtime policy data service dependency used by the local AI runtime workflow to provide the corresponding application capability.</param>
 /// <param name="console">Publishes setup progress to LocalGPT's operator console.</param>
@@ -34,6 +35,7 @@ public sealed partial class LocalAiRuntimeService(
     ILocalAiArtifactService artifacts,
     IChatUploadWorkspaceService uploads,
     IPlatformRuntimeService platform,
+    IHardwareInventoryService hardwareInventory,
     IWebHostEnvironment environment,
     ILocalGptRuntimePolicyDataService runtimePolicy,
     IConsoleCommandService console,
@@ -1534,7 +1536,12 @@ public sealed partial class LocalAiRuntimeService(
                 throw new InvalidOperationException($"Python package profile '{profile.Key}' contains no packages.");
             var arguments = new List<string> { "-u", "-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", "off" };
             if (accelerator is not null)
+            {
                 arguments.AddRange(["--index-url", accelerator.IndexUrl, "--only-binary", ":all:"]);
+                // AMD publishes the ROCm metapackage as a source archive. Keep wheel-only resolution for everything else.
+                if (accelerator.SourcePackage is { } sourcePackage)
+                    arguments.AddRange(["--no-binary", "rocm", sourcePackage]);
+            }
             arguments.AddRange(profile.Packages.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()));
             ReportInstallProgress(progress, $"Resolving packages for {profile.DisplayName}…");
             var result = await RunProcessAsync(environmentPython, arguments, environmentPath, TimeSpan.FromMinutes(45), cancellationToken, progress, profile.DisplayName).ConfigureAwait(false);

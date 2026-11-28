@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/publish-shipped-docs.yml'
       - 'build/Assert-PagesArtifact.ps1'
+      - 'build/Assert-MermaidLayout.ps1'
+      - 'build/ProcessArguments.Common.ps1'
       - '.github/pages/localgpt-kawaii-docs.zip'
       - 'src/LocalGPT/LocalGPT.csproj'
   workflow_dispatch:
@@ -40,6 +42,12 @@ jobs:
           if (-not (Test-Path 'pages-artifact/api/index.html')) { throw 'Missing API reference.' }
           if (-not (Test-Path 'pages-artifact/documentation-status.json')) { throw 'Missing documentation status.' }
 
+      - name: Verify multiline diagrams in the Pages artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./build/Assert-MermaidLayout.ps1 -SiteRoot 'pages-artifact' -BrowserPath (Get-Command google-chrome -ErrorAction Stop).Source
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
@@ -62,9 +70,33 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  diagram-layout:
+    name: Verify diagram layout on ${{ matrix.os }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the published diagrams in Chrome
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = [xml](Get-Content -LiteralPath 'src/LocalGPT/LocalGPT.csproj' -Raw)
+          $version = [string](($project.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version)
+          & ./build/Assert-PagesArtifact.ps1 -Archive '.github/pages/localgpt-kawaii-docs.zip' -Output 'pages-artifact' -ExpectedVersion $version
+          $browser = if ($IsWindows) {
+            Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          } else {
+            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+          }
+          & ./build/Assert-MermaidLayout.ps1 -SiteRoot 'pages-artifact' -BrowserPath $browser
+
   deploy:
     name: Deploy GitHub Pages
-    needs: build
+    needs: [build, diagram-layout]
     permissions:
       pages: write
       id-token: write

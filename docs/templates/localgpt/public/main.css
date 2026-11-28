@@ -2857,7 +2857,7 @@ html.localgpt-kawaii-docs .localgpt-mermaid-diagram {
   overflow: auto;
   padding: .9rem;
 }
-html.localgpt-kawaii-docs .localgpt-mermaid-diagram svg { display: block; height: auto !important; margin: 0 auto; max-width: 100% !important; }
+html.localgpt-kawaii-docs .localgpt-mermaid-diagram > svg { display: block; height: auto; margin: 0 auto; max-width: none; }
 @media (prefers-reduced-motion: reduce) {
   html.localgpt-kawaii-docs body::before,
   html.localgpt-kawaii-docs body::after { animation: none !important; }

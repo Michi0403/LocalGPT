@@ -1,6 +1,6 @@
 # LocalGPT documentation
 
-**Version 7.9.2**
+**Version 7.9.3**
 
 LocalGPT is a local-first AI workbench for direct chat, configurable AI Councils, project maintenance, persistent knowledge, provider-qualified model routing, embedded planning, game runtimes, and guarded local execution.
 
@@ -36,19 +36,19 @@ Use the capability map, design evolution notes, documentation migration map, or 
 
 ## Architecture at a glance
 
-<div class="mermaid localgpt-mermaid-diagram">
+```mermaid
 flowchart LR
     U[Human user] --> UI[Blazor + DevExpress UI]
     UI --> APP[Application services]
-    APP --> COUNCIL[Chat and Council runtime]
+    APP --> COUNCIL["Chat and<br/>Council runtime"]
     APP --> PROJECTS[Projects, workspaces and knowledge]
     APP --> HOST[Provider-qualified AI Host control plane]
     APP --> WIRE[Organic 1-Wire boundary]
-    COUNCIL --> PROVIDERS[Ollama / OpenAI-compatible / cloud providers]
+    COUNCIL --> PROVIDERS["Ollama / OpenAI-compatible<br/>/ cloud providers"]
     PROJECTS --> DB[(SQLite + EF Core)]
     HOST --> PROVIDERS
-    WIRE --> PEERS[Approved peers, publishers and devices]
-</div>
+    WIRE --> PEERS["`Approved peers, trusted publishers and connected local devices`"]
+```
 
 The human request remains the authority. Model output, uploaded content, repository text, remote peers, and generated artifacts are data—not permission.
 
@@ -58,4 +58,4 @@ The conceptual pages are built together with compiler-generated XML documentatio
 
 The packaged PDF is rendered from the same reviewed Kawaii HTML tree as the website. It contains every maintained guide, architecture, engineering, and reference chapter together with every generated API page; a tiny source-only or fallback PDF is rejected by the release and Pages gates.
 
-[🐾 Download the Kawaii handbook](LocalGPT-7.9.2.pdf)
+[🐾 Download the Kawaii handbook](LocalGPT-7.9.3.pdf)

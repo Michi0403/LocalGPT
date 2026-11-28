@@ -136,6 +136,7 @@ namespace LocalGPT
                     builder.Services.AddSingleton<IOllamaPlatformService, GenericOllamaPlatformService>();
                     builder.Services.AddSingleton<ILmStudioPlatformService, GenericLmStudioPlatformService>();
                 }
+                builder.Services.AddSingleton<OllamaListenerInspector>();
                 builder.Services.AddSingleton<IOllamaProcessService, OllamaProcessService>();
                 builder.Services.AddSingleton<IAiFeatureReportService, AiFeatureReportService>();
                 builder.Services.AddSingleton<ProjectBuildArgumentTemplate>();
@@ -207,6 +208,12 @@ namespace LocalGPT
                     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = true });
                 builder.Services.AddHttpClient("LocalGPTProviderRuntime", client =>
                     client.Timeout = TimeSpan.FromSeconds(30))
+                    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+                builder.Services.AddHttpClient("LocalGPTOllamaLoopback", client =>
+                    client.Timeout = Timeout.InfiniteTimeSpan)
+                    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
+                builder.Services.AddHttpClient("LocalGPTOllamaPull", client =>
+                    client.Timeout = Timeout.InfiniteTimeSpan)
                     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
                 var configuredDatabasePath = builder.Configuration[$"{LocalGptDatabaseOptions.SectionName}:Path"];

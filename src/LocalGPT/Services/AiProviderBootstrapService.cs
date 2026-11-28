@@ -17,6 +17,7 @@ namespace LocalGPT.Services;
 /// <param name="ollamaPlatform">Platform-owned Ollama executable resolver used to keep Finder/desktop launches independent of shell PATH setup.</param>
 /// <param name="ollamaProcesses">Existing Ollama process lifecycle service used instead of running a long-lived <c>ollama serve</c> command in the bounded foreground console.</param>
 /// <param name="lmStudioPlatform">Platform-owned LM Studio/llmster executable resolver used to keep Finder/desktop launches independent of shell PATH setup.</param>
+/// <param name="runtimeManagement">Verifies the downloaded-model inventory for guided LM Studio downloads.</param>
 /// <param name="logger">Writes bounded provider-bootstrap diagnostics without logging command text.</param>
 /// <param name="options">Options containing the caller-supplied values that control this operation.</param>
 /// <param name="configurationWriter">Configuration writer dependency used by the AI provider bootstrap workflow to provide the corresponding application capability.</param>
@@ -34,6 +35,7 @@ public sealed class AiProviderBootstrapService(
     IOllamaPlatformService ollamaPlatform,
     IOllamaProcessService ollamaProcesses,
     ILmStudioPlatformService lmStudioPlatform,
+    IProviderRuntimeManagementService runtimeManagement,
     ILogger<AiProviderBootstrapService> logger) : IAiProviderBootstrapService
 {
     /// <summary>Maintained offline Ollama alias baseline additively merged into older persisted bootstrap profiles; live provider search remains authoritative for newer/community models.</summary>
@@ -202,6 +204,12 @@ public sealed class AiProviderBootstrapService(
                 .Select(group => group.First())
                 .OrderBy(item => item.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+            var localOllama = result.FirstOrDefault(profile => profile.Key is "ollama-windows" or "ollama-macos" or "ollama-linux");
+            if (localOllama is not null && Uri.TryCreate(localOllama.Endpoint, UriKind.Absolute, out var endpoint)
+                && endpoint.IsLoopback && endpoint.Port == 11434 && endpoint.AbsolutePath == "/")
+            {
+                localOllama.Endpoint = ollamaProcesses.GetLocalEndpoint(ollamaProcesses.ReadRuntimeOptions()).GetLeftPart(UriPartial.Authority);
+            }
             logger.LogInformation("Loaded {ProfileCount} knowledge-backed AI-provider bootstrap profile(s) for platform {Platform}.", result.Count, platform);
             return result;
         }
@@ -281,6 +289,10 @@ public sealed class AiProviderBootstrapService(
             {
                 if (!userConfirmed)
                     throw new InvalidOperationException("Starting Ollama requires explicit user confirmation.");
+                if (!Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var endpoint) || !endpoint.IsLoopback)
+                    throw new InvalidOperationException("Manage this Ollama server on its host. LocalGPT starts only its configured local listener.");
+                if (endpoint.Port != ollamaProcesses.GetLocalEndpoint(ollamaProcesses.ReadRuntimeOptions()).Port || endpoint.Scheme != Uri.UriSchemeHttp)
+                    throw new InvalidOperationException("This profile points to a different listener. Configure the Ollama port in Install or start that listener on its host.");
                 var status = await ollamaProcesses.StartAsync(cancellationToken).ConfigureAwait(false);
                 return CreateOllamaProcessResult(status);
             }
@@ -298,6 +310,17 @@ public sealed class AiProviderBootstrapService(
         {
             var profile = await RequireProfileAsync(profileKey, cancellationToken).ConfigureAwait(false);
             var resolved = await ResolveModelIdAsync(profileKey, modelId, cancellationToken).ConfigureAwait(false);
+            if (IsOllamaProfile(profile))
+            {
+                if (!userConfirmed)
+                    throw new InvalidOperationException("Pulling an Ollama model requires explicit user confirmation.");
+                if (!Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var endpoint)
+                    || endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length != 0)
+                    throw new InvalidOperationException("Select a valid Ollama HTTP endpoint before pulling a model.");
+                return await ollamaProcesses.PullAsync(endpoint, resolved, cancellationToken).ConfigureAwait(false);
+            }
+            if (profile.Key is "lmstudio-windows" or "lmstudio-macos" or "lmstudio-linux")
+                return await runtimeManagement.DownloadLmStudioModelAsync(profile, resolved, userConfirmed, cancellationToken).ConfigureAwait(false);
             var command = profile.InstallModelCommandTemplate.Replace("{{model}}", resolved, StringComparison.Ordinal);
             return await ExecuteProfileCommandAsync(profile, $"Install model {resolved}", command, isReadOnly: false, userConfirmed, cancellationToken).ConfigureAwait(false);
         }
@@ -445,37 +468,38 @@ public sealed class AiProviderBootstrapService(
     /// <returns>Environment entries passed only to the reviewed provider command.</returns>
     private List<ToolchainEnvironmentVariableSetting> BuildProviderCommandEnvironment(AiProviderBootstrapProfile profile)
     {
+        var environment = new List<ToolchainEnvironmentVariableSetting>();
+        if (IsOllamaProfile(profile) && Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var endpoint)
+            && endpoint.Scheme is "http" or "https" && endpoint.UserInfo.Length == 0)
+            environment.Add(new() { Name = "OLLAMA_HOST", Value = endpoint.AbsoluteUri, Source = "Selected Ollama endpoint", IsEnabled = true });
         try
         {
             var executable = ResolveProviderExecutable(profile);
             if (string.IsNullOrWhiteSpace(executable))
-                return [];
+                return environment;
 
             var directory = Path.GetDirectoryName(executable);
             if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
-                return [];
+                return environment;
 
             var inheritedPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
             var pathEntries = inheritedPath
                 .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(item => !string.Equals(item, directory, platformRuntime.PathComparison));
             var value = string.Join(Path.PathSeparator, new[] { directory }.Concat(pathEntries));
-            return
-            [
-                new ToolchainEnvironmentVariableSetting
-                {
-                    Name = "PATH",
-                    Value = value,
-                    Source = $"LocalGPT {profile.DisplayName} platform discovery",
-                    IsEnabled = true
-                }
-            ];
+            environment.Add(new()
+            {
+                Name = "PATH",
+                Value = value,
+                Source = $"LocalGPT {profile.DisplayName} platform discovery",
+                IsEnabled = true
+            });
         }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Could not enrich provider command PATH for profile {ProfileKey}; inherited PATH will be used.", profile.Key);
-            return [];
         }
+        return environment;
     }
 
     /// <summary>Resolves the CLI executable associated with a built-in local provider profile.</summary>
@@ -530,8 +554,8 @@ public sealed class AiProviderBootstrapService(
             return new LocalConsoleCommandResult
             {
                 OperationId = Guid.NewGuid(),
-                Succeeded = status.IsRunning,
-                ExitCode = status.IsRunning ? 0 : null,
+                Succeeded = status.OperationSucceeded,
+                ExitCode = status.OperationSucceeded ? 0 : null,
                 Shell = nameof(IOllamaProcessService),
                 StandardOutput = status.Message,
                 Status = status.Message

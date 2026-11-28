@@ -87,7 +87,7 @@
                                 <code>@(string.IsNullOrWhiteSpace(management.ProviderDefaultModelDirectory) ? T("Not resolved") : management.ProviderDefaultModelDirectory)</code>
                             </div>
                             <div>
-                                <span>@T("Inherited OLLAMA_MODELS")</span>
+                                <span>@T("LocalGPT environment")</span>
                                 <code>@(string.IsNullOrWhiteSpace(management.InheritedModelDirectory) ? T("Not set") : management.InheritedModelDirectory)</code>
                             </div>
                             <div>
@@ -95,7 +95,7 @@
                                 <code>@(string.IsNullOrWhiteSpace(management.Ollama.ModelDirectory) ? T("Not set") : management.Ollama.ModelDirectory)</code>
                             </div>
                             <div>
-                                <span>@T("Effective model store")</span>
+                                <span>@T("Verified live model store")</span>
                                 <code>@(string.IsNullOrWhiteSpace(management.EffectiveModelDirectory) ? T("Not resolved") : management.EffectiveModelDirectory)</code>
                                 <small>@T("Effective source"): @T(management.EffectiveModelDirectorySource)</small>
                             </div>
@@ -227,6 +227,7 @@
                     <DxFormLayoutItem Caption="@T("Model storage directory")" ColSpanMd="12">
                         <div class="provider-runtime-readonly-path"><strong>@management.ModelDirectory</strong></div>
                         <small>@management.ModelDirectoryGuidance</small>
+                        <div><a href="https://lmstudio.ai/docs/app/basics/download-model" target="_blank" rel="noopener noreferrer">@T("How to change the LM Studio model directory")</a></div>
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption="@T("Server bind address")" ColSpanMd="4">
                         <DxComboBox Data="@bindAddressChoices" @bind-Value="management.LmStudio.BindAddress" />
@@ -512,8 +513,8 @@
             await SetBusyAsync(true).ConfigureAwait(false);
             await RuntimeManagement.SaveOllamaRuntimeOptionsAsync(management.Ollama).ConfigureAwait(false);
             UpdateSelectedProfileEndpoint(management.Ollama.BindAddress, management.Ollama.Port, openAiCompatible: false);
-            var status = await OllamaProcesses.RestartAsync().ConfigureAwait(false);
-            await SetStatusAsync(T(status.Message), !status.IsRunning).ConfigureAwait(false);
+            var status = await OllamaProcesses.RestartAsync(management.Ollama).ConfigureAwait(false);
+            await SetStatusAsync(T(status.Message), !status.OperationSucceeded).ConfigureAwait(false);
             await RefreshAsync().ConfigureAwait(false);
         }
         catch (Exception exception)
