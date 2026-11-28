@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory)][string]$RepositoryRoot,
     [Parameter(Mandatory)][string]$AssemblyPath,
     [Parameter(Mandatory)][string]$XmlDocumentationPath,

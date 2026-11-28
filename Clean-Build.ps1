@@ -25,6 +25,12 @@ if ($LASTEXITCODE -ne 0 -or -not [string]::Equals([IO.Path]::GetFullPath($gitRoo
     throw 'Run this script from a Git checkout containing the repository build scripts.'
 }
 
+$repositoryBuildLock = $null
+if (-not $WhatIfPreference) {
+    . (Join-Path $repository 'build/RepositoryBuildLock.Common.ps1')
+    $repositoryBuildLock = Enter-LocalGptRepositoryBuildLock -RepositoryRoot $repository -Operation 'build cleanup'
+}
+try {
 $trackedFiles = @(& $git -C $repository -c core.quotePath=false ls-files)
 if ($LASTEXITCODE -ne 0) {
     throw 'Could not read the Git index for cleanup.'
@@ -184,4 +190,8 @@ if ($WhatIfPreference) {
 }
 else {
     Write-Host "Cleanup complete. Removed $removed, left in place $($eligible - $removed), skipped $skipped, already absent $missing."
+}
+}
+finally {
+    if ($null -ne $repositoryBuildLock) { $repositoryBuildLock.Dispose() }
 }

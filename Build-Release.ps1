@@ -47,6 +47,9 @@ function Initialize-BuildConsoleEncoding {
 Initialize-BuildConsoleEncoding
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $root 'build/RepositoryBuildLock.Common.ps1')
+$repositoryBuildLock = Enter-LocalGptRepositoryBuildLock -RepositoryRoot $root -Operation 'the release build'
+try {
 $buildStorageScript = Join-Path $root 'build/RepositoryBuildStorage.Common.ps1'
 if (-not (Test-Path -LiteralPath $buildStorageScript -PathType Leaf)) { throw "Repository build-storage helper is missing: $buildStorageScript" }
 . $buildStorageScript
@@ -71,6 +74,7 @@ $wslCommonScript = Join-Path $root 'build/WslRelease.Common.ps1'
 if (-not (Test-Path -LiteralPath $wslCommonScript -PathType Leaf)) { throw "WSL release helper is missing: $wslCommonScript" }
 . $wslCommonScript
 & (Join-Path $root 'build/Assert-PowerShellCompatibility.ps1')
+& (Join-Path $root 'build/Assert-ReleaseSourceFingerprint.ps1')
 & (Join-Path $root 'build/Assert-ProjectVersionResolution.ps1')
 # Check platform ownership and sandbox isolation before licensing/Node provisioning:
 # the same contracts must fail early on every release host, not after setup work.
@@ -241,33 +245,7 @@ if ($appVersion -notmatch '^\d+\.[0-9]\.[0-9]$') {
     throw "LocalGPT application release version '$appVersion' must follow the repository's Major.Minor.Patch convention with single-digit minor/patch fields. Update LocalGPT.csproj before packaging."
 }
 
-function Get-ReleaseSourceFingerprint {
-    $rootFull = [IO.Path]::GetFullPath($root).TrimEnd([char[]]@('\', '/'))
-    $rootPrefix = $rootFull + [IO.Path]::DirectorySeparatorChar
-    $excludedSegments = @('.git', '.vs', 'artifacts', 'bin', 'obj', '__pycache__', '.pytest_cache', 'packages')
-    $fingerprintLines = New-Object 'System.Collections.Generic.List[string]'
-    $files = @(Get-ChildItem -LiteralPath $rootFull -File -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object FullName)
-    foreach ($file in $files) {
-        if (-not $file.FullName.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
-        $relative = $file.FullName.Substring($rootPrefix.Length).Replace('\', '/')
-        $segments = @($relative -split '/')
-        if (@($segments | Where-Object { $_ -in $excludedSegments }).Count -gt 0) { continue }
-        if ($relative.StartsWith('src/LocalGPT/wwwroot/help-docs/', [StringComparison]::OrdinalIgnoreCase)) { continue }
-        if ($relative.StartsWith('.github/pages/', [StringComparison]::OrdinalIgnoreCase)) { continue }
-        if ($file.Extension -in @('.pyc', '.pyo')) { continue }
-        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-        [void]$fingerprintLines.Add("$relative`t$hash")
-    }
-    if ($fingerprintLines.Count -eq 0) { throw 'Release source fingerprint cannot be computed from an empty source set.' }
-    $payload = [Text.Encoding]::UTF8.GetBytes(($fingerprintLines -join "`n"))
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try {
-        return ([BitConverter]::ToString($sha.ComputeHash($payload))).Replace('-', '').ToLowerInvariant()
-    }
-    finally {
-        $sha.Dispose()
-    }
-}
+. (Join-Path $root 'build/ReleaseSourceFingerprint.Common.ps1')
 
 function Initialize-ReleaseArtifactSourceIdentity {
     param([Parameter(Mandatory)][string]$Version)
@@ -294,7 +272,7 @@ function Initialize-ReleaseArtifactSourceIdentity {
 }
 
 $script:runtimeResumeDirectory = Join-Path $artifacts ".runtime-resume-$appVersion"
-$script:releaseSourceFingerprint = Get-ReleaseSourceFingerprint
+$script:releaseSourceFingerprint = Get-ReleaseSourceFingerprint -RepositoryRoot $root
 Initialize-ReleaseArtifactSourceIdentity -Version $appVersion
 
 
@@ -1271,3 +1249,7 @@ $releaseBundle = if ($SkipReleaseBundle) { $artifacts } else { Join-Path $artifa
 Write-Host "Release output: $releaseBundle" -ForegroundColor Green
 Write-Host "Protocol package cache: $(Join-Path $artifacts $wirePackageName)" -ForegroundColor Green
 Write-Host "Release-packaging package cache: $(Join-Path $artifacts $releasePackagingPackageName)" -ForegroundColor Green
+}
+finally {
+    $repositoryBuildLock.Dispose()
+}

@@ -129,15 +129,19 @@ The PowerShell build entry points are intended to run from Windows PowerShell 5.
 
 ```powershell
 # Windows
-.\Build-LocalDevelopment.ps1 -Configuration Debug -Platform x64
+.\Build-LocalDevelopment.cmd -Configuration Debug -Platform x64
 
 # macOS / Linux
 pwsh ./Build-LocalDevelopment.ps1 -Configuration Debug -Platform arm64
 ```
 
+On Windows, use `Build-LocalDevelopment.cmd` and `Build-Release.cmd` to start the checked-in scripts with a process-scoped execution policy. The wrappers leave your user and machine settings intact. For direct script invocation, inspect effective policies with `Get-ExecutionPolicy -List`.
+
 The development and release scripts restore the pinned .NET tools from both the root and application manifests before compilation. To refresh the workloads for the active SDK as part of a build, pass `-DotNetWorkloads Update`. If your SDK installation requires administrator access on macOS or Linux, use `-DotNetWorkloads UpdateWithSudo`. Only the workload update runs through `sudo`.
 
-After builds finish, run `pwsh ./Clean-Build.ps1 -WhatIf` to preview removal of generated docs, checkout-local caches, and project `bin`/`obj` folders. Run it without `-WhatIf` to clean. The script preserves packaged releases, package feeds, and published documentation snapshots. Pass `-ReleaseOutputRoot` with any custom release output path inside a cleanup folder.
+Run one build or cleanup at a time per checkout. The PowerShell entry points share a checkout lock. Finish any active Visual Studio build before starting a PowerShell build or cleanup in that checkout.
+
+Run `pwsh ./Clean-Build.ps1 -WhatIf` to preview removal of generated docs, checkout-local caches, and project `bin`/`obj` folders. Run it without `-WhatIf` to clean. The script preserves packaged releases, package feeds, and published documentation snapshots. Pass `-ReleaseOutputRoot` with any custom release output path inside a cleanup folder.
 
 `NuGet.Config` no longer requires a repository-local `./packages` folder for ordinary source builds. The release scripts inject that source explicitly only when they intentionally consume the locally packed wire-protocol package.
 

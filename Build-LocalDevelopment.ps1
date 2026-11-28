@@ -22,6 +22,9 @@ function Initialize-BuildConsoleEncoding {
 }
 Initialize-BuildConsoleEncoding
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $root 'build/RepositoryBuildLock.Common.ps1')
+$repositoryBuildLock = Enter-LocalGptRepositoryBuildLock -RepositoryRoot $root -Operation 'the development build'
+try {
 $buildStorage = if (-not [string]::IsNullOrWhiteSpace($env:FUTURE2_BUILD_STORAGE_ROOT)) {
     . (Join-Path $root 'build/RepositoryBuildStorage.Common.ps1')
     Initialize-Future2RepositoryBuildStorage -RepositoryRoot $root
@@ -216,3 +219,7 @@ if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropS
 
 $dependencyMode = if ($UseWireProtocolPackage) { "package" } else { "source project" }
 Write-Host "LocalGPT development build completed in protocol -> app ($dependencyMode graph) -> installer -> documentation order, including the WinUI wrapper on Windows." -ForegroundColor Green
+}
+finally {
+    $repositoryBuildLock.Dispose()
+}
