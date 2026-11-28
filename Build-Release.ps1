@@ -128,6 +128,7 @@ $documentationToolCacheBase = Get-LocalGptDocumentationToolCacheRoot -FallbackRo
 $documentationCacheRoot = Join-Path $documentationToolCacheBase 'release-payload/LocalGPT' 
 $documentationPrepared = $false
 $releaseZipPaths = New-Object 'System.Collections.Generic.List[string]'
+$deferMacNotarization = $false
 # The release packaging NuGet version is owned by its project, not by a
 # second constant in the release coordinator. This remains independent of
 # the LocalGPT application version and the 1-Wire protocol package version.
@@ -287,10 +288,12 @@ function Initialize-ReleaseArtifactSourceIdentity {
             Remove-Item -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath (Join-Path $artifacts 'LocalGPT.app') -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath (Join-Path $artifacts 'staging') -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $script:runtimeResumeDirectory -Recurse -Force -ErrorAction SilentlyContinue
     }
     [IO.File]::WriteAllText($markerPath, "$($script:releaseSourceFingerprint)`n", (New-Object Text.UTF8Encoding($false)))
 }
 
+$script:runtimeResumeDirectory = Join-Path $artifacts ".runtime-resume-$appVersion"
 $script:releaseSourceFingerprint = Get-ReleaseSourceFingerprint
 Initialize-ReleaseArtifactSourceIdentity -Version $appVersion
 
@@ -535,7 +538,7 @@ function Test-VersionDirectoryName {
 }
 
 function Test-ExistingReleaseBundleComplete {
-    param([Parameter(Mandatory)][string]$Version)
+    param([Parameter(Mandatory)][string]$Version, [string[]]$RequiredArtifacts = @())
     $versionDirectory = Join-Path $artifacts $Version
     $sourceFingerprintPath = Join-Path $versionDirectory 'SOURCE-SHA256.txt'
     if (-not (Test-Path -LiteralPath $sourceFingerprintPath -PathType Leaf)) { return $false }
@@ -557,7 +560,7 @@ function Test-ExistingReleaseBundleComplete {
         if (-not [string]::Equals($expectedHash, $actualHash, [StringComparison]::Ordinal)) { return $false }
         [void]$manifestNames.Add($name)
     }
-    $requiredBundleNames = @($wirePackageName, $releasePackagingPackageName, "LocalGPT-$Version.pdf", 'THIRD-PARTY-NOTICES.txt')
+    $requiredBundleNames = @($wirePackageName, $releasePackagingPackageName, "LocalGPT-$Version.pdf", 'THIRD-PARTY-NOTICES.txt') + $RequiredArtifacts
     foreach ($requiredBundleName in $requiredBundleNames) {
         if (-not $manifestNames.Contains($requiredBundleName)) { return $false }
     }
@@ -630,14 +633,15 @@ function Complete-ReleaseBundle {
         [Parameter(Mandatory)][string]$WireProtocolPackagePath,
         [Parameter(Mandatory)][string]$ReleasePackagingPackagePath,
         [Parameter(Mandatory)][string]$SetupIconPath,
-        [Parameter(Mandatory)][bool]$RequireWindowsX64Setup
+        [Parameter(Mandatory)][bool]$RequireWindowsX64Setup,
+        [Parameter(Mandatory)][string[]]$RequiredArtifacts
     )
 
     $versionDirectory = Join-Path $artifacts $Version
     if ($ForceRebuildArtifacts -and (Test-Path -LiteralPath $versionDirectory -PathType Container)) {
         Remove-Item -LiteralPath $versionDirectory -Recurse -Force
     }
-    if ((Test-ExistingReleaseBundleComplete -Version $Version) -and -not $ForceRebuildArtifacts) {
+    if ((Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts) -and -not $ForceRebuildArtifacts) {
         Write-Host "Upload-ready release bundle already exists and all SHA-256 entries validate: $versionDirectory" -ForegroundColor Green
         return
     }
@@ -645,6 +649,11 @@ function Complete-ReleaseBundle {
 
     $uniqueZipPaths = @($ReleaseZipPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
     if ($uniqueZipPaths.Count -eq 0) { throw "No release artifacts were produced for release $Version." }
+    $producedNames = @($uniqueZipPaths | ForEach-Object { [IO.Path]::GetFileName($_) })
+    foreach ($required in $RequiredArtifacts) {
+        if ($required -ceq 'LocalGPTInstallerConsole.exe') { continue }
+        if ($required -cnotin $producedNames) { throw "Required release artifact was not produced: $required" }
+    }
 
     # The GitHub release's standalone setup executable is not in artifacts/release/setupwinx64.
     # Publish-Runtime writes the authoritative win-x64 setup into staging/<version>/win-x64/setup.
@@ -685,13 +694,8 @@ function Complete-ReleaseBundle {
         "$hash  $($file.Name)"
     }
     [IO.File]::WriteAllLines($checksumPath, [string[]]$checksumLines, (New-Object Text.UTF8Encoding($false)))
-    if (-not (Test-ExistingReleaseBundleComplete -Version $Version)) { throw "Release bundle checksum verification failed after assembly: $versionDirectory" }
+    if (-not (Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts)) { throw "Release bundle checksum verification failed after assembly: $versionDirectory" }
     Write-Host "Upload-ready release bundle: $versionDirectory" -ForegroundColor Green
-}
-
-if (-not $ForceRebuildArtifacts -and -not $SkipReleaseBundle -and $Runtime -eq 'all' -and (Test-ExistingReleaseBundleComplete -Version $appVersion)) {
-    Write-Host "Release $appVersion is already complete and SHA-256 verified at $(Join-Path $artifacts $appVersion). Nothing will be rebuilt or resubmitted. Use -ForceRebuildArtifacts to intentionally rebuild it." -ForegroundColor Green
-    return
 }
 
 function Ensure-WireProtocolPackage {
@@ -749,7 +753,7 @@ function Publish-UnixRuntime {
     $setupPublishFolder = Join-Path $artifacts ("staging/$appVersion/$Rid/setup")
     if ($Rid.StartsWith('osx-') -and -not $ForceRebuildArtifacts) {
         $existingNativeArtifacts = @(
-            & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName 'LocalGPT' -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -ProbeExistingArtifactsOnly -MacIconSource (Join-Path $root 'src/LocalGPT/wwwroot/android-chrome-512x512.png') -DmgBackgroundPath (Join-Path $root 'build/assets/LocalGPT-dmg-background.png')
+            & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName 'LocalGPT' -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -ProbeExistingArtifactsOnly -DeferMacNotarization:$script:deferMacNotarization
         )
         # Native packages may be cached, but the matching portable installer ZIP pair
         # must exist too; otherwise the release is incomplete and must be rebuilt.
@@ -823,7 +827,7 @@ function Publish-UnixRuntime {
         $script:releaseZipPaths.Add($portableSetupZip)
         Write-Host "Created portable $Rid application/setup ZIPs $portableAppZip and $portableSetupZip." -ForegroundColor Green
 
-        $nativeArtifacts = & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName $appExecutable -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -UseContainerFallback:$UseContainerPackaging -ProvisionHomebrewTools:$ProvisionNativePackagingTools -RequireOptionalPackages:$RequireOptionalNativePackages -ForceRebuildArtifacts:$ForceRebuildArtifacts -MacIconSource (Join-Path $root 'src/LocalGPT/wwwroot/android-chrome-512x512.png') -DmgBackgroundPath (Join-Path $root 'build/assets/LocalGPT-dmg-background.png')
+        $nativeArtifacts = & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName $appExecutable -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -UseContainerFallback:$UseContainerPackaging -ProvisionHomebrewTools:$ProvisionNativePackagingTools -RequireOptionalPackages:$RequireOptionalNativePackages -ForceRebuildArtifacts:$ForceRebuildArtifacts -DeferMacNotarization:$script:deferMacNotarization -MacIconSource (Join-Path $root 'src/LocalGPT/wwwroot/android-chrome-512x512.png') -DmgBackgroundPath (Join-Path $root 'build/assets/LocalGPT-dmg-background.png')
         foreach ($artifact in @($nativeArtifacts)) { if (-not [string]::IsNullOrWhiteSpace([string]$artifact)) { $script:releaseZipPaths.Add([string]$artifact) } }
         # Native artifacts are now complete; do not keep another multi-gigabyte documentation-bearing RID tree alive.
         Remove-Item -LiteralPath $publishFolder, $setupPublishFolder -Recurse -Force -ErrorAction SilentlyContinue
@@ -975,6 +979,98 @@ function Publish-Runtime {
     Write-Host "Created portable ZIP $setupZip" -ForegroundColor Green
 }
 
+function Get-RequiredRuntimeArtifactNames([string]$Rid, [string]$Version) {
+    $profile = Resolve-ReleaseProfile $Rid
+    $profile.AppAsset
+    $profile.SetupAsset
+    $baseName = "LocalGPT-$Version-$Rid-full"
+    if ($Rid.StartsWith('osx-')) { "$baseName.tar.gz"; "$baseName.dmg"; "$baseName.pkg" }
+    elseif ($Rid.StartsWith('linux-')) { "$baseName.tar.gz"; "$baseName.deb" }
+    elseif ($Rid -eq 'win-x64') { 'LocalGPTInstallerConsole.exe' }
+}
+
+function Get-RuntimeResumeKey {
+    return "$script:releaseSourceFingerprint|$Configuration|$IncludeWindowsWrapper|$UseContainerPackaging|$ProvisionNativePackagingTools|$RequireOptionalNativePackages"
+}
+
+function Get-ResumableRuntimeFiles([string]$Rid) {
+    if ($ForceRebuildArtifacts) { return }
+    $manifestPath = Join-Path $script:runtimeResumeDirectory "$Rid.json"
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { return }
+    try {
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        if ($manifest.Key -cne (Get-RuntimeResumeKey)) { return }
+        $names = @($manifest.Files | ForEach-Object Name)
+        foreach ($required in (Get-RequiredRuntimeArtifactNames -Rid $Rid -Version $appVersion)) {
+            if ($required -cnotin $names) { return }
+        }
+        $resolved = [Collections.Generic.List[string]]::new()
+        foreach ($entry in $manifest.Files) {
+            $name = [string]$entry.Name
+            if ($name -notmatch '^[0-9A-Za-z][0-9A-Za-z._-]+$') { return }
+            $standalone = $name -ceq 'LocalGPTInstallerConsole.exe'
+            if ($standalone -and $Rid -ne 'win-x64') { return }
+            $path = if ($standalone) { Join-Path $script:runtimeResumeDirectory $name } else { Join-Path $artifacts $name }
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf) -and -not $standalone) { $path = Join-Path $artifacts "$appVersion/$name" }
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path).Hash -cne $entry.Sha256) { return }
+            if (-not $standalone) { $resolved.Add($path) }
+        }
+        return $resolved.ToArray()
+    }
+    catch { Write-Warning "Could not verify the $Rid release cache. Its packages will be rebuilt: $($_.Exception.Message)" }
+}
+
+function Save-ResumableRuntimeFiles([string]$Rid, [string[]]$Paths) {
+    New-Item -ItemType Directory -Path $script:runtimeResumeDirectory -Force | Out-Null
+    if ($Rid -eq 'win-x64') {
+        $standalone = Join-Path $script:runtimeResumeDirectory 'LocalGPTInstallerConsole.exe'
+        Copy-Item -LiteralPath (Join-Path $artifacts "staging/$appVersion/$Rid/setup/LocalGPTInstallerConsole.exe") -Destination $standalone -Force
+        $Paths += $standalone
+    }
+    $files = @(foreach ($path in $Paths) {
+        @{ Name = [IO.Path]::GetFileName($path); Sha256 = (Get-FileHash -LiteralPath $path).Hash }
+    })
+    $manifestPath = Join-Path $script:runtimeResumeDirectory "$Rid.json"
+    $temporary = "$manifestPath.tmp"
+    @{ Key = Get-RuntimeResumeKey; Files = $files } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $temporary -Encoding utf8
+    if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+        [IO.File]::Replace($temporary, $manifestPath, [NullString]::Value)
+    }
+    else { [IO.File]::Move($temporary, $manifestPath) }
+}
+
+function Invoke-MacCoordinatedReleaseWork([string[]]$Runtimes, [scriptblock]$Publish, [scriptblock]$Finalize) {
+    $problems = [Collections.Generic.List[string]]::new()
+    foreach ($rid in $Runtimes) {
+        try {
+            & $Publish $rid
+            Write-Host "$rid packaging completed." -ForegroundColor Green
+        }
+        catch {
+            $problem = "$rid packaging failed. $($_.Exception.Message)"
+            $problems.Add($problem)
+            Write-Warning $problem
+        }
+    }
+    foreach ($rid in $Runtimes | Where-Object { $_.StartsWith('osx-') }) {
+        foreach ($kind in @('dmg','pkg')) {
+            try {
+                & $Finalize $rid $kind
+                Write-Host "$rid $kind notarization verified." -ForegroundColor Green
+            }
+            catch {
+                $status = if ($_.Exception -is [TimeoutException]) { 'pending' } else { 'failed' }
+                $problem = "$rid $kind notarization $status. $($_.Exception.Message)"
+                $problems.Add($problem)
+                Write-Warning $problem
+            }
+        }
+    }
+    if ($problems.Count -gt 0) {
+        throw "Release bundle withheld. Runtime and notarization results:$([Environment]::NewLine)$($problems -join [Environment]::NewLine)"
+    }
+}
+
 $releaseHost = Get-ReleaseHostFamily
 $runtimes = if ($Runtime -eq "all") {
     @(Get-HostDefaultRuntimes)
@@ -1037,6 +1133,13 @@ if ($releaseHost -eq 'Windows' -and -not $WslChildBuild -and $WslLinux -ne 'Off'
 
 $displayRuntimes = @($runtimes) + @($wslLinuxRuntimes | ForEach-Object { "$_ (WSL)" })
 Write-Host "Release host $releaseHost selected runtime(s): $($displayRuntimes -join ', ')" -ForegroundColor Cyan
+$requiredReleaseArtifacts = @(foreach ($rid in @($runtimes) + @($wslLinuxRuntimes)) {
+    Get-RequiredRuntimeArtifactNames -Rid $rid -Version $appVersion
+})
+if (-not $ForceRebuildArtifacts -and -not $SkipReleaseBundle -and (Test-ExistingReleaseBundleComplete -Version $appVersion -RequiredArtifacts $requiredReleaseArtifacts)) {
+    Write-Host "Release $appVersion already contains all requested packages, and its SHA-256 checksums match: $(Join-Path $artifacts $appVersion)" -ForegroundColor Green
+    return
+}
 if ($Runtime -eq 'all') {
     Write-Host "Runtime 'all' is host-aware. Use -Runtime all-rids only for an explicit cross-host publish attempt." -ForegroundColor DarkCyan
     if ($releaseHost -eq 'Windows' -and $wslLinuxRuntimes.Count -gt 0) {
@@ -1048,7 +1151,9 @@ if ($Runtime -eq 'all') {
         if ($IncludeWindowsWrapper) { Write-Host 'The optional WinUI/WebView wrapper remains Windows-host-only and is skipped on macOS.' -ForegroundColor DarkCyan }
     }
 }
-& (Join-Path $root 'build/Initialize-MacReleaseTrust.ps1') -ProductName 'LocalGPT' -SelectedRuntimes @($runtimes) -AllowUnsignedMacPackages:$AllowUnsignedMacPackages
+$deferMacNotarization = $releaseHost -eq 'macOS' -and @($runtimes | Where-Object { $_.StartsWith('osx-') }).Count -gt 0 -and
+    (-not $AllowUnsignedMacPackages -or $env:MACOS_REQUIRE_NOTARIZATION -match '^(1|true|yes|on)$')
+& (Join-Path $root 'build/Initialize-MacReleaseTrust.ps1') -ProductName 'LocalGPT' -SelectedRuntimes @($runtimes) -AllowUnsignedMacPackages:$AllowUnsignedMacPackages -DeferNotaryProfileCheck:$deferMacNotarization
 $requiresNativePackaging = @($runtimes | Where-Object { -not $_.StartsWith('win-') }).Count -gt 0
 
 New-Item -ItemType Directory -Path $artifacts -Force | Out-Null
@@ -1081,7 +1186,27 @@ Write-Host "LocalGPT installer compile preflight passed." -ForegroundColor Green
 Prepare-LocalGptDocumentation
 
 try {
-    foreach ($rid in $runtimes) { Publish-Runtime $rid }
+    if ($deferMacNotarization) {
+        Invoke-MacCoordinatedReleaseWork -Runtimes $runtimes -Publish {
+            param($Rid)
+            $isMacRuntime = $Rid.StartsWith('osx-')
+            $cached = if (-not $isMacRuntime) { @(Get-ResumableRuntimeFiles $Rid) }
+            if ($cached) {
+                foreach ($file in $cached) { $script:releaseZipPaths.Add([string]$file) }
+                Write-Host "Reusing SHA-256 verified $Rid packages." -ForegroundColor Green
+                return
+            }
+            $start = $script:releaseZipPaths.Count
+            Publish-Runtime $Rid
+            if (-not $isMacRuntime) { Save-ResumableRuntimeFiles $Rid $script:releaseZipPaths.GetRange($start, $script:releaseZipPaths.Count - $start).ToArray() }
+        } -Finalize {
+            param($Rid, $Kind)
+            & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName 'LocalGPT' -Version $appVersion -Rid $Rid -Mode Full -PayloadDirectory $artifacts -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -FinalizeMacArtifact $Kind
+        }
+    }
+    else {
+        foreach ($rid in $runtimes) { Publish-Runtime $rid }
+    }
 
     if ($wslLinuxRuntimes.Count -gt 0) {
         $wslArtifacts = @(& (Join-Path $root 'build/Invoke-WslLinuxRelease.ps1') `
@@ -1106,6 +1231,9 @@ try {
     # setup payload as setupwinx64.zip, never from the obsolete profile directory.
     $winX64SetupFolder = Join-Path $artifacts "staging/$appVersion/win-x64/setup"
     $winX64SetupExecutable = Join-Path $winX64SetupFolder "LocalGPTInstallerConsole.exe"
+    if ($deferMacNotarization -and ($runtimes -contains 'win-x64')) {
+        $winX64SetupExecutable = Join-Path $script:runtimeResumeDirectory 'LocalGPTInstallerConsole.exe'
+    }
     $requireWinX64Setup = @($runtimes) -contains "win-x64"
     $licensePath = Join-Path $root "LICENSE.MD"
     if (-not (Test-Path -LiteralPath $licensePath -PathType Leaf)) { $licensePath = Join-Path $root "LICENSE" }
@@ -1122,7 +1250,8 @@ try {
             -WireProtocolPackagePath $wirePackage `
             -ReleasePackagingPackagePath $releasePackagingPackage `
             -SetupIconPath (Join-Path $root "src/LocalGPT/wwwroot/favicon.ico") `
-            -RequireWindowsX64Setup $requireWinX64Setup
+            -RequireWindowsX64Setup $requireWinX64Setup `
+            -RequiredArtifacts $requiredReleaseArtifacts
     }
     else {
         Write-Host 'Skipping the upload-ready version bundle because this is a delegated Linux release child.' -ForegroundColor DarkCyan

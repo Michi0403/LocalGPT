@@ -13,6 +13,8 @@ param(
     [switch]$RequireOptionalPackages,
     [switch]$ForceRebuildArtifacts,
     [switch]$ProbeExistingArtifactsOnly,
+    [switch]$DeferMacNotarization,
+    [ValidateSet('dmg','pkg')][string]$FinalizeMacArtifact,
     [string]$MacIconSource = '',
     [string]$DmgBackgroundPath = ''
 )
@@ -45,6 +47,7 @@ function Test-TargetMatchesHostArchitecture([string]$RuntimeIdentifier) {
     return $false
 }
 . (Join-Path $PSScriptRoot 'NativeReleaseText.Common.ps1')
+. (Join-Path $PSScriptRoot 'ProcessArguments.Common.ps1')
 function Set-UnixExecutable([string]$Path) {
     if ($isWindowsHost) { return }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Cannot mark missing file executable: $Path" }
@@ -355,9 +358,34 @@ function Get-MacNotaryCredentialDiagnosticCommand {
     if ($keychainPath) { $command += " --keychain '$keychainPath'" }
     return $command
 }
+function Invoke-BoundedMacTool([string]$Executable,[string]$Operation,[string[]]$Arguments,[int]$LimitSeconds) {
+    $start = [Diagnostics.ProcessStartInfo]::new($Executable)
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    Set-PortableProcessArguments -StartInfo $start -Arguments $Arguments
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit($limitSeconds * 1000)) {
+            try { $process.Kill() } catch [InvalidOperationException] { }
+            return [pscustomobject]@{ ExitCode = 124; Output = @(); Details = "$Operation exceeded $limitSeconds seconds."; Operation = $Operation }
+        }
+        $output = $stdout.GetAwaiter().GetResult().Trim()
+        $details = $stderr.GetAwaiter().GetResult().Trim()
+        if ($process.ExitCode -ne 0 -and -not $details) { $details = $output }
+        return [pscustomobject]@{ ExitCode = $process.ExitCode; Output = @($output); Details = $details; Operation = $Operation }
+    }
+    finally { $process.Dispose() }
+}
 function Invoke-MacNotaryToolOnce([string]$Operation,[string[]]$Arguments) {
     $xcrun = Get-ExternalCommandPath 'xcrun'
     if (-not $xcrun) { throw 'xcrun is required for Apple notarization.' }
+    if ($FinalizeMacArtifact) {
+        $limitSeconds = if ($Arguments[0] -eq 'submit') { 600 } else { 60 }
+        return Invoke-BoundedMacTool -Executable $xcrun -Operation $Operation -Arguments (@('notarytool') + $Arguments) -LimitSeconds $limitSeconds
+    }
     $nativePreferenceVariable = Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue
     $previousNativePreference = $null
     if ($null -ne $nativePreferenceVariable) {
@@ -381,7 +409,7 @@ function Invoke-MacNotaryToolWithCredentialRecovery([string]$Operation,[string[]
     $credentialFailureCount = 0
     while ($true) {
         $result = Invoke-MacNotaryToolOnce -Operation $Operation -Arguments $Arguments
-        if ($result.ExitCode -eq 0) { return $result }
+        if ($result.ExitCode -eq 0 -or $FinalizeMacArtifact) { return $result }
         $details = [string]$result.Details
         $profile = Get-MacNotaryKeychainProfile
         if ($profile -and (Test-MacNotaryCredentialRecoveryRequired -Details $details)) {
@@ -565,7 +593,17 @@ function ConvertFrom-MacNotaryJsonOutput([object[]]$Output,[string]$Operation) {
 }
 function Save-MacNotaryStateObject([string]$ArtifactPath,[object]$State) {
     $statePath = Get-MacNotaryStatePath $ArtifactPath
-    $State | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $statePath -Encoding utf8
+    $temporary = "$statePath.$([Guid]::NewGuid().ToString('N')).tmp"
+    try {
+        $State | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $temporary -Encoding utf8
+        if (Test-Path -LiteralPath $statePath -PathType Leaf) {
+            [IO.File]::Replace($temporary, $statePath, [NullString]::Value)
+        }
+        else { [IO.File]::Move($temporary, $statePath) }
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force }
+    }
     return $statePath
 }
 function New-MacNotaryPendingState([string]$ArtifactPath,[string[]]$BaselineSubmissionIds,[DateTime]$SubmitStartedAtUtc) {
@@ -685,6 +723,7 @@ function Get-MacNotaryState([string]$ArtifactPath) {
 function Get-MacNotaryHistoryEntries([string[]]$NotaryArguments) {
     $arguments = @('history') + @($NotaryArguments) + @('--output-format','json','--no-progress')
     $result = Invoke-MacNotaryToolWithCredentialRecovery -Operation 'submission-history query' -Arguments $arguments
+    if ($FinalizeMacArtifact -and $result.ExitCode -eq 124) { throw [TimeoutException]::new($result.Details) }
     if ($result.ExitCode -ne 0) { throw "Apple notarytool could not query submission history: $($result.Details)" }
     $historyObject = ConvertFrom-MacNotaryJsonOutput -Output $result.Output -Operation 'history'
     $history = Get-MacNotaryObjectPropertyValue -InputObject $historyObject -PropertyName 'history'
@@ -762,6 +801,7 @@ function Resolve-MacNotaryPendingSubmission([string]$ArtifactPath,[object]$State
 function Get-MacNotarySubmissionInfo([string]$SubmissionId,[string[]]$NotaryArguments) {
     $arguments = @('info',$SubmissionId) + @($NotaryArguments) + @('--output-format','json','--no-progress')
     $result = Invoke-MacNotaryToolWithCredentialRecovery -Operation "status query for submission $SubmissionId" -Arguments $arguments
+    if ($FinalizeMacArtifact -and $result.ExitCode -eq 124) { throw [TimeoutException]::new($result.Details) }
     if ($result.ExitCode -ne 0) { throw "Apple notarytool could not query submission ${SubmissionId}: $($result.Details)" }
     return ConvertFrom-MacNotaryJsonOutput -Output $result.Output -Operation "info $SubmissionId"
 }
@@ -788,6 +828,7 @@ function Wait-MacNotarySubmission([string]$ArtifactPath,[string]$SubmissionId,[s
         $info = Get-MacNotarySubmissionInfo -SubmissionId $SubmissionId -NotaryArguments $NotaryArguments
         $status = Get-MacNotaryObjectPropertyText -InputObject $info -PropertyName 'status'
         if ([string]::IsNullOrWhiteSpace($status)) {
+            if ($FinalizeMacArtifact) { throw [TimeoutException]::new("Apple has not reported a status for submission $SubmissionId.") }
             Write-Warning "Apple notarytool info returned valid JSON without a status for submission $SubmissionId. Retrying in $pollIntervalSeconds seconds instead of aborting the release."
             Start-Sleep -Seconds $pollIntervalSeconds
             continue
@@ -802,6 +843,7 @@ function Wait-MacNotarySubmission([string]$ArtifactPath,[string]$SubmissionId,[s
             Save-MacNotaryFailureLog -ArtifactPath $ArtifactPath -SubmissionId $SubmissionId -NotaryArguments $NotaryArguments | Out-Null
             throw "Apple notarization submission $SubmissionId finished with terminal status '$status' for $ArtifactPath."
         }
+        if ($FinalizeMacArtifact) { throw [TimeoutException]::new("Apple submission $SubmissionId is still In Progress.") }
         if ([DateTime]::UtcNow -ge $nextCheckpoint) {
             Write-Warning "Apple notarization submission $SubmissionId for $([IO.Path]::GetFileName($ArtifactPath)) is still In Progress after another $checkpoint. Continuing only status polling; no upload or package build is repeated."
             $nextCheckpoint = [DateTime]::UtcNow.AddSeconds($checkpointSeconds)
@@ -820,9 +862,9 @@ function Ensure-MacNotarySubmissionAccepted([string]$ArtifactPath) {
         $submissionId = Get-MacNotaryObjectPropertyText -InputObject $state -PropertyName 'submissionId'
         if ([string]::Equals($phase, 'submit-pending', [StringComparison]::OrdinalIgnoreCase) -and [string]::IsNullOrWhiteSpace($submissionId)) {
             Write-Host "Reconciling the pending Apple submit transaction for unchanged artifact $([IO.Path]::GetFileName($ArtifactPath)) before any new upload is allowed." -ForegroundColor Cyan
-            $resolved = Resolve-MacNotaryPendingSubmission -ArtifactPath $ArtifactPath -State $state -NotaryArguments $notaryArgs -WaitForVisibility
+            $resolved = Resolve-MacNotaryPendingSubmission -ArtifactPath $ArtifactPath -State $state -NotaryArguments $notaryArgs -WaitForVisibility:(!$FinalizeMacArtifact)
             if ($null -eq $resolved) {
-                throw "Apple submission state for $ArtifactPath remains ambiguous after history reconciliation. No duplicate upload was attempted. Keep the artifact and its .notary-state.json file, then rerun later; the next run will reconcile this exact artifact before it can submit anything new."
+                throw [TimeoutException]::new("Apple has not listed the ambiguous submission for $ArtifactPath. The signed file and transaction are preserved for a later history check.")
             }
             $state = $resolved
             $submissionId = Get-MacNotaryObjectPropertyText -InputObject $state -PropertyName 'submissionId'
@@ -862,9 +904,9 @@ function Ensure-MacNotarySubmissionAccepted([string]$ArtifactPath) {
     }
 
     if ([string]::IsNullOrWhiteSpace($submissionId)) {
-        $resolved = Resolve-MacNotaryPendingSubmission -ArtifactPath $ArtifactPath -State $state -NotaryArguments $notaryArgs -WaitForVisibility
+        $resolved = Resolve-MacNotaryPendingSubmission -ArtifactPath $ArtifactPath -State $state -NotaryArguments $notaryArgs -WaitForVisibility:(!$FinalizeMacArtifact)
         if ($null -eq $resolved) {
-            throw "Apple submit for $ArtifactPath had an ambiguous local result and no matching new history entry became visible during reconciliation. No second upload was attempted. The hash-bound pending state is preserved for a later rerun."
+            throw [TimeoutException]::new("Apple returned an ambiguous result for $ArtifactPath. The signed file and hash-bound transaction are preserved for a later history check.")
         }
         $state = $resolved
         $submissionId = Get-MacNotaryObjectPropertyText -InputObject $state -PropertyName 'submissionId'
@@ -878,12 +920,22 @@ function Ensure-MacNotarySubmissionAccepted([string]$ArtifactPath) {
     return $submissionId
 }
 
-function Complete-MacArtifactLocalValidation([string]$ArtifactPath,[ValidateSet('dmg','pkg')][string]$Kind,[switch]$Quiet) {
-    $xcrun = Get-ExternalCommandPath 'xcrun'
-    if (-not $xcrun) { return $false }
-    if ($Quiet) { & $xcrun stapler validate $ArtifactPath *> $null }
-    else { & $xcrun stapler validate $ArtifactPath 2>&1 | ForEach-Object { Write-Host $_ } }
-    if ($LASTEXITCODE -ne 0) { return $false }
+function Complete-MacArtifactLocalValidation([string]$ArtifactPath,[ValidateSet('dmg','pkg')][string]$Kind,[switch]$Quiet,[switch]$SignatureOnly) {
+    if (-not $SignatureOnly) {
+        $xcrun = Get-ExternalCommandPath 'xcrun'
+        if (-not $xcrun) { return $false }
+        if ($FinalizeMacArtifact) {
+            $result = Invoke-BoundedMacTool -Executable $xcrun -Operation 'ticket validation' -Arguments @('stapler','validate',$ArtifactPath) -LimitSeconds 60
+            if ($result.ExitCode -eq 124) { throw [TimeoutException]::new($result.Details) }
+            if (-not $Quiet) { $result.Output | ForEach-Object { Write-Host $_ } }
+            if ($result.ExitCode -ne 0) { return $false }
+        }
+        else {
+            if ($Quiet) { & $xcrun stapler validate $ArtifactPath *> $null }
+            else { & $xcrun stapler validate $ArtifactPath 2>&1 | ForEach-Object { Write-Host $_ } }
+            if ($LASTEXITCODE -ne 0) { return $false }
+        }
+    }
 
     if ($Kind -eq 'pkg') {
         $pkgutil = Get-ExternalCommandPath 'pkgutil'
@@ -905,6 +957,9 @@ function Complete-MacArtifactLocalValidation([string]$ArtifactPath,[ValidateSet(
 }
 function Test-MacDistributionArtifactReady([string]$ArtifactPath,[ValidateSet('dmg','pkg')][string]$Kind) {
     if ($ForceRebuildArtifacts -or -not $isMacHost -or -not (Test-Path -LiteralPath $ArtifactPath -PathType Leaf)) { return $false }
+    if ($DeferMacNotarization) {
+        return (Complete-MacArtifactLocalValidation -ArtifactPath $ArtifactPath -Kind $Kind -Quiet -SignatureOnly)
+    }
     $xcrun = Get-ExternalCommandPath 'xcrun'
     if (-not $xcrun) { return $false }
 
@@ -960,13 +1015,36 @@ function Complete-MacDistributionArtifact([string]$ArtifactPath,[ValidateSet('dm
     # Stapling intentionally mutates the DMG/PKG bytes. Keep the pre-staple state object in memory
     # so completion can record the final stapled hash without misclassifying that expected mutation as stale state.
     $stateBeforeStaple = Get-MacNotaryState $ArtifactPath
-    & $xcrun stapler staple $ArtifactPath 2>&1 | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) { throw "Apple notarization ticket stapling failed for $ArtifactPath" }
-    if (-not (Complete-MacArtifactLocalValidation -ArtifactPath $ArtifactPath -Kind $Kind)) {
-        throw "macOS $Kind validation failed after notarization/stapling: $ArtifactPath"
+    if ($FinalizeMacArtifact) {
+        # Keep the bytes already submitted to Apple until the ticket and signed copy validate.
+        $temporary = "$ArtifactPath.stapling-$([Guid]::NewGuid().ToString('N')).$Kind"
+        try {
+            Copy-Item -LiteralPath $ArtifactPath -Destination $temporary
+            $result = Invoke-BoundedMacTool -Executable $xcrun -Operation 'ticket stapling' -Arguments @('stapler','staple',$temporary) -LimitSeconds 120
+            if ($result.ExitCode -eq 124) { throw [TimeoutException]::new($result.Details) }
+            if ($result.ExitCode -ne 0) { throw "Apple ticket stapling failed for ${ArtifactPath}: $($result.Details)" }
+            if (-not (Complete-MacArtifactLocalValidation -ArtifactPath $temporary -Kind $Kind)) {
+                throw "macOS $Kind validation failed on the stapled copy: $ArtifactPath"
+            }
+            [IO.File]::Replace($temporary, $ArtifactPath, [NullString]::Value)
+        }
+        finally {
+            if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force }
+        }
     }
+    else {
+        & $xcrun stapler staple $ArtifactPath 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { throw "Apple notarization ticket stapling failed for $ArtifactPath" }
+        if (-not (Complete-MacArtifactLocalValidation -ArtifactPath $ArtifactPath -Kind $Kind)) {
+            throw "macOS $Kind validation failed after notarization/stapling: $ArtifactPath"
+        }
+    }
+    Confirm-MacGatekeeperAssessment -ArtifactPath $ArtifactPath -Kind $Kind
     if ($null -ne $stateBeforeStaple) { Set-MacNotaryStatePhase -ArtifactPath $ArtifactPath -State $stateBeforeStaple -Phase complete | Out-Null }
+    Write-Host "Signed, notarized, stapled, and validated macOS $Kind artifact: $ArtifactPath (submission $submissionId)." -ForegroundColor Green
+}
 
+function Confirm-MacGatekeeperAssessment([string]$ArtifactPath,[ValidateSet('dmg','pkg')][string]$Kind) {
     $spctl = Get-ExternalCommandPath 'spctl'
     if ($Kind -eq 'pkg') {
         if ($spctl) {
@@ -985,7 +1063,6 @@ function Complete-MacDistributionArtifact([string]$ArtifactPath,[ValidateSet('dm
             if ($LASTEXITCODE -ne 0) { throw "Gatekeeper disk-image assessment failed after notarization: $ArtifactPath" }
         }
     }
-    Write-Host "Signed, notarized, stapled, and validated macOS $Kind artifact: $ArtifactPath (submission $submissionId)." -ForegroundColor Green
 }
 
 function New-MacLauncher([string]$Destination,[string]$BinaryRelativePath) {
@@ -1891,6 +1968,22 @@ $artifacts = [Collections.Generic.List[string]]::new()
 $arch = if ($Rid.EndsWith('arm64')) { 'arm64' } else { 'x64' }
 $base = "$ProductName-$Version-$Rid-$($Mode.ToLowerInvariant())"
 
+if ($FinalizeMacArtifact) {
+    if (-not $isMacHost -or -not $Rid.StartsWith('osx-')) { throw "Finalizing a macOS package requires a Mac and a macOS RID: $Rid" }
+    $package = Resolve-ExistingReleaseArtifactPath (Join-Path $OutputDirectory "$base.$FinalizeMacArtifact")
+    if (-not (Test-Path -LiteralPath $package -PathType Leaf)) { throw "Required macOS package was not produced: $package" }
+    if (Complete-MacArtifactLocalValidation -ArtifactPath $package -Kind $FinalizeMacArtifact -Quiet) {
+        Confirm-MacGatekeeperAssessment -ArtifactPath $package -Kind $FinalizeMacArtifact
+        Write-Host "Reusing notarized, stapled and validated package $package." -ForegroundColor Green
+        return
+    }
+    if (-not (Complete-MacArtifactLocalValidation -ArtifactPath $package -Kind $FinalizeMacArtifact -Quiet -SignatureOnly)) {
+        throw "Required macOS package did not pass local signature verification: $package"
+    }
+    Complete-MacDistributionArtifact -ArtifactPath $package -Kind $FinalizeMacArtifact
+    return
+}
+
 if ($ProbeExistingArtifactsOnly) {
     if (-not $Rid.StartsWith('osx-') -or $ForceRebuildArtifacts -or -not $isMacHost) { return }
     $existingTar = Resolve-ExistingReleaseArtifactPath (Join-Path $OutputDirectory "$base.tar.gz")
@@ -1900,7 +1993,7 @@ if ($ProbeExistingArtifactsOnly) {
     $dmgReady = Test-MacDistributionArtifactReady $existingDmg 'dmg'
     $pkgReady = Test-MacDistributionArtifactReady $existingPkg 'pkg'
     if ($tarReady -and $dmgReady -and $pkgReady) {
-        Write-Host "The complete $Rid Full macOS release already exists and passed local notarization/staple validation; skipping publish/sign/package work for this RID." -ForegroundColor Green
+        Write-Host "The existing $Rid Full macOS packages passed local validation; reusing their bytes." -ForegroundColor Green
         $existingTar
         $existingDmg
         $existingPkg
@@ -1949,7 +2042,7 @@ if ($Rid.StartsWith('osx-')) {
     else {
         $dmg = $dmgDestination
         if (New-Dmg $app $dmg) {
-            Complete-MacDistributionArtifact $dmg 'dmg'
+            if (-not $DeferMacNotarization) { Complete-MacDistributionArtifact $dmg 'dmg' }
             Add-Artifact $artifacts $dmg
         }
     }
@@ -1962,7 +2055,7 @@ if ($Rid.StartsWith('osx-')) {
     else {
         $pkg = $pkgDestination
         if (New-MacPkg $app $pkg) {
-            Complete-MacDistributionArtifact $pkg 'pkg'
+            if (-not $DeferMacNotarization) { Complete-MacDistributionArtifact $pkg 'pkg' }
             Add-Artifact $artifacts $pkg
         }
     }
