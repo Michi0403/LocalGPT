@@ -15,19 +15,26 @@ $expectedEntries = @{
 }
 Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue
 Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+
+function Get-ReleaseNoticeHash {
+    param([Parameter(Mandatory)][IO.Stream]$Stream)
+
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($Stream))).Replace('-', '') }
+    finally { $sha.Dispose() }
+}
+
 $archive = [IO.Compression.ZipFile]::OpenRead($PackagePath)
 try {
     foreach ($entryName in $expectedEntries.Keys) {
         $entry = $archive.GetEntry($entryName)
         if ($null -eq $entry -or $entry.Length -le 0) { throw "NuGet tool is missing its required license entry: $entryName" }
         $stream = $entry.Open()
-        try {
-            $sha = [Security.Cryptography.SHA256]::Create()
-            try { $packedHash = ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '') }
-            finally { $sha.Dispose() }
-        }
+        try { $packedHash = Get-ReleaseNoticeHash -Stream $stream }
         finally { $stream.Dispose() }
-        $sourceHash = (Get-FileHash -LiteralPath $expectedEntries[$entryName] -Algorithm SHA256).Hash
+        $stream = [IO.File]::OpenRead($expectedEntries[$entryName])
+        try { $sourceHash = Get-ReleaseNoticeHash -Stream $stream }
+        finally { $stream.Dispose() }
         if (-not [string]::Equals($sourceHash, $packedHash, [StringComparison]::OrdinalIgnoreCase)) {
             throw "NuGet tool has a stale or modified third-party license entry: $entryName. Repack from the current source."
         }
