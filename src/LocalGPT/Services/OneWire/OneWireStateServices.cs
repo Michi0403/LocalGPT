@@ -197,7 +197,9 @@ public sealed class OneWirePeerRegistry(ILogger<OneWirePeerRegistry> logger) : I
 /// </summary>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 /// <param name="storyDeliveries">Records StoryEditor delivery identity before a request leaves this instance.</param>
-public sealed class OneWireConnectionRegistry(ILogger<OneWireConnectionRegistry> logger, PublisherStoryDeliveryStore storyDeliveries) : IOneWireConnectionRegistry
+/// <param name="documentDeliveries">Records document creation identity before dispatch.</param>
+public sealed class OneWireConnectionRegistry(ILogger<OneWireConnectionRegistry> logger, PublisherStoryDeliveryStore storyDeliveries,
+    PublisherDocumentDeliveryStore documentDeliveries) : IOneWireConnectionRegistry
 {
 
     /// <summary>
@@ -348,6 +350,7 @@ public sealed class OneWireConnectionRegistry(ILogger<OneWireConnectionRegistry>
             return false;
         cancellationToken.ThrowIfCancellationRequested();
         storyDeliveries.RecordOutgoing(peerId, envelope);
+        documentDeliveries.RecordOutgoing(peerId, envelope);
         try
         {
             await registration.Sender(envelope, cancellationToken).ConfigureAwait(false);

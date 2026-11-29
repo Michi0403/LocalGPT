@@ -391,6 +391,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IWorkspaceVisionOcrService, WorkspaceVisionOcrService>();
                 builder.Services.AddSingleton<IOneWirePeerRegistry, OneWirePeerRegistry>();
                 builder.Services.AddSingleton<PublisherStoryDeliveryStore>();
+                builder.Services.AddSingleton<PublisherDocumentDeliveryStore>();
                 builder.Services.AddSingleton<IOneWireConnectionRegistry, OneWireConnectionRegistry>();
                 builder.Services.AddSingleton<IOneWireReplayPolicyDataService, OneWireReplayPolicyDataService>();
                 builder.Services.AddSingleton<ILocalGptRuntimePolicySeedDataService, LocalGptRuntimePolicySeedDataService>();

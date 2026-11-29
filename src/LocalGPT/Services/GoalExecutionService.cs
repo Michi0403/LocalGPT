@@ -28,6 +28,7 @@ namespace LocalGPT.Services;
 /// <param name="hardwareRoadPlanner">Existing provider-qualified hardware-road planner shared with Council execution.</param>
 /// <param name="staffing">Distinct-model staffing estimate for saved Council teams.</param>
 /// <param name="storyDeliveries">Reads authenticated PublisherStudio draft outcomes.</param>
+/// <param name="documentDeliveries">Reads authenticated PublisherStudio document creation outcomes.</param>
 /// <param name="councilSpooler">Retained project and execution identity when a cancelled Council cannot return its result.</param>
 public sealed partial class GoalExecutionService(
     IRuntimeCapabilityDirectoryService directory,
@@ -48,6 +49,7 @@ public sealed partial class GoalExecutionService(
     ICouncilHardwareRoadPlanner hardwareRoadPlanner,
     ICouncilSpoolerService councilSpooler,
     PublisherStoryDeliveryStore storyDeliveries,
+    PublisherDocumentDeliveryStore documentDeliveries,
     ILogger<GoalExecutionService> logger) : IGoalExecutionService
 {
     /// <inheritdoc />

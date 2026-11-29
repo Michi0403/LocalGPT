@@ -192,8 +192,11 @@ public sealed partial class GoalExecutionService
     private async Task RefreshApprovalGatedRequestsAsync(GoalExecutionCheckpoint checkpoint, CancellationToken cancellationToken)
     {
         const string storyOutcomeKind = "PublisherStoryDraftOutcome";
+        const string documentOutcomeKind = "PublisherDocumentCreationOutcome";
         var changed = false;
         var storyTarget = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "Target");
+        var hasDocumentTarget = Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"),
+            out var documentTarget) && documentTarget != Guid.Empty;
         foreach (var receipt in checkpoint.Receipts.Where(receipt => receipt.CouncilRunId != Guid.Empty))
         {
             var existing = receipt.Evidence.Where(IsDeliveryRequestObservation).ToArray();
@@ -255,6 +258,38 @@ public sealed partial class GoalExecutionService
                     Succeeded = native.Status is PublisherStoryDeliveryStore.ReviewStatus.Applied
                         or PublisherStoryDeliveryStore.ReviewStatus.Corrected,
                     CapabilityKey = PublisherStoryDeliveryStore.Capability,
+                    DeliveryDispatch = result.Dispatch,
+                    CouncilRunId = receipt.CouncilRunId
+                });
+                changed = true;
+            }
+
+            if (!hasDocumentTarget)
+                continue;
+
+            var documentDispatches = observed.Where(item =>
+                string.Equals(item.CapabilityKey, PublisherDocumentDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase)
+                && item.DeliveryDispatch?.RequestMessageId is not null)
+                .Select(item => item.DeliveryDispatch!).DistinctBy(item => item.RequestMessageId);
+            var documents = await Task.WhenAll(documentDispatches.Select(async dispatch =>
+            {
+                var native = await documentDeliveries.RefreshAsync(wireConnections, checkpoint.RequestingPeerId,
+                    dispatch.RequestMessageId!.Value, dispatch.CorrelationId, documentTarget, cancellationToken).ConfigureAwait(false);
+                return (Dispatch: dispatch, Native: native);
+            })).ConfigureAwait(false);
+
+            foreach (var result in documents)
+            {
+                if (result.Native is not { } native || receipt.Evidence.Any(item => item.Kind == documentOutcomeKind &&
+                        item.DeliveryDispatch?.RequestMessageId == native.RequestMessageId))
+                    continue;
+
+                receipt.Evidence.Add(new GoalExecutionEvidence
+                {
+                    Kind = documentOutcomeKind,
+                    Source = $"PublisherStudio created object {native.ObjectId:D} on page {native.PageId:D} in publication {native.PublicationId:D}, editor {native.SessionId:D}.",
+                    Succeeded = true,
+                    CapabilityKey = PublisherDocumentDeliveryStore.Capability,
                     DeliveryDispatch = result.Dispatch,
                     CouncilRunId = receipt.CouncilRunId
                 });

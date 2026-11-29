@@ -110,6 +110,11 @@ AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
     return path is null ? null : context.LoadFromAssemblyPath(path);
 };
 
+var documentRequestId = Guid.NewGuid();
+var documentCorrelation = Guid.NewGuid();
+var documentSession = Guid.Empty;
+JsonElement? pairedDocumentReceipt = null;
+
 if (args.Length > 1 && args[1] != "-")
 {
     var publisherPath = Path.GetFullPath(args[1]);
@@ -208,7 +213,9 @@ if (args.Length > 1 && args[1] != "-")
     var registryType = publisher.GetType("PublisherStudio.Services.OrganicPlugins.PublisherEditorSessionRegistry", throwOnError: true)!;
     var optionType = publisher.GetType("PublisherStudio.BusinessObjects.OrganicPluginOptions", throwOnError: true)!;
     var configured = typeof(Options).GetMethod("Create")!.MakeGenericMethod(optionType).Invoke(null, [Activator.CreateInstance(optionType)]);
-    var registry = Activator.CreateInstance(registryType, configured, CreateLogger(registryType))!;
+    var runnerType = publisher.GetType("PublisherStudio.Services.SupervisedTaskRunner", throwOnError: true)!;
+    var runner = Activator.CreateInstance(runnerType, CreateLogger(runnerType))!;
+    var registry = Activator.CreateInstance(registryType, configured, runner, CreateLogger(registryType))!;
     var register = registryType.GetMethod("Register")!;
     var create = registryType.GetMethod("CreateAsync")!;
     var callbacks = register.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
@@ -239,7 +246,7 @@ if (args.Length > 1 && args[1] != "-")
     async Task<object> RequestDocument(string? target)
     {
         var request = Activator.CreateInstance(create.GetParameters()[1].ParameterType);
-        var pending = (Task)create.Invoke(registry, [target, request, CancellationToken.None])!;
+        var pending = (Task)create.Invoke(registry, [target, request, CancellationToken.None, null])!;
         await pending;
         return pending.GetType().GetProperty("Result")!.GetValue(pending)!;
     }
@@ -263,6 +270,71 @@ if (args.Length > 1 && args[1] != "-")
             "A failed, unknown or ambiguous destination must never produce a successful editor receipt.");
     }
     Console.WriteLine("PASS: compiled PublisherStudio editor registry identifies the actual document destination and leaves ambiguous, unknown and failed requests unverified.");
+
+    var creationsType = publisher.GetType("PublisherStudio.Services.OrganicPlugins.OrganicDocumentCreationStore", throwOnError: true)!;
+    const BindingFlags creationMethods = BindingFlags.Instance | BindingFlags.NonPublic;
+    var claim = creationsType.GetMethod("Claim", creationMethods)!;
+    var completeCreation = creationsType.GetMethod("Complete", creationMethods)!;
+    var getCreation = creationsType.GetMethod("Get", creationMethods)!;
+    var creationRoot = Path.Combine(receiptFixtureRoot, "creations");
+    object OpenCreations() => Activator.CreateInstance(creationsType, creationMethods, binder: null,
+        args: [DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(receiptFixtureRoot, "fixture-keys"))),
+            CreateLogger(creationsType), creationRoot], culture: null)!;
+
+    var editorEnvelope = Activator.CreateInstance(claim.GetParameters()[0].ParameterType)!;
+    editorEnvelope.GetType().GetProperty("MessageId")!.SetValue(editorEnvelope, documentRequestId);
+    editorEnvelope.GetType().GetProperty("CorrelationId")!.SetValue(editorEnvelope, documentCorrelation);
+    editorEnvelope.GetType().GetProperty("SourcePeerId")!.SetValue(editorEnvelope, "localgpt");
+    var editorRequest = Activator.CreateInstance(claim.GetParameters()[2].ParameterType)!;
+    const string privateFixtureContent = "fixture content kept outside the receipt";
+    editorRequest.GetType().GetProperty("Content")!.SetValue(editorRequest, privateFixtureContent);
+    documentSession = actualSession;
+    var originalCreation = OpenCreations();
+    Require(claim.Invoke(originalCreation, [editorEnvelope, documentSession, editorRequest]) is null, "The first exact request owns the mutation.");
+    var reopenedCreation = OpenCreations();
+    Require(RejectsCreation(() => claim.Invoke(reopenedCreation, [editorEnvelope, documentSession, editorRequest])) &&
+        getCreation.Invoke(reopenedCreation, ["localgpt", documentRequestId, documentCorrelation, documentSession]) is null,
+        "Restart cannot replay an unconfirmed creation or report it as complete.");
+    Require(RejectsCreation(() => completeCreation.Invoke(originalCreation, [editorEnvelope, wrongStory, explicitEditor])),
+        "The editor result cannot resolve a different requested session.");
+    var nativeDocument = completeCreation.Invoke(originalCreation, [editorEnvelope, documentSession, explicitEditor])!;
+    reopenedCreation = OpenCreations();
+    Require(Equals(nativeDocument, claim.Invoke(reopenedCreation, [editorEnvelope, documentSession, editorRequest])) &&
+        Equals(nativeDocument, getCreation.Invoke(reopenedCreation, ["localgpt", documentRequestId, documentCorrelation, documentSession])) &&
+        getCreation.Invoke(reopenedCreation, ["wrong-peer", documentRequestId, documentCorrelation, documentSession]) is null &&
+        getCreation.Invoke(reopenedCreation, ["localgpt", documentRequestId, Guid.NewGuid(), documentSession]) is null &&
+        getCreation.Invoke(reopenedCreation, ["localgpt", documentRequestId, documentCorrelation, Guid.Empty]) is null,
+        "Only the original peer, message, correlation and requested session may recover a completed creation.");
+    editorRequest.GetType().GetProperty("Content")!.SetValue(editorRequest, "changed fixture");
+    Require(RejectsCreation(() => claim.Invoke(reopenedCreation, [editorEnvelope, documentSession, editorRequest])) &&
+        RejectsCreation(() => completeCreation.Invoke(reopenedCreation, [editorEnvelope, documentSession, explicitEditor])),
+        "A duplicate with changed content or a second completion cannot replace the original receipt.");
+    pairedDocumentReceipt = JsonSerializer.SerializeToElement(nativeDocument, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    Require(!pairedDocumentReceipt.Value.GetRawText().Contains(privateFixtureContent, StringComparison.Ordinal) &&
+        !File.ReadAllText(Directory.GetFiles(creationRoot, "*.receipt").Single()).Contains(privateFixtureContent, StringComparison.Ordinal),
+        "Neither the native receipt nor its protected record contains the document contents.");
+    Console.WriteLine("PASS: compiled PublisherStudio creation claim prevents duplicate native creation and recovers one exact protected receipt after restart.");
+
+    var waitSource = Activator.CreateInstance(typeof(TaskCompletionSource<>).MakeGenericType(resultType))!;
+    var workTask = waitSource.GetType().GetProperty("Task")!.GetValue(waitSource)!;
+    var callbackArgument = Expression.Parameter(callbacks[1].GetMethod("Invoke")!.GetParameters()[0].ParameterType);
+    var delayedCreate = Expression.Lambda(callbacks[1], Expression.Constant(workTask, create.ReturnType), callbackArgument).Compile();
+    var delayedId = (Guid)register.Invoke(registry, [Reply(callbacks[0], null), delayedCreate, Reply(callbacks[2], null)])!;
+    var delayedReceipt = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var resultArgument = Expression.Parameter(resultType);
+    var ownerCallback = Expression.Lambda(create.GetParameters()[3].ParameterType,
+        Expression.Invoke(Expression.Constant((Action<object>)(result => delayedReceipt.SetResult(result))),
+            Expression.Convert(resultArgument, typeof(object))), resultArgument).Compile();
+    using var cancelWait = new CancellationTokenSource();
+    var waiting = (Task)create.Invoke(registry, [delayedId.ToString("D"), editorRequest, cancelWait.Token, ownerCallback])!;
+    cancelWait.Cancel();
+    try { await waiting; throw new InvalidOperationException("The canceled wait unexpectedly completed."); }
+    catch (OperationCanceledException) { }
+    waitSource.GetType().GetMethod("SetResult")!.Invoke(waitSource, [explicitEditor]);
+    var afterDisconnect = await delayedReceipt.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    Require((Guid)resultType.GetProperty("SessionId")!.GetValue(afterDisconnect)! == delayedId,
+        "The owning session reports the exact creation after the caller is disconnected.");
+    Console.WriteLine("PASS: compiled PublisherStudio registry observes a late editor result after its caller canceled the wait.");
 }
 
 if (args.Length > 2 && args[2] != "-")
@@ -351,6 +423,72 @@ if (args.Length > 2 && args[2] != "-")
         getStoryReceipt.Invoke(outgoingStore, ["wrong-peer", outgoingId, outgoingCorrelation, outgoingTarget]) is null,
         "The exact confirmed effect can be restored after restart.");
     Console.WriteLine("PASS: compiled LocalGPT durable StoryEditor join accepted only a previously recorded and authenticated exact delivery outcome.");
+
+    var documentDeliveryType = localGpt.GetType("LocalGPT.Services.OneWire.PublisherDocumentDeliveryStore", throwOnError: true)!;
+    var recordOutgoingDocument = documentDeliveryType.GetMethod("RecordOutgoing", storyMethods)!;
+    var receiveDocument = documentDeliveryType.GetMethod("TryRecordResult", storyMethods)!;
+    var resultReceipt = documentDeliveryType.GetMethod("ReadResultReceipt", storyMethods)!;
+    var refreshDocument = documentDeliveryType.GetMethod("RefreshAsync", storyMethods)!;
+    object OpenDocumentDelivery() => Activator.CreateInstance(documentDeliveryType, storyMethods, binder: null,
+        args: [DataProtectionProvider.Create(storyProtectionKeys), CreateLogger(documentDeliveryType),
+            Path.Combine(storyFixtureRoot, "document-deliveries")], culture: null)!;
+
+    const string documentCapability = "publisher.document.create";
+    if (documentSession == Guid.Empty)
+        documentSession = Guid.NewGuid();
+    var documentPayload = pairedDocumentReceipt ?? JsonSerializer.SerializeToElement(new
+    {
+        requestMessageId = documentRequestId, correlationId = documentCorrelation, peerId = "localgpt",
+        requestedSessionId = documentSession, sessionId = documentSession, publicationId = Guid.NewGuid(),
+        pageId = Guid.NewGuid(), objectId = Guid.NewGuid(), kind = "txt", page = 1, presentation = "silent"
+    });
+    var documentOutbound = StoryEnvelope("Invoke", "localgpt", storyPublisherPeer, documentCapability);
+    storyEnvelopeType.GetProperty("MessageId")!.SetValue(documentOutbound, documentRequestId);
+    storyEnvelopeType.GetProperty("CorrelationId")!.SetValue(documentOutbound, documentCorrelation);
+    storyEnvelopeType.GetProperty("Properties")!.SetValue(documentOutbound, new Dictionary<string, JsonElement>
+    {
+        ["Parameters"] = JsonSerializer.SerializeToElement(new { sessionId = documentSession.ToString("B").ToUpperInvariant(), content = "fixture" })
+    });
+    var documentStore = OpenDocumentDelivery();
+    bool JoinDocument(JsonElement payload, string authenticatedPeer = storyPublisherPeer, string source = storyPublisherPeer,
+        string capability = documentCapability, Guid? reply = null, Guid? correlationId = null)
+    {
+        var response = StoryEnvelope("WorkResult", source, "localgpt", capability, reply ?? documentRequestId);
+        storyEnvelopeType.GetProperty("CorrelationId")!.SetValue(response, correlationId ?? documentCorrelation);
+        return (bool)receiveDocument.Invoke(documentStore, [authenticatedPeer, response, payload])!;
+    }
+
+    JsonElement ChangeDocument(string name, Guid newValue)
+    {
+        var changed = documentPayload.EnumerateObject().ToDictionary(property => property.Name, property => property.Value);
+        changed[name] = JsonSerializer.SerializeToElement(newValue);
+        return JsonSerializer.SerializeToElement(changed);
+    }
+
+    Require(!JoinDocument(documentPayload), "A document receipt before dispatch is unverified.");
+    recordOutgoingDocument.Invoke(documentStore, [storyPublisherPeer, documentOutbound]);
+    recordOutgoingDocument.Invoke(documentStore, [storyPublisherPeer, documentOutbound]);
+    documentStore = OpenDocumentDelivery();
+    Require(!JoinDocument(documentPayload, "wrong-peer", "wrong-peer") &&
+        !JoinDocument(documentPayload, capability: proposalCapability) &&
+        !JoinDocument(documentPayload, reply: Guid.NewGuid()) &&
+        !JoinDocument(documentPayload, correlationId: Guid.NewGuid()) &&
+        !JoinDocument(ChangeDocument("requestedSessionId", Guid.Empty)) &&
+        !JoinDocument(ChangeDocument("sessionId", Guid.NewGuid())) &&
+        !JoinDocument(ChangeDocument("objectId", Guid.Empty)),
+        "A native effect requires the exact peer, capability, message, correlation, editor, and complete object identities.");
+    var normalWorkResult = JsonSerializer.Serialize(new { success = true, documentCreation = documentPayload });
+    Require(resultReceipt.Invoke(documentStore, [normalWorkResult]) is JsonElement livePayload && JoinDocument(livePayload) &&
+        JoinDocument(documentPayload) && !JoinDocument(ChangeDocument("objectId", Guid.NewGuid())),
+        "A normal wire result and exact retry agree on one immutable native effect.");
+    documentStore = OpenDocumentDelivery();
+    var rejoin = (Task)refreshDocument.Invoke(documentStore,
+        [null, storyPublisherPeer, documentRequestId, documentCorrelation, documentSession, CancellationToken.None])!;
+    await rejoin;
+    var joinedDocument = rejoin.GetType().GetProperty("Result")!.GetValue(rejoin)!;
+    Require((Guid)joinedDocument.GetType().GetProperty("ObjectId")!.GetValue(joinedDocument)! == documentPayload.GetProperty("objectId").GetGuid(),
+        "The exact PublisherStudio object identity can be restored after LocalGPT restarts.");
+    Console.WriteLine("PASS: compiled LocalGPT delivery joined the exact PublisherStudio creation receipt and recovered it after restart.");
 
     string Format(params string[] chunks)
     {
@@ -530,7 +668,7 @@ if (args.Length > 2 && args[2] != "-")
     const string proposalTarget = "StoryEditor:24:unique";
     var sessionTarget = Guid.NewGuid().ToString("D");
     var documentWork = Guid.NewGuid();
-    var documentCorrelation = Guid.NewGuid();
+    var brokerDocumentCorrelation = Guid.NewGuid();
     var documentMessage = Guid.NewGuid();
     var storyWork = Guid.NewGuid();
     var storyCorrelation = Guid.NewGuid();
@@ -575,7 +713,7 @@ if (args.Length > 2 && args[2] != "-")
         AddBroker(createDocument, publisherPeer, sessionTarget, "other-peer", createDocument, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         AddBroker(createDocument, publisherPeer, sessionTarget, publisherPeer, proposeStory, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         AddBroker(createDocument, publisherPeer, Guid.Parse(sessionTarget).ToString("B").ToUpperInvariant(),
-            publisherPeer, createDocument, documentWork, documentCorrelation, documentApproval, documentMessage);
+            publisherPeer, createDocument, documentWork, brokerDocumentCorrelation, documentApproval, documentMessage);
         AddDelivery("publisher.text.proposal.request", new { target = proposalTarget }, "other-peer", proposeStory,
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         AddDelivery("publisher.text.proposal.request", new { target = "StoryEditor:25:other" }, publisherPeer, proposeStory,
@@ -610,7 +748,7 @@ if (args.Length > 2 && args[2] != "-")
             "The target, capability, peer and dispatch must come from the matching approved invocation.");
     }
     Require(matches.Count == 2, "The two distinct effects must match after excluding unrelated broker calls and wrong peers or targets.");
-    RequireDelivery(createDocument, documentApproval, documentWork, documentCorrelation, documentMessage);
+    RequireDelivery(createDocument, documentApproval, documentWork, brokerDocumentCorrelation, documentMessage);
     RequireDelivery(proposeStory, storyApproval, storyWork, storyCorrelation, null);
     var vocabularyType = localGpt.GetType("LocalGPT.BusinessObjects.LocalGptVocabularySnapshot", throwOnError: true)!;
     var vocabulary = Activator.CreateInstance(vocabularyType)!;
@@ -738,6 +876,12 @@ object CreateLogger(Type serviceType)
     var logger = typeof(NullLogger<>).MakeGenericType(serviceType);
     return logger.GetField("Instance", BindingFlags.Static | BindingFlags.Public)?.GetValue(null)
         ?? logger.GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)!.GetValue(null)!;
+}
+
+bool RejectsCreation(Action action)
+{
+    try { action(); return false; }
+    catch (TargetInvocationException exception) when (exception.InnerException is InvalidOperationException) { return true; }
 }
 
 void Require(bool condition, string message)

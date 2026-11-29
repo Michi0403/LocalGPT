@@ -356,6 +356,7 @@ public sealed class OneWireOperationExecutor(
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 /// <param name="publisherMediaDelivery">Streams approved generated media to its requesting peer.</param>
 /// <param name="storyDeliveries">Joins authenticated PublisherStudio outcomes to expected StoryEditor effects.</param>
+/// <param name="documentDeliveries">Joins authenticated document creation receipts to the originating request.</param>
 public sealed class OneWireMessageDispatcher(
     IOneWireEnvelopeCodec codec,
     IOneWireCapabilityCatalog capabilities,
@@ -370,7 +371,8 @@ public sealed class OneWireMessageDispatcher(
     IOneWireTargetApprovalPolicy targetApprovalPolicy,
     ILogger<OneWireMessageDispatcher> logger,
     PublisherMediaDeliveryService publisherMediaDelivery,
-    PublisherStoryDeliveryStore storyDeliveries) : IOneWireMessageDispatcher
+    PublisherStoryDeliveryStore storyDeliveries,
+    PublisherDocumentDeliveryStore documentDeliveries) : IOneWireMessageDispatcher
 {
     /// <summary>
     /// Performs dispatch for <see cref="OneWireMessageDispatcher"/>, keeping the operation consistent with the state and invariants of the surrounding one wire message dispatcher workflow.
@@ -583,6 +585,19 @@ public sealed class OneWireMessageDispatcher(
                         return null;
                     }
                     var resultJson = TryRead<string>(envelope, "ResultJson", out var result) ? result ?? string.Empty : string.Empty;
+                    if (envelope.Properties?.TryGetValue(PublisherDocumentDeliveryStore.ReceiptProperty, out var documentReceipt) == true)
+                    {
+                        if (context.IsInternal || !documentDeliveries.TryRecordResult(context.AuthenticatedPeerId, envelope, documentReceipt))
+                            logger.LogWarning("Ignored a document creation status receipt that did not match an authenticated delivery.");
+                        return null;
+                    }
+                    if (envelope.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+                        documentDeliveries.ReadResultReceipt(resultJson) is { } native &&
+                        (context.IsInternal || !documentDeliveries.TryRecordResult(context.AuthenticatedPeerId, envelope, native)))
+                    {
+                        logger.LogWarning("Ignored a document creation result that did not match an authenticated delivery.");
+                        return null;
+                    }
                     OneWireWorkStatus? externalStatus = null;
                     if (TryRead<string>(envelope, "Status", out var statusText) && Enum.TryParse<OneWireWorkStatus>(statusText, true, out var parsedStatus))
                         externalStatus = parsedStatus;
