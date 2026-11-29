@@ -34,7 +34,13 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
             return;
         }
 
-        var contentType = kind switch { "picture" => "image/png", "video" => "video/mp4", _ => null };
+        var contentType = kind switch
+        {
+            "picture" => "image/png",
+            "video" => "video/mp4",
+            "audio" => "audio/wav",
+            _ => null
+        };
         if (contentType is null) return;
 
         lock (gate)
@@ -175,6 +181,7 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
     {
         "localai.image.generate" or "localai.image.edit.workspace" => "image/png",
         "localai.video.generate" or "localai.video.from-image.workspace" => "video/mp4",
+        "localai.audio.generate" => "audio/wav",
         _ => null
     };
 }
