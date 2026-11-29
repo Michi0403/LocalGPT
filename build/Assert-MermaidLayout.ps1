@@ -58,6 +58,7 @@ $probe = @'
 const pages = __PAGES__;
 const collectPrintDiagrams = __COLLECT_PRINT_DIAGRAMS__;
 const result = document.querySelector("#result");
+const finishedTitle = "Mermaid layout result";
 const jobs = [];
 for (const page of pages) {
   for (const width of [1200, 420]) {
@@ -177,6 +178,8 @@ function verifyWhenReady() {
   } catch (error) {
     result.dataset.status = "fail";
     result.textContent = error.stack;
+  } finally {
+    document.title = finishedTitle;
   }
 }
 setTimeout(verifyWhenReady, 100);
@@ -187,37 +190,84 @@ $probe = $probe.Replace('__COLLECT_PRINT_DIAGRAMS__', $CollectPrintDiagrams.IsPr
 
 [IO.Directory]::CreateDirectory($work) | Out-Null
 $process = [Diagnostics.Process]::new()
+$client = [Net.WebClient]::new()
+$client.Proxy = $null
+$socket = [Net.WebSockets.ClientWebSocket]::new()
+$deadline = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(55))
+$started = $false
 try {
     $probePath = Join-Path $work 'probe.html'
     [IO.File]::WriteAllText($probePath, $probe, [Text.UTF8Encoding]::new($false))
+    $probeUrl = ([uri] $probePath).AbsoluteUri
+    $profile = Join-Path $work 'browser'
     $info = $process.StartInfo
     $info.FileName = $BrowserPath
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
-    $info.StandardOutputEncoding = [Text.Encoding]::UTF8
     $browserArguments = @(
         '--headless=new', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking',
         '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--allow-file-access-from-files',
-        '--host-resolver-rules=MAP * ~NOTFOUND', '--run-all-compositor-stages-before-draw',
-        '--window-size=1440,1000', '--virtual-time-budget=30000', '--dump-dom',
-        ('--user-data-dir=' + (Join-Path $work 'browser')), ([uri] $probePath).AbsoluteUri
+        '--host-resolver-rules=MAP * ~NOTFOUND', '--window-size=1440,1000',
+        '--remote-debugging-port=0', ('--user-data-dir=' + $profile), $probeUrl
     )
     Set-PortableProcessArguments -StartInfo $info -Arguments $browserArguments
     [void] $process.Start()
-    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $started = $true
+    $process.StandardOutput.ReadToEndAsync() | Out-Null
     $stderr = $process.StandardError.ReadToEndAsync()
-    if (-not $process.WaitForExit(60000)) {
-        $killTree = $process.GetType().GetMethod('Kill', [Type[]] @([bool]))
-        if ($null -eq $killTree) { $process.Kill() } else { [void] $killTree.Invoke($process, @($true)) }
-        throw 'Mermaid layout gate timed out waiting for Chromium.'
+
+    # Chromium's virtual clock can expire before asynchronous file modules finish loading.
+    # Wait on the actual probe document with a real deadline in an isolated browser profile.
+    $ready = Join-Path $profile 'DevToolsActivePort'
+    $target = $null
+    while (-not $deadline.IsCancellationRequested -and -not $process.HasExited) {
+        if ([IO.File]::Exists($ready)) {
+            try {
+                $portText = [IO.File]::ReadAllText($ready).Split([char]10)[0].Trim()
+                $port = 0
+                if ([int]::TryParse($portText, [ref]$port) -and $port -gt 0 -and $port -le 65535) {
+                    $targets = ConvertFrom-Json -InputObject ($client.DownloadString("http://127.0.0.1:$port/json/list"))
+                    $target = $targets | Where-Object { $_.type -eq 'page' -and $_.url -eq $probeUrl -and $_.title -eq 'Mermaid layout result' } | Select-Object -First 1
+                    if ($null -ne $target) { break }
+                }
+            }
+            catch [Net.WebException], [IO.IOException] {
+                # Chromium writes its port file just before the loopback endpoint starts responding.
+            }
+        }
+        Start-Sleep -Milliseconds 125
     }
-    $dom = $stdout.GetAwaiter().GetResult()
+    if ($null -eq $target) {
+        $browserDiagnostic = if ($stderr.IsCompleted) { $stderr.GetAwaiter().GetResult() -split '\r?\n' | Select-Object -Last 8 }
+        throw "Mermaid layout gate did not receive a result from Chromium. $($browserDiagnostic -join ' ')"
+    }
+    $endpoint = [uri] $target.webSocketDebuggerUrl
+    if ($endpoint.Scheme -ne 'ws' -or $endpoint.Host -ne '127.0.0.1' -or $endpoint.Port -ne $port) {
+        throw 'Chromium returned an unexpected DevTools endpoint for the Mermaid probe.'
+    }
+    [void] $socket.ConnectAsync($endpoint, $deadline.Token).GetAwaiter().GetResult()
+    $request = '{"id":1,"method":"Runtime.evaluate","params":{"expression":"document.documentElement.outerHTML","returnByValue":true}}'
+    $commandBytes = [Text.Encoding]::UTF8.GetBytes($request)
+    [void] $socket.SendAsync([ArraySegment[byte]]::new($commandBytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, $deadline.Token).GetAwaiter().GetResult()
+    $messageBytes = [byte[]]::new(65536)
+    $messageStream = [IO.MemoryStream]::new()
+    try {
+        do {
+            $part = $socket.ReceiveAsync([ArraySegment[byte]]::new($messageBytes), $deadline.Token).GetAwaiter().GetResult()
+            if ($part.MessageType -ne [Net.WebSockets.WebSocketMessageType]::Text) { throw 'Chromium did not return a Mermaid probe document.' }
+            $messageStream.Write($messageBytes, 0, $part.Count)
+        } until ($part.EndOfMessage)
+        $response = ConvertFrom-Json -InputObject ([Text.Encoding]::UTF8.GetString($messageStream.ToArray()))
+        $dom = [string] $response.result.result.value
+    }
+    finally {
+        $messageStream.Dispose()
+    }
     $match = [regex]::Match($dom, '(?s)<output id="result" data-status="(?<status>[^"]+)">(?<message>.*?)</output>')
-    if ($process.ExitCode -ne 0 -or -not $match.Success -or $match.Groups['status'].Value -eq 'pending') {
-        $browserDiagnostic = $stderr.GetAwaiter().GetResult() -split '\r?\n' | Select-Object -Last 8
-        throw "Mermaid layout gate did not produce a result (Chromium exit $($process.ExitCode)). $($browserDiagnostic -join ' ')"
+    if (-not $match.Success -or $match.Groups['status'].Value -eq 'pending') {
+        throw 'Chromium returned a document without a completed Mermaid layout result.'
     }
     $message = [Net.WebUtility]::HtmlDecode($match.Groups['message'].Value)
     if ($match.Groups['status'].Value -ne 'pass') { throw "Mermaid layout regression:$([Environment]::NewLine)$message" }
@@ -238,6 +288,14 @@ try {
     Write-Host "Mermaid layout gate passed. $message" -ForegroundColor Green
 }
 finally {
+    $socket.Dispose()
+    $client.Dispose()
+    $deadline.Dispose()
+    if ($started -and -not $process.HasExited) {
+        $killTree = $process.GetType().GetMethod('Kill', [Type[]] @([bool]))
+        if ($null -eq $killTree) { $process.Kill() } else { [void] $killTree.Invoke($process, @($true)) }
+        [void] $process.WaitForExit(5000)
+    }
     $process.Dispose()
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
