@@ -4,6 +4,7 @@
 @attribute [LocalGptUiLayoutSurface("editor", "Model Council · editor", "/model-council")]
 @inject CouncilTextService CouncilText
 @inject IMultiModelCouncilService CouncilService
+@inject ICouncilRunConfigurationService CouncilRunConfigurations
 @inject IOptionsMonitor<LocalGPT.BusinessObjects.ConfigurationRoot> PreferredCouncilOptions
 @inject LocalGptCatalogService CouncilCatalog
 @inject IGoalExecutionService Goals
@@ -53,6 +54,18 @@
         <div class="council-controls">
             <div class="control-group">
                 <div class="control-title">Council Models</div>
+                @if (unavailableModelSelections.Count > 0)
+                {
+                    <details class="muted">
+                        <summary>@unavailableModelSelections.Count saved model selection(s) awaiting a matching provider route</summary>
+                        <ul>
+                            @foreach (var selectionKey in unavailableModelSelections)
+                            {
+                                <li><code>@selectionKey</code></li>
+                            }
+                        </ul>
+                    </details>
+                }
                 @if (Candidates.Count == 0)
                 {
                     <p class="muted">No provider models detected yet. Connect Ollama, LM Studio, OpenAI, Azure OpenAI, or another configured OpenAI-compatible provider.</p>

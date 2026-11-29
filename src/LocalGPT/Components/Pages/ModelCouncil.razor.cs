@@ -45,6 +45,8 @@ namespace LocalGPT.Components.Pages
     /// Stores the in-memory selected models collection maintained internally by <see cref="ModelCouncil"/> for its current workflow state.
     /// </summary>
     readonly HashSet<string> SelectedModels = new(StringComparer.OrdinalIgnoreCase);
+    IReadOnlyList<string> unavailableModelSelections = [];
+    bool hasLoadedModelSelection;
     /// <summary>
     /// Gets or sets the candidates collection maintained or exposed by this model council instance for downstream processing.
     /// </summary>
@@ -237,29 +239,30 @@ namespace LocalGPT.Components.Pages
                .ThenBy(candidate => candidate.ModelName)
                .ToList();
 
-           var normalizedSelections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-           var identity = new ProviderModelIdentity();
-           foreach (var selected in SelectedModels)
-           {
-               var resolved = identity.ResolveEquivalentCandidate(selected, Candidates, out _);
-               if (resolved is not null)
-                   normalizedSelections.Add(resolved.SelectionKey);
-           }
-           SelectedModels.Clear();
-           foreach (var selection in normalizedSelections)
-               SelectedModels.Add(selection);
-
-           if (SelectedModels.Count == 0)
+           var preparation = hasLoadedModelSelection ? null : CouncilRunConfigurations.GetPreparation();
+           var selectionKeys = preparation?.ModelNames ?? SelectedModels.Concat(unavailableModelSelections).ToList();
+           if (!hasLoadedModelSelection && preparation is null)
            {
                var preferredKeys = PreferredCouncilOptions.CurrentValue.AICore?.PreferredCouncilModelKeys ?? [];
-               foreach (var key in preferredKeys.Take(CouncilCatalog.MaxParticipants))
-               {
-                   var candidate = Candidates.FirstOrDefault(item => item.IsInstalled &&
-                       string.Equals(item.SelectionKey, key, StringComparison.OrdinalIgnoreCase));
-                   if (candidate is not null)
-                       SelectedModels.Add(candidate.SelectionKey);
-               }
+               selectionKeys = preferredKeys.Take(CouncilCatalog.MaxParticipants)
+                   .Where(key => Candidates.Any(candidate => candidate.IsInstalled &&
+                       string.Equals(candidate.SelectionKey, key, StringComparison.OrdinalIgnoreCase)))
+                   .ToList();
            }
+
+           var identity = new ProviderModelIdentity();
+           var unavailableSelections = new List<string>();
+           SelectedModels.Clear();
+           foreach (var selected in selectionKeys)
+           {
+               var resolved = identity.ResolveEquivalentCandidate(selected, Candidates, out _);
+               if (resolved is null)
+                   unavailableSelections.Add(selected);
+               else
+                   SelectedModels.Add(resolved.SelectionKey);
+           }
+           unavailableModelSelections = unavailableSelections;
+           hasLoadedModelSelection = true;
 
            statusText = Candidates.Count == 0
                ? "No provider models found."
