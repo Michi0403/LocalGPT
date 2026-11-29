@@ -1,5 +1,6 @@
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
+using LocalGPT.Services.OneWire;
 using Microsoft.Extensions.Options;
 
 namespace LocalGPT.Services;
@@ -26,6 +27,7 @@ namespace LocalGPT.Services;
 /// <param name="vocabulary">Database-owned status vocabulary for deferred invocation states.</param>
 /// <param name="hardwareRoadPlanner">Existing provider-qualified hardware-road planner shared with Council execution.</param>
 /// <param name="staffing">Distinct-model staffing estimate for saved Council teams.</param>
+/// <param name="storyDeliveries">Reads authenticated PublisherStudio draft outcomes.</param>
 /// <param name="councilSpooler">Retained project and execution identity when a cancelled Council cannot return its result.</param>
 public sealed partial class GoalExecutionService(
     IRuntimeCapabilityDirectoryService directory,
@@ -45,6 +47,7 @@ public sealed partial class GoalExecutionService(
     ICouncilTeamStaffingEstimator staffing,
     ICouncilHardwareRoadPlanner hardwareRoadPlanner,
     ICouncilSpoolerService councilSpooler,
+    PublisherStoryDeliveryStore storyDeliveries,
     ILogger<GoalExecutionService> logger) : IGoalExecutionService
 {
     /// <inheritdoc />

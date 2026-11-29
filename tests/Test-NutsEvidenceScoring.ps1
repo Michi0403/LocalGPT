@@ -35,6 +35,7 @@ using System.Runtime.Loader;
 using System.Text.Json;
 using System.Linq.Expressions;
 using LocalGPT.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -127,6 +128,83 @@ if (args.Length > 1 && args[1] != "-")
     }
     Console.WriteLine("PASS: compiled PublisherStudio selection service preserved 20 and 172 ordered provider-qualified routes.");
 
+    var storeType = publisher.GetType("PublisherStudio.Services.OrganicPlugins.OrganicStoryProposalStore", throwOnError: true)!;
+    var recordProposal = storeType.GetMethod("Record")!;
+    var getProposalReceipt = storeType.GetMethod("Get")!;
+    var updateProposal = storeType.GetMethod("TryTransition")!;
+    var proposalArgumentTypes = recordProposal.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
+    var proposalStatusType = updateProposal.GetParameters()[2].ParameterType;
+    var receiptProperty = recordProposal.ReturnType.GetProperty("Status")!;
+    var receiptFixtureRoot = Path.Combine(AppContext.BaseDirectory, "publisher-receipt-fixture");
+    object OpenProposalStore()
+    {
+        var keys = new DirectoryInfo(Path.Combine(receiptFixtureRoot, "fixture-keys"));
+        return Activator.CreateInstance(storeType, BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null, args: [DataProtectionProvider.Create(keys), CreateLogger(storeType),
+                Path.Combine(receiptFixtureRoot, "receipts")], culture: null)!;
+    }
+
+    var store = OpenProposalStore();
+    var story = Guid.NewGuid();
+    var wrongStory = Guid.NewGuid();
+    var requestId = Guid.NewGuid();
+    var correlation = Guid.NewGuid();
+    const string peer = "receipt-fixture-origin";
+    var storyTarget = $"StoryEditor:{story}:fixture";
+
+    object Record(Guid request, string origin, Guid correlationId, string destination, string text)
+    {
+        var envelope = Activator.CreateInstance(proposalArgumentTypes[0])!;
+        var envelopeType = envelope.GetType();
+        envelopeType.GetProperty("MessageId")!.SetValue(envelope, request);
+        envelopeType.GetProperty("CorrelationId")!.SetValue(envelope, correlationId);
+        envelopeType.GetProperty("SourcePeerId")!.SetValue(envelope, origin);
+        var proposal = Activator.CreateInstance(proposalArgumentTypes[1])!;
+        proposal.GetType().GetProperty("Target")!.SetValue(proposal, destination);
+        proposal.GetType().GetProperty("Text")!.SetValue(proposal, text);
+        return recordProposal.Invoke(store, [envelope, proposal])!;
+    }
+
+    object? Read(Guid request, string origin = peer, Guid? correlationId = null, string? destination = null)
+        => getProposalReceipt.Invoke(store, [origin, request, correlationId ?? correlation, destination ?? storyTarget]);
+
+    string? Status(object? receipt) => receipt is null ? null : receiptProperty.GetValue(receipt)?.ToString();
+
+    bool? Transition(Guid request, Guid owningStory, string from, string to, bool recovering = false)
+        => (bool?)updateProposal.Invoke(store, [request, owningStory, Enum.Parse(proposalStatusType, from),
+            Enum.Parse(proposalStatusType, to), recovering]);
+
+    int Count(string method, params object[] arguments)
+        => ((System.Collections.IEnumerable)storeType.GetMethod(method)!.Invoke(store, arguments)!).Cast<object>().Count();
+
+    Require(Status(Record(requestId, peer, correlation, storyTarget, "fixture original")) == "Pending", "Story proposal starts pending.");
+    Require(Status(Record(requestId, peer, correlation, storyTarget, "ignored duplicate")) == "Pending" &&
+        Count("GetPending") == 1, "A duplicate proposal cannot create a second pending mutation.");
+    Require(Read(requestId, "other-peer") is null && Read(requestId, correlationId: Guid.NewGuid()) is null &&
+        Read(requestId, destination: storyTarget + "-other") is null &&
+        Transition(requestId, wrongStory, "Pending", "Applying") == false, "Wrong author, correlation or story cannot read or claim the request.");
+    Require(Transition(requestId, story, "Pending", "Applying") == true &&
+        Transition(requestId, story, "Pending", "Applying") == false && Count("GetApplying", story) == 0,
+        "A live claim permits at most one draft edit and cannot be manually recovered during the edit.");
+    store = OpenProposalStore();
+    Require(Status(Read(requestId)) == "Applying" && Count("GetApplying", story) == 1 && Count("GetPending") == 0,
+        "Restart restores an interrupted claim without offering to execute it again.");
+    Require(Transition(requestId, story, "Applying", "Applied") == false &&
+        Transition(requestId, story, "Applying", "Applied", recovering: true) == true,
+        "A recovered edit requires an explicit local resolution.");
+    var corrected = Guid.NewGuid();
+    var declined = Guid.NewGuid();
+    Record(corrected, peer, correlation, storyTarget, "fixture to revise");
+    Record(declined, peer, correlation, storyTarget, "fixture to decline");
+    Require(Transition(corrected, story, "Pending", "Applying") == true &&
+        Transition(corrected, story, "Applying", "Corrected") == true &&
+        Transition(declined, story, "Pending", "Declined") == true, "Native owner records correction and dismissal independently.");
+    store = OpenProposalStore();
+    Require(Status(Read(requestId)) == "Applied" && Status(Read(corrected)) == "Corrected" &&
+        Status(Read(declined)) == "Declined" && Count("GetPending") == 0,
+        "Terminal outcomes survive an independent store instance and do not replay.");
+    Console.WriteLine("PASS: compiled PublisherStudio StoryEditor receipt store recovered protected, request-scoped outcomes and rejected duplicate and wrong-story mutations.");
+
     var registryType = publisher.GetType("PublisherStudio.Services.OrganicPlugins.PublisherEditorSessionRegistry", throwOnError: true)!;
     var optionType = publisher.GetType("PublisherStudio.BusinessObjects.OrganicPluginOptions", throwOnError: true)!;
     var configured = typeof(Options).GetMethod("Create")!.MakeGenericMethod(optionType).Invoke(null, [Activator.CreateInstance(optionType)]);
@@ -190,6 +268,90 @@ if (args.Length > 1 && args[1] != "-")
 if (args.Length > 2 && args[2] != "-")
 {
     var localGpt = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(args[2]));
+
+    var storyDeliveryType = localGpt.GetType("LocalGPT.Services.OneWire.PublisherStoryDeliveryStore", throwOnError: true)!;
+    const BindingFlags storyMethods = BindingFlags.Instance | BindingFlags.NonPublic;
+    var recordOutgoingStory = storyDeliveryType.GetMethod("RecordOutgoing", storyMethods)!;
+    var receiveStoryReceipt = storyDeliveryType.GetMethod("TryRecordResult", storyMethods)!;
+    var getStoryReceipt = storyDeliveryType.GetMethod("Get", storyMethods)!;
+    var storyEnvelopeType = recordOutgoingStory.GetParameters()[1].ParameterType;
+    var storyFixtureRoot = Path.Combine(AppContext.BaseDirectory, "localgpt-receipt-fixture");
+    var storyProtectionKeys = new DirectoryInfo(Path.Combine(storyFixtureRoot, "fixture-keys"));
+    object OpenOutgoingStore() => Activator.CreateInstance(storyDeliveryType, storyMethods, binder: null,
+        args: [DataProtectionProvider.Create(storyProtectionKeys), CreateLogger(storyDeliveryType),
+            Path.Combine(storyFixtureRoot, "deliveries")], culture: null)!;
+
+    var outgoingStore = OpenOutgoingStore();
+    var outgoingId = Guid.NewGuid();
+    var outgoingCorrelation = Guid.NewGuid();
+    var outgoingStory = Guid.NewGuid();
+    var outgoingTarget = $"StoryEditor:{outgoingStory}:fixture";
+    const string storyPublisherPeer = "publisherstudio:fixture";
+    const string proposalCapability = "publisher.text.insert.propose";
+    var submittedAt = DateTimeOffset.UtcNow;
+
+    object StoryEnvelope(string kind, string source, string destination, string capability, Guid? replyTo = null)
+    {
+        var envelope = Activator.CreateInstance(storyEnvelopeType)!;
+        var messageType = storyEnvelopeType.GetProperty("MessageType")!;
+        messageType.SetValue(envelope, Enum.Parse(messageType.PropertyType, kind));
+        storyEnvelopeType.GetProperty("SourcePeerId")!.SetValue(envelope, source);
+        storyEnvelopeType.GetProperty("TargetPeerId")!.SetValue(envelope, destination);
+        storyEnvelopeType.GetProperty("CapabilityKey")!.SetValue(envelope, capability);
+        storyEnvelopeType.GetProperty("CorrelationId")!.SetValue(envelope, outgoingCorrelation);
+        if (replyTo.HasValue)
+            storyEnvelopeType.GetProperty("ReplyToMessageId")!.SetValue(envelope, replyTo);
+        return envelope;
+    }
+
+    bool JoinStoryReceipt(string status, Guid? request = null, Guid? correlationId = null, Guid? storyId = null,
+        string? destination = null, string authenticated = storyPublisherPeer, string sender = storyPublisherPeer,
+        string capability = proposalCapability, DateTimeOffset? timestamp = null)
+    {
+        var envelope = StoryEnvelope("WorkResult", sender, "localgpt", capability, outgoingId);
+        var payload = JsonSerializer.SerializeToElement(new
+        {
+            RequestMessageId = request ?? outgoingId,
+            CorrelationId = correlationId ?? outgoingCorrelation,
+            PeerId = "localgpt",
+            Target = destination ?? outgoingTarget,
+            StoryId = storyId ?? outgoingStory,
+            Status = status,
+            UpdatedUtc = timestamp ?? submittedAt
+        });
+        return (bool)receiveStoryReceipt.Invoke(outgoingStore, [authenticated, envelope, payload])!;
+    }
+
+    Require(!JoinStoryReceipt("Applied"), "A result without a previously recorded outgoing request is not evidence.");
+    var outgoingEnvelope = StoryEnvelope("Invoke", "localgpt", storyPublisherPeer, proposalCapability);
+    storyEnvelopeType.GetProperty("MessageId")!.SetValue(outgoingEnvelope, outgoingId);
+    storyEnvelopeType.GetProperty("Properties")!.SetValue(outgoingEnvelope, new Dictionary<string, JsonElement>
+    {
+        ["Parameters"] = JsonSerializer.SerializeToElement(new { target = outgoingTarget, text = "fixture" })
+    });
+    recordOutgoingStory.Invoke(outgoingStore, [storyPublisherPeer, outgoingEnvelope]);
+    recordOutgoingStory.Invoke(outgoingStore, [storyPublisherPeer, outgoingEnvelope]);
+    outgoingStore = OpenOutgoingStore();
+    Require(!JoinStoryReceipt("Applied", request: Guid.NewGuid()) &&
+        !JoinStoryReceipt("Applied", correlationId: Guid.NewGuid()) &&
+        !JoinStoryReceipt("Applied", storyId: Guid.NewGuid()) &&
+        !JoinStoryReceipt("Applied", destination: outgoingTarget + "-wrong") &&
+        !JoinStoryReceipt("Applied", authenticated: "wrong-peer") &&
+        !JoinStoryReceipt("Applied", authenticated: "wrong-peer", sender: "wrong-peer") &&
+        !JoinStoryReceipt("Applied", capability: "publisher.document.create"),
+        "Authenticated results must bind the original wire request, peer, capability, correlation, and story target.");
+    Require(JoinStoryReceipt("Pending") && JoinStoryReceipt("Applying") && !JoinStoryReceipt("Pending") &&
+        JoinStoryReceipt("Corrected", timestamp: submittedAt.AddSeconds(1)) &&
+        JoinStoryReceipt("Corrected", timestamp: submittedAt.AddSeconds(1)) &&
+        !JoinStoryReceipt("Declined", timestamp: submittedAt.AddSeconds(2)),
+        "Late native outcomes advance once and terminal receipts cannot be replaced.");
+    outgoingStore = OpenOutgoingStore();
+    var outgoingReceipt = getStoryReceipt.Invoke(outgoingStore, [storyPublisherPeer, outgoingId, outgoingCorrelation, outgoingTarget]);
+    Require(outgoingReceipt?.GetType().GetProperty("Status")!.GetValue(outgoingReceipt)?.ToString() == "Corrected" &&
+        getStoryReceipt.Invoke(outgoingStore, ["wrong-peer", outgoingId, outgoingCorrelation, outgoingTarget]) is null,
+        "The exact confirmed effect can be restored after restart.");
+    Console.WriteLine("PASS: compiled LocalGPT durable StoryEditor join accepted only a previously recorded and authenticated exact delivery outcome.");
+
     string Format(params string[] chunks)
     {
         var type = localGpt.GetType("LocalGPT.Services.Formatting.ChatResponseFormatter", throwOnError: true)!;

@@ -196,7 +196,8 @@ public sealed class OneWirePeerRegistry(ILogger<OneWirePeerRegistry> logger) : I
 /// Maintains the authoritative directory of one wire connection entries used for discovery, validation, and runtime lookup.
 /// </summary>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
-public sealed class OneWireConnectionRegistry(ILogger<OneWireConnectionRegistry> logger) : IOneWireConnectionRegistry
+/// <param name="storyDeliveries">Records StoryEditor delivery identity before a request leaves this instance.</param>
+public sealed class OneWireConnectionRegistry(ILogger<OneWireConnectionRegistry> logger, PublisherStoryDeliveryStore storyDeliveries) : IOneWireConnectionRegistry
 {
 
     /// <summary>
@@ -345,6 +346,8 @@ public sealed class OneWireConnectionRegistry(ILogger<OneWireConnectionRegistry>
     {
         if (!senders.TryGetValue(peerId, out var registration))
             return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        storyDeliveries.RecordOutgoing(peerId, envelope);
         try
         {
             await registration.Sender(envelope, cancellationToken).ConfigureAwait(false);

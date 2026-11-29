@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
+using LocalGPT.Services.OneWire;
 
 namespace LocalGPT.Services;
 
@@ -190,7 +191,9 @@ public sealed partial class GoalExecutionService
 
     private async Task RefreshApprovalGatedRequestsAsync(GoalExecutionCheckpoint checkpoint, CancellationToken cancellationToken)
     {
+        const string storyOutcomeKind = "PublisherStoryDraftOutcome";
         var changed = false;
+        var storyTarget = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "Target");
         foreach (var receipt in checkpoint.Receipts.Where(receipt => receipt.CouncilRunId != Guid.Empty))
         {
             var existing = receipt.Evidence.Where(IsDeliveryRequestObservation).ToArray();
@@ -206,12 +209,57 @@ public sealed partial class GoalExecutionService
                 }
                 continue;
             }
-            if (existing.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))
+            if (!existing.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))
                 .SequenceEqual(observed.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))))
-                continue;
-            receipt.Evidence.RemoveAll(IsDeliveryRequestObservation);
-            receipt.Evidence.AddRange(observed);
-            changed = true;
+            {
+                receipt.Evidence.RemoveAll(IsDeliveryRequestObservation);
+                receipt.Evidence.AddRange(observed);
+                changed = true;
+            }
+
+            var storyDispatches = observed.Where(item =>
+                string.Equals(item.CapabilityKey, PublisherStoryDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase)
+                && item.DeliveryDispatch?.RequestMessageId is not null)
+                .Select(item => item.DeliveryDispatch!).DistinctBy(item => item.RequestMessageId);
+            var refreshed = await Task.WhenAll(storyDispatches.Select(async dispatch =>
+            {
+                var native = await storyDeliveries.RefreshAsync(wireConnections, checkpoint.RequestingPeerId,
+                    dispatch.RequestMessageId!.Value, dispatch.CorrelationId, storyTarget, cancellationToken).ConfigureAwait(false);
+                return (Dispatch: dispatch, Native: native);
+            })).ConfigureAwait(false);
+
+            foreach (var result in refreshed)
+            {
+                if (result.Native is not { } native)
+                    continue;
+
+                var source = native.Status switch
+                {
+                    PublisherStoryDeliveryStore.ReviewStatus.Applied => "The user inserted the proposal into the StoryEditor draft.",
+                    PublisherStoryDeliveryStore.ReviewStatus.Corrected => "The user corrected the proposal and inserted it into the StoryEditor draft.",
+                    PublisherStoryDeliveryStore.ReviewStatus.Declined => "The user dismissed the StoryEditor proposal.",
+                    PublisherStoryDeliveryStore.ReviewStatus.Applying => "The StoryEditor edit was claimed and its outcome is pending.",
+                    _ => "The proposal is available for review in StoryEditor."
+                };
+                var existingOutcome = receipt.Evidence.Find(item => item.Kind == storyOutcomeKind
+                    && item.DeliveryDispatch?.RequestMessageId == result.Dispatch.RequestMessageId);
+                if (existingOutcome?.Source == source)
+                    continue;
+
+                if (existingOutcome is not null)
+                    receipt.Evidence.Remove(existingOutcome);
+                receipt.Evidence.Add(new GoalExecutionEvidence
+                {
+                    Kind = storyOutcomeKind,
+                    Source = source,
+                    Succeeded = native.Status is PublisherStoryDeliveryStore.ReviewStatus.Applied
+                        or PublisherStoryDeliveryStore.ReviewStatus.Corrected,
+                    CapabilityKey = PublisherStoryDeliveryStore.Capability,
+                    DeliveryDispatch = result.Dispatch,
+                    CouncilRunId = receipt.CouncilRunId
+                });
+                changed = true;
+            }
         }
         if (changed)
             await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);

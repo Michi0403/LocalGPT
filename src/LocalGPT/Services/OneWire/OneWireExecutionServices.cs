@@ -355,6 +355,7 @@ public sealed class OneWireOperationExecutor(
 /// <param name="targetApprovalPolicy">One wire target approval policy dependency used by the one wire message dispatcher workflow to provide the corresponding application capability.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 /// <param name="publisherMediaDelivery">Streams approved generated media to its requesting peer.</param>
+/// <param name="storyDeliveries">Joins authenticated PublisherStudio outcomes to expected StoryEditor effects.</param>
 public sealed class OneWireMessageDispatcher(
     IOneWireEnvelopeCodec codec,
     IOneWireCapabilityCatalog capabilities,
@@ -368,7 +369,8 @@ public sealed class OneWireMessageDispatcher(
     IOneWireDispatchContextFactory dispatchContextFactory,
     IOneWireTargetApprovalPolicy targetApprovalPolicy,
     ILogger<OneWireMessageDispatcher> logger,
-    PublisherMediaDeliveryService publisherMediaDelivery) : IOneWireMessageDispatcher
+    PublisherMediaDeliveryService publisherMediaDelivery,
+    PublisherStoryDeliveryStore storyDeliveries) : IOneWireMessageDispatcher
 {
     /// <summary>
     /// Performs dispatch for <see cref="OneWireMessageDispatcher"/>, keeping the operation consistent with the state and invariants of the surrounding one wire message dispatcher workflow.
@@ -574,6 +576,12 @@ public sealed class OneWireMessageDispatcher(
                     return null;
 
                 case OneWireMessageType.WorkResult:
+                    if (envelope.Properties?.TryGetValue(PublisherStoryDeliveryStore.ReceiptProperty, out var receipt) == true)
+                    {
+                        if (context.IsInternal || !storyDeliveries.TryRecordResult(context.AuthenticatedPeerId, envelope, receipt))
+                            logger.LogWarning("Ignored a StoryEditor receipt that did not match an authenticated delivery.");
+                        return null;
+                    }
                     var resultJson = TryRead<string>(envelope, "ResultJson", out var result) ? result ?? string.Empty : string.Empty;
                     OneWireWorkStatus? externalStatus = null;
                     if (TryRead<string>(envelope, "Status", out var statusText) && Enum.TryParse<OneWireWorkStatus>(statusText, true, out var parsedStatus))
