@@ -784,7 +784,7 @@ def _check_cancel(cfg: dict) -> None:
         raise Cancelled()
 
 
-def train_torch(cfg: dict, backend: str, precision: str, info: dict) -> dict:
+def train_torch(cfg: dict, backend: str, precision: str, info: dict, schedule: dict) -> dict:
     device_type = {"cuda-nvidia": "cuda", "rocm": "cuda"}.get(backend, backend)
     os.environ["ACCELERATE_TORCH_DEVICE"] = device_type
     missing = [m for m in ("transformers", "peft", "trl", "datasets") if importlib.util.find_spec(m) is None]
@@ -830,7 +830,8 @@ def train_torch(cfg: dict, backend: str, precision: str, info: dict) -> dict:
         model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=cfg["gradient_checkpointing"])
 
     sft = dict(
-        output_dir=str(out / "checkpoints"), num_train_epochs=cfg["epochs"], max_steps=cfg["max_steps"],
+        output_dir=str(out / "checkpoints"), num_train_epochs=schedule["requested_epochs"],
+        max_steps=schedule["effective_step_budget"],
         per_device_train_batch_size=cfg["batch_size"], per_device_eval_batch_size=cfg["batch_size"],
         gradient_accumulation_steps=cfg["gradient_accumulation_steps"], learning_rate=cfg["learning_rate"],
         max_length=cfg["max_sequence_length"], eval_strategy="epoch", save_strategy="steps",
@@ -897,6 +898,10 @@ def train_torch(cfg: dict, backend: str, precision: str, info: dict) -> dict:
         merged = True
     return {"train_loss": float(result.training_loss), "baseline_eval_loss": baseline, "eval_loss": final,
             "adapter_path": adapter_path, "merged_path": str(out / "merged") if merged else None,
+            "schedule_observed": {"steps_completed": int(trainer.state.global_step),
+                                  "step_budget": int(trainer.state.max_steps),
+                                  "epochs_completed": trainer.state.epoch,
+                                  "epoch_ceiling": int(trainer.state.num_train_epochs)},
             "adapter_verification": {"method": "peft_reload_and_evaluate", "device": device_type,
                                      "eval_loss": reloaded_loss}}
 
@@ -925,7 +930,7 @@ def parse_mlx_loss(line: str) -> tuple[int, str, float] | None:
     return None
 
 
-def train_mlx(cfg: dict, info: dict) -> dict:
+def train_mlx(cfg: dict, info: dict, schedule: dict) -> dict:
     """Run the MLX-LM LoRA CLI and report the child's observed validation losses."""
     out = Path(cfg["output_dir"])
     out.mkdir(parents=True)
@@ -941,7 +946,7 @@ def train_mlx(cfg: dict, info: dict) -> dict:
     (out / "mlx_lora_config.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     cmd = [sys.executable, "-m", "mlx_lm.lora", "--model", cfg["base_model"], "--train", "--data", str(data),
            "--fine-tune-type", "lora", "--adapter-path", str(adapter_dir), "-c", str(out / "mlx_lora_config.yaml"),
-           "--iters", str(cfg["max_steps"]), "--batch-size", str(cfg["batch_size"]),
+           "--iters", str(schedule["effective_step_budget"]), "--batch-size", str(cfg["batch_size"]),
            "--learning-rate", repr(float(cfg["learning_rate"])), "--max-seq-length", str(cfg["max_sequence_length"]),
            "--num-layers", str(cfg["mlx_num_layers"]), "--seed", str(cfg["seed"]),
            "--steps-per-report", str(cfg["logging_steps"]), "--save-every", str(cfg["save_steps"]),
@@ -950,10 +955,11 @@ def train_mlx(cfg: dict, info: dict) -> dict:
     if cfg["gradient_checkpointing"]:
         cmd.append("--grad-checkpoint")
     env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONUNBUFFERED="1")
-    emit("loading_model", backend="mlx", note="epochs is ignored by mlx_lm; max_steps is used as --iters")
+    emit("loading_model", backend="mlx")
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, bufsize=1)
     vals: list[float] = []
     train_losses: list[float] = []
+    last_reported_step = None
     tail: list[str] = []
     assert proc.stdout is not None
     try:
@@ -963,6 +969,7 @@ def train_mlx(cfg: dict, info: dict) -> dict:
             report = parse_mlx_loss(line)
             if report is not None:
                 step, kind, loss = report
+                last_reported_step = max(last_reported_step or 0, step)
                 if not math.isfinite(loss):
                     proc.kill()
                     raise TrainerError("Training loss became NaN/inf.", "Lower learning_rate or use a smaller model.", "learning_rate")
@@ -997,10 +1004,18 @@ def train_mlx(cfg: dict, info: dict) -> dict:
     _check_cancel(cfg)
     return {"train_loss": train_losses[-1] if train_losses else None, "baseline_eval_loss": vals[0], "eval_loss": vals[-1],
             "adapter_path": str(adapter_dir), "merged_path": None,
+            "schedule_observed": {"last_reported_step": last_reported_step},
             "adapter_verification": {"method": "mlx_reload_and_forward", "device": "mlx"}}
 
 
 # --------------------------------------------------------------------------- train command
+
+def training_schedule(cfg: dict[str, Any], backend: str) -> dict[str, Any]:
+    return {"mode": "mlx_iterations" if backend == "mlx" else "optimizer_steps",
+            "requested_epochs": cfg["epochs"], "requested_max_steps": cfg["max_steps"],
+            "effective_step_budget": cfg["max_steps"], "epochs_control_stop": False,
+            "batch_size": cfg["batch_size"], "gradient_accumulation_steps": cfg["gradient_accumulation_steps"]}
+
 
 def cmd_train(args: argparse.Namespace) -> int:
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -1065,14 +1080,16 @@ def cmd_train(args: argparse.Namespace) -> int:
         emit("notice", message="Available memory could not be determined; the memory pre-flight was skipped.")
     if chosen["verdict"] == "tight":
         emit("notice", message="Memory is tight; out-of-memory failures are possible.")
+    schedule = training_schedule(cfg, backend)
+    emit("schedule", **schedule)
     if args.check_only:
-        emit("check_ok", backend=backend, precision=precision)
+        emit("check_ok", backend=backend, precision=precision, schedule=schedule)
         return 0
 
     sys.stdout = sys.stderr
-    emit("start", backend=backend, max_steps=cfg["max_steps"])
+    emit("start", backend=backend, max_steps=schedule["effective_step_budget"])
     try:
-        res = train_mlx(cfg, info) if backend == "mlx" else train_torch(cfg, backend, precision, info)
+        res = train_mlx(cfg, info, schedule) if backend == "mlx" else train_torch(cfg, backend, precision, info, schedule)
         _check_cancel(cfg)
     except Cancelled:
         emit("cancelled")
@@ -1080,6 +1097,9 @@ def cmd_train(args: argparse.Namespace) -> int:
     metrics = {**res, "train_examples": info["train_examples"], "eval_examples": info["eval_examples"],
                "epochs_requested": cfg["epochs"], "steps_requested": cfg["max_steps"], "backend": backend,
                "precision": precision, "quantization": cfg["quantization"], "adapter_type": "LoRA",
+               "schedule": schedule, "runtime": {"python": sys.version.split()[0], "packages": {
+                   name: _dist_version(name) for name in (("mlx", "mlx-lm") if backend == "mlx" else
+                                                          ("torch", "transformers", "trl", "peft", "accelerate"))}},
                "requires_independent_benchmark": True}
     (Path(cfg["output_dir"]) / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     emit("result", status="adapter_ready", **metrics)

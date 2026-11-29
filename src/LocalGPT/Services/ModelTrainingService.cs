@@ -2,6 +2,7 @@ using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -75,6 +76,11 @@ public sealed partial class ModelTrainingService(
             var probe = JsonNode.Parse(ParseTrainerResult("probe", run.ExitCode, run.LastLine))!.AsObject();
             probe["python_source"] = string.IsNullOrWhiteSpace(runtimePolicy.GetString("ModelTrainingPythonExecutableOverride"))
                 ? "LocalGPT managed environment" : "ModelTrainingPythonExecutableOverride";
+            if (defaults["max_steps"] is JsonValue stepValue && stepValue.TryGetValue<int>(out var steps) && steps > 0
+                && defaults["epochs"] is JsonValue epochValue && epochValue.TryGetValue<int>(out var epochs) && epochs > 0)
+            {
+                probe["configured_schedule"] = FormatTrainingSchedule(steps, epochs, probe["backend"]?.GetValue<string>() == "mlx");
+            }
             return probe.ToJsonString();
         }
         catch (Exception __serviceMethodException)
@@ -254,12 +260,13 @@ public sealed partial class ModelTrainingService(
             var configFile = Path.Combine(attemptFolder, runtimePolicy.GetString("ModelTrainingConfigFileName"));
             var submittedAtUtc = DateTime.UtcNow;
             var statePath = Path.Combine(attemptFolder, "attempt.json");
+            int? trainerExitCode = null;
             async Task WriteStateAsync(string status)
             {
                 var temporary = statePath + ".tmp";
                 await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(new
                 {
-                    attemptId, status, submittedAtUtc, updatedAtUtc = DateTime.UtcNow
+                    attemptId, status, submittedAtUtc, updatedAtUtc = DateTime.UtcNow, trainerExitCode
                 }), CancellationToken.None).ConfigureAwait(false);
                 File.Move(temporary, statePath, overwrite: true);
             }
@@ -279,8 +286,15 @@ public sealed partial class ModelTrainingService(
                     await WriteStateAsync("running").ConfigureAwait(false);
                     report(new PythonTrainingProgress("Identifying the base checkpoint", null, null));
                     var baseFiles = await InspectTrainingCheckpointAsync(baseFolder, token).ConfigureAwait(false);
+                    var trainerScript = ResolveTrainerScript();
+                    var trainerSha256 = await HashTrainingFileAsync(trainerScript, token).ConfigureAwait(false);
+                    var appAssembly = typeof(ModelTrainingService).Assembly;
+                    var applicationRevision = appAssembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
                     var timeout = TimeSpan.FromSeconds(runtimePolicy.GetInt("ModelTrainingTrainTimeoutSeconds"));
                     var run = await RunTrainerAsync(["train", configFile], timeout, "ModelTrainingTrainTimeoutSeconds", token, report).ConfigureAwait(false);
+                    trainerExitCode = run.ExitCode;
+                    if (trainerSha256 != await HashTrainingFileAsync(trainerScript, token).ConfigureAwait(false))
+                        throw new InvalidOperationException("The packaged trainer changed during the training attempt.");
                     var response = JsonNode.Parse(ParseTrainerResult("training", run.ExitCode, run.LastLine))!.AsObject();
                     if (response["status"]?.GetValue<string>() != "adapter_ready"
                         || response["adapter_verification"] is not JsonObject verification)
@@ -294,9 +308,14 @@ public sealed partial class ModelTrainingService(
                     var verifiedBaseFiles = await InspectTrainingCheckpointAsync(baseFolder, token).ConfigureAwait(false);
                     if (!baseFiles.SequenceEqual(verifiedBaseFiles))
                         throw new InvalidOperationException("The base checkpoint changed during training.");
+                    if (response["schedule"] is not JsonObject schedule || response["schedule_observed"] is not JsonObject observedSchedule
+                        || response["runtime"] is not JsonObject trainerRuntime)
+                        throw new InvalidOperationException("The packaged trainer did not return its schedule and runtime receipt.");
                     var provenance = JsonSerializer.Serialize(new
                     {
-                        attemptId, Dataset = dataset, BaseFiles = baseFiles, AdapterFiles = adapterFiles, AdapterVerification = verification,
+                        attemptId, submittedAtUtc, applicationRevision, trainerSha256, trainerExitCode,
+                        Dataset = dataset, BaseFiles = baseFiles, AdapterFiles = adapterFiles, AdapterVerification = verification,
+                        Schedule = schedule, ObservedSchedule = observedSchedule, Runtime = trainerRuntime,
                         ConfigurationSha256 = await HashTrainingFileAsync(configFile, token).ConfigureAwait(false)
                     });
                     await File.WriteAllTextAsync(Path.Combine(attemptFolder, "provenance.json"), provenance, token).ConfigureAwait(false);
@@ -687,6 +706,14 @@ public sealed partial class ModelTrainingService(
             if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("event", out var name)
                 || name.ValueKind != JsonValueKind.String)
                 return null;
+            int? Number(string key) => value.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.Number
+                && field.TryGetInt32(out var number) && number >= 0 ? number : null;
+            if (name.GetString() == "schedule" && Number("effective_step_budget") is int budget
+                && Number("requested_epochs") is int epochs && value.TryGetProperty("mode", out var mode)
+                && mode.ValueKind == JsonValueKind.String)
+            {
+                return new PythonTrainingProgress(FormatTrainingSchedule(budget, epochs, mode.ValueEquals("mlx_iterations")), null, null);
+            }
             var phase = name.GetString() switch
             {
                 "preflight" => "Memory preflight",
@@ -702,8 +729,6 @@ public sealed partial class ModelTrainingService(
             };
             if (phase is null)
                 return null;
-            int? Number(string key) => value.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.Number
-                && field.TryGetInt32(out var number) && number >= 0 ? number : null;
             return new PythonTrainingProgress(phase, Number("step"), Number("max_steps"));
         }
         catch (JsonException)
@@ -711,6 +736,9 @@ public sealed partial class ModelTrainingService(
             return null;
         }
     }
+
+    private string FormatTrainingSchedule(int budget, int epochs, bool mlx) =>
+        $"Training step budget is {budget} {(mlx ? "MLX iterations" : "optimizer steps")}. Requested epochs ({epochs}) do not control when training stops.";
 
     /// <summary>
     /// Turns the trainer exit code and last output line into the result JSON or an error that carries the trainer's own error and remedy.

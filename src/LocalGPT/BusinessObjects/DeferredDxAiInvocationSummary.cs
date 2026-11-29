@@ -17,3 +17,20 @@ public sealed record DeferredDxAiInvocationSummary(
     string Status,
     string ResultStatus,
     DateTime UpdatedAtUtc);
+
+/// <summary>Exact destination expected by a linked goal, with the names of its specialized functions.</summary>
+public sealed record GoalDeliveryRequirement(
+    string CapabilityKey,
+    string PeerId,
+    string Target,
+    string TargetParameter,
+    IReadOnlyCollection<string> FunctionNames);
+
+/// <summary>Dispatch identifiers written by the local function handler after it queued a request.</summary>
+public sealed record DeferredDeliveryDispatch(Guid WorkItemId, Guid CorrelationId, Guid? RequestMessageId = null);
+
+/// <summary>One matching deferred request and, if recorded, its exact dispatch references.</summary>
+public sealed record DeferredGoalDeliveryEvidence(
+    string CapabilityKey,
+    DeferredDxAiInvocationSummary Request,
+    DeferredDeliveryDispatch? Dispatch);

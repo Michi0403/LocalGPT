@@ -34,11 +34,17 @@ public sealed class GoalExecutionEvidence
     /// <summary>Stable correlation ID for the Council execution.</summary>
     /// <value>The originating Council run.</value>
     public Guid CouncilRunId { get; set; }
+    /// <summary>Exact external capability to which this delivery observation belongs, when applicable.</summary>
+    public string CapabilityKey { get; set; } = string.Empty;
+    /// <summary>Stored local dispatch references for reconciling an external result after restart.</summary>
+    public DeferredDeliveryDispatch? DeliveryDispatch { get; set; }
 }
 
 /// <summary>Typed user goal and requested constraints, with the existing Council request as the execution payload.</summary>
 public sealed class GoalExecutionRequest
 {
+    /// <summary>Peer identity supplied by the authenticated OneWire dispatcher for a linked request.</summary>
+    internal string RequestingPeerId { get; set; } = string.Empty;
     /// <summary>Exact user intent to accomplish without adding hidden task instructions.</summary>
     /// <value>The original goal text.</value>
     public string GoalText { get; set; } = string.Empty;
@@ -177,6 +183,8 @@ public sealed class GoalExecutionStepReceipt
 /// <summary>Durable goal-level journal snapshot. Sensitive intent stays in the LocalGPT per-user data directory.</summary>
 public sealed class GoalExecutionCheckpoint
 {
+    /// <summary>Authenticated OneWire request origin. Older and local goals have no linked peer.</summary>
+    public string RequestingPeerId { get; set; } = string.Empty;
     /// <summary>Final-accountability role is enabled for this goal.</summary>
     public bool KeyaccountReviewEnabled { get; set; } = true;
     /// <summary>Maximum NEW Council continuations beyond planned steps. Can be extended explicitly.</summary>

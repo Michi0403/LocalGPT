@@ -69,6 +69,17 @@ public interface IDeferredDxAiInvocationService
     Task<IReadOnlyList<DeferredDxAiInvocationSummary>> GetForRunAsync(
         Guid councilRunId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Lists all recorded requests in a Council run whose function name matches the supplied scope.</summary>
+    Task<IReadOnlyList<DeferredDxAiInvocationSummary>> GetForRunFunctionsAsync(
+        Guid councilRunId,
+        IReadOnlyCollection<string> functionNames,
+        CancellationToken cancellationToken = default);
+    /// <summary>Projects matching Publisher delivery records without exposing the approved parameters or result payload.</summary>
+    Task<IReadOnlyList<DeferredGoalDeliveryEvidence>> GetForRunDeliveryAsync(
+        Guid councilRunId,
+        IReadOnlyList<GoalDeliveryRequirement> requirements,
+        CancellationToken cancellationToken = default);
     /// <summary>Retrieves only the compiler diagnostics of an exact completed code-generation review owned by the Council.</summary>
     /// <param name="councilRunId">Owning Council run.</param>
     /// <param name="reviewId">Exact reviewed source generation.</param>

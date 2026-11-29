@@ -675,7 +675,15 @@ public sealed class OrganicDxFunctionSupport(ILogger<OrganicDxFunctionSupport> l
     {
         Succeeded = true,
         Status = "Queued",
-        Value = new { WorkItemId = work.Id, work.CorrelationId, PeerId = peerId, CapabilityKey = capabilityKey, NextFunction = "organic.plugin.work.read" }
+        Value = new
+        {
+            WorkItemId = work.Id,
+            work.CorrelationId,
+            RequestMessageId = work.Request.MessageId,
+            PeerId = peerId,
+            CapabilityKey = capabilityKey,
+            NextFunction = "organic.plugin.work.read"
+        }
     };
     }
     catch (Exception __serviceMethodException)

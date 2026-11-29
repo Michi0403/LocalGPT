@@ -15,11 +15,12 @@ public sealed partial class ProviderModelBenchmarkService
     /// <summary>
     /// Defines the benchmark evidence schema version constant used by <see cref="ProviderModelBenchmarkService"/> so callers and internal logic share the same stable value.
     /// </summary>
-    private const int BenchmarkEvidenceSchemaVersion = 2;
+    private const int BenchmarkEvidenceSchemaVersion = 3;
     /// <summary>
     /// Defines the benchmark evidence report file name constant used by <see cref="ProviderModelBenchmarkService"/> so callers and internal logic share the same stable value.
     /// </summary>
     private const string BenchmarkEvidenceReportFileName = "report.json";
+    private const string BenchmarkEvidencePlanFileName = "plan.json";
 
     /// <summary>
     /// Gets the benchmark evidence JSON options value that forms part of the provider model benchmark state consumed or produced by the surrounding workflow.
@@ -37,7 +38,7 @@ public sealed partial class ProviderModelBenchmarkService
     /// Gets the benchmark evidence root value that forms part of the provider model benchmark state consumed or produced by the surrounding workflow.
     /// </summary>
     /// <value>The benchmark evidence root value exposed by <see cref="ProviderModelBenchmarkService"/>.</value>
-    private string BenchmarkEvidenceRoot => LocalGptApplicationDataPaths.ResolveUserPath("BenchmarkEvidence");
+    private string BenchmarkEvidenceRoot { get; } = LocalGptApplicationDataPaths.ResolveUserPath("BenchmarkEvidence");
 
     /// <summary>
     /// Retrieves stored evidence as part of the provider model benchmark service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -64,15 +65,19 @@ public sealed partial class ProviderModelBenchmarkService
                 if (!Guid.TryParseExact(directory.Name, "N", out var runId))
                     continue;
 
-                var reportFile = new FileInfo(Path.Combine(directory.FullName, BenchmarkEvidenceReportFileName));
-                if (!reportFile.Exists)
+                FileInfo? evidenceFile = new(Path.Combine(directory.FullName, BenchmarkEvidenceReportFileName));
+                if (!evidenceFile.Exists)
+                    evidenceFile = new FileInfo(Path.Combine(directory.FullName, BenchmarkEvidencePlanFileName));
+                if (!evidenceFile.Exists)
+                    evidenceFile = directory.EnumerateFiles("task-*.json").MaxBy(file => file.LastWriteTimeUtc);
+                if (evidenceFile is null)
                     continue;
 
                 results.Add(new ProviderModelBenchmarkStoredEvidence
                 {
                     RunId = runId,
-                    StoredAtUtc = new DateTimeOffset(reportFile.LastWriteTimeUtc, TimeSpan.Zero),
-                    ByteLength = reportFile.Length
+                    StoredAtUtc = new DateTimeOffset(evidenceFile.LastWriteTimeUtc, TimeSpan.Zero),
+                    ByteLength = evidenceFile.Length
                 });
                 if (results.Count >= boundedCount)
                     break;
@@ -90,6 +95,33 @@ public sealed partial class ProviderModelBenchmarkService
         }
     }
 
+    /// <inheritdoc />
+    public Task PersistCalibrationPlanAsync(ProviderModelBenchmarkReport report, ProviderModelBenchmarkRequest request,
+        CancellationToken cancellationToken)
+    {
+        var parameters = BenchmarkParameters;
+        var maximumContext = Math.Clamp(request.MaximumContextTokens, catalog.MinContextTokens, catalog.MaxContextTokens);
+        var maximumOutput = Math.Clamp(request.MaximumOutputTokens, catalog.MinOutputTokens, catalog.MaxOutputTokens);
+        var taskLimit = Math.Clamp(request.MaxTasks, parameters.MinimumTasks, parameters.MaximumTasks);
+        var profiles = request.Targets.Where(target => target.SupportsBenchmark).ToDictionary(
+            target => target.SelectionKey,
+            target => BuildProfiles(target, request, Math.Max(1, request.MaxProfilesPerModel), maximumContext, maximumOutput),
+            StringComparer.OrdinalIgnoreCase);
+        return PersistPlanAsync(report, BuildTasks(request).Take(taskLimit), profiles, cancellationToken);
+    }
+
+    private Task PersistPlanAsync(ProviderModelBenchmarkReport report, IEnumerable<BenchmarkTask> tasks,
+        IReadOnlyDictionary<string, IReadOnlyList<BenchmarkProfile>> profiles, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        report.Disposition = ProviderBenchmarkRunDisposition.Running;
+        report.PlannedTasksPerProfile = tasks.Select(task => task.Name).ToList();
+        report.PlannedProfiles = profiles.SelectMany(target => target.Value.Select(profile =>
+            new ProviderBenchmarkPlannedProfile(target.Key, profile.Name, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu)))
+            .ToList();
+        return WriteArchiveAsync(report, BenchmarkEvidencePlanFileName);
+    }
+
     /// <summary>
     /// Loads stored evidence as part of the provider model benchmark service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
@@ -103,31 +135,35 @@ public sealed partial class ProviderModelBenchmarkService
 
         try
         {
-            var path = GetReportArchivePath(runId);
-            if (!File.Exists(path))
+            var runDirectory = GetRunEvidenceDirectory(runId);
+            if (!Directory.Exists(runDirectory))
                 return null;
 
-            var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                bufferSize: BenchmarkParameters.EvidenceStreamBufferBytes,
-                options: FileOptions.Asynchronous | FileOptions.SequentialScan);
-            await using var configuredStreamAsyncDisposal = stream.ConfigureAwait(false);
-            var archive = await JsonSerializer.DeserializeAsync<ProviderModelBenchmarkEvidenceArchive>(
-                stream,
-                BenchmarkEvidenceJsonOptions,
-                cancellationToken).ConfigureAwait(false);
-            if (archive is null || archive.SchemaVersion <= 0 || archive.Report.RunId != runId)
-                return null;
-            await RecoverUnlinkedTasksAsync(archive.Report, cancellationToken).ConfigureAwait(false);
-            return archive.Report;
-        }
-        catch (JsonException exception)
-        {
-            logger.LogWarning(exception, "Stored provider benchmark evidence {BenchmarkRunId} is not valid JSON.", runId);
-            return null;
+            var report = await ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName, cancellationToken).ConfigureAwait(false);
+            if (report is null)
+            {
+                report = await ReadArchiveAsync(runId, BenchmarkEvidencePlanFileName, cancellationToken).ConfigureAwait(false);
+                if (report is not null)
+                {
+                    var ownerRunId = report.OwningCouncilRunId ?? report.RunId;
+                    if (liveSessions.Get(ownerRunId)?.IsRunning != true)
+                    {
+                        report.Disposition = ProviderBenchmarkRunDisposition.Interrupted;
+                        report.Warnings.Add("The saved plan has no terminal report. The interruption time and cause are unknown.");
+                    }
+                }
+                else
+                {
+                    var recovered = new ProviderModelBenchmarkReport { RunId = runId, StartedAtUtc = default };
+                    await RecoverUnlinkedTasksAsync(recovered, cancellationToken).ConfigureAwait(false);
+                    if (recovered.UnlinkedTasks is not { Count: > 0 })
+                        return null;
+                    recovered.Warnings.Add("Only standalone task files survived. The original plan and terminal outcome are unknown.");
+                    return recovered;
+                }
+            }
+            await RecoverUnlinkedTasksAsync(report, cancellationToken).ConfigureAwait(false);
+            return report;
         }
         catch (Exception exception)
         {
@@ -136,6 +172,67 @@ public sealed partial class ProviderModelBenchmarkService
             else
                 logger.LogWarning(exception, "Stored provider benchmark evidence {BenchmarkRunId} could not be loaded.", runId);
             throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<Stream?> OpenStoredEvidenceExportAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        var report = await LoadStoredEvidenceAsync(runId, cancellationToken).ConfigureAwait(false);
+        if (report is null)
+            return null;
+
+        var stream = new MemoryStream();
+        try
+        {
+            await JsonSerializer.SerializeAsync(stream, new
+            {
+                SchemaVersion = BenchmarkEvidenceSchemaVersion,
+                ExportedAtUtc = DateTimeOffset.UtcNow,
+                Coverage = new ProviderModelBenchmarkCoverageSnapshot(report),
+                Report = report
+            }, BenchmarkEvidenceJsonOptions, cancellationToken).ConfigureAwait(false);
+            stream.Position = 0;
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    private async Task<ProviderModelBenchmarkReport?> ReadArchiveAsync(
+        Guid runId, string fileName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var stream = new FileStream(
+                Path.Combine(GetRunEvidenceDirectory(runId), fileName),
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read | FileShare.Delete,
+                bufferSize: BenchmarkParameters.EvidenceStreamBufferBytes,
+                options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var configuredStreamAsyncDisposal = stream.ConfigureAwait(false);
+            var archive = await JsonSerializer.DeserializeAsync<ProviderModelBenchmarkEvidenceArchive>(
+                stream,
+                BenchmarkEvidenceJsonOptions,
+                cancellationToken).ConfigureAwait(false);
+            return archive is { SchemaVersion: > 0 } && archive.Report?.RunId == runId ? archive.Report : null;
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (JsonException exception)
+        {
+            logger.LogWarning(exception, "Stored provider benchmark evidence {BenchmarkRunId}/{EvidenceFile} is not valid JSON.", runId, fileName);
+            return null;
         }
     }
 
@@ -164,9 +261,12 @@ public sealed partial class ProviderModelBenchmarkService
                         AttemptCount = task.AttemptCount,
                         Succeeded = task.Succeeded,
                         AnswerCorrect = task.AnswerCorrect,
+                        NutsResponseFormatValid = task.NutsResponseFormatValid,
+                        NutsAnswerCorrect = task.NutsAnswerCorrect,
                         Failure = task.Failure,
                         ResponseCompleted = task.ResponseCompleted,
                         QualityScore = task.QualityScore,
+                        TokensPerSecond = task.TokensPerSecond,
                         TotalMilliseconds = task.TotalMilliseconds,
                         Error = task.Error
                     }));
@@ -310,17 +410,7 @@ public sealed partial class ProviderModelBenchmarkService
         {
             if (report.RunId == Guid.Empty)
                 return;
-            var runDirectory = GetRunEvidenceDirectory(report.RunId);
-            Directory.CreateDirectory(runDirectory);
-            var finalPath = Path.Combine(runDirectory, BenchmarkEvidenceReportFileName);
-            var tempPath = finalPath + $".{Guid.NewGuid():N}.tmp";
-            var archive = new ProviderModelBenchmarkEvidenceArchive
-            {
-                SchemaVersion = BenchmarkEvidenceSchemaVersion,
-                StoredAtUtc = DateTimeOffset.UtcNow,
-                Report = report
-            };
-            await WriteJsonAtomicallyAsync(tempPath, finalPath, archive).ConfigureAwait(false);
+            await WriteArchiveAsync(report, BenchmarkEvidenceReportFileName).ConfigureAwait(false);
             logger.LogInformation(
                 "Stored provider benchmark audit evidence {BenchmarkRunId} under LocalGPT user data with {TargetCount} target(s).",
                 report.RunId,
@@ -332,6 +422,19 @@ public sealed partial class ProviderModelBenchmarkService
             // not a configuration write or provider measurement.
             logger.LogWarning(exception, "Provider benchmark audit evidence {BenchmarkRunId} could not be stored.", report.RunId);
         }
+    }
+
+    private Task WriteArchiveAsync(ProviderModelBenchmarkReport report, string fileName)
+    {
+        var runDirectory = GetRunEvidenceDirectory(report.RunId);
+        Directory.CreateDirectory(runDirectory);
+        var finalPath = Path.Combine(runDirectory, fileName);
+        return WriteJsonAtomicallyAsync(finalPath + $".{Guid.NewGuid():N}.tmp", finalPath, new ProviderModelBenchmarkEvidenceArchive
+        {
+            SchemaVersion = BenchmarkEvidenceSchemaVersion,
+            StoredAtUtc = DateTimeOffset.UtcNow,
+            Report = report
+        });
     }
 
     /// <summary>
@@ -397,24 +500,6 @@ public sealed partial class ProviderModelBenchmarkService
         catch (Exception exception)
         {
             logger.LogError(exception, "Resolving benchmark evidence directory for run {BenchmarkRunId} failed.", runId);
-            throw;
-        }
-    }
-
-    /// <summary>
-    /// Retrieves report archive path as part of the provider model benchmark service workflow, applying the service's runtime policy, state management, and diagnostics as required.
-    /// </summary>
-    /// <param name="runId">Identifier of the run to use for this operation.</param>
-    /// <returns>The string produced by the operation.</returns>
-    private string GetReportArchivePath(Guid runId)
-    {
-        try
-        {
-            return Path.Combine(GetRunEvidenceDirectory(runId), BenchmarkEvidenceReportFileName);
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Resolving benchmark report archive path for run {BenchmarkRunId} failed.", runId);
             throw;
         }
     }

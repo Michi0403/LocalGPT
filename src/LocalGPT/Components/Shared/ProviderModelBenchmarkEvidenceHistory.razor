@@ -1,6 +1,7 @@
 @using LocalGPT.BusinessObjects
 @using LocalGPT.Interfaces
 @inject IProviderModelBenchmarkService BenchmarkService
+@inject IJSRuntime JavaScript
 
 @inject ILogger<ProviderModelBenchmarkEvidenceHistory> Logger
 @inject INotificationService Notifier
@@ -37,14 +38,15 @@
 
         @if (loadedReport is not null)
         {
+            <DxButton Text="Export benchmark summary JSON" Enabled="@(!isBusy)" Click="ExportAsync" />
             <ProviderModelBenchmarkReportAuditSummary Report="loadedReport" />
-            <p><strong>Run @ShortRunId(loadedReport.RunId)</strong> · started @FormatTimestamp(loadedReport.StartedAtUtc) · completed @FormatCompletion(loadedReport)</p>
+            <p><strong>Run @ShortRunId(loadedReport.RunId)</strong> · started @(loadedReport.StartedAtUtc == default ? "Unknown" : FormatTimestamp(loadedReport.StartedAtUtc)) · @FormatCompletion(loadedReport)</p>
             <p>Execution mode · @(loadedReport.ExecutionKind ?? "Unknown (legacy report)")</p>
             @if (loadedReport.UnlinkedTasks is { Count: > 0 } unlinkedTasks)
             {
                 <details>
                     <summary>Recovered task evidence (@unlinkedTasks.Count)</summary>
-                    <p>These files survived independently of the report. Original planned counts and termination cause are unknown.</p>
+                    <p>These task files retain the evidence IDs and outcomes written during the run.</p>
                     @foreach (var item in unlinkedTasks)
                     {
                         <p>@item.TargetSelectionKey · @item.ProfileName · task @item.TaskOrdinal</p>
@@ -62,12 +64,15 @@
                 </ul>
             }
 
+            @if (loadedReport.Targets.Count > 0)
+            {
             <label class="benchmark-evidence-history-target-picker">
                 <span>Inspect provider-qualified target</span>
                 <DxComboBox Data="@TargetSelectionKeys"
                             Value="@selectedTargetKey"
                             ValueChanged="@((string value) => OnTargetChanged(value))" />
             </label>
+            }
 
             @if (SelectedTarget is { } selectedTarget)
             {
@@ -246,9 +251,39 @@
     
     }
 
-    /// <summary>
-    /// Handles the target changed lifecycle or event notification for <see cref="ProviderModelBenchmarkEvidenceHistory"/>, updating the state required by the surrounding workflow.
-    /// </summary>
+    /// <summary>Downloads the current durable evidence summary through the existing browser connection.</summary>
+    private async Task ExportAsync()
+    {
+        if (isBusy || loadedReport is not { } report)
+            return;
+
+        isBusy = true;
+        try
+        {
+            var stream = await BenchmarkService.OpenStoredEvidenceExportAsync(report.RunId).ConfigureAwait(true);
+            if (stream is null)
+            {
+                statusText = "The selected benchmark archive is no longer available.";
+                return;
+            }
+
+            using var reference = new DotNetStreamReference(stream);
+            await JavaScript.InvokeVoidAsync("localGptChatUi.downloadBenchmarkEvidence",
+                $"benchmark-{report.RunId:N}.json", reference).ConfigureAwait(true);
+            statusText = "Benchmark summary export prepared.";
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Benchmark summary export failed for {RunId}.", report.RunId);
+            statusText = "The benchmark summary export failed.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    /// <summary>Updates the selected target in the history view.</summary>
     /// <param name="value">Selected provider-qualified model key.</param>
     private void OnTargetChanged(string? value)
     {
@@ -308,9 +343,10 @@
     {
         try
         {
+            var disposition = report.Disposition?.ToString() ?? "Unknown disposition";
             return report.CompletedAtUtc == default
-            ? "not marked complete"
-            : FormatTimestamp(report.CompletedAtUtc);
+                ? disposition
+                : $"{disposition} · finished {FormatTimestamp(report.CompletedAtUtc)}";
         }
         catch (Exception __componentMethodException)
         {

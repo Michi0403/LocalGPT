@@ -124,6 +124,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             .ToList();
         var targets = requestedTargets.Where(model => model.SupportsBenchmark).ToList();
         report.RequestedTargets = requestedTargets.Select(model => model.SelectionKey).ToList();
+        report.EffectiveTargets = targets.Select(model => model.SelectionKey).ToList();
         report.BlockedTargets = requestedTargets.Where(model => !model.SupportsBenchmark).Select(model => model.SelectionKey).ToList();
         var reviewers = request.CouncilReviewers
             .Where(model => model is not null && model.SupportsBenchmark && !string.IsNullOrWhiteSpace(model.ModelName))
@@ -138,6 +139,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
 
         if (targets.Count == 0)
         {
+            report.Disposition = ProviderBenchmarkRunDisposition.Completed;
+            report.PlannedTasksPerProfile = [];
+            report.PlannedProfiles = [];
             report.Warnings.Add("No benchmark-capable provider-qualified model was selected.");
             report.CompletedAtUtc = DateTimeOffset.UtcNow;
             if (request.CollectEvidence is { } collectEvidence)
@@ -231,8 +235,11 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
 
         try
         {
+            var plannedProfiles = targets.ToDictionary(target => target.SelectionKey,
+                target => BuildProfiles(target, request, maxProfiles, maximumContext, maximumOutput),
+                StringComparer.OrdinalIgnoreCase);
             if (request.CollectEvidence is null)
-                await TryPersistBenchmarkEvidenceAsync(report).ConfigureAwait(false);
+                await PersistPlanAsync(report, tasks, plannedProfiles, runToken).ConfigureAwait(false);
 
             var startingRevisions = scenario?.HeldOut == true
                 ? await ReadBenchmarkRevisionsAsync(runToken).ConfigureAwait(false)
@@ -251,7 +258,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
 
                 try
                 {
-                    var profiles = BuildProfiles(target, request, maxProfiles, maximumContext, maximumOutput).ToList();
+                    var profiles = plannedProfiles[target.SelectionKey];
                     var bestScore = double.MinValue;
                     var consecutiveNonImprovingProfiles = 0;
                     var consecutiveFailedProfiles = 0;
@@ -286,7 +293,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                         if (profileResult.Tasks.Any(task => task.Succeeded))
                         {
                             consecutiveFailedProfiles = 0;
-                            Publish($"  - Profile score: {profileResult.Score:0.00} · quality {profileResult.AverageQualityScore:0.000} · {profileResult.AverageTokensPerSecond:0.00} token/s · {profileResult.AverageTotalMilliseconds:0} ms average.");
+                            Publish($"  - Profile score: {profileResult.Score:0.00} · quality among successful cases {profileResult.AverageQualityScore:0.000} ({profileResult.Tasks.Count(task => task.Succeeded)}/{tasks.Count} planned cases) · {profileResult.AverageTokensPerSecond:0.00} token/s · {profileResult.AverageTotalMilliseconds:0} ms average.");
                             if (bestScore == double.MinValue)
                             {
                                 bestScore = profileResult.Score;
@@ -366,14 +373,17 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                         }
                     }
 
-                    var successfulReviews = targetResult.CouncilReviews.Where(review => string.IsNullOrWhiteSpace(review.Error)).ToList();
-                    var councilScore = successfulReviews.Count == 0
-                        ? best.Score
+                    var successfulReviews = targetResult.CouncilReviews
+                        .Where(review => review.Disposition == ProviderBenchmarkReviewDisposition.Valid).ToList();
+                    var requiredReviews = Math.Max(0, request.MinimumIndependentReviews);
+                    double? independentScore = successfulReviews.Count == 0
+                        ? null
                         : successfulReviews.Average(review => (review.QualityScore + review.ReliabilityScore) / 2d);
-                    var context = successfulReviews.Count == 0
+                    var hasEligibleReviewRecommendation = successfulReviews.Count >= Math.Max(1, requiredReviews);
+                    var context = !hasEligibleReviewRecommendation
                         ? best.ContextTokens
                         : ClampToSupportedStep((int)Math.Round(successfulReviews.Average(review => review.RecommendedContextTokens)), BenchmarkParameters.MinimumRecommendedContextTokens, maximumContext);
-                    var output = successfulReviews.Count == 0
+                    var output = !hasEligibleReviewRecommendation
                         ? best.OutputTokens
                         : ClampToSupportedStep((int)Math.Round(successfulReviews.Average(review => review.RecommendedOutputTokens)), BenchmarkParameters.MinimumRecommendedOutputTokens, maximumOutput);
                     targetResult.Recommendation = new ProviderModelBenchmarkRecommendation
@@ -383,12 +393,15 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                         OutputTokens = output,
                         OllamaNumGpu = best.OllamaNumGpu,
                         EmpiricalScore = best.Score,
-                        CouncilScore = councilScore,
-                        Rationale = successfulReviews.Count == 0
-                            ? "The recommendation is based on bounded deterministic quality and latency measurements. No independent reviewer completed a valid review."
-                            : $"{successfulReviews.Count} council reviewer(s) agreed on the bounded provider-specific route. Their context/output recommendations were averaged and clamped to the user-selected limits."
+                        IndependentReviewScore = independentScore,
+                        RequiredIndependentReviewCount = requiredReviews,
+                        AttemptedIndependentReviewCount = targetResult.CouncilReviews.Count(review => review.ProviderCallAttempted),
+                        ValidIndependentReviewCount = successfulReviews.Count,
+                        Rationale = hasEligibleReviewRecommendation
+                            ? $"{successfulReviews.Count} independent reviews passed validation. The applied bounds reflect their averaged context and output recommendations."
+                            : $"The recommendation uses empirical quality and latency measurements. Valid independent reviews: {successfulReviews.Count}; required to apply: {requiredReviews}."
                     };
-                    Publish($"- Recommendation ready: **{best.ProfileName}** · context {context:N0} · output {output:N0} · empirical {best.Score:0.00} · council {councilScore:0.00}.");
+                    Publish($"- Recommendation ready: **{best.ProfileName}** · context {context:N0} · output {output:N0} · empirical {best.Score:0.00} · valid independent reviews {successfulReviews.Count} · required to apply {requiredReviews}.");
                 }
                 catch (OperationCanceledException) when (runToken.IsCancellationRequested)
                 {
@@ -418,6 +431,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                 nutsAssessment.Record(scenario, report);
             var succeeded = report.Targets.Count(target => string.IsNullOrWhiteSpace(target.Error)
                 && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName));
+            report.Disposition = ProviderBenchmarkRunDisposition.Completed;
             Publish($"\n## Benchmark Council completed\n\n{succeeded}/{report.Targets.Count} target model(s) produced a recommendation. No provider or preset settings were changed automatically.");
             logger.LogInformation(
                 "Completed Provider Benchmark Council run {RunId}; {SucceededCount}/{TargetCount} target(s) produced recommendations.",
@@ -428,6 +442,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
         }
         catch (OperationCanceledException) when (runToken.IsCancellationRequested)
         {
+            report.Disposition = ProviderBenchmarkRunDisposition.Cancelled;
             report.CompletedAtUtc = DateTimeOffset.UtcNow;
             Publish("\n## Benchmark Council stopped\n\nThe run was cancelled from its initiating control or from the live Council session controls. No recommendations were applied.");
             logger.LogInformation("Provider Benchmark Council run {RunId} was cancelled.", report.RunId);
@@ -435,6 +450,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
         }
         catch (Exception exception)
         {
+            report.Disposition = ProviderBenchmarkRunDisposition.Failed;
             report.CompletedAtUtc = DateTimeOffset.UtcNow;
             logger.LogError(exception, "Provider Benchmark Council run {RunId} failed; prompts and model output were omitted.", report.RunId);
             Publish("\n## Benchmark Council failed\n\nThe run ended unexpectedly. Existing provider and preset settings were left unchanged; review the LocalGPT application log for technical details.");
@@ -505,7 +521,8 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                 throw new InvalidOperationException("Fresh human confirmation is required before benchmark recommendations are applied.");
             ArgumentNullException.ThrowIfNull(report);
             var recommended = report.Targets
-                .Where(target => string.IsNullOrWhiteSpace(target.Error) && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName))
+                .Where(target => string.IsNullOrWhiteSpace(target.Error) && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName)
+                    && target.Recommendation.IndependentReviewRequirementMet != false)
                 .ToList();
             if (recommended.Count == 0)
                 throw new InvalidOperationException("The benchmark report contains no successful recommendation to apply.");

@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
@@ -317,7 +316,7 @@ public sealed class NutsBenchmarkAssessment(
     {
         try
         {
-            var normalized = WebUtility.HtmlDecode(response).Trim();
+            var normalized = response.Trim();
             if (normalized.StartsWith("```", StringComparison.Ordinal) && normalized.EndsWith("```", StringComparison.Ordinal))
             {
                 var firstLine = normalized.IndexOf('\n');

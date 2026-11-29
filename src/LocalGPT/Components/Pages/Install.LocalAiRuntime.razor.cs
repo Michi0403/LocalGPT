@@ -327,6 +327,7 @@ namespace LocalGPT.Components.Pages
         private string? TrainingInterpreter;
         private string? TrainingBackend;
         private string? TrainingNextStep;
+        private string? TrainingSchedule;
         private readonly string[] TrainingSettingOptions =
         [
             "ModelTrainingDefaultsJson", "ModelTrainingWorkerOptionsJson", "ModelTrainingAutoPreparationBackendsJson",
@@ -404,7 +405,7 @@ namespace LocalGPT.Components.Pages
                 LocalAiBusy = true;
                 var progress = ShowLocalAiProgress("training");
                 LocalAiStatusText = prepare ? "Preparing LoRA training…" : "Checking LoRA training readiness…";
-                TrainingInterpreter = TrainingBackend = TrainingNextStep = null;
+                TrainingInterpreter = TrainingBackend = TrainingNextStep = TrainingSchedule = null;
                 var result = prepare
                     ? await ModelTraining.PrepareAsync(userConfirmed: true, progress)
                     : await ModelTraining.ProbeAsync(null, null);
@@ -415,6 +416,8 @@ namespace LocalGPT.Components.Pages
                 var readiness = probe.GetProperty("training_readiness");
                 TrainingInterpreter = $"{probe.GetProperty("python_source").GetString()} · {probe.GetProperty("python_executable").GetString()}";
                 TrainingBackend = probe.GetProperty("backend").GetString();
+                if (probe.TryGetProperty("configured_schedule", out var schedule))
+                    TrainingSchedule = schedule.GetString();
                 var ready = readiness.GetProperty("ready").GetBoolean();
                 LocalAiStatusText = ready ? "LoRA training APIs are available." : readiness.GetProperty("problem").GetString() ?? string.Empty;
                 if (readiness.TryGetProperty("remedy", out var remedy))

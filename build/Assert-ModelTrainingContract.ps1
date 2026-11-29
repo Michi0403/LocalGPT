@@ -25,7 +25,13 @@ function Assert-SourceTokens([string]$relative, [string[]]$required) {
 }
 
 # 1. The packaged trainer and its project Content entry.
-Assert-SourceTokens 'src/LocalGPT/Runtime/Python/localgpt_lora_trainer.py' @('def load_config')
+Assert-SourceTokens 'src/LocalGPT/Runtime/Python/localgpt_lora_trainer.py' @(
+    'def load_config', 'emit("schedule", **schedule)', 'max_steps=schedule["effective_step_budget"]',
+    '"--iters", str(schedule["effective_step_budget"])', '"schedule_observed"', '"adapter_verification"'
+)
+Assert-SourceTokens 'src/LocalGPT/Services/ModelTrainingService.cs' @(
+    'trainerExitCode = run.ExitCode', 'Schedule = schedule, ObservedSchedule = observedSchedule', 'trainerSha256', 'ConfigurationSha256'
+)
 Assert-SourceTokens 'src/LocalGPT/LocalGPT.csproj' @('<Content Include="Runtime\Python\localgpt_lora_trainer.py"')
 
 # 2. Model training sources hold no static members and no constants: every tunable value is a database runtime value.

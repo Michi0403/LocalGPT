@@ -11,8 +11,14 @@
     <strong>Deterministic measurement evidence</strong>
     <div class="benchmark-audit-summary-grid">
         <span><b>@Coverage.SuccessfulTargetCount/@Coverage.AttemptedTargetCount</b> targets with a successful measured recommendation</span>
-        <span><b>@SuccessfulTasks/@MeasuredTasks</b> contract-compliant task results</span>
-        <span><b>@ProviderCalls</b> provider call attempts</span>
+        <span><b>@(Coverage.RequestedTargetCount?.ToString() ?? "Unknown")</b> requested routes</span>
+        <span><b>@(Coverage.BlockedTargetCount?.ToString() ?? "Unknown")</b> routes blocked before dispatch</span>
+        <span><b>@(Coverage.PlannedTaskCount?.ToString() ?? "Unknown")</b> planned cases on admitted routes</span>
+        <span><b>@Coverage.AttemptedTaskCount</b> cases with a recorded provider attempt</span>
+        <span><b>@Coverage.SuccessfulTaskCount</b> cases passing operational checks</span>
+        <span><b>@Coverage.CorrectTaskCount of @Coverage.MeasurableTaskCount</b> correct among deterministically scored cases</span>
+        <span><b>@Coverage.OperationallyBlockedTaskCount</b> cases blocked by recorded provider or execution failures</span>
+        <span><b>@Coverage.ProviderCallCount</b> provider call attempts including retries</span>
         <span><b>@Coverage.UnresolvedTargetCount</b> unresolved provider-qualified targets</span>
     </div>
     <div class="benchmark-audit-invariant" role="status">
@@ -80,23 +86,6 @@
         }
     }
 
-    /// <summary>
-    /// Gets the measured tasks value that forms part of the provider model benchmark report audit summary state consumed or produced by the surrounding workflow.
-    /// </summary>
-    /// <value>The measured tasks value exposed by <see cref="ProviderModelBenchmarkReportAuditSummary"/>.</value>
-    private int MeasuredTasks => GetMeasuredTasksForRender();
-    /// <summary>
-    /// Gets the successful tasks value that forms part of the provider model benchmark report audit summary state consumed or produced by the surrounding workflow.
-    /// </summary>
-    /// <value>The successful tasks value exposed by <see cref="ProviderModelBenchmarkReportAuditSummary"/>.</value>
-    private int SuccessfulTasks => GetSuccessfulTasksForRender();
-    /// <summary>
-    /// Gets the provider calls value that forms part of the provider model benchmark report audit summary state consumed or produced by the surrounding workflow.
-    /// </summary>
-    /// <value>The provider calls value exposed by <see cref="ProviderModelBenchmarkReportAuditSummary"/>.</value>
-    private int ProviderCalls => GetProviderCallsForRender();
-
-
     /// <summary>Computes Coverage for the render path with component-local diagnostics.</summary>
     /// <returns>The provider model benchmark coverage snapshot produced by the operation.</returns>
     private ProviderModelBenchmarkCoverageSnapshot GetCoverageForRender()
@@ -112,48 +101,4 @@
         }
     }
 
-    /// <summary>Computes MeasuredTasks for the render path with component-local diagnostics.</summary>
-    /// <returns>The int produced by the operation.</returns>
-    private int GetMeasuredTasksForRender()
-    {
-        try
-        {
-            return Report.Targets.Sum(target => target.Profiles.Sum(profile => profile.Tasks.Count));
-        }
-        catch (Exception __componentPropertyException)
-        {
-            Logger.LogError(__componentPropertyException, "Computed render property ProviderModelBenchmarkReportAuditSummary.MeasuredTasks failed.");
-            throw;
-        }
-    }
-
-    /// <summary>Computes SuccessfulTasks for the render path with component-local diagnostics.</summary>
-    /// <returns>The int produced by the operation.</returns>
-    private int GetSuccessfulTasksForRender()
-    {
-        try
-        {
-            return Report.Targets.Sum(target => target.Profiles.Sum(profile => profile.Tasks.Count(task => task.Succeeded)));
-        }
-        catch (Exception __componentPropertyException)
-        {
-            Logger.LogError(__componentPropertyException, "Computed render property ProviderModelBenchmarkReportAuditSummary.SuccessfulTasks failed.");
-            throw;
-        }
-    }
-
-    /// <summary>Computes ProviderCalls for the render path with component-local diagnostics.</summary>
-    /// <returns>The int produced by the operation.</returns>
-    private int GetProviderCallsForRender()
-    {
-        try
-        {
-            return Report.Targets.Sum(target => target.Profiles.Sum(profile => profile.Tasks.Sum(task => task.AttemptCount)));
-        }
-        catch (Exception __componentPropertyException)
-        {
-            Logger.LogError(__componentPropertyException, "Computed render property ProviderModelBenchmarkReportAuditSummary.ProviderCalls failed.");
-            throw;
-        }
-    }
 }

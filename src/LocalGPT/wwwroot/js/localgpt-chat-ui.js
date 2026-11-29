@@ -1585,6 +1585,25 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                 }
             });
             window.localGptChatUi = {
+                async downloadBenchmarkEvidence(fileName, stream) {
+                    try {
+                        const data = await stream.arrayBuffer();
+                        const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+                        const link = document.createElement('a');
+                        try {
+                            link.href = url;
+                            link.download = fileName;
+                            document.body.append(link);
+                            link.click();
+                        } finally {
+                            link.remove();
+                            setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        }
+                    } catch (error) {
+                        diagnostics.report('localgpt-chat-ui.downloadBenchmarkEvidence', error);
+                        throw error;
+                    }
+                },
                 registerWorkspaceDropTarget(dotNetReference, options) {
                     try { registerWorkspaceDropTarget(dotNetReference, options); }
                     catch (error) { diagnostics.report('localgpt-chat-ui.api.registerWorkspaceDropTarget', error); throw error; }

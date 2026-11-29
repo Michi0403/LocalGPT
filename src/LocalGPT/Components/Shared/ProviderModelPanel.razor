@@ -192,7 +192,7 @@
                 <ProviderModelBenchmarkReportAuditSummary Report="report" />
                 <div class="benchmark-result">
                     <strong>Recommended: @target.Recommendation.ProfileName</strong>
-                    <span>Empirical @target.Recommendation.EmpiricalScore.ToString("0.0") / Council @target.Recommendation.CouncilScore.ToString("0.0")</span>
+                    <span>Empirical @target.Recommendation.EmpiricalScore.ToString("0.0") · independent review score @(target.Recommendation.IndependentReviewScore?.ToString("0.0") ?? "Unavailable")</span>
                     <span>Context @target.Recommendation.ContextTokens.ToString("N0") · Output @target.Recommendation.OutputTokens.ToString("N0")</span>
                     <small>@target.Recommendation.Rationale</small>
                     @foreach (var profile in target.Profiles.OrderByDescending(item => item.Score))
@@ -600,7 +600,7 @@
                 statusText = target is null
                     ? report.Warnings.FirstOrDefault() ?? report.Targets.FirstOrDefault()?.Error ?? "No benchmark profile completed successfully."
                     : savedPerformancePreset is null
-                        ? $"Benchmark complete. {target.CouncilReviews.Count(review => string.IsNullOrWhiteSpace(review.Error))} council review(s) contributed."
+                        ? $"Benchmark complete. {target.Recommendation.ValidIndependentReviewCount ?? 0} valid independent review(s)."
                         : $"Benchmark complete and saved as hardware performance profile “{savedPerformancePreset.Name}”. It is now selectable in Hardware spooler.";
                 if (savedPerformancePreset is not null)
                     await PerformancePresetSaved.InvokeAsync(savedPerformancePreset).ConfigureAwait(false);

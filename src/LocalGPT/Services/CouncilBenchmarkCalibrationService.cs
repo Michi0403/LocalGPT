@@ -66,6 +66,46 @@ public sealed class CouncilBenchmarkCalibrationService(
             var failureStop = Math.Clamp(request.StopAfterConsecutiveProfileFailures, 0, profileCount);
             var taskPack = BuildCuratedTaskPack(request.TaskPackText);
             var profileNames = BuildProfileNames(profileCount);
+            ProviderModelBenchmarkRequest CreateMeasurementRequest(List<ProviderModelReference> targets,
+                Action<ProviderModelBenchmarkReport>? collect = null, Action<string>? progress = null, Action<string>? stream = null) => new()
+            {
+                RunId = benchmarkRunId,
+                Targets = targets,
+                CouncilReviewers = [],
+                MaxProfilesPerModel = profileCount,
+                ProfileMode = ProviderModelBenchmarkProfileMode.EvenlySpaced,
+                ProfileNames = [.. profileNames],
+                MinimumContextTokens = minimumContextTokens,
+                MinimumOutputTokens = minimumOutputTokens,
+                MaximumContextTokens = maximumContextTokens,
+                MaximumOutputTokens = maximumOutputTokens,
+                IncludeCpuSafeControl = false,
+                StopWhenImprovementStalls = false,
+                StopAfterConsecutiveProfileFailures = failureStop,
+                RepetitionRecoveryAttempts = Math.Clamp(request.RepetitionRecoveryAttempts, 0, parameters.MaximumRepetitionRecoveryAttempts),
+                MaxTasks = 1,
+                TaskDefinitions = [taskPack],
+                MaxCouncilReviewers = 0,
+                MaxSecondsPerCall = timeoutSeconds,
+                ImprovementThresholdPercent = 0d,
+                IncludeCouncilReview = false,
+                OwnLiveSession = false,
+                CollectEvidence = collect,
+                ProgressMessage = progress,
+                ProviderStream = stream
+            };
+
+            var report = new ProviderModelBenchmarkReport
+            {
+                RunId = benchmarkRunId,
+                OwningCouncilRunId = request.CouncilRunId,
+                ExecutionKind = "DirectProviderCalibration",
+                RequestedTargets = requestedTargets.Select(target => target.SelectionKey).ToList(),
+                EffectiveTargets = benchmarkTargets.Select(target => target.SelectionKey).ToList(),
+                BlockedTargets = requestedTargets.Where(target => !target.SupportsBenchmark).Select(target => target.SelectionKey).ToList(),
+                Warnings = [.. skipped]
+            };
+            await benchmark.PersistCalibrationPlanAsync(report, CreateMeasurementRequest(benchmarkTargets), cancellationToken).ConfigureAwait(false);
             var hostQueues = benchmarkTargets
                 .GroupBy(target => GetBenchmarkHostKey(target.Endpoint), StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.ToList())
@@ -126,38 +166,16 @@ public sealed class CouncilBenchmarkCalibrationService(
                     try
                     {
                         var targetReport = await benchmark.RunAsync(
-                            new ProviderModelBenchmarkRequest
-                            {
-                                RunId = benchmarkRunId,
-                                Targets = [target],
-                                CouncilReviewers = [],
-                                MaxProfilesPerModel = profileCount,
-                                ProfileMode = ProviderModelBenchmarkProfileMode.EvenlySpaced,
-                                ProfileNames = [.. profileNames],
-                                MinimumContextTokens = minimumContextTokens,
-                                MinimumOutputTokens = minimumOutputTokens,
-                                MaximumContextTokens = maximumContextTokens,
-                                MaximumOutputTokens = maximumOutputTokens,
-                                IncludeCpuSafeControl = false,
-                                StopWhenImprovementStalls = false,
-                                StopAfterConsecutiveProfileFailures = failureStop,
-                                RepetitionRecoveryAttempts = Math.Clamp(request.RepetitionRecoveryAttempts, 0, parameters.MaximumRepetitionRecoveryAttempts),
-                                MaxTasks = 1,
-                                TaskDefinitions = [taskPack],
-                                MaxCouncilReviewers = 0,
-                                MaxSecondsPerCall = timeoutSeconds,
-                                ImprovementThresholdPercent = 0d,
-                                IncludeCouncilReview = false,
-                                OwnLiveSession = false,
-                                CollectEvidence = report => partialReport = report,
-                                ProgressMessage = message =>
+                            CreateMeasurementRequest([target],
+                                collect: measurement => partialReport = measurement,
+                                progress: message =>
                                 {
                                     if (string.IsNullOrWhiteSpace(message))
                                         return;
                                     liveSessions.AppendParticipantActivity(request.CouncilRunId, activityKey, message.EndsWith('\n') ? message : message + Environment.NewLine);
                                     liveSessions.Touch(request.CouncilRunId);
                                 },
-                                ProviderStream = fragment =>
+                                stream: fragment =>
                                 {
                                     if (string.IsNullOrEmpty(fragment))
                                         return;
@@ -165,8 +183,7 @@ public sealed class CouncilBenchmarkCalibrationService(
                                     // its Changed notification. A second Touch per streamed fragment only doubles
                                     // circuit churn during long reasoning-model runs.
                                     liveSessions.AppendParticipantActivity(request.CouncilRunId, activityKey, fragment);
-                                }
-                            },
+                                }),
                             cancellationToken).ConfigureAwait(false);
                         hostReport.Targets.AddRange(targetReport.Targets);
                         hostReport.Warnings.AddRange(targetReport.Warnings);
@@ -233,16 +250,11 @@ public sealed class CouncilBenchmarkCalibrationService(
             }
 
             var hostReports = await Task.WhenAll(hostQueues.Select(RunHostQueueAsync)).ConfigureAwait(false);
-            var report = new ProviderModelBenchmarkReport
-            {
-                RunId = benchmarkRunId,
-                StartedAtUtc = hostReports.Min(item => item.StartedAtUtc),
-                CompletedAtUtc = hostReports.Max(item => item.CompletedAtUtc),
-                Targets = hostReports.SelectMany(item => item.Targets)
-                    .OrderBy(item => requestedTargets.FindIndex(requested => requested.SelectionKey.Equals(item.Model.SelectionKey, StringComparison.OrdinalIgnoreCase)))
-                    .ToList(),
-                Warnings = hostReports.SelectMany(item => item.Warnings).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-            };
+            report.CompletedAtUtc = hostReports.Max(item => item.CompletedAtUtc);
+            report.Targets = hostReports.SelectMany(item => item.Targets)
+                .OrderBy(item => requestedTargets.FindIndex(requested => requested.SelectionKey.Equals(item.Model.SelectionKey, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            report.Warnings.AddRange(hostReports.SelectMany(item => item.Warnings).Distinct(StringComparer.OrdinalIgnoreCase));
 
             var measuredSelectionKeys = report.Targets
                 .Select(target => target.Model.SelectionKey)
@@ -263,7 +275,9 @@ public sealed class CouncilBenchmarkCalibrationService(
             }
             if (missingBenchmarkTargets.Count > 0)
                 report.Warnings.Add($"No provider measurement was recorded for: {string.Join(", ", missingBenchmarkTargets.Select(target => target.SelectionKey))}");
-            report.Warnings.AddRange(skipped);
+            report.Disposition = cancellationToken.IsCancellationRequested
+                ? ProviderBenchmarkRunDisposition.Cancelled
+                : missingBenchmarkTargets.Count == 0 ? ProviderBenchmarkRunDisposition.Completed : ProviderBenchmarkRunDisposition.Failed;
             await benchmark.TryPersistBenchmarkEvidenceAsync(report).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (missingBenchmarkTargets.Count > 0)
@@ -455,7 +469,7 @@ public sealed class CouncilBenchmarkCalibrationService(
                     .Append(profile.ContextTokens.ToString("N0")).Append(" ctx / ")
                     .Append(profile.OutputTokens.ToString("N0")).Append(" out · provider calls ")
                     .Append(providerAttempts).Append(" · compliant tasks ").Append(succeeded).Append('/').Append(attemptedTasks)
-                    .Append(" · quality ").Append(profile.AverageQualityScore.ToString("0.000"))
+                    .Append(" · quality among compliant tasks ").Append(succeeded == 0 ? "unmeasured" : profile.AverageQualityScore.ToString("0.000"))
                     .Append(" · ").Append(profile.AverageTokensPerSecond.ToString("0.00")).Append(" tok/s")
                     .Append(" · ").Append(profile.AverageTotalMilliseconds.ToString("0")).AppendLine(" ms");
             }
@@ -530,7 +544,7 @@ public sealed class CouncilBenchmarkCalibrationService(
             builder.AppendLine("### Provider-qualified subject measurement matrix");
             builder.AppendLine("Each row is actual provider execution evidence. Advisory hardware/web data is never substituted for these measurements. Failed/malformed answers remain evidence; they are not application JSON errors and are not silently retried forever.");
             builder.AppendLine();
-            builder.AppendLine("| Subject | Provider calls | Contract-compliant calls | Successful points | Best quality | Best tok/s | Best time | Recommendation |");
+            builder.AppendLine("| Subject | Provider calls | Contract-compliant calls | Successful points | Best quality among compliant tasks | Best tok/s | Best time | Recommendation |");
             builder.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |");
             foreach (var target in result.Report.Targets)
             {

@@ -14,6 +14,11 @@ internal enum BenchmarkAnswerCheck
 /// <summary>Deterministic checks for the built-in direct-provider smoke exercises.</summary>
 internal sealed class ProviderBenchmarkAnswerChecks
 {
+    // Ollama emits safe display fragments. Other provider clients return raw text.
+    // A second decode would change literal entity-like text inside an argument.
+    internal string ToSemanticText(string answer, bool displayEncoded) =>
+        displayEncoded ? WebUtility.HtmlDecode(answer) : answer;
+
     internal bool? Check(BenchmarkAnswerCheck check, string answer) => check switch
     {
         BenchmarkAnswerCheck.CSharpLoopBound => HasCorrectLoopBound(answer),
@@ -23,9 +28,8 @@ internal sealed class ProviderBenchmarkAnswerChecks
 
     private bool HasCorrectLoopBound(string answer)
     {
-        var decoded = WebUtility.HtmlDecode(answer);
         // Explanations can quote the bug. Evaluate the final proposed header using the exercise's fixed body.
-        var header = FindFinalLoopHeader(decoded);
+        var header = FindFinalLoopHeader(answer);
         var clauses = header.Split(';', StringSplitOptions.TrimEntries);
         if (clauses.Length != 3)
             return false;

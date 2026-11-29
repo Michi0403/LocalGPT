@@ -17,6 +17,13 @@ public interface IProviderModelBenchmarkService
         ProviderModelBenchmarkRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Stores the calibration owner's plan before starting provider measurements.</summary>
+    /// <param name="report">The aggregate report owned by the calibration coordinator.</param>
+    /// <param name="request">The settings to use in each calibration worker.</param>
+    /// <param name="cancellationToken">Cancels before the plan is committed.</param>
+    Task PersistCalibrationPlanAsync(ProviderModelBenchmarkReport report, ProviderModelBenchmarkRequest request,
+        CancellationToken cancellationToken);
+
     /// <summary>Attempts to store a completed or interrupted benchmark run in the evidence archive.</summary>
     /// <param name="report">The aggregate report owned by the run coordinator.</param>
     /// <returns>A task that completes after the persistence attempt.</returns>
@@ -39,6 +46,12 @@ public interface IProviderModelBenchmarkService
     Task<ProviderModelBenchmarkReport?> LoadStoredEvidenceAsync(
         Guid runId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Opens a JSON export of the history report and its stable task references.</summary>
+    /// <param name="runId">Benchmark run identifier.</param>
+    /// <param name="cancellationToken">Cancels loading or serialization.</param>
+    /// <returns>A caller-owned stream, or null when the run has no readable evidence.</returns>
+    Task<Stream?> OpenStoredEvidenceExportAsync(Guid runId, CancellationToken cancellationToken = default);
 
     /// <summary>Loads the full-fidelity durable evidence for one measured task.</summary>
     /// <param name="artifactId">LocalGPT-owned relative artifact identifier retained by the task result.</param>

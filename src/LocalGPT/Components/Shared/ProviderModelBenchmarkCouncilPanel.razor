@@ -81,8 +81,12 @@
             </label>
         }
         <label>
-            <span>Reviewers per recommendation</span>
+            <span>Maximum reviewers per recommendation</span>
             <DxSpinEdit @bind-Value="maxCouncilReviewers" MinValue="0" Increment="1" />
+        </label>
+        <label>
+            <span>Valid independent reviews required to apply</span>
+            <DxSpinEdit @bind-Value="minimumIndependentReviews" MinValue="0" Increment="1" />
         </label>
     </div>
 
@@ -217,7 +221,7 @@
             @foreach (var target in report.Targets)
             {
                 <details open="@string.IsNullOrWhiteSpace(target.Error)">
-                    <summary>@target.Model.DisplayName · @(string.IsNullOrWhiteSpace(target.Error) ? $"{target.Recommendation.EmpiricalScore:0.0} empirical / {target.Recommendation.CouncilScore:0.0} council" : "failed")</summary>
+                    <summary>@target.Model.DisplayName · @(string.IsNullOrWhiteSpace(target.Error) ? $"{target.Recommendation.EmpiricalScore:0.0} empirical" : "failed")</summary>
                     @if (!string.IsNullOrWhiteSpace(target.Error))
                     {
                         <p>@target.Error</p>
@@ -225,6 +229,10 @@
                     else
                     {
                         <p>@target.Recommendation.ProfileName · context @target.Recommendation.ContextTokens.ToString("N0") · output @target.Recommendation.OutputTokens.ToString("N0")</p>
+                        @if (target.Recommendation.RequiredIndependentReviewCount is int requiredReviews)
+                        {
+                            <p>Independent reviews · @target.Recommendation.ValidIndependentReviewCount valid · @target.Recommendation.AttemptedIndependentReviewCount attempted · @requiredReviews required to apply · score @(target.Recommendation.IndependentReviewScore?.ToString("0.0") ?? "Unavailable")</p>
+                        }
                         <small>@target.Recommendation.Rationale</small>
                         <div class="benchmark-profile-evidence">
                             @foreach (var profile in target.Profiles.OrderByDescending(item => item.Score))
@@ -392,6 +400,7 @@
     /// Stores the internal max council reviewers state used by <see cref="ProviderModelBenchmarkCouncilPanel"/> while executing its surrounding workflow.
     /// </summary>
     int maxCouncilReviewers = 2;
+    int minimumIndependentReviews;
     /// <summary>
     /// Stores the internal include CPU safe control state used by <see cref="ProviderModelBenchmarkCouncilPanel"/> while executing its surrounding workflow.
     /// </summary>
@@ -521,6 +530,7 @@
                 MaxTasks = maxTasks,
                 NutsScenario = scenario,
                 MaxCouncilReviewers = Math.Max(0, maxCouncilReviewers),
+                MinimumIndependentReviews = Math.Max(0, minimumIndependentReviews),
                 MaxSecondsPerCall = maxSeconds,
                 ImprovementThresholdPercent = improvementThreshold,
                 MaximumContextTokens = maximumContext,
@@ -531,7 +541,8 @@
             var completedReport = await benchmarkTask.ConfigureAwait(false);
             var assignable = await NutsAssessment.GetAssignableAsync(completedReport, benchmarkCts.Token).ConfigureAwait(false);
             HardwarePerformancePreset? savedPerformancePreset = null;
-            if (scenario is null && completedReport.Targets.Any(target => string.IsNullOrWhiteSpace(target.Error) && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName)))
+            if (scenario is null && completedReport.Targets.Any(target => string.IsNullOrWhiteSpace(target.Error) &&
+                !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName) && target.Recommendation.IndependentReviewRequirementMet != false))
             {
                 savedPerformancePreset = await BenchmarkService.SavePerformancePresetAsync(
                     completedReport,
@@ -839,7 +850,7 @@
         try
         {
             return report is { NutsScenarioName.Length: 0 } && report.Targets.Any(target => string.IsNullOrWhiteSpace(target.Error)
-        && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName));
+        && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName) && target.Recommendation.IndependentReviewRequirementMet != false);
         }
         catch (Exception __componentPropertyException)
         {

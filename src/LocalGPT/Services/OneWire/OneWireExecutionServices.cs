@@ -110,6 +110,7 @@ public sealed class OneWireOperationExecutor(
                 {
                     var goal = await goalService.ExecuteAsync(new GoalExecutionRequest
                     {
+                        RequestingPeerId = item.SourcePeerId,
                         GoalText = request.Prompt,
                         CouncilRequest = request,
                         RequiredCapabilities = request.RequestedOrganicCapabilities.ToList(),

@@ -122,6 +122,9 @@ public sealed class ProviderModelBenchmarkRequest
     /// </summary>
     /// <value>The max council reviewers value exposed by <see cref="ProviderModelBenchmarkRequest"/>.</value>
     public int MaxCouncilReviewers { get; set; } = 3;
+
+    /// <summary>Number of independent valid reviews required before the recommendation can be applied.</summary>
+    public int MinimumIndependentReviews { get; set; }
     /// <summary>
     /// Gets or sets the max seconds per call value that forms part of the provider model benchmark state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -263,8 +266,23 @@ public sealed class ProviderModelBenchmarkReport
     /// <summary>Direct-provider routes requested before capability filtering.</summary>
     public List<string>? RequestedTargets { get; set; }
 
+    /// <summary>Provider-qualified routes admitted to the measurement plan.</summary>
+    public List<string>? EffectiveTargets { get; set; }
+
     /// <summary>Requested routes without a benchmark-capable provider reference.</summary>
     public List<string>? BlockedTargets { get; set; }
+
+    /// <summary>Council run that owns a calibration plan, when applicable.</summary>
+    public Guid? OwningCouncilRunId { get; set; }
+
+    /// <summary>Recorded run disposition. Historical archives without one remain unknown.</summary>
+    public ProviderBenchmarkRunDisposition? Disposition { get; set; }
+
+    /// <summary>Ordered cases scheduled per admitted profile before any early-stop rules apply.</summary>
+    public List<string>? PlannedTasksPerProfile { get; set; }
+
+    /// <summary>Per-route measurement profiles frozen before dispatch.</summary>
+    public List<ProviderBenchmarkPlannedProfile>? PlannedProfiles { get; set; }
 
     /// <summary>Task artifacts recovered alongside this report without changing its historical counts.</summary>
     public List<ProviderBenchmarkUnlinkedTask>? UnlinkedTasks { get; set; }
@@ -336,6 +354,25 @@ public sealed class ProviderModelBenchmarkReport
 /// <summary>A durable task paired with the provider and profile recorded when its evidence was saved.</summary>
 public sealed record ProviderBenchmarkUnlinkedTask(
     string TargetSelectionKey, string ProfileName, int TaskOrdinal, ProviderModelBenchmarkTaskResult Task);
+
+/// <summary>One planned profile and its parameter bounds for an exact provider route.</summary>
+public sealed record ProviderBenchmarkPlannedProfile(
+    string TargetSelectionKey, string ProfileName, int ContextTokens, int OutputTokens, int? OllamaNumGpu);
+
+/// <summary>Describes execution of the run, independently of individual task outcomes.</summary>
+public enum ProviderBenchmarkRunDisposition
+{
+    /// <summary>The run owner is still active.</summary>
+    Running,
+    /// <summary>Execution reached its normal terminal path.</summary>
+    Completed,
+    /// <summary>The run owner observed cancellation.</summary>
+    Cancelled,
+    /// <summary>The run owner observed an unexpected execution failure.</summary>
+    Failed,
+    /// <summary>A saved plan survived without a terminal report or active owner.</summary>
+    Interrupted
+}
 
 /// <summary>
 /// Represents the outcome of provider model benchmark target, carrying the data and status produced by the corresponding application operation.
@@ -685,6 +722,15 @@ public sealed class ProviderModelBenchmarkTaskEvidenceArchive
 /// </summary>
 public sealed class ProviderModelCouncilReview
 {
+    /// <summary>Validation or execution result. Legacy reviewer rows have no recorded validation.</summary>
+    public ProviderBenchmarkReviewDisposition? Disposition { get; set; }
+
+    /// <summary>Whether the application issued a provider request for this attempt.</summary>
+    public bool ProviderCallAttempted { get; set; }
+
+    /// <summary>Complete task evidence referenced by this review attempt.</summary>
+    public List<string>? EvidenceArtifactIds { get; set; }
+
     /// <summary>
     /// Gets or sets the reviewer value that forms part of the provider model council review state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -722,6 +768,23 @@ public sealed class ProviderModelCouncilReview
     public string Error { get; set; } = string.Empty;
 }
 
+/// <summary>Separates valid independent reviews from invalid, blocked, and unavailable ones.</summary>
+public enum ProviderBenchmarkReviewDisposition
+{
+    /// <summary>All required fields passed the review contract.</summary>
+    Valid,
+    /// <summary>The response was malformed or failed a field check.</summary>
+    InvalidResponse,
+    /// <summary>The subject was proposed as its own reviewer.</summary>
+    SelfReview,
+    /// <summary>The required evidence could not fit within the bounded review request.</summary>
+    EvidenceUnavailable,
+    /// <summary>The individual reviewer call reached its time limit.</summary>
+    TimedOut,
+    /// <summary>The reviewer request failed.</summary>
+    ProviderFailure
+}
+
 /// <summary>
 /// Represents a provider model benchmark recommendation application type, grouping the state and behavior that belong to that domain concept.
 /// </summary>
@@ -756,7 +819,19 @@ public sealed class ProviderModelBenchmarkRecommendation
     /// Gets or sets the council score value that forms part of the provider model benchmark recommendation state consumed or produced by the surrounding workflow.
     /// </summary>
     /// <value>The council score value exposed by <see cref="ProviderModelBenchmarkRecommendation"/>.</value>
-    public double CouncilScore { get; set; }
+    public double? CouncilScore { get; set; }
+    /// <summary>Numeric score from valid independent reviews only.</summary>
+    public double? IndependentReviewScore { get; set; }
+    /// <summary>Minimum eligibility threshold requested by the operator, when recorded.</summary>
+    public int? RequiredIndependentReviewCount { get; set; }
+    /// <summary>Actual review requests sent to eligible reviewers, when recorded.</summary>
+    public int? AttemptedIndependentReviewCount { get; set; }
+    /// <summary>Eligible reviewer responses that passed validation, when recorded.</summary>
+    public int? ValidIndependentReviewCount { get; set; }
+    /// <summary>Whether this recommendation may be applied under the recorded review requirement.</summary>
+    public bool? IndependentReviewRequirementMet => RequiredIndependentReviewCount is int required
+        ? ValidIndependentReviewCount is int valid && valid >= required
+        : null;
     /// <summary>
     /// Gets or sets the rationale value that forms part of the provider model benchmark recommendation state consumed or produced by the surrounding workflow.
     /// </summary>

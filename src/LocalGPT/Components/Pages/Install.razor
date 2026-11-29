@@ -1632,6 +1632,10 @@
                     {
                         <p>Python <code>@TrainingInterpreter</code> · Backend <strong>@TrainingBackend</strong></p>
                     }
+                    @if (TrainingSchedule is not null)
+                    {
+                        <p class="field-help">@TrainingSchedule</p>
+                    }
                     @if (TrainingNextStep is not null)
                     {
                         <p class="field-help">@TrainingNextStep</p>

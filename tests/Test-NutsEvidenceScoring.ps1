@@ -2,7 +2,8 @@
 param(
     [string]$HistoricalReport,
     [string]$PublisherAssembly,
-    [string]$LocalGptAssembly
+    [string]$LocalGptAssembly,
+    [string]$LegacyEvidenceRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,8 +33,10 @@ try {
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using System.Linq.Expressions;
 using LocalGPT.Services;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 var checks = new ProviderBenchmarkAnswerChecks();
 const BenchmarkAnswerCheck loop = BenchmarkAnswerCheck.CSharpLoopBound;
@@ -42,7 +45,8 @@ const string valid = """{"contextTokens":4096,"outputTokens":256,"parallelModels
 
 Require(checks.Check(loop, "Off-by-one: replace for (int i = 1; i < 5; i++) with for (int i = 1; i <= 5; i++).") == true,
     "A quoted bug followed by the inclusive repair must pass.");
-Require(checks.Check(loop, "for (var j = 1; j &lt; 6; ++j)") == true, "The HTML-encoded exclusive 6 repair must pass.");
+Require(checks.Check(loop, checks.ToSemanticText("for (var j = 1; j &lt; 6; ++j)", true)) == true,
+    "The HTML-encoded exclusive 6 repair must pass.");
 Require(checks.Check(loop, "C# for loop sum bug 1 2 3 4 5 inclusive <= 5. Use for (var i = 1; i < 5; i++).") == false,
     "Correct keywords cannot override the proposed wrong loop bound.");
 Require(checks.Check(loop, "for (var i = 1; i <= 5; other++)") == false, "The increment must change the loop variable.");
@@ -84,7 +88,8 @@ if (args.Length > 0 && args[0] != "-")
             segments[1].StartsWith("task-", StringComparison.Ordinal) && Path.GetFileName(segments[1]) == segments[1],
             "Expected a task archive ID relative to the evidence root.");
         using var payload = JsonDocument.Parse(File.ReadAllText(Path.Combine(evidenceRoot, segments[0], segments[1])));
-        var result = checks.Check(loop, payload.RootElement.GetProperty("responseText").GetString()!);
+        var result = checks.Check(loop, checks.ToSemanticText(
+            payload.RootElement.GetProperty("responseText").GetString()!, true));
         if (result == true)
             acceptedNow++;
         else
@@ -121,11 +126,104 @@ if (args.Length > 1 && args[1] != "-")
         Require(actual.SequenceEqual(routes), $"Publisher must preserve all {count} distinct provider-qualified routes in order.");
     }
     Console.WriteLine("PASS: compiled PublisherStudio selection service preserved 20 and 172 ordered provider-qualified routes.");
+
+    var registryType = publisher.GetType("PublisherStudio.Services.OrganicPlugins.PublisherEditorSessionRegistry", throwOnError: true)!;
+    var optionType = publisher.GetType("PublisherStudio.BusinessObjects.OrganicPluginOptions", throwOnError: true)!;
+    var configured = typeof(Options).GetMethod("Create")!.MakeGenericMethod(optionType).Invoke(null, [Activator.CreateInstance(optionType)]);
+    var registry = Activator.CreateInstance(registryType, configured, CreateLogger(registryType))!;
+    var register = registryType.GetMethod("Register")!;
+    var create = registryType.GetMethod("CreateAsync")!;
+    var callbacks = register.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
+    var resultType = create.ReturnType.GenericTypeArguments[0];
+    var publication = Guid.NewGuid();
+    var page = Guid.NewGuid();
+    var element = Guid.NewGuid();
+
+    Delegate Reply(Type callback, object? response)
+    {
+        var invoke = callback.GetMethod("Invoke")!;
+        var result = invoke.ReturnType.GenericTypeArguments[0];
+        var completed = typeof(Task).GetMethod("FromResult")!.MakeGenericMethod(result);
+        return Expression.Lambda(callback, Expression.Call(completed, Expression.Constant(response, result)),
+            invoke.GetParameters().Select(parameter => Expression.Parameter(parameter.ParameterType))).Compile();
+    }
+
+    Guid RegisterEditor(bool success)
+    {
+        var outcome = Activator.CreateInstance(resultType)!;
+        resultType.GetProperty("Success")!.SetValue(outcome, success);
+        resultType.GetProperty("PublicationId")!.SetValue(outcome, publication);
+        resultType.GetProperty("PageId")!.SetValue(outcome, page);
+        resultType.GetProperty("ObjectId")!.SetValue(outcome, element);
+        return (Guid)register.Invoke(registry, [Reply(callbacks[0], null), Reply(callbacks[1], outcome), Reply(callbacks[2], null)])!;
+    }
+
+    async Task<object> RequestDocument(string? target)
+    {
+        var request = Activator.CreateInstance(create.GetParameters()[1].ParameterType);
+        var pending = (Task)create.Invoke(registry, [target, request, CancellationToken.None])!;
+        await pending;
+        return pending.GetType().GetProperty("Result")!.GetValue(pending)!;
+    }
+
+    var actualSession = RegisterEditor(true);
+    var fromOnlyEditor = await RequestDocument(null);
+    var failingEditor = RegisterEditor(false);
+    Require((Guid)resultType.GetProperty("SessionId")!.GetValue(fromOnlyEditor)! == actualSession,
+        "A successful sole-editor request must report the actual destination.");
+    var explicitEditor = await RequestDocument(actualSession.ToString("B").ToUpperInvariant());
+    Require((Guid)resultType.GetProperty("SessionId")!.GetValue(explicitEditor)! == actualSession &&
+        (Guid)resultType.GetProperty("PublicationId")!.GetValue(explicitEditor)! == publication &&
+        (Guid)resultType.GetProperty("PageId")!.GetValue(explicitEditor)! == page &&
+        (Guid)resultType.GetProperty("ObjectId")!.GetValue(explicitEditor)! == element,
+        "An explicit destination must preserve the owning editor's publication, page and element identifiers.");
+    foreach (var target in new[] { null, Guid.NewGuid().ToString("D"), failingEditor.ToString("D") })
+    {
+        var failed = await RequestDocument(target);
+        Require(!(bool)resultType.GetProperty("Success")!.GetValue(failed)! &&
+            (Guid)resultType.GetProperty("SessionId")!.GetValue(failed)! == Guid.Empty,
+            "A failed, unknown or ambiguous destination must never produce a successful editor receipt.");
+    }
+    Console.WriteLine("PASS: compiled PublisherStudio editor registry identifies the actual document destination and leaves ambiguous, unknown and failed requests unverified.");
 }
 
 if (args.Length > 2 && args[2] != "-")
 {
     var localGpt = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(args[2]));
+    string Format(params string[] chunks)
+    {
+        var type = localGpt.GetType("LocalGPT.Services.Formatting.ChatResponseFormatter", throwOnError: true)!;
+        var formatterConstructor = type.GetConstructors().Single();
+        var parameters = formatterConstructor.GetParameters();
+        var profile = DispatchProxy.Create(parameters[1].ParameterType, typeof(PlainTextProfile));
+        var formatter = formatterConstructor.Invoke(
+            new[] { Enum.Parse(parameters[0].ParameterType, "PlainText"), profile, null, "No final answer.", null, CreateLogger(type) });
+        var append = type.GetMethod("AppendContent")!;
+        var complete = type.GetMethod("Complete")!;
+        return string.Concat(chunks.SelectMany(chunk => (IEnumerable<string>)append.Invoke(formatter, [chunk])!)
+            .Concat((IEnumerable<string>)complete.Invoke(formatter, null)!));
+    }
+    const string literal = "Literal &quot; &amp; <script>";
+    var settingsWithLiteral = valid.Replace("Conservative", literal);
+    var fencedSettings = fence + "json\r\n" + settingsWithLiteral + "\r\n" + fence;
+    foreach (var settingsText in new[] { settingsWithLiteral, fencedSettings })
+    {
+        var formatted = Format(settingsText[..19], settingsText[19..]);
+        Require(formatted.Contains("&quot;", StringComparison.Ordinal) && !formatted.Contains("<script>", StringComparison.Ordinal),
+            "The production formatter must keep JSON HTML-safe.");
+        var semantic = checks.ToSemanticText(formatted, true);
+        Require(semantic == settingsText && checks.ToSemanticText(settingsText, false) == semantic,
+            "Raw and formatted settings must preserve the same characters, including literal entities.");
+        Require(checks.Check(settings, semantic) == true, "Production-formatted settings JSON must pass.");
+    }
+    foreach (var invalid in new[] { valid[..^1], valid.Replace("256", "4097"), valid.Replace("4096", "\"4096\""),
+        valid.Replace("\"parallelModels\":1", "\"parallelModels\":1,\"parallelModels\":1") })
+    {
+        Require(checks.Check(settings, checks.ToSemanticText(Format(invalid), true)) == false,
+            "Formatting must not turn malformed or invalid settings into a correct answer.");
+    }
+    Console.WriteLine("PASS: raw and production-formatted, fenced and chunked settings agree; literal entities survive one decode.");
+
     var assessmentType = localGpt.GetType("LocalGPT.Services.NutsBenchmarkAssessment", throwOnError: true)!;
     var assessment = Activator.CreateInstance(assessmentType, null, null, CreateLogger(assessmentType))!;
     var assessAnswer = assessmentType.GetMethod("AssessAnswer", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -134,7 +232,7 @@ if (args.Length > 2 && args[2] != "-")
     var answers = new (string Text, bool FormatValid, bool Correct)[]
     {
         ("""{"approved":true}""", true, true),
-        ("```json\n{&quot;approved&quot;:true}\n```", true, true),
+        (checks.ToSemanticText(Format(fence + "json\n{\"approved\":true}\n" + fence), true), true, true),
         ("""{"approved":false}""", true, false),
         ("""{"approved":"true"}""", true, false),
         ("""{"approved":true""", false, false),
@@ -145,6 +243,12 @@ if (args.Length > 2 && args[2] != "-")
         var observed = ((bool FormatValid, bool Correct))assessAnswer.Invoke(assessment, new object[] { answer, expected })!;
         Require(observed == (formatValid, correct), $"Unexpected exact-answer disposition for {answer}: {observed}.");
     }
+    using var literalDocument = JsonDocument.Parse("\"Literal &quot; &amp; <script>\"");
+    var literalExpected = new Dictionary<string, JsonElement> { ["value"] = literalDocument.RootElement };
+    var literalJson = """{"value":"Literal &quot; &amp; <script>"}""";
+    foreach (var text in new[] { literalJson, checks.ToSemanticText(Format(literalJson), true) })
+        Require(((bool, bool))assessAnswer.Invoke(assessment, [text, literalExpected])! == (true, true),
+            "Exact JSON comparison must preserve literal entity-like values.");
     Console.WriteLine("PASS: compiled NUTS assessment distinguishes correct, wrong, wrong-type, truncated and duplicate-key answers.");
 
     var serviceType = localGpt.GetType("LocalGPT.Services.ProviderModelBenchmarkService", throwOnError: true)!;
@@ -153,31 +257,317 @@ if (args.Length > 2 && args[2] != "-")
     dependencies[^1] = CreateLogger(serviceType);
     var policyIndex = Array.FindIndex(constructor.GetParameters(), parameter => parameter.Name == "runtimePolicy");
     dependencies[policyIndex] = DispatchProxy.Create(constructor.GetParameters()[policyIndex].ParameterType, typeof(ArchivePolicy));
+    var sessionsIndex = Array.FindIndex(constructor.GetParameters(), parameter => parameter.Name == "liveSessions");
+    dependencies[sessionsIndex] = DispatchProxy.Create(constructor.GetParameters()[sessionsIndex].ParameterType, typeof(EmptyLiveSessions));
     // Use the real archive loader with a fixed buffer setting. This fixture creates no provider client.
     var service = constructor.Invoke(dependencies);
+    var readReview = serviceType.GetMethod("TryReadIndependentReview", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var reviewType = localGpt.GetType("LocalGPT.BusinessObjects.ProviderModelCouncilReview", throwOnError: true)!;
+    const string validReview = """{"qualityScore":100,"reliabilityScore":0,"recommendedContextTokens":512,"recommendedOutputTokens":64,"rationale":"Reviewed the exact task."}""";
+    foreach (var invalidReview in new[]
+    {
+        "{}", "{", validReview.Replace(",\"rationale\":\"Reviewed the exact task.\"", ""),
+        validReview.Replace("100", "\"100\""), validReview.Replace("100", "101"),
+        validReview.Replace("512", "511"), validReview.Replace("64", "64.5"),
+        validReview.Replace("Reviewed the exact task.", "  "),
+        validReview.Replace("\"qualityScore\":100", "\"qualityScore\":100,\"qualityScore\":90")
+    })
+        Require(!ReadReview(invalidReview), $"Invalid review was accepted: {invalidReview}");
+    Require(ReadReview(validReview), "A complete valid review was rejected.");
+    Console.WriteLine("PASS: independent review validates all required fields, types, bounds, uniqueness and rationale.");
+
+    bool ReadReview(string text) => (bool)readReview.Invoke(service, [text, 512, 4096, 64, 1024, Activator.CreateInstance(reviewType)!])!;
+
     var load = serviceType.GetMethod("LoadStoredEvidenceAsync")!;
+    var root = serviceType.GetField("<BenchmarkEvidenceRoot>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    root.SetValue(service, Path.Combine(args[3], "BenchmarkEvidence"));
+    var reportType = localGpt.GetType("LocalGPT.BusinessObjects.ProviderModelBenchmarkReport", throwOnError: true)!;
+    var coverageType = localGpt.GetType("LocalGPT.BusinessObjects.ProviderModelBenchmarkCoverageSnapshot", throwOnError: true)!;
+    var taskFailure = """{"AttemptCount":1,"Failure":"ProviderHttpFailure"}""";
+    var correctTask = """{"AttemptCount":1,"Succeeded":true,"NutsAnswerCorrect":true}""";
+    var coverageReport = JsonSerializer.Deserialize("""
+        {"Targets":[{"Model":{"ModelName":"coverage-fixture"},"Profiles":[{"AverageQualityScore":1,"Tasks":[
+        """ + string.Join(",", new[] { correctTask }.Concat(Enumerable.Repeat(taskFailure, 9))) + "]}]}]}",
+        reportType, new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } })!;
+    var coverage = Activator.CreateInstance(coverageType, coverageReport)!;
+    int Count(string name) => (int)coverageType.GetProperty(name)!.GetValue(coverage)!;
+    Require(Count("AttemptedTaskCount") == 10 && Count("SuccessfulTaskCount") == 1 && Count("MeasurableTaskCount") == 1
+        && Count("CorrectTaskCount") == 1 && Count("OperationallyBlockedTaskCount") == 9,
+        "A high conditional quality score must not inflate operational delivery or answer coverage.");
+    Console.WriteLine("PASS: one correct answer and nine provider failures retain separate coverage denominators.");
+
+    var goalType = localGpt.GetType("LocalGPT.Services.GoalExecutionService", throwOnError: true)!;
+    var goal = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(goalType);
+    var classify = goalType.GetMethod("HasApprovalGatedDeliveryRequirements", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var deliveryMap = new Dictionary<string, List<string>>
+    {
+        ["publisher.text.insert.propose"] = ["publisher.text.proposal.request"],
+        ["publisher.document.create"] = ["publisher.document.create.request"]
+    };
+    string[] context = ["publisher.business-context", "publisher.documentation.profile"];
+    bool IsDelivery(string[] capabilities, string[] functions) => (bool)classify.Invoke(goal, [capabilities, functions, deliveryMap])!;
+    Require(IsDelivery([..context, "publisher.text.insert.propose"], []), "Mixed StoryEditor requirements must enter the delivery path.");
+    Require(IsDelivery([..context, "publisher.text.insert.propose", "publisher.document.create"], []), "Two mapped effects must enter delivery.");
+    Require(!IsDelivery(context, []) && !IsDelivery([..context, "publisher.text.insert.propose", "publisher.unknown"], [])
+        && !IsDelivery([..context, "publisher.text.insert.propose"], ["function.unknown"]), "Context-only or unresolved requirements must not enter delivery.");
+    Console.WriteLine("PASS: mixed StoryEditor requirements enter exact-capability delivery classification.");
+
+    var ef = Assembly.Load("Microsoft.EntityFrameworkCore");
+    var sqlite = Assembly.Load("Microsoft.EntityFrameworkCore.Sqlite");
+    var appDirectory = Path.GetDirectoryName(localGpt.Location)!;
+    var sqliteLibrary = OperatingSystem.IsWindows() ? "e_sqlite3.dll" : OperatingSystem.IsMacOS() ? "libe_sqlite3.dylib" : "libe_sqlite3.so";
+    var sqliteNative = Path.Combine(appDirectory, "runtimes", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, "native", sqliteLibrary);
+    AssemblyLoadContext.Default.ResolvingUnmanagedDll += (_, name) => name == "e_sqlite3" && File.Exists(sqliteNative)
+        ? System.Runtime.InteropServices.NativeLibrary.Load(sqliteNative) : IntPtr.Zero;
+    Assembly.Load("SQLitePCLRaw.batteries_v2").GetType("SQLitePCL.Batteries_V2")!.GetMethod("Init")!.Invoke(null, null);
+    var dbType = localGpt.GetType("LocalGPT.BusinessObjects.EFCore.LocalGptMemoryDbContext", throwOnError: true)!;
+    var builderType = ef.GetType("Microsoft.EntityFrameworkCore.DbContextOptionsBuilder`1")!.MakeGenericType(dbType);
+    var builder = Activator.CreateInstance(builderType)!;
+    var useSqlite = sqlite.GetType("Microsoft.EntityFrameworkCore.SqliteDbContextOptionsBuilderExtensions")!.GetMethods()
+        .Single(method => method.Name == "UseSqlite" && !method.IsGenericMethod && method.GetParameters() is
+            [_, { ParameterType: var connectionString }, _] && connectionString == typeof(string));
+    useSqlite.Invoke(null, [builder, $"Data Source={Path.Combine(args[3], "deferred-fixture.sqlite")}", null]);
+    var options = builderType.GetProperties().Single(property => property.Name == "Options"
+        && property.DeclaringType == builderType).GetValue(builder)!;
+    var deferredType = localGpt.GetType("LocalGPT.Services.DeferredDxAiInvocationService", throwOnError: true)!;
+    var deferredConstructor = deferredType.GetConstructors().Single();
+    var dbFactory = (FixtureDbContextFactory)DispatchProxy.Create(deferredConstructor.GetParameters()[1].ParameterType, typeof(FixtureDbContextFactory));
+    dbFactory.Open = () => Activator.CreateInstance(dbType, options)!;
+    var deferred = deferredConstructor.Invoke([null, dbFactory, null, null, CreateLogger(deferredType)]);
+    var deferredRun = Guid.NewGuid();
+    var relatedRequest = Guid.NewGuid();
+    var deferredEntity = localGpt.GetType("LocalGPT.BusinessObjects.DeferredDxAiInvocation", throwOnError: true)!;
+    var firstCreated = DateTime.UtcNow;
+    using (var db = (IDisposable)dbFactory.Open())
+    {
+        var database = dbType.GetProperty("Database")!.GetValue(db)!;
+        database.GetType().GetMethod("EnsureCreated", Type.EmptyTypes)!.Invoke(database, null);
+        for (int index = 0; index < 67; index++)
+        {
+            var row = Activator.CreateInstance(deferredEntity)!;
+            deferredEntity.GetProperty("ApprovalRequestId")!.SetValue(row, index == 65 ? relatedRequest : Guid.NewGuid());
+            deferredEntity.GetProperty("CouncilRunId")!.SetValue(row, index == 66 ? Guid.NewGuid() : deferredRun);
+            deferredEntity.GetProperty("CreatedAtUtc")!.SetValue(row, firstCreated.AddSeconds(index));
+            deferredEntity.GetProperty("FunctionName")!.SetValue(row, index < 65 ? "fixture.unrelated" : "publisher.text.proposal.request");
+            dbType.GetMethod("Add", 0, [typeof(object)])!.Invoke(db, [row]);
+        }
+        dbType.GetMethod("SaveChanges", Type.EmptyTypes)!.Invoke(db, null);
+    }
+    var scopedQuery = deferredType.GetMethod("GetForRunFunctionsAsync")!;
+    var scoped = (Task)scopedQuery.Invoke(deferred, [deferredRun, new[] { "PUBLISHER.TEXT.PROPOSAL.REQUEST" }, CancellationToken.None])!;
+    await scoped;
+    var relevant = ((System.Collections.IEnumerable)scoped.GetType().GetProperty("Result")!.GetValue(scoped)!).Cast<object>().ToArray();
+    Require(relevant.Length == 1 && (Guid)relevant[0].GetType().GetProperty("ApprovalRequestId")!.GetValue(relevant[0])! == relatedRequest,
+        "The scoped query must find the matching request after 65 unrelated records and exclude a matching function from another run.");
+    Console.WriteLine("PASS: SQLite delivery query finds the intended request after 65 unrelated approvals.");
+
+    const string publisherPeer = "PublisherStudio:test";
+    const string createDocument = "publisher.document.create";
+    const string proposeStory = "publisher.text.insert.propose";
+    const string broker = "organic.plugin.invoke";
+    const string proposalTarget = "StoryEditor:24:unique";
+    var sessionTarget = Guid.NewGuid().ToString("D");
+    var documentWork = Guid.NewGuid();
+    var documentCorrelation = Guid.NewGuid();
+    var documentMessage = Guid.NewGuid();
+    var storyWork = Guid.NewGuid();
+    var storyCorrelation = Guid.NewGuid();
+    var documentApproval = Guid.NewGuid();
+    var storyApproval = Guid.NewGuid();
+    using (var db = (IDisposable)dbFactory.Open())
+    {
+        void AddDelivery(string function, object parameters, string receiptPeer, string receiptCapability,
+            Guid work, Guid correlation, Guid approval, Guid? message = null)
+        {
+            var row = Activator.CreateInstance(deferredEntity)!;
+            var value = new Dictionary<string, object>
+            {
+                { "PeerId", receiptPeer }, { "CapabilityKey", receiptCapability },
+                { "WorkItemId", work }, { "CorrelationId", correlation }
+            };
+            if (message is Guid messageId)
+                value.Add("RequestMessageId", messageId);
+            var summary = JsonSerializer.Serialize(new
+            {
+                Succeeded = true,
+                Value = value
+            });
+            deferredEntity.GetProperty("ApprovalRequestId")!.SetValue(row, approval);
+            deferredEntity.GetProperty("CouncilRunId")!.SetValue(row, deferredRun);
+            deferredEntity.GetProperty("FunctionName")!.SetValue(row, function);
+            deferredEntity.GetProperty("ParametersJson")!.SetValue(row, JsonSerializer.Serialize(parameters));
+            deferredEntity.GetProperty("Status")!.SetValue(row, "Completed");
+            deferredEntity.GetProperty("ResultStatus")!.SetValue(row, "Queued");
+            deferredEntity.GetProperty("ResultSummary")!.SetValue(row, summary);
+            dbType.GetMethod("Add", 0, [typeof(object)])!.Invoke(db, [row]);
+        }
+
+        void AddBroker(string capability, string peer, string target, string receiptPeer, string receiptCapability,
+            Guid work, Guid correlation, Guid approval, Guid? message = null) =>
+            AddDelivery(broker, new { peerId = peer, capabilityKey = capability, payload = new { sessionId = target } },
+                receiptPeer, receiptCapability, work, correlation, approval, message);
+
+        AddBroker("publisher.document.read", publisherPeer, sessionTarget, publisherPeer, createDocument, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        AddBroker(createDocument, "other-peer", sessionTarget, publisherPeer, createDocument, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        AddBroker(createDocument, publisherPeer, "other-session", publisherPeer, createDocument, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        AddBroker(createDocument, publisherPeer, sessionTarget, "other-peer", createDocument, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        AddBroker(createDocument, publisherPeer, sessionTarget, publisherPeer, proposeStory, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        AddBroker(createDocument, publisherPeer, Guid.Parse(sessionTarget).ToString("B").ToUpperInvariant(),
+            publisherPeer, createDocument, documentWork, documentCorrelation, documentApproval, documentMessage);
+        AddDelivery("publisher.text.proposal.request", new { target = proposalTarget }, "other-peer", proposeStory,
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        AddDelivery("publisher.text.proposal.request", new { target = "StoryEditor:25:other" }, publisherPeer, proposeStory,
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        AddDelivery("publisher.text.proposal.request", new { target = proposalTarget }, publisherPeer, proposeStory,
+            storyWork, storyCorrelation, storyApproval);
+        dbType.GetMethod("SaveChanges", Type.EmptyTypes)!.Invoke(db, null);
+    }
+    var checkpointType = localGpt.GetType("LocalGPT.BusinessObjects.GoalExecutionCheckpoint", throwOnError: true)!;
+    var checkpoint = JsonSerializer.Deserialize(JsonSerializer.Serialize(new
+    {
+        RequestingPeerId = publisherPeer,
+        RequiredCapabilities = new[] { createDocument, proposeStory },
+        ExternalProjectContextJson = JsonSerializer.Serialize(new { Target = proposalTarget, SessionId = sessionTarget, PeerId = "untrusted-payload-peer" })
+    }), checkpointType)!;
+    var resolver = goalType.GetMethod("ResolveScopedDeliveryRequirements", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var requirements = resolver.Invoke(goal, [checkpoint, deliveryMap])!;
+    var deliveryQuery = deferredType.GetMethod("GetForRunDeliveryAsync")!;
+    var found = (Task)deliveryQuery.Invoke(deferred, [deferredRun, requirements, CancellationToken.None])!;
+    await found;
+    var matches = ((System.Collections.IEnumerable)found.GetType().GetProperty("Result")!.GetValue(found)!).Cast<object>()
+        .ToDictionary(item => (string)item.GetType().GetProperty("CapabilityKey")!.GetValue(item)!);
+    void RequireDelivery(string capability, Guid approval, Guid work, Guid correlation, Guid? message)
+    {
+        var evidence = matches[capability];
+        var request = evidence.GetType().GetProperty("Request")!.GetValue(evidence)!;
+        var dispatch = evidence.GetType().GetProperty("Dispatch")!.GetValue(evidence)!;
+        Require((Guid)request.GetType().GetProperty("ApprovalRequestId")!.GetValue(request)! == approval &&
+            (Guid)dispatch.GetType().GetProperty("WorkItemId")!.GetValue(dispatch)! == work &&
+            (Guid)dispatch.GetType().GetProperty("CorrelationId")!.GetValue(dispatch)! == correlation &&
+            (Guid?)dispatch.GetType().GetProperty("RequestMessageId")!.GetValue(dispatch) == message,
+            "The target, capability, peer and dispatch must come from the matching approved invocation.");
+    }
+    Require(matches.Count == 2, "The two distinct effects must match after excluding unrelated broker calls and wrong peers or targets.");
+    RequireDelivery(createDocument, documentApproval, documentWork, documentCorrelation, documentMessage);
+    RequireDelivery(proposeStory, storyApproval, storyWork, storyCorrelation, null);
+    var vocabularyType = localGpt.GetType("LocalGPT.BusinessObjects.LocalGptVocabularySnapshot", throwOnError: true)!;
+    var vocabulary = Activator.CreateInstance(vocabularyType)!;
+    vocabularyType.GetProperty("DeferredCompleted")!.SetValue(vocabulary, "Completed");
+    var classifyDispatch = goalType.GetMethod("ClassifyScopedDeliveryRequest", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var dispatched = matches[createDocument];
+    var unverified = Activator.CreateInstance(dispatched.GetType(), createDocument,
+        dispatched.GetType().GetProperty("Request")!.GetValue(dispatched), null)!;
+    Require((string)classifyDispatch.Invoke(goal, [dispatched, vocabulary])! == "ApprovalGatedRequestDispatched" &&
+        (string)classifyDispatch.Invoke(goal, [unverified, vocabulary])! == "ApprovalGatedRequestUnknown",
+        "A local completed approval without trustworthy dispatch identifiers cannot be reported as dispatched.");
+    Console.WriteLine("PASS: exact linked document broker and StoryEditor dispatch match authenticated origin, capability and target.");
+
+    var trainingType = localGpt.GetType("LocalGPT.Services.ModelTrainingService", throwOnError: true)!;
+    var training = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(trainingType);
+    var progress = trainingType.GetMethod("TryReadTrainerProgress", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    foreach (var (mode, unit) in new[] { ("optimizer_steps", "optimizer steps"), ("mlx_iterations", "MLX iterations") })
+    {
+        var record = JsonSerializer.Serialize(new { @event = "schedule", mode, effective_step_budget = 60, requested_epochs = 3 });
+        var phase = progress.Invoke(training, [record])?.ToString();
+        Require(phase?.Contains($"60 {unit}", StringComparison.Ordinal) == true
+            && phase.Contains("(3) do not control", StringComparison.Ordinal), "The job monitor must preserve the controlling budget and requested epochs.");
+    }
+    Console.WriteLine("PASS: compiled job monitor identifies the controlling training schedule for both backends.");
+
+    var runId = Guid.NewGuid();
+    var missingPlanId = Guid.NewGuid();
+    var planned = Activator.CreateInstance(reportType)!;
+    reportType.GetProperty("RunId")!.SetValue(planned, runId);
+    reportType.GetProperty("PlannedTasksPerProfile")!.SetValue(planned, new List<string> { "Fixture A", "Fixture B" });
+    var disposition = reportType.GetProperty("Disposition")!;
+    var dispositionType = Nullable.GetUnderlyingType(disposition.PropertyType)!;
+    disposition.SetValue(planned, Enum.Parse(dispositionType, "Running"));
+    var writeArchive = serviceType.GetMethod("WriteArchiveAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    await (Task)writeArchive.Invoke(service, [planned, "plan.json"])!;
+    var model = Activator.CreateInstance(localGpt.GetType("LocalGPT.BusinessObjects.ProviderModelReference", throwOnError: true)!)!;
+    model.GetType().GetProperty("ModelName")!.SetValue(model, "test-fixture");
+    var taskType = localGpt.GetType("LocalGPT.BusinessObjects.ProviderModelBenchmarkTaskResult", throwOnError: true)!;
+    var outcome = Activator.CreateInstance(taskType)!;
+    taskType.GetProperty("TaskName")!.SetValue(outcome, "Fixture A");
+    taskType.GetProperty("ResponseCompleted")!.SetValue(outcome, true);
+    taskType.GetProperty("AnswerCorrect")!.SetValue(outcome, false);
+    taskType.GetProperty("AttemptCount")!.SetValue(outcome, 2);
+    var writeTask = serviceType.GetMethod("TryPersistFullTaskEvidenceAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var artifact = await (Task<string>)writeTask.Invoke(service, [runId, model, "Fixture", 1, "prompt", "trace", "answer", outcome])!;
+    var orphan = await (Task<string>)writeTask.Invoke(service, [missingPlanId, model, "Fixture", 1, "prompt", "trace", "answer", outcome])!;
+    var recoveredPlan = (await LoadReport(runId))!;
+    var recoveredWithoutPlan = (await LoadReport(missingPlanId))!;
+    Require(disposition.GetValue(recoveredPlan)?.ToString() == "Interrupted" &&
+        (DateTimeOffset)reportType.GetProperty("CompletedAtUtc")!.GetValue(recoveredPlan)! == default &&
+        ((List<string>)reportType.GetProperty("PlannedTasksPerProfile")!.GetValue(recoveredPlan)!).Count == 2,
+        "Plan recovery changed its denominator or inferred a completion time.");
+    Require(disposition.GetValue(recoveredWithoutPlan) is null &&
+        (DateTimeOffset)reportType.GetProperty("StartedAtUtc")!.GetValue(recoveredWithoutPlan)! == default &&
+        reportType.GetProperty("PlannedTasksPerProfile")!.GetValue(recoveredWithoutPlan) is null,
+        "Task-only recovery inferred a plan or terminal outcome.");
+    foreach (var (report, id) in new[] { (recoveredPlan, artifact), (recoveredWithoutPlan, orphan) })
+    {
+        var saved = ReadUnlinkedTask(report);
+        Require(id.Length > 0 && (string?)taskType.GetProperty("EvidenceArtifactId")!.GetValue(saved) == id &&
+            (bool?)taskType.GetProperty("ResponseCompleted")!.GetValue(saved) == true &&
+            (bool?)taskType.GetProperty("AnswerCorrect")!.GetValue(saved) == false &&
+            (int)taskType.GetProperty("AttemptCount")!.GetValue(saved)! == 2,
+            "Recovered task changed its stable ID or recorded outcome.");
+    }
+    using (var export = (await (Task<Stream?>)serviceType.GetMethod("OpenStoredEvidenceExportAsync")!
+        .Invoke(service, [runId, CancellationToken.None])!)!)
+    using (var json = await JsonDocument.ParseAsync(export))
+    {
+        var exportedReport = json.RootElement.GetProperty("report");
+        Require(exportedReport.GetProperty("disposition").GetString() == "Interrupted" &&
+            exportedReport.GetProperty("unlinkedTasks")[0].GetProperty("task").GetProperty("evidenceArtifactId").GetString() == artifact,
+            "History export lost the interrupted outcome or original task reference.");
+    }
+    disposition.SetValue(planned, Enum.Parse(dispositionType, "Cancelled"));
+    await (Task)writeArchive.Invoke(service, [planned, "report.json"])!;
+    Require(disposition.GetValue(await LoadReport(runId))?.ToString() == "Cancelled", "The saved plan shadowed the terminal report.");
+    var listing = (Task)serviceType.GetMethod("GetStoredEvidenceAsync")!.Invoke(service, [20, CancellationToken.None])!;
+    await listing;
+    var listedRuns = ((System.Collections.IEnumerable)listing.GetType().GetProperty("Result")!.GetValue(listing)!)
+        .Cast<object>().Select(item => (Guid)item.GetType().GetProperty("RunId")!.GetValue(item)!).ToHashSet();
+    Require(listedRuns.SetEquals([runId, missingPlanId]), "Evidence history dropped a recovered run.");
+    Console.WriteLine("PASS: archive owners preserve plan and task evidence, report unknowns, and prefer a terminal report when present.");
+
+    async Task<object?> LoadReport(Guid id)
+    {
+        var read = (Task)load.Invoke(service, [id, CancellationToken.None])!;
+        await read;
+        return read.GetType().GetProperty("Result")!.GetValue(read);
+    }
+
+    object ReadUnlinkedTask(object report)
+    {
+        var linked = (System.Collections.IEnumerable)reportType.GetProperty("UnlinkedTasks")!.GetValue(report)!;
+        var recovered = linked.Cast<object>().Single();
+        return recovered.GetType().GetProperty("Task")!.GetValue(recovered)!;
+    }
+
     var fixtures = new (string Run, string Task)[]
     {
         ("2dac228352b243c693bcdf1756812293", "task-b0f8e94b2c94578c-d37784e37891-01.json"),
         ("a8e709bb533245339c09ae79ffaefb16", "task-b0f8e94b2c94578c-62f3b4341e25-01.json"),
         ("f77022f5ea094165a5d21bd357746aae", "task-7648ee7265f3ff54-ebdb7e5dc01b-01.json")
     };
-    foreach (var (run, taskFile) in fixtures)
+    if (args[4] != "-")
     {
-        var read = (Task)load.Invoke(service, new object[] { Guid.ParseExact(run, "N"), CancellationToken.None })!;
-        await read;
-        var report = read.GetType().GetProperty("Result")!.GetValue(read);
-        Require(report is not null, $"Missing legacy report {run} in LocalGPT application data.");
-        var linked = (System.Collections.IEnumerable)report!.GetType().GetProperty("UnlinkedTasks")!.GetValue(report)!;
-        var recovered = linked.Cast<object>().Single();
-        var task = recovered.GetType().GetProperty("Task")!.GetValue(recovered)!;
-        var type = task.GetType();
-        Require((string?)type.GetProperty("EvidenceArtifactId")!.GetValue(task) == $"{run}/{taskFile}",
-            $"Recovered artifact identity differs for {run}.");
-        Require(type.GetProperty("ResponseCompleted")!.GetValue(task) is null &&
-            type.GetProperty("AnswerCorrect")!.GetValue(task) is null && type.GetProperty("Failure")!.GetValue(task) is null,
-            $"The legacy artifact for {run} has an inferred terminal outcome.");
-        Console.WriteLine($"PASS: restored {run}/{taskFile} with original outcome fields unknown.");
+        root.SetValue(service, args[4]);
+        foreach (var (run, taskFile) in fixtures)
+        {
+            var report = await LoadReport(Guid.ParseExact(run, "N"));
+            Require(report is not null, $"Missing legacy report {run} in the supplied evidence directory.");
+            var task = ReadUnlinkedTask(report!);
+            Require((string?)taskType.GetProperty("EvidenceArtifactId")!.GetValue(task) == $"{run}/{taskFile}",
+                $"Recovered artifact identity differs for {run}.");
+            Require(taskType.GetProperty("ResponseCompleted")!.GetValue(task) is null &&
+                taskType.GetProperty("AnswerCorrect")!.GetValue(task) is null && taskType.GetProperty("Failure")!.GetValue(task) is null,
+                $"The legacy artifact for {run} has an inferred terminal outcome.");
+            Console.WriteLine($"PASS: restored {run}/{taskFile} with original outcome fields unknown.");
+        }
     }
 }
 
@@ -227,15 +617,42 @@ public class ArchivePolicy : DispatchProxy
 
         var values = Activator.CreateInstance(method.GetGenericArguments().Single())!;
         values.GetType().GetProperty("EvidenceStreamBufferBytes")!.SetValue(values, 4096);
+        values.GetType().GetProperty("MaximumPersistedEvidenceItems")!.SetValue(values, 30);
         return values;
     }
+}
+
+public class EmptyLiveSessions : DispatchProxy
+{
+    protected override object? Invoke(MethodInfo? method, object?[]? arguments) =>
+        method?.Name == "Get" ? null : throw new InvalidOperationException(method?.Name);
+}
+
+public class FixtureDbContextFactory : DispatchProxy
+{
+    public Func<object> Open { get; set; } = null!;
+
+    protected override object? Invoke(MethodInfo? method, object?[]? arguments) => method?.Name switch
+    {
+        "CreateDbContext" => Open(),
+        "CreateDbContextAsync" => typeof(Task).GetMethod(nameof(Task.FromResult))!
+            .MakeGenericMethod(method.ReturnType.GetGenericArguments()[0]).Invoke(null, [Open()]),
+        _ => throw new InvalidOperationException(method?.Name)
+    };
+}
+
+public class PlainTextProfile : DispatchProxy
+{
+    protected override object? Invoke(MethodInfo? method, object?[]? arguments) =>
+        method?.Name == "NormalizeContent" ? arguments![0] : throw new InvalidOperationException(method?.Name);
 }
 '@ | Set-Content -LiteralPath (Join-Path $stage 'Program.cs') -Encoding UTF8
 
     $reportArgument = if ($HistoricalReport) { (Resolve-Path -LiteralPath $HistoricalReport).Path } else { '-' }
     $publisherArgument = if ($PublisherAssembly) { (Resolve-Path -LiteralPath $PublisherAssembly).Path } else { '-' }
     $localGptArgument = if ($LocalGptAssembly) { (Resolve-Path -LiteralPath $LocalGptAssembly).Path } else { '-' }
-    & $dotnet run --project (Join-Path $stage 'EvidenceChecks.csproj') -- $reportArgument $publisherArgument $localGptArgument
+    $legacyRootArgument = if ($LegacyEvidenceRoot) { (Resolve-Path -LiteralPath $LegacyEvidenceRoot).Path } else { '-' }
+    & $dotnet run --project (Join-Path $stage 'EvidenceChecks.csproj') -- $reportArgument $publisherArgument $localGptArgument $stage $legacyRootArgument
     if ($LASTEXITCODE -ne 0) {
         throw "NUTS evidence assertions failed with exit code $LASTEXITCODE."
     }

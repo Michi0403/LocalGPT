@@ -1,3 +1,4 @@
+using System.Text.Json;
 using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Services;
@@ -20,26 +21,45 @@ public sealed partial class GoalExecutionService
     private const string DeliveryObjectiveTemplateKey = "GoalDeliveryObjectiveTemplate";
 
     /// <summary>
-    /// Determines whether every external requirement of the goal is an approval-gated delivery capability, so
-    /// intermediate unverifiable steps may continue to the next planned step without replaying earlier effects.
+    /// Determines whether the required external effects belong to the approval-gated delivery path.
     /// </summary>
     /// <param name="checkpoint">Durable goal journal.</param>
-    /// <returns><see langword="true"/> for goals that only require approval-gated delivery capabilities.</returns>
+    /// <returns><see langword="true"/> for goals with at least one mapped delivery effect and only known context reads alongside it.</returns>
     private bool IsApprovalGatedDeliveryGoal(GoalExecutionCheckpoint checkpoint)
     {
         try
         {
-            if (checkpoint.RequiredFunctions.Count > 0 || checkpoint.RequiredCapabilities.Count == 0)
-                return false;
             var map = runtimePolicy.GetJsonListMapWithShippedDefaults(ApprovalGatedDeliveryFunctionsKey);
-            return checkpoint.RequiredCapabilities.All(capability =>
-                map.TryGetValue(capability, out var functions) && functions.Any(name => !string.IsNullOrWhiteSpace(name)));
+            return HasApprovalGatedDeliveryRequirements(checkpoint.RequiredCapabilities, checkpoint.RequiredFunctions, map);
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "Could not classify the external requirements of goal {GoalId}.", checkpoint.GoalId);
             return false;
         }
+    }
+
+    internal bool HasApprovalGatedDeliveryRequirements(IReadOnlyList<string> capabilities,
+        IReadOnlyList<string> functions, IReadOnlyDictionary<string, List<string>> deliveryMap)
+    {
+        if (functions.Count > 0)
+            return false;
+
+        var hasDelivery = false;
+        foreach (var capability in capabilities)
+        {
+            if (deliveryMap.TryGetValue(capability, out var mappedFunctions) &&
+                mappedFunctions.Any(name => !string.IsNullOrWhiteSpace(name)))
+            {
+                hasDelivery = true;
+                continue;
+            }
+
+            if (!string.Equals(capability, "publisher.business-context", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(capability, "publisher.documentation.profile", StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return hasDelivery;
     }
 
     /// <summary>Reads the approval-gated function requests one Council run recorded and turns them into goal evidence.</summary>
@@ -53,15 +73,40 @@ public sealed partial class GoalExecutionService
         try
         {
             var vocabularySnapshot = vocabulary.Get();
-            var requiredFunctions = ResolveDeliveryFunctions(checkpoint).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var requests = await deferredInvocations.GetForRunAsync(councilRunId, cancellationToken).ConfigureAwait(false);
-            var evidence = requests.Where(item => requiredFunctions.Contains(item.FunctionName)).Select(item => new GoalExecutionEvidence
+            var deliveryMap = runtimePolicy.GetJsonListMapWithShippedDefaults(ApprovalGatedDeliveryFunctionsKey);
+            var scopedRequirements = ResolveScopedDeliveryRequirements(checkpoint, deliveryMap);
+            var scoped = await deferredInvocations.GetForRunDeliveryAsync(councilRunId, scopedRequirements, cancellationToken).ConfigureAwait(false);
+            var evidence = scoped.Select(item => new GoalExecutionEvidence
+            {
+                Kind = ClassifyScopedDeliveryRequest(item, vocabularySnapshot),
+                Source = $"{item.Request.FunctionName}:{item.Request.Status}:{item.Request.DeferredInvocationId:N}",
+                CapabilityKey = item.CapabilityKey,
+                DeliveryDispatch = item.Dispatch,
+                CouncilRunId = councilRunId
+            }).ToList();
+            foreach (var requirement in scopedRequirements.Where(item => item.PeerId.Length == 0 || item.Target.Length == 0))
+                evidence.Add(new GoalExecutionEvidence
+                {
+                    Kind = UnknownDeliveryRequest,
+                    Source = "Original delivery peer or target is unavailable",
+                    CapabilityKey = requirement.CapabilityKey,
+                    CouncilRunId = councilRunId
+                });
+            // Legacy/custom capability mappings still show deferred function progress. Generic broker calls
+            // are only attributable through the exact capability, destination and run-specific query above.
+            var otherFunctions = checkpoint.RequiredCapabilities
+                .Where(capability => !scopedRequirements.Any(item => string.Equals(item.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase)))
+                .SelectMany(capability => deliveryMap.TryGetValue(capability, out var mapped) ? mapped : Enumerable.Empty<string>())
+                .Where(name => !string.IsNullOrWhiteSpace(name) &&
+                    !string.Equals(name, DeferredDxAiInvocationService.OrganicBrokerFunction, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var other = await deferredInvocations.GetForRunFunctionsAsync(councilRunId, otherFunctions, cancellationToken).ConfigureAwait(false);
+            evidence.AddRange(other.Select(item => new GoalExecutionEvidence
             {
                 Kind = ClassifyDeliveryRequest(item.Status, vocabularySnapshot),
                 Source = $"{item.FunctionName}:{item.Status}:{item.DeferredInvocationId:N}",
-                Succeeded = false,
                 CouncilRunId = councilRunId
-            }).ToList();
+            }));
             logger.LogInformation("Council run {CouncilRunId} recorded {Count} approval-gated delivery request(s): {Requests}.",
                 councilRunId, evidence.Count, evidence.Count == 0 ? "none" : string.Join(", ", evidence.Select(item => item.Source)));
             return evidence;
@@ -80,6 +125,55 @@ public sealed partial class GoalExecutionService
         }
     }
 
+    private IReadOnlyList<GoalDeliveryRequirement> ResolveScopedDeliveryRequirements(GoalExecutionCheckpoint checkpoint,
+        IReadOnlyDictionary<string, List<string>> deliveryMap)
+    {
+        var scoped = new List<GoalDeliveryRequirement>();
+        foreach (var capability in checkpoint.RequiredCapabilities)
+        {
+            var fields = capability.ToLowerInvariant() switch
+            {
+                "publisher.text.insert.propose" => (ContextField: "Target", Parameter: "target"),
+                "publisher.document.create" => (ContextField: "SessionId", Parameter: "sessionId"),
+                _ => default
+            };
+            if (fields.ContextField is null || !deliveryMap.TryGetValue(capability, out var names) ||
+                !names.Any(name => !string.IsNullOrWhiteSpace(name)))
+                continue;
+            var functions = names.Where(name => !string.IsNullOrWhiteSpace(name))
+                .Append(DeferredDxAiInvocationService.OrganicBrokerFunction)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var target = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, fields.ContextField);
+            if (fields.Parameter == "sessionId")
+                target = Guid.TryParse(target, out var sessionId) && sessionId != Guid.Empty ? sessionId.ToString("D") : string.Empty;
+            scoped.Add(new GoalDeliveryRequirement(capability, checkpoint.RequestingPeerId, target, fields.Parameter, functions));
+        }
+        return scoped;
+    }
+
+    private string ReadDeliveryTarget(string context, string field)
+    {
+        if (string.IsNullOrWhiteSpace(context))
+            return string.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(context);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String
+                    ? (value.GetString() ?? string.Empty).Trim() : string.Empty;
+        }
+        catch (JsonException)
+        {
+            return string.Empty; // Legacy caller context can be free-form.
+        }
+    }
+
+    private string ClassifyScopedDeliveryRequest(DeferredGoalDeliveryEvidence evidence, LocalGptVocabularySnapshot vocabulary)
+    {
+        var kind = ClassifyDeliveryRequest(evidence.Request.Status, vocabulary);
+        return kind == DispatchedDeliveryRequest && evidence.Dispatch is null ? UnknownDeliveryRequest : kind;
+    }
+
     private string ClassifyDeliveryRequest(string status, LocalGptVocabularySnapshot vocabulary)
     {
         if (string.Equals(status, vocabulary.DeferredPendingApproval, StringComparison.OrdinalIgnoreCase) ||
@@ -94,6 +188,38 @@ public sealed partial class GoalExecutionService
         return UnknownDeliveryRequest;
     }
 
+    private async Task RefreshApprovalGatedRequestsAsync(GoalExecutionCheckpoint checkpoint, CancellationToken cancellationToken)
+    {
+        var changed = false;
+        foreach (var receipt in checkpoint.Receipts.Where(receipt => receipt.CouncilRunId != Guid.Empty))
+        {
+            var existing = receipt.Evidence.Where(IsDeliveryRequestObservation).ToArray();
+            var observed = await ObserveApprovalGatedRequestsAsync(checkpoint, receipt.CouncilRunId, cancellationToken).ConfigureAwait(false);
+            if (observed.All(observation => observation.Kind == UnknownDeliveryRequest && observation.Source == "Deferred delivery evidence unavailable")
+                && observed.Count > 0)
+            {
+                // Temporary store failure cannot replace a previously observed approval state.
+                if (!existing.Any(item => item.Kind == observed[0].Kind && item.Source == observed[0].Source))
+                {
+                    receipt.Evidence.Add(observed[0]);
+                    changed = true;
+                }
+                continue;
+            }
+            if (existing.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))
+                .SequenceEqual(observed.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))))
+                continue;
+            receipt.Evidence.RemoveAll(IsDeliveryRequestObservation);
+            receipt.Evidence.AddRange(observed);
+            changed = true;
+        }
+        if (changed)
+            await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+    }
+
+    private bool IsDeliveryRequestObservation(GoalExecutionEvidence item) => item.Kind is PendingDeliveryRequest
+        or DispatchedDeliveryRequest or StoppedDeliveryRequest or UnknownDeliveryRequest or "ApprovalGatedRequest";
+
     /// <summary>Prevents a delivery continuation from replaying a recorded or unverified request.</summary>
     /// <param name="checkpoint">Durable goal journal including the current receipt.</param>
     /// <param name="review">Review returned by the Keyaccount Manager (or its failure placeholder).</param>
@@ -104,8 +230,7 @@ public sealed partial class GoalExecutionService
             if (!IsApprovalGatedDeliveryGoal(checkpoint))
                 return;
             var recorded = checkpoint.Receipts.SelectMany(item => item.Evidence)
-                .LastOrDefault(item => item.Kind is PendingDeliveryRequest or DispatchedDeliveryRequest or
-                    StoppedDeliveryRequest or UnknownDeliveryRequest or "ApprovalGatedRequest");
+                .LastOrDefault(IsDeliveryRequestObservation);
             review.Complete = false;
             review.NeedsHumanReview = recorded is not null;
             review.NextObjective = recorded is null ? BuildDeliveryObjective(checkpoint) : string.Empty;

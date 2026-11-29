@@ -17,7 +17,7 @@ public sealed class ModelTrainingRunFunction(IModelTrainingService training, IDx
     /// <value>The descriptor value exposed by <see cref="ModelTrainingRunFunction"/>.</value>
     public DxaichatFunctionInfo Descriptor { get; } = new(
         "localgpt.training.run", "POST", "/api/dxai/functions/localgpt.training.run/invoke",
-        "Trains a LoRA adapter (and a merged copy when the trainer supports it) from a prepared job folder on a safetensors base model. The base model is never changed and nothing is imported into a provider automatically. Run localgpt.training.probe first and train only when it says the model fits.",
+        "Trains a LoRA adapter (and a merged copy when supported) from a prepared job folder on a safetensors base model. The base stays unchanged and provider import is a separate action. The configured max_steps controls when training stops. The job monitor shows the resolved step budget before training. Run localgpt.training.probe first and train only when it says the model fits.",
         "jobFolder (from localgpt.training.identity.prepare or localgpt.training.knowledge.prepare) and baseModelFolder (a local Hugging Face safetensors model folder outside the training root) are required.",
         "Long-running process that uses the GPU or CPU and writes a new output folder inside the job folder; requires Human Collaboration approval. GGUF files are refused as a base and an existing output folder is never overwritten.",
         IsReadOnly: false, AvailableToAi: true, RequiresHumanConfirmation: true, SupportsDirectInvocation: true, SupportsAutomaticInvocation: false,

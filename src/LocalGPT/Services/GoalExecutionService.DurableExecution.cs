@@ -16,6 +16,7 @@ public sealed partial class GoalExecutionService
         return new GoalExecutionCheckpoint
         {
             GoalId = councilRequest.RunId,
+            RequestingPeerId = request.RequestingPeerId,
             GoalText = plan.GoalText,
             Prompt = councilRequest.Prompt,
             RequestedTeamKey = councilRequest.CouncilTeamKey,
@@ -60,6 +61,7 @@ public sealed partial class GoalExecutionService
     private GoalExecutionRequest RestoreRequest(GoalExecutionCheckpoint checkpoint) => new()
     {
         GoalText = checkpoint.GoalText,
+        RequestingPeerId = checkpoint.RequestingPeerId,
         PreserveSelectedTeam = checkpoint.PreserveSelectedTeam,
         KeyaccountReviewEnabled = checkpoint.KeyaccountReviewEnabled,
         KeyaccountContinuationLimit = checkpoint.KeyaccountContinuationLimit,
@@ -121,6 +123,8 @@ public sealed partial class GoalExecutionService
         };
         if (checkpoint.State == GoalExecutionState.Completed || checkpoint.State == GoalExecutionState.NeedsVerification)
         {
+            if (checkpoint.State == GoalExecutionState.NeedsVerification && IsApprovalGatedDeliveryGoal(checkpoint))
+                await RefreshApprovalGatedRequestsAsync(checkpoint, cancellationToken).ConfigureAwait(false);
             outcome.Evidence = checkpoint.Receipts.SelectMany(receipt => receipt.Evidence).ToList();
             outcome.CouncilResult = ReconstructResult(checkpoint);
             return outcome;

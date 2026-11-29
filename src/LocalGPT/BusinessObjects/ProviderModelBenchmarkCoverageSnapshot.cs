@@ -42,6 +42,33 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
     /// <value>The is arithmetic consistent value exposed by <see cref="ProviderModelBenchmarkCoverageSnapshot"/>.</value>
     public bool IsArithmeticConsistent => AttemptedTargetCount - SuccessfulTargetCount == UnresolvedTargetCount;
 
+    /// <summary>Requested provider routes, when the original plan records them.</summary>
+    public int? RequestedTargetCount { get; }
+
+    /// <summary>Requested provider routes excluded before dispatch, when known.</summary>
+    public int? BlockedTargetCount { get; }
+
+    /// <summary>Cases scheduled on admitted profiles before stop rules apply, when known.</summary>
+    public long? PlannedTaskCount { get; }
+
+    /// <summary>Cases with at least one recorded provider request.</summary>
+    public int AttemptedTaskCount { get; }
+
+    /// <summary>Cases that passed their operational checks, including legacy heuristic checks.</summary>
+    public int SuccessfulTaskCount { get; }
+
+    /// <summary>Cases for which a deterministic answer verdict was available.</summary>
+    public int MeasurableTaskCount { get; }
+
+    /// <summary>Cases that earned a positive deterministic answer verdict.</summary>
+    public int CorrectTaskCount { get; }
+
+    /// <summary>Cases with an observed provider or execution failure that prevented an answer verdict.</summary>
+    public int OperationallyBlockedTaskCount { get; }
+
+    /// <summary>Provider requests recorded across cases, including retries.</summary>
+    public int ProviderCallCount { get; }
+
     /// <summary>
     /// Initializes a deterministic coverage snapshot from benchmark results without consulting Council reviewer text.
     /// </summary>
@@ -72,6 +99,33 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
             .ToList();
         AttemptedTargetCount = AttemptedSelectionKeys.Count;
         SuccessfulTargetCount = SuccessfulSelectionKeys.Count;
+        RequestedTargetCount = report.RequestedTargets?.Count;
+        BlockedTargetCount = report.BlockedTargets?.Count;
+        PlannedTaskCount = (long?)report.PlannedTasksPerProfile?.Count * report.PlannedProfiles?.Count;
+
+        var tasks = targets.SelectMany(target => target.Profiles).SelectMany(profile => profile.Tasks)
+            .Concat(report.UnlinkedTasks?.Select(item => item.Task) ?? []);
+        foreach (var task in tasks)
+        {
+            ProviderCallCount += task.AttemptCount;
+            if (task.AttemptCount > 0)
+                AttemptedTaskCount++;
+            if (task.Succeeded)
+                SuccessfulTaskCount++;
+            var verdict = task.NutsAnswerCorrect ?? task.AnswerCorrect;
+            if (verdict.HasValue)
+            {
+                MeasurableTaskCount++;
+                if (verdict.Value)
+                    CorrectTaskCount++;
+            }
+            else if (task.Failure is ProviderBenchmarkTaskFailure.Cancelled or ProviderBenchmarkTaskFailure.TimedOut
+                or ProviderBenchmarkTaskFailure.RepetitionStopped or ProviderBenchmarkTaskFailure.ProviderHttpFailure
+                or ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.ProviderFailure)
+            {
+                OperationallyBlockedTaskCount++;
+            }
+        }
     }
 
     /// <summary>

@@ -204,7 +204,8 @@ public sealed class HardwarePerformancePresetService(
 
             var successfulTargets = report.Targets
                 .Where(target => string.IsNullOrWhiteSpace(target.Error)
-                    && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName))
+                    && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName)
+                    && target.Recommendation.IndependentReviewRequirementMet != false)
                 .ToList();
             if (successfulTargets.Count == 0)
                 throw new InvalidOperationException("The benchmark report contains no successful recommendation to store.");
