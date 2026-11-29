@@ -13,6 +13,9 @@ $pathComparison = if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform
 else {
     [StringComparison]::Ordinal
 }
+$runtimeProperties = @(if (-not [Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
+    '-p:RuntimeIdentifier=', '-p:RuntimeIdentifiers='
+})
 $targetPaths = foreach ($entry in $Target) {
     $path = [IO.Path]::GetFullPath((Join-Path $repositoryRoot $entry))
     if (-not $path.StartsWith($repositoryRoot + [IO.Path]::DirectorySeparatorChar, $pathComparison)) {
@@ -46,7 +49,7 @@ Clear-Content -LiteralPath $logPath -ErrorAction SilentlyContinue
 Push-Location -LiteralPath $repositoryRoot
 try {
     foreach ($path in $targetPaths) {
-        & dotnet build $path --configuration $Configuration --verbosity minimal -maxcpucount:1 '-p:BuildLocalGptDocumentation=false' 2>&1 |
+        & dotnet build $path --configuration $Configuration --verbosity minimal -maxcpucount:1 '-p:BuildLocalGptDocumentation=false' @runtimeProperties 2>&1 |
             Tee-Object -FilePath $logPath -Append
         if ($LASTEXITCODE -ne 0) { throw "Release compilation of '$path' failed with exit code $LASTEXITCODE. See $logPath." }
     }

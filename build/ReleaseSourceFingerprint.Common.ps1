@@ -35,6 +35,7 @@ function Get-ReleaseSourceFingerprint {
                 }
                 continue
             }
+            if ($entry.Name -ceq '.DS_Store' -or $entry.Name -clike '._*') { continue }
             if ($entry.Extension -in @('.pyc', '.pyo') -or $relative -match '^docs/LocalGPT-[^/]*\.pdf$') { continue }
             $paths.Add($relative)
         }

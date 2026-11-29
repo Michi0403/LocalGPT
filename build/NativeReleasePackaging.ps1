@@ -13,6 +13,7 @@ param(
     [switch]$RequireOptionalPackages,
     [switch]$ForceRebuildArtifacts,
     [switch]$ProbeExistingArtifactsOnly,
+    [switch]$SkipMacNotarization,
     [switch]$DeferMacNotarization,
     [ValidateSet('dmg','pkg')][string]$FinalizeMacArtifact,
     [string]$MacIconSource = '',
@@ -957,7 +958,7 @@ function Complete-MacArtifactLocalValidation([string]$ArtifactPath,[ValidateSet(
 }
 function Test-MacDistributionArtifactReady([string]$ArtifactPath,[ValidateSet('dmg','pkg')][string]$Kind) {
     if ($ForceRebuildArtifacts -or -not $isMacHost -or -not (Test-Path -LiteralPath $ArtifactPath -PathType Leaf)) { return $false }
-    if ($DeferMacNotarization) {
+    if ($DeferMacNotarization -or $SkipMacNotarization) {
         return (Complete-MacArtifactLocalValidation -ArtifactPath $ArtifactPath -Kind $Kind -Quiet -SignatureOnly)
     }
     $xcrun = Get-ExternalCommandPath 'xcrun'
@@ -992,7 +993,7 @@ function Test-MacDistributionArtifactReady([string]$ArtifactPath,[ValidateSet('d
 
 
 function Complete-MacDistributionArtifact([string]$ArtifactPath,[ValidateSet('dmg','pkg')][string]$Kind) {
-    if (-not $isMacHost -or -not (Test-Path -LiteralPath $ArtifactPath -PathType Leaf)) { return }
+    if ($SkipMacNotarization -or -not $isMacHost -or -not (Test-Path -LiteralPath $ArtifactPath -PathType Leaf)) { return }
     Resolve-MacDistributionSigning
 
     $hasRequiredSigningIdentity = if ($Kind -eq 'pkg') { [bool]$script:MacInstallerSigningIdentity } else { [bool]$script:MacApplicationSigningIdentity }
@@ -1969,6 +1970,7 @@ $arch = if ($Rid.EndsWith('arm64')) { 'arm64' } else { 'x64' }
 $base = "$ProductName-$Version-$Rid-$($Mode.ToLowerInvariant())"
 
 if ($FinalizeMacArtifact) {
+    if ($SkipMacNotarization) { throw 'Cannot finalize notarization for local-only macOS packages.' }
     if (-not $isMacHost -or -not $Rid.StartsWith('osx-')) { throw "Finalizing a macOS package requires a Mac and a macOS RID: $Rid" }
     $package = Resolve-ExistingReleaseArtifactPath (Join-Path $OutputDirectory "$base.$FinalizeMacArtifact")
     if (-not (Test-Path -LiteralPath $package -PathType Leaf)) { throw "Required macOS package was not produced: $package" }

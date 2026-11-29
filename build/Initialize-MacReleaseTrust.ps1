@@ -44,8 +44,8 @@ function Test-CompleteAppleIdNotaryCredentials {
 }
 
 if ($AllowUnsignedMacPackages) {
-    if (-not (Get-EnvironmentText 'MACOS_REQUIRE_NOTARIZATION')) { $env:MACOS_REQUIRE_NOTARIZATION = '0' }
-    Write-Warning "$ProductName macOS public-release trust enforcement was explicitly disabled with -AllowUnsignedMacPackages. Generated local-only artifacts can still be blocked by Gatekeeper after Internet download."
+    $env:MACOS_REQUIRE_NOTARIZATION = '0'
+    Write-Warning "$ProductName macOS local-only packaging selected with -AllowUnsignedMacPackages. Apple notarization is disabled. Gatekeeper can block these artifacts after Internet download."
     return
 }
 

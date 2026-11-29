@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('LocalGptReleaseFingerprint-' + [guid]::NewGuid().ToString('N'))
 $outputs = @(
+    'docs/architecture/.DS_Store'
+    'docs/architecture/._diagram.md'
     'docs/input/generated.md'
     'docs/api/LocalGPT.yml'
     'docs/_site/article.html'

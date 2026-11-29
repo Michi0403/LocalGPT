@@ -110,7 +110,14 @@ $clearedBuildStateCount = Clear-RepositoryReleaseBuildState
 Write-Host "Cleared $clearedBuildStateCount repository-local bin/obj director$(if ($clearedBuildStateCount -eq 1) { 'y' } else { 'ies' }). Durable documentation caches outside bin/obj were preserved." -ForegroundColor DarkCyan
 $solutionRoot = Join-Path $root "src"
 $configuredReleaseOutputRoot = if (-not [string]::IsNullOrWhiteSpace($ReleaseOutputRoot)) { $ReleaseOutputRoot } else { [string]$env:FUTURE2_RELEASE_OUTPUT_ROOT }
-$artifacts = if (-not [string]::IsNullOrWhiteSpace($configuredReleaseOutputRoot)) { [IO.Path]::GetFullPath($configuredReleaseOutputRoot) } else { Join-Path $root "artifacts/release" }
+$artifacts = if (-not [string]::IsNullOrWhiteSpace($configuredReleaseOutputRoot)) { [IO.Path]::GetFullPath($configuredReleaseOutputRoot) } else {
+    $defaultReleaseDirectory = if ($AllowUnsignedMacPackages -and [Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::OSX)) {
+        'artifacts/release-local'
+    } else {
+        'artifacts/release'
+    }
+    Join-Path $root $defaultReleaseDirectory
+}
 # A release output *root* must not be a directory already labelled with a
 # different semantic version. Otherwise a 6.1.x build can silently publish under
 # a historic 6.0.x directory when its caller retains an old environment override.
@@ -311,13 +318,14 @@ function Prepare-LocalGptDocumentation {
         "-p:RuntimeIdentifier=",
         "-p:RuntimeIdentifiers=",
         "-p:BuildLocalGptDocumentation=false",
+        "-p:EnableLocalGptHyperlightGuestProvisioning=false",
         "-p:SeedLocalGptGitHubPagesSnapshotOnBuild=false",
         "-p:CopyLocalLockFileAssemblies=true"
     )
 
     Write-Host "Building the RID-neutral LocalGPT assembly once for shared release documentation..." -ForegroundColor Cyan
     Invoke-DotNet -Arguments (@("restore", $appProject, "--disable-parallel", "--force-evaluate") + $documentationBuildProperties) -FailureMessage "RID-neutral LocalGPT restore for documentation failed."
-    Invoke-DotNet -Arguments (@("build", $appProject, "-c", $Configuration, "--no-restore", "-maxcpucount:1", "-p:BuildLocalGptDocumentation=false") + $documentationBuildProperties) -FailureMessage "RID-neutral LocalGPT build for documentation failed."
+    Invoke-DotNet -Arguments (@("build", $appProject, "-c", $Configuration, "--no-restore", "-maxcpucount:1") + $documentationBuildProperties) -FailureMessage "RID-neutral LocalGPT build for documentation failed."
 
     if (-not (Test-Path -LiteralPath $documentationAssembly -PathType Leaf)) { throw "Documentation assembly not found: $documentationAssembly" }
     if (-not (Test-Path -LiteralPath $documentationXml -PathType Leaf)) { throw "Documentation XML not found: $documentationXml" }
@@ -731,7 +739,7 @@ function Publish-UnixRuntime {
     $setupPublishFolder = Join-Path $artifacts ("staging/$appVersion/$Rid/setup")
     if ($Rid.StartsWith('osx-') -and -not $ForceRebuildArtifacts) {
         $existingNativeArtifacts = @(
-            & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName 'LocalGPT' -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -ProbeExistingArtifactsOnly -DeferMacNotarization:$script:deferMacNotarization
+            & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName 'LocalGPT' -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -ProbeExistingArtifactsOnly -DeferMacNotarization:$script:deferMacNotarization -SkipMacNotarization:$AllowUnsignedMacPackages
         )
         # Native packages may be cached, but the matching portable installer ZIP pair
         # must exist too; otherwise the release is incomplete and must be rebuilt.
@@ -805,7 +813,7 @@ function Publish-UnixRuntime {
         $script:releaseZipPaths.Add($portableSetupZip)
         Write-Host "Created portable $Rid application/setup ZIPs $portableAppZip and $portableSetupZip." -ForegroundColor Green
 
-        $nativeArtifacts = & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName $appExecutable -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -UseContainerFallback:$UseContainerPackaging -ProvisionHomebrewTools:$ProvisionNativePackagingTools -RequireOptionalPackages:$RequireOptionalNativePackages -ForceRebuildArtifacts:$ForceRebuildArtifacts -DeferMacNotarization:$script:deferMacNotarization -MacIconSource (Join-Path $root 'src/LocalGPT/wwwroot/android-chrome-512x512.png') -DmgBackgroundPath (Join-Path $root 'build/assets/LocalGPT-dmg-background.png')
+        $nativeArtifacts = & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName $appExecutable -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -UseContainerFallback:$UseContainerPackaging -ProvisionHomebrewTools:$ProvisionNativePackagingTools -RequireOptionalPackages:$RequireOptionalNativePackages -ForceRebuildArtifacts:$ForceRebuildArtifacts -DeferMacNotarization:$script:deferMacNotarization -MacIconSource (Join-Path $root 'src/LocalGPT/wwwroot/android-chrome-512x512.png') -DmgBackgroundPath (Join-Path $root 'build/assets/LocalGPT-dmg-background.png') -SkipMacNotarization:$AllowUnsignedMacPackages
         foreach ($artifact in @($nativeArtifacts)) { if (-not [string]::IsNullOrWhiteSpace([string]$artifact)) { $script:releaseZipPaths.Add([string]$artifact) } }
         # Native artifacts are now complete; do not keep another multi-gigabyte documentation-bearing RID tree alive.
         Remove-Item -LiteralPath $publishFolder, $setupPublishFolder -Recurse -Force -ErrorAction SilentlyContinue
@@ -1024,9 +1032,11 @@ function Save-ResumableRuntimeFiles([string]$Rid, [string[]]$Paths) {
 
 function Invoke-MacCoordinatedReleaseWork([string[]]$Runtimes, [scriptblock]$Publish, [scriptblock]$Finalize) {
     $problems = [Collections.Generic.List[string]]::new()
+    $packagedMacRuntimes = [Collections.Generic.List[string]]::new()
     foreach ($rid in $Runtimes) {
         try {
             & $Publish $rid
+            if ($rid.StartsWith('osx-')) { $packagedMacRuntimes.Add($rid) }
             Write-Host "$rid packaging completed." -ForegroundColor Green
         }
         catch {
@@ -1035,7 +1045,7 @@ function Invoke-MacCoordinatedReleaseWork([string[]]$Runtimes, [scriptblock]$Pub
             Write-Warning $problem
         }
     }
-    foreach ($rid in $Runtimes | Where-Object { $_.StartsWith('osx-') }) {
+    foreach ($rid in $packagedMacRuntimes) {
         foreach ($kind in @('dmg','pkg')) {
             try {
                 & $Finalize $rid $kind
@@ -1135,7 +1145,7 @@ if ($Runtime -eq 'all') {
     }
 }
 $deferMacNotarization = $releaseHost -eq 'macOS' -and @($runtimes | Where-Object { $_.StartsWith('osx-') }).Count -gt 0 -and
-    (-not $AllowUnsignedMacPackages -or $env:MACOS_REQUIRE_NOTARIZATION -match '^(1|true|yes|on)$')
+    (-not $AllowUnsignedMacPackages)
 & (Join-Path $root 'build/Initialize-MacReleaseTrust.ps1') -ProductName 'LocalGPT' -SelectedRuntimes @($runtimes) -AllowUnsignedMacPackages:$AllowUnsignedMacPackages -DeferNotaryProfileCheck:$deferMacNotarization
 $requiresNativePackaging = @($runtimes | Where-Object { -not $_.StartsWith('win-') }).Count -gt 0
 
