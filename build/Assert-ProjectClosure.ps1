@@ -3,10 +3,11 @@ param([string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot))
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$root = (Resolve-Path -LiteralPath $RepositoryRoot).Path
+$root = (Resolve-Path -LiteralPath $RepositoryRoot).ProviderPath
+$rootPrefix = $root.TrimEnd([char[]]@('\', '/')) + [IO.Path]::DirectorySeparatorChar
 $errors = [System.Collections.Generic.List[string]]::new()
 $projectFiles = @(Get-ChildItem -LiteralPath $root -Recurse -Filter *.csproj -File |
-    Where-Object { $_.FullName -notmatch '[\\/](bin|obj|artifacts)[\\/]' })
+    Where-Object { $_.FullName.Substring($rootPrefix.Length).Replace('\', '/') -notmatch '(^|/)(bin|obj|artifacts)/' })
 
 if ($projectFiles.Count -eq 0) {
     $errors.Add('No C# project files were found.')
