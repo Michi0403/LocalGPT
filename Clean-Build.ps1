@@ -114,12 +114,18 @@ if (Test-ReparsePoint $repository) {
 }
 
 # Keep authored Markdown alongside the generated API metadata.
-$apiPath = Join-Path $repository 'docs/api'
-$docsPath = Join-Path $repository 'docs'
-if ((Test-Path -LiteralPath $docsPath -PathType Container) -and -not (Test-ReparsePoint $docsPath) -and
-    (Test-Path -LiteralPath $apiPath -PathType Container) -and -not (Test-ReparsePoint $apiPath)) {
-    $targets += @(Get-ChildItem -LiteralPath $apiPath -Filter '*.yml' -File -Force |
-        ForEach-Object { 'docs/api/' + $_.Name })
+try {
+    $apiPath = Join-Path $repository 'docs/api'
+    $docsPath = Join-Path $repository 'docs'
+    if ((Test-Path -LiteralPath $docsPath -PathType Container) -and -not (Test-ReparsePoint $docsPath) -and
+        (Test-Path -LiteralPath $apiPath -PathType Container) -and -not (Test-ReparsePoint $apiPath)) {
+        $targets += @(Get-ChildItem -LiteralPath $apiPath -Filter '*.yml' -File -Force |
+            ForEach-Object { 'docs/api/' + $_.Name })
+    }
+}
+catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException], [System.Management.Automation.ItemNotFoundException] {
+    if (-not $WhatIfPreference) { throw }
+    Write-Warning "The generated API directory changed during the preview. Run again after the current build finishes for a complete list."
 }
 
 $removed = 0
@@ -127,61 +133,68 @@ $eligible = 0
 $skipped = 0
 $missing = 0
 foreach ($relative in ($targets | Sort-Object -Unique)) {
-    $target = [IO.Path]::GetFullPath((Join-Path $repository $relative))
-    if (-not $target.StartsWith($rootPrefix, $comparison)) {
-        throw "Cleanup target is outside the checkout: $target"
-    }
-    if ($trackedPaths.Contains($relative)) {
-        Write-Warning "Skipping $relative because it contains tracked files."
-        $skipped++
-        continue
-    }
-    if ($protectedRoots | Where-Object {
-        [string]::Equals($target, $_, $comparison) -or
-        $_.StartsWith($target + $separator, $comparison) -or
-        $target.StartsWith($_ + $separator, $comparison)
-    } | Select-Object -First 1) {
-        Write-Warning "Skipping $relative because it overlaps a custom release output."
-        $skipped++
-        continue
-    }
-
-    $current = $repository
-    $linkedPath = $null
-    foreach ($part in $relative.Split('/')) {
-        $current = Join-Path $current $part
-        if (-not (Test-Path -LiteralPath $current)) {
-            break
+    try {
+        $target = [IO.Path]::GetFullPath((Join-Path $repository $relative))
+        if (-not $target.StartsWith($rootPrefix, $comparison)) {
+            throw "Cleanup target is outside the checkout: $target"
         }
-        if (Test-ReparsePoint $current) {
-            $linkedPath = $current
-            break
-        }
-    }
-    if ($linkedPath) {
-        Write-Warning "Skipping $relative because it crosses a filesystem link: $linkedPath"
-        $skipped++
-        continue
-    }
-    if (-not (Test-Path -LiteralPath $target)) {
-        $missing++
-        continue
-    }
-
-    $isDirectory = Test-Path -LiteralPath $target -PathType Container
-    if ($isDirectory) {
-        $protectedEntry = Get-ProtectedEntry $target
-        if ($protectedEntry) {
-            Write-Warning "Skipping $relative because it contains a filesystem link or publish directory: $protectedEntry"
+        if ($trackedPaths.Contains($relative)) {
+            Write-Warning "Skipping $relative because it contains tracked files."
             $skipped++
             continue
         }
+        if ($protectedRoots | Where-Object {
+            [string]::Equals($target, $_, $comparison) -or
+            $_.StartsWith($target + $separator, $comparison) -or
+            $target.StartsWith($_ + $separator, $comparison)
+        } | Select-Object -First 1) {
+            Write-Warning "Skipping $relative because it overlaps a custom release output."
+            $skipped++
+            continue
+        }
+
+        $current = $repository
+        $linkedPath = $null
+        foreach ($part in $relative.Split('/')) {
+            $current = Join-Path $current $part
+            if (-not (Test-Path -LiteralPath $current)) {
+                break
+            }
+            if (Test-ReparsePoint $current) {
+                $linkedPath = $current
+                break
+            }
+        }
+        if ($linkedPath) {
+            Write-Warning "Skipping $relative because it crosses a filesystem link: $linkedPath"
+            $skipped++
+            continue
+        }
+        if (-not (Test-Path -LiteralPath $target)) {
+            $missing++
+            continue
+        }
+
+        $isDirectory = Test-Path -LiteralPath $target -PathType Container
+        if ($isDirectory) {
+            $protectedEntry = Get-ProtectedEntry $target
+            if ($protectedEntry) {
+                Write-Warning "Skipping $relative because it contains a filesystem link or publish directory: $protectedEntry"
+                $skipped++
+                continue
+            }
+        }
+        $eligible++
+        if ($PSCmdlet.ShouldProcess($target, 'Remove generated build output')) {
+            Write-Host "Removing $relative"
+            Remove-Item -LiteralPath $target -Force -Recurse:$isDirectory
+            $removed++
+        }
     }
-    $eligible++
-    if ($PSCmdlet.ShouldProcess($target, 'Remove generated build output')) {
-        Write-Host "Removing $relative"
-        Remove-Item -LiteralPath $target -Force -Recurse:$isDirectory
-        $removed++
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException], [System.Management.Automation.ItemNotFoundException] {
+        if (-not $WhatIfPreference) { throw }
+        Write-Warning "Skipping $relative because it changed during the preview."
+        $skipped++
     }
 }
 
