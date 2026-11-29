@@ -14,6 +14,9 @@ public sealed partial class GoalExecutionService
     private const string DispatchedDeliveryRequest = "ApprovalGatedRequestDispatched";
     private const string StoppedDeliveryRequest = "ApprovalGatedRequestStopped";
     private const string UnknownDeliveryRequest = "ApprovalGatedRequestUnknown";
+    private const string StoryProposalOutcome = "PublisherStoryProposalOutcome";
+    private const string StoryDraftOutcome = "PublisherStoryDraftOutcome";
+    private const string DocumentCreationOutcome = "PublisherDocumentCreationOutcome";
     /// <summary>Step-key prefix of Keyaccount continuations whose only objective is delivering the finished result.</summary>
     private const string DeliveryStepKeyPrefix = "delivery-";
     /// <summary>Exact capability-to-function mapping for deferred delivery requests.</summary>
@@ -191,10 +194,9 @@ public sealed partial class GoalExecutionService
 
     private async Task RefreshApprovalGatedRequestsAsync(GoalExecutionCheckpoint checkpoint, CancellationToken cancellationToken)
     {
-        const string storyOutcomeKind = "PublisherStoryDraftOutcome";
-        const string documentOutcomeKind = "PublisherDocumentCreationOutcome";
         var changed = false;
         var storyTarget = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "Target");
+        var reviewableProposal = RequestsReviewableStoryProposal(checkpoint);
         var hasDocumentTarget = Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"),
             out var documentTarget) && documentTarget != Guid.Empty;
         foreach (var receipt in checkpoint.Receipts.Where(receipt => receipt.CouncilRunId != Guid.Empty))
@@ -244,19 +246,20 @@ public sealed partial class GoalExecutionService
                     PublisherStoryDeliveryStore.ReviewStatus.Applying => "The StoryEditor edit was claimed and its outcome is pending.",
                     _ => "The proposal is available for review in StoryEditor."
                 };
-                var existingOutcome = receipt.Evidence.Find(item => item.Kind == storyOutcomeKind
-                    && item.DeliveryDispatch?.RequestMessageId == result.Dispatch.RequestMessageId);
-                if (existingOutcome?.Source == source)
+                var outcomeKind = reviewableProposal ? StoryProposalOutcome : StoryDraftOutcome;
+                var succeeded = IsVerifiedStoryDelivery(native.Status, reviewableProposal);
+                var existingOutcome = receipt.Evidence.Find(item => item.Kind == outcomeKind
+                    && item.DeliveryDispatch == result.Dispatch);
+                if (existingOutcome is not null && existingOutcome.Source == source && existingOutcome.Succeeded == succeeded)
                     continue;
 
                 if (existingOutcome is not null)
                     receipt.Evidence.Remove(existingOutcome);
                 receipt.Evidence.Add(new GoalExecutionEvidence
                 {
-                    Kind = storyOutcomeKind,
+                    Kind = outcomeKind,
                     Source = source,
-                    Succeeded = native.Status is PublisherStoryDeliveryStore.ReviewStatus.Applied
-                        or PublisherStoryDeliveryStore.ReviewStatus.Corrected,
+                    Succeeded = succeeded,
                     CapabilityKey = PublisherStoryDeliveryStore.Capability,
                     DeliveryDispatch = result.Dispatch,
                     CouncilRunId = receipt.CouncilRunId
@@ -280,13 +283,13 @@ public sealed partial class GoalExecutionService
 
             foreach (var result in documents)
             {
-                if (result.Native is not { } native || receipt.Evidence.Any(item => item.Kind == documentOutcomeKind &&
-                        item.DeliveryDispatch?.RequestMessageId == native.RequestMessageId))
+                if (result.Native is not { } native || receipt.Evidence.Any(item => item.Kind == DocumentCreationOutcome &&
+                        item.DeliveryDispatch == result.Dispatch))
                     continue;
 
                 receipt.Evidence.Add(new GoalExecutionEvidence
                 {
-                    Kind = documentOutcomeKind,
+                    Kind = DocumentCreationOutcome,
                     Source = $"PublisherStudio created object {native.ObjectId:D} on page {native.PageId:D} in publication {native.PublicationId:D}, editor {native.SessionId:D}.",
                     Succeeded = true,
                     CapabilityKey = PublisherDocumentDeliveryStore.Capability,
@@ -296,9 +299,79 @@ public sealed partial class GoalExecutionService
                 changed = true;
             }
         }
-        if (changed)
+        if (CompleteVerifiedDeliveryGoal(checkpoint) || changed)
             await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
     }
+
+    private bool RequestsReviewableStoryProposal(GoalExecutionCheckpoint checkpoint) =>
+        string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "StoryDeliveryBoundary"),
+            "ReviewableProposal", StringComparison.Ordinal);
+
+    private bool IsVerifiedStoryDelivery(PublisherStoryDeliveryStore.ReviewStatus status, bool reviewableProposal) => status switch
+    {
+        PublisherStoryDeliveryStore.ReviewStatus.Applied or PublisherStoryDeliveryStore.ReviewStatus.Corrected => true,
+        PublisherStoryDeliveryStore.ReviewStatus.Pending or PublisherStoryDeliveryStore.ReviewStatus.Applying => reviewableProposal,
+        _ => false
+    };
+
+    private bool CompleteVerifiedDeliveryGoal(GoalExecutionCheckpoint checkpoint)
+    {
+        if (checkpoint.State != GoalExecutionState.NeedsVerification || checkpoint.Steps.Count == 0 ||
+            checkpoint.KeyaccountExpectedArtifacts > 0 || checkpoint.RequiredFunctions.Count != 0 ||
+            string.IsNullOrWhiteSpace(checkpoint.RequestingPeerId))
+            return false;
+
+        var receipts = checkpoint.Steps.Select(step => checkpoint.Receipts.LastOrDefault(receipt => receipt.StepKey == step.Key))
+            .OfType<GoalExecutionStepReceipt>().ToArray();
+        if (receipts.Length != checkpoint.Steps.Count || receipts.Any(receipt => string.IsNullOrWhiteSpace(receipt.Answer) ||
+            receipt.State is not (GoalExecutionState.Completed or GoalExecutionState.NeedsVerification)))
+            return false;
+
+        var hasDelivery = false;
+        foreach (var capability in checkpoint.RequiredCapabilities.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var outcomeKind = capability.ToLowerInvariant() switch
+            {
+                PublisherStoryDeliveryStore.Capability => RequestsReviewableStoryProposal(checkpoint) ? StoryProposalOutcome : StoryDraftOutcome,
+                PublisherDocumentDeliveryStore.Capability => DocumentCreationOutcome,
+                _ => null
+            };
+            if (outcomeKind is null)
+            {
+                if (capability.Equals("publisher.business-context", StringComparison.OrdinalIgnoreCase) ||
+                    capability.Equals("publisher.documentation.profile", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                return false;
+            }
+
+            hasDelivery = true;
+            if (!receipts.Any(receipt => receipt.CouncilRunId != Guid.Empty && receipt.Evidence.Any(outcome =>
+                outcome.Kind == outcomeKind && outcome.Succeeded && outcome.CouncilRunId == receipt.CouncilRunId &&
+                string.Equals(outcome.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&
+                outcome.DeliveryDispatch is { RequestMessageId: { } messageId } dispatch && messageId != Guid.Empty &&
+                dispatch.WorkItemId != Guid.Empty && dispatch.CorrelationId != Guid.Empty && receipt.Evidence.Any(request =>
+                    request.Kind == DispatchedDeliveryRequest && request.CouncilRunId == receipt.CouncilRunId &&
+                    string.Equals(request.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&
+                    request.DeliveryDispatch == dispatch))))
+                return false;
+        }
+
+        if (!hasDelivery)
+            return false;
+
+        checkpoint.State = GoalExecutionState.Completed;
+        checkpoint.KeyaccountPendingObjective = string.Empty;
+        foreach (var receipt in receipts.Where(receipt => receipt.State == GoalExecutionState.NeedsVerification))
+        {
+            receipt.State = GoalExecutionState.Completed;
+            receipt.UpdatedAtUtc = DateTime.UtcNow;
+        }
+        return true;
+    }
+
+    private bool HasCompletedPublisherDelivery(GoalExecutionCheckpoint checkpoint) =>
+        checkpoint.State == GoalExecutionState.Completed && checkpoint.Receipts.SelectMany(receipt => receipt.Evidence)
+            .Any(item => item.Succeeded && item.Kind is StoryProposalOutcome or StoryDraftOutcome or DocumentCreationOutcome);
 
     private bool IsDeliveryRequestObservation(GoalExecutionEvidence item) => item.Kind is PendingDeliveryRequest
         or DispatchedDeliveryRequest or StoppedDeliveryRequest or UnknownDeliveryRequest or "ApprovalGatedRequest";

@@ -762,6 +762,81 @@ if (args.Length > 2 && args[2] != "-")
         "A local completed approval without trustworthy dispatch identifiers cannot be reported as dispatched.");
     Console.WriteLine("PASS: exact linked document broker and StoryEditor dispatch match authenticated origin, capability and target.");
 
+    var completeVerifiedDelivery = goalType.GetMethod("CompleteVerifiedDeliveryGoal", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var verifyStoryStatus = goalType.GetMethod("IsVerifiedStoryDelivery", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var storyReviewStatusType = verifyStoryStatus.GetParameters()[0].ParameterType;
+    bool StoryStatusVerified(string status, bool reviewableProposal) => (bool)verifyStoryStatus.Invoke(goal,
+        [Enum.Parse(storyReviewStatusType, status), reviewableProposal])!;
+    Require(StoryStatusVerified("Pending", true) && !StoryStatusVerified("Pending", false) &&
+        StoryStatusVerified("Applying", true) && !StoryStatusVerified("Applying", false) &&
+        StoryStatusVerified("Applied", false) && StoryStatusVerified("Corrected", false) &&
+        !StoryStatusVerified("Declined", false) && !StoryStatusVerified("Declined", true),
+        "A durable reviewable proposal is a distinct boundary from an applied or corrected StoryEditor draft.");
+    var storyRun = Guid.NewGuid();
+    var documentDispatch = new { WorkItemId = documentWork, CorrelationId = brokerDocumentCorrelation, RequestMessageId = documentMessage };
+    var storyDispatch = new { WorkItemId = storyWork, CorrelationId = storyCorrelation, RequestMessageId = Guid.NewGuid() };
+    object DeliveryEvidence(string kind, string capability, Guid run, object delivery, bool succeeded = false) =>
+        new { Kind = kind, CapabilityKey = capability, CouncilRunId = run, DeliveryDispatch = delivery, Succeeded = succeeded };
+    var documentRequest = DeliveryEvidence("ApprovalGatedRequestDispatched", createDocument, deferredRun, documentDispatch);
+    var documentOutcome = DeliveryEvidence("PublisherDocumentCreationOutcome", createDocument, deferredRun, documentDispatch, true);
+    var storyRequest = DeliveryEvidence("ApprovalGatedRequestDispatched", proposeStory, storyRun, storyDispatch);
+    var storyOutcome = DeliveryEvidence("PublisherStoryDraftOutcome", proposeStory, storyRun, storyDispatch, true);
+
+    object DeliveryCheckpoint(object storyEvidence, string? extraRequirement = null, int storyState = 1,
+        int expectedArtifacts = 0, object? requestEvidence = null, string? storyBoundary = null) => JsonSerializer.Deserialize(JsonSerializer.Serialize(new
+        {
+            State = 1,
+            RequestingPeerId = publisherPeer,
+            ExternalProjectContextJson = JsonSerializer.Serialize(new { StoryDeliveryBoundary = storyBoundary }),
+            KeyaccountPendingObjective = "Delivery follow-up",
+            KeyaccountExpectedArtifacts = expectedArtifacts,
+            Steps = new[] { new { Key = "document" }, new { Key = "story" } },
+            RequiredCapabilities = new[] { createDocument, "publisher.business-context", "publisher.documentation.profile", proposeStory }
+                .Concat(extraRequirement is null ? Array.Empty<string>() : new[] { extraRequirement }),
+            Receipts = new[]
+            {
+                new { StepKey = "document", CouncilRunId = deferredRun, State = 1, Answer = "Prepared the request.", Evidence = new[] { documentRequest, documentOutcome } },
+                new { StepKey = "story", CouncilRunId = storyRun, State = storyState, Answer = "Prepared the story.", Evidence = new[] { requestEvidence ?? storyRequest, storyEvidence } }
+            }
+        }), checkpointType)!;
+
+    var proposalOutcome = DeliveryEvidence("PublisherStoryProposalOutcome", proposeStory, storyRun, storyDispatch, true);
+    var incompleteGoals = new[]
+    {
+        DeliveryCheckpoint(DeliveryEvidence("PublisherStoryDraftOutcome", proposeStory, storyRun, storyDispatch)),
+        DeliveryCheckpoint(DeliveryEvidence("PublisherStoryDraftOutcome", proposeStory, storyRun,
+            storyDispatch with { CorrelationId = Guid.NewGuid() }, true)),
+        DeliveryCheckpoint(DeliveryEvidence("PublisherStoryDraftOutcome", proposeStory, storyRun,
+            storyDispatch with { WorkItemId = Guid.NewGuid() }, true)),
+        DeliveryCheckpoint(DeliveryEvidence("PublisherStoryDraftOutcome", proposeStory, storyRun,
+            storyDispatch with { RequestMessageId = Guid.NewGuid() }, true)),
+        DeliveryCheckpoint(DeliveryEvidence("PublisherStoryDraftOutcome", proposeStory, deferredRun, storyDispatch, true)),
+        DeliveryCheckpoint(DeliveryEvidence("PublisherDocumentCreationOutcome", proposeStory, storyRun, storyDispatch, true)),
+        DeliveryCheckpoint(storyOutcome, extraRequirement: "publisher.screen.capture"),
+        DeliveryCheckpoint(storyOutcome, storyState: 3),
+        DeliveryCheckpoint(storyOutcome, expectedArtifacts: 1),
+        DeliveryCheckpoint(storyOutcome, requestEvidence: DeliveryEvidence("ApprovalGatedRequestPending", proposeStory, storyRun, storyDispatch)),
+        DeliveryCheckpoint(proposalOutcome),
+        DeliveryCheckpoint(proposalOutcome, storyBoundary: "Unknown")
+    };
+    foreach (var incomplete in incompleteGoals)
+        Require(!(bool)completeVerifiedDelivery.Invoke(goal, [incomplete])! &&
+            Convert.ToInt32(checkpointType.GetProperty("State")!.GetValue(incomplete)) == 1,
+            "A partial, unrelated, failed or pending receiver outcome must preserve the verification checkpoint.");
+
+    var verifiedGoal = DeliveryCheckpoint(storyOutcome);
+    Require((bool)completeVerifiedDelivery.Invoke(goal, [verifiedGoal])! &&
+        Convert.ToInt32(checkpointType.GetProperty("State")!.GetValue(verifiedGoal)) == 2 &&
+        (string)checkpointType.GetProperty("KeyaccountPendingObjective")!.GetValue(verifiedGoal)! == string.Empty,
+        "Both separately scoped receiving effects must close the same goal and clear its follow-up.");
+    var reopenedGoal = JsonSerializer.Deserialize(JsonSerializer.Serialize(verifiedGoal), checkpointType)!;
+    Require(!(bool)completeVerifiedDelivery.Invoke(goal, [reopenedGoal])! &&
+        Convert.ToInt32(checkpointType.GetProperty("State")!.GetValue(reopenedGoal)) == 2,
+        "Rejoining an already completed durable goal must keep the same result without another transition.");
+    Require((bool)completeVerifiedDelivery.Invoke(goal, [DeliveryCheckpoint(proposalOutcome, storyBoundary: "ReviewableProposal")])!,
+        "The native request's explicit proposal boundary can close with a reviewable receiver receipt.");
+    Console.WriteLine("PASS: PublisherStudio goal completion requires every exact authenticated receiving effect and survives rejoin.");
+
     var trainingType = localGpt.GetType("LocalGPT.Services.ModelTrainingService", throwOnError: true)!;
     var training = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(trainingType);
     var progress = trainingType.GetMethod("TryReadTrainerProgress", BindingFlags.Instance | BindingFlags.NonPublic)!;

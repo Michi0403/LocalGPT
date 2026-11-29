@@ -125,6 +125,7 @@ public sealed partial class GoalExecutionService
         {
             if (checkpoint.State == GoalExecutionState.NeedsVerification && IsApprovalGatedDeliveryGoal(checkpoint))
                 await RefreshApprovalGatedRequestsAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+            outcome.State = checkpoint.State;
             outcome.Evidence = checkpoint.Receipts.SelectMany(receipt => receipt.Evidence).ToList();
             outcome.CouncilResult = ReconstructResult(checkpoint);
             return outcome;
@@ -519,6 +520,13 @@ public sealed partial class GoalExecutionService
                     receipt.StepKey == step.Key && receipt.State == GoalExecutionState.Completed))
                     ? GoalExecutionState.Completed : GoalExecutionState.NeedsVerification;
             await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+            if (checkpoint.State == GoalExecutionState.NeedsVerification && IsApprovalGatedDeliveryGoal(checkpoint))
+            {
+                await RefreshApprovalGatedRequestsAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+                if (checkpoint.State == GoalExecutionState.Completed)
+                    outcome.MissingRequirements.RemoveAll(requirement => requirement is "KeyaccountNeedsHumanReview"
+                        or "KeyaccountUnfinishedGoal" or "KeyaccountReviewerUnavailable");
+            }
             outcome.Checkpoint = checkpoint;
             outcome.State = checkpoint.State;
             outcome.Evidence = checkpoint.Receipts.SelectMany(receipt => receipt.Evidence).ToList();
@@ -529,7 +537,9 @@ public sealed partial class GoalExecutionService
                     .Where(receipt => receipt.State is GoalExecutionState.Completed or GoalExecutionState.NeedsVerification or GoalExecutionState.Failed)
                     .Select(receipt => receipt.Answer).Where(answer => !string.IsNullOrWhiteSpace(answer)));
                 outcome.CouncilResult.DeliverableText = BuildDeliverableText(checkpoint);
-                if (checkpoint.KeyaccountReviewEnabled)
+                if (HasCompletedPublisherDelivery(checkpoint))
+                    outcome.CouncilResult.FinalAnswer += "\n\nPublisherStudio confirmed the requested result.";
+                else if (checkpoint.KeyaccountReviewEnabled)
                 {
                     var latestReview = checkpoint.KeyaccountReviews.LastOrDefault();
                     var stateLabel = checkpoint.State == GoalExecutionState.Completed ?
@@ -688,7 +698,8 @@ public sealed partial class GoalExecutionService
         CouncilTeamKey = checkpoint.Steps.LastOrDefault()?.TeamKey ?? checkpoint.RequestedTeamKey,
         FinalAnswer = string.Join("\n\n", checkpoint.Receipts
             .Where(receipt => receipt.State is GoalExecutionState.Completed or GoalExecutionState.NeedsVerification)
-            .Select(receipt => receipt.Answer)),
+            .Select(receipt => receipt.Answer)) + (HasCompletedPublisherDelivery(checkpoint)
+                ? "\n\nPublisherStudio confirmed the requested result." : string.Empty),
         DeliverableText = BuildDeliverableText(checkpoint),
         ModelNames = checkpoint.ModelSelectionKeys.ToList(),
         GoalExecution = new GoalExecutionSummary
