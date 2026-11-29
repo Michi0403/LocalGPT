@@ -445,13 +445,13 @@
                 <DxFormLayoutTabPage Caption="LM Studio / local OpenAI-compatible">
                     <p class="field-help">Local OpenAI-compatible servers are detected automatically. Ollama normally uses http://localhost:11434/v1; LM Studio normally uses http://localhost:1234/v1. Test Connection verifies the selected endpoint and discovers the active model id.</p>
                     <DxFormLayoutItem Caption="Endpoint (OpenAI-compatible base URL, usually /v1)">
-                        <DxTextBox @bind-Text="Model.ChatGPTLocalCore.Endpoint" />
+                        <DxTextBox @bind-Text="Model.ChatGPTLocalCore.Endpoint" BindValueMode="BindValueMode.OnInput" />
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption="API Key">
-                        <DxTextBox @bind-Text="Model.ChatGPTLocalCore.ApiKey" />
+                        <DxTextBox @bind-Text="Model.ChatGPTLocalCore.ApiKey" BindValueMode="BindValueMode.OnInput" />
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption="Model Name">
-                        <DxTextBox @bind-Text="Model.ChatGPTLocalCore.ModelName" />
+                        <DxTextBox @bind-Text="Model.ChatGPTLocalCore.ModelName" BindValueMode="BindValueMode.OnInput" />
                     </DxFormLayoutItem>
                     <DxFormLayoutItem>
                         <DxCheckBox @bind-Checked="Model.ChatGPTLocalCore.AutoStartServer">Auto start server if not running</DxCheckBox>
@@ -485,13 +485,13 @@
                         @* One full-width group per host keeps endpoint, key, model and actions on the host's own row. *@
                         <DxFormLayoutGroup Caption="@HostGroupCaption(host.Endpoint)" ColSpanMd="12" CssClass="additional-provider-host">
                         <DxFormLayoutItem Caption="Endpoint" ColSpanMd="5">
-                            <DxTextBox @bind-Text="host.Endpoint" />
+                            <DxTextBox @bind-Text="host.Endpoint" BindValueMode="BindValueMode.OnInput" />
                         </DxFormLayoutItem>
                         <DxFormLayoutItem Caption="API Key" ColSpanMd="3">
-                            <DxTextBox @bind-Text="host.ApiKey" />
+                            <DxTextBox @bind-Text="host.ApiKey" BindValueMode="BindValueMode.OnInput" />
                         </DxFormLayoutItem>
                         <DxFormLayoutItem Caption="Preferred model" ColSpanMd="4">
-                            <DxTextBox @bind-Text="host.ModelName" />
+                            <DxTextBox @bind-Text="host.ModelName" BindValueMode="BindValueMode.OnInput" />
                         </DxFormLayoutItem>
                         <DxFormLayoutItem ColSpanMd="12">
                             <div class="configured-provider-actions">
@@ -521,10 +521,10 @@
                 <DxFormLayoutTabPage Caption="Ollama">
                     <p class="field-help">@T("Install.Ollama.AdditiveHostHelp", "The fields below describe the current primary Ollama host. Adding or selecting another endpoint is additive; an existing host is removed only by an explicit Remove action. Use Make primary in the configured host catalog to change the default host.")</p>
                     <DxFormLayoutItem Caption="URI">
-                        <DxTextBox @bind-Text="Model.OllamaCore.Uri" />
+                        <DxTextBox @bind-Text="Model.OllamaCore.Uri" BindValueMode="BindValueMode.OnInput" />
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption="Model">
-                        <DxTextBox @bind-Text="Model.OllamaCore.ModelName" />
+                        <DxTextBox @bind-Text="Model.OllamaCore.ModelName" BindValueMode="BindValueMode.OnInput" />
                     </DxFormLayoutItem>
                     <div class="configured-provider-actions">
                         <DxButton Text="Test Connection" Click="TestOllama" />
@@ -542,10 +542,10 @@
                         @* One full-width group per host keeps URI, model and actions on the host's own row. *@
                         <DxFormLayoutGroup Caption="@HostGroupCaption(ollama.Uri)" ColSpanMd="12" CssClass="additional-provider-host">
                         <DxFormLayoutItem Caption="URI" ColSpanMd="7">
-                            <DxTextBox @bind-Text="ollama.Uri" />
+                            <DxTextBox @bind-Text="ollama.Uri" BindValueMode="BindValueMode.OnInput" />
                         </DxFormLayoutItem>
                         <DxFormLayoutItem Caption="Model" ColSpanMd="5">
-                            <DxTextBox @bind-Text="ollama.ModelName" />
+                            <DxTextBox @bind-Text="ollama.ModelName" BindValueMode="BindValueMode.OnInput" />
                         </DxFormLayoutItem>
                         <DxFormLayoutItem ColSpanMd="12">
                             <div class="configured-provider-actions">

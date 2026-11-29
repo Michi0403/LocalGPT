@@ -18,6 +18,15 @@ Require-Source 'src/LocalGPT/Components/Shared/NetworkCertificateEditor.razor' '
 Require-Source 'src/LocalGPT/Components/Pages/OneWireSecurity.razor' 'Security.CreatePairingTicketAsync(TimeSpan.FromMinutes(15), lifetimeCts.Token)' 'ONEWIREUI0001'
 Require-Source 'src/LocalGPT/Components/Pages/Install.razor.cs' 'HTTPS requested; certificate must pass startup validation' 'INSTALLUI0003'
 Require-Source 'src/LocalGPT/Components/Pages/Install.razor' 'This is a configuration preview, not the running listener.' 'INSTALLUI0004'
+$installSource = [System.IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Components/Pages/Install.razor'))
+foreach ($field in @('Model.OllamaCore.Uri', 'Model.OllamaCore.ModelName', 'ollama.Uri', 'ollama.ModelName',
+        'Model.ChatGPTLocalCore.Endpoint', 'Model.ChatGPTLocalCore.ApiKey', 'Model.ChatGPTLocalCore.ModelName',
+        'host.Endpoint', 'host.ApiKey', 'host.ModelName')) {
+    $editor = [regex]::Match($installSource, ('<DxTextBox\b[^>]*@bind-Text="' + [regex]::Escape($field) + '"[^>]*>'))
+    if (-not $editor.Success -or $editor.Value -notmatch '\bBindValueMode="BindValueMode\.OnInput"') {
+        throw "INSTALLUI0007: Commit provider editor '$field' on input so Test Connection and Save receive the current value."
+    }
+}
 $componentRoot = Join-Path $RepositoryRoot 'src/LocalGPT/Components'
 $checkedCount = 0
 foreach ($component in @(Get-ChildItem -LiteralPath $componentRoot -Recurse -File -Filter '*.razor')) {
@@ -53,4 +62,4 @@ foreach ($project in @(Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'sr
         throw "VERSIONUI0002: $($project.FullName) must not have two-digit minor or patch version segments."
     }
 }
-Write-Host "INSTALLUI/ONEWIREUI: checkbox expression, public pairing ticket, honest TLS preview, and removed scroll buttons verified ($checkedCount DX checkboxes)."
+Write-Host "INSTALLUI/ONEWIREUI: provider editor binding, checkbox expression, public pairing ticket, honest TLS preview, and removed scroll buttons verified ($checkedCount DX checkboxes)."
