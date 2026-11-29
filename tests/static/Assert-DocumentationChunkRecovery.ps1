@@ -5,6 +5,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $scriptText = [IO.File]::ReadAllText((Join-Path $root 'build/Build-Documentation.ps1'))
+. (Join-Path $root 'build/ProcessArguments.Common.ps1')
+$pathWithReservedCharacters = Join-Path $root 'Mermaid probe #100%.html'
+$browserUri = [Uri](ConvertTo-PortableFileUri -Path $pathWithReservedCharacters)
+if (-not $browserUri.IsFile -or $browserUri.LocalPath -cne [IO.Path]::GetFullPath($pathWithReservedCharacters) -or
+    $browserUri.AbsoluteUri -notmatch '%20%23100%25') {
+    throw "Browser file URI did not round-trip the path: $pathWithReservedCharacters"
+}
+
 
 # The actual print-book must preserve an array for a singleton final PDF batch.
 if ($scriptText -notmatch '(?s)\$pages\s*=\s*@\(\s*if\s*\(') {

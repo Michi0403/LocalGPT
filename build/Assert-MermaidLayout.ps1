@@ -39,7 +39,7 @@ $pages = @(
         $labels = if ($required.Contains($relative)) { $required[$relative] } else { @{} }
         [pscustomobject]@{
             page = $relative
-            url = ([uri] $file.FullName).AbsoluteUri
+            url = ConvertTo-PortableFileUri -Path $file.FullName
             count = $diagramCount
             required = $labels
         }
@@ -198,7 +198,7 @@ $started = $false
 try {
     $probePath = Join-Path $work 'probe.html'
     [IO.File]::WriteAllText($probePath, $probe, [Text.UTF8Encoding]::new($false))
-    $probeUrl = ([uri] $probePath).AbsoluteUri
+    $probeUrl = ConvertTo-PortableFileUri -Path $probePath
     $profile = Join-Path $work 'browser'
     $info = $process.StartInfo
     $info.FileName = $BrowserPath

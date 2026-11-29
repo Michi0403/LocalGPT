@@ -199,7 +199,7 @@ function Get-LocalGptDocumentationSystemMemoryBytes {
 
 $documentationSystemMemoryBytes = Get-LocalGptDocumentationSystemMemoryBytes
 $documentationSystemMemoryGiB = if ($documentationSystemMemoryBytes -gt 0) { [Math]::Round($documentationSystemMemoryBytes / 1GB, 1) } else { 0.0 }
-# Keep small browser PDF parts on macOS and other hosts by default.
+# Start conservatively when physical memory is unknown.
 $browserPdfChunkPages = 8
 $browserJavaScriptHeapMb = 4096
 $documentationNodeHeapMb = 4096
@@ -253,7 +253,6 @@ if ($documentationSystemMemoryBytes -gt 0) {
 }
 # Windows workstations with sufficient memory can print larger parts and start fewer browser processes.
 # Owner-measured: 100-page parts print reliably with 64 GB; 16 GB workstations handle parts well above 8 pages.
-# The small default above stays for macOS. FUTURE2_DOCUMENTATION_BROWSER_PDF_CHUNK_PAGES still overrides both.
 if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
     if ($documentationSystemMemoryBytes -gt 48GB) {
         $browserPdfChunkPages = 100
@@ -266,6 +265,16 @@ if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropS
     }
     elseif ($documentationSystemMemoryBytes -gt 12GB) {
         $browserPdfChunkPages = 32
+    }
+}
+# Apple silicon workstations can use larger parts while low-memory Macs keep their original tier.
+if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::OSX) -and
+    [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64) {
+    if ($documentationSystemMemoryBytes -ge 64GB) {
+        $browserPdfChunkPages = [Math]::Max($browserPdfChunkPages, 100)
+    }
+    elseif ($documentationSystemMemoryBytes -ge 32GB) {
+        $browserPdfChunkPages = [Math]::Max($browserPdfChunkPages, 75)
     }
 }
 if ([string]::Equals([string]$env:FUTURE2_DOCUMENTATION_LOW_MEMORY, '1', [StringComparison]::OrdinalIgnoreCase) -or
@@ -1118,13 +1127,6 @@ function Find-LocalGptPublishedSameVersionPdf {
     return $null
 }
 
-function ConvertTo-LocalGptFileUri {
-    param([Parameter(Mandatory)][string]$Path)
-
-    $fullPath = [IO.Path]::GetFullPath($Path)
-    return ([Uri]::new($fullPath)).AbsoluteUri
-}
-
 function Find-LocalGptDocumentationBrowser {
     $candidates = [System.Collections.Generic.List[object]]::new()
     if (-not [string]::IsNullOrWhiteSpace($env:LOCALGPT_DOCUMENTATION_BROWSER)) {
@@ -1796,7 +1798,7 @@ function Convert-LocalGptPrintDocumentLinks {
         }
 
         if (Test-Path -LiteralPath $resolvedPath -PathType Leaf) {
-            return $attribute + '="' + (ConvertTo-LocalGptFileUri -Path $resolvedPath) + $fragment + '"'
+            return $attribute + '="' + (ConvertTo-PortableFileUri -Path $resolvedPath) + $fragment + '"'
         }
         return $match.Value
     }
@@ -1873,7 +1875,7 @@ function New-LocalGptHtmlPrintBook {
     [void]$builder.AppendLine('<meta name="viewport" content="width=device-width, initial-scale=1" />')
     [void]$builder.AppendLine("<title>LocalGPT $Version complete documentation</title>")
     foreach ($cssFile in @(Get-ChildItem -LiteralPath $SiteRoot -Filter "*.css" -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName)) {
-        [void]$builder.AppendLine('<link rel="stylesheet" href="' + (ConvertTo-LocalGptFileUri -Path $cssFile.FullName) + '" />')
+        [void]$builder.AppendLine('<link rel="stylesheet" href="' + (ConvertTo-PortableFileUri -Path $cssFile.FullName) + '" />')
     }
     # Front matter (cover and full index) remains landscape; documentation pages use portrait.
     # The two books are rendered separately by the existing durable-chunk workflow.
@@ -2300,7 +2302,7 @@ function Invoke-LocalGptBrowserPdf {
     )
 
     Remove-Item -LiteralPath $PdfPath -Force -ErrorAction SilentlyContinue
-    $inputUri = ConvertTo-LocalGptFileUri -Path $HtmlPath
+    $inputUri = ConvertTo-PortableFileUri -Path $HtmlPath
     $diagnostics = [System.Collections.Generic.List[string]]::new()
     $profileParentRoot = Join-Path $documentationToolCacheRoot 'bp'
     New-Item -ItemType Directory -Path $profileParentRoot -Force | Out-Null

@@ -1,3 +1,10 @@
+function ConvertTo-PortableFileUri {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    return ([Uri]::new($fullPath, [UriKind]::Absolute)).AbsoluteUri
+}
+
 function ConvertTo-PortableProcessArgument {
     param([AllowEmptyString()][string]$Argument)
 
