@@ -1,3 +1,7 @@
+if (-not (Get-Command -Name Get-FileHash -Module Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue)) {
+    Import-Module ([IO.Path]::Combine($PSHOME, 'Modules', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Utility.psd1')) -Scope Local -ErrorAction Stop
+}
+
 function Get-ReleaseSourceFingerprint {
     param([Parameter(Mandatory)][string]$RepositoryRoot)
 

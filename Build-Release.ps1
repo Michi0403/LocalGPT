@@ -74,6 +74,7 @@ $wslCommonScript = Join-Path $root 'build/WslRelease.Common.ps1'
 if (-not (Test-Path -LiteralPath $wslCommonScript -PathType Leaf)) { throw "WSL release helper is missing: $wslCommonScript" }
 . $wslCommonScript
 & (Join-Path $root 'build/Assert-PowerShellCompatibility.ps1')
+. (Join-Path $root 'build/ReleaseSourceFingerprint.Common.ps1')
 & (Join-Path $root 'build/Assert-ReleaseSourceFingerprint.ps1')
 & (Join-Path $root 'build/Assert-ProjectVersionResolution.ps1')
 # Check platform ownership and sandbox isolation before licensing/Node provisioning:
@@ -245,7 +246,6 @@ if ($appVersion -notmatch '^\d+\.[0-9]\.[0-9]$') {
     throw "LocalGPT application release version '$appVersion' must follow the repository's Major.Minor.Patch convention with single-digit minor/patch fields. Update LocalGPT.csproj before packaging."
 }
 
-. (Join-Path $root 'build/ReleaseSourceFingerprint.Common.ps1')
 
 function Initialize-ReleaseArtifactSourceIdentity {
     param([Parameter(Mandatory)][string]$Version)
