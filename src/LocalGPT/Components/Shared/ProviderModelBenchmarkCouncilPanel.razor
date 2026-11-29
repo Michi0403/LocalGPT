@@ -131,6 +131,10 @@
     {
         @if (!string.IsNullOrEmpty(report.NutsScenarioName))
         {
+            @if (report.NutsScenarioIdentity is { } identity)
+            {
+                <p>@report.NutsScenarioName · @(identity.Revision is { } revision ? $"Revision {revision} · " : "")<code>@identity.Sha256</code></p>
+            }
             @if (!string.IsNullOrEmpty(report.NutsHeldOutScenarioSha256))
             {
                 <details open>
@@ -349,7 +353,7 @@
         try
         {
             var scenario = NutsAssessment.Parse(nutsScenarioJson);
-            NutsAssessment.Prepare(scenario);
+            NutsAssessment.ValidateDefinition(scenario);
             await NutsAssessment.ValidateRolesAsync(scenario, CancellationToken.None);
             await ScenarioVariables.SetAsync("NutsDefaultBenchmarkScenarioJson", nutsScenarioJson);
             saved = true;

@@ -5,6 +5,12 @@ namespace LocalGPT.BusinessObjects;
 /// <summary>A user-authored role assessment across provider-qualified models.</summary>
 public sealed class NutsBenchmarkScenario
 {
+    /// <summary>Stable scenario identity for an explicitly versioned definition. Legacy definitions may omit it.</summary>
+    public Guid? ScenarioId { get; init; }
+
+    /// <summary>Positive revision of the identified scenario.</summary>
+    public int? Revision { get; init; }
+
     /// <summary>The scenario name retained with its benchmark report.</summary>
     public string Name { get; init; } = string.Empty;
 
@@ -14,6 +20,9 @@ public sealed class NutsBenchmarkScenario
     /// <summary>Ordered cases used for every selected model and profile.</summary>
     public List<NutsBenchmarkCase> Cases { get; init; } = [];
 }
+
+/// <summary>Identity of the scenario definition frozen before a benchmark dispatches any provider calls.</summary>
+public sealed record NutsBenchmarkScenarioIdentity(Guid? ScenarioId, int? Revision, string Sha256);
 
 /// <summary>One role exercise with an independently supplied answer key.</summary>
 public sealed class NutsBenchmarkCase

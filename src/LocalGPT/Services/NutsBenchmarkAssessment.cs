@@ -31,9 +31,11 @@ public sealed class NutsBenchmarkAssessment(
         }
     }
 
-    internal IReadOnlyList<ProviderModelBenchmarkTaskDefinition> Prepare(NutsBenchmarkScenario scenario)
+    internal void ValidateDefinition(NutsBenchmarkScenario scenario)
     {
         ArgumentNullException.ThrowIfNull(scenario);
+        if (scenario.ScenarioId.HasValue != scenario.Revision.HasValue || scenario.ScenarioId == Guid.Empty || scenario.Revision is <= 0)
+            throw new ArgumentException("Provide both a non-empty scenario ID and a positive revision, or omit both for an unversioned definition.");
         if (string.IsNullOrWhiteSpace(scenario.Name) || scenario.Name.Length > 120 || scenario.Cases is not { Count: > 0 and <= MaximumCases })
             throw new ArgumentException($"Provide a scenario name and between 1 and {MaximumCases} cases.");
 
@@ -55,21 +57,32 @@ public sealed class NutsBenchmarkAssessment(
             if (size > MaximumScenarioCharacters)
                 throw new ArgumentException("The combined case prompts and answer keys exceed the scenario size limit.");
         }
+    }
 
-        return scenario.Cases.Select(scenarioCase => new ProviderModelBenchmarkTaskDefinition
+    internal IReadOnlyList<ProviderModelBenchmarkTaskDefinition> CreateTasks(NutsBenchmarkScenario scenario) =>
+        scenario.Cases.Select(scenarioCase => new ProviderModelBenchmarkTaskDefinition
         {
             Name = scenarioCase.Name.Trim(),
             Prompt = $"{scenarioCase.Prompt.Trim()}\n\nReturn one JSON object without Markdown or surrounding prose.",
             ExpectJson = true,
             ExpectedJson = scenarioCase.Expected
         }).ToList();
+
+    internal NutsBenchmarkScenario Freeze(NutsBenchmarkScenario scenario, ProviderModelBenchmarkReport report)
+    {
+        ValidateDefinition(scenario);
+        var definition = JsonSerializer.SerializeToUtf8Bytes(scenario, JsonOptions);
+        // Keep scoring, revision attribution and held-out evidence bound to the definition that was dispatched.
+        var snapshot = JsonSerializer.Deserialize<NutsBenchmarkScenario>(definition, JsonOptions)!;
+        report.NutsScenarioName = snapshot.Name.Trim();
+        report.NutsScenarioIdentity = new(snapshot.ScenarioId, snapshot.Revision, Convert.ToHexString(SHA256.HashData(definition)));
+        if (snapshot.HeldOut)
+            report.NutsHeldOutScenarioSha256 = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(snapshot.Cases, JsonOptions)));
+        return snapshot;
     }
 
     internal void Record(NutsBenchmarkScenario scenario, ProviderModelBenchmarkReport report)
     {
-        report.NutsScenarioName = scenario.Name.Trim();
-        if (scenario.HeldOut)
-            report.NutsHeldOutScenarioSha256 = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(scenario.Cases, JsonOptions)));
         var roleCases = scenario.Cases.GroupBy(item => (Team: item.TeamKey.Trim().ToUpperInvariant(), Role: item.Role.Trim().ToUpperInvariant())).ToList();
         var qualified = new List<(NutsRoleEvidence Evidence, long DurationMilliseconds)>();
         foreach (var target in report.Targets)

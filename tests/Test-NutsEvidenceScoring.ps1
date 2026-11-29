@@ -551,6 +551,50 @@ if (args.Length > 2 && args[2] != "-")
             "Exact JSON comparison must preserve literal entity-like values.");
     Console.WriteLine("PASS: compiled NUTS assessment distinguishes correct, wrong, wrong-type, truncated and duplicate-key answers.");
 
+    var scenarioParse = assessmentType.GetMethod("Parse", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var scenarioFreeze = assessmentType.GetMethod("Freeze", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var scenarioReportType = localGpt.GetType("LocalGPT.BusinessObjects.ProviderModelBenchmarkReport", throwOnError: true)!;
+    var scenarioJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    const string legacyScenario = """{"name":"Same task","heldOut":true,"cases":[{"name":"Row","teamKey":"Reporting","role":"Editor","prompt":"Review one row.","expected":{"approved":true}}]}""";
+    const string scenarioId = "b3bd107c-61ea-43c2-9cd9-aec9fd8d3160";
+    var versionedScenario = legacyScenario.Insert(1, $"\"scenarioId\":\"{scenarioId}\",\"revision\":1,");
+    (JsonElement Archive, object Original, object Snapshot) FreezeScenario(string json)
+    {
+        var original = scenarioParse.Invoke(assessment, [json])!;
+        var report = Activator.CreateInstance(scenarioReportType)!;
+        var snapshot = scenarioFreeze.Invoke(assessment, [original, report])!;
+        return (JsonSerializer.SerializeToElement(report, scenarioReportType, scenarioJsonOptions), original, snapshot);
+    }
+    string ScenarioDigest(JsonElement archive) => archive.GetProperty("nutsScenarioIdentity").GetProperty("sha256").GetString()!;
+    var legacyDefinition = FreezeScenario(legacyScenario);
+    var frozenDefinition = FreezeScenario(versionedScenario);
+    var identity = frozenDefinition.Archive.GetProperty("nutsScenarioIdentity");
+    Require(identity.GetProperty("scenarioId").GetGuid() == Guid.Parse(scenarioId) && identity.GetProperty("revision").GetInt32() == 1 &&
+        ScenarioDigest(frozenDefinition.Archive).Length == 64, "The serialized report must retain the explicit scenario version.");
+    Require(legacyDefinition.Archive.GetProperty("nutsScenarioIdentity").GetProperty("revision").ValueKind == JsonValueKind.Null &&
+        legacyDefinition.Archive.GetProperty("nutsHeldOutScenarioSha256").GetString() ==
+        frozenDefinition.Archive.GetProperty("nutsHeldOutScenarioSha256").GetString(),
+        "Adding version metadata must preserve compatibility with legacy held-out case hashes.");
+    Require(ScenarioDigest(FreezeScenario(" \r\n" + versionedScenario).Archive) == ScenarioDigest(frozenDefinition.Archive) &&
+        ScenarioDigest(FreezeScenario(versionedScenario.Replace("one row", "two rows")).Archive) != ScenarioDigest(frozenDefinition.Archive) &&
+        ScenarioDigest(FreezeScenario(versionedScenario.Replace("\"revision\":1", "\"revision\":2")).Archive) != ScenarioDigest(frozenDefinition.Archive),
+        "Formatting is immaterial to the fingerprint. Definition or revision changes must produce a new fingerprint.");
+    var scenarioCases = frozenDefinition.Original.GetType().GetProperty("Cases")!;
+    ((System.Collections.IList)scenarioCases.GetValue(frozenDefinition.Original)!).Clear();
+    Require(((System.Collections.IList)scenarioCases.GetValue(frozenDefinition.Snapshot)!).Count == 1,
+        "Changes to a caller's scenario must not mutate the run's frozen definition.");
+    foreach (var invalidScenario in new[] { versionedScenario.Replace("\"revision\":1,", ""), versionedScenario.Replace("\"revision\":1", "\"revision\":0"),
+        versionedScenario.Replace(scenarioId, Guid.Empty.ToString()) })
+    {
+        try
+        {
+            FreezeScenario(invalidScenario);
+            throw new InvalidOperationException("Malformed scenario version was accepted.");
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is ArgumentException) { }
+    }
+    Console.WriteLine("PASS: compiled NUTS scenario revisions survive report serialization, preserve legacy held-out keys and freeze the executed definition.");
+
     var serviceType = localGpt.GetType("LocalGPT.Services.ProviderModelBenchmarkService", throwOnError: true)!;
     var constructor = serviceType.GetConstructors().Single();
     var dependencies = new object?[constructor.GetParameters().Length];

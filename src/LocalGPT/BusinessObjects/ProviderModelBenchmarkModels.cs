@@ -321,6 +321,9 @@ public sealed class ProviderModelBenchmarkReport
     /// <summary>The name of the NUTS scenario measured by this report.</summary>
     public string NutsScenarioName { get; set; } = string.Empty;
 
+    /// <summary>Scenario identity captured before dispatch. Older reports may omit it.</summary>
+    public NutsBenchmarkScenarioIdentity? NutsScenarioIdentity { get; set; }
+
     /// <summary>Fingerprint of the held-out case definitions and answer keys.</summary>
     public string NutsHeldOutScenarioSha256 { get; set; } = string.Empty;
 

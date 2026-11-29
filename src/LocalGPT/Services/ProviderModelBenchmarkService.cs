@@ -114,9 +114,13 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             ExecutionKind = "DirectProvider"
         };
         var scenario = request.NutsScenario;
-        var scenarioTasks = scenario is null ? null : nutsAssessment.Prepare(scenario);
+        IReadOnlyList<ProviderModelBenchmarkTaskDefinition>? scenarioTasks = null;
         if (scenario is not null)
+        {
+            scenario = nutsAssessment.Freeze(scenario, report);
+            scenarioTasks = nutsAssessment.CreateTasks(scenario);
             await nutsAssessment.ValidateRolesAsync(scenario, cancellationToken).ConfigureAwait(false);
+        }
         var requestedTargets = request.Targets
             .Where(model => model is not null && !string.IsNullOrWhiteSpace(model.ModelName))
             .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
