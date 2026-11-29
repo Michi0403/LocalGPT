@@ -313,7 +313,7 @@ public sealed partial class GoalExecutionService
                     receipt.Evidence.Any(item => item.Kind == "CouncilArtifact" && item.Succeeded);
                 var approvalGatedDelivery = IsApprovalGatedDeliveryGoal(checkpoint);
                 if (approvalGatedDelivery)
-                    receipt.Evidence.AddRange(await ObserveApprovalGatedRequestsAsync(councilResult.RunId, cancellationToken).ConfigureAwait(false));
+                    receipt.Evidence.AddRange(await ObserveApprovalGatedRequestsAsync(checkpoint, councilResult.RunId, cancellationToken).ConfigureAwait(false));
                 // Council's public result does not expose a complete invocation-by-invocation
                 // write receipt. Without that proof, an enabled consequential function is a
                 // possible side effect even when no artifact was returned.

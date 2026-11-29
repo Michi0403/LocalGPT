@@ -25,7 +25,7 @@
     <header>
         <div>
             <strong id="@HeadingId">Benchmark Council</strong>
-            <small>All selected provider-qualified models run the bounded benchmark. Other selected models review each recommendation.</small>
+            <small>Selected provider-qualified models answer the benchmark directly. Selected peers can independently review the recommendations.</small>
         </div>
         <span class="benchmark-count">@Models.Count selected</span>
     </header>
@@ -87,7 +87,7 @@
     </div>
 
     <details class="benchmark-reviewer-picker">
-        <summary>Benchmark Council reviewer pool (@SelectedReviewerCount selected)</summary>
+        <summary>Independent benchmark reviewers (@SelectedReviewerCount selected)</summary>
         <p>Provider-qualified reviewers are independent from benchmark targets. Reviewers follow your ordered Preferred Council models (Data Management); other models rank after them.</p>
         <div class="benchmark-reviewer-grid">
             @foreach (var reviewer in Models.OrderBy(ReviewerPolicy.GetPriority).ThenBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase))
@@ -525,7 +525,7 @@
                 ImprovementThresholdPercent = improvementThreshold,
                 MaximumContextTokens = maximumContext,
                 MaximumOutputTokens = maximumOutput,
-                IncludeCouncilReview = scenario is null && maxCouncilReviewers > 0 && reviewerSelectionKeys.Count > 0
+                IncludeCouncilReview = maxCouncilReviewers > 0 && reviewerSelectionKeys.Count > 0
             }, benchmarkCts.Token);
             await InvokeAsync(() => BenchmarkStarted.InvokeAsync(activeRunId.Value)).ConfigureAwait(false);
             var completedReport = await benchmarkTask.ConfigureAwait(false);

@@ -15,7 +15,7 @@ public sealed partial class ProviderModelBenchmarkService
     /// <summary>
     /// Defines the benchmark evidence schema version constant used by <see cref="ProviderModelBenchmarkService"/> so callers and internal logic share the same stable value.
     /// </summary>
-    private const int BenchmarkEvidenceSchemaVersion = 1;
+    private const int BenchmarkEvidenceSchemaVersion = 2;
     /// <summary>
     /// Defines the benchmark evidence report file name constant used by <see cref="ProviderModelBenchmarkService"/> so callers and internal logic share the same stable value.
     /// </summary>
@@ -29,7 +29,8 @@ public sealed partial class ProviderModelBenchmarkService
     {
         WriteIndented = false,
         PropertyNameCaseInsensitive = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() }
     };
 
     /// <summary>
@@ -120,6 +121,7 @@ public sealed partial class ProviderModelBenchmarkService
                 cancellationToken).ConfigureAwait(false);
             if (archive is null || archive.SchemaVersion <= 0 || archive.Report.RunId != runId)
                 return null;
+            await RecoverUnlinkedTasksAsync(archive.Report, cancellationToken).ConfigureAwait(false);
             return archive.Report;
         }
         catch (JsonException exception)
@@ -134,6 +136,51 @@ public sealed partial class ProviderModelBenchmarkService
             else
                 logger.LogWarning(exception, "Stored provider benchmark evidence {BenchmarkRunId} could not be loaded.", runId);
             throw;
+        }
+    }
+
+    /// <summary>Finds finished task writes omitted from the saved aggregate and retains their original evidence IDs.</summary>
+    private async Task RecoverUnlinkedTasksAsync(ProviderModelBenchmarkReport report, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var linked = report.Targets.SelectMany(target => target.Profiles).SelectMany(profile => profile.Tasks)
+                .Select(task => task.EvidenceArtifactId).ToHashSet(StringComparer.Ordinal);
+            var recovered = new List<ProviderBenchmarkUnlinkedTask>();
+            foreach (var path in Directory.EnumerateFiles(GetRunEvidenceDirectory(report.RunId), "task-*.json").Order(StringComparer.Ordinal))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var artifactId = $"{report.RunId:N}/{Path.GetFileName(path)}";
+                if (linked.Contains(artifactId))
+                    continue;
+                var task = await LoadTaskEvidenceAsync(artifactId, cancellationToken).ConfigureAwait(false);
+                if (task is null || task.RunId != report.RunId)
+                    continue;
+                recovered.Add(new ProviderBenchmarkUnlinkedTask(task.TargetSelectionKey, task.ProfileName, task.TaskOrdinal,
+                    new ProviderModelBenchmarkTaskResult
+                    {
+                        TaskName = task.TaskName,
+                        EvidenceArtifactId = artifactId,
+                        AttemptCount = task.AttemptCount,
+                        Succeeded = task.Succeeded,
+                        AnswerCorrect = task.AnswerCorrect,
+                        Failure = task.Failure,
+                        ResponseCompleted = task.ResponseCompleted,
+                        QualityScore = task.QualityScore,
+                        TotalMilliseconds = task.TotalMilliseconds,
+                        Error = task.Error
+                    }));
+            }
+            report.UnlinkedTasks = recovered;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not reconcile unlinked task artifacts for benchmark run {RunId}.", report.RunId);
+            report.Warnings.Add("Some task evidence could not be reconciled with this saved report.");
         }
     }
 
@@ -223,6 +270,9 @@ public sealed partial class ProviderModelBenchmarkService
                 TaskPrompt = taskPrompt ?? string.Empty,
                 ProviderTrace = providerTrace ?? string.Empty,
                 ResponseText = responseText ?? string.Empty,
+                ResponseCompleted = taskResult.ResponseCompleted,
+                AnswerCorrect = taskResult.AnswerCorrect,
+                Failure = taskResult.Failure,
                 Succeeded = taskResult.Succeeded,
                 QualityScore = taskResult.QualityScore,
                 NutsResponseFormatValid = taskResult.NutsResponseFormatValid,

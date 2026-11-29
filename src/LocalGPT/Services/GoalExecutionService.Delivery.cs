@@ -3,23 +3,21 @@ using LocalGPT.BusinessObjects;
 namespace LocalGPT.Services;
 
 /// <summary>
-/// Delivery evaluation for goals whose external work is approval gated on both sides (for example PublisherStudio
-/// text proposals: LocalGPT approval first, then the receiving application's own authorization). Such goals are not
-/// stopped for human review merely because no local file artifact exists; recorded delivery requests are the technical
-/// evidence, and a missing delivery becomes a concrete continuation objective within the Keyaccount limit.
+/// Delivery evaluation for explicitly mapped two-party approval operations. Deferred requests describe dispatch
+/// progress. The receiver's verified business effect is a separate observation.
 /// </summary>
 public sealed partial class GoalExecutionService
 {
-    /// <summary>Evidence kind for an approval-gated function request recorded by a Council run.</summary>
-    private const string ApprovalGatedRequestEvidenceKind = "ApprovalGatedRequest";
+    private const string PendingDeliveryRequest = "ApprovalGatedRequestPending";
+    private const string DispatchedDeliveryRequest = "ApprovalGatedRequestDispatched";
+    private const string StoppedDeliveryRequest = "ApprovalGatedRequestStopped";
+    private const string UnknownDeliveryRequest = "ApprovalGatedRequestUnknown";
     /// <summary>Step-key prefix of Keyaccount continuations whose only objective is delivering the finished result.</summary>
     private const string DeliveryStepKeyPrefix = "delivery-";
-    /// <summary>Runtime collection of capability prefixes whose remote side applies work only after its own authorization.</summary>
-    private const string ApprovalGatedCapabilityPrefixesKey = "GoalApprovalGatedCapabilityPrefixes";
+    /// <summary>Exact capability-to-function mapping for deferred delivery requests.</summary>
+    private const string ApprovalGatedDeliveryFunctionsKey = "GoalApprovalGatedDeliveryFunctionsJson";
     /// <summary>Runtime template of the delivery continuation objective.</summary>
     private const string DeliveryObjectiveTemplateKey = "GoalDeliveryObjectiveTemplate";
-    /// <summary>Runtime JSON map from capability keys to the DXFunctions that serve them (shared with Council tool policy).</summary>
-    private const string CapabilityNativeFunctionsKey = "CouncilCapabilityNativeFunctionsJson";
 
     /// <summary>
     /// Determines whether every external requirement of the goal is an approval-gated delivery capability, so
@@ -33,16 +31,9 @@ public sealed partial class GoalExecutionService
         {
             if (checkpoint.RequiredFunctions.Count > 0 || checkpoint.RequiredCapabilities.Count == 0)
                 return false;
-            IReadOnlyCollection<string> prefixes;
-            try { prefixes = runtimePolicy.GetCollection(ApprovalGatedCapabilityPrefixesKey); }
-            catch (Exception exception)
-            {
-                logger.LogWarning(exception, "Runtime collection {Key} is unavailable; goal {GoalId} keeps the strict verification stop.", ApprovalGatedCapabilityPrefixesKey, checkpoint.GoalId);
-                return false;
-            }
-            return prefixes.Count > 0 && checkpoint.RequiredCapabilities.All(capability =>
-                prefixes.Any(prefix => !string.IsNullOrWhiteSpace(prefix) &&
-                    capability.StartsWith(prefix.Trim(), StringComparison.OrdinalIgnoreCase)));
+            var map = runtimePolicy.GetJsonListMapWithShippedDefaults(ApprovalGatedDeliveryFunctionsKey);
+            return checkpoint.RequiredCapabilities.All(capability =>
+                map.TryGetValue(capability, out var functions) && functions.Any(name => !string.IsNullOrWhiteSpace(name)));
         }
         catch (Exception exception)
         {
@@ -52,21 +43,23 @@ public sealed partial class GoalExecutionService
     }
 
     /// <summary>Reads the approval-gated function requests one Council run recorded and turns them into goal evidence.</summary>
+    /// <param name="checkpoint">Goal with the exact requested delivery capabilities.</param>
     /// <param name="councilRunId">Council run of the goal step.</param>
     /// <param name="cancellationToken">Cancels the evidence query.</param>
-    /// <returns>One evidence record per recorded request; succeeded unless it was declined or failed.</returns>
-    private async Task<List<GoalExecutionEvidence>> ObserveApprovalGatedRequestsAsync(Guid councilRunId, CancellationToken cancellationToken)
+    /// <returns>One status observation per matching recorded request.</returns>
+    private async Task<List<GoalExecutionEvidence>> ObserveApprovalGatedRequestsAsync(
+        GoalExecutionCheckpoint checkpoint, Guid councilRunId, CancellationToken cancellationToken)
     {
         try
         {
             var vocabularySnapshot = vocabulary.Get();
+            var requiredFunctions = ResolveDeliveryFunctions(checkpoint).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var requests = await deferredInvocations.GetForRunAsync(councilRunId, cancellationToken).ConfigureAwait(false);
-            var evidence = requests.Select(item => new GoalExecutionEvidence
+            var evidence = requests.Where(item => requiredFunctions.Contains(item.FunctionName)).Select(item => new GoalExecutionEvidence
             {
-                Kind = ApprovalGatedRequestEvidenceKind,
-                Source = item.FunctionName + ":" + item.Status,
-                Succeeded = !string.Equals(item.Status, vocabularySnapshot.DeferredDeclined, StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(item.Status, vocabularySnapshot.DeferredFailed, StringComparison.OrdinalIgnoreCase),
+                Kind = ClassifyDeliveryRequest(item.Status, vocabularySnapshot),
+                Source = $"{item.FunctionName}:{item.Status}:{item.DeferredInvocationId:N}",
+                Succeeded = false,
                 CouncilRunId = councilRunId
             }).ToList();
             logger.LogInformation("Council run {CouncilRunId} recorded {Count} approval-gated delivery request(s): {Requests}.",
@@ -76,16 +69,32 @@ public sealed partial class GoalExecutionService
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not read approval-gated delivery evidence for Council run {CouncilRunId}; the step is reviewed without it.", councilRunId);
-            return [];
+            logger.LogWarning(exception, "Could not read approval-gated delivery evidence for Council run {CouncilRunId}.", councilRunId);
+            return [new GoalExecutionEvidence
+            {
+                Kind = UnknownDeliveryRequest,
+                Source = "Deferred delivery evidence unavailable",
+                Succeeded = false,
+                CouncilRunId = councilRunId
+            }];
         }
     }
 
-    /// <summary>
-    /// Applies the deterministic delivery rule to a Keyaccount review of an approval-gated delivery goal: without a
-    /// recorded delivery request the goal is unfinished and receives the delivery objective (no human stop); with a
-    /// recorded request, a reviewer demand for human review is satisfied by the pending approval itself.
-    /// </summary>
+    private string ClassifyDeliveryRequest(string status, LocalGptVocabularySnapshot vocabulary)
+    {
+        if (string.Equals(status, vocabulary.DeferredPendingApproval, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(status, vocabulary.DeferredExecuting, StringComparison.OrdinalIgnoreCase))
+            return PendingDeliveryRequest;
+        if (string.Equals(status, vocabulary.DeferredCompleted, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(status, vocabulary.DeferredCompletedElsewhere, StringComparison.OrdinalIgnoreCase))
+            return DispatchedDeliveryRequest;
+        if (string.Equals(status, vocabulary.DeferredDeclined, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(status, vocabulary.DeferredFailed, StringComparison.OrdinalIgnoreCase))
+            return StoppedDeliveryRequest;
+        return UnknownDeliveryRequest;
+    }
+
+    /// <summary>Prevents a delivery continuation from replaying a recorded or unverified request.</summary>
     /// <param name="checkpoint">Durable goal journal including the current receipt.</param>
     /// <param name="review">Review returned by the Keyaccount Manager (or its failure placeholder).</param>
     private void ApplyApprovalGatedDeliveryRule(GoalExecutionCheckpoint checkpoint, GoalKeyaccountReview review)
@@ -94,31 +103,21 @@ public sealed partial class GoalExecutionService
         {
             if (!IsApprovalGatedDeliveryGoal(checkpoint))
                 return;
-            var delivered = checkpoint.Receipts.SelectMany(item => item.Evidence)
-                .Any(item => item.Succeeded && item.Kind == ApprovalGatedRequestEvidenceKind);
-            if (!delivered)
+            var recorded = checkpoint.Receipts.SelectMany(item => item.Evidence)
+                .LastOrDefault(item => item.Kind is PendingDeliveryRequest or DispatchedDeliveryRequest or
+                    StoppedDeliveryRequest or UnknownDeliveryRequest or "ApprovalGatedRequest");
+            review.Complete = false;
+            review.NeedsHumanReview = recorded is not null;
+            review.NextObjective = recorded is null ? BuildDeliveryObjective(checkpoint) : string.Empty;
+            review.Reason = recorded?.Kind switch
             {
-                review.Complete = false;
-                review.NeedsHumanReview = false;
-                review.NextObjective = BuildDeliveryObjective(checkpoint);
-                review.Reason = string.IsNullOrWhiteSpace(review.Reason)
-                    ? "The result has not been delivered through the requested approval-gated capability yet"
-                    : review.Reason + "; the result has not been delivered through the requested approval-gated capability yet";
-                logger.LogInformation("Goal {GoalId} has no recorded delivery request; the Keyaccount Manager schedules delivery instead of stopping for human review.", checkpoint.GoalId);
-                return;
-            }
-
-            if (review.NeedsHumanReview)
-            {
-                // The delivery request already waits for the local human in the approval inbox; a second,
-                // unspecific human stop would only block the remaining planned work.
-                review.NeedsHumanReview = false;
-                if (!review.Complete && string.IsNullOrWhiteSpace(review.NextObjective))
-                    review.Complete = true;
-                review.Reason = (string.IsNullOrWhiteSpace(review.Reason) ? string.Empty : review.Reason + "; ") +
-                    "delivery request recorded and waiting for the local approval decision";
-            }
-            logger.LogInformation("Goal {GoalId} has a recorded approval-gated delivery request; review complete={Complete}.", checkpoint.GoalId, review.Complete);
+                PendingDeliveryRequest => "The matching delivery request is pending approval or execution.",
+                DispatchedDeliveryRequest => "The matching request was dispatched. The receiving application's outcome still requires verification.",
+                StoppedDeliveryRequest => "The matching request was declined or failed. It requires a new decision before another attempt.",
+                null => "No matching approval-gated delivery request was recorded.",
+                _ => "A recorded request has an unverified status. Inspect it before issuing another request."
+            };
+            logger.LogInformation("Goal {GoalId} delivery evidence status is {Status}.", checkpoint.GoalId, recorded?.Kind ?? "Missing");
         }
         catch (Exception exception)
         {
@@ -155,23 +154,15 @@ public sealed partial class GoalExecutionService
 
     /// <summary>Maps the goal's required capabilities to the DXFunctions that deliver through them.</summary>
     /// <param name="checkpoint">Durable goal journal.</param>
-    /// <returns>Serving function names; empty when the runtime map is unavailable.</returns>
+    /// <returns>Serving function names for the requested capabilities.</returns>
     private IReadOnlyList<string> ResolveDeliveryFunctions(GoalExecutionCheckpoint checkpoint)
     {
-        try
-        {
-            var map = runtimePolicy.GetJsonListMapWithShippedDefaults(CapabilityNativeFunctionsKey);
-            return checkpoint.RequiredCapabilities
-                .SelectMany(capability => map.TryGetValue(capability, out var served) ? served : Enumerable.Empty<string>())
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-        }
-        catch (Exception exception)
-        {
-            logger.LogWarning(exception, "Runtime value {Key} is unavailable; the delivery objective names capabilities instead of functions.", CapabilityNativeFunctionsKey);
-            return [];
-        }
+        var map = runtimePolicy.GetJsonListMapWithShippedDefaults(ApprovalGatedDeliveryFunctionsKey);
+        return checkpoint.RequiredCapabilities
+            .SelectMany(capability => map.TryGetValue(capability, out var served) ? served : Enumerable.Empty<string>())
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <summary>

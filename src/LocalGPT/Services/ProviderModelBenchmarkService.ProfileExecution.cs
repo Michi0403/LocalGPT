@@ -20,39 +20,36 @@ namespace LocalGPT.Services
     /// <param name="runId">Owning benchmark run identifier used for durable task evidence.</param>
     /// <param name="model">Provider-qualified benchmark subject.</param>
     /// <param name="profile">Measured token/hardware profile.</param>
+    /// <param name="result">Profile already attached to the aggregate report so started tasks survive cancellation.</param>
     /// <param name="tasks">Deterministic benchmark tasks executed at this profile.</param>
     /// <param name="maxSeconds">Maximum duration of the bounded task operation.</param>
     /// <param name="repetitionRecoveryAttempts">Same-subject retries allowed after the repetition watchdog terminates runaway generation.</param>
+    /// <param name="maximumAttempts">Absolute subject-send budget shared by corrective and repetition retries.</param>
     /// <param name="publish">User-visible benchmark progress callback.</param>
     /// <param name="providerStream">Raw provider-stream callback used to preserve token boundaries and provider-visible trace evidence.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
-    /// <returns>The provider model benchmark profile result produced by the operation.</returns>
-    private async Task<ProviderModelBenchmarkProfileResult> RunProfileAsync(
+    private async Task RunProfileAsync(
         Guid runId,
         ProviderModelReference model,
         BenchmarkProfile profile,
+        ProviderModelBenchmarkProfileResult result,
         IReadOnlyList<BenchmarkTask> tasks,
         int maxSeconds,
         int repetitionRecoveryAttempts,
+        int maximumAttempts,
         Action<string> publish,
         Action<string> providerStream,
         CancellationToken cancellationToken)
     {
-        var result = new ProviderModelBenchmarkProfileResult
-        {
-            ProfileName = profile.Name,
-            ContextTokens = profile.ContextTokens,
-            OutputTokens = profile.OutputTokens,
-            OllamaNumGpu = profile.OllamaNumGpu
-        };
         var boundedRepetitionRecoveryAttempts = Math.Clamp(repetitionRecoveryAttempts, 0, BenchmarkParameters.MaximumRepetitionRecoveryAttempts);
         for (var taskIndex = 0; taskIndex < tasks.Count; taskIndex++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var task = tasks[taskIndex];
             publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} started for {model.DisplayName} at {profile.Name} ({profile.ContextTokens:N0} ctx / {profile.OutputTokens:N0} out).");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(maxSeconds));
-            var taskResult = new ProviderModelBenchmarkTaskResult { TaskName = task.Name };
+            var taskResult = new ProviderModelBenchmarkTaskResult { TaskName = task.Name, ResponseCompleted = false };
             taskResult.TaskPrompt = LimitBenchmarkEvidence(task.Prompt, BenchmarkParameters.MaximumTaskPromptEvidenceCharacters, out var promptTruncated);
             taskResult.TaskPromptTruncated = promptTruncated;
             result.Tasks.Add(taskResult);
@@ -78,10 +75,9 @@ namespace LocalGPT.Services
 
                 while (true)
                 {
-                    taskResult.AttemptCount++;
                     taskResult.FirstProviderTextMilliseconds = 0;
                     latestAttemptTranscript.Clear();
-                    var attemptHeader = $"\n\n#### {task.Name} · provider attempt {taskResult.AttemptCount}\n\n";
+                    var attemptHeader = $"\n\n#### {task.Name} · provider attempt {taskResult.AttemptCount + 1}\n\n";
                     providerTrace.Append(attemptHeader);
                     providerStream(attemptHeader);
                     var messages = new List<ChatMessage>
@@ -103,6 +99,7 @@ namespace LocalGPT.Services
                     using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
                     try
                     {
+                        taskResult.AttemptCount++;
                         await foreach (var update in client.GetStreamingResponseAsync(
                             messages,
                             new ChatOptions { MaxOutputTokens = profile.OutputTokens, Temperature = 0f },
@@ -161,7 +158,7 @@ namespace LocalGPT.Services
                             repetitionFailure.Agreement,
                             repetitionFailure.ObservedSeconds);
 
-                        if (repetitionRetriesUsed < boundedRepetitionRecoveryAttempts)
+                        if (repetitionRetriesUsed < boundedRepetitionRecoveryAttempts && taskResult.AttemptCount < maximumAttempts)
                         {
                             repetitionRetriesUsed++;
                             publish(
@@ -179,7 +176,7 @@ namespace LocalGPT.Services
                     text = councilText.MultiModelCouncilServiceStripThinking(latestAttemptTranscript.ToString(), logger);
                     if (task.EnforceRoleExecution &&
                         LooksLikeGenericCapabilityRefusal(text) &&
-                        roleCorrectionRetriesUsed == 0)
+                        roleCorrectionRetriesUsed == 0 && taskResult.AttemptCount < maximumAttempts)
                     {
                         roleCorrectionRetriesUsed++;
                         roleCorrectionPending = true;
@@ -193,9 +190,9 @@ namespace LocalGPT.Services
                 taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
                 if (exhaustedRepetition is not null)
                 {
-                    taskResult.Succeeded = false;
+                    taskResult.Failure = ProviderBenchmarkTaskFailure.RepetitionStopped;
                     taskResult.Error =
-                        $"The provider stream repetition watchdog stopped runaway generation and the configured {boundedRepetitionRecoveryAttempts} same-subject recovery attempt(s) were exhausted.";
+                        "The provider stream repetition watchdog stopped runaway generation and the subject retry budget was exhausted.";
                     taskResult.QualityScore = 0d;
                     taskResult.TokensPerSecond = 0d;
                     var repeatedCompact = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
@@ -206,17 +203,24 @@ namespace LocalGPT.Services
                 }
                 else
                 {
+                    taskResult.ResponseCompleted = true;
                     if (task.ExpectedJson is { } expected)
                     {
                         var (formatValid, correct) = nutsAssessment.AssessAnswer(text, expected);
                         taskResult.NutsResponseFormatValid = formatValid;
                         taskResult.NutsAnswerCorrect = correct;
-                        taskResult.QualityScore = correct ? 1d : 0d;
+                        taskResult.AnswerCorrect = correct;
                     }
                     else
                     {
-                        taskResult.QualityScore = ScoreQuality(text, task);
+                        taskResult.AnswerCorrect = AnswerChecks.Check(task.Check, text);
                     }
+                    taskResult.QualityScore = taskResult.AnswerCorrect switch
+                    {
+                        true => 1d,
+                        false => 0d,
+                        null => ScoreQuality(text, task)
+                    };
                     // Wall-clock throughput includes model-load and prompt-evaluation latency. Retain
                     // it for comparable benchmark scoring; expose post-first-text throughput separately.
                     taskResult.TokensPerSecond = EstimateTokens(text) / Math.Max(0.001d, stopwatch.Elapsed.TotalSeconds);
@@ -227,6 +231,10 @@ namespace LocalGPT.Services
                     taskResult.Succeeded = !string.IsNullOrWhiteSpace(text) &&
                         !LooksLikeGenericCapabilityRefusal(text) &&
                         taskResult.QualityScore >= 0.30d;
+                    if (!taskResult.Succeeded)
+                        taskResult.Failure = string.IsNullOrWhiteSpace(text) ? ProviderBenchmarkTaskFailure.NoAnswer :
+                            taskResult.AnswerCorrect == false ? ProviderBenchmarkTaskFailure.WrongAnswer :
+                            ProviderBenchmarkTaskFailure.ResponseCriteriaUnmet;
                     var compact = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
                     taskResult.ResponsePreview = compact[..Math.Min(compact.Length, BenchmarkParameters.ResponsePreviewCharacters)];
                     publish(taskResult.Succeeded
@@ -236,12 +244,16 @@ namespace LocalGPT.Services
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
+                taskResult.Failure = ProviderBenchmarkTaskFailure.Cancelled;
+                taskResult.Error = "The benchmark was cancelled during this task.";
                 throw;
             }
             catch (OperationCanceledException)
             {
                 stopwatch.Stop();
                 taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
+                taskResult.Failure = ProviderBenchmarkTaskFailure.TimedOut;
                 taskResult.Error = $"The call exceeded {maxSeconds} seconds.";
                 publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} timed out after {maxSeconds} seconds. Partial provider evidence remains inspectable.");
             }
@@ -249,7 +261,14 @@ namespace LocalGPT.Services
             {
                 stopwatch.Stop();
                 taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
-                logger.LogDebug(exception, "Benchmark task failed for model identity {ModelIdentity}; content was omitted.", model.StableId);
+                taskResult.Failure = exception switch
+                {
+                    HttpRequestException { StatusCode: not null } => ProviderBenchmarkTaskFailure.ProviderHttpFailure,
+                    HttpRequestException => ProviderBenchmarkTaskFailure.ProviderConnectionFailure,
+                    _ => ProviderBenchmarkTaskFailure.ProviderFailure
+                };
+                logger.LogDebug("Benchmark {BenchmarkRunId} task {TaskOrdinal}, model {ModelIdentity}, profile {ProfileName}, attempt {AttemptNumber}: {Failure} ({ExceptionType}).",
+                    runId, taskIndex + 1, model.StableId, profile.Name, taskResult.AttemptCount, taskResult.Failure, exception.GetType().Name);
                 taskResult.Error = "The provider call failed. Review LocalGPT logs for the provider-qualified model identity.";
                 publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} failed. Any provider stream received before failure remains attached as benchmark evidence.");
             }
@@ -286,7 +305,6 @@ namespace LocalGPT.Services
             // The all-subject suite must be completed for full credit, independent of model size.
             result.Score = (qualityComponent + speedComponent) * (successful.Count / (double)result.Tasks.Count);
         }
-        return result;
     }
 
     /// <summary>Creates a bounded evidence projection while preserving both the beginning and newest end of unusually large benchmark text.</summary>
@@ -359,6 +377,11 @@ namespace LocalGPT.Services
             var evidence = JsonSerializer.Serialize(profile.Tasks.Select(task => new
             {
                 task.TaskName,
+                task.TaskPrompt,
+                task.EvidenceArtifactId,
+                task.ResponseCompleted,
+                task.AnswerCorrect,
+                task.Failure,
                 task.Succeeded,
                 task.QualityScore,
                 task.TokensPerSecond,

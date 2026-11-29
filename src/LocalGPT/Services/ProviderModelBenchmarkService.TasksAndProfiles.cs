@@ -39,9 +39,9 @@ namespace LocalGPT.Services
         }
 
         return [
-        new("C# correctness", "A C# loop sums integers 1 through 5 but uses `for (var i = 1; i < 5; i++)`. State the bug and corrected loop in two short lines.", ["<= 5", "off-by-one"]),
+        new("C# loop bound", "A C# loop adds i to a sum on each iteration and should add the integers 1 through 5, but uses `for (var i = 1; i < 5; i++)`. State the bug, then give the corrected C# for-loop header.", [], Check: BenchmarkAnswerCheck.CSharpLoopBound),
         new("Provider identity", "Explain in one sentence why the pair (provider endpoint, model name) is safer as an AI model address than model name alone.", ["provider", "model"]),
-        new("Structured settings", "Return JSON with keys contextTokens, outputTokens, parallelModels and reason for a conservative local AI benchmark configuration.", ["contextTokens", "outputTokens", "parallelModels"], ExpectJson: true),
+        new("Structured settings", "Return JSON with keys contextTokens, outputTokens, parallelModels and reason for a conservative local AI benchmark configuration.", [], Check: BenchmarkAnswerCheck.StructuredSettings),
         new("Accessibility", "Give three concise accessibility requirements for a reusable interactive model card containing select, properties and benchmark actions.", ["keyboard", "label", "focus"])
     ];
     }
@@ -151,6 +151,8 @@ namespace LocalGPT.Services
                 return 0d;
 
             var matches = task.ExpectedTokens.Count(token => response.Contains(token, StringComparison.OrdinalIgnoreCase));
+            if (task.ExpectedTokens.Count > 0 && matches == 0)
+                return 0d;
             if (task.ExpectedSectionCount > 0 || task.RequireEmbeddedJsonObject)
             {
                 var tokenScore = task.ExpectedTokens.Count == 0 ? 1d : matches / (double)task.ExpectedTokens.Count;
@@ -160,6 +162,8 @@ namespace LocalGPT.Services
                 JsonDocument? embeddedDocument = null;
                 var jsonScore = !task.RequireEmbeddedJsonObject || TryParseFirstJsonObject(response, out embeddedDocument) ? 1d : 0d;
                 embeddedDocument?.Dispose();
+                if (jsonScore == 0d)
+                    return 0d;
                 return Math.Clamp(0.10d + (0.40d * tokenScore) + (0.30d * sectionScore) + (0.20d * jsonScore), 0d, 1d);
             }
 
@@ -167,11 +171,10 @@ namespace LocalGPT.Services
             score += task.ExpectedTokens.Count == 0 ? 0.6d : 0.6d * matches / task.ExpectedTokens.Count;
             if (task.ExpectJson)
             {
-                if (TryParseFirstJsonObject(response, out var document))
-                {
-                    document?.Dispose();
-                    score += 0.2d;
-                }
+                if (!TryParseFirstJsonObject(response, out var document))
+                    return 0d;
+                document?.Dispose();
+                score += 0.2d;
             }
             else
             {

@@ -45,6 +45,15 @@ public sealed partial class LocalGptRuntimePolicySeedDataService
   "publisher.embedded.wiring.edit.request": ["publisher.embedded.wiring.edit.request"]
 }
 """, "System.String"),
+                new("GoalApprovalGatedDeliveryFunctionsJson", """
+{
+  "publisher.text.insert.propose": ["publisher.text.proposal.request"],
+  "publisher.text.edit.request": ["publisher.text.feedback.request"],
+  "publisher.document.create": ["publisher.document.create.request"],
+  "publisher.website.content.request": ["publisher.website.content.request"],
+  "publisher.embedded.wiring.edit.request": ["publisher.embedded.wiring.edit.request"]
+}
+""", "System.String"),
                 new("CouncilChatHistoryBudgetCharacters", "48000", "System.Int32"),
                 new("CouncilChatAssistantHistoryBudgetCharacters", "6000", "System.Int32"),
                 new("GoalExecutionResourceMode", "Automatic", "System.String"),
@@ -122,7 +131,6 @@ state and stop consequential actions until the user grants it.
             return
             [
                 new("CouncilBaseNativeFunctions", []),
-                new("GoalApprovalGatedCapabilityPrefixes", ["publisher."]),
                 new("GoalAutoRoutingExcludedTeamKeys", ["configuration-steward"])
             ];
         }

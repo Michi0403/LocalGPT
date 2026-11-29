@@ -161,6 +161,9 @@ public sealed class ProviderModelBenchmarkRequest
     /// <value>A bounded retry count from zero through eight. Embedded Council calibration supplies the configured social-team member recovery attempt count.</value>
     public int RepetitionRecoveryAttempts { get; set; } = 1;
 
+    /// <summary>Optional maximum number of application-level subject sends for a task, including all corrective and watchdog retries.</summary>
+    public int? MaximumSubjectAttempts { get; set; }
+
     /// <summary>Gets or sets whether this benchmark owns a standalone live-session entry. Embedded Council calibration sets this to false so the parent Council remains authoritative.</summary>
     /// <value><see langword="true"/> for the historical standalone benchmark behavior; otherwise the caller owns live-session presentation and cancellation.</value>
     public bool OwnLiveSession { get; set; } = true;
@@ -254,6 +257,18 @@ public sealed class ProviderModelBenchmarkFunctionRequest
 /// </summary>
 public sealed class ProviderModelBenchmarkReport
 {
+    /// <summary>Execution path used by this report. Older reports without this field retain an unknown mode.</summary>
+    public string? ExecutionKind { get; set; }
+
+    /// <summary>Direct-provider routes requested before capability filtering.</summary>
+    public List<string>? RequestedTargets { get; set; }
+
+    /// <summary>Requested routes without a benchmark-capable provider reference.</summary>
+    public List<string>? BlockedTargets { get; set; }
+
+    /// <summary>Task artifacts recovered alongside this report without changing its historical counts.</summary>
+    public List<ProviderBenchmarkUnlinkedTask>? UnlinkedTasks { get; set; }
+
     /// <summary>
     /// Gets or sets the stable run identifier used to identify or correlate this provider model benchmark report instance with related application state.
     /// </summary>
@@ -317,6 +332,10 @@ public sealed class ProviderModelBenchmarkReport
     /// <value>The persisted performance preset name, or an empty string until it has been stored.</value>
     public string AppliedPerformancePresetName { get; set; } = string.Empty;
 }
+
+/// <summary>A durable task paired with the provider and profile recorded when its evidence was saved.</summary>
+public sealed record ProviderBenchmarkUnlinkedTask(
+    string TargetSelectionKey, string ProfileName, int TaskOrdinal, ProviderModelBenchmarkTaskResult Task);
 
 /// <summary>
 /// Represents the outcome of provider model benchmark target, carrying the data and status produced by the corresponding application operation.
@@ -415,6 +434,15 @@ public sealed class ProviderModelBenchmarkProfileResult
 /// </summary>
 public sealed class ProviderModelBenchmarkTaskResult
 {
+    /// <summary>Whether the provider returned a completed stream. Null in legacy evidence.</summary>
+    public bool? ResponseCompleted { get; set; }
+
+    /// <summary>Verdict of a deterministic answer check. Null when unmeasured or only heuristic scoring was available.</summary>
+    public bool? AnswerCorrect { get; set; }
+
+    /// <summary>Typed disposition of an unsuccessful measurement. Null in legacy evidence.</summary>
+    public ProviderBenchmarkTaskFailure? Failure { get; set; }
+
     /// <summary>Whether a completed NUTS response contained a single JSON object with unique keys. Null when unmeasured or outside a NUTS scenario.</summary>
     public bool? NutsResponseFormatValid { get; set; }
 
@@ -488,6 +516,20 @@ public sealed class ProviderModelBenchmarkTaskResult
     public string Error { get; set; } = string.Empty;
 }
 
+/// <summary>Separates benchmark answer failures from provider and execution failures.</summary>
+public enum ProviderBenchmarkTaskFailure
+{
+    NoAnswer,
+    WrongAnswer,
+    ResponseCriteriaUnmet,
+    Cancelled,
+    TimedOut,
+    RepetitionStopped,
+    ProviderHttpFailure,
+    ProviderConnectionFailure,
+    ProviderFailure
+}
+
 /// <summary>
 /// Describes one durable benchmark report stored under the LocalGPT user-data directory.
 /// </summary>
@@ -534,6 +576,15 @@ public sealed class ProviderModelBenchmarkEvidenceArchive
 /// </summary>
 public sealed class ProviderModelBenchmarkTaskEvidenceArchive
 {
+    /// <inheritdoc cref="ProviderModelBenchmarkTaskResult.ResponseCompleted"/>
+    public bool? ResponseCompleted { get; set; }
+
+    /// <inheritdoc cref="ProviderModelBenchmarkTaskResult.AnswerCorrect"/>
+    public bool? AnswerCorrect { get; set; }
+
+    /// <inheritdoc cref="ProviderModelBenchmarkTaskResult.Failure"/>
+    public ProviderBenchmarkTaskFailure? Failure { get; set; }
+
     /// <summary>Records the NUTS response format assessment when a scenario response completed.</summary>
     public bool? NutsResponseFormatValid { get; set; }
 

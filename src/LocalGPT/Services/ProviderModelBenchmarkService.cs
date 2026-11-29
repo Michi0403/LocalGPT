@@ -15,6 +15,7 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchmarkService
 {
+    private ProviderBenchmarkAnswerChecks AnswerChecks { get; } = new();
     /// <summary>
     /// Stores the provider model runtime service dependency used by <see cref="ProviderModelBenchmarkService"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
@@ -109,17 +110,21 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
         ArgumentNullException.ThrowIfNull(request);
         var report = new ProviderModelBenchmarkReport
         {
-            RunId = request.RunId == Guid.Empty ? Guid.NewGuid() : request.RunId
+            RunId = request.RunId == Guid.Empty ? Guid.NewGuid() : request.RunId,
+            ExecutionKind = "DirectProvider"
         };
         var scenario = request.NutsScenario;
         var scenarioTasks = scenario is null ? null : nutsAssessment.Prepare(scenario);
         if (scenario is not null)
             await nutsAssessment.ValidateRolesAsync(scenario, cancellationToken).ConfigureAwait(false);
-        var targets = request.Targets
-            .Where(model => model is not null && model.SupportsBenchmark && !string.IsNullOrWhiteSpace(model.ModelName))
+        var requestedTargets = request.Targets
+            .Where(model => model is not null && !string.IsNullOrWhiteSpace(model.ModelName))
             .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .ToList();
+        var targets = requestedTargets.Where(model => model.SupportsBenchmark).ToList();
+        report.RequestedTargets = requestedTargets.Select(model => model.SelectionKey).ToList();
+        report.BlockedTargets = requestedTargets.Where(model => !model.SupportsBenchmark).Select(model => model.SelectionKey).ToList();
         var reviewers = request.CouncilReviewers
             .Where(model => model is not null && model.SupportsBenchmark && !string.IsNullOrWhiteSpace(model.ModelName))
             .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
@@ -128,7 +133,6 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             .ThenBy(model => model.ProviderName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(model => model.Endpoint, StringComparer.OrdinalIgnoreCase)
             .ThenBy(model => model.ModelName, StringComparer.OrdinalIgnoreCase)
-            .Take(Math.Max(0, request.MaxCouncilReviewers))
             .ToList();
         report.CouncilMembers = reviewers.Select(model => model.SelectionKey).ToList();
 
@@ -152,11 +156,12 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
         var threshold = Math.Clamp(request.ImprovementThresholdPercent, parameters.MinimumImprovementPercent, parameters.MaximumImprovementPercent);
         var stopAfterConsecutiveProfileFailures = Math.Clamp(request.StopAfterConsecutiveProfileFailures, 0, maxProfiles);
         var repetitionRecoveryAttempts = Math.Clamp(request.RepetitionRecoveryAttempts, 0, parameters.MaximumRepetitionRecoveryAttempts);
+        var maximumSubjectAttempts = Math.Clamp(request.MaximumSubjectAttempts ?? repetitionRecoveryAttempts + 2, 1, repetitionRecoveryAttempts + 2);
         var tasks = scenarioTasks is null
             ? BuildTasks(request).Take(maxTasks).ToList()
             : BuildTasks(new ProviderModelBenchmarkRequest { TaskDefinitions = scenarioTasks.ToList() }).ToList();
         var maximumTaskAttemptsPerProfile = tasks.Sum(task =>
-            (long)(task.EnforceRoleExecution ? 2 : 1) * (repetitionRecoveryAttempts + 1));
+            (long)Math.Min(maximumSubjectAttempts, repetitionRecoveryAttempts + (task.EnforceRoleExecution ? 2 : 1)));
         var maximumMeasurementCalls = (long)targets.Count * maxProfiles * maximumTaskAttemptsPerProfile;
         var maximumReviewCalls = request.IncludeCouncilReview
             ? (long)targets.Count * Math.Max(0, request.MaxCouncilReviewers)
@@ -174,7 +179,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             .Select(group => group.First().DisplayName));
 
         var initialTranscript = $"""
-            ## Provider Benchmark Council
+            ## Direct-provider benchmark
 
             _Run `{report.RunId:N}` started with {targets.Count} target model(s), up to {maxProfiles} profile(s) per model and {tasks.Count} deterministic task(s) per profile._
 
@@ -226,6 +231,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
 
         try
         {
+            if (request.CollectEvidence is null)
+                await TryPersistBenchmarkEvidenceAsync(report).ConfigureAwait(false);
+
             var startingRevisions = scenario?.HeldOut == true
                 ? await ReadBenchmarkRevisionsAsync(runToken).ConfigureAwait(false)
                 : null;
@@ -254,17 +262,26 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                         Publish($"- Profile {profileIndex + 1}/{profiles.Count}: **{profile.Name}** · context {profile.ContextTokens:N0} · output {profile.OutputTokens:N0}" +
                             (profile.OllamaNumGpu is int numGpu ? $" · Ollama num_gpu {numGpu}" : string.Empty));
 
-                        var profileResult = await RunProfileAsync(
+                        var profileResult = new ProviderModelBenchmarkProfileResult
+                        {
+                            ProfileName = profile.Name,
+                            ContextTokens = profile.ContextTokens,
+                            OutputTokens = profile.OutputTokens,
+                            OllamaNumGpu = profile.OllamaNumGpu
+                        };
+                        targetResult.Profiles.Add(profileResult);
+                        await RunProfileAsync(
                             report.RunId,
                             target,
                             profile,
+                            profileResult,
                             tasks,
                             maxSeconds,
                             repetitionRecoveryAttempts,
+                            maximumSubjectAttempts,
                             message => Publish($"  {message}"),
                             PublishProviderStream,
                             runToken).ConfigureAwait(false);
-                        targetResult.Profiles.Add(profileResult);
 
                         if (profileResult.Tasks.Any(task => task.Succeeded))
                         {
@@ -328,16 +345,11 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
 
                     if (request.IncludeCouncilReview)
                     {
-                        var effectiveReviewers = reviewers
+                        var boundedReviewers = reviewers
                             .Where(reviewer => !reviewer.SelectionKey.Equals(target.SelectionKey, StringComparison.OrdinalIgnoreCase))
-                            .ToList();
-                        if (effectiveReviewers.Count == 0)
-                            effectiveReviewers.Add(target);
-
-                        var boundedReviewers = effectiveReviewers
                             .Take(Math.Max(0, request.MaxCouncilReviewers))
                             .ToList();
-                        Publish($"- Council review: {boundedReviewers.Count} reviewer(s) will inspect the best profile **{best.ProfileName}**.");
+                        Publish($"- Direct-provider peer review: {boundedReviewers.Count} independent reviewer(s) will inspect the best profile **{best.ProfileName}**.");
                         for (var reviewerIndex = 0; reviewerIndex < boundedReviewers.Count; reviewerIndex++)
                         {
                             var reviewer = boundedReviewers[reviewerIndex];

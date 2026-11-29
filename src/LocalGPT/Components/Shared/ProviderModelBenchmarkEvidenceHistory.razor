@@ -39,6 +39,19 @@
         {
             <ProviderModelBenchmarkReportAuditSummary Report="loadedReport" />
             <p><strong>Run @ShortRunId(loadedReport.RunId)</strong> · started @FormatTimestamp(loadedReport.StartedAtUtc) · completed @FormatCompletion(loadedReport)</p>
+            <p>Execution mode · @(loadedReport.ExecutionKind ?? "Unknown (legacy report)")</p>
+            @if (loadedReport.UnlinkedTasks is { Count: > 0 } unlinkedTasks)
+            {
+                <details>
+                    <summary>Recovered task evidence (@unlinkedTasks.Count)</summary>
+                    <p>These files survived independently of the report. Original planned counts and termination cause are unknown.</p>
+                    @foreach (var item in unlinkedTasks)
+                    {
+                        <p>@item.TargetSelectionKey · @item.ProfileName · task @item.TaskOrdinal</p>
+                        <ProviderModelBenchmarkTaskEvidence Task="item.Task" />
+                    }
+                </details>
+            }
             @if (loadedReport.Warnings.Count > 0)
             {
                 <ul>

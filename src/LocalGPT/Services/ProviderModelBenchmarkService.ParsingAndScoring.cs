@@ -336,6 +336,7 @@ namespace LocalGPT.Services
     /// <param name="RequireEmbeddedJsonObject">Whether at least one complete embedded JSON object is required by the task contract.</param>
     /// <param name="EnforceRoleExecution">Whether a narrow generic capability refusal receives one bounded same-role retry.</param>
     /// <param name="ExpectedJson">Expected values for deterministic scenario scoring, kept outside the provider prompt.</param>
+    /// <param name="Check">Optional deterministic validator for a maintained direct-provider exercise.</param>
     private sealed record BenchmarkTask(
         string Name,
         string Prompt,
@@ -344,7 +345,8 @@ namespace LocalGPT.Services
         int ExpectedSectionCount = 0,
         bool RequireEmbeddedJsonObject = false,
         bool EnforceRoleExecution = false,
-        IReadOnlyDictionary<string, JsonElement>? ExpectedJson = null);
+        IReadOnlyDictionary<string, JsonElement>? ExpectedJson = null,
+        BenchmarkAnswerCheck Check = BenchmarkAnswerCheck.None);
     /// <summary>
     /// Represents a benchmark profile helper type nested within <see cref="ProviderModelBenchmarkService"/>, grouping the state or behavior used only by that containing workflow.
     /// </summary>

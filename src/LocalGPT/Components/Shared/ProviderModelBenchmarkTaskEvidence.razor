@@ -233,6 +233,10 @@
     {
         try
         {
+            if (Task.Failure is { } failure)
+                return $"{failure} · {Task.TotalMilliseconds:N0} ms · {Task.AttemptCount} provider call(s)";
+            if (Task.ResponseCompleted is null && !Task.Succeeded && string.IsNullOrWhiteSpace(Task.Error) && Task.TotalMilliseconds == 0)
+                return $"Unknown (legacy evidence) · {Task.AttemptCount} provider call(s)";
             return Task.Succeeded
         ? $"quality {Task.QualityScore:0.00} · {Task.TotalMilliseconds:N0} ms · {Task.AttemptCount} provider call(s)"
         : string.IsNullOrWhiteSpace(Task.Error)
