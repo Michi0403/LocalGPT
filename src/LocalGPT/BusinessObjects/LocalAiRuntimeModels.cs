@@ -495,6 +495,8 @@ public sealed class LocalAiRuntimeJobResult
     /// </summary>
     /// <value>The artifact file name value exposed by <see cref="LocalAiRuntimeJobResult"/>.</value>
     public string ArtifactFileName { get; set; } = string.Empty;
+    /// <summary>SHA-256 of the published artifact bytes.</summary>
+    public string ArtifactSha256 { get; set; } = string.Empty;
     /// <summary>
     /// Gets or sets the artifact URL that identifies the network or application endpoint associated with this local AI runtime job state.
     /// </summary>

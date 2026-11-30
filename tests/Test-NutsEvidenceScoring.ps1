@@ -32,6 +32,7 @@ try {
     @'
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Linq.Expressions;
 using LocalGPT.Services;
@@ -132,6 +133,8 @@ if (args.Length > 1 && args[1] != "-")
         Require(actual.SequenceEqual(routes), $"Publisher must preserve all {count} distinct provider-qualified routes in order.");
     }
     Console.WriteLine("PASS: compiled PublisherStudio selection service preserved 20 and 172 ordered provider-qualified routes.");
+
+    await TestPublisherMediaAsync(publisher);
 
     var storeType = publisher.GetType("PublisherStudio.Services.OrganicPlugins.OrganicStoryProposalStore", throwOnError: true)!;
     var recordProposal = storeType.GetMethod("Record")!;
@@ -1031,6 +1034,90 @@ int SumExclusiveControl()
     for (var i = 1; i < 6; i++)
         sum += i;
     return sum;
+}
+
+async Task TestPublisherMediaAsync(Assembly publisher)
+{
+    var type = publisher.GetType("PublisherStudio.Services.OrganicPlugins.PublisherGeneratedMediaService", true)!;
+    var ctor = type.GetConstructors().Single();
+    var signature = ctor.GetParameters();
+    var connection = DispatchProxy.Create(signature[0].ParameterType, typeof(MediaWireFixture));
+    var codec = DispatchProxy.Create(signature[1].ParameterType, typeof(MediaWireFixture));
+    var state = Activator.CreateInstance(signature[0].ParameterType.GetProperty("State")!.PropertyType)!;
+    const string peer = "localgpt:media-fixture";
+    state.GetType().GetProperty("IsLinked")!.SetValue(state, true);
+    state.GetType().GetProperty("PeerId")!.SetValue(state, peer);
+    var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var replies = ((MediaWireFixture)connection).Replies;
+    replies["get_State"] = _ => state;
+    replies["SendEnvelopeAsync"] = _ => Task.FromResult(Guid.NewGuid());
+    ((MediaWireFixture)codec).Replies["get_JsonOptions"] = _ => json;
+    var optionsType = signature[2].ParameterType.GenericTypeArguments.Single();
+    var options = typeof(Options).GetMethod(nameof(Options.Create))!.MakeGenericMethod(optionsType)
+        .Invoke(null, [Activator.CreateInstance(optionsType)]);
+    var service = ctor.Invoke([connection, codec, options, CreateLogger(type)]);
+    var download = type.GetMethod("DownloadAsync")!;
+    var fromResult = typeof(Task).GetMethod(nameof(Task.FromResult))!;
+
+    async Task Verify(string kind, string contentType, byte[] bytes, string check)
+    {
+        var digest = Convert.ToHexString(SHA256.HashData(bytes));
+        var second = bytes[4..];
+        if (check == "altered bytes") second[^1] ^= 1;
+        var offset = 0;
+        replies["WaitForResultAsync"] = method =>
+        {
+            var envelopeType = method.ReturnType.GenericTypeArguments.Single();
+            var envelope = Activator.CreateInstance(envelopeType)!;
+            var messageType = envelopeType.GetProperty("MessageType")!;
+            messageType.SetValue(envelope, Enum.Parse(messageType.PropertyType, "WorkResult"));
+            envelopeType.GetProperty("SourcePeerId")!.SetValue(envelope, peer);
+            envelopeType.GetProperty("CapabilityKey")!.SetValue(envelope, "localgpt.media.delivery.read");
+            var receipt = new Dictionary<string, object?>
+            {
+                ["status"] = "Ready", ["artifactId"] = "fixture", ["fileName"] = "fixture.media",
+                ["contentType"] = contentType, ["length"] = bytes.Length, ["offset"] = offset,
+                ["data"] = offset == 0 ? bytes[..4] : second
+            };
+            if (check != "legacy" && (offset == 0 || check != "missing digest"))
+                receipt["sha256"] = offset > 0 && check == "changed digest" ? new string('0', 64) : digest;
+            envelopeType.GetProperty("Properties")!.SetValue(envelope,
+                new Dictionary<string, JsonElement> { ["Media"] = JsonSerializer.SerializeToElement(receipt, json) });
+            offset += 4;
+            return fromResult.MakeGenericMethod(envelopeType).Invoke(null, [envelope]);
+        };
+
+        var downloadTask = (Task)download.Invoke(service, [peer, Guid.NewGuid(), kind, CancellationToken.None])!;
+        try
+        {
+            await downloadTask;
+            Require(check is "valid" or "legacy", $"Publisher accepted media with {check}.");
+            var asset = downloadTask.GetType().GetProperty("Result")!.GetValue(downloadTask)!;
+            var delivered = (byte[])asset.GetType().GetProperty("Bytes")!.GetValue(asset)!;
+            Require(delivered.SequenceEqual(bytes) && offset == 8, $"Publisher did not reconstruct both {kind} chunks.");
+        }
+        catch (InvalidDataException)
+        {
+            Require(check is "altered bytes" or "changed digest" or "missing digest",
+                $"Publisher rejected {kind} media for the {check} case.");
+        }
+    }
+
+    byte[] png = [137, 80, 78, 71, 13, 10, 26, 10, 7, 8];
+    await Verify("picture", "image/png", png, "valid");
+    await Verify("video", "video/mp4", [0, 0, 0, 12, 102, 116, 121, 112, 7, 8, 9, 10], "valid");
+    await Verify("audio", "audio/wav", "RIFF0000WAVE"u8.ToArray(), "valid");
+    foreach (var check in new[] { "legacy", "altered bytes", "changed digest", "missing digest" })
+        await Verify("picture", "image/png", png, check);
+    Console.WriteLine("PASS: PublisherStudio reconstructed PNG, MP4 and WAV delivery chunks, accepted legacy receipts and rejected altered bytes or inconsistent SHA-256.");
+}
+
+public class MediaWireFixture : DispatchProxy
+{
+    public Dictionary<string, Func<MethodInfo, object?>> Replies { get; } = new(StringComparer.Ordinal);
+
+    protected override object? Invoke(MethodInfo? method, object?[]? arguments) =>
+        Replies[method!.Name](method);
 }
 
 public class ArchivePolicy : DispatchProxy

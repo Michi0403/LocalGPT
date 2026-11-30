@@ -1672,6 +1672,9 @@ public sealed partial class LocalAiRuntimeService(
             try
             {
                 var artifact = await artifacts.PublishAsync(stagedPath, fileName, cancellationToken).ConfigureAwait(false);
+                var publishedFile = File.OpenRead(artifact.FullPath);
+                await using (publishedFile.ConfigureAwait(false))
+                    result.ArtifactSha256 = Convert.ToHexString(await SHA256.HashDataAsync(publishedFile, cancellationToken).ConfigureAwait(false));
                 result.ArtifactId = artifact.ArtifactId;
                 result.ArtifactFileName = artifact.FileName;
                 result.ArtifactUrl = artifact.DownloadUrl;

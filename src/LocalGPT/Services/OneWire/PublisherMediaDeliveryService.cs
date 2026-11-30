@@ -98,7 +98,7 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
             {
                 if (runs.TryGetValue(id, out var correlationId) && requests.TryGetValue(correlationId, out var delivery) &&
                     delivery.ExpiresUtc > DateTimeOffset.UtcNow && delivery.ContentType == contentType && delivery.Artifact is null)
-                    delivery.Artifact = artifact;
+                    delivery.Artifact = (artifact, job.ArtifactSha256);
             }
         }
         catch (Exception error)
@@ -109,7 +109,7 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
 
     internal async Task<PublisherMediaReadResult> ReadAsync(string peerId, PublisherMediaReadRequest request, CancellationToken cancellationToken)
     {
-        LocalAiArtifactDescriptor? artifact;
+        (LocalAiArtifactDescriptor Descriptor, string Sha256)? published;
         string contentType;
         Guid[] completedRunIds;
         lock (gate)
@@ -117,16 +117,16 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
             if (!requests.TryGetValue(request.CouncilCorrelationId, out var delivery) ||
                 delivery.ExpiresUtc <= DateTimeOffset.UtcNow || !string.Equals(delivery.PeerId, peerId, StringComparison.OrdinalIgnoreCase))
                 return new("Unavailable");
-            artifact = delivery.Artifact;
+            published = delivery.Artifact;
             contentType = delivery.ContentType;
-            if (artifact is null && !delivery.CouncilFinished)
+            if (published is null && !delivery.CouncilFinished)
                 return new("Waiting");
-            completedRunIds = artifact is null
+            completedRunIds = published is null
                 ? runs.Where(pair => pair.Value == request.CouncilCorrelationId).Select(pair => pair.Key).ToArray()
                 : [];
         }
 
-        if (artifact is null)
+        if (published is null)
         {
             var scope = scopeFactory.CreateAsyncScope();
             await using var configuredScope = scope.ConfigureAwait(false);
@@ -144,10 +144,11 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
                 if (!requests.TryGetValue(request.CouncilCorrelationId, out var delivery) ||
                     delivery.ExpiresUtc <= DateTimeOffset.UtcNow || !string.Equals(delivery.PeerId, peerId, StringComparison.OrdinalIgnoreCase))
                     return new("Unavailable");
-                artifact = delivery.Artifact;
+                published = delivery.Artifact;
             }
-            if (artifact is null) return new("CompletedWithoutFile");
+            if (published is null) return new("CompletedWithoutFile");
         }
+        var (artifact, sha256) = published.Value;
         if (request.Offset < 0 || request.Offset >= artifact.Length ||
             (request.Offset != 0 || !string.IsNullOrEmpty(request.ArtifactId)) && request.ArtifactId != artifact.ArtifactId)
             return new("Unavailable");
@@ -174,7 +175,7 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
             return new("Unavailable");
         }
 
-        return new("Ready", artifact.ArtifactId, artifact.FileName, artifact.ContentType, artifact.Length, request.Offset, data);
+        return new("Ready", artifact.ArtifactId, artifact.FileName, artifact.ContentType, artifact.Length, request.Offset, data, sha256);
     }
 
     private string? GetGenerationContentType(string functionName) => functionName switch
