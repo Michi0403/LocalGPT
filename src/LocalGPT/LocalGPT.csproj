@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <Version>7.9.6</Version>
+    <Version>7.9.7</Version>
     <Product>LocalGPT</Product>
     <ApplicationIcon>wwwroot\favicon.ico</ApplicationIcon>
 	  <TargetFramework>net10.0</TargetFramework>
@@ -45,12 +45,12 @@
     <ProjectReference Include="..\LocalGPT.PluginContracts\LocalGPT.PluginContracts.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalWireProtocolProject)' == 'true'">
-    <ProjectReference Include="..\LocalGPT.WireProtocolVersion\LocalGPT.WireProtocolVersion.csproj" GlobalPropertiesToRemove="Platform;PlatformTarget;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;PublishAot" />
+    <ProjectReference Include="..\LocalGPT.WireProtocolVersion\LocalGPT.WireProtocolVersion.csproj" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PlatformTarget;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;PublishAot" />
   </ItemGroup>
   <ItemGroup Condition="'$(BuildLocalGptDocumentation)' != 'false'">
     <!-- Build the repository-owned PDF merge helper as a build dependency only. It is not a runtime
          assembly reference and is not copied into the LocalGPT application payload. -->
-    <ProjectReference Include="..\LocalGPT.ReleasePackaging\LocalGPT.ReleasePackaging.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="Platform;PlatformTarget;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;PublishAot" />
+    <ProjectReference Include="..\LocalGPT.ReleasePackaging\LocalGPT.ReleasePackaging.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PlatformTarget;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;PublishAot" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalWireProtocolProject)' != 'true'">
     <PackageReference Include="LocalGPT.WireProtocolVersion" Version="$(LocalGptWireProtocolVersion)" />

@@ -132,6 +132,11 @@ foreach ($file in $pythonArchitectureChecks) {
 
 # Versions are discovered from the project files on each run. No test script
 # must be edited for a new release; minor/patch components roll over after 9.
+$sharedReferences = @{
+    'LocalGPTWebviewWrapper.csproj' = @('../LocalGPT/LocalGPT.csproj')
+    'LocalGPT.csproj' = @('../LocalGPT.WireProtocolVersion/LocalGPT.WireProtocolVersion.csproj', '../LocalGPT.ReleasePackaging/LocalGPT.ReleasePackaging.csproj')
+    'LocalGPT.ReleasePackaging.csproj' = @('../../third_party/PDFsharp/src/foundation/src/PDFsharp/src/PdfSharp/PdfSharp.csproj')
+}
 $projects = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -File -Filter '*.csproj')
 foreach ($projectFile in $projects) {
     $projectXml = [xml]([IO.File]::ReadAllText($projectFile.FullName))
@@ -140,6 +145,24 @@ foreach ($projectFile in $projects) {
         $currentVersion = [string]$versionNode.InnerText
         if ($currentVersion -notmatch '^[0-9]+\.[0-9]\.[0-9]$') {
             $violations.Add("$($projectFile.FullName): invalid project version '$currentVersion'; require major.minor.patch with single-digit minor and patch, advancing by carry rather than .10.")
+        }
+    }
+    # The solution and project references must share the same AnyCPU build instance.
+    if ($sharedReferences.ContainsKey($projectFile.Name)) {
+        foreach ($expectedReference in $sharedReferences[$projectFile.Name]) {
+            $references = @(
+                foreach ($node in $projectXml.SelectNodes('/Project/ItemGroup/ProjectReference')) {
+                    if ($node.GetAttribute('Include').Replace('\', '/') -eq $expectedReference) { $node }
+                }
+            )
+            if ($references.Count -ne 1 -or $references[0].GetAttribute('SetPlatform') -ne 'Platform=AnyCPU') {
+                $violations.Add("$($projectFile.Name): reference $expectedReference once with SetPlatform=Platform=AnyCPU.")
+                continue
+            }
+            $removed = $references[0].GetAttribute('GlobalPropertiesToRemove').Split(';').Trim()
+            if ('Platform' -in $removed -or 'PlatformTarget' -notin $removed -or 'RuntimeIdentifier' -notin $removed) {
+                $violations.Add("$($projectFile.Name): preserve Platform and remove the caller's PlatformTarget and RuntimeIdentifier for $expectedReference.")
+            }
         }
     }
 }
