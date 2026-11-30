@@ -383,9 +383,9 @@ function Invoke-BoundedMacTool([string]$Executable,[string]$Operation,[string[]]
 function Invoke-MacNotaryToolOnce([string]$Operation,[string[]]$Arguments) {
     $xcrun = Get-ExternalCommandPath 'xcrun'
     if (-not $xcrun) { throw 'xcrun is required for Apple notarization.' }
-    if ($FinalizeMacArtifact) {
-        $limitSeconds = if ($Arguments[0] -eq 'submit') { 600 } else { 60 }
-        return Invoke-BoundedMacTool -Executable $xcrun -Operation $Operation -Arguments (@('notarytool') + $Arguments) -LimitSeconds $limitSeconds
+    # Only read operations are bounded. Interrupting an upload leaves its remote outcome unknown.
+    if ($FinalizeMacArtifact -and $Arguments[0] -ne 'submit') {
+        return Invoke-BoundedMacTool -Executable $xcrun -Operation $Operation -Arguments (@('notarytool') + $Arguments) -LimitSeconds 60
     }
     $nativePreferenceVariable = Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue
     $previousNativePreference = $null
@@ -410,7 +410,7 @@ function Invoke-MacNotaryToolWithCredentialRecovery([string]$Operation,[string[]
     $credentialFailureCount = 0
     while ($true) {
         $result = Invoke-MacNotaryToolOnce -Operation $Operation -Arguments $Arguments
-        if ($result.ExitCode -eq 0 -or $FinalizeMacArtifact) { return $result }
+        if ($result.ExitCode -eq 0) { return $result }
         $details = [string]$result.Details
         $profile = Get-MacNotaryKeychainProfile
         if ($profile -and (Test-MacNotaryCredentialRecoveryRequired -Details $details)) {
@@ -425,7 +425,7 @@ function Invoke-MacNotaryToolWithCredentialRecovery([string]$Operation,[string[]
             Start-Sleep -Seconds $retrySeconds
             continue
         }
-        if (Test-MacNotaryTransientServiceRecoveryRequired -Details $details) {
+        if (($FinalizeMacArtifact -and $result.ExitCode -eq 124) -or (Test-MacNotaryTransientServiceRecoveryRequired -Details $details)) {
             Write-Warning "Apple notarization is temporarily unavailable during $Operation. Retrying this idempotent operation in 60 seconds; no submit is repeated. Ctrl+C remains the explicit operator stop."
             if (-not [string]::IsNullOrWhiteSpace($details)) { Write-Warning $details }
             Start-Sleep -Seconds 60
@@ -534,6 +534,9 @@ function Get-MacNotaryObjectPropertyValue([object]$InputObject,[string]$Property
 function Get-MacNotaryObjectPropertyText([object]$InputObject,[string]$PropertyName) {
     $value = Get-MacNotaryObjectPropertyValue -InputObject $InputObject -PropertyName $PropertyName
     if ($null -eq $value) { return '' }
+    # Newer PowerShell versions deserialize JSON timestamps as DateTime. Keep the UTC marker
+    # when comparing Apple history with a newly created transaction's ISO timestamp.
+    if ($value -is [DateTime]) { return $value.ToString('O', [Globalization.CultureInfo]::InvariantCulture) }
     return [string]$value
 }
 function Set-MacNotaryObjectPropertyValue([object]$InputObject,[string]$PropertyName,[object]$Value) {
@@ -724,7 +727,6 @@ function Get-MacNotaryState([string]$ArtifactPath) {
 function Get-MacNotaryHistoryEntries([string[]]$NotaryArguments) {
     $arguments = @('history') + @($NotaryArguments) + @('--output-format','json','--no-progress')
     $result = Invoke-MacNotaryToolWithCredentialRecovery -Operation 'submission-history query' -Arguments $arguments
-    if ($FinalizeMacArtifact -and $result.ExitCode -eq 124) { throw [TimeoutException]::new($result.Details) }
     if ($result.ExitCode -ne 0) { throw "Apple notarytool could not query submission history: $($result.Details)" }
     $historyObject = ConvertFrom-MacNotaryJsonOutput -Output $result.Output -Operation 'history'
     $history = Get-MacNotaryObjectPropertyValue -InputObject $historyObject -PropertyName 'history'
@@ -783,8 +785,8 @@ function Get-MacNotaryReconcileSeconds {
     }
     return $seconds
 }
-function Resolve-MacNotaryPendingSubmission([string]$ArtifactPath,[object]$State,[string[]]$NotaryArguments,[switch]$WaitForVisibility) {
-    $deadline = if ($WaitForVisibility) { [DateTime]::UtcNow.AddSeconds((Get-MacNotaryReconcileSeconds)) } else { [DateTime]::UtcNow }
+function Resolve-MacNotaryPendingSubmission([string]$ArtifactPath,[object]$State,[string[]]$NotaryArguments) {
+    $deadline = [DateTime]::UtcNow.AddSeconds((Get-MacNotaryReconcileSeconds))
     do {
         $candidate = Find-MacNotarySubmissionForPendingState -ArtifactPath $ArtifactPath -State $State -NotaryArguments $NotaryArguments
         if ($null -ne $candidate) {
@@ -802,7 +804,6 @@ function Resolve-MacNotaryPendingSubmission([string]$ArtifactPath,[object]$State
 function Get-MacNotarySubmissionInfo([string]$SubmissionId,[string[]]$NotaryArguments) {
     $arguments = @('info',$SubmissionId) + @($NotaryArguments) + @('--output-format','json','--no-progress')
     $result = Invoke-MacNotaryToolWithCredentialRecovery -Operation "status query for submission $SubmissionId" -Arguments $arguments
-    if ($FinalizeMacArtifact -and $result.ExitCode -eq 124) { throw [TimeoutException]::new($result.Details) }
     if ($result.ExitCode -ne 0) { throw "Apple notarytool could not query submission ${SubmissionId}: $($result.Details)" }
     return ConvertFrom-MacNotaryJsonOutput -Output $result.Output -Operation "info $SubmissionId"
 }
@@ -829,7 +830,6 @@ function Wait-MacNotarySubmission([string]$ArtifactPath,[string]$SubmissionId,[s
         $info = Get-MacNotarySubmissionInfo -SubmissionId $SubmissionId -NotaryArguments $NotaryArguments
         $status = Get-MacNotaryObjectPropertyText -InputObject $info -PropertyName 'status'
         if ([string]::IsNullOrWhiteSpace($status)) {
-            if ($FinalizeMacArtifact) { throw [TimeoutException]::new("Apple has not reported a status for submission $SubmissionId.") }
             Write-Warning "Apple notarytool info returned valid JSON without a status for submission $SubmissionId. Retrying in $pollIntervalSeconds seconds instead of aborting the release."
             Start-Sleep -Seconds $pollIntervalSeconds
             continue
@@ -844,7 +844,6 @@ function Wait-MacNotarySubmission([string]$ArtifactPath,[string]$SubmissionId,[s
             Save-MacNotaryFailureLog -ArtifactPath $ArtifactPath -SubmissionId $SubmissionId -NotaryArguments $NotaryArguments | Out-Null
             throw "Apple notarization submission $SubmissionId finished with terminal status '$status' for $ArtifactPath."
         }
-        if ($FinalizeMacArtifact) { throw [TimeoutException]::new("Apple submission $SubmissionId is still In Progress.") }
         if ([DateTime]::UtcNow -ge $nextCheckpoint) {
             Write-Warning "Apple notarization submission $SubmissionId for $([IO.Path]::GetFileName($ArtifactPath)) is still In Progress after another $checkpoint. Continuing only status polling; no upload or package build is repeated."
             $nextCheckpoint = [DateTime]::UtcNow.AddSeconds($checkpointSeconds)
@@ -863,7 +862,7 @@ function Ensure-MacNotarySubmissionAccepted([string]$ArtifactPath) {
         $submissionId = Get-MacNotaryObjectPropertyText -InputObject $state -PropertyName 'submissionId'
         if ([string]::Equals($phase, 'submit-pending', [StringComparison]::OrdinalIgnoreCase) -and [string]::IsNullOrWhiteSpace($submissionId)) {
             Write-Host "Reconciling the pending Apple submit transaction for unchanged artifact $([IO.Path]::GetFileName($ArtifactPath)) before any new upload is allowed." -ForegroundColor Cyan
-            $resolved = Resolve-MacNotaryPendingSubmission -ArtifactPath $ArtifactPath -State $state -NotaryArguments $notaryArgs -WaitForVisibility:(!$FinalizeMacArtifact)
+            $resolved = Resolve-MacNotaryPendingSubmission -ArtifactPath $ArtifactPath -State $state -NotaryArguments $notaryArgs
             if ($null -eq $resolved) {
                 throw [TimeoutException]::new("Apple has not listed the ambiguous submission for $ArtifactPath. The signed file and transaction are preserved for a later history check.")
             }
@@ -905,7 +904,7 @@ function Ensure-MacNotarySubmissionAccepted([string]$ArtifactPath) {
     }
 
     if ([string]::IsNullOrWhiteSpace($submissionId)) {
-        $resolved = Resolve-MacNotaryPendingSubmission -ArtifactPath $ArtifactPath -State $state -NotaryArguments $notaryArgs -WaitForVisibility:(!$FinalizeMacArtifact)
+        $resolved = Resolve-MacNotaryPendingSubmission -ArtifactPath $ArtifactPath -State $state -NotaryArguments $notaryArgs
         if ($null -eq $resolved) {
             throw [TimeoutException]::new("Apple returned an ambiguous result for $ArtifactPath. The signed file and hash-bound transaction are preserved for a later history check.")
         }

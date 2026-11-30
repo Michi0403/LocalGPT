@@ -1146,7 +1146,7 @@ if ($Runtime -eq 'all') {
 }
 $deferMacNotarization = $releaseHost -eq 'macOS' -and @($runtimes | Where-Object { $_.StartsWith('osx-') }).Count -gt 0 -and
     (-not $AllowUnsignedMacPackages)
-& (Join-Path $root 'build/Initialize-MacReleaseTrust.ps1') -ProductName 'LocalGPT' -SelectedRuntimes @($runtimes) -AllowUnsignedMacPackages:$AllowUnsignedMacPackages -DeferNotaryProfileCheck:$deferMacNotarization
+& (Join-Path $root 'build/Initialize-MacReleaseTrust.ps1') -ProductName 'LocalGPT' -SelectedRuntimes @($runtimes) -AllowUnsignedMacPackages:$AllowUnsignedMacPackages
 $requiresNativePackaging = @($runtimes | Where-Object { -not $_.StartsWith('win-') }).Count -gt 0
 
 New-Item -ItemType Directory -Path $artifacts -Force | Out-Null

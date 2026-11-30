@@ -1,8 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$ProductName,
     [Parameter(Mandatory)][string[]]$SelectedRuntimes,
-    [switch]$AllowUnsignedMacPackages,
-    [switch]$DeferNotaryProfileCheck
+    [switch]$AllowUnsignedMacPackages
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,10 +95,7 @@ if (-not $profile -and -not $hasApiCredentials -and -not $hasAppleIdCredentials)
     $env:MACOS_NOTARY_KEYCHAIN_PROFILE = $profile
 }
 
-if ($DeferNotaryProfileCheck) {
-    Write-Host 'Apple notarization credentials and service availability will be checked after runtime packaging.' -ForegroundColor Cyan
-}
-elseif ($profile) {
+if ($profile) {
     $xcrun = Get-ExternalCommandPath 'xcrun'
     Write-Host "Validating Apple notarization keychain profile '$profile' before the expensive release build..." -ForegroundColor Cyan
     $profileArguments = @('--keychain-profile', $profile)
