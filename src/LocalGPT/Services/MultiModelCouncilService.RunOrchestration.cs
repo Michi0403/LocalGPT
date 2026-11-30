@@ -31,7 +31,7 @@ namespace LocalGPT.Services
                 if (string.IsNullOrWhiteSpace(request.Prompt))
                     throw new InvalidOperationException("The council needs a prompt.");
 
-                publisherMediaDelivery.TrackRun(request.OneWireCorrelationId, request.RunId);
+                publisherMediaDelivery.TrackRun(request.OneWireCorrelationId, request.ChatRunId ?? request.RunId, request.RunId);
                 var organicTeam = await organicCouncilBlueprints.FindTeamAsync(request.CouncilTeamKey, cancellationToken).ConfigureAwait(false)
                     ?? await organicCouncilBlueprints.FindTeamAsync("general", cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("No enabled organic council team is available.");

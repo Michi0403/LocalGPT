@@ -40,4 +40,7 @@ public interface IDxAiFunctionJsonService
     /// <param name="status">Status value supplied to the DevExpress AI function JSON operation and used when producing its result.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
     DxAiFunctionInvocationResult Success(object? value = null, string status = "Completed");
+
+    /// <summary>Reports the actual outcome of a managed media job to a function caller.</summary>
+    DxAiFunctionInvocationResult FromMediaJob(LocalAiRuntimeJobResult job);
 }

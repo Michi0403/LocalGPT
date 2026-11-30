@@ -37,7 +37,6 @@ public sealed class OneWireOperationExecutor(
                 var wireRequest = ReadPayload<OneWireCouncilRequest>(item.Request, "CouncilRequest");
                 var goalService = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
                 var mediaDelivery = scope.ServiceProvider.GetRequiredService<PublisherMediaDeliveryService>();
-                mediaDelivery.Register(item.CorrelationId, item.SourcePeerId, wireRequest.ExternalProjectContextJson);
                 var request = new MultiModelCouncilRequest
                 {
                     Prompt = wireRequest.Prompt,
@@ -87,6 +86,7 @@ public sealed class OneWireOperationExecutor(
                     GenerateImplementationArtifact = wireRequest.GenerateImplementationArtifact,
                     UserConfirmedArtifactBuild = wireRequest.UserConfirmedArtifactBuild
                 };
+                mediaDelivery.Register(item.CorrelationId, item.SourcePeerId, request.RunId, wireRequest.ExternalProjectContextJson);
                 var liveSessions = scope.ServiceProvider.GetRequiredService<ICouncilLiveSessionService>();
                 var liveMembers = request.ModelSelections.Count > 0
                     ? request.ModelSelections.Select(model => model.SelectionKey).ToList()
@@ -136,7 +136,7 @@ public sealed class OneWireOperationExecutor(
                 }
                 finally
                 {
-                    mediaDelivery.CompleteCouncil(item.CorrelationId);
+                    mediaDelivery.CompleteCouncil(item.CorrelationId, request.RunId);
                     liveSessions.Complete(request.RunId);
                 }
             }

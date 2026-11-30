@@ -335,7 +335,7 @@ public sealed class LocalAiImageGenerationFunction(ILocalAiRuntimeService runtim
             var binding = json.Bind<LocalAiImageGenerationRequest>(request.Parameters);
             if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
             binding.Value.NegativePrompt ??= string.Empty;
-            return json.Success(await runtime.GenerateImageAsync(binding.Value, cancellationToken).ConfigureAwait(false));
+            return json.FromMediaJob(await runtime.GenerateImageAsync(binding.Value, cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { logger.LogError("Local AI image generation failed with {ExceptionType}; exception text, prompt, model identity and media were omitted.", ex.GetType().Name); return new DxAiFunctionInvocationResult { Succeeded = false, Status = "Failed", Error = "Local image generation failed. Review LocalGPT logs." }; }
@@ -376,7 +376,7 @@ public sealed class LocalAiImageEditFunction(ILocalAiRuntimeService runtime, IDx
             var binding = json.Bind<LocalAiImageEditRequest>(request.Parameters);
             if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
             binding.Value.NegativePrompt ??= string.Empty;
-            return json.Success(await runtime.EditWorkspaceImageAsync(binding.Value, cancellationToken).ConfigureAwait(false));
+            return json.FromMediaJob(await runtime.EditWorkspaceImageAsync(binding.Value, cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { logger.LogError("Local AI image editing failed with {ExceptionType}; exception text, prompt, model identity, workspace path and media were omitted.", ex.GetType().Name); return new DxAiFunctionInvocationResult { Succeeded = false, Status = "Failed", Error = "Local image editing failed. Review LocalGPT logs." }; }
@@ -416,7 +416,7 @@ public sealed class LocalAiVideoGenerationFunction(ILocalAiRuntimeService runtim
         {
             var binding = json.Bind<LocalAiVideoGenerationRequest>(request.Parameters);
             if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
-            return json.Success(await runtime.GenerateVideoAsync(binding.Value, cancellationToken).ConfigureAwait(false));
+            return json.FromMediaJob(await runtime.GenerateVideoAsync(binding.Value, cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { logger.LogError("Local AI video generation failed with {ExceptionType}; exception text, prompt, model identity and media were omitted.", ex.GetType().Name); return new DxAiFunctionInvocationResult { Succeeded = false, Status = "Failed", Error = "Local video generation failed. Review LocalGPT logs." }; }
@@ -443,11 +443,7 @@ public sealed class LocalAiAudioGenerationFunction(ILocalAiRuntimeService runtim
             if (!binding.Succeeded)
                 return json.InvalidParameters(binding.Error);
 
-            var result = await runtime.GenerateAudioAsync(binding.Value, cancellationToken).ConfigureAwait(false);
-            if (result.Succeeded)
-                return json.Success(result);
-
-            return new DxAiFunctionInvocationResult { Succeeded = false, Status = result.Status, Error = result.Message };
+            return json.FromMediaJob(await runtime.GenerateAudioAsync(binding.Value, cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
@@ -491,7 +487,7 @@ public sealed class LocalAiImageToVideoFunction(ILocalAiRuntimeService runtime, 
         {
             var binding = json.Bind<LocalAiImageToVideoRequest>(request.Parameters);
             if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
-            return json.Success(await runtime.GenerateVideoFromWorkspaceImageAsync(binding.Value, cancellationToken).ConfigureAwait(false));
+            return json.FromMediaJob(await runtime.GenerateVideoFromWorkspaceImageAsync(binding.Value, cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { logger.LogError("Local AI image-to-video generation failed with {ExceptionType}; exception text, prompt, model identity, workspace path and media were omitted.", ex.GetType().Name); return new DxAiFunctionInvocationResult { Succeeded = false, Status = "Failed", Error = "Local image-to-video generation failed. Review LocalGPT logs." }; }
@@ -530,7 +526,7 @@ public sealed class LocalAiSpeechRecognitionFunction(ILocalAiRuntimeService runt
         {
             var binding = json.Bind<LocalAiSpeechRecognitionRequest>(request.Parameters);
             if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
-            return json.Success(await runtime.TranscribeWorkspaceAudioAsync(binding.Value, cancellationToken).ConfigureAwait(false));
+            return json.FromMediaJob(await runtime.TranscribeWorkspaceAudioAsync(binding.Value, cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { logger.LogError("Local AI speech recognition failed with {ExceptionType}; exception text, media, transcript, model identity and paths were omitted.", ex.GetType().Name); return new DxAiFunctionInvocationResult { Succeeded = false, Status = "Failed", Error = "Local speech recognition failed. Review LocalGPT logs." }; }

@@ -1,23 +1,51 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.WireProtocol;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 
 namespace LocalGPT.Services.OneWire;
 
 /// <summary>Relays verified generation results to the peer that requested the Council session.</summary>
-public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifacts, IOptionsMonitor<OneWireOptions> options,
-    IServiceScopeFactory scopeFactory, ILocalGptVocabularyService vocabulary, ILogger<PublisherMediaDeliveryService> logger)
+public sealed class PublisherMediaDeliveryService
 {
     internal const string CapabilityKey = "localgpt.media.delivery.read";
+    private readonly ILocalAiArtifactService artifacts;
+    private readonly IOptionsMonitor<OneWireOptions> options;
+    private readonly IServiceScopeFactory scopeFactory;
+    private readonly ILocalGptVocabularyService vocabulary;
+    private readonly ILogger<PublisherMediaDeliveryService> logger;
+    private readonly IDataProtector protector;
+    private readonly string storePath;
     private readonly object gate = new();
-    private readonly Dictionary<Guid, PublisherMediaDeliveryRegistration> requests = new();
-    private readonly Dictionary<Guid, Guid> runs = new();
+    private Dictionary<Guid, PublisherMediaDeliveryRegistration> requests;
 
-    internal void Register(Guid correlationId, string peerId, string projectContextJson)
+    /// <summary>Uses the user's persistent application data protection keys for delivery receipts.</summary>
+    public PublisherMediaDeliveryService(ILocalAiArtifactService artifacts, IOptionsMonitor<OneWireOptions> options,
+        IServiceScopeFactory scopeFactory, ILocalGptVocabularyService vocabulary, IDataProtectionProvider protection,
+        ILogger<PublisherMediaDeliveryService> logger)
+        : this(artifacts, options, scopeFactory, vocabulary, protection, logger,
+            LocalGptApplicationDataPaths.ResolveUserPath("OneWire", "PublisherMediaDeliveries", "receipts.bin")) { }
+
+    internal PublisherMediaDeliveryService(ILocalAiArtifactService artifacts, IOptionsMonitor<OneWireOptions> options,
+        IServiceScopeFactory scopeFactory, ILocalGptVocabularyService vocabulary, IDataProtectionProvider protection,
+        ILogger<PublisherMediaDeliveryService> logger, string storePath)
     {
-        if (correlationId == Guid.Empty || string.IsNullOrWhiteSpace(peerId) || string.IsNullOrWhiteSpace(projectContextJson))
+        this.artifacts = artifacts;
+        this.options = options;
+        this.scopeFactory = scopeFactory;
+        this.vocabulary = vocabulary;
+        this.logger = logger;
+        this.storePath = Path.GetFullPath(storePath);
+        protector = protection.CreateProtector("LocalGPT.OneWire.PublisherMediaDeliveries.v1");
+        requests = Load();
+    }
+
+    internal void Register(Guid correlationId, string peerId, Guid goalId, string projectContextJson)
+    {
+        if (correlationId == Guid.Empty || goalId == Guid.Empty || string.IsNullOrWhiteSpace(peerId) || string.IsNullOrWhiteSpace(projectContextJson))
             return;
 
         string? kind;
@@ -46,24 +74,30 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
         lock (gate)
         {
             var now = DateTimeOffset.UtcNow;
-            foreach (var expired in requests.Where(pair => pair.Value.ExpiresUtc <= now).Select(pair => pair.Key).ToArray())
-                requests.Remove(expired);
-            foreach (var expired in runs.Where(pair => !requests.ContainsKey(pair.Value)).Select(pair => pair.Key).ToArray())
-                runs.Remove(expired);
+            if (requests.TryGetValue(correlationId, out var existing) && existing.ExpiresUtc > now)
+            {
+                if (!string.Equals(existing.PeerId, peerId, StringComparison.OrdinalIgnoreCase) ||
+                    existing.GoalId != goalId || existing.ContentType != contentType)
+                    throw new InvalidOperationException("The media delivery request already has a different owner or content type.");
+                return;
+            }
 
-            requests.TryAdd(correlationId, new PublisherMediaDeliveryRegistration(peerId, contentType,
-                now.AddMinutes(Math.Max(1, options.CurrentValue.PublisherMediaDeliveryMinutes))));
+            Save(correlationId, new PublisherMediaDeliveryRegistration(peerId, goalId, contentType,
+                now.AddMinutes(Math.Max(1, options.CurrentValue.PublisherMediaDeliveryMinutes)), []));
         }
     }
 
-    internal void TrackRun(string correlationId, Guid runId)
+    internal void TrackRun(string correlationId, Guid goalId, Guid runId)
     {
         try
         {
-            if (!Guid.TryParse(correlationId, out var id)) return;
+            if (!Guid.TryParse(correlationId, out var id) || runId == Guid.Empty) return;
             lock (gate)
             {
-                if (requests.ContainsKey(id)) runs.TryAdd(runId, id);
+                if (requests.TryGetValue(id, out var delivery) && delivery.GoalId == goalId &&
+                    delivery.ExpiresUtc > DateTimeOffset.UtcNow &&
+                    !requests.Values.Any(request => request.ExpiresUtc > DateTimeOffset.UtcNow && request.RunIds.Contains(runId)))
+                    Save(id, delivery with { RunIds = [.. delivery.RunIds, runId] });
             }
         }
         catch (Exception error)
@@ -72,12 +106,20 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
         }
     }
 
-    internal void CompleteCouncil(Guid correlationId)
+    internal void CompleteCouncil(Guid correlationId, Guid goalId)
     {
-        lock (gate)
+        try
         {
-            if (requests.TryGetValue(correlationId, out var delivery))
-                delivery.CouncilFinished = true;
+            lock (gate)
+            {
+                if (requests.TryGetValue(correlationId, out var delivery) && delivery.GoalId == goalId && !delivery.CouncilFinished &&
+                    delivery.ExpiresUtc > DateTimeOffset.UtcNow)
+                    Save(correlationId, delivery with { CouncilFinished = true });
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            logger.LogWarning(error, "Could not finish the PublisherStudio media request {CorrelationId}.", correlationId);
         }
     }
 
@@ -96,9 +138,13 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
             if (artifact?.ContentType != contentType || artifact.Length <= 0) return;
             lock (gate)
             {
-                if (runs.TryGetValue(id, out var correlationId) && requests.TryGetValue(correlationId, out var delivery) &&
-                    delivery.ExpiresUtc > DateTimeOffset.UtcNow && delivery.ContentType == contentType && delivery.Artifact is null)
-                    delivery.Artifact = (artifact, job.ArtifactSha256);
+                var (correlationId, delivery) = requests.FirstOrDefault(pair =>
+                    pair.Value.ExpiresUtc > DateTimeOffset.UtcNow && pair.Value.RunIds.Contains(id));
+                if (delivery is not null && delivery.ContentType == contentType && delivery.Artifact is null)
+                    Save(correlationId, delivery with
+                    {
+                        Artifact = new PublisherMediaDeliveryArtifact(artifact.ArtifactId, artifact.FileName, artifact.Length, job.ArtifactSha256)
+                    });
             }
         }
         catch (Exception error)
@@ -109,7 +155,7 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
 
     internal async Task<PublisherMediaReadResult> ReadAsync(string peerId, PublisherMediaReadRequest request, CancellationToken cancellationToken)
     {
-        (LocalAiArtifactDescriptor Descriptor, string Sha256)? published;
+        PublisherMediaDeliveryArtifact? published;
         string contentType;
         Guid[] completedRunIds;
         lock (gate)
@@ -121,9 +167,7 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
             contentType = delivery.ContentType;
             if (published is null && !delivery.CouncilFinished)
                 return new("Waiting");
-            completedRunIds = published is null
-                ? runs.Where(pair => pair.Value == request.CouncilCorrelationId).Select(pair => pair.Key).ToArray()
-                : [];
+            completedRunIds = delivery.RunIds;
         }
 
         if (published is null)
@@ -148,7 +192,9 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
             }
             if (published is null) return new("CompletedWithoutFile");
         }
-        var (artifact, sha256) = published.Value;
+        var artifact = artifacts.Resolve(published.ArtifactId, published.FileName);
+        if (artifact is null || artifact.Length != published.Length || artifact.ContentType != contentType)
+            return new("Unavailable");
         if (request.Offset < 0 || request.Offset >= artifact.Length ||
             (request.Offset != 0 || !string.IsNullOrEmpty(request.ArtifactId)) && request.ArtifactId != artifact.ArtifactId)
             return new("Unavailable");
@@ -175,7 +221,59 @@ public sealed class PublisherMediaDeliveryService(ILocalAiArtifactService artifa
             return new("Unavailable");
         }
 
-        return new("Ready", artifact.ArtifactId, artifact.FileName, artifact.ContentType, artifact.Length, request.Offset, data, sha256);
+        return new("Ready", artifact.ArtifactId, artifact.FileName, artifact.ContentType, artifact.Length, request.Offset, data, published.Sha256);
+    }
+
+    private Dictionary<Guid, PublisherMediaDeliveryRegistration> Load()
+    {
+        try
+        {
+            var data = protector.Unprotect(File.ReadAllBytes(storePath));
+            return Unexpired(JsonSerializer.Deserialize<Dictionary<Guid, PublisherMediaDeliveryRegistration>>(data) ?? []);
+        }
+        catch (FileNotFoundException) { return []; }
+        catch (DirectoryNotFoundException) { return []; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException)
+        {
+            logger.LogWarning(error, "Could not recover PublisherStudio media receipts.");
+            return [];
+        }
+    }
+
+    // Called under gate. Publish the new in-memory state only once the receipt is durable.
+    private void Save(Guid correlationId, PublisherMediaDeliveryRegistration delivery)
+    {
+        var updated = Unexpired(requests);
+        updated[correlationId] = delivery;
+        var directory = Path.GetDirectoryName(storePath)!;
+        Directory.CreateDirectory(directory);
+        var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
+        var data = protector.Protect(JsonSerializer.SerializeToUtf8Bytes(updated));
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(data);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temporary, storePath, overwrite: true);
+            requests = updated;
+        }
+        finally
+        {
+            try { File.Delete(temporary); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(error, "Could not remove a temporary PublisherStudio media receipt.");
+            }
+        }
+    }
+
+    private Dictionary<Guid, PublisherMediaDeliveryRegistration> Unexpired(
+        Dictionary<Guid, PublisherMediaDeliveryRegistration> deliveries)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return deliveries.Where(pair => pair.Value.ExpiresUtc > now).ToDictionary();
     }
 
     private string? GetGenerationContentType(string functionName) => functionName switch

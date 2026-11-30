@@ -8,8 +8,8 @@ internal sealed record PublisherMediaReadResult(string Status, string ArtifactId
     string ContentType = "", long Length = 0, long Offset = 0, byte[]? Data = null, string Sha256 = "");
 
 /// <summary>Tracks the source peer and first successful, matching media artifact for a Council request.</summary>
-internal sealed record PublisherMediaDeliveryRegistration(string PeerId, string ContentType, DateTimeOffset ExpiresUtc)
-{
-    internal (LocalAiArtifactDescriptor Descriptor, string Sha256)? Artifact { get; set; }
-    internal bool CouncilFinished { get; set; }
-}
+internal sealed record PublisherMediaDeliveryRegistration(string PeerId, Guid GoalId, string ContentType, DateTimeOffset ExpiresUtc,
+    Guid[] RunIds, bool CouncilFinished = false, PublisherMediaDeliveryArtifact? Artifact = null);
+
+/// <summary>Durable artifact identity and metadata. The path is resolved from the managed inventory on each read.</summary>
+internal sealed record PublisherMediaDeliveryArtifact(string ArtifactId, string FileName, long Length, string Sha256);

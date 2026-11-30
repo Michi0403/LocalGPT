@@ -132,6 +132,10 @@ internal sealed class DxAiFunctionJsonService(ILogger<DxAiFunctionJsonService> l
         }
     }
 
+    /// <inheritdoc />
+    public DxAiFunctionInvocationResult FromMediaJob(LocalAiRuntimeJobResult job) =>
+        job.Succeeded ? Success(job) : new() { Status = job.Status, Error = job.Message };
+
     /// <summary>
     /// Performs failed as part of the DevExpress AI function JSON service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
