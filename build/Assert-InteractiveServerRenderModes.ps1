@@ -23,7 +23,6 @@ $expected = [ordered]@{
     'Components/Pages/Index.razor' = '@rendermode InteractiveServer'
     'Components/Pages/Install.razor' = '@rendermode InteractiveServer'
     'Components/Pages/MinecraftModBuilder.razor' = '@rendermode InteractiveServer'
-    'Components/Pages/ModelCouncil.razor' = '@rendermode InteractiveServer'
     'Components/Pages/OneWireSecurity.razor' = '@rendermode InteractiveServer'
     'Components/Pages/ProjectMaintenance.razor' = '@rendermode InteractiveServer'
     'Components/Pages/Projects.razor' = '@rendermode InteractiveServer'
@@ -63,10 +62,16 @@ foreach ($relative in $inheritedThemeChildren) {
 # The exact non-prerendered route remains explicitly owned here, without a general opt-out.
 $reviewedNonPrerenderedPages = @('Components/Pages/DataManagement.razor', 'Components/Pages/GameStudio.razor')
 $pagesRoot = Join-Path $appRoot 'Components/Pages'
+if (@(Get-ChildItem -LiteralPath $pagesRoot -Recurse -File -Filter 'ModelCouncil.razor*').Count -gt 0) {
+    Fail 'The standalone ModelCouncil component was removed. Use Chat and Chat Configuration for Council.'
+}
 foreach ($file in @(Get-ChildItem -LiteralPath $pagesRoot -Recurse -File -Filter '*.razor')) {
     $text = [System.IO.File]::ReadAllText($file.FullName, $utf8)
     if ($text.IndexOf('@page ', [StringComparison]::Ordinal) -lt 0) { continue }
     $relative = $file.FullName.Substring($appRoot.Length + 1).Replace('\','/')
+    if ($text -match '(?im)^\s*@page\s+"/model-council(?:/|")') {
+        Fail "$relative restores the retired standalone Council route. Use Chat and Chat Configuration for Council."
+    }
     if ($relative -eq 'Components/Pages/Error.razor') {
         if ($text.IndexOf('@rendermode', [StringComparison]::Ordinal) -ge 0) { Fail 'Error.razor is the static fatal-error fallback and must not open a circuit.' }
         continue

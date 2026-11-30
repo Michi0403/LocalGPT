@@ -378,7 +378,7 @@
     "Topic": "LocalGPT Blazor/DevExpress page generation rules",
     "Scope": "Blazor frontend",
     "Content": "When generating LocalGPT UI, produce real .razor artifacts instead of C# classes that only build strings. Use @page, @rendermode InteractiveServer, @code blocks, dependency injection, and existing project styling such as main-container/top-container. Prefer known DevExpress Blazor components already used in this project: DxButton, DxCheckBox, DxComboBox, DxTextBox, DxMemo, DxSpinEdit, DxGrid, DxGridDataColumn, DxFormLayout, DxFormLayoutGroup, DxFormLayoutItem, DxLoadingPanel, DxMenu, DxGridLayout, and DXAiChat. Keep native commands and generated files in backend services with safe download routes.",
-    "HelpfulSources": "- GET /__diag/devexpress for local DevExpress package/import/service inventory.\r\n- Local project pages: Components/Pages/Chat.razor, Database.razor, Install.razor, ModelCouncil.razor.\r\n- a sample application sample zip inspected locally for server-interactive Razor + DevExpress patterns.",
+    "HelpfulSources": "- GET /__diag/devexpress for local DevExpress package/import/service inventory.\r\n- Local project pages: Components/Pages/Chat.razor (including Council), Database.razor, Install.razor.\r\n- a sample application sample zip inspected locally for server-interactive Razor + DevExpress patterns.",
     "Tags": "seed; blazor; devexpress; razor; dxaichat; artifacts",
     "Confidence": 90,
     "VerificationStatus": "UserVerified",

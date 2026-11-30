@@ -114,6 +114,8 @@ namespace LocalGPT
                 _ = app.MapHub<ChatHub>("/chathub");
                 app.MapStaticAssets();
                 app.MapHealthChecks("/health");
+                app.MapGet("/model-council", (HttpRequest request) =>
+                    Results.LocalRedirect((request.PathBase + new PathString("/chat")).Value!));
                 //should be autoresolved soon via MapControllers
                 //app.MapLocalGptDiagnosticEndpoints(logger);
                 //app.MapMinecraftDiagnosticEndpoints();

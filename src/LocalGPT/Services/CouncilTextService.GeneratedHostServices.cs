@@ -55,9 +55,9 @@ namespace LocalGPT.Services
                         new(
                             "AI Council",
                             "Original LocalGPT supports multi-model council talks, polls, missing-feature logs, and user-approved implementation artifacts.",
-                            "Generated Model Council page with minimum-member, poll-gate, feedback-log, and artifact-delivery requirements.",
+                            "Generated Chat includes the Council mode and its member, poll-gate, feedback-log, and artifact-delivery requirements.",
                             "Represented",
-                            "Components/Pages/ModelCouncil.razor and SOURCE_FIDELITY.md."),
+                            "Components/Pages/Chat.razor and SOURCE_FIDELITY.md."),
                         new(
                             "SQLite memory and knowledge",
                             "Original LocalGPT persists chats, thoughts, logs, knowledge, approvals, and benchmark feedback in SQLite.",

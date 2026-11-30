@@ -252,6 +252,11 @@
                 <span class="memory-status">@modelStatus</span>
             }
         </div>
+        <ProviderModelBenchmarkCouncilPanel Models="SelectedCouncilProviderModels"
+                                            BenchmarkApplied="OnChatBenchmarkCouncilAppliedAsync"
+                                            PerformancePresetSaved="OnBenchmarkPerformancePresetSavedAsync"
+                                            BenchmarkStarted="OnBenchmarkStartedAsync" />
+        <DxButton Text="Refresh provider models" Enabled="@(!isModelRefreshBusy)" Click="RefreshOllamaModelsAsync" />
         @if (OllamaCandidates.Count > 0 || UnavailableCouncilSelections.Count > 0)
         {
             <div class="council-picker" aria-label="DXAiChat council model picker">
@@ -324,10 +329,6 @@
 </DxFormLayout>
                     }
                 </div>
-                <ProviderModelBenchmarkCouncilPanel Models="SelectedCouncilProviderModels"
-                                                    BenchmarkApplied="OnChatBenchmarkCouncilAppliedAsync"
-                                                    PerformancePresetSaved="OnBenchmarkPerformancePresetSavedAsync"
-                                                    BenchmarkStarted="OnBenchmarkStartedAsync" />
             </div>
         }
         <details class="council-road-details" data-testid="council-hardware-road-editor">

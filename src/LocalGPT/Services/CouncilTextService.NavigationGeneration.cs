@@ -123,11 +123,6 @@ namespace LocalGPT.Services
                         <img class="generated-nav-icon generated-nav-icon-solid" src="/icons/nav/detail-solid.svg" alt="" aria-hidden="true" />
                         <span>DXAiChat</span>
                     </a>
-                    <a href="/model-council">
-                        <img class="generated-nav-icon generated-nav-icon-line" src="/icons/nav/catalog-line.svg" alt="" aria-hidden="true" />
-                        <img class="generated-nav-icon generated-nav-icon-solid" src="/icons/nav/catalog-solid.svg" alt="" aria-hidden="true" />
-                        <span>AI Council</span>
-                    </a>
                     <a href="/database">
                         <img class="generated-nav-icon generated-nav-icon-line" src="/icons/nav/dashboard-line.svg" alt="" aria-hidden="true" />
                         <img class="generated-nav-icon generated-nav-icon-solid" src="/icons/nav/dashboard-solid.svg" alt="" aria-hidden="true" />
@@ -325,7 +320,7 @@ namespace LocalGPT.Services
                 var secondaryHref = archetype switch
                 {
                     GeneratedSolutionArchetype.AiHost => "/models",
-                    GeneratedSolutionArchetype.LocalGpt => "/model-council",
+                    GeneratedSolutionArchetype.LocalGpt => "/database",
                     GeneratedSolutionArchetype.TacosPortal => "/menu",
                     GeneratedSolutionArchetype.BotBackend => "/conversations",
                     _ => "/knowledge"
@@ -333,7 +328,7 @@ namespace LocalGPT.Services
                 var secondaryLabel = archetype switch
                 {
                     GeneratedSolutionArchetype.AiHost => "Review model catalog",
-                    GeneratedSolutionArchetype.LocalGpt => "Review AI Council",
+                    GeneratedSolutionArchetype.LocalGpt => "Open SQLite database",
                     GeneratedSolutionArchetype.TacosPortal => "Review menu",
                     GeneratedSolutionArchetype.BotBackend => "Review conversations",
                     _ => "Review knowledge table"

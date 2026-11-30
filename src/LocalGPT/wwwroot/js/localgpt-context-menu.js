@@ -12,7 +12,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
     const copyableSelector = '[data-localgpt-copyable="true"],.demo-chat-content,.former-thought-content,pre,code';
 
     const routeLinks = [
-        ['Home', '/'], ['Chat', '/Chat'], ['AI Council', '/model-council'],
+        ['Home', '/'], ['Chat', '/chat'],
         ['Projects', '/projects'], ['Approvals & MFA', '/onewire-security'], ['Council teams', '/council-teams']
     ];
 

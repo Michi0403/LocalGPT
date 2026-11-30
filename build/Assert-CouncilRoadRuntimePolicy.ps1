@@ -41,10 +41,6 @@ Assert-SourceContract 'src/LocalGPT/Components/Shared/ProviderRuntimeManagementP
     'Max="@Catalog.MaxContextTokens"' `
     '@bind-Value="management.DefaultContextTokens" Min="128" Max="1048576"' `
     'Provider runtime default context editor must follow the persisted catalog'
-Assert-SourceContract 'src/LocalGPT/Components/Pages/ModelCouncil.razor' `
-    'MaxValue="@CouncilCatalog.MaxContextTokens"' `
-    '@bind-Value="Request.MaxContextTokens" MinValue="2048" MaxValue="262144"' `
-    'Standalone Council context editor must use the same model catalog maximum as execution'
 Assert-SourceContract 'src/LocalGPT/Services/Persistence/DatabaseInitializationService.SeedCore.cs' `
     '262144 may be a deliberate user setting' `
     'row\.ValueString\s*==\s*"262144"' `
@@ -53,6 +49,10 @@ Assert-SourceContract 'src/LocalGPT/Components/Pages/Chat.razor' `
     'Max="@Catalog.MaxCouncilContextTokens"' `
     '(Council answer tokens|Council context tokens)[\s\S]{0,175}Max="262144"' `
     'Chat token editors must follow the Council persisted limits, not fixed UI ceilings'
+Assert-SourceContract 'src/LocalGPT/Components/Pages/Chat.razor' `
+    '<ConfigurationWorkbenchPanel SectionKey="council"[^>]*>(?:(?!</ConfigurationWorkbenchPanel>)[\s\S])*?<ProviderModelBenchmarkCouncilPanel Models="SelectedCouncilProviderModels"' `
+    '' `
+    'Council benchmarks must use the model selection in Chat Configuration'
 Assert-SourceContract 'src/LocalGPT/Components/Shared/BoundedNumberEditor.razor' `
     'var offset = \(long\)normalized - Min;' '' `
     'Large runtime-policy maxima must not overflow step arithmetic in the number editor'
