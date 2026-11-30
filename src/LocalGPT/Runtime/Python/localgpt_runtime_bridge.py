@@ -112,17 +112,23 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
 
     if kind in ("image", "image-edit", "video", "image-to-video"):
         from diffusers import DiffusionPipeline
+        dtype = _dtype_for(torch, device)
+        if kind == "image-to-video" and dtype == torch.bfloat16:
+            config = DiffusionPipeline.load_config(model_path, local_files_only=True)
+            if config.get("_class_name") == "StableVideoDiffusionPipeline":
+                # Released Diffusers versions upcast the VAE's float32 image input path only for FP16 weights.
+                dtype = torch.float16
         if memory_strategy == "balanced":
             if not device.startswith("cuda") or torch.cuda.device_count() < 2:
                 raise ValueError("Balanced placement requires at least two visible devices within one compatible CUDA or ROCm PyTorch environment.")
             # Diffusers decides per-component placement; incompatible pipelines reject this explicitly.
             # AMD ROCm and NVIDIA CUDA runtimes must not be mixed inside this worker.
             pipe = DiffusionPipeline.from_pretrained(
-                model_path, torch_dtype=_dtype_for(torch, device), use_safetensors=True,
+                model_path, torch_dtype=dtype, use_safetensors=True,
                 local_files_only=True, trust_remote_code=bool(trust_remote_code), device_map="balanced")
         else:
             pipe = DiffusionPipeline.from_pretrained(
-                model_path, torch_dtype=_dtype_for(torch, device), use_safetensors=True,
+                model_path, torch_dtype=dtype, use_safetensors=True,
                 local_files_only=True, trust_remote_code=bool(trust_remote_code))
             if memory_strategy == "native":
                 pipe = pipe.to(device)
