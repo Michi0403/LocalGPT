@@ -377,7 +377,7 @@
             </label>
             <label title="Saving updates an existing preset with the same name instead of creating duplicates.">
                 <span>Preset name</span>
-                <DxTextBox @bind-Text="ModelPresetName" CssClass="localgpt-editor" MaxLength="160" NullText="My council team" />
+                <DxTextBox @bind-Text="ModelPresetName" BindValueMode="BindValueMode.OnInput" CssClass="localgpt-editor" MaxLength="160" NullText="My council team" />
             </label>
             <label class="inline-dx-check" title="Creates a database-first project/revision for each explicit AI Council run when no project is selected.">
                 <DxCheckBox @bind-Checked="CreateProjectPerCouncilRun" />
