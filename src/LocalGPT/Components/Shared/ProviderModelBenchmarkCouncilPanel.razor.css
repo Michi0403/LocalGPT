@@ -1,5 +1,6 @@
 .benchmark-council-panel {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: .75rem;
     padding: .9rem;
     border: 1px solid var(--bs-border-color, #ccd2da);
@@ -28,9 +29,14 @@
 }
 
 .benchmark-council-config {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
     gap: .55rem;
+}
+
+.benchmark-council-config > * {
+    flex: 1 1 13rem;
+    min-width: 0;
 }
 
 .benchmark-council-config label {
@@ -84,7 +90,7 @@
 
 .benchmark-reviewer-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
     gap: .35rem .7rem;
     max-height: none;
     overflow: visible;

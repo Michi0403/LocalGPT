@@ -12,8 +12,12 @@ public sealed class NutsBenchmarkAssessment(
     ILogger<NutsBenchmarkAssessment> logger)
 {
     internal const int MaximumScenarioCharacters = 262_144;
-    private const int MaximumCases = 256;
+    internal const int MaximumCases = 256;
+    internal const int MaximumAnswerProperties = 32;
     private readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly JsonSerializerOptions EditorJsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    internal string Serialize(NutsBenchmarkScenario scenario) => JsonSerializer.Serialize(scenario, EditorJsonOptions);
 
     internal NutsBenchmarkScenario Parse(string json)
     {
@@ -48,10 +52,10 @@ public sealed class NutsBenchmarkAssessment(
                 || string.IsNullOrWhiteSpace(scenarioCase.TeamKey) || scenarioCase.TeamKey.Length > 120
                 || string.IsNullOrWhiteSpace(scenarioCase.Role) || scenarioCase.Role.Length > 120
                 || string.IsNullOrWhiteSpace(scenarioCase.Prompt) || scenarioCase.Prompt.Length > 12_000
-                || scenarioCase.Expected is not { Count: > 0 and <= 32 }
+                || scenarioCase.Expected is not { Count: > 0 and <= MaximumAnswerProperties }
                 || scenarioCase.Expected.Any(pair => string.IsNullOrWhiteSpace(pair.Key)
                     || pair.Key.Length > 120 || pair.Value.ValueKind == JsonValueKind.Undefined))
-                throw new ArgumentException("Every case needs a unique name, Council team key, role, prompt and 1–32 expected JSON properties.");
+                throw new ArgumentException($"Every case needs a unique name, Council team key, role, prompt and 1–{MaximumAnswerProperties} expected JSON properties.");
 
             size += scenarioCase.Prompt.Length + scenarioCase.Expected.Sum(pair => pair.Key.Length + pair.Value.GetRawText().Length);
             if (size > MaximumScenarioCharacters)

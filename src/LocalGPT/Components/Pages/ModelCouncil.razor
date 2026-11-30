@@ -51,9 +51,40 @@
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext003">
         <div class="council-layout">
-        <div class="council-controls">
+        <div role="region" class="prompt-panel" aria-label="Council prompt">
+            <DxFormLayout>
+                <DxFormLayoutItem ColSpanMd="12">
+                    <Template Context="promptItem">
+                        <label>
+                            Council prompt
+                            <DxMemo @bind-Text="Request.Prompt" Rows="10" aria-label="Council prompt" />
+                        </label>
+                    </Template>
+                </DxFormLayoutItem>
+                <DxFormLayoutItem ColSpanMd="12">
+                    <Template Context="runItem">
+                        <div class="run-row">
+                            <DxButton Text="Run Council"
+                                      RenderStyle="ButtonRenderStyle.Primary"
+                                      RenderStyleMode="ButtonRenderStyleMode.Contained"
+                                      Enabled="@CanRun"
+                                      Click="RunCouncilAsync" />
+                            @if (isBusy)
+                            {
+                                <span class="muted" role="status">Models are negotiating. This can take a while on 20B/30B models.</span>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(statusText))
+                            {
+                                <span class="status-text" role="status">@statusText</span>
+                            }
+                        </div>
+                    </Template>
+                </DxFormLayoutItem>
+            </DxFormLayout>
+        </div>
+        <div role="region" class="council-controls council-models" aria-labelledby="council-models-heading">
             <div class="control-group">
-                <div class="control-title">Council Models</div>
+                <h2 id="council-models-heading" class="control-title">Council Models</h2>
                 @if (unavailableModelSelections.Count > 0)
                 {
                     <details class="muted">
@@ -72,7 +103,7 @@
                 }
                 else
                 {
-                    <div class="candidate-list provider-model-list">
+                    <div class="provider-model-list" role="region" aria-label="Available Council models" tabindex="0">
                         @foreach (var candidate in Candidates)
                         {
                             <ProviderModelPanel @key="candidate.SelectionKey" Model="candidate.ToReference()"
@@ -87,8 +118,6 @@
                 {
                     <p class="hint">Select at least two provider-qualified models for real negotiation. The same model name may safely be selected from different providers.</p>
                 }
-                <ProviderModelBenchmarkCouncilPanel Models="SelectedProviderModels"
-                                                    BenchmarkApplied="OnBenchmarkCouncilAppliedAsync" />
             </div>
 
             <div class="control-group">
@@ -104,45 +133,77 @@
                 </label>
             </div>
 
-            <div class="control-grid">
-                <label>
-                    Review rounds
-                    <DxSpinEdit @bind-Value="Request.MaxRounds" MinValue="0" MaxValue="3" />
-                </label>
-                <label>
-                    Parallel models per AI host
-                    <DxSpinEdit @bind-Value="Request.MaxParallelModels" MinValue="1" MaxValue="4" />
-                    <small>Each participating Ollama/AI PC gets this concurrency budget; the next Council phase still waits for every assigned member.</small>
-                </label>
-                <label>
-                    Max output tokens
-                    <DxSpinEdit @bind-Value="Request.MaxOutputTokens" MinValue="@CouncilCatalog.MinOutputTokens" MaxValue="@CouncilCatalog.MaxOutputTokens" Increment="1024" />
-                </label>
-                <label>
-                    Context tokens
-                    <DxSpinEdit @bind-Value="Request.MaxContextTokens" MinValue="@CouncilCatalog.MinContextTokens" MaxValue="@CouncilCatalog.MaxContextTokens" Increment="2048" />
-                </label>
-                <label>
-                    Timeout seconds
-                    <DxSpinEdit @bind-Value="Request.ModelTimeoutSeconds" MinValue="30" MaxValue="1800" Increment="30" />
-                </label>
-                <label>
-                    Ollama keep-alive
-                    <DxTextBox @bind-Text="KeepAliveText" NullText="auto" />
-                </label>
-                <label class="council-load-setting" title="Each model receives min + this percentage of its own configured min/max road range.">
-                    Hardware load
-                    <span class="bounded-load-editor">
-                        <DxSpinEdit Value="@Request.ResourceLoadPercent"
-                                    ValueChanged="@((int value) => Request.ResourceLoadPercent = Math.Clamp(value, 0, 100))"
-                                    MinValue="0"
-                                    MaxValue="100"
-                                    Increment="5" />
-                        <output>@Request.ResourceLoadPercent%</output>
-                    </span>
-                    <small>0% keeps the model at its configured minimum; 100% uses the configured maximum for that hardware road.</small>
-                </label>
-            </div>
+        </div>
+
+        <div role="region" class="council-controls council-run-settings" aria-labelledby="council-settings-heading">
+            <h2 id="council-settings-heading" class="control-title">Run settings</h2>
+            <DxFormLayout CssClass="council-field-layout">
+                <DxFormLayoutItem ColSpanSm="6">
+                    <Template Context="settingItem1">
+                        <label>
+                            Review rounds
+                            <DxSpinEdit @bind-Value="Request.MaxRounds" MinValue="0" MaxValue="3" />
+                        </label>
+                    </Template>
+                </DxFormLayoutItem>
+                <DxFormLayoutItem ColSpanSm="6">
+                    <Template Context="settingItem2">
+                        <label>
+                            Parallel models per AI host
+                            <DxSpinEdit @bind-Value="Request.MaxParallelModels" MinValue="1" MaxValue="4" />
+                            <small>Each participating Ollama/AI PC gets this concurrency budget; the next Council phase still waits for every assigned member.</small>
+                        </label>
+                    </Template>
+                </DxFormLayoutItem>
+                <DxFormLayoutItem ColSpanSm="6">
+                    <Template Context="settingItem3">
+                        <label>
+                            Max output tokens
+                            <DxSpinEdit @bind-Value="Request.MaxOutputTokens" MinValue="@CouncilCatalog.MinOutputTokens" MaxValue="@CouncilCatalog.MaxOutputTokens" Increment="1024" />
+                        </label>
+                    </Template>
+                </DxFormLayoutItem>
+                <DxFormLayoutItem ColSpanSm="6">
+                    <Template Context="settingItem4">
+                        <label>
+                            Context tokens
+                            <DxSpinEdit @bind-Value="Request.MaxContextTokens" MinValue="@CouncilCatalog.MinContextTokens" MaxValue="@CouncilCatalog.MaxContextTokens" Increment="2048" />
+                        </label>
+                    </Template>
+                </DxFormLayoutItem>
+                <DxFormLayoutItem ColSpanSm="6">
+                    <Template Context="settingItem5">
+                        <label>
+                            Timeout seconds
+                            <DxSpinEdit @bind-Value="Request.ModelTimeoutSeconds" MinValue="30" MaxValue="1800" Increment="30" />
+                        </label>
+                    </Template>
+                </DxFormLayoutItem>
+                <DxFormLayoutItem ColSpanSm="6">
+                    <Template Context="settingItem6">
+                        <label>
+                            Ollama keep-alive
+                            <DxTextBox @bind-Text="KeepAliveText" NullText="auto" />
+                        </label>
+                    </Template>
+                </DxFormLayoutItem>
+                <DxFormLayoutItem ColSpanSm="12">
+                    <Template Context="settingItem7">
+                        <label title="Each model receives min + this percentage of its own configured min/max road range.">
+                            Hardware load
+                            <span class="bounded-load-editor">
+                                <DxSpinEdit Value="@Request.ResourceLoadPercent"
+                                            ValueChanged="@((int value) => Request.ResourceLoadPercent = Math.Clamp(value, 0, 100))"
+                                            MinValue="0"
+                                            MaxValue="100"
+                                            Increment="5" />
+                                <output>@Request.ResourceLoadPercent%</output>
+                            </span>
+                            <small>0% keeps the model at its configured minimum; 100% uses the configured maximum for that hardware road.</small>
+                        </label>
+                    </Template>
+                </DxFormLayoutItem>
+            </DxFormLayout>
             <div class="run-row">
                 <DxButton Text="Low GPU Preset"
                           RenderStyle="ButtonRenderStyle.Secondary"
@@ -191,9 +252,11 @@
                     Prepare code-generation change review
                 </label>
             </div>
+        </div>
 
+        <div role="region" class="council-controls council-context" aria-label="Council project and memory">
             <div class="control-group">
-                <div class="control-title">Project cooperation</div>
+                <h2 class="control-title">Project cooperation</h2>
                 <label>
                     Project
                     <DxComboBox Data="@ProjectSelectionOptions"
@@ -225,7 +288,7 @@
             </div>
 
             <div class="control-group">
-                <div class="control-title">Continue Council Memory</div>
+                <h2 class="control-title">Continue Council Memory</h2>
                 @if (SavedCouncilConversations.Count == 0)
                 {
                     <p class="muted">No saved council conversations yet.</p>
@@ -261,27 +324,9 @@
                 }
             </div>
         </div>
-
-        <div class="prompt-panel">
-            <label>
-                Council prompt
-                <DxMemo @bind-Text="Request.Prompt" Rows="14" />
-            </label>
-            <div class="run-row">
-                <DxButton Text="Run Council"
-                          RenderStyle="ButtonRenderStyle.Primary"
-                          RenderStyleMode="ButtonRenderStyleMode.Contained"
-                          Enabled="@CanRun"
-                          Click="RunCouncilAsync" />
-                @if (isBusy)
-                {
-                    <span class="muted">Models are negotiating. This can take a while on 20B/30B models.</span>
-                }
-                else if (!string.IsNullOrWhiteSpace(statusText))
-                {
-                    <span class="status-text">@statusText</span>
-                }
-            </div>
+        <div class="council-benchmark">
+            <ProviderModelBenchmarkCouncilPanel Models="SelectedProviderModels"
+                                                BenchmarkApplied="OnBenchmarkCouncilAppliedAsync" />
         </div>
     </div>
     </Template>

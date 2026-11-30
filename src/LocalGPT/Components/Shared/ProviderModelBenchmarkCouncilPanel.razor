@@ -32,16 +32,11 @@
 
     <details>
         <summary>NUTS role assessment</summary>
-        <label class="benchmark-option">
-            <DxCheckBox @bind-Checked="runNutsScenario" Enabled="@(!isBusy)" />
-            <span>Run the scenario below on selected benchmark-capable models</span>
-        </label>
-        <label>
-            <span>Scenario JSON</span>
-            <DxMemo @bind-Text="nutsScenarioJson" BindValueMode="BindValueMode.OnInput" Rows="12" ReadOnly="@isBusy" />
-        </label>
-        <DxButton Text="Save as default" Enabled="@(!isBusy)" Click="@SaveDefaultNutsScenarioAsync" />
-        <small>For LoRA comparison, set heldOut to true only for cases excluded from training and tuning. Select the base model and the provider-published adapter model before running.</small>
+        <DxCheckBox @bind-Checked="runNutsScenario" Enabled="@(!isBusy)">
+            Run this scenario on selected benchmark-capable models
+        </DxCheckBox>
+        <NutsBenchmarkScenarioEditor @ref="scenarioEditor" InitialJson="@nutsScenarioJson" Disabled="@isBusy"
+                                     SaveDefault="@SaveDefaultNutsScenarioAsync" SaveStatus="@scenarioSaveStatus" />
     </details>
 
     <div class="benchmark-council-config">
@@ -334,6 +329,8 @@
         && AdapterBaseOptions.Any(option => option.Value == evidence.ModelSelectionKey);
     /// <summary>The scenario used for the next NUTS assessment.</summary>
     string nutsScenarioJson = string.Empty;
+    string scenarioSaveStatus = string.Empty;
+    NutsBenchmarkScenarioEditor? scenarioEditor;
 
     /// <inheritdoc />
     protected override void OnInitialized()
@@ -353,25 +350,25 @@
     private async Task SaveDefaultNutsScenarioAsync()
     {
         var saved = false;
+        scenarioSaveStatus = string.Empty;
         isBusy = true;
         try
         {
-            var scenario = NutsAssessment.Parse(nutsScenarioJson);
-            NutsAssessment.ValidateDefinition(scenario);
+            var scenario = GetEditedScenario();
             await NutsAssessment.ValidateRolesAsync(scenario, CancellationToken.None);
-            await ScenarioVariables.SetAsync("NutsDefaultBenchmarkScenarioJson", nutsScenarioJson);
+            await ScenarioVariables.SetAsync("NutsDefaultBenchmarkScenarioJson", NutsAssessment.Serialize(scenario));
             saved = true;
             await Task.Run(() => RuntimePolicy.Reload());
-            statusText = "Default NUTS benchmark scenario saved.";
+            scenarioSaveStatus = "Default NUTS benchmark scenario saved.";
         }
         catch (ArgumentException exception) when (!saved)
         {
-            statusText = exception.Message;
+            scenarioSaveStatus = exception.Message;
         }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Updating the default NUTS benchmark scenario failed.");
-            statusText = saved
+            scenarioSaveStatus = saved
                 ? "The scenario was saved. Restart LocalGPT to reload it for new sessions."
                 : "The default NUTS benchmark scenario could not be saved.";
         }
@@ -380,6 +377,9 @@
             isBusy = false;
         }
     }
+
+    private NutsBenchmarkScenario GetEditedScenario() => scenarioEditor?.GetScenario()
+        ?? throw new ArgumentException("Open the NUTS scenario editor before running or saving the scenario.");
     /// <summary>
     /// Stores the internal max seconds state used by <see cref="ProviderModelBenchmarkCouncilPanel"/> while executing its surrounding workflow.
     /// </summary>
@@ -510,6 +510,19 @@
     /// <returns>A task that completes when the operation has finished.</returns>
     async Task RunAsync()
     {
+        NutsBenchmarkScenario? scenario = null;
+        if (runNutsScenario)
+        {
+            try
+            {
+                scenario = GetEditedScenario();
+            }
+            catch (ArgumentException exception)
+            {
+                statusText = exception.Message;
+                return;
+            }
+        }
         benchmarkCts?.Cancel();
         benchmarkCts?.Dispose();
         benchmarkCts = new CancellationTokenSource();
@@ -524,7 +537,6 @@
         statusText = $"Benchmark Council {activeRunId.Value.ToString("N")[..8]} is running. Open its Chat transcript to watch or stop the live session.";
         try
         {
-            var scenario = runNutsScenario ? NutsAssessment.Parse(nutsScenarioJson) : null;
             var benchmarkTask = BenchmarkService.RunAsync(new ProviderModelBenchmarkRequest
             {
                 RunId = activeRunId.Value,

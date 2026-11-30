@@ -1,0 +1,150 @@
+@using System.Text.Json
+@inject ILogger<NutsBenchmarkScenarioEditor> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary nuts-scenario-editor">
+    <DxFormLayout CssClass="razor-component-layout-owner NutsBenchmarkScenarioEditor">
+        <DxFormLayoutItem Caption="Scenario name" ColSpanMd="6">
+            <DxTextBox @bind-Text="scenarioName" BindValueMode="BindValueMode.OnInput" MaxLength="120" ReadOnly="@Disabled" aria-label="Scenario name" />
+        </DxFormLayoutItem>
+        <DxFormLayoutItem ColSpanMd="6">
+            <DxCheckBox @bind-Checked="heldOut" Enabled="@(!Disabled)">Held out from training and tuning</DxCheckBox>
+            <small>For a LoRA comparison, select the base and published adapter from the model list and use cases excluded from training and tuning.</small>
+        </DxFormLayoutItem>
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="workspaceItem">
+                <div class="scenario-workspace">
+                    <div class="scenario-case-nav">
+                        <DxFormLayout>
+                            <DxFormLayoutItem ColSpanMd="12">
+                                <div class="scenario-row">
+                                    <h3>Cases</h3>
+                                    <span>@cases.Count @(cases.Count == 1 ? "case" : "cases")</span>
+                                </div>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem Caption="Case to edit" ColSpanMd="12">
+                                <DxComboBox TData="CaseDraft" TValue="Guid" Data="@cases" @bind-Value="selectedCaseId"
+                                            TextFieldName="@nameof(CaseDraft.DisplayName)" ValueFieldName="@nameof(CaseDraft.Id)"
+                                            Enabled="@(!Disabled && cases.Count > 0)" aria-label="Case to edit" />
+                                <div class="scenario-actions">
+                                    <DxButton Text="Add case" Enabled="@(!Disabled && cases.Count < NutsBenchmarkAssessment.MaximumCases)" Click="AddCase" />
+                                    <DxButton Text="Duplicate case" Enabled="@(!Disabled && CurrentCase is not null && cases.Count < NutsBenchmarkAssessment.MaximumCases)" Click="DuplicateCase" />
+                                    <DxButton Text="Move up" Enabled="@(!Disabled && CurrentIndex > 0)" Click="@(() => MoveCase(-1))" />
+                                    <DxButton Text="Move down" Enabled="@(!Disabled && CurrentIndex >= 0 && CurrentIndex < cases.Count - 1)" Click="@(() => MoveCase(1))" />
+                                    <DxButton Text="Remove case" Enabled="@(!Disabled && CurrentCase is not null)" Click="RemoveCase" />
+                                </div>
+                            </DxFormLayoutItem>
+                        </DxFormLayout>
+                    </div>
+                    <div class="scenario-case-fields">
+                        <DxFormLayout>
+                            @if (CurrentCase is { } item)
+                            {
+                                <DxFormLayoutItem Caption="Case name" ColSpanMd="12" @key="item.Id">
+                                    <DxTextBox @bind-Text="item.Name" BindValueMode="BindValueMode.OnInput" MaxLength="120" ReadOnly="@Disabled" aria-label="Case name" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="Council team" ColSpanMd="6">
+                                    <DxComboBox TData="LocalGptSelectionOption<string>" TValue="string" Data="@TeamOptions(item.TeamKey)"
+                                                Value="@item.TeamKey" ValueChanged="@((string key) => ChangeTeam(item, key))"
+                                                TextFieldName="Label" ValueFieldName="Value" Enabled="@(!Disabled && !loadingTeams)"
+                                                NullText="Select a team" aria-label="Council team" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="AI role" ColSpanMd="6">
+                                    <DxComboBox TData="LocalGptSelectionOption<string>" TValue="string" Data="@RoleOptions(item)" Value="@item.Role" ValueChanged="@((string role) => item.Role = role ?? string.Empty)"
+                                                TextFieldName="Label" ValueFieldName="Value" Enabled="@(!Disabled && !loadingTeams && !string.IsNullOrWhiteSpace(item.TeamKey))"
+                                                NullText="Select a role" aria-label="AI role" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="Prompt sent to the model" ColSpanMd="12">
+                                    <DxMemo @bind-Text="item.Prompt" BindValueMode="BindValueMode.OnInput" Rows="5" ReadOnly="@Disabled" aria-label="Prompt sent to the model" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanMd="12" Context="expectedAnswerItem">
+                                    <div class="scenario-row">
+                                        <h4>Expected answer</h4>
+                                        <DxButton Text="Add property" Enabled="@(!Disabled && item.Answers.Count < NutsBenchmarkAssessment.MaximumAnswerProperties)" Click="@(() => item.Answers.Add(new()))" />
+                                    </div>
+                                    <small>Each row is a property in the model’s JSON reply. The expected values are used for scoring.</small>
+                                    @foreach (var answer in item.Answers)
+                                    {
+                                        <div class="scenario-answer" @key="answer">
+                                            <DxFormLayout>
+                                                <DxFormLayoutItem Caption="Property name" ColSpanMd="5">
+                                                    <DxTextBox @bind-Text="answer.Name" BindValueMode="BindValueMode.OnInput" MaxLength="120" ReadOnly="@Disabled" aria-label="Property name" />
+                                                </DxFormLayoutItem>
+                                                <DxFormLayoutItem Caption="Value type" ColSpanMd="4">
+                                                    <DxComboBox Data="@ValueKinds" @bind-Value="answer.Kind" TextFieldName="Label" ValueFieldName="Value" Enabled="@(!Disabled)" aria-label="Value type" />
+                                                </DxFormLayoutItem>
+                                                <DxFormLayoutItem ColSpanMd="3">
+                                                    <DxButton Text="Remove property" Enabled="@(!Disabled)" Click="@(() => item.Answers.Remove(answer))" />
+                                                </DxFormLayoutItem>
+                                                <DxFormLayoutItem Caption="Expected value" ColSpanMd="12">
+                                                    @switch (answer.Kind)
+                                                    {
+                                                        case JsonValueKind.True:
+                                                            <DxCheckBox @bind-Checked="answer.Boolean" Enabled="@(!Disabled)">True</DxCheckBox>
+                                                            break;
+                                                        case JsonValueKind.Null:
+                                                            <code>null</code>
+                                                            break;
+                                                        case JsonValueKind.Number:
+                                                            <DxTextBox @bind-Text="answer.Text" BindValueMode="BindValueMode.OnInput" ReadOnly="@Disabled" aria-label="Expected value" />
+                                                            break;
+                                                        default:
+                                                            <DxMemo @bind-Text="answer.Text" BindValueMode="BindValueMode.OnInput" Rows="@((answer.Kind is JsonValueKind.Object or JsonValueKind.Array) ? 4 : 2)"
+                                                                    ReadOnly="@Disabled" aria-label="Expected value" />
+                                                            break;
+                                                    }
+                                                </DxFormLayoutItem>
+                                            </DxFormLayout>
+                                        </div>
+                                    }
+                                </DxFormLayoutItem>
+                            }
+                        </DxFormLayout>
+                    </div>
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+
+        <DxFormLayoutItem ColSpanMd="12" Context="advancedOptionsItem">
+            <details class="scenario-advanced">
+                <summary>Version and JSON import or export</summary>
+                <DxFormLayout>
+                    <DxFormLayoutItem Caption="Scenario ID" ColSpanMd="8">
+                        <DxTextBox @bind-Text="scenarioId" BindValueMode="BindValueMode.OnInput" ReadOnly="@Disabled" aria-label="Scenario ID" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Revision" ColSpanMd="4">
+                        <DxSpinEdit @bind-Value="revision" MinValue="@((int?)1)" ReadOnly="@Disabled" aria-label="Scenario revision" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <DxButton Text="Assign new scenario ID" Enabled="@(!Disabled && string.IsNullOrWhiteSpace(scenarioId))" Click="AssignIdentity" />
+                        <small>Leave both fields blank for an unversioned scenario. Increase the revision when changing a versioned scenario.</small>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Scenario JSON" ColSpanMd="12">
+                        <DxMemo Text="@jsonText" TextChanged="EditJson" BindValueMode="BindValueMode.OnInput" Rows="12" ReadOnly="@Disabled" aria-label="Scenario JSON" />
+                        <div class="scenario-actions">
+                            <DxButton Text="Apply JSON to form" Enabled="@(!Disabled && !string.IsNullOrWhiteSpace(jsonText))" Click="ImportJson" />
+                            <DxButton Text="Generate JSON from form" Enabled="@(!Disabled && !jsonPending)" Click="ExportJson" />
+                            <DxButton Text="Discard JSON edits" Enabled="@(!Disabled && jsonPending)" Click="DiscardJson" />
+                        </div>
+                    </DxFormLayoutItem>
+                </DxFormLayout>
+            </details>
+        </DxFormLayoutItem>
+        <DxFormLayoutItem ColSpanMd="12">
+            <DxButton Text="Save as default" Enabled="@(!Disabled)" Click="SaveDefault" />
+            @if (SaveStatus.Length > 0)
+            {
+                <p role="status">@SaveStatus</p>
+            }
+            @if (teamError.Length > 0)
+            {
+                <p role="alert">@teamError</p>
+            }
+            @if (editorMessage.Length > 0)
+            {
+                <p role="status">@editorMessage</p>
+            }
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>

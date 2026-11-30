@@ -1,0 +1,56 @@
+.nuts-scenario-editor {
+    margin-block: 0.8rem;
+}
+
+.scenario-workspace {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-start;
+}
+
+.scenario-case-nav {
+    flex: 1 1 14rem;
+    min-width: 0;
+}
+
+.scenario-case-fields {
+    flex: 3 1 26rem;
+    min-width: 0;
+}
+
+.scenario-row,
+.scenario-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.scenario-row {
+    justify-content: space-between;
+}
+
+.scenario-row h3,
+.scenario-row h4 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.scenario-actions,
+.scenario-answer {
+    margin-block-start: 0.65rem;
+}
+
+.scenario-case-nav,
+.scenario-answer,
+.scenario-advanced {
+    border: 1px solid var(--bs-border-color, currentColor);
+    border-radius: 0.55rem;
+    padding: 0.5rem;
+}
+
+.scenario-advanced summary {
+    cursor: pointer;
+}
