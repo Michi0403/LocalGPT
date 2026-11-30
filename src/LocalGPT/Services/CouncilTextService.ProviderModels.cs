@@ -21,7 +21,7 @@ public sealed partial class CouncilTextService
         {
             ArgumentNullException.ThrowIfNull(models);
             return string.Join("\n", models
-                .Select(model => model.SelectionKey)
+                .Select(model => $"{model.SelectionKey}|{model.SupportsBenchmark}")
                 .OrderBy(value => value, StringComparer.OrdinalIgnoreCase));
         }
         catch (Exception exception)

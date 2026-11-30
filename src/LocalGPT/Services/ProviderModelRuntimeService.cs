@@ -881,13 +881,24 @@ public sealed class ProviderModelRuntimeService(
                     var digest = item.TryGetProperty("digest", out var digestProperty) && digestProperty.ValueKind == JsonValueKind.String
                         ? digestProperty.GetString() ?? string.Empty
                         : string.Empty;
+                    // Older Ollama releases omit capabilities from tags. Keep those routes selectable.
+                    var capabilities = item.TryGetProperty("capabilities", out var capabilityProperty)
+                        && capabilityProperty.ValueKind == JsonValueKind.Array
+                        ? capabilityProperty.EnumerateArray()
+                            .Where(capability => capability.ValueKind == JsonValueKind.String)
+                            .Select(capability => capability.GetString())
+                            .ToHashSet(StringComparer.OrdinalIgnoreCase)
+                        : null;
+                    var embeddingOnly = capabilities is not null && capabilities.Contains("embedding") && !capabilities.Contains("completion");
+                    if (embeddingOnly)
+                        details = $"{details} Ollama advertises embeddings without chat completion.".Trim();
                     results.Add(new MultiModelCouncilModelCandidate(
                         name.Trim(), "Ollama", endpoint,
                         IsInstalled: true, IsConfigured: false, IsLoaded: running.Contains(name),
                         Details: details,
                         ProviderKind: ProviderModelKinds.Ollama,
                         IsLocal: IsLocalEndpoint(endpoint),
-                        SupportsBenchmark: true) { RevisionDigest = digest });
+                        SupportsBenchmark: !embeddingOnly) { RevisionDigest = digest });
                 }
             }
             return results;

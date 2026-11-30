@@ -34,7 +34,7 @@
         <summary>NUTS role assessment</summary>
         <label class="benchmark-option">
             <DxCheckBox @bind-Checked="runNutsScenario" Enabled="@(!isBusy)" />
-            <span>Run the scenario below on every selected model</span>
+            <span>Run the scenario below on selected benchmark-capable models</span>
         </label>
         <label>
             <span>Scenario JSON</span>
@@ -94,7 +94,7 @@
         <summary>Independent benchmark reviewers (@SelectedReviewerCount selected)</summary>
         <p>Provider-qualified reviewers are independent from benchmark targets. Reviewers follow your ordered Preferred Council models (Data Management); other models rank after them.</p>
         <div class="benchmark-reviewer-grid">
-            @foreach (var reviewer in Models.OrderBy(ReviewerPolicy.GetPriority).ThenBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase))
+            @foreach (var reviewer in Models.Where(model => model.SupportsBenchmark).OrderBy(ReviewerPolicy.GetPriority).ThenBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase))
             {
                 <label>
                     <DxCheckBox ValidationEnabled="false" Checked="@reviewerSelectionKeys.Contains(reviewer.SelectionKey)"
@@ -106,7 +106,11 @@
     </details>
 
     <div class="benchmark-council-actions">
-        <DxButton CssClass="btn btn-primary" Enabled="@(!(isBusy || Models.Count == 0))" Click="RunAsync">Benchmark all selected models</DxButton>
+        <DxButton CssClass="btn btn-primary" Enabled="@(!isBusy && Models.Any(model => model.SupportsBenchmark))" Click="RunAsync">Benchmark all selected models</DxButton>
+        @if (Models.Any(model => !model.SupportsBenchmark))
+        {
+            <small>Chat benchmarks skip selected models without a supported completion endpoint.</small>
+        }
         @if (isBusy)
         {
             <DxButton CssClass="btn btn-outline-danger" Click="Cancel">Cancel</DxButton>
@@ -476,14 +480,15 @@
             statusText = "Selection changed. Run Benchmark Council again before applying recommendations.";
         }
 
-        var availableReviewerKeys = Models.Select(model => model.SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var reviewableModels = Models.Where(model => model.SupportsBenchmark).ToList();
+        var availableReviewerKeys = reviewableModels.Select(model => model.SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
         reviewerSelectionKeys.RemoveWhere(key => !availableReviewerKeys.Contains(key));
         if (reviewerSelectionKeys.Count == 0)
         {
-            foreach (var reviewer in Models
+            foreach (var reviewer in reviewableModels
                 .OrderBy(ReviewerPolicy.GetPriority)
                 .ThenBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .Take(Math.Min(2, Models.Count)))
+                .Take(2))
             {
                 reviewerSelectionKeys.Add(reviewer.SelectionKey);
             }
