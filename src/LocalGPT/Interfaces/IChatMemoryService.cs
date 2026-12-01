@@ -20,6 +20,8 @@ namespace LocalGPT.Interfaces
         /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
         /// <returns>The collection produced by the operation.</returns>
         Task<IReadOnlyList<ChatMemoryConversationSummary>> GetConversationsAsync(int take = 50, CancellationToken cancellationToken = default);
+
+        Task<Guid?> FindCouncilConversationIdAsync(string marker, string preferredProvider, CancellationToken cancellationToken = default);
         /// <summary>
         /// Loads conversation as part of the chat memory service workflow, applying the service's runtime policy, state management, and diagnostics as required.
         /// </summary>

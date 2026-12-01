@@ -292,6 +292,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                             maximumSubjectAttempts,
                             message => Publish($"  {message}"),
                             PublishProviderStream,
+                            request.OwnLiveSession
+                                ? () => liveSessions.Append(report.RunId, $"\n\n<!--localgpt-council-stream-complete:{Guid.NewGuid():N}-->\n\n")
+                                : null,
                             runToken).ConfigureAwait(false);
 
                         if (profileResult.Tasks.Any(task => task.Succeeded))

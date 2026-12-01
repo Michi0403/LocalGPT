@@ -964,6 +964,7 @@ namespace LocalGPT.Components.Pages
     /// Stores the internal live council list refresh scheduled state used by <see cref="Chat"/> while executing its surrounding workflow.
     /// </summary>
     int liveCouncilListRefreshScheduled;
+    Guid[] lastRenderedLiveCouncilIds = [];
     /// <summary>Whether the Live Council feed also renders the ordered transcript (it is always rendered inside the Council chat message).</summary>
     bool liveFeedTranscriptVisible;
     /// <summary>Council run whose chat restore was requested before the provider sessions (including the Council session) existed.</summary>
@@ -1061,7 +1062,10 @@ namespace LocalGPT.Components.Pages
     /// Gets the running live council sessions collection maintained or exposed by this chat instance for downstream processing.
     /// </summary>
     /// <value>The running live council sessions value exposed by <see cref="Chat"/>.</value>
-    IReadOnlyList<CouncilLiveSessionSummary> RunningLiveCouncilSessions => CouncilLiveSessions.GetActiveSummaries();
+    IReadOnlyList<CouncilLiveSessionSummary> RunningLiveCouncilSessions => CouncilLiveSessions.GetActiveSummaries()
+        .OrderByDescending(session => session.StartedAtUtc)
+        .ThenBy(session => session.RunId)
+        .ToArray();
     /// <summary>
     /// Gets the active live council session value that forms part of the chat state consumed or produced by the surrounding workflow.
     /// </summary>

@@ -156,6 +156,7 @@
         </div>
         @if (ModelsList.Any(session => !session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase)))
         {
+            var selectedProviderModels = SelectedCouncilProviderModels;
             <details class="chat-individual-model-controls" data-testid="chat-individual-model-controls">
                 <summary>Individual model properties and benchmarking</summary>
                 <p class="memory-status">Each model stays bound to its provider and endpoint, even when another provider exposes the same model name.</p>
@@ -167,7 +168,7 @@
                                             ShowUseAction="true"
                                             UseActionText="Use in Chat"
                                             Activated="SelectProviderModelFromPanelAsync"
-                                            CouncilModels="SelectedCouncilProviderModels"
+                                            CouncilModels="selectedProviderModels"
                                             BenchmarkApplied="OnChatBenchmarkAppliedAsync"
                                             PerformancePresetSaved="OnBenchmarkPerformancePresetSavedAsync"
                                             BenchmarkStarted="OnBenchmarkStartedAsync" />
@@ -178,6 +179,7 @@
                         </ConfigurationWorkbenchPanel>
 
                         <ConfigurationWorkbenchPanel SectionKey="council" ActiveKey="@ActiveChatConfigurationSection" AriaLabel="AI Council configuration">
+        @{ var selectedCouncilModels = SelectedCouncilProviderModels; }
         <details id="localgpt-council-controls" class="council-command-center" data-testid="council-command-center" open>
             <summary title="Open model, hardware, team and artifact settings for AI Council runs.">
                 <span>AI Council controls</span>
@@ -262,6 +264,7 @@
             <div class="council-picker" aria-label="DXAiChat council model picker">
                 <div>
                     <strong>DXAiChat Council Members</strong>
+                    <span class="memory-status" aria-live="polite">@SelectedCouncilModelNames.Count selected for the next run</span>
                     <span class="memory-status">Select models from any configured provider. Provider-qualified identities prevent same-name collisions.</span>
                 </div>
                 @if (UnavailableCouncilSelections.Count > 0)
@@ -297,7 +300,7 @@
                 <div class="council-provider-hosts" data-testid="council-provider-hosts">
                     @foreach (var host in CouncilProviderHosts)
                     {
-                        <DxFormLayout CssClass="razor-section-layout-owner">
+                        <DxFormLayout @key="host.Key" CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext003">
         <div class="council-provider-host" @key="host.Key">
@@ -317,7 +320,7 @@
                                     <ProviderModelPanel @key="candidate.SelectionKey" Model="candidate.ToReference()"
                                                         Selected="@SelectedCouncilModelNames.Contains(candidate.SelectionKey, StringComparer.OrdinalIgnoreCase)"
                                                         SelectedChanged="@(selected => ToggleCouncilModel(candidate.SelectionKey, selected))"
-                                                        CouncilModels="SelectedCouncilProviderModels"
+                                                        CouncilModels="selectedCouncilModels"
                                                         BenchmarkApplied="OnChatBenchmarkAppliedAsync"
                                                         PerformancePresetSaved="OnBenchmarkPerformancePresetSavedAsync"
                                                         BenchmarkStarted="OnBenchmarkStartedAsync" />
@@ -659,8 +662,9 @@
         {
             var newestLiveSession = RunningLiveCouncilSessions[0];
             <div class="chat-live-session-inline-info" aria-live="off">
-                <span><strong>Live Council @ShortCouncilRunId(newestLiveSession.RunId)</strong> is running in a separate chat. Join its transcript to send it a message.</span>
+                <span><strong>Live Council @ShortCouncilRunId(newestLiveSession.RunId)</strong> is running in a separate chat.</span>
                 <DxButton CssClass="localgpt-rounded-action localgpt-action-primary" Text="Join live transcript"
+                          Enabled="CanAttachCouncilChat"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
                           Click="@(() => JoinCouncilSessionAsync(newestLiveSession.RunId))" />
@@ -1021,6 +1025,7 @@
             @if (CanJoinSelectedCouncilRun)
             {
                 <DxButton CssClass="localgpt-rounded-action localgpt-action-primary" Text="Rejoin selected transcript"
+                          Enabled="CanAttachCouncilChat"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
                           Click="RejoinSelectedCouncilSessionAsync" />
@@ -1029,6 +1034,7 @@
             {
                 var joinableLiveSession = RunningLiveCouncilSessions[0];
                 <DxButton CssClass="localgpt-rounded-action localgpt-action-primary" Text="@($"Join live Council {ShortCouncilRunId(joinableLiveSession.RunId)}")"
+                          Enabled="CanAttachCouncilChat"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
                           Click="@(() => JoinCouncilSessionAsync(joinableLiveSession.RunId))" />

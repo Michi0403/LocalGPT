@@ -27,6 +27,7 @@ namespace LocalGPT.Services
     /// <param name="maximumAttempts">Absolute subject-send budget shared by corrective and repetition retries.</param>
     /// <param name="publish">User-visible benchmark progress callback.</param>
     /// <param name="providerStream">Raw provider-stream callback used to preserve token boundaries and provider-visible trace evidence.</param>
+    /// <param name="sealLiveSegment">Closes the completed case in a standalone live transcript.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     private async Task RunProfileAsync(
         Guid runId,
@@ -39,6 +40,7 @@ namespace LocalGPT.Services
         int maximumAttempts,
         Action<string> publish,
         Action<string> providerStream,
+        Action? sealLiveSegment,
         CancellationToken cancellationToken)
     {
         var boundedRepetitionRecoveryAttempts = Math.Clamp(repetitionRecoveryAttempts, 0, BenchmarkParameters.MaximumRepetitionRecoveryAttempts);
@@ -276,6 +278,7 @@ namespace LocalGPT.Services
             }
             finally
             {
+                sealLiveSegment?.Invoke();
                 // A timeout/failure/repetition stop can leave an unclosed thinking block in the partial stream. Keep
                 // that evidence in ProviderTrace rather than relabelling it as a scored final answer.
                 var fullProviderTrace = providerTrace.ToString();

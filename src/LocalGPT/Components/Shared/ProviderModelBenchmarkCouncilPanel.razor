@@ -2,6 +2,7 @@
 @using System.Text.Json
 @implements IDisposable
 @inject IProviderModelBenchmarkService BenchmarkService
+@inject IServiceScopeFactory ScopeFactory
 @inject LocalGptCatalogService Catalog
 @inject CouncilTextService CouncilText
 @inject ILogger<ProviderModelBenchmarkCouncilPanel> Logger
@@ -49,7 +50,7 @@
         </label>
         <label>
             <span>@(profileMode == ProviderModelBenchmarkProfileMode.EvenlySpaced ? "Even steps per model" : "Adaptive profiles per model")</span>
-            <DxSpinEdit @bind-Value="maxProfiles" MinValue="1" Increment="1" />
+            <DxSpinEdit @bind-Value="maxProfiles" BindValueMode="BindValueMode.OnInput" MinValue="1" Increment="1" />
         </label>
         @if (!runNutsScenario)
         {
@@ -102,6 +103,10 @@
 
     <div class="benchmark-council-actions">
         <DxButton CssClass="btn btn-primary" Enabled="@(!isBusy && Models.Any(model => model.SupportsBenchmark))" Click="RunAsync">Benchmark all selected models</DxButton>
+        @if (profileMode == ProviderModelBenchmarkProfileMode.EvenlySpaced && maxProfiles == 1)
+        {
+            <small>Single profile at @maximumContext.ToString("N0") context and @maximumOutput.ToString("N0") output.</small>
+        }
         @if (Models.Any(model => !model.SupportsBenchmark))
         {
             <small>Chat benchmarks skip selected models without a supported completion endpoint.</small>
@@ -440,6 +445,7 @@
     /// Stores the cancellation source used by <see cref="ProviderModelBenchmarkCouncilPanel"/> to stop its current background or asynchronous operation.
     /// </summary>
     CancellationTokenSource? benchmarkCts;
+    bool isDisposed;
     /// <summary>
     /// Stores the internal active run identifier state used by <see cref="ProviderModelBenchmarkCouncilPanel"/> while executing its surrounding workflow.
     /// </summary>
@@ -472,9 +478,8 @@
         if (nextSignature.Equals(modelSignature, StringComparison.Ordinal))
             return;
 
-        if (!string.IsNullOrWhiteSpace(modelSignature))
+        if (!isBusy && !string.IsNullOrWhiteSpace(modelSignature))
         {
-            benchmarkCts?.Cancel();
             report = null;
             activeRunId = null;
             statusText = "Selection changed. Run Benchmark Council again before applying recommendations.";
@@ -523,9 +528,8 @@
                 return;
             }
         }
-        benchmarkCts?.Cancel();
-        benchmarkCts?.Dispose();
-        benchmarkCts = new CancellationTokenSource();
+        using var runCancellation = new CancellationTokenSource();
+        benchmarkCts = runCancellation;
         isBusy = true;
         report = null;
         assignableNutsDefaults = [];
@@ -533,13 +537,16 @@
         unassignableNutsDefaultCount = 0;
         adapterReview = null;
         adapterBaseKey = string.Empty;
-        activeRunId = Guid.NewGuid();
-        statusText = $"Benchmark Council {activeRunId.Value.ToString("N")[..8]} is running. Open its Chat transcript to watch or stop the live session.";
+        var runId = Guid.NewGuid();
+        activeRunId = runId;
+        statusText = $"Benchmark Council {runId.ToString("N")[..8]} is running. Open its Chat transcript to watch or stop the live session.";
         try
         {
-            var benchmarkTask = BenchmarkService.RunAsync(new ProviderModelBenchmarkRequest
+            await using var runScope = ScopeFactory.CreateAsyncScope();
+            var benchmark = runScope.ServiceProvider.GetRequiredService<IProviderModelBenchmarkService>();
+            var benchmarkTask = benchmark.RunAsync(new ProviderModelBenchmarkRequest
             {
-                RunId = activeRunId.Value,
+                RunId = runId,
                 Targets = Models.ToList(),
                 CouncilReviewers = Models.Where(model => reviewerSelectionKeys.Contains(model.SelectionKey)).ToList(),
                 MaxProfilesPerModel = Math.Max(1, maxProfiles),
@@ -557,20 +564,31 @@
                 MaximumContextTokens = maximumContext,
                 MaximumOutputTokens = maximumOutput,
                 IncludeCouncilReview = maxCouncilReviewers > 0 && reviewerSelectionKeys.Count > 0
-            }, benchmarkCts.Token);
-            await InvokeAsync(() => BenchmarkStarted.InvokeAsync(activeRunId.Value)).ConfigureAwait(false);
+            }, runCancellation.Token);
+            try
+            {
+                if (!isDisposed)
+                    await InvokeAsync(() => BenchmarkStarted.InvokeAsync(runId)).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning(exception, "The benchmark {RunId} could not open its Chat attachment in the originating circuit.", runId);
+            }
             var completedReport = await benchmarkTask.ConfigureAwait(false);
-            var assignable = await NutsAssessment.GetAssignableAsync(completedReport, benchmarkCts.Token).ConfigureAwait(false);
             HardwarePerformancePreset? savedPerformancePreset = null;
             if (scenario is null && completedReport.Targets.Any(target => string.IsNullOrWhiteSpace(target.Error) &&
                 !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName) && target.Recommendation.IndependentReviewRequirementMet != false))
             {
-                savedPerformancePreset = await BenchmarkService.SavePerformancePresetAsync(
+                savedPerformancePreset = await benchmark.SavePerformancePresetAsync(
                     completedReport,
                     $"Benchmark performance · {DateTimeOffset.Now:yyyy-MM-dd HHmm}",
                     userConfirmed: true,
-                    benchmarkCts.Token).ConfigureAwait(false);
+                    runCancellation.Token).ConfigureAwait(false);
             }
+            if (isDisposed)
+                return;
+            var assignable = await runScope.ServiceProvider.GetRequiredService<NutsBenchmarkAssessment>()
+                .GetAssignableAsync(completedReport, runCancellation.Token).ConfigureAwait(false);
             await InvokeAsync(async () =>
             {
                 report = completedReport;
@@ -586,22 +604,26 @@
                     await PerformancePresetSaved.InvokeAsync(savedPerformancePreset).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
-        catch (ArgumentException exception) when (runNutsScenario)
+        catch (ArgumentException exception) when (scenario is not null)
         {
-            await InvokeAsync(() => statusText = exception.Message).ConfigureAwait(false);
+            if (!isDisposed)
+                await InvokeAsync(() => statusText = exception.Message).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            await InvokeAsync(() => statusText = "Benchmark Council cancelled. No settings were applied.").ConfigureAwait(false);
+            if (!isDisposed)
+                await InvokeAsync(() => statusText = "Benchmark Council cancelled. No settings were applied.").ConfigureAwait(false);
         }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Provider Benchmark Council failed; prompts and model output were omitted.");
-            await InvokeAsync(() => statusText = "Benchmark Council failed. Existing provider and preset settings were not changed.").ConfigureAwait(false);
+            if (!isDisposed)
+                await InvokeAsync(() => statusText = "Benchmark Council failed. Existing provider and preset settings were not changed.").ConfigureAwait(false);
         }
         finally
         {
-            await InvokeAsync(() => isBusy = false).ConfigureAwait(false);
+            if (!isDisposed)
+                await InvokeAsync(() => { benchmarkCts = null; isBusy = false; }).ConfigureAwait(false);
         }
     }
 
@@ -835,8 +857,7 @@
     {
         try
         {
-        benchmarkCts?.Cancel();
-        benchmarkCts?.Dispose();
+        isDisposed = true;
     
         }
         catch (Exception __componentMethodException)

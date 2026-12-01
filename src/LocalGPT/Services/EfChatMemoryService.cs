@@ -84,6 +84,21 @@ namespace LocalGPT.Services
             }
         }
 
+        public async Task<Guid?> FindCouncilConversationIdAsync(string marker, string preferredProvider, CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(marker);
+            var db = await CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
+            return await db.Conversations
+                .Where(conversation => conversation.Messages.Any(message =>
+                    message.Role == ChatRole.Assistant.Value && message.Content.Contains(marker)))
+                .OrderByDescending(conversation => conversation.ProviderName == preferredProvider)
+                .ThenByDescending(conversation => conversation.UpdatedAtUtc)
+                .ThenBy(conversation => conversation.Id)
+                .Select(conversation => (Guid?)conversation.Id)
+                .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         /// <summary>
         /// Loads conversation as part of the Entity Framework chat memory service workflow, applying the service's runtime policy, state management, and diagnostics as required.
         /// </summary>

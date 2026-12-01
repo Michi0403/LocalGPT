@@ -697,14 +697,15 @@ namespace LocalGPT.Components.Pages
     /// Performs workflow role policy label for <see cref="CouncilTeams"/>, keeping the operation consistent with the state and invariants of the surrounding council teams workflow.
     /// </summary>
     /// <param name="roleName">Role name value supplied to the council teams operation and used when producing its result.</param>
+    /// <param name="usesDefaultWorkflow">Whether LocalGPT assigns roles through its built-in orchestration.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string WorkflowRolePolicyLabel(string? roleName)
+    private string WorkflowRolePolicyLabel(string? roleName, bool usesDefaultWorkflow)
     {
         try
         {
         var role = FindRolePolicy(roleName);
         return role is null
-            ? "missing role policy; run will be blocked"
+            ? usesDefaultWorkflow ? "role assigned by LocalGPT default orchestration" : "missing role policy; run will be blocked"
             : $"{RoleAiBadge(role)}; {RoleHumanBadge(role)}";
     
         }

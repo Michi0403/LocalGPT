@@ -319,8 +319,9 @@ namespace LocalGPT.Components.Pages
     /// Loads model presets for <see cref="Chat"/>, keeping the operation consistent with the state and invariants of the surrounding chat workflow.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous preset load.</param>
+    /// <param name="restorePreparation">Restores the last preparation when first opening Chat.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
-    private async Task LoadModelPresetsAsync(CancellationToken cancellationToken = default)
+    private async Task LoadModelPresetsAsync(CancellationToken cancellationToken = default, bool restorePreparation = true)
     {
         try
         {
@@ -330,6 +331,9 @@ namespace LocalGPT.Components.Pages
             await InvokeAsync(() =>
             {
                 ModelPresets = loadedPresets;
+                if (!restorePreparation)
+                    return;
+
                 var requestedPreset = string.IsNullOrWhiteSpace(RequestedModelPresetName)
                     ? null
                     : loadedPresets.FirstOrDefault(item => string.Equals(item.Name, RequestedModelPresetName.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -498,28 +502,35 @@ namespace LocalGPT.Components.Pages
             isModelPresetBusy = true;
             try
             {
+                var existingPreset = ModelPresets.FirstOrDefault(item =>
+                    string.Equals(item.Name, ModelPresetName.Trim(), StringComparison.OrdinalIgnoreCase));
                 var preset = new CouncilModelPreset
                 {
-                    Id = SelectedModelPreset?.Id ?? Guid.NewGuid(),
+                    Id = existingPreset?.Id ?? Guid.Empty,
                     Name = ModelPresetName,
                     Description = "Saved from the DXChat council model selector.",
                     ModelNamesJson = JsonSerializer.Serialize(SelectedCouncilModelNames),
                     ModelRoutesJson = JsonSerializer.Serialize(CreateProviderQualifiedCouncilRoutes()),
                     AllowParallelHardwareRoads = CouncilAllowParallelHardwareRoads,
-                    MaxOutputTokens = CouncilMaxOutputTokens,
-                    MaxContextTokens = CouncilMaxContextTokens,
+                    MaxOutputTokens = ResolveCouncilOutputTokens(),
+                    MaxContextTokens = ResolveCouncilContextTokens(),
                     MaxParallelModels = Math.Max(1, CouncilMaxParallelModels),
                     OllamaNumGpu = ResolveOllamaNumGpu(),
                     IncludeMemory = IncludeCouncilMemory,
                     GenerateArtifacts = GenerateCouncilArtifacts,
                     CreateProjectPerRun = CreateProjectPerCouncilRun,
-                    IsDefault = SelectedModelPreset?.IsDefault ?? ModelPresets.Count == 0,
+                    IsDefault = existingPreset?.IsDefault ?? ModelPresets.Count == 0,
                     IsUserApproved = true
                 };
                 var savedPreset = await ModelPresetService.SavePresetAsync(preset, userConfirmed: true).ConfigureAwait(false);
-                await LoadModelPresetsAsync().ConfigureAwait(false);
-                SelectedModelPreset = ModelPresets.FirstOrDefault(item => item.Id == savedPreset.Id);
-                Notifier.ShowSuccess(toastName, "The model preset was saved to SQLite.", "Preset saved");
+                await LoadModelPresetsAsync(restorePreparation: false).ConfigureAwait(false);
+                await InvokeAsync(() =>
+                {
+                    SelectedModelPreset = ModelPresets.FirstOrDefault(item => item.Id == savedPreset.Id) ?? savedPreset;
+                    ModelPresetName = savedPreset.Name;
+                    SavePreparationConfiguration();
+                    Notifier.ShowSuccess(toastName, "The model preset was saved to SQLite.", "Preset saved");
+                }).ConfigureAwait(false);
             }
             finally
             {
@@ -553,7 +564,8 @@ namespace LocalGPT.Components.Pages
                 await ModelPresetService.ArchivePresetAsync(SelectedModelPreset.Id, userConfirmed: true).ConfigureAwait(false);
                 SelectedModelPreset = null;
                 ModelPresetName = string.Empty;
-                await LoadModelPresetsAsync().ConfigureAwait(false);
+                await LoadModelPresetsAsync(restorePreparation: false).ConfigureAwait(false);
+                await InvokeAsync(SavePreparationConfiguration).ConfigureAwait(false);
                 Notifier.ShowSuccess(toastName, "The model preset was archived.", "Preset archived");
             }
             finally

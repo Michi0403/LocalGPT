@@ -140,7 +140,6 @@ namespace LocalGPT.Components.Pages
 
             var marker = $"{LiveCouncilMessageMarkerPrefix}{runId:N} -->";
             ChatMemoryConversationSnapshot? saved = null;
-            ChatMemoryConversationSummary? savedSummary = null;
 
             // An explicitly requested conversation is an identity, never an instruction to load
             // the latest unrelated chat. Verify that its assistant marker belongs to this run.
@@ -158,21 +157,10 @@ namespace LocalGPT.Components.Pages
 
             if (saved is null)
             {
-                // This bounded search is only run when the user selects or explicitly rejoins
-                // a run. Never scan SQLite during a streaming heartbeat/render callback.
-                // The provider name is not a filter: the user may have continued the same chat with another session.
-                var recent = await ChatMemory.GetConversationsAsync(take: 100, cancellationToken: componentLifetimeToken).ConfigureAwait(false);
-                // Council chats first (most recent first within each group), then chats continued with another session.
-                foreach (var summary in recent.OrderBy(item =>
-                    string.Equals(item.ProviderName, councilSession.Name, StringComparison.OrdinalIgnoreCase) ? 0 : 1))
-                {
-                    var candidate = await ChatMemory.LoadConversationAsync(summary.Id, componentLifetimeToken).ConfigureAwait(false);
-                    if (candidate is null || !HasCouncilRunMarker(candidate, marker))
-                        continue;
-                    saved = candidate;
-                    savedSummary = summary;
-                    break;
-                }
+                var conversationId = await ChatMemory.FindCouncilConversationIdAsync(
+                    marker, councilSession.Name, componentLifetimeToken).ConfigureAwait(false);
+                if (conversationId is Guid id)
+                    saved = await ChatMemory.LoadConversationAsync(id, componentLifetimeToken).ConfigureAwait(false);
             }
 
             // Build the UI payload off the renderer: completing a Council message can create a multi-megabyte string.
@@ -183,7 +171,8 @@ namespace LocalGPT.Components.Pages
             var applied = false;
             await InvokeAsync(() =>
             {
-                if (isDisposed || !IsCouncilAttachmentRequested(runId) || DxAiChat is null)
+                if (isDisposed || !IsCouncilAttachmentRequested(runId) || DxAiChat is null
+                    || (AttachedLiveCouncilRunId == runId && CouncilLiveSessions.GetSummary(runId)?.IsRunning == true))
                     return;
                 // Do not merge messages from a different run or provider into this Council.
                 councilSession.Messages.Clear();
@@ -201,7 +190,7 @@ namespace LocalGPT.Components.Pages
                         saved.Id, saved.ProjectId, saved.ProjectVersionId, SessionContext.ApplicationVersion));
                 else
                     SessionContext.SetConversation(null);
-                SelectedConversation = savedSummary ?? SavedConversations.FirstOrDefault(item => item.Id == saved?.Id);
+                SelectedConversation = SavedConversations.FirstOrDefault(item => item.Id == saved?.Id);
                 // The signature of the *stored* messages: when the Council message was completed, the next regular save
                 // writes the completed version into the same SQLite conversation, so the chat stays complete after the spool is gone.
                 lastSavedSignature = CouncilText.CreateMessageSignature(saved is not null ? sourceMessages : restoredMessages, Logger);
@@ -249,10 +238,7 @@ namespace LocalGPT.Components.Pages
     {
         try
         {
-            if (isDisposed || pendingCouncilChatRestoreRunId is not Guid runId || ChatClientProvider is null)
-                return;
-            if (!ChatClientProvider.AvailableChatClients.Any(session =>
-                    string.Equals(session.Name, Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase)))
+            if (isDisposed || pendingCouncilChatRestoreRunId is not Guid runId || !CanAttachCouncilChat)
                 return;
 
             pendingCouncilChatRestoreRunId = null;
@@ -262,6 +248,9 @@ namespace LocalGPT.Components.Pages
                 async cancellationToken =>
                 {
                     if (cancellationToken.IsCancellationRequested || isDisposed)
+                        return;
+                    if (CouncilLiveSessions.GetSummary(runId)?.IsRunning == true
+                        && await AttachToLiveCouncilSessionAsync(runId).ConfigureAwait(false))
                         return;
                     var receipt = CouncilSpooler.GetSnapshot(runId);
                     if (receipt is null)
@@ -521,8 +510,7 @@ namespace LocalGPT.Components.Pages
             Logger.LogWarning("Benchmark Council {RunId} started, but the current browser circuit could not attach to its live UI.", runId);
         if (AttachedLiveCouncilRunId != runId)
             return;
-        await InvokeAsync(() => JS.InvokeVoidAsync("localGptChatUi.prepareDirectCouncilStarter").AsTask()).ConfigureAwait(false);
-        await InvokeAsync(() => JS.InvokeVoidAsync("localGptChatUi.refreshCouncilComposer", ActiveLiveCouncilSession?.RunId).AsTask()).ConfigureAwait(false);
+        await CloseCouncilOverlaysAsync().ConfigureAwait(false);
         await InvokeAsync(() => Notifier.ShowSuccess(toastName, $"Benchmark Council {ShortCouncilRunId(runId)} is now visible in Chat.", "Benchmark joined")).ConfigureAwait(false);
     
         }
@@ -544,13 +532,26 @@ namespace LocalGPT.Components.Pages
         {
         SelectedCouncilRunId = runId;
         await RejoinSelectedCouncilSessionAsync().ConfigureAwait(false);
-        await InvokeAsync(() => JS.InvokeVoidAsync("localGptChatUi.prepareDirectCouncilStarter").AsTask()).ConfigureAwait(false);
+        await CloseCouncilOverlaysAsync().ConfigureAwait(false);
     
         }
         catch (Exception __componentMethodException)
         {
             Logger.LogError(__componentMethodException, "Component method Chat.LiveCouncil.JoinCouncilSessionAsync failed.");
             throw;
+        }
+    }
+
+    private async Task CloseCouncilOverlaysAsync()
+    {
+        try
+        {
+            await InvokeAsync(() => JS.InvokeVoidAsync(
+                "localGptChatUi.prepareDirectCouncilStarter", TimeSpan.FromSeconds(1)).AsTask()).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is JSException or OperationCanceledException)
+        {
+            Logger.LogDebug(exception, "The browser did not acknowledge closing the Council configuration overlays.");
         }
     }
 
@@ -574,6 +575,8 @@ namespace LocalGPT.Components.Pages
             await OpenSelectedCouncilHistoryAsync().ConfigureAwait(false);
             return;
         }
+        if (!CanAttachCouncilChat)
+            return;
 
         RejoinCouncilRunId = selectedRunId;
         // Rejoining the run already projected by this circuit must not force DxAIChat to rebind the
@@ -585,7 +588,7 @@ namespace LocalGPT.Components.Pages
         {
             if (CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning != true)
                 break;
-            attached = await AttachToLiveCouncilSessionAsync(selectedRunId, reloadChatControl: true).ConfigureAwait(false);
+            attached = await AttachToLiveCouncilSessionAsync(selectedRunId).ConfigureAwait(false);
             if (!attached && attempt < retryDelays.Length && !componentLifetimeToken.IsCancellationRequested && !isDisposed)
             {
                 try
@@ -617,10 +620,7 @@ namespace LocalGPT.Components.Pages
             }).ConfigureAwait(false);
             return;
         }
-        // Rejoining restores the already captured transcript/evidence automatically.
-        // The historical projection is independent of DevExpress message-template caching.
-        openedCouncilArchive = CouncilSpooler.GetSnapshot(selectedRunId);
-        await InvokeAsync(() => JS.InvokeVoidAsync("localGptChatUi.refreshCouncilComposer", ActiveLiveCouncilSession?.RunId).AsTask()).ConfigureAwait(false);
+        openedCouncilArchive = null;
         await InvokeAsync(() => Notifier.ShowSuccess(toastName, $"Rejoined Council {ShortCouncilRunId(selectedRunId)} with live stop, message and transcript controls.", "Council rejoined")).ConfigureAwait(false);
     
     }
@@ -953,8 +953,11 @@ namespace LocalGPT.Components.Pages
                                 // Dispatcher entry does not guarantee the owning circuit survived the delay.
                                 if (cancellationToken.IsCancellationRequested || isDisposed || !interactiveAttached)
                                     return;
-                                if (!isDisposed && !cancellationToken.IsCancellationRequested)
-                                    StateHasChanged();
+                                var runningIds = RunningLiveCouncilSessions.Select(session => session.RunId).ToArray();
+                                if (lastRenderedLiveCouncilIds.SequenceEqual(runningIds))
+                                    return;
+                                lastRenderedLiveCouncilIds = runningIds;
+                                StateHasChanged();
                             }).ConfigureAwait(false);
                         }
                         catch (ObjectDisposedException exception)
@@ -985,6 +988,10 @@ namespace LocalGPT.Components.Pages
 
     private bool IsCouncilAttachmentRequested(Guid runId) =>
         (RejoinCouncilRunId ?? AttachedLiveCouncilRunId) == runId;
+
+    private bool CanAttachCouncilChat => chatRuntimeStarted && DxAiChat is not null
+        && ChatClientProvider?.AvailableChatClients.Any(session =>
+            string.Equals(session.Name, Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase)) == true;
 
     /// <summary>Attaches the current browser circuit to server-owned Council state.</summary>
     /// <param name="runId">Identifier of the Council run to attach.</param>
@@ -1023,14 +1030,14 @@ namespace LocalGPT.Components.Pages
 
             var shouldReloadChatControl = reloadChatControl || firstAttachmentToRun;
             var composerDraft = string.Empty;
-            if (shouldReloadChatControl)
+            if (!firstAttachmentToRun && shouldReloadChatControl)
             {
                 try
                 {
                     string? capturedComposerDraft = null;
                     await InvokeAsync(async () =>
                     {
-                        capturedComposerDraft = await JS.InvokeAsync<string>("localGptChatUi.readComposerDraft").ConfigureAwait(true);
+                        capturedComposerDraft = await JS.InvokeAsync<string>("localGptChatUi.readComposerDraft", TimeSpan.FromSeconds(1)).ConfigureAwait(true);
                     }).ConfigureAwait(false);
                     composerDraft = capturedComposerDraft ?? string.Empty;
                 }
@@ -1042,7 +1049,7 @@ namespace LocalGPT.Components.Pages
                 {
                     return false;
                 }
-                catch (JSException exception)
+                catch (Exception exception) when (exception is JSException or OperationCanceledException)
                 {
                     Logger.LogDebug(exception, "The live Council composer draft was not available before the circuit attachment.");
                 }
@@ -1065,21 +1072,10 @@ namespace LocalGPT.Components.Pages
             {
                 try
                 {
-                    var recentConversations = await ChatMemory.GetConversationsAsync(
-                        take: 25, cancellationToken: componentLifetimeToken).ConfigureAwait(false);
-                    foreach (var summary in recentConversations
-                        .Where(item => string.Equals(item.ProviderName, councilSession.Name, StringComparison.OrdinalIgnoreCase))
-                        .Take(12))
-                    {
-                        if (!IsCouncilAttachmentRequested(runId))
-                            return false;
-                        var restored = await ChatMemory.LoadConversationAsync(summary.Id, componentLifetimeToken).ConfigureAwait(false);
-                        if (restored is not null && HasCouncilRunMarker(restored, marker))
-                        {
-                            restoredConversation = restored;
-                            break;
-                        }
-                    }
+                    var conversationId = await ChatMemory.FindCouncilConversationIdAsync(
+                        marker, councilSession.Name, componentLifetimeToken).ConfigureAwait(false);
+                    if (conversationId is Guid id && IsCouncilAttachmentRequested(runId))
+                        restoredConversation = await ChatMemory.LoadConversationAsync(id, componentLifetimeToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (componentLifetimeToken.IsCancellationRequested || isDisposed)
                 {
@@ -1239,17 +1235,9 @@ namespace LocalGPT.Components.Pages
             {
                 try
                 {
-                    await InvokeAsync(() => JS.InvokeVoidAsync("localGptChatUi.restoreComposerDraft", composerDraft).AsTask()).ConfigureAwait(false);
+                    await InvokeAsync(() => JS.InvokeVoidAsync("localGptChatUi.restoreComposerDraft", TimeSpan.FromSeconds(1), composerDraft).AsTask()).ConfigureAwait(false);
                 }
-                catch (JSDisconnectedException)
-                {
-                    return false;
-                }
-                catch (TaskCanceledException) when (componentLifetimeToken.IsCancellationRequested || isDisposed)
-                {
-                    return false;
-                }
-                catch (JSException exception)
+                catch (Exception exception) when (exception is JSDisconnectedException or JSException or OperationCanceledException)
                 {
                     Logger.LogDebug(exception, "The live Council composer draft could not be restored after circuit attachment.");
                 }

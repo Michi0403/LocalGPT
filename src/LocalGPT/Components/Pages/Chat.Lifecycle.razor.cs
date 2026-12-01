@@ -275,6 +275,7 @@ namespace LocalGPT.Components.Pages
                 initialMessagesLoaded = true;
             }
             RefreshFeedbackTargets(initialMessages);
+            SchedulePendingCouncilChatRestore();
 
             var selectedSessionIsCouncil = string.Equals(
                 ChatClientProvider?.SelectedSession?.Name,
@@ -293,13 +294,15 @@ namespace LocalGPT.Components.Pages
 
             if (RejoinCouncilRunId is Guid rejoinRunId)
             {
+                if (!CanAttachCouncilChat && CouncilLiveSessions.GetSummary(rejoinRunId)?.IsRunning == true)
+                    pendingCouncilChatRestoreRunId = rejoinRunId;
                 var attached = await AttachToLiveCouncilSessionAsync(rejoinRunId, reloadChatControl: !initialMessagesLoaded).ConfigureAwait(false);
                 if (RejoinCouncilRunId == rejoinRunId)
                 {
                     openedCouncilArchive = CouncilSpooler.GetSnapshot(rejoinRunId);
                     if (openedCouncilArchive is not null || attached)
                         SelectedCouncilRunId = rejoinRunId;
-                    if (!attached && openedCouncilArchive is { } restoredArchive)
+                    if (!attached && pendingCouncilChatRestoreRunId != rejoinRunId && openedCouncilArchive is { } restoredArchive)
                         await RestoreCouncilChatFromSpoolAsync(rejoinRunId, restoredArchive).ConfigureAwait(false);
                 }
             }
@@ -838,6 +841,7 @@ namespace LocalGPT.Components.Pages
         }
 
         var preferCouncilByDefault = !hasUserSelectedSession
+            && string.IsNullOrWhiteSpace(rememberedProviderSessionName)
             && DiagnosticCouncilModelNames.Count == 0
             && OllamaCandidates.Count(candidate => candidate.IsInstalled) >= 2;
         RebuildDynamicSessions();

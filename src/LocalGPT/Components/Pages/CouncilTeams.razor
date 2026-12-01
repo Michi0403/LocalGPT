@@ -524,6 +524,7 @@
                 {
                     <div class="council-empty-structure">No rounds are defined. Add at least one enabled round before saving.</div>
                 }
+                @{ var usesDefaultWorkflow = UsesDefaultWorkflow(_editor); }
                 @for (var index = 0; index < _editor.WorkflowSteps.Count; index++)
                 {
                     var stepIndex = index;
@@ -532,7 +533,7 @@
                         <header>
                             <div>
                                 <strong>@(string.IsNullOrWhiteSpace(step.DisplayName) ? $"Round {stepIndex + 1}" : step.DisplayName)</strong>
-                                <small>@step.ExecutionMode · repeat @step.RepeatCount · @WorkflowLoopLabel(step) · @WorkflowRolePolicyLabel(step.Role)</small>
+                                <small>@step.ExecutionMode · repeat @step.RepeatCount · @WorkflowLoopLabel(step) · @WorkflowRolePolicyLabel(step.Role, usesDefaultWorkflow)</small>
                             </div>
                             <div class="council-step-actions">
                                 <DxButton CssClass="btn btn-outline-secondary btn-sm" Click="() => MoveWorkflowStep(stepIndex, -1)" Enabled="@(stepIndex != 0)">Up</DxButton>
