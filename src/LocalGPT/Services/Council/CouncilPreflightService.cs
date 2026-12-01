@@ -17,6 +17,7 @@ namespace LocalGPT.Services.Council;
 /// <param name="capabilityDirectory">Runtime capability directory service dependency used by the council preflight workflow to provide the corresponding application capability.</param>
 /// <param name="oneWirePeers">One wire peer registry dependency used by the council preflight workflow to provide the corresponding application capability.</param>
 /// <param name="teams">Council team configuration service dependency used by the council preflight workflow to provide the corresponding application capability.</param>
+/// <param name="councilText">Formats provider-facing Council context.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed class CouncilPreflightService(
     IDatabaseInitializationService databaseInitialization,
@@ -24,6 +25,7 @@ public sealed class CouncilPreflightService(
     IRuntimeCapabilityDirectoryService capabilityDirectory,
     IOneWirePeerRegistry oneWirePeers,
     ICouncilTeamConfigurationService teams,
+    CouncilTextService councilText,
     ILogger<CouncilPreflightService> logger) : ICouncilPreflightService
 {
     /// <summary>
@@ -240,7 +242,7 @@ public sealed class CouncilPreflightService(
             var lines = new List<string>
             {
                 $"You are entering the mandatory readiness and introduction phase as {modelName}.",
-                $"Council members: {string.Join(", ", participants)}.",
+                $"Council members: {councilText.FormatCouncilPromptRoster(participants)}.",
                 RenderIntroductionTemplate(report.IntroductionPromptTemplate, modelName, participants, report),
                 "Confirm the hardware road, token range, available DXFunctions, approved skills and organic organs before substantive work.",
                 member is null
@@ -295,7 +297,7 @@ public sealed class CouncilPreflightService(
                 : template.Trim();
             return effective
                 .Replace("{{ModelName}}", modelName, StringComparison.Ordinal)
-                .Replace("{{CouncilMembers}}", string.Join(", ", participants), StringComparison.Ordinal)
+                .Replace("{{CouncilMembers}}", councilText.FormatCouncilPromptRoster(participants), StringComparison.Ordinal)
                 .Replace("{{TeamName}}", report.TeamName, StringComparison.Ordinal)
                 .Replace("{{TeamKey}}", report.TeamKey, StringComparison.Ordinal);
     

@@ -175,13 +175,40 @@ namespace LocalGPT.Services
                 var recovery = runtimePolicy.GetString("HelpEscalatorGlobalInstruction");
                 return (prompt + Environment.NewLine + recovery)
                     .Replace("__LOCALGPT_MODEL_NAME__", modelName ?? string.Empty, StringComparison.Ordinal)
-                    .Replace("__LOCALGPT_COUNCIL_MEMBERS__", string.Join(", ", councilMembers ?? []), StringComparison.Ordinal);
+                    .Replace("__LOCALGPT_COUNCIL_MEMBERS__", FormatCouncilPromptRoster(councilMembers ?? []), StringComparison.Ordinal);
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Could not create the council system prompt for model {ModelName} and {MemberCount} member(s).", modelName, councilMembers?.Count ?? 0);
                 return string.Empty;
             }
+        }
+
+        // The workflow and transcript retain the complete roster. Repeating large lists in every
+        // individual request consumes context without helping the model answer its assigned task.
+        internal string FormatCouncilPromptRoster(IReadOnlyList<string> members)
+        {
+            const int maximumNamedMembers = 8;
+            const int maximumRosterCharacters = 512;
+            var preview = new List<string>(Math.Min(members.Count, maximumNamedMembers));
+            var length = 0;
+            foreach (var member in members)
+            {
+                var separatorLength = preview.Count == 0 ? 0 : 2;
+                if (preview.Count == maximumNamedMembers || member.Length > maximumRosterCharacters - length - separatorLength)
+                    break;
+
+                preview.Add(member);
+                length += member.Length + separatorLength;
+            }
+
+            var names = string.Join(", ", preview);
+            if (preview.Count == members.Count)
+                return names;
+
+            return preview.Count == 0
+                ? $"{members.Count} member(s), see the Council transcript for the roster"
+                : $"{names} (+{members.Count - preview.Count} more, see the Council transcript for the full roster)";
         }
 
         /// <summary>

@@ -560,14 +560,14 @@ namespace LocalGPT.Services
                 var boundedPreviousStep = previousStep.Length <= previousBudget ? previousStep : previousStep[^previousBudget..];
                 var roleMembers = roleAssignment.AiParticipants.Count == 0
                     ? "No AI members; the role is performed by the human participant."
-                    : string.Join(", ", roleAssignment.AiParticipants);
+                    : councilText.FormatCouncilPromptRoster(roleAssignment.AiParticipants);
                 var rolePeerMembers = roleAssignment.AiParticipants
                     .Where(participant => !string.Equals(participant, modelName, StringComparison.OrdinalIgnoreCase))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 var rolePeerMembersText = rolePeerMembers.Count == 0
                     ? "No other AI role members are assigned for this step."
-                    : string.Join(", ", rolePeerMembers);
+                    : councilText.FormatCouncilPromptRoster(rolePeerMembers);
                 var roleExpertise = roleAssignment.Definition?.Expertise ?? string.Empty;
                 var roleResponsibility = roleAssignment.Definition?.Responsibility ?? string.Empty;
                 var runtimeClasses = roleAssignment.Definition?.RuntimeClassKeys is { Count: > 0 } keys
@@ -600,7 +600,7 @@ namespace LocalGPT.Services
                     .Replace("{{Roles}}", roleSummary, StringComparison.Ordinal)
                     .Replace("{{UserPrompt}}", request.Prompt, StringComparison.Ordinal)
                     .Replace("{{ModelName}}", modelName, StringComparison.Ordinal)
-                    .Replace("{{CouncilMembers}}", string.Join(", ", participants), StringComparison.Ordinal)
+                    .Replace("{{CouncilMembers}}", councilText.FormatCouncilPromptRoster(participants), StringComparison.Ordinal)
                     .Replace("{{RoleMembers}}", roleMembers, StringComparison.Ordinal)
                     .Replace("{{ExecutingRoleMember}}", modelName, StringComparison.Ordinal)
                     .Replace("{{RolePeerMembers}}", rolePeerMembersText, StringComparison.Ordinal)

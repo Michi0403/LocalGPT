@@ -1,6 +1,7 @@
 using LocalGPT.BusinessObjects;
 using Microsoft.Extensions.AI;
 using LocalGPT.WireProtocol;
+using System.Text;
 using System.Text.Json;
 
 namespace LocalGPT.Services;
@@ -61,10 +62,6 @@ public sealed partial class GoalExecutionService
             var road = hardwareRoadPlanner.BuildPlans(request.CouncilRequest.ModelRoutes, [chosen.SelectionKey],
                 request.CouncilRequest.MaxOutputTokens, request.CouncilRequest.MaxContextTokens,
                 request.CouncilRequest.ResourceLoadPercent, request.CouncilRequest.OllamaNumGpu)[chosen.SelectionKey];
-            using var client = providerModels.CreateChatClient(chosen.ToReference(), policy.DefaultSessionKeepAlive,
-                road.EffectiveMaxContextTokens,
-                TimeSpan.FromSeconds(Math.Max(10, runtimePolicy.GetInt("GoalPlannerTimeoutSeconds"))),
-                road.OllamaNumGpu, enableAutomaticTools: false, throwOnFailure: true, fitContextToRequest: true);
             // Present only a bounded, goal-relevant catalog to the planner. The proposal is
             // still checked against the entire live directory in GoalExecutionService.PlanAsync;
             // this is an inference budget, not an authorization filter.
@@ -84,11 +81,15 @@ public sealed partial class GoalExecutionService
                 .OrderByDescending(capability => request.RequiredCapabilities.Contains(capability.Key, StringComparer.OrdinalIgnoreCase)
                     ? int.MaxValue : Match(goalTerms, capability.Key, capability.DisplayName, capability.Description))
                 .Take(48).ToList();
+            var relevantSkills = skills.OrderByDescending(skill => request.RequiredCapabilities.Contains(skill.Key, StringComparer.OrdinalIgnoreCase)
+                ? int.MaxValue : Match(goalTerms, skill.Key)).Take(32).Select(skill => skill.Key).ToList();
+            var participantPreview = models.Take(8).ToArray();
+            var explicitTeam = request.PreserveSelectedTeam ? request.CouncilRequest.CouncilTeamKey : null;
             var catalog = JsonSerializer.Serialize(new
             {
                 goal = goalText,
                 previousFailure = recoveryContext,
-                explicitTeam = request.PreserveSelectedTeam ? request.CouncilRequest.CouncilTeamKey : null,
+                explicitTeam,
                 requiredFunctions = request.RequiredFunctions,
                 requiredCapabilities = request.RequiredCapabilities,
                 teams = relevantTeams.Select(team => new
@@ -99,10 +100,10 @@ public sealed partial class GoalExecutionService
                     capabilities = team.PreferredCapabilities
                 }),
                 functions = relevantFunctions.Select(function => new { function.Name, function.Purpose }),
-                skills = skills.OrderByDescending(skill => request.RequiredCapabilities.Contains(skill.Key, StringComparer.OrdinalIgnoreCase)
-                    ? int.MaxValue : Match(goalTerms, skill.Key)).Take(32).Select(skill => skill.Key),
+                skills = relevantSkills,
                 connectedCapabilities = connected.Select(capability => new { capability.Key, capability.DisplayName, capability.Description }),
-                participants = models
+                participants = participantPreview,
+                participantCount = models.Count
             });
             // GoalExecution owns corrective planning. The existing injected provider runtime
             // receives a *database-managed* instruction when called after a failed Council
@@ -112,6 +113,48 @@ public sealed partial class GoalExecutionService
             if (!string.IsNullOrWhiteSpace(recoveryContext))
                 plannerInstruction += Environment.NewLine +
                     runtimePolicy.GetString("GoalContextRecoveryPlannerInstruction");
+
+            var outputTokens = Math.Min(road.EffectiveMaxOutputTokens, Math.Max(256, runtimePolicy.GetInt("GoalPlannerOutputTokens")));
+            var budget = runtimePolicy.GetJson<OllamaRequestBudgetPolicy>("OllamaRequestBudgetPolicyJson");
+            var reasoningReserve = string.Equals(chosen.ProviderKind, ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase)
+                ? Math.Max(0, budget.ThinkingReserveTokens) : 0;
+            var charactersPerToken = budget.CharactersPerToken is > 0.5 and < 16 ? budget.CharactersPerToken : 3.2;
+            var safetyMargin = Math.Max(0, budget.ContextSafetyMarginTokens);
+            var instructionBytes = Encoding.UTF8.GetByteCount(plannerInstruction);
+            if (instructionBytes + Encoding.UTF8.GetByteCount(catalog) >
+                (road.EffectiveMaxContextTokens - outputTokens - reasoningReserve - safetyMargin) * charactersPerToken)
+            {
+                // This JSON has the same keys and full caller constraints. PlanAsync still validates against the live catalogs.
+                catalog = JsonSerializer.Serialize(new
+                {
+                    goal = goalText,
+                    previousFailure = recoveryContext,
+                    explicitTeam,
+                    requiredFunctions = request.RequiredFunctions,
+                    requiredCapabilities = request.RequiredCapabilities,
+                    teams = relevantTeams.Take(4).Select(team => new { team.Key }),
+                    functions = relevantFunctions.Take(8).Select(function => new { function.Name }),
+                    skills = relevantSkills.Take(6),
+                    connectedCapabilities = connected.Take(6).Select(capability => new { capability.Key }),
+                    participants = participantPreview.Take(2),
+                    participantCount = models.Count
+                });
+                var inputTokens = (int)Math.Ceiling((instructionBytes + Encoding.UTF8.GetByteCount(catalog)) / charactersPerToken);
+                var remainingOutput = road.EffectiveMaxContextTokens - inputTokens - reasoningReserve - safetyMargin;
+                if (remainingOutput < Math.Min(256, outputTokens))
+                {
+                    logger.LogInformation("Goal {GoalId} semantic planner context is too small for the compact catalog; using live catalog fallback.",
+                        request.CouncilRequest.RunId);
+                    return null;
+                }
+                outputTokens = Math.Min(outputTokens, remainingOutput);
+                logger.LogInformation("Goal {GoalId} uses the compact semantic catalog for {ParticipantCount} participants with {OutputTokens} planned output tokens.",
+                    request.CouncilRequest.RunId, models.Count, outputTokens);
+            }
+            using var client = providerModels.CreateChatClient(chosen.ToReference(), policy.DefaultSessionKeepAlive,
+                road.EffectiveMaxContextTokens,
+                TimeSpan.FromSeconds(Math.Max(10, runtimePolicy.GetInt("GoalPlannerTimeoutSeconds"))),
+                road.OllamaNumGpu, enableAutomaticTools: false, throwOnFailure: true, fitContextToRequest: true);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(10,
                 runtimePolicy.GetInt("GoalPlannerTimeoutSeconds"))));
@@ -120,7 +163,7 @@ public sealed partial class GoalExecutionService
                  new ChatMessage(ChatRole.User, catalog)],
                 new ChatOptions
                 {
-                    MaxOutputTokens = Math.Min(road.EffectiveMaxOutputTokens, Math.Max(256, runtimePolicy.GetInt("GoalPlannerOutputTokens"))),
+                    MaxOutputTokens = outputTokens,
                     Temperature = 0f
                 }, timeout.Token).ConfigureAwait(false);
             var responseText = response.Text ?? string.Empty;
