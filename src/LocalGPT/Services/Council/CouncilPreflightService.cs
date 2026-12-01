@@ -227,12 +227,14 @@ public sealed class CouncilPreflightService(
     /// <param name="participants">String dependency used by the council preflight workflow to provide the corresponding application capability.</param>
     /// <param name="report">Report value supplied to the council preflight operation and used when producing its result.</param>
     /// <param name="instructions">Persisted model readiness instructions.</param>
+    /// <param name="contextTokens">Effective context ceiling of the member's route.</param>
     /// <returns>The string produced by the operation.</returns>
     public string BuildMemberReadinessPrompt(
         string modelName,
         IReadOnlyList<string> participants,
         CouncilPreflightReport report,
-        string instructions)
+        string instructions,
+        int contextTokens)
     {
     try
     {
@@ -242,20 +244,32 @@ public sealed class CouncilPreflightService(
             var lines = new List<string>
             {
                 $"You are entering the mandatory readiness and introduction phase as {modelName}.",
-                $"Council members: {councilText.FormatCouncilPromptRoster(participants)}.",
                 RenderIntroductionTemplate(report.IntroductionPromptTemplate, modelName, participants, report),
                 "Confirm the hardware road, token range, available DXFunctions, approved skills and organic organs before substantive work.",
                 member is null
                     ? "No explicit hardware road was found; report this as a configuration gap and continue conservatively on Automatic."
                     : $"Your road is {member.LaneKey} ({member.HardwareKind} {member.HardwareIndex}, {member.HardwareName}) at {member.EffectiveLoadPercent}% with output {member.EffectiveMaxOutputTokens:n0}, context {member.EffectiveMaxContextTokens:n0}, Ollama num_gpu {(member.OllamaNumGpu?.ToString() ?? "auto")}.",
-                $"DXFunctions directly available to you in this run: {string.Join(", ", assignedFunctions.Take(200))}.",
-                $"Approved online organic skills/organs directly available to you: {(assignedSkills.Count == 0 ? "none currently connected; continue using registered DXFunctions and request human approval through their normal dispatch path" : string.Join(", ", assignedSkills.Take(120)))}.",
-                $"Known organic add-ons that are currently offline or discovery-only: {(report.OfflineSkillKeys.Count == 0 ? "none" : string.Join(", ", report.OfflineSkillKeys.Take(120)))}. Do not claim they are callable until their trusted 1-Wire peer connects.",
-                report.CapabilityTeachings.Count == 0
-                    ? "No connected peer currently exposes a detailed 1-Wire capability contract. Do not invent external organs."
-                    : "Connected 1-Wire capability teaching (exact input, output, security, organic use and suggested role):" + Environment.NewLine + string.Join(Environment.NewLine, report.CapabilityTeachings.Select(value => "- " + value)),
-                instructions
             };
+            if (contextTokens is > 0 and <= 8192)
+            {
+                var functionExamples = assignedFunctions
+                    .OrderByDescending(name => name == "human.collaboration.request").Take(6);
+                lines.Add($"Assigned DXFunctions: {assignedFunctions.Count}. Examples: {string.Join(", ", functionExamples)}.");
+                lines.Add($"Approved online organic skills: {assignedSkills.Count}. Examples: {string.Join(", ", assignedSkills.Take(4))}.");
+                lines.Add($"Connected 1-Wire capability contracts: {report.CapabilityTeachings.Count}. Offline or discovery-only add-ons: {report.OfflineSkillKeys.Count}.");
+                lines.Add("The examples, attached tools and any directory returned by permitted discovery are your supplied directory. Verify availability before claiming access. Offline add-ons are not callable.");
+            }
+            else
+            {
+                lines.Add($"Council members: {councilText.FormatCouncilPromptRoster(participants)}.");
+                lines.Add($"DXFunctions directly available to you in this run: {string.Join(", ", assignedFunctions.Take(200))}.");
+                lines.Add($"Approved online organic skills/organs directly available to you: {(assignedSkills.Count == 0 ? "none currently connected; continue using registered DXFunctions and request human approval through their normal dispatch path" : string.Join(", ", assignedSkills.Take(120)))}.");
+                lines.Add($"Known organic add-ons that are currently offline or discovery-only: {(report.OfflineSkillKeys.Count == 0 ? "none" : string.Join(", ", report.OfflineSkillKeys.Take(120)))}. Do not claim they are callable until their trusted 1-Wire peer connects.");
+                lines.Add(report.CapabilityTeachings.Count == 0
+                    ? "No connected peer currently exposes a detailed 1-Wire capability contract. Do not invent external organs."
+                    : "Connected 1-Wire capability teaching (exact input, output, security, organic use and suggested role):" + Environment.NewLine + string.Join(Environment.NewLine, report.CapabilityTeachings.Select(value => "- " + value)));
+            }
+            lines.Add(instructions);
             if (member?.MissingCapabilities.Count > 0)
             {
                 lines.Add("Your member-specific readiness gaps:");

@@ -155,4 +155,11 @@ Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Conversati
     '(?s)Capabilities\.Contains\("thinking".*?TryGetValue\(PreferVisibleAnswerOption.*?think = false;' '' `
     'Final-answer recovery may request disabled thinking from a route that advertises it'
 
+Assert-SourceContract 'src/LocalGPT/Services/MultiModelCouncilService.RunOrchestration.cs' `
+    '(?s)BuildMemberReadinessPrompt\(.*?modelRoutes\.GetValueOrDefault\(modelName\)\?\.EffectiveMaxContextTokens \?\? maxContextTokens' '' `
+    'Readiness must use the context of the exact selected route'
+Assert-SourceContract 'src/LocalGPT/Services/Council/CouncilPreflightService.cs' `
+    '(?s)contextTokens is > 0 and <= 8192.*?Take\(6\).*?permitted discovery.*?else.*?report\.CapabilityTeachings\.Select.*?lines\.Add\(instructions\).*?member\.MissingCapabilities.*?report\.MissingRequirements' '' `
+    'Compact readiness must preserve instructions and gaps without sending the full passive capability directory'
+
 Write-Host 'Council runtime road policy source contracts: PASS'

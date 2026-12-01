@@ -28,10 +28,12 @@ public interface ICouncilPreflightService
     /// <param name="participants">String dependency used by the council preflight workflow to provide the corresponding application capability.</param>
     /// <param name="report">Report value supplied to the council preflight operation and used when producing its result.</param>
     /// <param name="instructions">Persisted model readiness instructions.</param>
+    /// <param name="contextTokens">Effective context ceiling of the member's route.</param>
     /// <returns>The string produced by the operation.</returns>
     string BuildMemberReadinessPrompt(
         string modelName,
         IReadOnlyList<string> participants,
         CouncilPreflightReport report,
-        string instructions);
+        string instructions,
+        int contextTokens);
 }

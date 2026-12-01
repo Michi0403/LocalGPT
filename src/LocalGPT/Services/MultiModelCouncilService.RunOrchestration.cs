@@ -371,7 +371,9 @@ namespace LocalGPT.Services
                         round: 0,
                         phase: "Readiness",
                         role: "Hardware, skill, DXFunction and organic-organ readiness introduction",
-                        promptFactory: modelName => councilPreflight.BuildMemberReadinessPrompt(modelName, participants, preflight, readinessInstructions),
+                        promptFactory: modelName => councilPreflight.BuildMemberReadinessPrompt(
+                            modelName, participants, preflight, readinessInstructions,
+                            modelRoutes.GetValueOrDefault(modelName)?.EffectiveMaxContextTokens ?? maxContextTokens),
                         readinessBootstrap,
                         request.MaxOutputTokens,
                         maxParallelModels,
