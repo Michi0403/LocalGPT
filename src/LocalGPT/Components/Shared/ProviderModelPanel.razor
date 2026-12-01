@@ -156,7 +156,7 @@
                 </label>
                 <label>
                     <span>@(profileMode == ProviderModelBenchmarkProfileMode.EvenlySpaced ? "Even steps" : "Adaptive profiles")</span>
-                    <DxSpinEdit @bind-Value="maxProfiles" MinValue="1" Increment="1" />
+                    <DxSpinEdit @bind-Value="maxProfiles" BindValueMode="BindValueMode.OnInput" MinValue="1" Increment="1" />
                 </label>
                 <BoundedNumberEditor Label="Tasks" Min="1" Max="4" Value="@maxTasks" ValueChanged="@(value => maxTasks = value)" />
                 <BoundedNumberEditor Label="Timeout seconds" Min="10" Max="900" Step="10" Suffix=" s" Value="@maxSeconds" ValueChanged="@(value => maxSeconds = value)" />

@@ -148,6 +148,8 @@ $required = @(
     @{ Path = 'src/LocalGPT/Components/Pages/Chat.razor.cs'; Tokens = @('storedBenchmarkArchives.Select(item =>', 'ShortCouncilRunId(item.RunId)') }
     @{ Path = 'src/LocalGPT/Services/ProviderModelBenchmarkService.EvidencePersistence.cs'; Tokens = @('ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName', 'ReadArchiveAsync(runId, BenchmarkEvidencePlanFileName', 'IsProviderBenchmark = true') }
     @{ Path = 'src/LocalGPT/Services/ProviderModelBenchmarkService.cs'; Tokens = @('report.LiveTranscript = liveSessions.GetTranscript(report.RunId)', 'await TryPersistBenchmarkEvidenceAsync(report)') }
+    @{ Path = 'src/LocalGPT/Components/Shared/ProviderModelPanel.razor'; Tokens = @('DxSpinEdit @bind-Value="maxProfiles" BindValueMode="BindValueMode.OnInput"', 'MaxProfilesPerModel = Math.Max(1, maxProfiles)') }
+    @{ Path = 'src/LocalGPT/Components/Shared/ProviderModelBenchmarkCouncilPanel.razor'; Tokens = @('DxSpinEdit @bind-Value="maxProfiles" BindValueMode="BindValueMode.OnInput"') }
     @{ Path = 'src/LocalGPT/Components/Shared/ChatGameConsole.razor'; Tokens = @('IsCouncilDrivenStage ? "chat-game-console-council-stage"') }
     @{ Path = 'src/LocalGPT/Components/Shared/ChatGameConsole.razor.css'; Tokens = @('.chat-game-console-council-stage .chat-game-screen') }
     @{ Path = 'src/LocalGPT/wwwroot/js/localgpt-reconnect.js'; Tokens = @('new MutationObserver(observeModal).observe(document.body, { childList: true });', 'sessionStorage.getItem(storageKey)') }
