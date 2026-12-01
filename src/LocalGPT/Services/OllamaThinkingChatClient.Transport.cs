@@ -54,10 +54,8 @@ public sealed partial class OllamaThinkingChatClient
                 return (response, null);
             }
 
-            // Ollama may reject a real context violation with HTTP 400. Do not mistake
-            // that response for a thinking/tool compatibility problem or resend the same
-            // oversized payload through several feature-probing requests.
-            if (await IsOllamaContextRejectionAsync(response, cancellationToken).ConfigureAwait(false))
+            // Context rejection and models without chat completion cannot be resolved by probing tools or thinking.
+            if (await IsTerminalOllamaChatRejectionAsync(response, cancellationToken).ConfigureAwait(false))
                 return (response, null);
 
             // A normal chat can have hundreds of eligible DXFunctions. Some Ollama models
@@ -78,7 +76,7 @@ public sealed partial class OllamaThinkingChatClient
                     model, originalToolCount, compactTools.Count, (int)compactResponse.StatusCode);
                 if (compactResponse.IsSuccessStatusCode ||
                     compactResponse.StatusCode is not (System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotImplemented) ||
-                    await IsOllamaContextRejectionAsync(compactResponse, cancellationToken).ConfigureAwait(false))
+                    await IsTerminalOllamaChatRejectionAsync(compactResponse, cancellationToken).ConfigureAwait(false))
                     return (compactResponse, null);
                 response = compactResponse;
             }
@@ -99,7 +97,7 @@ public sealed partial class OllamaThinkingChatClient
                     return (withoutThinking, null);
                 }
                 if (withoutThinking.StatusCode is not (System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotImplemented) ||
-                    await IsOllamaContextRejectionAsync(withoutThinking, cancellationToken).ConfigureAwait(false))
+                    await IsTerminalOllamaChatRejectionAsync(withoutThinking, cancellationToken).ConfigureAwait(false))
                     return (withoutThinking, null);
 
                 // If tools are present, the rejection can still be tool metadata rather than thinking.
@@ -119,7 +117,7 @@ public sealed partial class OllamaThinkingChatClient
                         return (withoutTools, null);
                     }
                     if (withoutTools.StatusCode is not (System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotImplemented) ||
-                        await IsOllamaContextRejectionAsync(withoutTools, cancellationToken).ConfigureAwait(false))
+                        await IsTerminalOllamaChatRejectionAsync(withoutTools, cancellationToken).ConfigureAwait(false))
                         return (withoutTools, null);
 
                     // Both optional request features are now independently implicated: tools still failed
@@ -234,16 +232,17 @@ public sealed partial class OllamaThinkingChatClient
         }
     }
 
-    /// <summary>Detects explicit provider context errors so compatibility probes do not replay them as tool or thinking failures.</summary>
+    /// <summary>Detects explicit provider rejections that optional feature probes cannot resolve.</summary>
     /// <param name="response">Unsuccessful Ollama response to classify without modifying its status or error body.</param>
     /// <param name="cancellationToken">Cancellation token of the request.</param>
-    /// <returns>Whether Ollama reported a context-capacity rejection.</returns>
-    private async Task<bool> IsOllamaContextRejectionAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    /// <returns>Whether Ollama rejected the request for context size or missing chat support.</returns>
+    private async Task<bool> IsTerminalOllamaChatRejectionAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         try
         {
             var error = await councilRuntime.OllamaThinkingChatClientReadErrorBodyAsync(response, cancellationToken, logger).ConfigureAwait(false);
-            return councilRuntime.OllamaThinkingChatClientIsProviderContextRejection(error);
+            return councilRuntime.OllamaThinkingChatClientIsProviderContextRejection(error) ||
+                councilRuntime.IsOllamaChatUnsupportedError(error);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

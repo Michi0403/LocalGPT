@@ -32,6 +32,13 @@ namespace LocalGPT.Services
                     error.Contains("limit", StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>Recognizes Ollama's explicit rejection of chat completion for a model.</summary>
+        /// <param name="error">Provider response body or exception text.</param>
+        /// <returns>Whether the model itself is unsupported for this route.</returns>
+        internal bool IsOllamaChatUnsupportedError(string? error) =>
+            error?.TrimEnd(' ', '\t', '\r', '\n', '}', '"')
+                .EndsWith("does not support chat", StringComparison.OrdinalIgnoreCase) == true;
+
         /// <summary>Reads the operator's choice to use approximate rather than full configured Ollama context allocations.</summary>
         /// <param name="logger">Logger of the calling Ollama client.</param>
         /// <returns>True only when the persisted request policy opts into estimated fitting.</returns>

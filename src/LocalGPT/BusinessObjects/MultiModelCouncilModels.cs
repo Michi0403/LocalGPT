@@ -636,6 +636,8 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilStep
     {
+        internal const string ChatUnsupportedDiagnostic = "CouncilModelChatUnsupported;";
+
         /// <summary>Whether the harness reported a context-budget failure rather than a model capability result.</summary>
         /// <value>True when a local preflight rejection was reported.</value>
         [JsonIgnore]
@@ -648,10 +650,13 @@ namespace LocalGPT.BusinessObjects
         [JsonIgnore]
         public bool IsProviderStartupTimeout => Error?.StartsWith("CouncilProviderStartupTimeout;", StringComparison.Ordinal) == true;
 
+        [JsonIgnore]
+        internal bool IsChatUnsupported => Error?.StartsWith(ChatUnsupportedDiagnostic, StringComparison.Ordinal) == true;
+
         /// <summary>Whether the recorded failure is an infrastructure condition and not a competence measurement.</summary>
         /// <value>True when this outcome must not be used to score model competence.</value>
         [JsonIgnore]
-        public bool IsInfrastructureFailure => IsContextBudgetFailure || IsProviderStartupTimeout || HostUnreachable ||
+        public bool IsInfrastructureFailure => IsContextBudgetFailure || IsProviderStartupTimeout || HostUnreachable || IsChatUnsupported ||
             Error?.StartsWith("CouncilRouteDisabled;", StringComparison.Ordinal) == true;
 
         /// <summary>

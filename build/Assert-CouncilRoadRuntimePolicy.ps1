@@ -114,11 +114,14 @@ Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Transport.
     'OllamaContextBudgetExceeded;|return \(null, diagnostic\)' `
     'Transport preparation must send approximate-overflow requests and preserve actual provider error responses'
 Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Transport.cs' `
-    'IsOllamaContextRejectionAsync\(response, cancellationToken\)' '' `
+    'IsTerminalOllamaChatRejectionAsync\(response, cancellationToken\)' '' `
     'A genuine provider context rejection must not trigger repeated thinking/tool compatibility probes'
 Assert-SourceContract 'src/LocalGPT/Services/MultiModelCouncilService.ParticipantExecution.cs' `
-    'councilRuntime\.OllamaThinkingChatClientIsProviderContextRejection\(ex\.Message\)' '' `
-    'A real Ollama context error must not be retried identically under the Council safe-limit recovery path'
+    'retryFailedMember\s*=[^\r\n]*!contextOverflow\s*&&\s*!chatUnsupported' '' `
+    'Definitive Ollama context and chat capability errors must bypass safe-limit retries'
+Assert-SourceContract 'src/LocalGPT/Services/MultiModelCouncilService.RoundRecovery.cs' `
+    '(?s)rejectedRoutes\s*=.*?step\.IsChatUnsupported.*?step\.IsContextBudgetFailure.*?new HashSet<string>\(rejectedRoutes,.*?if \(rejectedRoutes\.Contains\(recoveryModel\)\)' '' `
+    'Round recovery must exclude chat-incompatible routes and same-round context rejections from substitution'
 Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Transport.cs' `
     'fitContextToRequest\s*&&\s*councilRuntime\.OllamaThinkingChatClientUseEstimatedContextFitting\(logger\)' '' `
     'A heuristic context estimate must only reduce context when an explicit database policy opts in'

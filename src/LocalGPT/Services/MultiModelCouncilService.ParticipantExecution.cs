@@ -710,8 +710,15 @@ namespace LocalGPT.Services
                     var hasContextDiagnostic = ex.Message.Contains(contextDiagnostic, StringComparison.OrdinalIgnoreCase);
                     var contextOverflow = hasContextDiagnostic ||
                         councilRuntime.OllamaThinkingChatClientIsProviderContextRejection(ex.Message);
-                    var failureNotice = $"{modelName} failed during {phase}: {ex.Message}";
-                    var retryFailedMember = allowRecovery && ex is not ProviderStreamRepetitionException && !contextOverflow;
+                    var chatUnsupported = providerModel.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) &&
+                        councilRuntime.IsOllamaChatUnsupportedError(ex.Message);
+                    var failureDetail = ex.Message;
+                    if (contextOverflow)
+                        failureDetail += $" This route used {maxContextTokens:N0} context tokens. In Chat configuration → AI Council, choose a larger context supported by this model and host, or use a shorter request.";
+                    if (chatUnsupported)
+                        failureDetail += " Choose a model that supports chat completion for this Council role.";
+                    var failureNotice = $"{modelName} failed during {phase}: {failureDetail}";
+                    var retryFailedMember = allowRecovery && ex is not ProviderStreamRepetitionException && !contextOverflow && !chatUnsupported;
                     if (retryFailedMember)
                         failureNotice += " LocalGPT is starting the safe-limit retry for this member.";
                     streamUpdate?.Invoke($"<p class=\"localgpt-stream-status\"><em>{WebUtility.HtmlEncode(failureNotice)}</em></p>\n\n");
@@ -736,12 +743,13 @@ namespace LocalGPT.Services
                         ProviderModelName = providerModel.ModelName,
                         CouncilMembers = councilMembers.ToList(),
                         Role = role,
-                        Content = $"**{modelName} failed during {phase}.**{Environment.NewLine}{ex.Message}",
-                        VisibleContent = $"**{modelName} failed during {phase}.**{Environment.NewLine}{ex.Message}",
+                        Content = $"**{modelName} failed during {phase}.**{Environment.NewLine}{failureDetail}",
+                        VisibleContent = $"**{modelName} failed during {phase}.**{Environment.NewLine}{failureDetail}",
                         StartedAtUtc = started,
                         CompletedAtUtc = DateTime.UtcNow,
                         DurationSeconds = stopwatch.Elapsed.TotalSeconds,
-                        Error = contextOverflow && !hasContextDiagnostic ? $"{contextDiagnostic} {ex.Message}" : ex.Message,
+                        Error = chatUnsupported ? $"{MultiModelCouncilStep.ChatUnsupportedDiagnostic} {failureDetail}"
+                            : contextOverflow && !hasContextDiagnostic ? $"{contextDiagnostic} {failureDetail}" : failureDetail,
                         RepetitionWatchdogStopped = ex is ProviderStreamRepetitionException,
                         HostUnreachable = ex is not ProviderStreamRepetitionException && IsCouncilHostUnavailableForCurrentRun(modelName)
                     };

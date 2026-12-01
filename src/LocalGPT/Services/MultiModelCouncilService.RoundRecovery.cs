@@ -135,6 +135,11 @@ namespace LocalGPT.Services
                     step.Phase.StartsWith($"{phase} · automatic member recovery startup takeover ", StringComparison.Ordinal) &&
                     !string.IsNullOrWhiteSpace(step.RecoveryTargetModelName)).ToList();
                 var recoveryPool = BuildConfiguredRoundRecoveryPool(definition, executionMode, participants, roleAssignment, roleAssignments);
+                var rejectedRoutes = result.Steps
+                    .Where(step => step.IsChatUnsupported ||
+                        (step.Round == round && IsConfiguredRoundPrimaryOrRecoveryPhase(step.Phase, phase) && step.IsContextBudgetFailure))
+                    .Select(step => step.ModelName)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var maximumAttempts = Math.Clamp(
                     definition.MemberFailureRecoveryAttempts,
                     0,
@@ -159,6 +164,11 @@ namespace LocalGPT.Services
                         result.Warnings.Add($"Council step '{definition.DisplayName}' requires context recovery for {failedModel}; model substitution with the same payload was skipped. The durable transcript is preserved.");
                         continue;
                     }
+                    if (failedStep?.IsChatUnsupported == true)
+                    {
+                        result.Warnings.Add($"Council step '{definition.DisplayName}': {failedModel} does not support chat completion. Choose a chat-capable route for this role.");
+                        continue;
+                    }
                     var previousTakeover = recoverySteps.FirstOrDefault(step =>
                         string.Equals(step.RecoveryTargetModelName, failedModel, StringComparison.OrdinalIgnoreCase));
                     if (previousTakeover is not null && !previousTakeover.IsProviderStartupTimeout)
@@ -179,7 +189,7 @@ namespace LocalGPT.Services
                                     : string.IsNullOrWhiteSpace(failedStep.Error) || string.IsNullOrWhiteSpace(failedStep.VisibleContent)
                                         ? GoalMemberFailureKind.EmptyAnswer
                                         : GoalMemberFailureKind.ProviderFailure;
-                    var attemptedModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var attemptedModels = new HashSet<string>(rejectedRoutes, StringComparer.OrdinalIgnoreCase);
                     if (previousTakeover is not null)
                         attemptedModels.Add(previousTakeover.ModelName);
                     // RunParticipantAsync already exhausted its same-member safe fallback, except after a repetition-watchdog stop:
@@ -258,6 +268,8 @@ namespace LocalGPT.Services
                         }
 
                         var recoveryModel = decision.ModelName;
+                        if (rejectedRoutes.Contains(recoveryModel))
+                            break;
                         if (previousAttemptEmpty && string.Equals(recoveryModel, previousAttemptModel, StringComparison.OrdinalIgnoreCase))
                         {
                             if (identicalRetries >= 1)
@@ -327,6 +339,8 @@ namespace LocalGPT.Services
                         recoveryStep.WorkflowRevision = Math.Max(1, workflowRevision);
                         recoveryStep.XRoundCause = xRoundCause ?? string.Empty;
                         recoverySteps.Add(recoveryStep);
+                        if (recoveryStep.IsChatUnsupported || recoveryStep.IsContextBudgetFailure)
+                            rejectedRoutes.Add(recoveryModel);
 
                         logger.LogInformation(
                             "Council round recovery for run {RunId}, step {StepKey}: attempt {Attempt} for {FailedModel} used {RecoveryModel} ({Action}, other role {FromOtherRole}, paired substitute {PairedSubstitute}) and {Outcome}.",
