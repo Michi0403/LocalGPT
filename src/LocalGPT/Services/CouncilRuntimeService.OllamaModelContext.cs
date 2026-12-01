@@ -10,7 +10,19 @@ namespace LocalGPT.Services
     public sealed partial class CouncilRuntimeService
     {
         /// <summary>Process-local cache of the model maximum context per provider host and model; only successful lookups are stored.</summary>
-        private readonly ConcurrentDictionary<string, int> ollamaModelMaximumContextTokens = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, (OllamaModelDetails Details, DateTimeOffset Expires)> ollamaModelDetails = new(StringComparer.OrdinalIgnoreCase);
+
+        internal sealed record OllamaModelDetails(int? MaximumContextTokens, string[] Capabilities)
+        {
+            public bool? SupportsCompletion => Capabilities.Length == 0 ? null : Capabilities.Contains("completion", StringComparer.OrdinalIgnoreCase);
+        }
+
+        private string ModelDetailsKey(Uri endpoint, string modelName) =>
+            $"{endpoint.AbsoluteUri.TrimEnd('/')}|{modelName.Trim()}";
+
+        internal OllamaModelDetails? GetCachedOllamaModelDetails(Uri endpoint, string modelName) =>
+            ollamaModelDetails.TryGetValue(ModelDetailsKey(endpoint, modelName), out var cached) &&
+            cached.Expires > DateTimeOffset.UtcNow ? cached.Details : null;
 
         /// <summary>
         /// Returns the advertised context length Ollama reports for a model through <c>/api/show</c> (<c>model_info</c> key ending in the
@@ -25,14 +37,18 @@ namespace LocalGPT.Services
             HttpClient http,
             string modelName,
             ILogger logger,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken) =>
+            (await ResolveOllamaModelDetailsAsync(http, modelName, logger, cancellationToken).ConfigureAwait(false))?.MaximumContextTokens;
+
+        internal async Task<OllamaModelDetails?> ResolveOllamaModelDetailsAsync(
+            HttpClient http, string modelName, ILogger logger, CancellationToken cancellationToken)
         {
             try
             {
                 if (http.BaseAddress is null || string.IsNullOrWhiteSpace(modelName))
                     return null;
-                var cacheKey = $"{http.BaseAddress.GetLeftPart(UriPartial.Authority).TrimEnd('/')}|{modelName.Trim()}";
-                if (ollamaModelMaximumContextTokens.TryGetValue(cacheKey, out var cached))
+                var cacheKey = ModelDetailsKey(http.BaseAddress, modelName);
+                if (GetCachedOllamaModelDetails(http.BaseAddress, modelName) is { } cached)
                     return cached;
 
                 var suffix = runtimePolicy.GetString("OllamaModelContextLengthKeySuffix");
@@ -54,19 +70,31 @@ namespace LocalGPT.Services
 
                 await using var stream = await response.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
                 using var document = await JsonDocument.ParseAsync(stream, cancellationToken: linked.Token).ConfigureAwait(false);
-                if (!document.RootElement.TryGetProperty("model_info", out var modelInfo) || modelInfo.ValueKind != JsonValueKind.Object)
-                    return null;
-                foreach (var property in modelInfo.EnumerateObject())
+                var root = document.RootElement;
+                var capabilities = ReadOllamaCapabilities(root);
+                int? maximumContext = null;
+                if (root.TryGetProperty("model_info", out var modelInfo) && modelInfo.ValueKind == JsonValueKind.Object)
                 {
-                    if (!property.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
-                        !property.Value.TryGetInt32(out var contextLength) ||
-                        contextLength <= 0)
-                        continue;
-                    ollamaModelMaximumContextTokens[cacheKey] = contextLength;
-                    return contextLength;
+                    var architecture = modelInfo.TryGetProperty("general.architecture", out var family) &&
+                        family.ValueKind == JsonValueKind.String ? family.GetString() : null;
+                    foreach (var property in modelInfo.EnumerateObject())
+                    {
+                        if (!property.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
+                            property.Value.ValueKind != JsonValueKind.Number ||
+                            !property.Value.TryGetInt32(out var contextLength) || contextLength <= 0)
+                            continue;
+                        maximumContext ??= contextLength;
+                        if (architecture is not null && property.Name.Equals(architecture + suffix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            maximumContext = contextLength;
+                            break;
+                        }
+                    }
                 }
 
-                return null;
+                var details = new OllamaModelDetails(maximumContext, capabilities);
+                ollamaModelDetails[cacheKey] = (details, DateTimeOffset.UtcNow.AddMinutes(10));
+                return details;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -77,6 +105,20 @@ namespace LocalGPT.Services
                 logger.LogWarning(ex, "Could not read the maximum context of Ollama model {Model}; it is treated as unknown and the configured context is used.", modelName);
                 return null;
             }
+        }
+
+        internal string[] ReadOllamaCapabilities(JsonElement model)
+        {
+            if (model.ValueKind != JsonValueKind.Object ||
+                !model.TryGetProperty("capabilities", out var values) || values.ValueKind != JsonValueKind.Array)
+                return [];
+
+            return values.EnumerateArray()
+                .Where(value => value.ValueKind == JsonValueKind.String)
+                .Select(value => value.GetString()!)
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
         }
     }
 }

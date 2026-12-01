@@ -77,12 +77,16 @@ public sealed partial class OllamaThinkingChatClient
             var requestMessages = messages.Select(CloneMessage).ToList();
             bool? think = councilRuntime.OllamaThinkingChatClientShouldSkipExplicitThinking(http.BaseAddress, model, logger) ? null : true;
             var tools = BuildAutomaticTools();
-            var modelMaximumContext = await councilRuntime.OllamaThinkingChatClientResolveModelMaximumContextAsync(http, model, logger, cancellationToken).ConfigureAwait(false);
+            var modelDetails = await councilRuntime.ResolveOllamaModelDetailsAsync(http, model, logger, cancellationToken).ConfigureAwait(false);
+            if (modelDetails?.SupportsCompletion == false)
+                return (null, $"Ollama reports {string.Join(", ", modelDetails.Capabilities)} capability. {model} does not support chat");
+            var modelMaximumContext = modelDetails?.MaximumContextTokens;
+            var requestedOutput = options?.MaxOutputTokens ?? councilRuntime.OllamaThinkingChatClientDefaultOutputTokens;
             // Ollama may truncate an overlong prompt, and thinking counts against num_predict.
             // Estimate the complete request to guide safe compaction, but never reject it locally.
             var budget = councilRuntime.OllamaThinkingChatClientResolveRequestBudget(
                 contextLength,
-                options?.MaxOutputTokens ?? councilRuntime.OllamaThinkingChatClientDefaultOutputTokens,
+                requestedOutput,
                 think == true,
                 MeasureRequestCharacters(requestMessages, tools),
                 model,
@@ -104,7 +108,7 @@ public sealed partial class OllamaThinkingChatClient
                     message.Thinking = null;
                     compactedTurns++;
                     budget = councilRuntime.OllamaThinkingChatClientResolveRequestBudget(
-                        contextLength, options?.MaxOutputTokens ?? councilRuntime.OllamaThinkingChatClientDefaultOutputTokens, think == true,
+                        contextLength, requestedOutput, think == true,
                         MeasureRequestCharacters(requestMessages, tools), model, logger, modelMaximumContext);
                 }
                 if (compactedTurns > 0)
@@ -112,22 +116,29 @@ public sealed partial class OllamaThinkingChatClient
                         compactedTurns, model);
             }
 
-            // A scoped tool list is part of the task contract. An unscoped request may
-            // use the existing discovery broker instead of a large directory, but only
-            // when discovery, preview and invocation are all available.
-            if (budget.PromptExceedsMaximum && automaticFunctionAllowList is null && tools is { Count: > 0 })
+            // Strict scopes stay intact. A scope already containing the full broker can
+            // shed redundant schemas before any tool transaction starts.
+            if (budget.PromptExceedsMaximum && tools is { Count: > 0 } &&
+                (automaticFunctionAllowList is null || fitContextToRequest && requestMessages.All(message => message.Role != "tool" && message.ToolCalls is not { Count: > 0 })))
             {
                 var compactTools = GetDiscoveryBrokerTools(tools);
                 if (compactTools is not null)
                 {
                     tools = compactTools;
                     budget = councilRuntime.OllamaThinkingChatClientResolveRequestBudget(
-                        contextLength, options?.MaxOutputTokens ?? councilRuntime.OllamaThinkingChatClientDefaultOutputTokens, think == true,
+                        contextLength, requestedOutput, think == true,
                         MeasureRequestCharacters(requestMessages, tools), model, logger, modelMaximumContext);
                 }
             }
             if (tools is { Count: 0 })
                 tools = null;
+            if (fitContextToRequest && budget.PromptExceedsMaximum && budget.NumCtx is not null)
+            {
+                var (fitted, thinkingTokens) = councilRuntime.FitOllamaRequestOutput(budget, requestedOutput, think == true, model, logger);
+                if (fitted.NumPredict != budget.NumPredict && think == true && thinkingTokens == 0)
+                    think = false;
+                budget = fitted;
+            }
             // A serialized-byte estimate cannot prove an Ollama tokenizer/context failure.
             // Keep the useful compacting and broker steps above, but never turn the
             // remaining estimate into a synthetic provider rejection. The exact request

@@ -2,6 +2,7 @@
 @using System.Text.Json
 @implements IDisposable
 @inject IProviderModelBenchmarkService BenchmarkService
+@inject IProviderModelRuntimeService ProviderModels
 @inject ModelAdapterRevisionService AdapterRevisions
 @inject LocalGptCatalogService Catalog
 @inject CouncilTextService CouncilText
@@ -43,6 +44,10 @@
             @if (Model.IsConfigured)
             {
                 <span class="model-badge">@T("configured")</span>
+            }
+            @if (!Model.CanParticipateInChat)
+            {
+                <span class="model-badge">@T("Specialist")</span>
             }
         </div>
     </header>
@@ -104,7 +109,37 @@
             <div><dt>@T("Benchmark")</dt><dd>@(Model.SupportsBenchmark ? T("available") : T("unavailable"))</dd></div>
             <div><dt>@T("Council address")</dt><dd>@Model.SelectionKey</dd></div>
             <div><dt>@T("Stable identity")</dt><dd>@Model.StableId</dd></div>
-            <div><dt>Council roles</dt><dd><ProviderModelRoleEditor Model="Model" /></dd></div>
+            <div>
+                <dt>@T("Provider capabilities")</dt>
+                <dd>
+                    @if (Model.Capabilities.Length == 0)
+                    {
+                        @T("Not reported")
+                    }
+                    else
+                    {
+                        <ul class="list-inline mb-0">
+                            @foreach (var capability in Model.Capabilities)
+                            {
+                                <li class="list-inline-item">@capability</li>
+                            }
+                        </ul>
+                    }
+                </dd>
+            </div>
+            @if (Model.CanParticipateInChat)
+            {
+                <div><dt>@T("Council roles")</dt><dd><ProviderModelRoleEditor Model="Model" /></dd></div>
+            }
+            else
+            {
+                <div>
+                    <dt>@T("Workflow placement")</dt>
+                    <dd>@(Model.Capabilities.Contains("embedding", StringComparer.OrdinalIgnoreCase)
+                        ? T("Embedding model for semantic retrieval. Skipped in Council discussion and chat benchmarks.")
+                        : T("Specialist model for workflows that support its listed capabilities. Skipped in Council discussion and chat benchmarks."))</dd>
+                </div>
+            }
             <div>
                 <dt>LoRA revision reviews</dt>
                 <dd>
@@ -520,11 +555,13 @@
     /// <summary>
     /// Performs toggle properties for <see cref="ProviderModelPanel"/>, keeping the operation consistent with the state and invariants of the surrounding provider model panel workflow.
     /// </summary>
-    void ToggleProperties()
+    async Task ToggleProperties()
     {
         try
         {
             showProperties = !showProperties;
+            if (showProperties)
+                await ProviderModels.InspectSelectedModelCapabilitiesAsync([Model], CancellationToken.None);
         }
         catch (Exception __componentMethodException)
         {

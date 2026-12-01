@@ -126,6 +126,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .ToList();
+        await providerModels.InspectSelectedModelCapabilitiesAsync(
+            requestedTargets.Concat(request.CouncilReviewers),
+            cancellationToken).ConfigureAwait(false);
         var targets = requestedTargets.Where(model => model.SupportsBenchmark).ToList();
         report.RequestedTargets = requestedTargets.Select(model => model.SelectionKey).ToList();
         report.EffectiveTargets = targets.Select(model => model.SelectionKey).ToList();

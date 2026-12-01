@@ -103,8 +103,17 @@ Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Conversati
 # Ollama rejections. Keep both the request builder and transport honest.
 Assert-SourceContract 'src/LocalGPT/Services/CouncilRuntimeService.OllamaRequestBudget.cs' `
     'return new OllamaRequestBudget\(numPredict, configuredContext' `
-    'configuredContextTokens\s*=\s*Math\.Min\(|current\s*=\s*Math\.Min\(current,\s*modelLimit|fittedOutput\s*=' `
-    'Budget calculations must preserve operator-selected num_ctx and output; model_info context is advisory'
+    'configuredContextTokens\s*=\s*Math\.Min\(|current\s*=\s*Math\.Min\(current,\s*modelLimit' `
+    'Base budget calculations preserve operator-selected num_ctx and output; model_info context is advisory'
+Assert-SourceContract 'src/LocalGPT/Services/CouncilRuntimeService.OllamaRequestBudget.cs' `
+    '(?s)FitOllamaRequestOutput\(.*?budget\.NumCtx\.GetValueOrDefault\(\) - budget\.EstimatedPromptTokens - margin.*?fittedOutput - visible.*?NumPredict = visible \+ thinking' '' `
+    'Output fitting must reserve prompt and margin and assign visible tokens before thinking'
+Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Conversation.cs' `
+    '(?s)fitContextToRequest && budget\.PromptExceedsMaximum.*?FitOllamaRequestOutput.*?ContextCeiling = budget\.NumCtx' '' `
+    'Inference may fit output inside its existing context ceiling while exact benchmark profiles retain their requested allocation'
+Assert-SourceContract 'src/LocalGPT/Services/MultiModelCouncilService.RunOrchestration.cs' `
+    '(?s)InspectSelectedModelCapabilitiesAsync.*?!model\.CanParticipateInChat.*?ApplyApprovedOneRunModelExclusionsAsync\(chatParticipants' '' `
+    'Provider-confirmed specialists must be excluded before scheduling Council turns'
 Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Conversation.cs' `
     'Ollama owns the actual fit decision' `
     'OllamaContextBudgetExceeded;|return \(null, diagnostic\)' `

@@ -94,7 +94,7 @@ namespace LocalGPT.Services
                 if (exceedsEstimate)
                     logger.LogWarning(
                         "Ollama estimated context demand for {Model}: prompt {PromptTokens}, output {OutputTokens}, safety margin {Margin}, total {Required}, " +
-                        "configured context {Configured} (advertised model context {Advertised}). This is not an Ollama rejection; the request will be sent without reducing the caller's output or selected road context.",
+                        "configured context {Configured} (advertised model context {Advertised}). Ollama validates the actual request.",
                         modelName, promptTokens, numPredict, Math.Max(0, policy.ContextSafetyMarginTokens), required,
                         configuredContext?.ToString() ?? $"provider default (estimated {assumedContext})",
                         modelMaximumContextTokens?.ToString() ?? "unknown");
@@ -112,6 +112,28 @@ namespace LocalGPT.Services
                 // Unknown fit is not a successful preflight.
                 throw;
             }
+        }
+
+        /// <summary>Fits generated tokens after prompt and margin, preferring visible output over optional thinking.</summary>
+        internal (OllamaRequestBudget Budget, int ThinkingTokens) FitOllamaRequestOutput(
+            OllamaRequestBudget budget, int requestedOutput, bool thinkingRequested, string modelName, ILogger logger)
+        {
+            var policy = ReadOllamaRequestBudgetPolicy(logger);
+            var margin = Math.Max(0, policy.ContextSafetyMarginTokens);
+            var availableOutput = (long)budget.NumCtx.GetValueOrDefault() - budget.EstimatedPromptTokens - margin;
+            var fittedOutput = (int)Math.Clamp(availableOutput, 64L, budget.NumPredict);
+            var visible = Math.Clamp(requestedOutput, 64, fittedOutput);
+            var thinking = thinkingRequested ? fittedOutput - visible : 0;
+            var required = budget.EstimatedPromptTokens + visible + thinking + margin;
+            logger.LogInformation(
+                "Ollama fitted output for {Model}: context {Context}, estimated prompt {Prompt}, margin {Margin}, visible allocation {Visible}, thinking reserve {Thinking}, num_predict {Output}, estimated total {Required}.",
+                modelName, budget.NumCtx, budget.EstimatedPromptTokens, margin, visible, thinking, visible + thinking, required);
+            return (budget with
+            {
+                NumPredict = visible + thinking,
+                RequiredContextTokens = required,
+                PromptExceedsMaximum = required > budget.NumCtx.GetValueOrDefault()
+            }, thinking);
         }
 
         /// <summary>Allocates the smallest configured context increment covering the complete fitted payload.</summary>

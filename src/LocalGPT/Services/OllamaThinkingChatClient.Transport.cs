@@ -63,7 +63,7 @@ public sealed partial class OllamaThinkingChatClient
             // Retry once with the shared discovery broker and upload-workspace readers
             // before concluding that this provider cannot execute native functions.
             // An explicit strict tool policy is never broadened or silently rewritten.
-            if (request.Tools is { Count: > 48 } && GetDiscoveryBrokerTools(request.Tools) is { } compactTools)
+            if (automaticFunctionAllowList is null && request.Tools is { Count: > 48 } && GetDiscoveryBrokerTools(request.Tools) is { } compactTools)
             {
                 var originalToolCount = request.Tools.Count;
                 response.Dispose();

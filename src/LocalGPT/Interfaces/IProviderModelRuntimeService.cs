@@ -22,6 +22,9 @@ public interface IProviderModelRuntimeService
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The provider model reference produced by the operation.</returns>
     Task<ProviderModelReference> ResolveAsync(string selectionOrModelName, CancellationToken cancellationToken = default);
+
+    /// <summary>Updates task capabilities from the exact selected provider routes without loading models.</summary>
+    Task InspectSelectedModelCapabilitiesAsync(IEnumerable<ProviderModelReference> models, CancellationToken cancellationToken);
     /// <summary>
     /// Waits for the exact provider-qualified model endpoint to become reachable again without changing provider,
     /// model identity, or hardware-road policy.

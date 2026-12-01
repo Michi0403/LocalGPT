@@ -44,7 +44,21 @@ namespace LocalGPT.Services
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var baseUri = councilText.MultiModelCouncilServiceNormalizeEndpoint(request.BaseUri ?? optionsRoot.CurrentValue.AICore?.OllamaCore?.Uri ?? catalog.DefaultOllamaUri, logger);
                 var selectedParticipants = await SelectParticipantsAsync(request, baseUri, cancellationToken).ConfigureAwait(false);
-                var participantSelection = await ApplyApprovedOneRunModelExclusionsAsync(selectedParticipants, organicTeam, cancellationToken).ConfigureAwait(false);
+                await providerModels.InspectSelectedModelCapabilitiesAsync(request.ModelSelections, cancellationToken).ConfigureAwait(false);
+                var specialists = request.ModelSelections.Where(model => !model.CanParticipateInChat).ToList();
+                var specialistKeys = specialists.Select(model => model.SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var specialist in specialists)
+                {
+                    var placement = specialist.Capabilities.Contains("embedding", StringComparer.OrdinalIgnoreCase)
+                        ? "Use it as an embedding model for semantic retrieval."
+                        : "Select it in a workflow that supports its task capabilities.";
+                    request.ProgressMessage?.Invoke(
+                        $"{specialist.SelectionKey} is a specialist ({string.Join(", ", specialist.Capabilities)}). {placement}");
+                }
+                var chatParticipants = selectedParticipants.Where(key => !specialistKeys.Contains(key)).ToList();
+                if (chatParticipants.Count == 0)
+                    throw new InvalidOperationException("The selected routes are specialist models. Select at least one chat-capable model in Chat configuration to start a Council.");
+                var participantSelection = await ApplyApprovedOneRunModelExclusionsAsync(chatParticipants, organicTeam, cancellationToken).ConfigureAwait(false);
                 var participants = participantSelection.Active;
                 var maxParallelModels = Math.Clamp(request.MaxParallelModels <= 0 ? catalog.DefaultMaxParallelModels : request.MaxParallelModels, 1, catalog.MaxParticipants);
                 var maxContextTokens = Math.Clamp(
@@ -103,6 +117,8 @@ namespace LocalGPT.Services
                     .ToList();
                 foreach (var excludedModel in participantSelection.Excluded)
                     result.Warnings.Add($"{excludedModel} was excluded from this Council run by a previously approved one-run model-health decision.");
+                foreach (var specialist in specialists)
+                    result.Warnings.Add($"{specialist.SelectionKey} was classified as a specialist ({string.Join(", ", specialist.Capabilities)}) and was omitted from Council discussion.");
                 collaborationRunId = result.RunId;
                 var continuedConversation = await LoadContinuationConversationAsync(
                     request.ContinueConversationId,
@@ -226,10 +242,34 @@ namespace LocalGPT.Services
                     organicTeam.WorkflowSteps.Any(step => step.IsEnabled && step.Key == sourceWorkPolicy.VerificationStepKey);
                 var sharedContextTokens = modelRoutes.Values.Select(route => route.EffectiveMaxContextTokens)
                     .DefaultIfEmpty(maxContextTokens).Min();
+                var compactSharedContext = sharedContextTokens <= 8192;
+                var additionalReferenceBudget = compactSharedContext
+                    ? sharedContextTokens / 2
+                    : int.MaxValue;
                 var bootstrap = roleIsolatedContext
                     ? BuildRoleIsolatedBootstrap(organicTeam)
                     : await bootstrapService.BuildBootstrapPromptAsync(cancellationToken, sharedContextTokens,
-                        request.IncludeMemory && !request.GoalRecoveryCompactContext && !compactSourcePreparation).ConfigureAwait(false);
+                        request.IncludeMemory && !request.GoalRecoveryCompactContext && !compactSourcePreparation &&
+                        !compactSharedContext).ConfigureAwait(false);
+
+                void AppendSharedReference(string heading, string content, bool preferExcerpt = false)
+                {
+                    if (string.IsNullOrWhiteSpace(content))
+                        return;
+                    if (compactSharedContext)
+                    {
+                        var headingBytes = System.Text.Encoding.UTF8.GetByteCount(heading) + 8;
+                        var available = additionalReferenceBudget - headingBytes;
+                        if (preferExcerpt && available >= 256)
+                            content = councilText.TrimForPrompt(content, available / 2, logger);
+                        var bytes = System.Text.Encoding.UTF8.GetByteCount(content);
+                        if (bytes > available)
+                            return;
+                        additionalReferenceBudget -= bytes + headingBytes;
+                    }
+                    bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, heading, content, logger);
+                }
+
                 if (!roleIsolatedContext)
                 {
                     bootstrap = MultiModelCouncilServiceAppendPromptSection(
@@ -241,19 +281,21 @@ namespace LocalGPT.Services
                     "Never refuse merely because a request is unrelated to LocalGPT itself or because no dedicated DXFunction exists. When execution tools or authoritative current evidence are missing, still provide useful reasoning, clearly mark uncertainty, and report the exact capability gap only where it matters. " +
                     "Safety and one-use approval rules govern actions, not ordinary subject-matter assistance.",
                     logger);
-                    bootstrap = MultiModelCouncilServiceAppendPromptSection(
-                    bootstrap,
-                    "Readable streamed prose",
-                    "Keep normal word boundaries and punctuation in all user-visible prose, including thinking/status text when your provider exposes it. " +
-                    "Do not concatenate labels with following numeric values or protocol names: write 'output 24,576', 'context 262,144', and 'connected 1-Wire', not 'output24,576', 'context262,144', or 'connected1-Wire'. " +
-                    "Do not alter intentional identifiers, code, URLs, model names, file paths, or serialized data merely to add spaces.",
-                    logger);
+                    AppendSharedReference("Readable streamed prose",
+                        "Keep normal word boundaries and punctuation in all user-visible prose, including thinking/status text when your provider exposes it. " +
+                        "Do not concatenate labels with following numeric values or protocol names: write 'output 24,576', 'context 262,144', and 'connected 1-Wire', not 'output24,576', 'context262,144', or 'connected1-Wire'. " +
+                        "Do not alter intentional identifiers, code, URLs, model names, file paths, or serialized data merely to add spaces.");
                     var continuationContext = MultiModelCouncilServiceBuildContinuationContext(continuedConversation, logger);
-                    if (!string.IsNullOrWhiteSpace(continuationContext))
-                        bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, "Selected prior council conversation", continuationContext, logger);
+                    AppendSharedReference("Selected prior council conversation", continuationContext, preferExcerpt: true);
                     if (!request.GoalRecoveryCompactContext && !compactSourcePreparation)
-                        bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, "Mandatory database, regex, function and hardware preflight", preflight.PromptContext, logger);
-                    else if (preflight.MissingRequirements.Count > 0)
+                    {
+                        if (compactSharedContext)
+                            bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, "LocalGPT preflight",
+                                "Use targeted project, knowledge, regex and function evidence when the task needs it. Discover available tools through the approved registry. Ask for missing requirements and ground claims in retrieved evidence.", logger);
+                        else
+                            bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, "Mandatory database, regex, function and hardware preflight", preflight.PromptContext, logger);
+                    }
+                    if ((compactSharedContext || request.GoalRecoveryCompactContext || compactSourcePreparation) && preflight.MissingRequirements.Count > 0)
                         bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, "Open preflight requirements", string.Join(Environment.NewLine, preflight.MissingRequirements), logger);
                     var dxFunctionPolicy = await councilDxPolicy.GetPolicyAsync(cancellationToken).ConfigureAwait(false);
                     bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, nameof(CouncilDxFunctionPolicy), dxFunctionPolicy.PromptInstruction, logger);
@@ -288,19 +330,17 @@ namespace LocalGPT.Services
                     var projectBriefing = await projectService
                         .BuildProjectBriefingAsync(projectId, result.ProjectTopicId, cancellationToken)
                         .ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(projectBriefing))
-                        bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, "User-selected project", projectBriefing, logger);
+                    AppendSharedReference("User-selected project", projectBriefing, preferExcerpt: true);
                     var architectureBriefing = await projectArchitecture
                         .BuildArchitectureBriefingAsync(projectId, result.ProjectRevisionId, cancellationToken)
                         .ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(architectureBriefing))
-                        bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, "Database-first project architecture", architectureBriefing, logger);
+                    AppendSharedReference("Database-first project architecture", architectureBriefing);
                 }
 
                 if (!roleIsolatedContext && !compactSourcePreparation)
                 {
                     var organicBriefing = await organicCouncilBlueprints.BuildBriefingAsync(request, cancellationToken).ConfigureAwait(false);
-                    bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap, "Organic council and 1-Wire workflow", organicBriefing, logger);
+                    AppendSharedReference("Organic council and 1-Wire workflow", organicBriefing);
                 }
 
                 string baseBootstrap;

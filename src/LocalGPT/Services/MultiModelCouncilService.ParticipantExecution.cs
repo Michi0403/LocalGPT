@@ -76,6 +76,12 @@ namespace LocalGPT.Services
                 var started = DateTime.UtcNow;
                 var stopwatch = Stopwatch.StartNew();
                 var providerModel = await providerModels.ResolveAsync(modelName, cancellationToken).ConfigureAwait(false);
+                var providerLacksNativeTools = providerModel.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) &&
+                    providerModel.Capabilities.Length > 0 &&
+                    !providerModel.Capabilities.Contains("tools", StringComparer.OrdinalIgnoreCase);
+                if (providerLacksNativeTools && (automaticFunctionAllowList is null ||
+                    automaticFunctionAllowList.Contains("dxai.tools.invoke", StringComparer.OrdinalIgnoreCase)))
+                    enableAutomaticTools = false;
                 var councilRunId = ambientContext.Current.CouncilRunId;
                 var roundSkipToken = councilRunId is Guid runId
                     ? runConfigurations.GetRoundCancellationToken(runId, round, phase)
@@ -269,7 +275,7 @@ namespace LocalGPT.Services
                         if (liveInputRestarts == 0)
                         {
                             var toolAvailability = !enableAutomaticTools
-                                ? "disabled for this workflow step"
+                                ? providerLacksNativeTools ? "unavailable on this model" : "disabled for this workflow step"
                                 : automaticFunctionAllowList is not { Count: > 0 }
                                     ? "all registered policy-approved automatic functions directly"
                                     : automaticFunctionAllowList.Contains("dxai.tools.invoke", StringComparer.OrdinalIgnoreCase)

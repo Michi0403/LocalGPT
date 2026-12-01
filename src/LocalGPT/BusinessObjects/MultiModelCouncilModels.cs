@@ -313,6 +313,9 @@ namespace LocalGPT.BusinessObjects
         /// <summary>Content digest reported by the provider for the installed model.</summary>
         public string RevisionDigest { get; init; } = string.Empty;
 
+        /// <summary>Capabilities reported by the provider for this exact route.</summary>
+        public string[] Capabilities { get; init; } = [];
+
         /// <summary>
         /// Gets the display name value that forms part of the multi model council model candidate state consumed or produced by the surrounding workflow.
         /// </summary>
@@ -339,6 +342,7 @@ namespace LocalGPT.BusinessObjects
             IsConfigured = IsConfigured,
             IsLoaded = IsLoaded,
             SupportsBenchmark = SupportsBenchmark,
+            Capabilities = Capabilities,
             Details = Details ?? string.Empty,
             RevisionDigest = RevisionDigest
         };

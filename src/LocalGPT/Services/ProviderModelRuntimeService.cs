@@ -651,6 +651,7 @@ public sealed class ProviderModelRuntimeService(
             return new LoggingChatClient(chat, loggerFactory.CreateLogger($"AI.OpenAICompatible.{model.StableId}"));
     
     }
+
     catch (Exception __serviceMethodException)
     {
         if (__serviceMethodException is OperationCanceledException)
@@ -660,6 +661,29 @@ public sealed class ProviderModelRuntimeService(
         throw;
     }
 }
+
+    public async Task InspectSelectedModelCapabilitiesAsync(IEnumerable<ProviderModelReference> models, CancellationToken cancellationToken)
+    {
+        var routes = models
+            .Where(model => model is not null && model.IsReachable &&
+                model.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase);
+        await Parallel.ForEachAsync(routes,
+            new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 8 },
+            async (route, token) =>
+            {
+                var first = route.First();
+                using var http = new HttpClient { BaseAddress = new Uri(NormalizeOllamaEndpoint(first.Endpoint)) };
+                var details = await councilRuntime.ResolveOllamaModelDetailsAsync(http, first.ModelName, logger, token).ConfigureAwait(false);
+                if (details?.SupportsCompletion is not bool supportsChat)
+                    return;
+                foreach (var model in route)
+                {
+                    model.Capabilities = details.Capabilities;
+                    model.SupportsBenchmark = supportsChat;
+                }
+            }).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Creates session as part of the provider model runtime service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -881,24 +905,17 @@ public sealed class ProviderModelRuntimeService(
                     var digest = item.TryGetProperty("digest", out var digestProperty) && digestProperty.ValueKind == JsonValueKind.String
                         ? digestProperty.GetString() ?? string.Empty
                         : string.Empty;
-                    // Older Ollama releases omit capabilities from tags. Keep those routes selectable.
-                    var capabilities = item.TryGetProperty("capabilities", out var capabilityProperty)
-                        && capabilityProperty.ValueKind == JsonValueKind.Array
-                        ? capabilityProperty.EnumerateArray()
-                            .Where(capability => capability.ValueKind == JsonValueKind.String)
-                            .Select(capability => capability.GetString())
-                            .ToHashSet(StringComparer.OrdinalIgnoreCase)
-                        : null;
-                    var embeddingOnly = capabilities is not null && capabilities.Contains("embedding") && !capabilities.Contains("completion");
-                    if (embeddingOnly)
-                        details = $"{details} Ollama advertises embeddings without chat completion.".Trim();
+                    var capabilities = councilRuntime.GetCachedOllamaModelDetails(http.BaseAddress!, name)?.Capabilities;
+                    if (capabilities is not { Length: > 0 })
+                        capabilities = councilRuntime.ReadOllamaCapabilities(item);
+                    var supportsChat = capabilities.Length == 0 || capabilities.Contains("completion", StringComparer.OrdinalIgnoreCase);
                     results.Add(new MultiModelCouncilModelCandidate(
                         name.Trim(), "Ollama", endpoint,
                         IsInstalled: true, IsConfigured: false, IsLoaded: running.Contains(name),
                         Details: details,
                         ProviderKind: ProviderModelKinds.Ollama,
                         IsLocal: IsLocalEndpoint(endpoint),
-                        SupportsBenchmark: !embeddingOnly) { RevisionDigest = digest });
+                        SupportsBenchmark: supportsChat) { RevisionDigest = digest, Capabilities = capabilities });
                 }
             }
             return results;
