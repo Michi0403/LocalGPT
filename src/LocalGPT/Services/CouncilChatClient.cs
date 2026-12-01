@@ -139,7 +139,7 @@ public sealed partial class CouncilChatClient(
 
         var chatRunId = request.RunId;
         request.ChatRunId = chatRunId;
-        var introduction = $"_AI Council started with {request.ModelNames.Count} member(s): {string.Join(", ", request.ModelNames)}. Provider thinking, tool activity and answer text remain visible; model execution is host-aware while each member stream is presented as an intact readable block._\n\n";
+        var introduction = $"_AI Council requested {request.ModelNames.Count} model route(s): {string.Join(", ", request.ModelNames)}. Provider thinking, tool activity and answer text remain visible; model execution is host-aware while each member stream is presented as an intact readable block._\n\n";
         var liveMessageMarker = $"<!-- localgpt-live-council:{chatRunId:N} -->\n";
         var initiatingUserMessage = requestMessages
             .LastOrDefault(message => message.Role == ChatRole.User)

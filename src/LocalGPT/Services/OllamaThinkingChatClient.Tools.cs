@@ -71,8 +71,9 @@ public sealed partial class OllamaThinkingChatClient
     /// Selects the complete existing discovery broker plus workspace readers from already allowed tools.
     /// </summary>
     /// <param name="tools">Native tools already permitted by the registry and request policy.</param>
+    /// <param name="brokerOnly">Include only the discovery broker when the direct tools do not fit.</param>
     /// <returns>A smaller usable tool directory, or null if reducing it would remove necessary broker capabilities.</returns>
-    private List<OllamaToolDefinition>? GetDiscoveryBrokerTools(IReadOnlyList<OllamaToolDefinition> tools)
+    private List<OllamaToolDefinition>? GetDiscoveryBrokerTools(IReadOnlyList<OllamaToolDefinition> tools, bool brokerOnly = false)
     {
         try
         {
@@ -83,8 +84,8 @@ public sealed partial class OllamaThinkingChatClient
                 return null;
             var compact = tools.Where(tool =>
                 tool.Function.Name.StartsWith("dxai_tools_", StringComparison.OrdinalIgnoreCase) ||
-                tool.Function.Name.StartsWith("chat_upload_workspace_", StringComparison.OrdinalIgnoreCase) ||
-                tool.Function.Name.StartsWith("ai_help_", StringComparison.OrdinalIgnoreCase)).ToList();
+                !brokerOnly && (tool.Function.Name.StartsWith("chat_upload_workspace_", StringComparison.OrdinalIgnoreCase) ||
+                    tool.Function.Name.StartsWith("ai_help_", StringComparison.OrdinalIgnoreCase))).ToList();
             return compact.Count < tools.Count ? compact : null;
         }
         catch (Exception exception)

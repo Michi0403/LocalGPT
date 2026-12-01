@@ -255,8 +255,13 @@ namespace LocalGPT.Services
                     var asciiGuidance = asciiExperience.BuildModelGuidance();
                     if (!string.IsNullOrWhiteSpace(asciiGuidance))
                         messages.Add(new ChatMessage(ChatRole.System, asciiGuidance));
-                    messages.Add(new ChatMessage(ChatRole.System, councilText.MultiModelCouncilServiceCreateCouncilSystemPrompt(modelName, councilMembers, logger)));
+                    var compactOllamaPrompt = maxContextTokens <= 8192 &&
+                        providerModel.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase);
+                    var systemPrompt = councilText.MultiModelCouncilServiceCreateCouncilSystemPrompt(modelName, councilMembers, logger, compactOllamaPrompt);
+                    messages.Add(new ChatMessage(ChatRole.System, systemPrompt));
                     messages.Add(new ChatMessage(ChatRole.User, prompt));
+                    logger.LogInformation("Council request assembly for {Model} in {Phase}: bootstrap {BootstrapChars}, participant policy {PolicyChars}, task {TaskChars}, context {ContextTokens}, compact {Compact}.",
+                        modelName, phase, participantBootstrap?.Length ?? 0, systemPrompt.Length, prompt.Length, maxContextTokens, compactOllamaPrompt);
 
                     var allContent = new StringBuilder();
                     var finalAttemptContent = string.Empty;

@@ -116,10 +116,12 @@ public sealed partial class OllamaThinkingChatClient
                         compactedTurns, model);
             }
 
-            // Strict scopes stay intact. A scope already containing the full broker can
-            // shed redundant schemas before any tool transaction starts.
+            // Strict scopes never contain the broker. Where it is already allowed,
+            // its complete directory still reaches the preferred functions.
+            var beforeToolTransaction = requestMessages.All(message =>
+                message.Role != "tool" && message.ToolCalls is not { Count: > 0 });
             if (budget.PromptExceedsMaximum && tools is { Count: > 0 } &&
-                (automaticFunctionAllowList is null || fitContextToRequest && requestMessages.All(message => message.Role != "tool" && message.ToolCalls is not { Count: > 0 })))
+                (automaticFunctionAllowList is null || fitContextToRequest && beforeToolTransaction))
             {
                 var compactTools = GetDiscoveryBrokerTools(tools);
                 if (compactTools is not null)
@@ -129,6 +131,15 @@ public sealed partial class OllamaThinkingChatClient
                         contextLength, requestedOutput, think == true,
                         MeasureRequestCharacters(requestMessages, tools), model, logger, modelMaximumContext);
                 }
+            }
+            if (fitContextToRequest && budget.PromptExceedsMaximum && beforeToolTransaction &&
+                tools is { Count: > 0 } &&
+                GetDiscoveryBrokerTools(tools, brokerOnly: true) is { } brokerOnlyTools)
+            {
+                tools = brokerOnlyTools;
+                budget = councilRuntime.OllamaThinkingChatClientResolveRequestBudget(
+                    contextLength, requestedOutput, think == true,
+                    MeasureRequestCharacters(requestMessages, tools), model, logger, modelMaximumContext);
             }
             if (tools is { Count: 0 })
                 tools = null;

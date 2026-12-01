@@ -114,6 +114,12 @@ Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Conversati
 Assert-SourceContract 'src/LocalGPT/Services/MultiModelCouncilService.RunOrchestration.cs' `
     '(?s)InspectSelectedModelCapabilitiesAsync.*?!model\.CanParticipateInChat.*?ApplyApprovedOneRunModelExclusionsAsync\(chatParticipants' '' `
     'Provider-confirmed specialists must be excluded before scheduling Council turns'
+Assert-SourceContract 'src/LocalGPT/Services/MultiModelCouncilService.WorkflowPrompting.cs' `
+    '(?s)IReadOnlyList<MultiModelCouncilStep> BuildConfiguredWorkflowTranscript.*?GetCouncilPromptEvidenceBudget\(contextTokens\).*?BuildCouncilPromptTranscript\(transcript, evidenceBudget, logger\).*?Replace\("\{\{UserPrompt\}\}", request\.Prompt' '' `
+    'Configured workflows must retain the original task and bound the typed evidence visible to each route'
+Assert-SourceContract 'src/LocalGPT/Services/CouncilTextService.CouncilTranscriptText.cs' `
+    '(?s)BuildCouncilPromptTranscript.*?DistinctBy\(step => step\.ModelName.*?step\.Phase\} - \{step\.ModelName.*?OrderBy\(excerpt => excerpt\.Order\)' '' `
+    'Bounded Council evidence must retain speaker attribution and chronological presentation'
 Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Conversation.cs' `
     'Ollama owns the actual fit decision' `
     'OllamaContextBudgetExceeded;|return \(null, diagnostic\)' `

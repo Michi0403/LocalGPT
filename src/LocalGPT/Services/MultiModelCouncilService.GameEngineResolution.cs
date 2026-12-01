@@ -229,7 +229,7 @@ namespace LocalGPT.Services
                     string.Empty,
                     1,
                     1,
-                    string.Empty,
+                    [],
                     string.Empty,
                     string.Empty,
                     modelRoutes,

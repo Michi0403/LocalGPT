@@ -43,13 +43,16 @@ public sealed partial class GoalExecutionService
             var selectedCandidates = models
                 .Select(key => modelIdentity.ResolveEquivalentCandidate(key, availableCandidates, out _))
                 .Where(candidate => candidate is not null)
-                .DistinctBy(candidate => candidate!.SelectionKey, StringComparer.OrdinalIgnoreCase)
+                .Select(candidate => candidate!.ToReference())
+                .DistinctBy(candidate => candidate.SelectionKey, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+            await providerModels.InspectSelectedModelCapabilitiesAsync(selectedCandidates, cancellationToken).ConfigureAwait(false);
             var chosen = selectedCandidates
+                .Where(candidate => candidate.CanParticipateInChat)
                 .OrderBy(candidate =>
                 {
                     var index = preferredKeys.FindIndex(key => string.Equals(key,
-                        candidate!.SelectionKey, StringComparison.OrdinalIgnoreCase));
+                        candidate.SelectionKey, StringComparison.OrdinalIgnoreCase));
                     return index >= 0 ? index : int.MaxValue;
                 })
                 .FirstOrDefault();
@@ -83,7 +86,8 @@ public sealed partial class GoalExecutionService
                 .Take(48).ToList();
             var relevantSkills = skills.OrderByDescending(skill => request.RequiredCapabilities.Contains(skill.Key, StringComparer.OrdinalIgnoreCase)
                 ? int.MaxValue : Match(goalTerms, skill.Key)).Take(32).Select(skill => skill.Key).ToList();
-            var participantPreview = models.Take(8).ToArray();
+            var participantPreview = selectedCandidates.Where(candidate => candidate.CanParticipateInChat)
+                .Select(candidate => candidate.SelectionKey).Take(8).ToArray();
             var explicitTeam = request.PreserveSelectedTeam ? request.CouncilRequest.CouncilTeamKey : null;
             var catalog = JsonSerializer.Serialize(new
             {
@@ -151,7 +155,7 @@ public sealed partial class GoalExecutionService
                 logger.LogInformation("Goal {GoalId} uses the compact semantic catalog for {ParticipantCount} participants with {OutputTokens} planned output tokens.",
                     request.CouncilRequest.RunId, models.Count, outputTokens);
             }
-            using var client = providerModels.CreateChatClient(chosen.ToReference(), policy.DefaultSessionKeepAlive,
+            using var client = providerModels.CreateChatClient(chosen, policy.DefaultSessionKeepAlive,
                 road.EffectiveMaxContextTokens,
                 TimeSpan.FromSeconds(Math.Max(10, runtimePolicy.GetInt("GoalPlannerTimeoutSeconds"))),
                 road.OllamaNumGpu, enableAutomaticTools: false, throwOnFailure: true, fitContextToRequest: true);

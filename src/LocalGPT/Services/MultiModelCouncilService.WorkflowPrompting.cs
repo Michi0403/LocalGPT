@@ -74,8 +74,8 @@ namespace LocalGPT.Services
         /// <param name="definition">Definition value supplied to the multi model council operation and used when producing its result.</param>
         /// <param name="roleAssignment">Role assignment value supplied to the multi model council operation and used when producing its result.</param>
         /// <param name="logicalRound">Logical round value supplied to the multi model council operation and used when producing its result.</param>
-        /// <returns>The string produced by the operation.</returns>
-        private string BuildConfiguredWorkflowTranscript(
+        /// <returns>The workflow steps visible to this role and round.</returns>
+        private IReadOnlyList<MultiModelCouncilStep> BuildConfiguredWorkflowTranscript(
             MultiModelCouncilResult result,
             OrganicCouncilTeamDefinition team,
             CouncilWorkflowStepDefinition definition,
@@ -85,7 +85,7 @@ namespace LocalGPT.Services
             try
             {
                 if (!definition.IncludePriorTranscript || definition.TranscriptVisibility == CouncilTranscriptVisibilityMode.None)
-                    return string.Empty;
+                    return [];
 
                 IEnumerable<MultiModelCouncilStep> visibleSteps = GetCouncilWorkflowContextSteps(result.Steps, team);
                 visibleSteps = definition.TranscriptVisibility switch
@@ -121,7 +121,7 @@ namespace LocalGPT.Services
                     visibleSteps = identitySteps.Concat(recentSteps).DistinctBy(step => step.SortOrder);
                 }
 
-                return councilText.MultiModelCouncilServiceBuildTranscript(visibleSteps.ToList(), logger);
+                return visibleSteps.ToList();
             }
             catch (Exception ex)
             {
@@ -211,7 +211,7 @@ namespace LocalGPT.Services
             string loopGroup,
             int loopIteration,
             int loopMaximumIterations,
-            string transcript,
+            IReadOnlyList<MultiModelCouncilStep> transcript,
             string previousStep,
             string bootstrap,
             IReadOnlyDictionary<string, CouncilHardwareRoadPlan> modelRoutes,
@@ -298,7 +298,8 @@ namespace LocalGPT.Services
                                 loopMaximumIterations,
                                 transcript,
                                 previousStep,
-                                automaticFunctionPolicy),
+                                automaticFunctionPolicy,
+                                plan.EffectiveMaxContextTokens),
                             bootstrap,
                             plan.EffectiveMaxOutputTokens,
                             keepAlive,
@@ -384,7 +385,8 @@ namespace LocalGPT.Services
                             loopMaximumIterations,
                             transcript,
                             previousStep,
-                            automaticFunctionPolicy),
+                            automaticFunctionPolicy,
+                            plan.EffectiveMaxContextTokens),
                         bootstrap,
                         plan,
                         keepAlive,
@@ -518,6 +520,7 @@ namespace LocalGPT.Services
         /// <param name="previousStep">Previous step value supplied to the multi model council operation and used when producing its result.</param>
         /// <param name="workflowPrompts">Persisted instructions for composing this workflow prompt.</param>
         /// <param name="automaticFunctionPolicy">Resolved user-editable function exposure summarized to the model for this exact workflow step.</param>
+        /// <param name="contextTokens">Effective context window for the route receiving this prompt.</param>
         /// <returns>The string produced by the operation.</returns>
         private string RenderConfiguredWorkflowPrompt(
             IReadOnlyDictionary<string, string> workflowPrompts,
@@ -534,9 +537,10 @@ namespace LocalGPT.Services
             string loopGroup,
             int loopIteration,
             int loopMaximumIterations,
-            string transcript,
+            IReadOnlyList<MultiModelCouncilStep> transcript,
             string previousStep,
-            CouncilAutomaticFunctionPolicyResolution automaticFunctionPolicy)
+            CouncilAutomaticFunctionPolicyResolution automaticFunctionPolicy,
+            int contextTokens)
         {
     try
     {
@@ -545,19 +549,22 @@ namespace LocalGPT.Services
                     : definition.PromptTemplate;
                 var hasUserPromptPlaceholder = template.Contains("{{UserPrompt}}", StringComparison.Ordinal);
                 var hasTranscriptPlaceholder = template.Contains("{{Transcript}}", StringComparison.Ordinal);
+                var compact = contextTokens <= 8192;
                 var roleSummary = string.Join(
                     Environment.NewLine,
-                    team.Roles.Select(role =>
-                        $"- {role.Role}: {role.Expertise}. Responsibility: {role.Responsibility}. " +
+                    team.Roles.Select(role => compact
+                        ? $"- {role.Role}: {role.Responsibility}"
+                        : $"- {role.Role}: {role.Expertise}. Responsibility: {role.Responsibility}. " +
                         $"AI assignment: {DescribeConfiguredRoleAiPolicy(role)}. Human participation: {role.HumanParticipationMode}. " +
                         $"Performance: {role.PerformanceMode}. Boundary: {role.BoundaryMode}. Language: {role.LanguageMode}. " +
                         $"Runtime classes: {(role.RuntimeClassKeys.Count == 0 ? "none" : string.Join(", ", role.RuntimeClassKeys))}."));
                 var filePolicy = runtimePolicy.GetJson<CouncilFileWorkRuntimeParameters>("CouncilFileWorkRuntimeParametersJson");
                 var compilerBudget = filePolicy.Enabled && string.Equals(team.Key, filePolicy.TeamKey, StringComparison.OrdinalIgnoreCase)
                     ? Math.Max(0, filePolicy.MaximumPlanEvidenceCharacters) : 160000;
-                var previousBudget = Math.Min(80000, compilerBudget);
-                var boundedTranscript = transcript.Length <= compilerBudget ? transcript : transcript[^compilerBudget..];
-                var boundedPreviousStep = previousStep.Length <= previousBudget ? previousStep : previousStep[^previousBudget..];
+                var evidenceBudget = Math.Min(compilerBudget, councilText.GetCouncilPromptEvidenceBudget(contextTokens));
+                var previousBudget = Math.Min(80000, compact ? evidenceBudget / 2 : evidenceBudget);
+                var boundedTranscript = councilText.BuildCouncilPromptTranscript(transcript, evidenceBudget, logger);
+                var boundedPreviousStep = councilText.TrimForPrompt(previousStep, previousBudget, logger, keepBothEnds: true, useLocalGptOmission: true);
                 var roleMembers = roleAssignment.AiParticipants.Count == 0
                     ? "No AI members; the role is performed by the human participant."
                     : councilText.FormatCouncilPromptRoster(roleAssignment.AiParticipants);
@@ -655,19 +662,24 @@ namespace LocalGPT.Services
                     .AppendLine("Runtime role assignment for this round:")
                     .Append("- Role: ").AppendLine(roleAssignment.RoleName)
                     .Append("- Executing provider-qualified model: ").AppendLine(modelName)
-                    .Append("- Assigned AI role members: ").AppendLine(roleMembers)
-                    .Append("- Other AI members in your current role: ").AppendLine(rolePeerMembersText)
-                    .Append("- AI selection policy: ").AppendLine(roleAssignment.AiSelectionDescription)
-                    .Append("- Human participation mode: ").AppendLine(roleAssignment.HumanParticipationMode.ToString())
-                    .Append("- Role performance mode: ").AppendLine(performanceMode.ToString())
-                    .Append("- Role boundary mode: ").AppendLine(boundaryMode.ToString())
-                    .Append("- Role language mode: ").AppendLine(languageMode.ToString());
+                    .Append("- Assigned AI role members: ").AppendLine(roleMembers);
+                if (!compact)
+                {
+                    assignmentBriefing
+                        .Append("- Other AI members in your current role: ").AppendLine(rolePeerMembersText)
+                        .Append("- AI selection policy: ").AppendLine(roleAssignment.AiSelectionDescription)
+                        .Append("- Human participation mode: ").AppendLine(roleAssignment.HumanParticipationMode.ToString())
+                        .Append("- Role performance mode: ").AppendLine(performanceMode.ToString())
+                        .Append("- Role boundary mode: ").AppendLine(boundaryMode.ToString())
+                        .Append("- Role language mode: ").AppendLine(languageMode.ToString());
+                }
                 if (!string.IsNullOrWhiteSpace(roleExpertise))
                     assignmentBriefing.Append("- Expertise/viewpoint: ").AppendLine(roleExpertise);
                 if (!string.IsNullOrWhiteSpace(roleResponsibility))
                     assignmentBriefing.Append("- Responsibility: ").AppendLine(roleResponsibility);
                 assignmentBriefing.Append("- Paired participant(s): ").AppendLine(pairedParticipants);
-                assignmentBriefing.Append("- Runtime pairings: ").AppendLine(rolePairingSummary);
+                if (!compact)
+                    assignmentBriefing.Append("- Runtime pairings: ").AppendLine(rolePairingSummary);
                 if (!string.IsNullOrWhiteSpace(loopGroup))
                     assignmentBriefing.Append("- Loop: ").Append(loopGroup).Append(' ').Append(loopIteration).Append('/').AppendLine(loopMaximumIterations.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 assignmentBriefing.AppendLine(workflowPrompts.GetValueOrDefault("CouncilWorkflowRoleAssignment", string.Empty));
@@ -690,7 +702,7 @@ namespace LocalGPT.Services
                     assignmentBriefing.AppendLine(workflowPrompts.GetValueOrDefault("CouncilWorkflowToolInitiative", string.Empty));
                     assignmentBriefing.AppendLine(workflowPrompts.GetValueOrDefault("CouncilWorkflowRepairBoundary", string.Empty));
                 }
-                if (team.PreferredCapabilities.Count > 0)
+                if (!compact && team.PreferredCapabilities.Count > 0)
                     assignmentBriefing.Append("- Team preferred capabilities: ").AppendLine(string.Join(", ", team.PreferredCapabilities));
                 if (!string.IsNullOrWhiteSpace(externalProjectContext))
                     assignmentBriefing.AppendLine(workflowPrompts.GetValueOrDefault("CouncilWorkflowExternalKnowledge", string.Empty));
