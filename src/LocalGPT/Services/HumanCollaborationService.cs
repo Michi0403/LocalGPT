@@ -13,6 +13,12 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed partial class HumanCollaborationService : IHumanCollaborationService
     {
+        private const string ModelHealthExclusionPrefix = "council.model.exclude-next-run.";
+
+        /// <inheritdoc />
+        public bool IsOneRunModelHealthOperation(string? operationKey) =>
+            operationKey?.StartsWith(ModelHealthExclusionPrefix, StringComparison.OrdinalIgnoreCase) == true;
+
         /// <summary>
         /// Stores the local GPT vocabulary service dependency used by <see cref="HumanCollaborationService"/> to delegate that application responsibility to its owning collaborator.
         /// </summary>
@@ -160,7 +166,7 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
         {
             using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
             return await db.HumanCollaborationRequests.AsNoTracking()
-                .Where(item => item.OperationKey.StartsWith("council.model.exclude-next-run.")
+                .Where(item => item.OperationKey.StartsWith(ModelHealthExclusionPrefix)
                     && item.Status == vocabulary.Get().HumanStatusApproved)
                 .OrderByDescending(item => item.DecidedAtUtc)
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -186,7 +192,7 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
             {
                 using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
                 var request = await db.HumanCollaborationRequests.SingleOrDefaultAsync(item => item.Id == requestId, cancellationToken).ConfigureAwait(false);
-                if (request is null || !request.OperationKey.StartsWith("council.model.exclude-next-run.", StringComparison.OrdinalIgnoreCase)
+                if (request is null || !IsOneRunModelHealthOperation(request.OperationKey)
                     || request.Status != vocabulary.Get().HumanStatusApproved)
                     return false;
 
@@ -291,9 +297,9 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                     var declined = resolvedStatus == vocabulary.Get().HumanStatusDeclined;
                     // A model-health exclusion always means one run. Older low-risk approvals could
                     // have been saved with persistent reuse, which accidentally excluded models forever.
-                    if (existing.ConsumeApproval || normalizedOperationKey.StartsWith("council.model.exclude-next-run.", StringComparison.OrdinalIgnoreCase))
+                    if (existing.ConsumeApproval || IsOneRunModelHealthOperation(normalizedOperationKey))
                     {
-                        if (normalizedOperationKey.StartsWith("council.model.exclude-next-run.", StringComparison.OrdinalIgnoreCase))
+                        if (IsOneRunModelHealthOperation(normalizedOperationKey))
                         {
                             existing.ConsumeApproval = true;
                             existing.ApprovalReuseScope = HumanApprovalReuseScope.ExactRequestOnce;
@@ -486,7 +492,7 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                 request.UpdatedAtUtc = DateTime.UtcNow;
                 request.ConsumedAtUtc = null;
                 request.DecisionVersion = Math.Max(1, request.DecisionVersion + 1);
-                var oneRunModelHealth = request.OperationKey.StartsWith("council.model.exclude-next-run.", StringComparison.OrdinalIgnoreCase);
+                var oneRunModelHealth = IsOneRunModelHealthOperation(request.OperationKey);
                 request.ApprovalReuseScope = isApproval && !oneRunModelHealth
                     ? submission.ReuseScope
                     : HumanApprovalReuseScope.ExactRequestOnce;

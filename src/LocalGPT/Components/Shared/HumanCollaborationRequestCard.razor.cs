@@ -39,6 +39,8 @@ public partial class HumanCollaborationRequestCard
     /// <summary>True for a security-sensitive approval instead of a nonapproval response.</summary>
     /// <value>The is approval value exposed by <see cref="HumanCollaborationRequestCard"/>.</value>
     private bool IsApproval => string.Equals(Request.RequestKind, Vocabulary.Get().HumanRequestApproval, StringComparison.Ordinal);
+    /// <summary>Identifies model health approvals whose scope is enforced as one Council run.</summary>
+    private bool IsOneRunModelHealthApproval => IsApproval && Collaboration.IsOneRunModelHealthOperation(Request.OperationKey);
     /// <summary>Read-only caption for the common DevExpress response editor.</summary>
     /// <value>The response caption value exposed by <see cref="HumanCollaborationRequestCard"/>.</value>
     private string ResponseCaption => string.IsNullOrWhiteSpace(Request.ResponsePrompt) ? "Your answer or guidance" : Request.ResponsePrompt;
@@ -91,6 +93,16 @@ public partial class HumanCollaborationRequestCard
             Logger.LogError(ex, "Could not select a suggested answer for request {RequestId}.", Request.Id);
             throw;
         }
+    }
+
+    /// <summary>Saves the explicit model health choice through the same approval path as other requests.</summary>
+    private Task SubmitModelHealthAsync(bool exclude)
+    {
+        if (isSubmitting)
+            return Task.CompletedTask;
+
+        response = exclude ? "Exclude for one run" : "Keep available and retry";
+        return SubmitAsync(exclude);
     }
 
     /// <summary>Persists exactly one human decision through the application's canonical approval store.</summary>

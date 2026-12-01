@@ -7,6 +7,11 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface IHumanCollaborationService
 {
+    /// <summary>Identifies an operation whose approval skips a model for one Council run.</summary>
+    /// <param name="operationKey">The stored operation identifier.</param>
+    /// <returns>Whether the operation is a one-run model-health exclusion.</returns>
+    bool IsOneRunModelHealthOperation(string? operationKey);
+
     /// <summary>
     /// Occurs when changed changes or completes in <see cref="IHumanCollaborationService"/>, allowing interested callers to react without polling internal state.
     /// </summary>

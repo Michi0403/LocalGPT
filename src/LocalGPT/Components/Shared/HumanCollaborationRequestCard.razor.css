@@ -15,6 +15,9 @@
 }
 .human-unified-request dt { font-size: .85rem; font-weight: 600; color: var(--bs-secondary-color); }
 .human-unified-request dd { margin: 0; min-width: 0; }
-.human-unified-request label { display: grid; gap: .35rem; }
 .human-unified-suggestions, .human-unified-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.human-unified-consume { display: flex !important; flex-direction: row; align-items: center; gap: .5rem; }
+.human-unified-request ::deep .human-unified-editor { min-width: 0; }
+.human-unified-request ::deep .human-unified-editor .dxbl-fl-ctrl { min-width: 0; }
+.human-unified-reuse { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; }
+.human-unified-reuse ::deep .human-unified-editor { flex: 1 1 18rem; }
+.human-unified-reuse ::deep .human-unified-consume { flex: 1 0 max-content; min-width: 0; max-width: 100%; margin-block: .4rem; }
