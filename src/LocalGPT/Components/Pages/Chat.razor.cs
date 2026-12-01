@@ -144,9 +144,11 @@ namespace LocalGPT.Components.Pages
     /// <value>The selection options for active and retained Council sessions.</value>
     private IReadOnlyList<LocalGptSelectionOption<string>> CouncilSessionHistoryOptions =>
         RunningCouncilSessionOptions.Concat(CouncilSpooler.GetRecentSummaries(take: 50)
-            .Where(item => RunningLiveCouncilSessions.All(live => live.RunId != item.RunId))
             .Select(item => new LocalGptSelectionOption<string>(item.RunId.ToString(),
                 $"{item.StartedAtUtc.ToLocalTime():g} · {item.Status} · {item.Phase} · {ShortCouncilRunId(item.RunId)} · {item.CouncilTeamKey}")))
+        .Concat(storedBenchmarkArchives.Select(item => new LocalGptSelectionOption<string>(item.RunId.ToString(),
+            $"{item.StoredAtUtc.ToLocalTime():g} · Saved benchmark · {ShortCouncilRunId(item.RunId)}")))
+        .DistinctBy(item => item.Value)
         .ToList();
 
     /// <summary>

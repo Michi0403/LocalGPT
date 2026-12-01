@@ -43,6 +43,8 @@ namespace LocalGPT.Components.Pages
 
     /// <summary>Explicitly opened archived Council evidence, separate from the active streamed Chat.</summary>
     private CouncilSpoolerSnapshot? openedCouncilArchive;
+    private IReadOnlyList<ProviderModelBenchmarkStoredEvidence> storedBenchmarkArchives = [];
+    private Guid? openedBenchmarkAuditRunId;
     /// <summary>Selected expanded step, keeping the default display bounded.</summary>
     private int? openedCouncilEvidenceStep;
 
@@ -53,6 +55,7 @@ namespace LocalGPT.Components.Pages
     {
         SelectedCouncilRunId = Guid.TryParse(value, out var runId) ? runId : null;
         openedCouncilArchive = null;
+        openedBenchmarkAuditRunId = null;
         openedCouncilEvidenceStep = null;
         LoadCouncilRunConfiguration(SelectedCouncilRunId);
         // Selecting a run IS a transcript selection: restore its exact chat and evidence
@@ -76,9 +79,11 @@ namespace LocalGPT.Components.Pages
     private async Task OpenSelectedCouncilHistoryAsync()
     {
         if (SelectedCouncilRunId is not Guid runId) return;
-        var receipt = CouncilSpooler.GetSnapshot(runId);
-        var liveSnapshot = CouncilLiveSessions.GetAttachmentSnapshot(runId);
-        if (receipt is null && liveSnapshot is null)
+        var liveSession = CouncilLiveSessions.GetSummary(runId);
+        var receipt = await LoadCouncilHistoryReceiptAsync(runId, includeBenchmark: liveSession?.IsRunning != true).ConfigureAwait(false);
+        if (isDisposed || SelectedCouncilRunId != runId)
+            return;
+        if (receipt is null && liveSession is null)
         {
             Notifier.ShowWarning(toastName, "The selected run is no longer retained.", "Council history");
             return;
@@ -88,7 +93,7 @@ namespace LocalGPT.Components.Pages
         RejoinCouncilRunId = runId;
         // A live run may not have written its first durable spool checkpoint yet.
         // Attach to its authoritative in-memory transcript regardless of that timing.
-        if (liveSnapshot is not null)
+        if (liveSession is not null)
         {
             var attached = await AttachToLiveCouncilSessionAsync(runId, reloadChatControl: true).ConfigureAwait(false);
             if (RejoinCouncilRunId != runId)
@@ -107,6 +112,26 @@ namespace LocalGPT.Components.Pages
             await RestoreCouncilChatFromSpoolAsync(runId, receipt).ConfigureAwait(false);
         }
         await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+    }
+
+    private async Task<CouncilSpoolerSnapshot?> LoadCouncilHistoryReceiptAsync(Guid runId, bool includeBenchmark = true)
+    {
+        var receipt = CouncilSpooler.GetSnapshot(runId);
+        if (receipt is not null || !includeBenchmark)
+            return receipt;
+        try
+        {
+            return await BenchmarkHistory.LoadStoredTranscriptAsync(runId, componentLifetimeToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (componentLifetimeToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Could not read archived benchmark transcript {RunId}.", runId);
+            return null;
+        }
     }
 
     /// <summary>
@@ -194,7 +219,9 @@ namespace LocalGPT.Components.Pages
                 // The signature of the *stored* messages: when the Council message was completed, the next regular save
                 // writes the completed version into the same SQLite conversation, so the chat stays complete after the spool is gone.
                 lastSavedSignature = CouncilText.CreateMessageSignature(saved is not null ? sourceMessages : restoredMessages, Logger);
-                memoryStatus = saved is not null
+                memoryStatus = receipt.IsProviderBenchmark
+                    ? $"Restored benchmark {ShortCouncilRunId(runId)} from its saved evidence."
+                    : saved is not null
                     ? $"Restored saved Council chat {ShortCouncilRunId(runId)} and full evidence. You can continue the conversation here."
                     : $"Restored Council {ShortCouncilRunId(runId)} from its saved evidence. You can continue the conversation here.";
                 DxAiChat.LoadMessages(councilSession.Messages);
@@ -209,7 +236,7 @@ namespace LocalGPT.Components.Pages
                 Logger.LogInformation(
                     "Restored Council {RunId} into Chat from {RecoverySource} ({MessageCount} messages; Council content {OriginalCharacters} -> {RestoredCharacters} characters) without creating another Council run.",
                     runId,
-                    saved is null ? "durable spool" : $"SQLite conversation {saved.Id}",
+                    receipt.IsProviderBenchmark ? "benchmark archive" : saved is null ? "durable spool" : $"SQLite conversation {saved.Id}",
                     restoredMessages.Count,
                     originalCouncilCharacters,
                     restoredCouncilCharacters);
@@ -252,10 +279,10 @@ namespace LocalGPT.Components.Pages
                     if (CouncilLiveSessions.GetSummary(runId)?.IsRunning == true
                         && await AttachToLiveCouncilSessionAsync(runId).ConfigureAwait(false))
                         return;
-                    var receipt = CouncilSpooler.GetSnapshot(runId);
+                    var receipt = await LoadCouncilHistoryReceiptAsync(runId).ConfigureAwait(false);
                     if (receipt is null)
                     {
-                        Logger.LogInformation("Deferred Council {RunId} chat restore found no durable spool entry any more.", runId);
+                        Logger.LogInformation("Deferred Council {RunId} chat restore found no saved transcript.", runId);
                         return;
                     }
                     await RestoreCouncilChatFromSpoolAsync(runId, receipt).ConfigureAwait(false);
@@ -448,13 +475,25 @@ namespace LocalGPT.Components.Pages
             var snapshot = await HumanCollaboration.GetSnapshotAsync(includeResolved: true, take: 200).ConfigureAwait(false);
             var activeLiveSessions = CouncilLiveSessions.GetActiveSummaries();
             var activeLiveRunIds = activeLiveSessions.Select(session => session.RunId).ToHashSet();
+            var benchmarkArchives = storedBenchmarkArchives;
+            try
+            {
+                benchmarkArchives = await BenchmarkHistory.GetStoredEvidenceAsync(30, componentLifetimeToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                Logger.LogWarning(exception, "Could not refresh the archived benchmark list.");
+            }
 
             await InvokeAsync(() =>
             {
                 collaborationSnapshot = snapshot;
+                storedBenchmarkArchives = benchmarkArchives;
                 if (SelectedCouncilRunId is Guid selectedRunId
                     && collaborationSnapshot.ActiveRuns.All(run => run.RunId != selectedRunId)
                     && !activeLiveRunIds.Contains(selectedRunId)
+                    && openedCouncilArchive?.RunId != selectedRunId
+                    && !benchmarkArchives.Any(run => run.RunId == selectedRunId)
                     && !CouncilSpooler.GetRecentSummaries(take: 50).Any(run => run.RunId == selectedRunId))
                 {
                     SelectedCouncilRunId = null;
@@ -607,7 +646,10 @@ namespace LocalGPT.Components.Pages
         {
             // A failed live UI attachment must not strand the user at an empty chat.
             // The last saved checkpoint can still be inspected without restarting Council.
-            openedCouncilArchive = CouncilSpooler.GetSnapshot(selectedRunId);
+            var receipt = await LoadCouncilHistoryReceiptAsync(selectedRunId, includeBenchmark: CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning != true).ConfigureAwait(false);
+            if (RejoinCouncilRunId != selectedRunId)
+                return;
+            openedCouncilArchive = receipt;
             if (openedCouncilArchive is { } checkpoint)
                 await RestoreCouncilChatFromSpoolAsync(selectedRunId, checkpoint).ConfigureAwait(false);
             var stillRunning = CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning == true;

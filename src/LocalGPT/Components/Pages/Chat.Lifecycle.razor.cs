@@ -297,9 +297,10 @@ namespace LocalGPT.Components.Pages
                 if (!CanAttachCouncilChat && CouncilLiveSessions.GetSummary(rejoinRunId)?.IsRunning == true)
                     pendingCouncilChatRestoreRunId = rejoinRunId;
                 var attached = await AttachToLiveCouncilSessionAsync(rejoinRunId, reloadChatControl: !initialMessagesLoaded).ConfigureAwait(false);
-                if (RejoinCouncilRunId == rejoinRunId)
+                var archive = await LoadCouncilHistoryReceiptAsync(rejoinRunId, includeBenchmark: CouncilLiveSessions.GetSummary(rejoinRunId)?.IsRunning != true).ConfigureAwait(false);
+                if (RejoinCouncilRunId == rejoinRunId && !isDisposed)
                 {
-                    openedCouncilArchive = CouncilSpooler.GetSnapshot(rejoinRunId);
+                    openedCouncilArchive = archive;
                     if (openedCouncilArchive is not null || attached)
                         SelectedCouncilRunId = rejoinRunId;
                     if (!attached && pendingCouncilChatRestoreRunId != rejoinRunId && openedCouncilArchive is { } restoredArchive)

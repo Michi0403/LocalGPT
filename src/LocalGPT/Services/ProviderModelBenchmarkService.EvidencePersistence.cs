@@ -139,28 +139,15 @@ public sealed partial class ProviderModelBenchmarkService
             if (!Directory.Exists(runDirectory))
                 return null;
 
-            var report = await ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName, cancellationToken).ConfigureAwait(false);
+            var report = await ReadStoredReportAsync(runId, cancellationToken).ConfigureAwait(false);
             if (report is null)
             {
-                report = await ReadArchiveAsync(runId, BenchmarkEvidencePlanFileName, cancellationToken).ConfigureAwait(false);
-                if (report is not null)
-                {
-                    var ownerRunId = report.OwningCouncilRunId ?? report.RunId;
-                    if (liveSessions.Get(ownerRunId)?.IsRunning != true)
-                    {
-                        report.Disposition = ProviderBenchmarkRunDisposition.Interrupted;
-                        report.Warnings.Add("The saved plan has no terminal report. The interruption time and cause are unknown.");
-                    }
-                }
-                else
-                {
-                    var recovered = new ProviderModelBenchmarkReport { RunId = runId, StartedAtUtc = default };
-                    await RecoverUnlinkedTasksAsync(recovered, cancellationToken).ConfigureAwait(false);
-                    if (recovered.UnlinkedTasks is not { Count: > 0 })
-                        return null;
-                    recovered.Warnings.Add("Only standalone task files survived. The original plan and terminal outcome are unknown.");
-                    return recovered;
-                }
+                var recovered = new ProviderModelBenchmarkReport { RunId = runId, StartedAtUtc = default };
+                await RecoverUnlinkedTasksAsync(recovered, cancellationToken).ConfigureAwait(false);
+                if (recovered.UnlinkedTasks is not { Count: > 0 })
+                    return null;
+                recovered.Warnings.Add("Only standalone task files survived. The original plan and terminal outcome are unknown.");
+                return recovered;
             }
             await RecoverUnlinkedTasksAsync(report, cancellationToken).ConfigureAwait(false);
             return report;
@@ -173,6 +160,80 @@ public sealed partial class ProviderModelBenchmarkService
                 logger.LogWarning(exception, "Stored provider benchmark evidence {BenchmarkRunId} could not be loaded.", runId);
             throw;
         }
+    }
+
+    private async Task<ProviderModelBenchmarkReport?> ReadStoredReportAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        var terminal = await ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName, cancellationToken).ConfigureAwait(false);
+        if (terminal is not null)
+            return terminal;
+
+        var plan = await ReadArchiveAsync(runId, BenchmarkEvidencePlanFileName, cancellationToken).ConfigureAwait(false);
+        if (plan is not null && liveSessions.GetSummary(plan.OwningCouncilRunId ?? runId)?.IsRunning != true)
+        {
+            plan.Disposition = ProviderBenchmarkRunDisposition.Interrupted;
+            plan.Warnings.Add("The saved plan has no terminal report. The interruption time and cause are unknown.");
+        }
+        return plan;
+    }
+
+    /// <inheritdoc />
+    public async Task<CouncilSpoolerSnapshot?> LoadStoredTranscriptAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        if (runId == Guid.Empty || !Directory.Exists(GetRunEvidenceDirectory(runId)))
+            return null;
+
+        var report = await ReadStoredReportAsync(runId, cancellationToken).ConfigureAwait(false);
+        var caseFileCount = 0;
+        if (string.IsNullOrWhiteSpace(report?.LiveTranscript))
+        {
+            foreach (var _ in Directory.EnumerateFiles(GetRunEvidenceDirectory(runId), "task-*.json"))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                caseFileCount++;
+            }
+        }
+        if (report is null && caseFileCount == 0)
+            return null;
+
+        var status = report?.Disposition?.ToString() ?? "Unknown";
+        var title = string.IsNullOrWhiteSpace(report?.NutsScenarioName) ? "Provider benchmark" : "NUTS benchmark";
+        var completed = report is not null && report.CompletedAtUtc != default ? report.CompletedAtUtc.UtcDateTime : (DateTime?)null;
+        var started = report?.StartedAtUtc.UtcDateTime ?? default;
+        var transcript = report?.LiveTranscript;
+        if (string.IsNullOrWhiteSpace(transcript))
+        {
+            var evidence = new StringBuilder()
+                .AppendLine($"## {title} evidence")
+                .AppendLine()
+                .AppendLine($"Run `{runId:N}` · **{status}**")
+                .AppendLine()
+                .AppendLine($"- {caseFileCount:N0} saved case evidence files");
+            if (report is not null)
+                evidence.AppendLine($"- {report.Targets.Count:N0} provider routes in the aggregate report");
+            if (report?.EffectiveTargets is { } routes)
+                evidence.AppendLine($"- {routes.Count:N0} planned provider routes");
+            if (report?.PlannedProfiles is { } profiles && report.PlannedTasksPerProfile is { } tasks)
+                evidence.AppendLine($"- {(long)profiles.Count * tasks.Count:N0} planned cases across {profiles.Count:N0} profiles");
+            if (report is not null)
+            {
+                foreach (var warning in report.Warnings.Take(10))
+                    evidence.AppendLine($"- {System.Net.WebUtility.HtmlEncode(warning)}");
+            }
+            evidence.AppendLine().AppendLine("Open saved benchmark audit evidence to inspect provider profiles and individual cases.");
+            transcript = evidence.ToString();
+        }
+        return new CouncilSpoolerSnapshot
+        {
+            RunId = runId,
+            StartedAtUtc = started,
+            UpdatedAtUtc = completed ?? started,
+            CompletedAtUtc = completed,
+            IsProviderBenchmark = true,
+            Phase = title,
+            Status = status,
+            FinalAnswer = transcript
+        };
     }
 
     /// <inheritdoc />

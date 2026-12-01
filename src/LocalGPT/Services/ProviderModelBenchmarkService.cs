@@ -465,6 +465,8 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
         }
         finally
         {
+            if (request.OwnLiveSession)
+                report.LiveTranscript = liveSessions.GetTranscript(report.RunId);
             if (request.CollectEvidence is { } collectEvidence)
                 collectEvidence(report);
             else

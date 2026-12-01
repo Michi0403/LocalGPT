@@ -6,6 +6,9 @@ namespace LocalGPT.BusinessObjects;
 /// </summary>
 public sealed class CouncilSpoolerSnapshot
 {
+    /// <summary>Whether this transcript was restored from a provider benchmark archive.</summary>
+    public bool IsProviderBenchmark { get; set; }
+
     /// <summary>
     /// Gets or sets the stable run identifier used to identify or correlate this council spooler snapshot instance with related application state.
     /// </summary>

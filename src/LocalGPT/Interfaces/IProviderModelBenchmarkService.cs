@@ -47,6 +47,9 @@ public interface IProviderModelBenchmarkService
         Guid runId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Restores the selected benchmark's Chat transcript without reading individual task payloads.</summary>
+    Task<CouncilSpoolerSnapshot?> LoadStoredTranscriptAsync(Guid runId, CancellationToken cancellationToken = default);
+
     /// <summary>Opens a JSON export of the history report and its stable task references.</summary>
     /// <param name="runId">Benchmark run identifier.</param>
     /// <param name="cancellationToken">Cancels loading or serialization.</param>

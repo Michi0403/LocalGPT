@@ -10,9 +10,11 @@
 <DxFormLayout CssClass="razor-component-layout-owner ProviderModelBenchmarkEvidenceHistory">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext001">
-<details class="benchmark-evidence-history">
-    <summary>Saved benchmark audit evidence (@storedEvidence.Count recent archive(s))</summary>
+<details class="benchmark-evidence-history" open="@(RunId is not null)">
+    <summary>Saved benchmark audit evidence @(RunId is null ? $"({storedEvidence.Count} recent archive(s))" : string.Empty)</summary>
     <div class="benchmark-evidence-history-body">
+        @if (RunId is null)
+        {
         <div class="benchmark-evidence-history-actions">
             <DxButton CssClass="btn btn-outline-secondary" Enabled="@(!isBusy)" Click="RefreshAsync">Refresh saved evidence</DxButton>
             @if (storedEvidence.Count > 0)
@@ -30,6 +32,7 @@
                 </label>
             }
         </div>
+        }
 
         @if (!string.IsNullOrWhiteSpace(statusText))
         {
@@ -47,10 +50,20 @@
                 <details>
                     <summary>Recovered task evidence (@unlinkedTasks.Count)</summary>
                     <p>These task files retain the evidence IDs and outcomes written during the run.</p>
-                    @foreach (var item in unlinkedTasks)
+                    @foreach (var item in unlinkedTasks.Skip(recoveredCaseOffset).Take(RecoveredCasesPerPage))
                     {
-                        <p>@item.TargetSelectionKey · @item.ProfileName · task @item.TaskOrdinal</p>
-                        <ProviderModelBenchmarkTaskEvidence Task="item.Task" />
+                        <div @key="item.Task.EvidenceArtifactId">
+                            <p>@item.TargetSelectionKey · @item.ProfileName · task @item.TaskOrdinal</p>
+                            <ProviderModelBenchmarkTaskEvidence Task="item.Task" />
+                        </div>
+                    }
+                    @if (unlinkedTasks.Count > RecoveredCasesPerPage)
+                    {
+                        <div class="benchmark-evidence-history-actions">
+                            <DxButton Text="Previous cases" Enabled="@(recoveredCaseOffset > 0)" Click="@(() => { recoveredCaseOffset -= RecoveredCasesPerPage; })" />
+                            <span>@(recoveredCaseOffset + 1)–@Math.Min(recoveredCaseOffset + RecoveredCasesPerPage, unlinkedTasks.Count) of @unlinkedTasks.Count</span>
+                            <DxButton Text="Next cases" Enabled="@(recoveredCaseOffset + RecoveredCasesPerPage < unlinkedTasks.Count)" Click="@(() => { recoveredCaseOffset += RecoveredCasesPerPage; })" />
+                        </div>
                     }
                 </details>
             }
@@ -111,6 +124,12 @@
 
 
 @code {
+    /// <summary>Opens one specific audit archive when selected from Chat history.</summary>
+    [Parameter] public Guid? RunId { get; set; }
+
+    private const int RecoveredCasesPerPage = 25;
+    private int recoveredCaseOffset;
+
     /// <summary>
     /// Gets the stored run options collection maintained or exposed by this provider model benchmark evidence history instance for downstream processing.
     /// </summary>
@@ -162,7 +181,10 @@
     {
         try
         {
-        await RefreshAsync().ConfigureAwait(true);
+            if (RunId is Guid runId)
+                await OnStoredRunChangedAsync(runId.ToString()).ConfigureAwait(true);
+            else
+                await RefreshAsync().ConfigureAwait(true);
     
         }
         catch (Exception __componentMethodException)
@@ -218,6 +240,7 @@
         selectedRunValue = value ?? string.Empty;
         loadedReport = null;
         selectedTargetKey = string.Empty;
+        recoveredCaseOffset = 0;
         statusText = string.Empty;
         if (!Guid.TryParse(selectedRunValue, out var runId))
             return;

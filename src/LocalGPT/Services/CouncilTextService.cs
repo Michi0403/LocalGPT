@@ -399,6 +399,8 @@ namespace LocalGPT.Services
             try
             {
                 ArgumentNullException.ThrowIfNull(receipt);
+                if (receipt.IsProviderBenchmark)
+                    return $"{liveMessageMarker}\n{receipt.FinalAnswer}";
                 var steps = receipt.Steps.OrderBy(step => step.SortOrder).ToList();
                 var members = receipt.ModelNames.Count > 0 ? string.Join(", ", receipt.ModelNames) : "no recorded members";
                 var builder = new StringBuilder();

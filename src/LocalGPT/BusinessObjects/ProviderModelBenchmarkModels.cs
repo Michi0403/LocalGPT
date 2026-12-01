@@ -260,6 +260,9 @@ public sealed class ProviderModelBenchmarkFunctionRequest
 /// </summary>
 public sealed class ProviderModelBenchmarkReport
 {
+    /// <summary>The bounded progress transcript retained at the end of a standalone benchmark.</summary>
+    public string? LiveTranscript { get; set; }
+
     /// <summary>Execution path used by this report. Older reports without this field retain an unknown mode.</summary>
     public string? ExecutionKind { get; set; }
 

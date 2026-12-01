@@ -40,6 +40,7 @@
 @inject ILocalGptVocabularyService Vocabulary
 @inject ICouncilLiveSessionService CouncilLiveSessions
 @inject ICouncilSpoolerService CouncilSpooler
+@inject IProviderModelBenchmarkService BenchmarkHistory
 @inject ISessionSandboxExecutionService SandboxRuns
 @inject ICodeDomSourceService CodeDomSources
 @inject ICouncilRunConfigurationService CouncilRunConfigurations
@@ -670,7 +671,21 @@
                           Click="@(() => JoinCouncilSessionAsync(newestLiveSession.RunId))" />
             </div>
         }
-        @if (openedCouncilArchive is { } archive)
+        @if (openedCouncilArchive is { IsProviderBenchmark: true } benchmarkArchive)
+        {
+            <div class="chat-council-history-inline" role="region" aria-label="Saved benchmark transcript">
+                <p><strong>Saved @benchmarkArchive.Phase transcript</strong> · @ShortCouncilRunId(benchmarkArchive.RunId) · @benchmarkArchive.Status</p>
+                @if (openedBenchmarkAuditRunId == benchmarkArchive.RunId)
+                {
+                    <ProviderModelBenchmarkEvidenceHistory @key="benchmarkArchive.RunId" RunId="benchmarkArchive.RunId" />
+                }
+                else
+                {
+                    <DxButton Text="Open saved benchmark audit evidence" Click="@(() => { openedBenchmarkAuditRunId = benchmarkArchive.RunId; })" />
+                }
+            </div>
+        }
+        else if (openedCouncilArchive is { } archive)
         {
             <details open class="chat-council-history-inline" data-testid="chat-council-history-inline">
                 <summary>Saved Council transcript · @ShortCouncilRunId(archive.RunId) · @archive.Status · @archive.Phase</summary>

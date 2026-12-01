@@ -133,7 +133,7 @@ $required = @(
     @{ Path = 'src/LocalGPT/Migrations/20261029123000_AddCouncilRoleAssignments.cs'; Tokens = @('CouncilRoleIndexes', 'CouncilRoleModelBindings') }
     @{ Path = 'src/LocalGPT/Services/Council/CouncilSpoolerService.cs'; Tokens = @('GetRecentSummaries(int take = 50)', 'CouncilSpoolerRunSummary') }
     @{ Path = 'src/LocalGPT/Components/Pages/Chat.LiveCouncil.razor.cs'; Tokens = @('OpenSelectedCouncilHistoryAsync', 'SelectCouncilSessionAsync', 'CouncilSpooler.GetChatSnapshots(runId)') }
-    @{ Path = 'src/LocalGPT/Components/Pages/Chat.Lifecycle.razor.cs'; Tokens = @('openedCouncilArchive = CouncilSpooler.GetSnapshot(rejoinRunId)', 'localGptReconnect.clearCouncilRun') }
+    @{ Path = 'src/LocalGPT/Components/Pages/Chat.Lifecycle.razor.cs'; Tokens = @('await LoadCouncilHistoryReceiptAsync(rejoinRunId', 'openedCouncilArchive = archive', 'localGptReconnect.clearCouncilRun') }
     @{ Path = 'src/LocalGPT/Services/UploadProcessingRecommendationService.cs'; Tokens = @('imageOnly', 'RequiresVerifiedWorkspaceFileRead', 'localgpt.vision.ocr.capability') }
     @{ Path = 'src/LocalGPT/Components/Shared/UploadProcessingAdvisor.razor'; Tokens = @('Check local OCR availability', 'Run OCR on quarantined image', 'RecognizeWorkspaceImageAsync') }
     @{ Path = 'src/LocalGPT/Services/WorkspaceVisionOcrService.cs'; Tokens = @('normalizedRelative = "original/" + normalizedRelative;', 'segment is "." or ".."', 'FileAttributes.ReparsePoint', 'ResolveWorkspaceFile(workspaceRoot, normalizedRelative, logger)') }
@@ -144,8 +144,10 @@ $required = @(
     @{ Path = 'src/LocalGPT/Components/Pages/Chat.razor'; Tokens = @('<div class="chat-council-live-replay" role="region"', 'data-testid="chat-council-live-replay"', 'CouncilLiveSessions.GetTranscriptForDisplay(currentLiveCouncil.RunId)', 'LiveCouncilParticipantActivities(currentLiveCouncil.RunId)') }
     @{ Path = 'src/LocalGPT/Components/Pages/Chat.razor.cs'; Tokens = @('During provider streaming the server-owned Council session is authoritative.', 'CouncilLiveSessions.GetSummary(activeRunId)?.IsRunning == true') }
     @{ Path = 'src/LocalGPT/Components/Pages/Chat.ProviderRuntime.razor.cs'; Tokens = @('OpenRequiredAsciiCouncilSurface', 'InvokeAsync(() =>', 'EnsureRequiredAsciiSurfaceState();') }
-    @{ Path = 'src/LocalGPT/Components/Pages/Chat.Lifecycle.razor.cs'; Tokens = @('openedCouncilArchive = CouncilSpooler.GetSnapshot(rejoinRunId)') }
-    @{ Path = 'src/LocalGPT/Components/Pages/Chat.LiveCouncil.razor.cs'; Tokens = @('openedCouncilArchive = CouncilSpooler.GetSnapshot(selectedRunId)') }
+    @{ Path = 'src/LocalGPT/Components/Pages/Chat.LiveCouncil.razor.cs'; Tokens = @('await LoadCouncilHistoryReceiptAsync(selectedRunId', 'openedCouncilArchive = receipt', 'CouncilSpooler.GetSnapshot(runId)', 'await BenchmarkHistory.LoadStoredTranscriptAsync(runId') }
+    @{ Path = 'src/LocalGPT/Components/Pages/Chat.razor.cs'; Tokens = @('storedBenchmarkArchives.Select(item =>', 'ShortCouncilRunId(item.RunId)') }
+    @{ Path = 'src/LocalGPT/Services/ProviderModelBenchmarkService.EvidencePersistence.cs'; Tokens = @('ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName', 'ReadArchiveAsync(runId, BenchmarkEvidencePlanFileName', 'IsProviderBenchmark = true') }
+    @{ Path = 'src/LocalGPT/Services/ProviderModelBenchmarkService.cs'; Tokens = @('report.LiveTranscript = liveSessions.GetTranscript(report.RunId)', 'await TryPersistBenchmarkEvidenceAsync(report)') }
     @{ Path = 'src/LocalGPT/Components/Shared/ChatGameConsole.razor'; Tokens = @('IsCouncilDrivenStage ? "chat-game-console-council-stage"') }
     @{ Path = 'src/LocalGPT/Components/Shared/ChatGameConsole.razor.css'; Tokens = @('.chat-game-console-council-stage .chat-game-screen') }
     @{ Path = 'src/LocalGPT/wwwroot/js/localgpt-reconnect.js'; Tokens = @('new MutationObserver(observeModal).observe(document.body, { childList: true });', 'sessionStorage.getItem(storageKey)') }
@@ -494,7 +496,7 @@ if ($historyStart -lt 0 -or $historyEnd -lt 0) {
 }
 else {
     $history = $liveCouncilUi.Substring($historyStart, $historyEnd - $historyStart)
-    foreach ($contract in @('receipt is null && liveSnapshot is null', 'if (liveSnapshot is not null)', 'AttachToLiveCouncilSessionAsync(runId, reloadChatControl: true)')) {
+    foreach ($contract in @('receipt is null && liveSession is null', 'if (liveSession is not null)', 'AttachToLiveCouncilSessionAsync(runId, reloadChatControl: true)')) {
         if ($history.IndexOf($contract, [StringComparison]::Ordinal) -lt 0) {
             $findings.Add('Chat.LiveCouncil.razor.cs: live Council rejoin must not depend on an existing spool checkpoint: ' + $contract)
         }
