@@ -44,7 +44,7 @@ public sealed class OneWireTrafficJournal(
         try
         {
             var traffic = CurrentOptions;
-            if (ContainsFileBytes(envelope) ||
+            if (ShouldOmitPayload(envelope) ||
                 !traffic.Enabled || string.Equals(traffic.PayloadMode, OneWireTrafficPayloadModes.None, StringComparison.OrdinalIgnoreCase))
                 return string.Empty;
             return codec.Serialize(envelope, seal: false);
@@ -67,14 +67,14 @@ public sealed class OneWireTrafficJournal(
                 return;
 
             var envelope = record.Envelope;
-            var containsFileBytes = envelope is not null && ContainsFileBytes(envelope);
-            var plaintext = containsFileBytes ? string.Empty : !string.IsNullOrEmpty(record.PlaintextJson)
+            var omitPayload = envelope is not null && ShouldOmitPayload(envelope);
+            var plaintext = omitPayload ? string.Empty : !string.IsNullOrEmpty(record.PlaintextJson)
                 ? record.PlaintextJson
                 : envelope is not null && !string.Equals(traffic.PayloadMode, OneWireTrafficPayloadModes.None, StringComparison.OrdinalIgnoreCase)
                     ? codec.Serialize(envelope, seal: false)
                     : string.Empty;
             var payload = formatter.Format(plaintext, traffic);
-            var rawFrame = traffic.IncludeRawFrame && !containsFileBytes ? record.RawFrame ?? string.Empty : string.Empty;
+            var rawFrame = traffic.IncludeRawFrame && !omitPayload ? record.RawFrame ?? string.Empty : string.Empty;
             var received = string.Equals(record.Direction, OneWireTrafficDirections.Received, StringComparison.Ordinal);
             var failed = !string.IsNullOrWhiteSpace(record.Error);
             var sequence = Interlocked.Increment(ref recorded);
@@ -116,14 +116,15 @@ public sealed class OneWireTrafficJournal(
         }
     }
 
-    /// <summary>Identifies frames that must be journaled without file contents.</summary>
+    /// <summary>Identifies frames containing file contents or document text that must be omitted from traffic logs.</summary>
     /// <param name="envelope">Frame before its payload is formatted for logging.</param>
     /// <returns>Whether to omit plaintext and raw frame contents.</returns>
-    private bool ContainsFileBytes(OneWireEnvelope envelope)
+    private bool ShouldOmitPayload(OneWireEnvelope envelope)
     {
         try
         {
-            return (envelope.MessageType == OneWireMessageType.WorkResult &&
+            return string.Equals(envelope.CapabilityKey, LocalTextTranslationService.CapabilityKey, StringComparison.OrdinalIgnoreCase) ||
+                   (envelope.MessageType == OneWireMessageType.WorkResult &&
                     string.Equals(envelope.CapabilityKey, PublisherMediaDeliveryService.CapabilityKey, StringComparison.OrdinalIgnoreCase)) ||
                    (envelope.MessageType == OneWireMessageType.Invoke &&
                     envelope.Properties?.TryGetValue("Parameters", out var parameters) == true &&

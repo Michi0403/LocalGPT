@@ -215,6 +215,17 @@ public sealed class OneWireOperationExecutor(
                 return JsonSerializer.Serialize(ocrResult, codec.JsonOptions);
             }
 
+            if (string.Equals(item.CapabilityKey, LocalTextTranslationService.CapabilityKey, StringComparison.OrdinalIgnoreCase))
+            {
+                var translation = scope.ServiceProvider.GetRequiredService<LocalTextTranslationService>();
+                var result = await translation.TranslateAsync(
+                    GetString(parameters, "text", string.Empty),
+                    GetString(parameters, "sourceLanguage", string.Empty),
+                    GetString(parameters, "targetLanguage", string.Empty),
+                    cancellationToken).ConfigureAwait(false);
+                return JsonSerializer.Serialize(result, codec.JsonOptions);
+            }
+
             var functionName = string.IsNullOrWhiteSpace(item.CapabilityKey) ? item.Request.Route : item.CapabilityKey;
             var catalog = scope.ServiceProvider.GetRequiredService<IDxAiFunctionCatalogService>();
             var catalogEntry = await catalog.GetByFunctionNameAsync(functionName, cancellationToken).ConfigureAwait(false);

@@ -388,6 +388,10 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IPublisherInteractionDxSupport, PublisherInteractionDxSupport>();
                 builder.Services.AddSingleton<IOneWireRuntimeSecurityService, OneWireRuntimeSecurityService>();
                 builder.Services.AddSingleton<ILocalVisionOcrService, LocalVisionOcrService>();
+                builder.Services.AddSingleton<LocalTextTranslationService>();
+                builder.Services.AddHttpClient(LocalTextTranslationService.HttpClientName, client =>
+                    client.Timeout = Timeout.InfiniteTimeSpan)
+                    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
                 builder.Services.AddSingleton<IWorkspaceVisionOcrService, WorkspaceVisionOcrService>();
                 builder.Services.AddSingleton<IOneWirePeerRegistry, OneWirePeerRegistry>();
                 builder.Services.AddSingleton<PublisherStoryDeliveryStore>();

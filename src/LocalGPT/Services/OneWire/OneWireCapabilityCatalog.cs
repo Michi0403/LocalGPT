@@ -210,6 +210,22 @@ public sealed class OneWireCapabilityCatalog(ILocalGptVocabularyService vocabula
 
             functions.Add(new OneWireCapabilityDescriptor
             {
+                Key = LocalTextTranslationService.CapabilityKey, DisplayName = "Local text translation",
+                Description = "Translates selected text with an installed TranslateGemma model on a configured local provider.",
+                Controller = "OneWire", Method = "POST", Route = "/api/onewire/http-json", Organs = ["brain"],
+                Skills = ["translation"], UiActivationKeys = ["publisherstudio.story.translate"],
+                IsReadOnly = true, RequiresHumanConfirmation = true, RequiresHumanInteractionOnTargetSystem = true,
+                RequiresFrontendUserConfirmation = true, IsExposedToPeer = true, AllowPeerInvocation = true,
+                InteractionEditor = OneWireInteractionEditor.ConfirmationOnly,
+                ParameterSchemaJson = """{"type":"object","required":["text","sourceLanguage","targetLanguage"],"properties":{"text":{"type":"string","minLength":1,"maxLength":4000},"sourceLanguage":{"type":"string"},"targetLanguage":{"type":"string"}}}""",
+                ConfigurationKey = "builtin:localgpt.text.translate", Source = "LocalGPT",
+                InputContract = "Selected plain text with explicit source and target language codes.",
+                OutputContract = "JSON containing translated text, model name and provider for frontend review.",
+                SecurityContract = "The action requires approval and sends text only to configured local provider endpoints."
+            });
+
+            functions.Add(new OneWireCapabilityDescriptor
+            {
                 Key = "localgpt.documentation.profile", DisplayName = "LocalGPT documentation profile",
                 Description = "Returns same-origin HTML, PDF and API documentation routes plus availability metadata without exposing filesystem paths.",
                 Controller = "Documentation", Method = "GET", Route = "/api/documentation/profile", Organs = ["eyes"],
