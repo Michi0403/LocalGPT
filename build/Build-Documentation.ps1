@@ -197,84 +197,65 @@ function Get-LocalGptDocumentationSystemMemoryBytes {
     return 0L
 }
 
+function Get-DocumentationBrowserPdfChunkPages {
+    param([long]$MemoryBytes, [bool]$WindowsHost)
+
+    # Keep the measured 8-page Neo, 75-page M1 Max, and 32/100-page Windows batches.
+    # Linux uses the same conservative lower thresholds as macOS.
+    if ($MemoryBytes -gt 96GB) { return 120 }
+    if ($MemoryBytes -ge 64GB -or ($WindowsHost -and $MemoryBytes -gt 48GB)) { return 100 }
+    if (($WindowsHost -and $MemoryBytes -gt 32GB) -or (-not $WindowsHost -and $MemoryBytes -ge 32GB)) { return 75 }
+    if ($MemoryBytes -gt 24GB) { return 50 }
+    if ($MemoryBytes -gt 16GB -or ($WindowsHost -and $MemoryBytes -gt 12GB)) { return 32 }
+    if ($MemoryBytes -gt 10GB) { return 16 }
+    return 8
+}
+
 $documentationSystemMemoryBytes = Get-LocalGptDocumentationSystemMemoryBytes
 $documentationSystemMemoryGiB = if ($documentationSystemMemoryBytes -gt 0) { [Math]::Round($documentationSystemMemoryBytes / 1GB, 1) } else { 0.0 }
-# Start conservatively when physical memory is unknown.
-$browserPdfChunkPages = 8
+$documentationWindowsHost = [Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)
+$browserPdfChunkPages = Get-DocumentationBrowserPdfChunkPages -MemoryBytes $documentationSystemMemoryBytes -WindowsHost $documentationWindowsHost
 $browserJavaScriptHeapMb = 4096
 $documentationNodeHeapMb = 4096
 $docfxBuildMaxParallelism = 8
 $documentationLowMemoryMode = $false
 if ($documentationSystemMemoryBytes -gt 0) {
     if ($documentationSystemMemoryBytes -le 10GB) {
-        $browserPdfChunkPages = 8
         $browserJavaScriptHeapMb = 768
         $documentationNodeHeapMb = 1024
         $docfxBuildMaxParallelism = 1
         $documentationLowMemoryMode = $true
     }
     elseif ($documentationSystemMemoryBytes -le 16GB) {
-        $browserPdfChunkPages = 8
         $browserJavaScriptHeapMb = 1024
         $documentationNodeHeapMb = 1536
         $docfxBuildMaxParallelism = 2
         $documentationLowMemoryMode = $true
     }
     elseif ($documentationSystemMemoryBytes -le 24GB) {
-        $browserPdfChunkPages = 10
         $browserJavaScriptHeapMb = 1536
         $documentationNodeHeapMb = 2048
         $docfxBuildMaxParallelism = 3
     }
     elseif ($documentationSystemMemoryBytes -le 32GB) {
-        $browserPdfChunkPages = 10
         $browserJavaScriptHeapMb = 2048
         $documentationNodeHeapMb = 2048
         $docfxBuildMaxParallelism = 4
     }
     elseif ($documentationSystemMemoryBytes -le 48GB) {
-        $browserPdfChunkPages = 12
         $browserJavaScriptHeapMb = 3072
         $documentationNodeHeapMb = 3072
         $docfxBuildMaxParallelism = 6
     }
     elseif ($documentationSystemMemoryBytes -le 96GB) {
-        $browserPdfChunkPages = 12
         $browserJavaScriptHeapMb = 4096
         $documentationNodeHeapMb = 4096
         $docfxBuildMaxParallelism = 8
     }
     else {
-        $browserPdfChunkPages = 12
         $browserJavaScriptHeapMb = 4096
         $documentationNodeHeapMb = 4096
         $docfxBuildMaxParallelism = 10
-    }
-}
-# Windows workstations with sufficient memory can print larger parts and start fewer browser processes.
-# Owner-measured: 100-page parts print reliably with 64 GB; 16 GB workstations handle parts well above 8 pages.
-if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
-    if ($documentationSystemMemoryBytes -gt 48GB) {
-        $browserPdfChunkPages = 100
-    }
-    elseif ($documentationSystemMemoryBytes -gt 32GB) {
-        $browserPdfChunkPages = 75
-    }
-    elseif ($documentationSystemMemoryBytes -gt 24GB) {
-        $browserPdfChunkPages = 50
-    }
-    elseif ($documentationSystemMemoryBytes -gt 12GB) {
-        $browserPdfChunkPages = 32
-    }
-}
-# Apple silicon workstations can use larger parts while low-memory Macs keep their original tier.
-if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::OSX) -and
-    [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64) {
-    if ($documentationSystemMemoryBytes -ge 64GB) {
-        $browserPdfChunkPages = [Math]::Max($browserPdfChunkPages, 100)
-    }
-    elseif ($documentationSystemMemoryBytes -ge 32GB) {
-        $browserPdfChunkPages = [Math]::Max($browserPdfChunkPages, 75)
     }
 }
 if ([string]::Equals([string]$env:FUTURE2_DOCUMENTATION_LOW_MEMORY, '1', [StringComparison]::OrdinalIgnoreCase) -or
