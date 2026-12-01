@@ -1,0 +1,194 @@
+@using LocalGPT.BusinessObjects
+@inject LocalGPT.Services.CouncilTextService CouncilText
+@inject LocalGPT.Interfaces.IProviderModelBenchmarkService Benchmarks
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+@inject ILogger<InitialSetupModelRoleGuide> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+<DxFormLayout CssClass="razor-component-layout-owner InitialSetupModelRoleGuide">
+    <DxFormLayoutItem ColSpanXs="12">
+        <Template Context="roleGuideContext">
+<div class="setup-model-guide" role="region" aria-labelledby="setup-model-guide-title">
+    <h5 id="setup-model-guide-title">@T("What can my models do?")</h5>
+    <p>@T("Start with one chat model. Add specialists for the jobs you need. The list shows matches on connected hosts. If a host is offline, start its provider and refresh this setup.")</p>
+    <div>
+        <DxButton CssClass="localgpt-native-button" Text="@T("Load latest benchmark results")"
+                  Enabled="@(!loadingEvidence)" Click="LoadEvidenceAsync" />
+        <span role="status">@evidenceStatus</span>
+    </div>
+    <div class="setup-model-roles">
+        @foreach (var entry in coverage)
+        {
+            <div class="setup-model-role" data-coverage="@entry.State" @key="entry.Role.Name">
+                <h6>@T(entry.Role.Name)</h6>
+                <p>@T(entry.Role.Description)</p>
+                <small>@T(entry.Role.Uses)</small>
+                @if (entry.Matches.Length == 0)
+                {
+                    <strong>@T("Missing · no matching route found")</strong>
+                    @if (CanPrepareSearch)
+                    {
+                        <DxButton CssClass="localgpt-native-button"
+                                  Text="@T(entry.Role.SearchLabel)"
+                                  Click="@(() => PrepareSearch.InvokeAsync(entry.Role.Search))" />
+                    }
+                }
+                else
+                {
+                    <strong>@string.Format(CultureInfo.CurrentUICulture, T(entry.State == "available" ? "Available · {0} reachable routes" : "Check connection · {0} known routes"), entry.Matches.Length)</strong>
+                    <ul>
+                        @foreach (var model in entry.Matches.Take(2))
+                        {
+                            <li>
+                                <b>@model.ModelName</b>
+                                <small>@model.ProviderName · @model.EndpointLabel
+                                    @if (model.DownloadSizeBytes is long bytes)
+                                    {
+                                        <text> · @((bytes / 1_000_000_000d).ToString("0.##", CultureInfo.CurrentUICulture)) GB</text>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(model.Quantization))
+                                    {
+                                        <text> · @model.Quantization</text>
+                                    }
+                                </small>
+                                @if (evidence is not null && entry.Role.BenchmarkTask is not null)
+                                {
+                                    <small>@DescribeBenchmark(model, entry.Role.BenchmarkTask)</small>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+    </div>
+    <details>
+        <summary>@T("Why can a 1B model take more space than a 3B model?")</summary>
+        <p>@T("B means billion parameters. A parameter is a number the model learned during training. The number of bits used to store each parameter matters too. At 16 bits each, 1 billion parameters need about 2 GB. At 4 bits each, 3 billion need about 1.5 GB. These estimates count only the weights.")</p>
+        <p>@T("Quantization stores weights with fewer bits. That can save space and affect accuracy. Files can also include extras such as a vision encoder. Compare the exact download sizes, then check RAM, GPU memory and context length for the host that will run each model.")</p>
+    </details>
+    <details>
+        <summary>@T("Set up a kit across several devices")</summary>
+        <ol>
+            <li>@T("Connect the provider on each device. Refresh this page and check which model routes show up.")</li>
+            <li>@T("Pick a starter chat model first. Try your own questions before adding specialists and check the license for how you plan to use the kit.")</li>
+            <li>@T("Use Chat configuration to assign models to teams. Use 1-Wire to pair LocalGPT and PublisherStudio when you want them to work together.")</li>
+        </ol>
+    </details>
+</div>
+        </Template>
+    </DxFormLayoutItem>
+</DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<ProviderModelReference> InstalledModels { get; set; } = [];
+    [Parameter] public bool CanPrepareSearch { get; set; }
+    [Parameter] public EventCallback<string> PrepareSearch { get; set; }
+
+    private static readonly Role[] Roles =
+    [
+        new("Chat", "Answers questions and writes.", "Prepare chat search", "granite", "completion", [], "LocalGPT Chat and Council · PublisherStudio AI Chat and Story Editor", "Provider identity"),
+        new("Translation", "Translates between languages. Try a sample in the languages you need.", "Prepare translation search", "translategemma", "translation", ["translategemma", "hy-mt1.5"], "LocalGPT translation specialists · PublisherStudio Story Editor via 1-Wire"),
+        new("Decision", "Scores options against your criteria.", "Prepare decision search", "pplx-decider", "decision", ["d1", "d1-omni", "pplx-decider", "pplx-decider-flash"], "LocalGPT Council decision support"),
+        new("Guard", "Flags content against a policy you choose.", "Prepare guard search", "llama-guard", "guard", ["shieldgemma", "llama-guard3", "llama-guard-3"], "LocalGPT Council guard roles"),
+        new("OCR", "Reads text from a photo or scanned page.", "Prepare OCR search", "ocr", "ocr", ["deepseek-ocr", "deepseek-ocr-2", "glm-ocr", "olmocr"], "Scanned documents and image-to-text workflows"),
+        new("Function calling", "Asks an app to use a tool, such as looking up a record.", "Prepare tool model search", "granite", "tools", [], "LocalGPT DXFunctions and Council tools · PublisherStudio AI workflows via 1-Wire"),
+        new("Embeddings", "Helps find related documents by meaning.", "Prepare embedding search", "embedding", "embedding", ["embeddinggemma", "embeddinggemma-2", "nomic-embed-text"], "LocalGPT knowledge and document retrieval"),
+        new("Reasoning", "Works through multi-step problems.", "Prepare reasoning search", "deepseek-r1", "thinking", [], "LocalGPT Council planning and review"),
+        new("Coding", "Writes and reviews code.", "Prepare coding search", "qwen3-coder", "coding", ["qwen3-coder", "qwen2.5-coder", "codegemma", "codestral", "deepseek-coder"], "LocalGPT coding teams and project workflows", "C# loop bound"),
+        new("Vision", "Interprets images.", "Prepare vision search", "gemma4", "vision", [], "Working with images in model-assisted workflows"),
+        new("Structured output", "Returns data in a format an app can use.", "Prepare structured output search", "qwen", "structured-output", [], "LocalGPT structured responses · PublisherStudio data and component workflows", "Structured settings"),
+        new("Image generation", "Creates images from a description.", "Prepare image generation search", "image", "image-generation", [], "PublisherStudio Picture Studio when a compatible media provider is connected"),
+        new("Audio transcription", "Converts speech into text.", "Prepare transcription search", "whisper", "transcription", ["whisper"], "Audio and caption workflows"),
+        new("Speech synthesis", "Reads text aloud.", "Prepare speech search", "tts", "tts", [], "Narration and read-aloud workflows"),
+        new("Video generation", "Creates video from a prompt or image.", "Prepare video generation search", "video", "video-generation", [], "PublisherStudio Video Studio when a compatible media provider is connected"),
+        new("Mixture of experts (MoE)", "Uses some of its expert groups for each token. The model file still stores all of them.", "Prepare MoE search", "gpt-oss", "moe", ["gpt-oss", "inkling-2-mini"], "Architecture · compare total storage and active parameters"),
+        new("Dense", "Uses the same model weights for every token.", "Prepare dense model search", "granite", "dense", ["granite4.1", "granite-4.1-3b", "granite-4.1-8b", "granite-4.1-30b"], "Architecture · compare size, precision, and context on your hardware")
+    ];
+
+    private (Role Role, ProviderModelReference[] Matches, string State)[] coverage = [];
+    private ILookup<string, ProviderModelBenchmarkTargetResult>? evidence;
+    private bool loadingEvidence;
+    private string? evidenceStatus;
+
+    protected override void OnParametersSet()
+    {
+        UpdateCoverage();
+    }
+
+    private void UpdateCoverage()
+    {
+        var routes = InstalledModels
+            .OrderByDescending(model => model.IsReachable)
+            .DistinctBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
+            .Select(model => (Model: model, Family: CouncilText.GetProviderModelFamily(model.ModelName)))
+            .ToArray();
+        coverage = Roles.Select(role =>
+        {
+            var matches = routes
+                .Where(route => (role.Capability == "completion" && route.Model.CanParticipateInChat)
+                    || route.Model.Capabilities.Contains(role.Capability, StringComparer.OrdinalIgnoreCase)
+                    || role.KnownFamilies.Contains(route.Family, StringComparer.OrdinalIgnoreCase)
+                    || string.Equals(CouncilText.GetKnownModelArchitecture(route.Model.ModelName, route.Family), role.Capability, StringComparison.Ordinal)
+                    || HasBenchmarkMatch(route.Model, role.BenchmarkTask))
+                .Select(route => route.Model)
+                .ToArray();
+            var reachable = matches.Where(model => model.IsReachable).ToArray();
+            return (role, reachable.Length > 0 ? reachable : matches,
+                reachable.Length > 0 ? "available" : matches.Length > 0 ? "check" : "missing");
+        })
+            .ToArray();
+    }
+
+    private async Task LoadEvidenceAsync()
+    {
+        loadingEvidence = true;
+        evidenceStatus = T("Loading benchmark results…");
+        try
+        {
+            var archives = await Benchmarks.GetStoredEvidenceAsync(1);
+            var report = archives.FirstOrDefault() is { } latest ? await Benchmarks.LoadStoredEvidenceAsync(latest.RunId) : null;
+            evidence = report?.Targets.ToLookup(target => target.Model.SelectionKey, StringComparer.OrdinalIgnoreCase);
+            evidenceStatus = evidence is null ? T("No stored benchmark found.") : T("Showing matching cases from the latest stored benchmark.");
+            UpdateCoverage();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Could not load stored model role benchmark evidence.");
+            evidenceStatus = T("Could not load the latest benchmark.");
+        }
+        finally
+        {
+            loadingEvidence = false;
+        }
+    }
+
+    private bool HasBenchmarkMatch(ProviderModelReference model, string? taskName) =>
+        taskName is not null && FindBenchmark(model, taskName) is { Succeeded: true, AnswerCorrect: true };
+
+    private ProviderModelBenchmarkTaskResult? FindBenchmark(ProviderModelReference model, string taskName) =>
+        evidence?[model.SelectionKey]
+            .Where(target => string.IsNullOrWhiteSpace(model.RevisionDigest)
+                || string.Equals(target.VerifiedRevisionDigest, model.RevisionDigest, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(target => target.Profiles)
+            .SelectMany(profile => profile.Tasks)
+            .FirstOrDefault(task => string.Equals(task.TaskName, taskName, StringComparison.Ordinal));
+
+    private string DescribeBenchmark(ProviderModelReference model, string taskName)
+    {
+        var task = FindBenchmark(model, taskName);
+        if (task is null)
+            return T("No matching case in the latest benchmark.");
+
+        var verdict = !task.Succeeded || task.AnswerCorrect == false ? "Failed" : task.AnswerCorrect == true ? "Passed" : "Completed";
+        return $"{T(taskName)} · {T(verdict)}";
+    }
+
+    private string T(string source) => Localization.GetText(source);
+
+    private sealed record Role(string Name, string Description, string SearchLabel, string Search, string Capability,
+        string[] KnownFamilies, string Uses, string? BenchmarkTask = null);
+}

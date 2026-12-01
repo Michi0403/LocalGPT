@@ -85,7 +85,14 @@ public sealed class ProviderModelReference
     /// <summary>Provider-advertised capabilities. An empty list means the provider has not classified the model.</summary>
     public string[] Capabilities { get; set; } = [];
 
-    public bool CanParticipateInChat => !ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) ||
+    /// <summary>Size in bytes of the provider's model files when reported.</summary>
+    public long? DownloadSizeBytes { get; set; }
+
+    /// <summary>Quantization label reported by the provider.</summary>
+    public string? Quantization { get; set; }
+
+    public bool CanParticipateInChat =>
+        !ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) ||
         Capabilities.Length == 0 || Capabilities.Contains("completion", StringComparer.OrdinalIgnoreCase);
     /// <summary>
     /// Gets or sets the details value that forms part of the provider model reference state consumed or produced by the surrounding workflow.

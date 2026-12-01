@@ -190,6 +190,12 @@
                 <h4>4. Provider models and hardware-fit discoveries</h4>
                 <OperationStatusStrip Busy='@BusyFor("models")' Text='@(BusyFor("models") ? busyText : string.Empty)' Detail='@(BusyFor("models") ? T("Model resolution, pulls, checks, and provider output are visible in the shared operational console below.") : string.Empty)' />
                 <p>Installed models and knowledge-backed provider catalog mappings are always shown. CanIRun.ai adds hardware-fit discoveries when you opt in; it does not gate the provider model list.</p>
+                @if (snapshot is not null)
+                {
+                    <InitialSetupModelRoleGuide InstalledModels="@snapshot.InstalledModels"
+                                                CanPrepareSearch="@(!busy && !string.IsNullOrWhiteSpace(SelectedProvider?.ModelCatalogUrl))"
+                                                PrepareSearch="PrepareModelRoleSearch" />
+                }
                 @if (SelectedProvider is not null)
                 {
                     <label>Model ID
@@ -204,6 +210,7 @@
                                 <DxTextBox @bind-Text="providerCatalogQuery" CssClass="localgpt-editor" NullText="Optional search, for example qwen or deepseek" />
                             </label>
                             <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="SearchProviderCatalogAsync">Search official provider catalog</DxButton>
+                            <span role="status">@modelRoleSearchStatus</span>
                             <small>This user-triggered lookup contacts only the selected provider's maintained public catalog. It does not send LocalGPT endpoints, hardware facts, or CanIRun.ai state.</small>
                         </div>
                     }
@@ -455,6 +462,13 @@
     private string manualModelId = string.Empty;
     /// <summary>Stores optional user-entered search text for the selected provider's official public model catalog.</summary>
     private string providerCatalogQuery = string.Empty;
+    private string modelRoleSearchStatus = string.Empty;
+
+    private void PrepareModelRoleSearch(string query)
+    {
+        providerCatalogQuery = query;
+        modelRoleSearchStatus = TF("Search prepared for {0}. Choose Search official provider catalog to look it up.", query);
+    }
     /// <summary>Stores the current Ollama process status resolved by the existing lifecycle service.</summary>
     private OllamaProcessStatus ollamaStatus = new(false, false, null, Array.Empty<OllamaProcessInfo>(), string.Empty, "Ollama process status not checked yet.");
     /// <summary>

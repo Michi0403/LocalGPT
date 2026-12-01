@@ -316,6 +316,12 @@ namespace LocalGPT.BusinessObjects
         /// <summary>Capabilities reported by the provider for this exact route.</summary>
         public string[] Capabilities { get; init; } = [];
 
+        /// <summary>Size in bytes of the provider's model files when reported.</summary>
+        public long? DownloadSizeBytes { get; init; }
+
+        /// <summary>Quantization label reported by the provider.</summary>
+        public string? Quantization { get; init; }
+
         /// <summary>
         /// Gets the display name value that forms part of the multi model council model candidate state consumed or produced by the surrounding workflow.
         /// </summary>
@@ -343,6 +349,8 @@ namespace LocalGPT.BusinessObjects
             IsLoaded = IsLoaded,
             SupportsBenchmark = SupportsBenchmark,
             Capabilities = Capabilities,
+            DownloadSizeBytes = DownloadSizeBytes,
+            Quantization = Quantization,
             Details = Details ?? string.Empty,
             RevisionDigest = RevisionDigest
         };

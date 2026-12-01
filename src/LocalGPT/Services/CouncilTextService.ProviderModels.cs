@@ -7,6 +7,44 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed partial class CouncilTextService
 {
+    /// <summary>Reads the model family without its owner, tag, or digest.</summary>
+    /// <param name="modelName">The model name supplied by the provider.</param>
+    /// <returns>The family segment of the model name.</returns>
+    public string GetProviderModelFamily(string modelName)
+    {
+        var family = modelName[(modelName.LastIndexOf('/') + 1)..];
+        var suffix = family.IndexOfAny([':', '@']);
+        return suffix >= 0 ? family[..suffix] : family;
+    }
+
+    /// <summary>Recognizes documented architectures for model families that publish both dense and MoE variants.</summary>
+    /// <param name="modelName">The provider model name, including its variant tag.</param>
+    /// <param name="family">The family segment returned by <see cref="GetProviderModelFamily"/>.</param>
+    /// <returns>The recognized architecture, or null when the variant is unknown.</returns>
+    public string? GetKnownModelArchitecture(string modelName, string family)
+    {
+        var name = modelName[(modelName.LastIndexOf('/') + 1)..].ToLowerInvariant();
+        return family.ToLowerInvariant() switch
+        {
+            "qwen3.5" or "qwen3.6" when HasModelVariant(name, "35b-a3b") => "moe",
+            "qwen3.5" or "qwen3.6" when HasModelVariant(name, "27b") => "dense",
+            "gemma4" when HasModelVariant(name, "26b") => "moe",
+            "gemma4" when HasModelVariant(name, "31b") => "dense",
+            "gemma3" when HasModelVariant(name, "27b") => "dense",
+            _ => null
+        };
+    }
+
+    private bool HasModelVariant(string name, string variant)
+    {
+        var tagSeparator = name.IndexOf(':');
+        if (tagSeparator < 0)
+            return false;
+
+        var tag = name[(tagSeparator + 1)..];
+        return tag == variant || tag.StartsWith(variant + "-", StringComparison.Ordinal) || tag.StartsWith(variant + "@", StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Performs provider model benchmark council signature as part of the council text service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

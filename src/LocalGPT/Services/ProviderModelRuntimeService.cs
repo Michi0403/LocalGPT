@@ -902,6 +902,12 @@ public sealed class ProviderModelRuntimeService(
                     var details = item.TryGetProperty("details", out var detailProperty)
                         ? detailProperty.ToString()
                         : string.Empty;
+                    long? downloadSize = item.TryGetProperty("size", out var sizeProperty)
+                        && sizeProperty.ValueKind == JsonValueKind.Number
+                        && sizeProperty.TryGetInt64(out var bytes) && bytes > 0 ? bytes : null;
+                    var quantization = detailProperty.ValueKind == JsonValueKind.Object
+                        && detailProperty.TryGetProperty("quantization_level", out var quantizationProperty)
+                        && quantizationProperty.ValueKind == JsonValueKind.String ? quantizationProperty.GetString() : null;
                     var digest = item.TryGetProperty("digest", out var digestProperty) && digestProperty.ValueKind == JsonValueKind.String
                         ? digestProperty.GetString() ?? string.Empty
                         : string.Empty;
@@ -915,7 +921,13 @@ public sealed class ProviderModelRuntimeService(
                         Details: details,
                         ProviderKind: ProviderModelKinds.Ollama,
                         IsLocal: IsLocalEndpoint(endpoint),
-                        SupportsBenchmark: supportsChat) { RevisionDigest = digest, Capabilities = capabilities });
+                        SupportsBenchmark: supportsChat)
+                    {
+                        RevisionDigest = digest,
+                        Capabilities = capabilities,
+                        DownloadSizeBytes = downloadSize,
+                        Quantization = quantization
+                    });
                 }
             }
             return results;
