@@ -165,26 +165,22 @@ namespace LocalGPT.Services
             try
             {
                 var messages = originalMessages.ToList();
-                // The recovery turn restates the task. A model whose original request was cut from its context
-                // (or that only sees "your previous response") otherwise answers a different, generic question.
-                var taskExcerpt = MultiModelCouncilServiceBuildRecoveryTaskExcerpt(originalMessages, logger);
                 var partial = (partialVisibleContent ?? string.Empty).Trim();
                 var partialLimit = Math.Max(0, ReadFinalRecoveryExcerptCharacters(logger) / 2);
                 if (partial.Length > partialLimit)
                     partial = partial[^partialLimit..];
-                var taskSection = string.IsNullOrWhiteSpace(taskExcerpt)
-                    ? string.Empty
-                    : string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                        await promptConfig.GetPromptAsync("CouncilFinalRecoveryTaskExcerpt", cancellationToken: cancellationToken).ConfigureAwait(false), taskExcerpt);
                 var partialSection = string.IsNullOrWhiteSpace(partial) || !MultiModelCouncilServiceIsSubstantiveCouncilContent(partial, logger)
                     ? string.Empty
                     : string.Format(System.Globalization.CultureInfo.InvariantCulture,
                         await promptConfig.GetPromptAsync("CouncilFinalRecoveryPartialAnswer", cancellationToken: cancellationToken).ConfigureAwait(false), partial);
-                messages.Add(new ChatMessage(ChatRole.User, string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                        await promptConfig.GetPromptAsync("CouncilFinalRecoveryInstruction", cancellationToken: cancellationToken).ConfigureAwait(false), phase, taskSection, partialSection)));
+                var instruction = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    await promptConfig.GetPromptAsync("CouncilFinalRecoveryInstruction", cancellationToken: cancellationToken).ConfigureAwait(false),
+                    phase, string.Empty, partialSection);
+                // Keep the task, peer evidence and any live user corrections once in the recovery request.
+                messages.Add(new ChatMessage(ChatRole.User, instruction));
                 logger.LogInformation(
-                    "Council final-answer recovery for {ModelName} in {Phase} restates {TaskCharacters} task characters and continues {PartialCharacters} partial visible characters.",
-                    modelName, phase, taskExcerpt.Length, partialSection.Length == 0 ? 0 : partial.Length);
+                    "Council final-answer recovery for {ModelName} in {Phase} retains {MessageCount} original messages and continues {PartialCharacters} partial visible characters.",
+                    modelName, phase, originalMessages.Count, partialSection.Length == 0 ? 0 : partial.Length);
 
                 var builder = new StringBuilder();
                 // Council recovery streams are bounded workflow steps: the repetition guard is always on (6.9.4).
@@ -200,7 +196,11 @@ namespace LocalGPT.Services
                         new ChatOptions
                         {
                             MaxOutputTokens = maxOutputTokens,
-                            Temperature = 0.1f
+                            Temperature = 0.1f,
+                            AdditionalProperties = new AdditionalPropertiesDictionary
+                            {
+                                [OllamaThinkingChatClient.PreferVisibleAnswerOption] = true
+                            }
                         },
                         recoveryCts.Token).WithCancellation(recoveryCts.Token).ConfigureAwait(false))
                     {
@@ -287,13 +287,13 @@ namespace LocalGPT.Services
             try
             {
                 var consensus = consensusStep.VisibleContent.Trim();
-                if (MultiModelCouncilServiceIsSubstantiveCouncilContent(consensus, logger))
+                if (string.IsNullOrWhiteSpace(consensusStep.Error) && MultiModelCouncilServiceIsSubstantiveCouncilContent(consensus, logger))
                     return consensus;
 
                 result.Warnings.Add($"{consensusStep.ModelName} returned a non-substantive consensus during {consensusStep.Phase}; LocalGPT used the latest substantive council step as the final-answer fallback.");
 
                 var fallback = result.Steps
-                    .Where(step => !ReferenceEquals(step, consensusStep))
+                    .Where(step => !ReferenceEquals(step, consensusStep) && string.IsNullOrWhiteSpace(step.Error))
                     .OrderByDescending(step => step.SortOrder)
                     .Select(step => step.VisibleContent.Trim())
                     .FirstOrDefault(filter => MultiModelCouncilServiceIsSubstantiveCouncilContent(filter,logger));
@@ -324,7 +324,7 @@ namespace LocalGPT.Services
                     return false;
 
                 var trimmed = content.Trim();
-                if (trimmed.Length < 80)
+                if (trimmed.Length < 80 || MultiModelCouncilServiceIsThinkingOnlyCouncilContent(trimmed, logger))
                     return false;
 
                 var letterCount = trimmed.Count(char.IsLetter);
@@ -351,9 +351,10 @@ namespace LocalGPT.Services
                 if (string.IsNullOrWhiteSpace(content))
                     return false;
 
-                return content.Contains("No final answer was emitted", StringComparison.OrdinalIgnoreCase) ||
-                    content.Contains("returned thinking during", StringComparison.OrdinalIgnoreCase) ||
-                    content.Contains("no final visible answer", StringComparison.OrdinalIgnoreCase);
+                var trimmed = content.Trim();
+                return trimmed.StartsWith("**No final answer was emitted.**", StringComparison.OrdinalIgnoreCase) ||
+                    (trimmed.StartsWith('_') && trimmed.EndsWith("ask for a shorter final answer._", StringComparison.Ordinal)
+                        && trimmed.Contains("returned thinking during", StringComparison.OrdinalIgnoreCase));
             }
             catch (Exception ex)
             {

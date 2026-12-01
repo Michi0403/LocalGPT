@@ -147,4 +147,12 @@ Assert-SourceContract 'src/LocalGPT/Services/Persistence/LocalGptRuntimePolicySe
     '"useEstimatedContextFitting": false' '' `
     'Fresh installations must seed opt-out of heuristic context shrinking'
 
+Assert-SourceContract 'src/LocalGPT/Services/MultiModelCouncilService.RecoveryAndPersistence.cs' `
+    '(?s)originalMessages\.ToList\(\).*?phase, string\.Empty, partialSection.*?PreferVisibleAnswerOption.*?trimmed\.Length < 80 \|\| MultiModelCouncilServiceIsThinkingOnlyCouncilContent' `
+    'MultiModelCouncilServiceBuildRecoveryTaskExcerpt\(' `
+    'Final recovery must retain the original task once and exclude provider status from substantive output'
+Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Conversation.cs' `
+    '(?s)Capabilities\.Contains\("thinking".*?TryGetValue\(PreferVisibleAnswerOption.*?think = false;' '' `
+    'Final-answer recovery may request disabled thinking from a route that advertises it'
+
 Write-Host 'Council runtime road policy source contracts: PASS'

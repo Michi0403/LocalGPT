@@ -15,6 +15,8 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed partial class OllamaThinkingChatClient
 {
+    internal const string PreferVisibleAnswerOption = "LocalGPT.Ollama.PreferVisibleAnswer";
+
     /// <summary>
     /// Creates conversation for <see cref="OllamaThinkingChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding Ollama thinking chat workflow.
     /// </summary>
@@ -80,6 +82,12 @@ public sealed partial class OllamaThinkingChatClient
             var modelDetails = await councilRuntime.ResolveOllamaModelDetailsAsync(http, model, logger, cancellationToken).ConfigureAwait(false);
             if (modelDetails?.SupportsCompletion == false)
                 return (null, $"Ollama reports {string.Join(", ", modelDetails.Capabilities)} capability. {model} does not support chat");
+            if (think == true && modelDetails?.Capabilities.Contains("thinking", StringComparer.OrdinalIgnoreCase) == true &&
+                options?.AdditionalProperties?.TryGetValue(PreferVisibleAnswerOption, out var preferVisibleAnswer) == true &&
+                preferVisibleAnswer is true)
+            {
+                think = false;
+            }
             var modelMaximumContext = modelDetails?.MaximumContextTokens;
             var requestedOutput = options?.MaxOutputTokens ?? councilRuntime.OllamaThinkingChatClientDefaultOutputTokens;
             // Ollama may truncate an overlong prompt, and thinking counts against num_predict.
