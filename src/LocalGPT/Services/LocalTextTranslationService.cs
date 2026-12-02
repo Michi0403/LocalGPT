@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
 using Microsoft.Extensions.Options;
 using ConfigurationRoot = LocalGPT.BusinessObjects.ConfigurationRoot;
 
@@ -12,14 +13,13 @@ namespace LocalGPT.Services;
 /// <summary>Translates text through a specialist model on a configured local provider.</summary>
 public sealed class LocalTextTranslationService(
     IHttpClientFactory clients,
-    IOptionsMonitor<ConfigurationRoot> configuration)
+    IOptionsMonitor<ConfigurationRoot> configuration,
+    ILocalGptRuntimePolicyDataService runtimePolicy,
+    IRegexPatternService regexPatterns)
 {
     internal const int MaximumTextLength = 4000;
     internal const string CapabilityKey = "localgpt.text.translate";
     internal const string HttpClientName = "LocalGPTTranslation";
-    private readonly Regex _placeholderPattern = new(
-        @"\{\{[\p{L}\p{Nd}_][\p{L}\p{M}\p{Nd}_.-]*\}\}|\{[\p{L}\p{Nd}_][\p{L}\p{M}\p{Nd}_.-]*\}",
-        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private readonly HashSet<string> _supportedLanguages = new(
         ["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pl", "pt", "ru", "sw", "tr", "uk", "zh-Hans", "zh-Hant"],
         StringComparer.OrdinalIgnoreCase);
@@ -34,14 +34,11 @@ public sealed class LocalTextTranslationService(
             || string.Equals(sourceLanguage, targetLanguage, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Choose two different supported languages.");
 
-        using var client = clients.CreateClient(HttpClientName);
-        var hosts = GetConfiguredHosts(configuration.CurrentValue.AICore);
-        var inventories = await Task.WhenAll(hosts.Select(host => DiscoverModelsAsync(client, host, cancellationToken)));
-        var routes = inventories.SelectMany(inventory => inventory)
-            .OrderByDescending(route => route.Host.PreferredModels.Contains(route.Model))
-            .ToArray();
-        if (routes.Length == 0)
-            throw new InvalidOperationException("No TranslateGemma model is available. Install it on a configured Ollama or LM Studio host, then try again.");
+        cancellationToken.ThrowIfCancellationRequested();
+        var placeholderPatternName = runtimePolicy.GetString("TranslationPlaceholderRegexName");
+        var placeholderPattern = await regexPatterns.GetRegexAsync(placeholderPatternName)
+            ?? throw new InvalidOperationException("The configured translation placeholder regex is unavailable.");
+        cancellationToken.ThrowIfCancellationRequested();
 
         var sourceCulture = CultureInfo.GetCultureInfo(sourceLanguage);
         var targetCulture = CultureInfo.GetCultureInfo(targetLanguage);
@@ -50,9 +47,11 @@ public sealed class LocalTextTranslationService(
         var source = sourceCulture.EnglishName;
         var target = targetCulture.EnglishName;
         var placeholders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var sourceText = _placeholderPattern.Replace(text, match =>
+        var sourceText = placeholderPattern.Replace(text, match =>
         {
             var token = "{LGPTTOKEN" + placeholders.Count.ToString(CultureInfo.InvariantCulture) + "}";
+            if (match.Length == 0 || !string.Equals(placeholderPattern.Match(token).Value, token, StringComparison.Ordinal))
+                throw new InvalidOperationException("The translation placeholder regex must match complete placeholders and their generated markers.");
             placeholders.Add(token, match.Value);
             return token;
         });
@@ -61,6 +60,15 @@ public sealed class LocalTextTranslationService(
             + $"Your goal is to accurately convey the meaning and nuances of the original {source} text while adhering to {target} grammar, vocabulary, and cultural sensitivities.\n"
             + (placeholders.Count > 0 ? "Copy every placeholder in braces unchanged into the translation.\n" : string.Empty)
             + $"Produce only the {target} translation, without any additional explanations or commentary. Please translate the following {source} text into {target}:\n\n\n{sourceText}";
+
+        using var client = clients.CreateClient(HttpClientName);
+        var hosts = GetConfiguredHosts(configuration.CurrentValue.AICore);
+        var inventories = await Task.WhenAll(hosts.Select(host => DiscoverModelsAsync(client, host, cancellationToken)));
+        var routes = inventories.SelectMany(inventory => inventory)
+            .OrderByDescending(route => route.Host.PreferredModels.Contains(route.Model))
+            .ToArray();
+        if (routes.Length == 0)
+            throw new InvalidOperationException("No TranslateGemma model is available. Install it on a configured Ollama or LM Studio host, then try again.");
 
         // Try each configured host before retrying another model on the same host.
         var attempts = routes.DistinctBy(route => route.Host)
@@ -83,7 +91,7 @@ public sealed class LocalTextTranslationService(
                 var translated = answer.Trim();
                 if (placeholders.Count != 0)
                 {
-                    var restored = RestorePlaceholders(translated, placeholders);
+                    var restored = RestorePlaceholders(translated, placeholders, placeholderPattern);
                     if (restored is null)
                     {
                         lostPlaceholders = true;
@@ -107,17 +115,17 @@ public sealed class LocalTextTranslationService(
         throw new InvalidOperationException("The available translation models returned no complete translation. Try a shorter selection or check the provider in LocalGPT.");
     }
 
-    private string? RestorePlaceholders(string translation, Dictionary<string, string> placeholders)
+    private string? RestorePlaceholders(string translation, Dictionary<string, string> placeholders, Regex placeholderPattern)
     {
         var remaining = new HashSet<string>(placeholders.Keys, placeholders.Comparer);
-        foreach (Match match in _placeholderPattern.Matches(translation))
+        foreach (Match match in placeholderPattern.Matches(translation))
         {
             if (!remaining.Remove(match.Value))
                 return null;
         }
 
         return remaining.Count == 0
-            ? _placeholderPattern.Replace(translation, match => placeholders[match.Value])
+            ? placeholderPattern.Replace(translation, match => placeholders[match.Value])
             : null;
     }
 

@@ -32,6 +32,7 @@ public sealed partial class LocalGptRuntimePolicySeedDataService : ILocalGptRunt
                 [
                     new("LocalGptCoreProjectId", "7f4d7b4a-b622-4d15-8e44-9dfae2aa6101", "System.Guid"),
                     new("RegexTimeoutMilliseconds", "2000", "System.Int32"),
+                    new("TranslationPlaceholderRegexName", "runtime.translation.placeholder", "System.String"),
                     new("LocalHumanProfileId", "55e37ae8-c481-4a89-9000-65041fc349f5", "System.Guid"),
                     new("CommandPolicyAllowedDecision", "Allowed", "System.String"),
                     new("CommandPolicyDeniedDecision", "Denied", "System.String"),
@@ -1081,6 +1082,7 @@ BLOCKERS: none | <specific missing capability or ambiguity>
                 ],
                 RegexPatterns =
                 [
+                    new("runtime.translation.placeholder", @"\{\{[\p{L}\p{Nd}_][\p{L}\p{M}\p{Nd}_.-]*\}\}|\{[\p{L}\p{Nd}_][\p{L}\p{M}\p{Nd}_.-]*\}", "c"),
                     new("builtin.name-cleaner", "[^a-zA-Z0-9_.-]", ""),
                     new("builtin.mod-id-cleaner", "[^a-z0-9_]", ""),
                     new("builtin.package-part-cleaner", "[^a-z0-9_]", ""),

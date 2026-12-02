@@ -5,8 +5,8 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ('localgpt-translation-' + [Guid]:
 $dotnet = (Get-Command dotnet -CommandType Application).Source
 try {
     New-Item -ItemType Directory -Path $stage | Out-Null
-    Copy-Item (Join-Path $repository 'src/LocalGPT/Services/LocalTextTranslationService.cs') -Destination $stage
-    @'
+    $appProject = [Security.SecurityElement]::Escape((Join-Path $repository 'src/LocalGPT/LocalGPT.csproj'))
+    $project = @'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -15,28 +15,67 @@ try {
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="__LOCALGPT_PROJECT__" />
   </ItemGroup>
 </Project>
-'@ | Set-Content (Join-Path $stage 'TranslationChecks.csproj')
+'@
+    $project.Replace('__LOCALGPT_PROJECT__', $appProject) | Set-Content (Join-Path $stage 'TranslationChecks.csproj')
     @'
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
+using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.Interfaces;
 using LocalGPT.Services;
+using LocalGPT.Services.Persistence;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
+using ConfigurationRoot = LocalGPT.BusinessObjects.ConfigurationRoot;
 
 const string fixture = "The observatory opens at sunrise. Bring a warm jacket.\nBring 12 sample cards for {name}.";
 var provider = new TranslationProvider();
+using var connection = new SqliteConnection("Data Source=:memory:");
+await connection.OpenAsync();
 var services = new ServiceCollection();
-services.AddOptions<ConfigurationRoot>().Configure(options => options.AICore.OllamaCore.Uri = "http://translation.test/");
-services.AddHttpClient(LocalTextTranslationService.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => provider);
+services.AddLogging();
+services.AddDbContextFactory<LocalGptMemoryDbContext>(options => options.UseSqlite(connection));
+services.AddSingleton<IDatabaseInitializationService, FixtureDatabaseInitialization>();
+services.AddSingleton<ILocalGptRuntimePolicySeedDataService, LocalGptRuntimePolicySeedDataService>();
+services.AddSingleton<ILocalGptRuntimePolicyStoreService, LocalGptRuntimePolicyStoreService>();
+services.AddSingleton<ILocalGptRuntimePolicyDataService, LocalGptRuntimePolicyDataService>();
+services.AddSingleton<IJsonTextService, JsonTextService>();
+services.AddSingleton<IRegexEngineService, RegexEngineService>();
+services.AddSingleton<IRegexCompilationService, RegexCompilationService>();
+services.AddSingleton<IRegexPatternService, RegexPatternService>();
+services.AddOptions<ConfigurationRoot>().Configure(options =>
+{
+    options.AICore = new AICoreOptions
+    {
+        OllamaCore = new OllamaCoreOptions { Uri = "http://translation.test/" },
+        ChatGPTLocalCore = new ChatGPTLocalCoreOptions { Endpoint = "" }
+    };
+});
+services.AddHttpClient("LocalGPTTranslation").ConfigurePrimaryHttpMessageHandler(() => provider);
+services.AddTransient<LocalTextTranslationService>();
 using var serviceProvider = services.BuildServiceProvider();
-var service = new LocalTextTranslationService(
-    serviceProvider.GetRequiredService<IHttpClientFactory>(),
-    serviceProvider.GetRequiredService<IOptionsMonitor<ConfigurationRoot>>());
+var factory = serviceProvider.GetRequiredService<IDbContextFactory<LocalGptMemoryDbContext>>();
+await using var db = factory.CreateDbContext();
+await db.Database.EnsureCreatedAsync();
+var seed = serviceProvider.GetRequiredService<ILocalGptRuntimePolicySeedDataService>().GetSeed();
+db.SystemVariables.AddRange(seed.SystemVariables.Select(row => new SystemVariable
+{
+    Name = row.Name, ValueString = row.Value, DataType = row.DataType
+}));
+db.RegexPatterns.AddRange(seed.RegexPatterns.Select(row => new RegexPattern
+{
+    Name = row.Name, Pattern = row.Pattern, Flags = row.Flags
+}));
+await db.SaveChangesAsync();
+var runtimePolicy = serviceProvider.GetRequiredService<ILocalGptRuntimePolicyDataService>();
+runtimePolicy.Reload();
+var service = serviceProvider.GetRequiredService<LocalTextTranslationService>();
 
 var result = await service.TranslateAsync(fixture, "en", "de", default);
 Require(result.Text == "Das Observatorium öffnet bei Sonnenaufgang.\nBringen Sie 12 Karten für {name} mit.", "Preserve the exact placeholder with the number and line break.");
@@ -63,7 +102,39 @@ result = await service.TranslateAsync("Hello!", "en", "de", default);
 Require(result.Text == "Hallo!" && !provider.Prompt.Contains("Copy every placeholder", StringComparison.Ordinal),
     "Keep the normal request and response path for ordinary text.");
 
-Console.WriteLine("Passed translation placeholder round trip, missing-token fallback, duplicate rejection and ordinary translation.");
+var selection = await db.SystemVariables.SingleAsync(row => row.Name == "TranslationPlaceholderRegexName");
+var originalRule = seed.RegexPatterns.Single(row => row.Name == selection.ValueString);
+var patterns = serviceProvider.GetRequiredService<IRegexPatternService>();
+const string customName = "test.translation.placeholder";
+await patterns.AddOrUpdateAsync(new(customName, originalRule.Pattern + @"|<<[a-z]+>>", originalRule.Flags));
+selection.ValueString = customName;
+await db.SaveChangesAsync();
+runtimePolicy.Reload();
+provider.Answer = "Hallo {LGPTTOKEN0}!";
+result = await service.TranslateAsync("Hello <<name>>!", "en", "de", default);
+Require(result.Text == "Hallo <<name>>!" && !provider.Prompt.Contains("<<name>>", StringComparison.Ordinal),
+    "Use the custom regex selected by the persisted system variable.");
+
+await patterns.AddOrUpdateAsync(new(customName, originalRule.Pattern + @"|\[\[[a-z]+\]\]", originalRule.Flags));
+result = await service.TranslateAsync("Hello [[name]]!", "en", "de", default);
+Require(result.Text == "Hallo [[name]]!" && !provider.Prompt.Contains("[[name]]", StringComparison.Ordinal),
+    "Use updates to the stored regex on the same translation service instance.");
+
+selection.ValueString = "test.translation.missing";
+await db.SaveChangesAsync();
+runtimePolicy.Reload();
+var requestsBeforeMissingRule = provider.TotalRequests;
+try
+{
+    await service.TranslateAsync("Hello {name}!", "en", "de", default);
+    throw new Exception("A missing configured rule must stop translation.");
+}
+catch (KeyNotFoundException failure) when (failure.Message.Contains(selection.ValueString, StringComparison.Ordinal))
+{
+}
+Require(provider.TotalRequests == requestsBeforeMissingRule, "Stop before contacting the provider when the configured regex is missing.");
+
+Console.WriteLine("Passed SQLite-backed regex selection and updates, exact placeholder round trips, fallback and duplicate rejection.");
 
 static void Require(bool condition, string message)
 {
@@ -74,11 +145,13 @@ static void Require(bool condition, string message)
 sealed class TranslationProvider : HttpMessageHandler
 {
     public int Requests { get; private set; }
+    public int TotalRequests { get; private set; }
     public string Prompt { get; private set; } = "";
     public string? Answer { get; set; }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        TotalRequests++;
         if (request.Method == HttpMethod.Get)
             return Reply(new { models = new[] { new { name = "translategemma:first" }, new { name = "translategemma:fallback" } } });
 
@@ -94,42 +167,26 @@ sealed class TranslationProvider : HttpMessageHandler
     private static HttpResponseMessage Reply(object body) => new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
 }
 
-namespace LocalGPT.BusinessObjects
+sealed class FixtureDatabaseInitialization : IDatabaseInitializationService
 {
-    public sealed class ConfigurationRoot { public AICoreOptions AICore { get; } = new(); }
-    public sealed class AICoreOptions
+    public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        public OllamaCoreOptions OllamaCore { get; } = new();
-        public OllamaCoreOptions[]? OllamaCores { get; }
-        public ChatGPTLocalCoreOptions ChatGPTLocalCore { get; } = new();
-        public ChatGPTLocalCoreOptions[]? ChatGPTLocalCores { get; }
-    }
-    public sealed class OllamaCoreOptions
-    {
-        public string Uri { get; set; } = "";
-        public string ModelName { get; } = "";
-    }
-    public sealed class ChatGPTLocalCoreOptions
-    {
-        public string Endpoint { get; } = "";
-        public string ApiKey { get; } = "";
-        public string ModelName { get; } = "";
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
     }
 }
+'@ | Set-Content -Encoding UTF8 (Join-Path $stage 'Program.cs')
 
-namespace LocalGPT.Services
-{
-    public sealed class ProviderModelIdentity
-    {
-        public string NormalizeEndpoint(string endpoint) => endpoint;
-        public string NormalizeOpenAiCompatibleEndpoint(string endpoint) => endpoint;
-    }
-}
-'@ | Set-Content (Join-Path $stage 'Program.cs')
-
-    & $dotnet run --project (Join-Path $stage 'TranslationChecks.csproj') -p:NuGetAudit=false
+    & $dotnet run --project (Join-Path $stage 'TranslationChecks.csproj') -p:BuildLocalGptDocumentation=false -p:NuGetAudit=false
     if ($LASTEXITCODE -ne 0) { throw "Translation regression check exited with code $LASTEXITCODE." }
 }
 finally {
-    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    if (Test-Path -LiteralPath $stage) {
+        $resolvedStage = Get-Item -LiteralPath $stage
+        if ($resolvedStage.FullName -ne [IO.Path]::GetFullPath($stage) -or
+            ($resolvedStage.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Cannot clean up an unexpected test directory.'
+        }
+        Remove-Item -LiteralPath $resolvedStage.FullName -Recurse -Force
+    }
 }
