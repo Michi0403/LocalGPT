@@ -1152,7 +1152,7 @@
                         <DxButton Text="Generate runnable C# source with CodeDOM" Click="StageCodeDomSandboxSourceAsync" />
                     </details>
                     <label class="session-sandbox-source-label">Source to debug or test in the selected runtime
-                        <DxMemo @bind-Text="@sandboxSource" Rows="7" NullText="Paste code to run inside a Hyperlight micro-VM" />
+                        <DxMemo @bind-Text="@sandboxSource" BindValueMode="BindValueMode.OnInput" Rows="7" NullText="Paste code to run inside a Hyperlight micro-VM" />
                     </label>
                     <div class="session-sandbox-buttons">
                         <DxButton Text="Run inside sandbox" RenderStyle="ButtonRenderStyle.Primary" Click="StartSandboxExecutionAsync" />
