@@ -38,6 +38,10 @@
         }
         else
         {
+            var selected = Selected;
+            var steps = selected.Steps.OrderBy(item => item.SortOrder).ToArray();
+            var lastStep = steps.LastOrDefault();
+            var isRunning = selected.Status == Vocabulary.Get().CouncilSpoolerRunning;
             <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext002">
@@ -45,18 +49,15 @@
                 <strong>@Selected.Status · @Selected.CouncilTeamKey</strong>
                 <span>@CouncilText.FormatInlineNameList(Selected.ModelNames)</span>
                 <p>@CouncilText.DecodeHumanVisibleText(Selected.Prompt)</p>
-                @if (Selected.Status == Vocabulary.Get().CouncilSpoolerRunning)
-                {
-                    <a class="council-spooler-rejoin-link" href="@BuildRejoinHref(Selected.RunId)" data-enhance-nav="false">Open or rejoin this live Council in Chat</a>
-                }
+                <a class="council-spooler-rejoin-link" href="@BuildRejoinHref(selected.RunId)" data-enhance-nav="false">@(isRunning ? "Open or rejoin this live Council in Chat" : "Open this Council transcript in Chat")</a>
             </div>
     </Template>
     </DxFormLayoutItem>
 </DxFormLayout>
             <div class="council-spooler-steps">
-                @foreach (var step in Selected.Steps.OrderBy(item => item.SortOrder))
+                @foreach (var step in steps)
                 {
-                    <details open="@(step.SortOrder == Selected.Steps.Max(item => item.SortOrder))">
+                    <details open="@(step == lastStep)">
                         <summary>Round @step.Round · @step.Phase · @step.ModelName <small>@step.HardwareLane @step.EffectiveLoadPercent%</small></summary>
                         @if (!string.IsNullOrWhiteSpace(step.Error)) { <p class="text-danger">@step.Error</p> }
                         <pre>@CouncilText.DecodeHumanVisibleText(step.VisibleContent)</pre>
