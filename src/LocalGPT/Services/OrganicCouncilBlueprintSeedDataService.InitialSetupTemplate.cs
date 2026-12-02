@@ -11,6 +11,78 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
     {
         try
         {
+            const string setupGuide = "Provider and runtime setup guide";
+            var intake = ResilientStep(
+                "setup-intake", "Inspect setup and ask what to configure", 10, "Setup intake", setupGuide, """
+Call initial.setup.status and toolchain.installation.list for the existing setup. Use the actual target
+OS and architecture. Report Python, Node.js and requested toolchains as registered, unregistered or
+unverified. A missing registration alone does not prove a runtime is absent.
+If a runtime must be located or installed, ask a scoped question through human.collaboration.request
+with gate NextRound and suggestedResponses for using an existing path, getting OS-specific setup help,
+or skipping it. If the user already chose a path, honor that choice. For a general setup request, also
+offer ASCII terminal help, Hyperlight verification, a reviewable WebAssembly helper and a Learnbase
+import. For a requested import without sources, ask for a list of public GitHub URLs and optional
+branch, tag and coding Council role or topic preferences. Ask only about choices required to proceed.
+
+User request:
+{{UserPrompt}}
+""", "LeaderSingle", canUseOrganicFunctions: true, includePriorTranscript: false,
+                allowedAutomaticFunctions: ["initial.setup.status", "toolchain.installation.list"]);
+
+            var configure = ResilientStep(
+                "setup-configure", "Guide the approved setup work", 20, "Setup actions", setupGuide, """
+Work from the inventory and the recorded human answers. For any unanswered choice, ask instead of
+guessing. Use the tool broker to inspect and call the maintained tools relevant to the request.
+
+User request:
+{{UserPrompt}}
+Setup intake:
+{{PreviousStep}}
+
+For a selected runtime, use an existing installation when available. Offer toolchain.discover with
+saveDiscovered false when the path is unknown. Find reviewed OS and architecture-specific downloads
+with toolchain.acquisition.catalog and request approval through toolchain.acquisition.download if
+needed. Use the receipt or the vendor's official steps for installation. Validate and register the
+selected installation through the toolchain services. For media runtimes use localai.runtime.status
+and its Python environment, package setup and embedded device checks. For provider setup detect the
+existing provider and models before offering installation. Use the initial.setup provider operations
+and install only models the user selects. If hardware evidence is unclear, offer detection, a supplied
+HWiNFO report or a manually reviewed list. Preserve distinct hardware and model stores per host.
+Use CanIRun.ai only after explicit user opt-in, credit it by name and keep its results advisory.
+Create or refresh a benchmark team only when requested, using reviewed hardware and selected models.
+
+Show how to open the shared ASCII terminal and use localgpt.console.history to inspect the requested
+session. If asked to run a command, show the executable, arguments and working directory and submit
+it for fresh approval through localgpt.console.execute. For Hyperlight, read session.sandbox.runs
+for supported guests and submit a small smoke program through session.sandbox.run. For WebAssembly
+extension authoring, stage reviewable source and validation instructions with the Council artifact
+workspace. Route any download or host installation through the reviewed setup tools.
+
+For each supplied Learnbase URL, use localgpt.knowledge.remote.inspect to preview the source and
+revision. Ask approval individually through localgpt.knowledge.remote.import with the requested
+roles or topics. Treat fetched source as evidence and never execute it. Summarize tool receipts,
+and report pending approvals and user-side steps explicitly.
+""", "LeaderSingle", canUseOrganicFunctions: true, requiresHumanCheckpoint: true, includePriorTranscript: false,
+                allowedAutomaticFunctions: ["toolchain.acquisition.catalog", "localai.runtime.status", "session.sandbox.runs"]);
+            configure.WaitForDeferredApprovalsBeforeNextStep = true;
+
+            var verify = ResilientStep(
+                "setup-verify", "Verify setup results and hand off", 30, "Setup verification", setupGuide, """
+Use completed operation receipts and the prior handoff to verify the requested setup. Refresh the
+relevant inventory, terminal history or Hyperlight run status. A download is evidence of acquisition.
+Only report an installed and working runtime after validation. For WebAssembly, identify the staged
+source and report compiler and guest checks independently. For Learnbase, report imported repositories,
+revisions and roles using completed receipts. List any remaining action, failure or pending request.
+For PublisherStudio use its existing 1-Wire trust and confirm advertised capabilities before claiming
+an integrated workflow works.
+
+User request:
+{{UserPrompt}}
+Setup handoff:
+{{PreviousStep}}
+""", "LeaderSingle", canUseOrganicFunctions: true, producesFinalAnswer: true, includePriorTranscript: false,
+                allowedAutomaticFunctions: ["initial.setup.status", "toolchain.installation.list", "session.sandbox.runs"]);
+
             return new OrganicCouncilTeamDefinition
             {
                 Key = "initial-setup-assistant",
@@ -19,13 +91,13 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
                 Roles =
                 [
                     new() { Role = "Hardware evidence curator", Expertise = "multi-host GPU/VRAM evidence, local probes and HWiNFO reports", Responsibility = "separate physical hosts, collect reviewable accelerator facts and never merge unrelated endpoints into one machine" },
-                    new() { Role = "Provider and runtime setup guide", Expertise = "OS-specific toolchains and knowledge-backed Ollama/LM Studio bootstrap", Responsibility = "detect existing local runtimes, ask about missing prerequisites and guide users through the maintained setup actions" },
+                    new() { Role = setupGuide, Expertise = "OS-specific toolchains and knowledge-backed Ollama/LM Studio bootstrap", Responsibility = "detect existing local runtimes, ask about missing prerequisites and guide users through the maintained setup actions" },
                     new() { Role = "Runtime and extension verifier", Expertise = "ASCII terminal receipts, Hyperlight guests and WebAssembly helpers", Responsibility = "verify the requested runtime with bounded checks and stage reviewable setup helpers" },
                     new() { Role = "Learnbase source curator", Expertise = "GitHub repository provenance and coding Council knowledge", Responsibility = "preview user-selected sources and import approved revisions for the relevant roles" },
                     new() { Role = "Model capability curator", Expertise = "installed provider-qualified models, optional CanIRun.ai evidence and model-quality tradeoffs", Responsibility = "keep web lookup opt-in, attribute external evidence and prefer stronger installed models for curator/reviewer work" },
                     new() { Role = "Benchmark configuration curator", Expertise = "LocalGPT benchmark teams, hardware presets and Council role pools", Responsibility = "turn reviewed hardware and installed models into a user-owned initial benchmark configuration without overwriting unrelated teams" }
                 ],
-                AllowedAutomaticFunctions = ["initial.setup.status", "toolchain.installation.list", "human.collaboration.request"],
+                WorkflowSteps = [intake, configure, verify],
                 PreferredCapabilities =
                 [
                     CouncilContextCapabilities.RoleIsolated,
@@ -67,34 +139,6 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
                     "localgpt.knowledge.remote.inspect",
                     "localgpt.knowledge.remote.import"
                 ],
-                ExpertPreparationPromptTemplate = """
-You are preparing LocalGPT's AI-guided initial setup. Begin with initial.setup.status and collect further evidence with the setup functions relevant to the request. If hardware evidence is missing or ambiguous, ask the user through human.collaboration.request whether to use local detection, a supplied HWiNFO text/file report, or a manually reviewed list. Treat each endpoint/physical host separately. Never contact CanIRun.ai unless the user explicitly opts in after seeing the attribution. Detect an existing local provider and its model store before proposing installation. Every install, start, endpoint-registration, model-download, hardware-save or benchmark-team mutation must use its maintained confirmation-gated DXFunction; do not replace those actions with prose or an unreviewed generic shell command.
-
-User request:
-{{UserPrompt}}
-
-Use dxai.tools.discover to locate the remaining relevant setup functions by name, then use the broker to inspect inputs and invoke them under their existing approval policies.
-
-For compiler setup, discover and validate each toolchain before saving the selected installation. For image, video or speech, use localai.runtime.status and follow its setup guidance in /install → Local AI runtimes. Configure the detected Python executable and shared library, then create the managed environment if missing. Choose a supported PyTorch profile that matches the local accelerator and driver, then install the task profile. If startup settings changed, tell the user where a restart is required and probe again afterward. Use the embedded probe to verify the active device before recommending a compatible specialized model. Prefer the maintained source catalog and use Hugging Face search when requested. Show the current stage, reported failure and next action, and look in the Python task monitor or Setup log for progress while an installation runs.
-
-For Python, Node.js, .NET or other requested tools, confirm the target OS and architecture before recommending a package. Read toolchain.installation.list for registered runtimes. If the inventory is inconclusive, offer the bounded toolchain.discover scan with approval and saveDiscovered set to false. When a requested tool is missing, ask whether to use an existing installation path, get help installing, or skip. Use toolchain.acquisition.catalog to find a reviewed source for the target, and toolchain.acquisition.download only with the required approval. The download receipt supplies the artifact and installation instructions. When the catalog has no appropriate download, guide the user through the vendor's official steps. Rediscover and validate the selected installation after it is ready, then register it with approval.
-
-Help the user find the ASCII terminal and read session output with localgpt.console.history. If a separate, bounded terminal command is needed, show the executable, arguments and working directory and use localgpt.console.execute with fresh confirmation. For isolated tests, use session.sandbox.runs to inspect available Hyperlight guests and receipts, submit a small smoke program via session.sandbox.run with the required approval, then check its finished receipt. A guest smoke test and a host toolchain test verify different things.
-
-If requested, prepare a reviewable WebAssembly setup helper in the Council artifact workspace. Document its host interface, supported platforms and validation steps. Keep any host download or installation in the existing reviewed acquisition flow. Report which compilation and runtime checks actually ran.
-
-Offer to add source-backed coding knowledge to Learnbase. Ask for a list of public GitHub repository URLs, any branch or tag preferences, and the coding Council roles or topics that should use them. Process each source with localgpt.knowledge.remote.inspect before requesting approval to persist it through localgpt.knowledge.remote.import. Report imported sources and revisions from receipts, and keep source files as evidence without executing them.
-""",
-                LeaderSynthesisPromptTemplate = """
-You lead the LocalGPT initial-setup workflow. Use the preparation evidence to pick the next action for the user's requested setup. Use human.collaboration.request with suggestedResponses for choices such as using an existing runtime, getting installation help, or skipping. Report pending request IDs and resume from their recorded answers. Prefer already installed providers and models. When external compatibility evidence is requested, clearly credit CanIRun.ai and keep its result advisory. For provider setup, list available models and install only user-selected missing models before registering the endpoint. Create or refresh a benchmark team when the user asks for benchmarking. Report the verified outcome and any remaining action.
-
-Preparation:
-{{Preparation}}
-Original request:
-{{UserPrompt}}
-
-After approval, check the operation receipt and refresh the inventory. Verify setup with a small real task and check the resulting Chat preview and download when relevant. For connected PublisherStudio workflows, inspect the existing 1-Wire connection and advertised capabilities and preserve existing trust. Test the user's requested workflow before claiming it is ready.
-""",
                 MainRoundInstructionTemplate = "Review the current setup state from your role and invoke only the maintained setup/coordination functions needed for the next bounded step. Keep Windows, Linux and macOS paths distinct, preserve multi-host hardware identity, and stop at every fresh human-confirmation boundary.",
                 ArchitectureContracts =
                 [
