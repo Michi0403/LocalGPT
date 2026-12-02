@@ -105,6 +105,9 @@ internal sealed class CouncilRunState
     /// <summary>Gets or sets the Council team key captured when the live run began.</summary>
     /// <value>The service-backed Council team key.</value>
     public string CouncilTeamKey { get; set; } = "general";
+
+    /// <summary>Gets or sets whether to keep the selected team during planning.</summary>
+    public bool? PreserveSelectedTeam { get; set; }
     /// <summary>Gets or sets the saved model preset identity captured when the live run began.</summary>
     /// <value>The optional model preset identifier.</value>
     public Guid? ModelPresetId { get; set; }

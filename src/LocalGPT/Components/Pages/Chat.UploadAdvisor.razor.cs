@@ -56,7 +56,7 @@ namespace LocalGPT.Components.Pages
                     && !team.IsDeleted
                     && string.Equals(team.Key, recommendation.SuggestedTeamKey, StringComparison.OrdinalIgnoreCase));
                 if (requestedTeam is not null)
-                    SelectedCouncilTeamKey = requestedTeam.Key;
+                    SelectCouncilTeam(requestedTeam.Key, explicitlySelected: true);
 
                 var teamKeys = string.IsNullOrWhiteSpace(SelectedCouncilTeamKey)
                     ? Array.Empty<string>()

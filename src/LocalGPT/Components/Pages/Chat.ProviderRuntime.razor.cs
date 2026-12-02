@@ -94,7 +94,7 @@ namespace LocalGPT.Components.Pages
             EnsureDiagnosticOllamaSession(previousMessages);
 
             var councilSession = new ChatClientSession(
-                new CouncilChatClient(ServiceScopeFactory, CreateCouncilRequest, Logger, CouncilRuntime, CouncilText, Catalog, CouncilLiveSessions, ResolveCouncilDownloadUrl),
+                new CouncilChatClient(ServiceScopeFactory, CreateCouncilRequest, Logger, CouncilRuntime, CouncilText, Catalog, CouncilLiveSessions, CouncilRunConfigurations, ResolveCouncilDownloadUrl),
                 Catalog.CouncilSessionName, "LocalGPT", "AI Council", Program.BaseUrl);
             if (previousMessages.TryGetValue(councilSession.Name, out var councilMessages))
                 councilSession.Messages.AddRange(councilMessages);
@@ -312,7 +312,8 @@ namespace LocalGPT.Components.Pages
                 GenerateImplementationArtifact = GenerateCouncilArtifacts,
                 Title = $"DXAiChat AI Council · {CouncilTeams.FirstOrDefault(team => team.Key == SelectedCouncilTeamKey)?.DisplayName ?? SelectedCouncilTeamKey}",
                 UseOrganicCouncilWorkflow = true,
-                CouncilTeamKey = string.IsNullOrWhiteSpace(SelectedCouncilTeamKey) ? "general" : SelectedCouncilTeamKey,
+                CouncilTeamKey = SelectedCouncilTeamKey,
+                PreserveSelectedTeam = CouncilTeamExplicitlySelected,
                 ModelPresetId = SelectedModelPreset?.Id,
                 HardwarePerformancePresetId = SelectedHardwarePerformancePreset?.Id,
                 ProjectId = SessionContext.ProjectId,

@@ -401,7 +401,7 @@
             <label title="Selects the database-backed roles, prompts and heartbeat workflow for the next AI Council run.">
                 <span>Council team</span>
                 <DxComboBox Data="@CouncilTeamOptions"
-                            Value="@SelectedCouncilTeamKey"
+                            Value="@CouncilTeamSelection"
                             ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
                             TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                             ValueChanged="@((string value) => OnCouncilTeamChanged(new ChangeEventArgs { Value = value }))" />
@@ -966,7 +966,7 @@
             <DxFormLayout>
                 <DxFormLayoutItem Caption='@Localization.GetText("Team")' ColSpanMd="3">
                     <DxComboBox Data="@CouncilTeamOptions"
-                                Value="@SelectedCouncilTeamKey"
+                                Value="@CouncilTeamSelection"
                                 ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
                                 TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                                 ValueChanged="@((string value) => OnCouncilTeamChanged(new ChangeEventArgs { Value = value }))"

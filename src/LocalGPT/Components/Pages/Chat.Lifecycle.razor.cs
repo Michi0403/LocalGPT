@@ -988,7 +988,7 @@ namespace LocalGPT.Components.Pages
             requestedTeam = RequestedCouncilTeamKey;
         if (!string.IsNullOrWhiteSpace(requestedTeam))
         {
-            SelectedCouncilTeamKey = requestedTeam;
+            SelectCouncilTeam(requestedTeam, explicitlySelected: true);
             RefreshPromptSuggestions();
         }
 

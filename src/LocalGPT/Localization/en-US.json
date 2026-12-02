@@ -89,6 +89,7 @@
   "DataManagement.PreferenceSaved": "Field editor preference saved.",
   "DataManagement.TablePreview": "Compact table preview",
   "Chat.Configuration.Architecture": "Architecture",
+  "Text.Automatic": "Automatic",
   "Chat.Configuration.Council": "AI Council",
   "Chat.Configuration.MemoryProjects": "Memory & projects",
   "Chat.Configuration.Provider": "Provider",

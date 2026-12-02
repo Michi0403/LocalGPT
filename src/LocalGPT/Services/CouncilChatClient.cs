@@ -19,6 +19,7 @@ namespace LocalGPT.Services;
 /// <param name="councilText">Provides maintained Council text parsing and validation.</param>
 /// <param name="catalog">Provides maintained limits and display defaults.</param>
 /// <param name="liveSessions">Owns detachable live Council-session state.</param>
+/// <param name="runConfigurations">Resolves how the selected Council team is applied.</param>
 /// <param name="downloadUrlResolver">Optionally maps generated artifact routes for the current host.</param>
 [DocumentationUpdated("2.1.20")]
 public sealed partial class CouncilChatClient(
@@ -29,6 +30,7 @@ public sealed partial class CouncilChatClient(
     CouncilTextService councilText,
     LocalGptCatalogService catalog,
     ICouncilLiveSessionService liveSessions,
+    ICouncilRunConfigurationService runConfigurations,
     Func<string, string>? downloadUrlResolver = null) : IChatClient
 {
 
@@ -100,6 +102,7 @@ public sealed partial class CouncilChatClient(
                     "This Chat circuit could not prepare a Council request. Reconnect and rejoin the existing Council transcript; no new Council run was started.", logger);
             yield break;
         }
+        request.PreserveSelectedTeam ??= runConfigurations.ShouldPreserveSelectedTeam(request.CouncilTeamKey, null);
         if (request.ModelNames.Count == 0 && request.ModelSelections.Count == 0)
         {
             // A goal can start with no manually selected Council members. Resolve suitable
@@ -113,8 +116,7 @@ public sealed partial class CouncilChatClient(
                     GoalText = request.GoalText,
                     CouncilRequest = request,
                     RequiredCapabilities = request.RequestedOrganicCapabilities.ToList(),
-                    PreserveSelectedTeam = !string.IsNullOrWhiteSpace(request.CouncilTeamKey) &&
-                        !string.Equals(request.CouncilTeamKey, "general", StringComparison.OrdinalIgnoreCase)
+                    PreserveSelectedTeam = request.PreserveSelectedTeam.Value
                 }, cancellationToken).ConfigureAwait(false);
                 if (preview.MissingRequirements.Count > 0)
                 {
@@ -244,8 +246,7 @@ public sealed partial class CouncilChatClient(
                     GoalText = request.GoalText,
                     CouncilRequest = request,
                     RequiredCapabilities = request.RequestedOrganicCapabilities.ToList(),
-                    PreserveSelectedTeam = !string.IsNullOrWhiteSpace(request.CouncilTeamKey) &&
-                        !string.Equals(request.CouncilTeamKey, "general", StringComparison.OrdinalIgnoreCase)
+                    PreserveSelectedTeam = runConfigurations.ShouldPreserveSelectedTeam(request.CouncilTeamKey, request.PreserveSelectedTeam)
                 }, cancellationToken).ConfigureAwait(false);
                 if (goal.CouncilResult is null)
                 {
@@ -341,8 +342,7 @@ public sealed partial class CouncilChatClient(
                     GoalText = request.GoalText,
                     CouncilRequest = request,
                     RequiredCapabilities = request.RequestedOrganicCapabilities.ToList(),
-                    PreserveSelectedTeam = !string.IsNullOrWhiteSpace(request.CouncilTeamKey) &&
-                        !string.Equals(request.CouncilTeamKey, "general", StringComparison.OrdinalIgnoreCase)
+                    PreserveSelectedTeam = runConfigurations.ShouldPreserveSelectedTeam(request.CouncilTeamKey, request.PreserveSelectedTeam)
                 }, cancellationToken).ConfigureAwait(false);
                 if (goal.CouncilResult is null)
                     return "Goal execution blocked; missing runtime requirements: " + string.Join(", ", goal.MissingRequirements);

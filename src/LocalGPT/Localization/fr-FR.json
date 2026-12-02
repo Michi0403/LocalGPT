@@ -89,6 +89,7 @@
   "DataManagement.PreferenceSaved": "Préférence de l’éditeur enregistrée.",
   "DataManagement.TablePreview": "Aperçu compact du tableau",
   "Chat.Configuration.Architecture": "Architecture",
+  "Text.Automatic": "Automatique",
   "Chat.Configuration.Council": "Conseil IA",
   "Chat.Configuration.MemoryProjects": "Mémoire et projets",
   "Chat.Configuration.Provider": "Fournisseur",

@@ -34,6 +34,9 @@ public interface ICouncilRunConfigurationService
     /// </summary>
     event Action<Guid>? Changed;
 
+    /// <summary>Resolves whether a team selection should override automatic planning.</summary>
+    bool ShouldPreserveSelectedTeam(string? teamKey, bool? preserveSelectedTeam);
+
     /// <summary>
     /// Performs ensure as part of the council run configuration service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

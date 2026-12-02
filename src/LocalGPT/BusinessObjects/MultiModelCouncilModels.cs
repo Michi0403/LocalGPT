@@ -216,6 +216,9 @@ namespace LocalGPT.BusinessObjects
         /// <value>The council team key value exposed by <see cref="MultiModelCouncilRequest"/>.</value>
         public string CouncilTeamKey { get; set; } = "general";
 
+        /// <summary>Gets or sets whether to keep the selected team during planning. Null preserves legacy team selection.</summary>
+        public bool? PreserveSelectedTeam { get; set; }
+
         /// <summary>Gets or sets the saved model preset identity selected when this Council run was started, when applicable.</summary>
         /// <value>The optional model preset identifier used for UI/session restoration.</value>
         public Guid? ModelPresetId { get; set; }

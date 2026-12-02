@@ -89,6 +89,7 @@
   "DataManagement.PreferenceSaved": "フィールドエディター設定を保存しました。",
   "DataManagement.TablePreview": "コンパクトなテーブルプレビュー",
   "Chat.Configuration.Architecture": "アーキテクチャ",
+  "Text.Automatic": "\u81ea\u52d5",
   "Chat.Configuration.Council": "AI 評議会",
   "Chat.Configuration.MemoryProjects": "メモリとプロジェクト",
   "Chat.Configuration.Provider": "プロバイダー",

@@ -35,6 +35,9 @@ public sealed record CouncilPreparationConfiguration(
     /// <value>The optional model preset identifier.</value>
     public Guid? ModelPresetId { get; init; }
 
+    /// <summary>Gets whether the user explicitly selected the Council team.</summary>
+    public bool? PreserveSelectedTeam { get; init; }
+
     /// <summary>Gets the saved hardware performance preset identity applied to this preparation state, when available.</summary>
     /// <value>The optional hardware performance preset identifier.</value>
     public Guid? HardwarePerformancePresetId { get; init; }
@@ -82,6 +85,9 @@ public sealed record CouncilRunConfigurationSnapshot(
     /// <summary>Gets the saved model preset identity captured for this run, when one was selected.</summary>
     /// <value>The optional model preset identifier.</value>
     public Guid? ModelPresetId { get; init; }
+
+    /// <summary>Gets whether the user explicitly selected the Council team.</summary>
+    public bool? PreserveSelectedTeam { get; init; }
 
     /// <summary>Gets the saved hardware performance preset identity captured for this run, when one was selected.</summary>
     /// <value>The optional hardware performance preset identifier.</value>

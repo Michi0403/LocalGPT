@@ -33,6 +33,11 @@ public sealed class CouncilRunConfigurationService(
     /// </summary>
     public event Action<Guid>? Changed;
 
+    /// <summary>Resolves whether a team selection should override automatic planning.</summary>
+    public bool ShouldPreserveSelectedTeam(string? teamKey, bool? preserveSelectedTeam) =>
+        preserveSelectedTeam ?? (!string.IsNullOrWhiteSpace(teamKey)
+            && !string.Equals(teamKey, "general", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// Performs ensure as part of the council run configuration service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
@@ -63,6 +68,7 @@ public sealed class CouncilRunConfigurationService(
                     request.ModelTimeoutSeconds)
                 {
                     CouncilTeamKey = string.IsNullOrWhiteSpace(request.CouncilTeamKey) ? "general" : request.CouncilTeamKey.Trim(),
+                    PreserveSelectedTeam = ShouldPreserveSelectedTeam(request.CouncilTeamKey, request.PreserveSelectedTeam),
                     ModelPresetId = request.ModelPresetId,
                     HardwarePerformancePresetId = request.HardwarePerformancePresetId,
                     CritiqueRounds = Math.Max(0, request.MaxRounds),
@@ -704,6 +710,7 @@ public sealed class CouncilRunConfigurationService(
             state.IsRunning)
         {
             CouncilTeamKey = state.CouncilTeamKey,
+            PreserveSelectedTeam = state.PreserveSelectedTeam,
             ModelPresetId = state.ModelPresetId,
             HardwarePerformancePresetId = state.HardwarePerformancePresetId,
             CritiqueRounds = state.CritiqueRounds,
@@ -755,6 +762,7 @@ public sealed class CouncilRunConfigurationService(
                 configuration.CreateProjectPerRun,
                 string.IsNullOrWhiteSpace(configuration.CouncilTeamKey) ? "general" : configuration.CouncilTeamKey.Trim())
             {
+                PreserveSelectedTeam = configuration.PreserveSelectedTeam,
                 ModelPresetId = configuration.ModelPresetId,
                 HardwarePerformancePresetId = configuration.HardwarePerformancePresetId
             };
@@ -793,6 +801,7 @@ public sealed class CouncilRunConfigurationService(
             configuration.CreateProjectPerRun,
             configuration.CouncilTeamKey)
         {
+            PreserveSelectedTeam = configuration.PreserveSelectedTeam,
             ModelPresetId = configuration.ModelPresetId,
             HardwarePerformancePresetId = configuration.HardwarePerformancePresetId
         };

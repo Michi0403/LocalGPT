@@ -99,9 +99,11 @@ namespace LocalGPT.Components.Pages
     /// Gets the council team options collection maintained or exposed by this chat instance for downstream processing.
     /// </summary>
     /// <value>The council team options value exposed by <see cref="Chat"/>.</value>
-    private IReadOnlyList<LocalGptSelectionOption<string>> CouncilTeamOptions => CouncilTeams
-        .Select(team => new LocalGptSelectionOption<string>(team.Key, team.DisplayName))
-        .ToList();
+    private IReadOnlyList<LocalGptSelectionOption<string>> CouncilTeamOptions =>
+        [new(string.Empty, Localization.GetText("Automatic")),
+         .. CouncilTeams.Select(team => new LocalGptSelectionOption<string>(team.Key, team.DisplayName))];
+
+    private string CouncilTeamSelection => CouncilTeamExplicitlySelected ? SelectedCouncilTeamKey : string.Empty;
 
     /// <summary>
     /// Gets the saved conversation options collection maintained or exposed by this chat instance for downstream processing.
@@ -737,6 +739,7 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     /// <value>The selected council team key value exposed by <see cref="Chat"/>.</value>
     string SelectedCouncilTeamKey { get; set; } = "general";
+    bool CouncilTeamExplicitlySelected { get; set; }
     /// <summary>Session-local, user-controlled maximum of new Council goals after Keyaccount review.</summary>
     int KeyaccountContinuationRounds { get; set; }
     /// <summary>Minimum distinct generated files required for the current user goal.</summary>
@@ -1673,13 +1676,11 @@ namespace LocalGPT.Components.Pages
         await InvokeAsync(() =>
         {
             CouncilTeams = loadedTeams;
-            if (CouncilTeams.Count == 0)
-                return;
-            var requestedTeam = string.IsNullOrWhiteSpace(RequestedCouncilTeamKey) ? null : RequestedCouncilTeamKey.Trim();
-            if (requestedTeam is not null && CouncilTeams.Any(team => string.Equals(team.Key, requestedTeam, StringComparison.OrdinalIgnoreCase)))
-                SelectedCouncilTeamKey = requestedTeam;
-            else if (CouncilTeams.All(team => !string.Equals(team.Key, SelectedCouncilTeamKey, StringComparison.OrdinalIgnoreCase)))
-                SelectedCouncilTeamKey = CouncilTeams.FirstOrDefault(team => team.Key == "general")?.Key ?? CouncilTeams[0].Key;
+            var requestedTeam = RequestedCouncilTeamKey?.Trim();
+            if (CouncilTeams.Any(team => string.Equals(team.Key, requestedTeam, StringComparison.OrdinalIgnoreCase)))
+                SelectCouncilTeam(requestedTeam, explicitlySelected: true);
+            else
+                SelectCouncilTeam(SelectedCouncilTeamKey, CouncilTeamExplicitlySelected);
             RefreshPromptSuggestions();
         }).ConfigureAwait(false);
     
@@ -1704,8 +1705,6 @@ namespace LocalGPT.Components.Pages
     {
         try
         {
-        var selectedKey = string.Empty;
-        await InvokeAsync(() => selectedKey = SelectedCouncilTeamKey).ConfigureAwait(false);
         var teams = await CouncilTeamConfigurations
             .GetTeamsAsync(includeDisabled: false, cancellationToken)
             .ConfigureAwait(false);
@@ -1713,12 +1712,7 @@ namespace LocalGPT.Components.Pages
         await InvokeAsync(() =>
         {
             CouncilTeams = loadedTeams;
-            if (CouncilTeams.Count == 0)
-                return;
-
-            SelectedCouncilTeamKey = CouncilTeams.Any(team => string.Equals(team.Key, selectedKey, StringComparison.OrdinalIgnoreCase))
-                ? selectedKey
-                : CouncilTeams.FirstOrDefault(team => team.Key == "general")?.Key ?? CouncilTeams[0].Key;
+            SelectCouncilTeam(SelectedCouncilTeamKey, CouncilTeamExplicitlySelected);
             RefreshPromptSuggestions();
         }).ConfigureAwait(false);
     
@@ -1737,9 +1731,7 @@ namespace LocalGPT.Components.Pages
     {
         try
         {
-        var requested = Convert.ToString(args.Value)?.Trim();
-        if (!string.IsNullOrWhiteSpace(requested) && CouncilTeams.Any(team => string.Equals(team.Key, requested, StringComparison.OrdinalIgnoreCase)))
-            SelectedCouncilTeamKey = requested;
+        SelectCouncilTeam(Convert.ToString(args.Value)?.Trim(), explicitlySelected: true);
         RefreshPromptSuggestions();
         SavePreparationConfiguration();
         return Task.CompletedTask;
@@ -1748,6 +1740,26 @@ namespace LocalGPT.Components.Pages
         catch (Exception __componentMethodException)
         {
             Logger.LogError(__componentMethodException, "Component method Chat.OnCouncilTeamChanged failed.");
+            throw;
+        }
+    }
+
+    /// <summary>Resolves the requested team and records whether the user pinned it.</summary>
+    private void SelectCouncilTeam(string? teamKey, bool explicitlySelected)
+    {
+        try
+        {
+            var team = CouncilTeams.FirstOrDefault(item =>
+                string.Equals(item.Key, teamKey, StringComparison.OrdinalIgnoreCase));
+            SelectedCouncilTeamKey = team?.Key
+                ?? CouncilTeams.FirstOrDefault(item => item.Key == "general")?.Key
+                ?? CouncilTeams.FirstOrDefault()?.Key
+                ?? "general";
+            CouncilTeamExplicitlySelected = explicitlySelected && team is not null;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Component method Chat.SelectCouncilTeam failed.");
             throw;
         }
     }

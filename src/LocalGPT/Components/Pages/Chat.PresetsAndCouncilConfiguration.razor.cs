@@ -605,8 +605,9 @@ namespace LocalGPT.Components.Pages
             Math.Clamp(CouncilCritiqueRounds, 0, 3),
             IncludeCouncilMemory,
             CreateProjectPerCouncilRun,
-            string.IsNullOrWhiteSpace(SelectedCouncilTeamKey) ? "general" : SelectedCouncilTeamKey)
+            SelectedCouncilTeamKey)
         {
+            PreserveSelectedTeam = CouncilTeamExplicitlySelected,
             ModelPresetId = SelectedModelPreset?.Id,
             HardwarePerformancePresetId = SelectedHardwarePerformancePreset?.Id
         });
@@ -647,10 +648,8 @@ namespace LocalGPT.Components.Pages
         CouncilModelTimeoutSeconds = Math.Clamp(configuration.ModelTimeoutSeconds, 30, 1800);
         IncludeCouncilMemory = configuration.IncludeMemory;
         CreateProjectPerCouncilRun = configuration.CreateProjectPerRun;
-        var requestedTeamKey = string.IsNullOrWhiteSpace(configuration.CouncilTeamKey) ? "general" : configuration.CouncilTeamKey;
-        SelectedCouncilTeamKey = CouncilTeams.Any(team => string.Equals(team.Key, requestedTeamKey, StringComparison.OrdinalIgnoreCase))
-            ? requestedTeamKey
-            : CouncilTeams.FirstOrDefault(team => team.Key == "general")?.Key ?? CouncilTeams.FirstOrDefault()?.Key ?? "general";
+        SelectCouncilTeam(configuration.CouncilTeamKey, CouncilRunConfigurations.ShouldPreserveSelectedTeam(
+            configuration.CouncilTeamKey, configuration.PreserveSelectedTeam));
         if (configuration.OllamaNumGpu == 0)
         {
             OllamaAccelerationMode = Catalog.OllamaModeSafeCpu;
@@ -696,6 +695,7 @@ namespace LocalGPT.Components.Pages
             snapshot.CreateProjectPerRun,
             snapshot.CouncilTeamKey)
         {
+            PreserveSelectedTeam = snapshot.PreserveSelectedTeam,
             ModelPresetId = snapshot.ModelPresetId,
             HardwarePerformancePresetId = snapshot.HardwarePerformancePresetId
         };
