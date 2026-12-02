@@ -43,7 +43,7 @@
 | LM02 | installed | Pending | Awaiting execution. |
 | LM03 | installed | Pending | Awaiting execution. |
 | LM04 | installed | Pending | Awaiting execution. |
-| W02 | installed | Fail | LocalGPT showed exact one-use approval for `localgpt.vision.ocr` with short request ID `3e06d861`. Picture Studio received a reply saying that LocalGPT returned no OCR data for the synthetic sign. The receipt did not establish a successful OCR dispatch or recognitions. |
+| W02 | installed | Pending | The Picture Studio OCR retest completed after five-host model discovery. The spreadsheet Council reached LocalGPT but did not return a workbook. Other specialist actions remain open. |
 | W03 | installed | Pending | Awaiting execution. |
 | W05 | installed | Pending | Awaiting execution. |
 
@@ -54,6 +54,9 @@
 | L06 five-host independent answers, review and consensus | Installed | Pass | Council `3d0e4151-f8b7-45be-b69b-fe93dbdd7ca3`, five independent answers, five peer reviews, and correct consensus `60`. |
 | L06 preset persistence | Installed | Pass | Five checked model identities, session budget and model-specific roads survived reload. The QA team was saved and selected from the chat picker. |
 | W01 focused regression | Source | Pass | The regression failed against the baseline. The candidate passed the same test, normal Debug build, compile-only validation, and native package build. Live installed verification remains open. |
+| W02 initial OCR | Installed | Fail | LocalGPT showed an exact one-use approval for `localgpt.vision.ocr` (short ID `3e06d861`). PublisherStudio reported that LocalGPT returned no OCR data. |
+| W02 OCR retest | Installed | Pass | The exact one-use approval for short request ID `c2b10743` was consumed at 14:36:29 Europe/Berlin. PublisherStudio reported completion with `deepseek-ocr:3b`. The output retained the title, time, date and sample count and was inserted as an editable Picture Studio text layer. The dispatch host was unverified. |
+| W02 spreadsheet Council delivery | Installed | Fail | PublisherStudio submitted `305daf62-15f2-4bda-97dc-7f24528b2a1b` with a synthetic SUM/AVERAGE workbook request. LocalGPT history `ac94040c2f0c487d953bbe4f56f61e40` showed the matching fixture, one selected route (`deepseek-ocr:3b` on RX 7900 XTX), and no substantive consensus. Four recorded prompt sizes were 18,467, 12,001, 12,007 and 11,999 tokens against the provider-reported 8,192-token limit. The spreadsheet editor kept showing submitted, with no workbook or actionable error. |
 
 ## Council and model evidence
 
@@ -65,9 +68,9 @@
 | MacBook Neo | 192.168.178.77:11434 | 70 | 1 | `smollm2:360m` | 2.7 s / 3.1 s | Pass, quality 1.000, 3.228 s |
 | Steam Deck | 192.168.178.74:11434 | 11 | 1 | `gemma3:1b` | 5.6 s / 3.9 s | Fail, kept the original exclusive upper bound |
 
-All rows use Ollama. Exact quantization/revision and physical accelerator remain unverified. The Council reported automatic GPU-layer placement and a maximum of one request per host. The five independent lanes were admitted together at 14:13:18 Europe/Berlin. The lead took 78.8 s for consensus. The benchmark used one deterministic C# loop-bound task, one profile, 4,096 context, 256 output and a 90-second call timeout. The fixture asks to repair `for (var i = 1; i < 5; i++)` so it sums integers 1 through 5. All five returned text. There were three rubric passes, two rubric failures and zero transport failures. The loopback `tinyllama:1.1b` chat and `translategemma:27b` translation were also exercised, so coverage is 7/315 discovered tags, with 308 unexercised. The duplicate OpenAI-compatible loopback alias was excluded. The initial network errors were resolved without changing macOS privacy permission. Five-client contention and training coverage remain open.
+All rows use Ollama. Exact quantization/revision and physical accelerator remain unverified. The Council reported automatic GPU-layer placement and a maximum of one request per host. The five independent lanes were admitted together at 14:13:18 Europe/Berlin. The lead took 78.8 s for consensus. The benchmark used one deterministic C# loop-bound task, one profile, 4,096 context, 256 output and a 90-second call timeout. The fixture asks to repair `for (var i = 1; i < 5; i++)` so it sums integers 1 through 5. All five returned text. There were three rubric passes, two rubric failures and zero transport failures. The loopback `tinyllama:1.1b` chat and `translategemma:27b` translation were also exercised, so seven endpoint-and-tag combinations were confirmed. Picture Studio also confirmed a `deepseek-ocr:3b` response without identifying which host handled it. The duplicate OpenAI-compatible loopback alias was excluded. The initial network errors were resolved without changing macOS privacy permission. Five-client contention and training coverage remain open.
 
-The initial runs `b90ddeb2`, `82ecf5ef` and `f0cb0da3` recorded the default General selection routing to Learning Round. The workspace-curation stage used 2,048 tokens in the first two attempts and 8,192 in the third. The third admitted a request of 8,718 tokens and the UI Stop control ended the run after the confirmed failure. The separate `QA five-host Council · 20261202-r1 · m1max` clone preserved the General team's three stages when explicitly selected. Its saved preset uses 256 output tokens and roads of 8,192 on the M1 Max and RX 7900 XTX, and 6,144 on the other machines. Both memory and downloadable artifacts were disabled for this chat-only test. Model selection and curated workflow were added for QA on this installation.
+The initial runs `b90ddeb2`, `82ecf5ef` and `f0cb0da3` recorded the default General selection routing to Learning Round. The workspace-curation stage used 2,048 tokens in the first two attempts and 8,192 in the third. The third sent a request of 8,718 tokens, which the provider rejected. The UI Stop control then ended the run. The separate `QA five-host Council · 20261202-r1 · m1max` clone preserved the General team's three stages when explicitly selected. Its saved preset uses 256 output tokens and roads of 8,192 on the M1 Max and RX 7900 XTX, and 6,144 on the other machines. Both memory and downloadable artifacts were disabled for this chat-only test. Model selection and curated workflow were added for QA on this installation.
 
 W01 input was the two-line synthetic fixture `The observatory opens at sunrise. Bring a warm jacket.` followed by `Bring 12 sample cards for {name}.` The returned lines were `Das Observatorium öffnet bei Sonnenaufgang. Bringen Sie eine warme Jacke mit.` and `Bringen Sie 12 Musterkarten für {Name} mit.`
 
@@ -93,6 +96,6 @@ These artifacts are local QA outputs. The build validated the PKG and DMG. Notar
 
 ## Status summary
 
-6 Pass, 3 Fail, 1 Blocked, 22 Pending, 0 Not applicable case/mode rows.
+7 Pass, 4 Fail, 1 Blocked, 23 Pending, 0 Not applicable case/mode rows.
 
-Open or failed cases: B05, B06, L01, W01, W04, B03, B04, B07, L02, L03, L04, L05, L06, L07, L08, L09, L10, L11, L12, LM01, LM02, LM03, LM04, W02, W03, W05.
+Open or failed cases: B05, B06, L01, W01, W04, B03, B04, B07, L02, L03, L04, L05, L06, L07, L08, L09, L10, L11, L12, LM01, LM02, LM03, LM04, W02, W03, W05, W02 initial OCR, W02 spreadsheet Council delivery.
