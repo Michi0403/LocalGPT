@@ -469,6 +469,7 @@ public class CompositeChatClient : IChatClient
         ArgumentNullException.ThrowIfNull(enrichedMessages);
         ArgumentNullException.ThrowIfNull(resolvedOptions);
         var responseText = new StringBuilder();
+        var sawProviderStatus = false;
         string? streamFailure = null;
         var updates = session.Client
             .GetStreamingResponseAsync(enrichedMessages, resolvedOptions, cancellationToken)
@@ -495,7 +496,10 @@ public class CompositeChatClient : IChatClient
                     break;
                 }
 
-                responseText.Append(update.Text);
+                var isProviderStatus = _councilRuntime.IsLocalGptStreamingStatusUpdate(update.Text, _logger);
+                sawProviderStatus |= isProviderStatus;
+                if (!isProviderStatus)
+                    responseText.Append(update.Text);
                 yield return update;
                 foreach (var trace in _councilRuntime.BuildUserVisibleProviderTrace(update, _logger))
                 {
@@ -553,7 +557,10 @@ public class CompositeChatClient : IChatClient
                         break;
                     }
 
-                    responseText.Append(update.Text);
+                    var isProviderStatus = _councilRuntime.IsLocalGptStreamingStatusUpdate(update.Text, _logger);
+                    sawProviderStatus |= isProviderStatus;
+                    if (!isProviderStatus)
+                        responseText.Append(update.Text);
                     yield return update;
                     foreach (var trace in _councilRuntime.BuildUserVisibleProviderTrace(update, _logger))
                     {
@@ -588,6 +595,11 @@ public class CompositeChatClient : IChatClient
             yield break;
 
         var text = responseText.ToString();
+        if (sawProviderStatus && string.IsNullOrWhiteSpace(text))
+        {
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("The provider closed the stream without returning an answer.")]);
+            yield break;
+        }
         try
         {
             if (session.Client is not CouncilChatClient)
