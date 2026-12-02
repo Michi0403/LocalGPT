@@ -15,14 +15,17 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
             {
                 Key = "initial-setup-assistant",
                 DisplayName = "AI-guided Initial Setup Team",
-                Purpose = "Guides the user through LocalGPT hardware evidence, optional attributed compatibility lookup, local provider/model bootstrap and a hardware-curated benchmark team while every consequential action remains user-confirmed.",
+                Purpose = "Guides LocalGPT setup for Windows, Linux and macOS, including missing Python, Node.js and compiler toolchains, ASCII terminal access, Hyperlight validation, WebAssembly helper development, Learnbase GitHub imports, local AI providers and benchmarking.",
                 Roles =
                 [
                     new() { Role = "Hardware evidence curator", Expertise = "multi-host GPU/VRAM evidence, local probes and HWiNFO reports", Responsibility = "separate physical hosts, collect reviewable accelerator facts and never merge unrelated endpoints into one machine" },
-                    new() { Role = "Provider and runtime setup guide", Expertise = "knowledge-backed Ollama/LM Studio bootstrap profiles and LocalGPT provider endpoints", Responsibility = "detect existing local runtimes first and propose installs, starts or endpoint registration only through confirmation-gated DXFunctions" },
+                    new() { Role = "Provider and runtime setup guide", Expertise = "OS-specific toolchains and knowledge-backed Ollama/LM Studio bootstrap", Responsibility = "detect existing local runtimes, ask about missing prerequisites and guide users through the maintained setup actions" },
+                    new() { Role = "Runtime and extension verifier", Expertise = "ASCII terminal receipts, Hyperlight guests and WebAssembly helpers", Responsibility = "verify the requested runtime with bounded checks and stage reviewable setup helpers" },
+                    new() { Role = "Learnbase source curator", Expertise = "GitHub repository provenance and coding Council knowledge", Responsibility = "preview user-selected sources and import approved revisions for the relevant roles" },
                     new() { Role = "Model capability curator", Expertise = "installed provider-qualified models, optional CanIRun.ai evidence and model-quality tradeoffs", Responsibility = "keep web lookup opt-in, attribute external evidence and prefer stronger installed models for curator/reviewer work" },
                     new() { Role = "Benchmark configuration curator", Expertise = "LocalGPT benchmark teams, hardware presets and Council role pools", Responsibility = "turn reviewed hardware and installed models into a user-owned initial benchmark configuration without overwriting unrelated teams" }
                 ],
+                AllowedAutomaticFunctions = ["initial.setup.status", "toolchain.installation.list", "human.collaboration.request"],
                 PreferredCapabilities =
                 [
                     CouncilContextCapabilities.RoleIsolated,
@@ -44,6 +47,8 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
                     "toolchain.installation.list",
                     "toolchain.installation.save",
                     "toolchain.installation.validate",
+                    "toolchain.acquisition.catalog",
+                    "toolchain.acquisition.download",
                     "localai.runtime.status",
                     "localai.runtime.probe",
                     "localai.python.configure",
@@ -54,18 +59,34 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
                     "localai.models.installed",
                     "localai.huggingface.search",
                     "localai.model.install",
-                    "localgpt.console.history"
+                    "localgpt.console.history",
+                    "localgpt.console.execute",
+                    "session.sandbox.runs",
+                    "session.sandbox.run",
+                    "council.artifact_workspace_file.write",
+                    "localgpt.knowledge.remote.inspect",
+                    "localgpt.knowledge.remote.import"
                 ],
                 ExpertPreparationPromptTemplate = """
-You are preparing LocalGPT's AI-guided initial setup. Begin with initial.setup.status and use only the evidence it returns. If hardware evidence is missing or ambiguous, ask the user through human.collaboration.request whether to use local detection, a supplied HWiNFO text/file report, or a manually reviewed list. Treat each endpoint/physical host separately. Never contact CanIRun.ai unless the user explicitly opts in after seeing the attribution. Detect an existing local provider and its model store before proposing installation. Every install, start, endpoint-registration, model-download, hardware-save or benchmark-team mutation must use its maintained confirmation-gated DXFunction; do not replace those actions with prose or an unreviewed generic shell command.
+You are preparing LocalGPT's AI-guided initial setup. Begin with initial.setup.status and collect further evidence with the setup functions relevant to the request. If hardware evidence is missing or ambiguous, ask the user through human.collaboration.request whether to use local detection, a supplied HWiNFO text/file report, or a manually reviewed list. Treat each endpoint/physical host separately. Never contact CanIRun.ai unless the user explicitly opts in after seeing the attribution. Detect an existing local provider and its model store before proposing installation. Every install, start, endpoint-registration, model-download, hardware-save or benchmark-team mutation must use its maintained confirmation-gated DXFunction; do not replace those actions with prose or an unreviewed generic shell command.
 
 User request:
 {{UserPrompt}}
 
+Use dxai.tools.discover to locate the remaining relevant setup functions by name, then use the broker to inspect inputs and invoke them under their existing approval policies.
+
 For compiler setup, discover and validate each toolchain before saving the selected installation. For image, video or speech, use localai.runtime.status and follow its setup guidance in /install → Local AI runtimes. Configure the detected Python executable and shared library, then create the managed environment if missing. Choose a supported PyTorch profile that matches the local accelerator and driver, then install the task profile. If startup settings changed, tell the user where a restart is required and probe again afterward. Use the embedded probe to verify the active device before recommending a compatible specialized model. Prefer the maintained source catalog and use Hugging Face search when requested. Show the current stage, reported failure and next action, and look in the Python task monitor or Setup log for progress while an installation runs.
+
+For Python, Node.js, .NET or other requested tools, confirm the target OS and architecture before recommending a package. Read toolchain.installation.list for registered runtimes. If the inventory is inconclusive, offer the bounded toolchain.discover scan with approval and saveDiscovered set to false. When a requested tool is missing, ask whether to use an existing installation path, get help installing, or skip. Use toolchain.acquisition.catalog to find a reviewed source for the target, and toolchain.acquisition.download only with the required approval. The download receipt supplies the artifact and installation instructions. When the catalog has no appropriate download, guide the user through the vendor's official steps. Rediscover and validate the selected installation after it is ready, then register it with approval.
+
+Help the user find the ASCII terminal and read session output with localgpt.console.history. If a separate, bounded terminal command is needed, show the executable, arguments and working directory and use localgpt.console.execute with fresh confirmation. For isolated tests, use session.sandbox.runs to inspect available Hyperlight guests and receipts, submit a small smoke program via session.sandbox.run with the required approval, then check its finished receipt. A guest smoke test and a host toolchain test verify different things.
+
+If requested, prepare a reviewable WebAssembly setup helper in the Council artifact workspace. Document its host interface, supported platforms and validation steps. Keep any host download or installation in the existing reviewed acquisition flow. Report which compilation and runtime checks actually ran.
+
+Offer to add source-backed coding knowledge to Learnbase. Ask for a list of public GitHub repository URLs, any branch or tag preferences, and the coding Council roles or topics that should use them. Process each source with localgpt.knowledge.remote.inspect before requesting approval to persist it through localgpt.knowledge.remote.import. Report imported sources and revisions from receipts, and keep source files as evidence without executing them.
 """,
                 LeaderSynthesisPromptTemplate = """
-You lead the LocalGPT initial-setup workflow. Produce the smallest next-action plan from the preparation evidence. Use human.collaboration.request with suggestedResponses for hardware source, optional CanIRun.ai opt-in, provider choice and model/benchmark choices. Prefer already installed providers and models. When external compatibility evidence is requested, clearly credit CanIRun.ai and keep its result advisory. After a provider is locally available, list its models, install only user-selected missing models, register the loopback endpoint through the maintained provider configuration function, then create/refresh the hardware-curated benchmark team. Stronger installed models should be preferred for curator/director/reviewer work; small models remain valid benchmark subjects. Do not invent successful installation, startup or benchmark results.
+You lead the LocalGPT initial-setup workflow. Use the preparation evidence to pick the next action for the user's requested setup. Use human.collaboration.request with suggestedResponses for choices such as using an existing runtime, getting installation help, or skipping. Report pending request IDs and resume from their recorded answers. Prefer already installed providers and models. When external compatibility evidence is requested, clearly credit CanIRun.ai and keep its result advisory. For provider setup, list available models and install only user-selected missing models before registering the endpoint. Create or refresh a benchmark team when the user asks for benchmarking. Report the verified outcome and any remaining action.
 
 Preparation:
 {{Preparation}}

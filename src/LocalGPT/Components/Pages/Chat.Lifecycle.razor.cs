@@ -981,11 +981,16 @@ namespace LocalGPT.Components.Pages
             return false;
         }
 
-        var requestedTeam = starter.TeamKeys.FirstOrDefault(teamKey =>
+        IReadOnlyList<string> candidateTeams = string.IsNullOrWhiteSpace(RequestedCouncilTeamKey)
+            ? starter.TeamKeys
+            : [RequestedCouncilTeamKey];
+        var requestedTeam = candidateTeams.FirstOrDefault(teamKey =>
             CouncilTeams.Any(team => string.Equals(team.Key, teamKey, StringComparison.OrdinalIgnoreCase)));
-        if (!string.IsNullOrWhiteSpace(RequestedCouncilTeamKey) &&
-            CouncilTeams.Any(team => string.Equals(team.Key, RequestedCouncilTeamKey, StringComparison.OrdinalIgnoreCase)))
-            requestedTeam = RequestedCouncilTeamKey;
+        if (requestedTeam is null && candidateTeams.Any())
+        {
+            modelStatus = $"The Council team for '{starter.Title}' is unavailable. The requested starter will retry after team discovery.";
+            return false;
+        }
         if (!string.IsNullOrWhiteSpace(requestedTeam))
         {
             SelectCouncilTeam(requestedTeam, explicitlySelected: true);
