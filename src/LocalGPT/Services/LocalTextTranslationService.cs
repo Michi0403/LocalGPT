@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LocalGPT.BusinessObjects;
 using Microsoft.Extensions.Options;
 using ConfigurationRoot = LocalGPT.BusinessObjects.ConfigurationRoot;
@@ -16,6 +17,9 @@ public sealed class LocalTextTranslationService(
     internal const int MaximumTextLength = 4000;
     internal const string CapabilityKey = "localgpt.text.translate";
     internal const string HttpClientName = "LocalGPTTranslation";
+    private readonly Regex _placeholderPattern = new(
+        @"\{\{[\p{L}\p{Nd}_][\p{L}\p{M}\p{Nd}_.-]*\}\}|\{[\p{L}\p{Nd}_][\p{L}\p{M}\p{Nd}_.-]*\}",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private readonly HashSet<string> _supportedLanguages = new(
         ["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pl", "pt", "ru", "sw", "tr", "uk", "zh-Hans", "zh-Hant"],
         StringComparer.OrdinalIgnoreCase);
@@ -45,15 +49,25 @@ public sealed class LocalTextTranslationService(
         targetLanguage = targetCulture.Name;
         var source = sourceCulture.EnglishName;
         var target = targetCulture.EnglishName;
+        var placeholders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var sourceText = _placeholderPattern.Replace(text, match =>
+        {
+            var token = "{LGPTTOKEN" + placeholders.Count.ToString(CultureInfo.InvariantCulture) + "}";
+            placeholders.Add(token, match.Value);
+            return token;
+        });
+
         var prompt = $"You are a professional {source} ({sourceLanguage}) to {target} ({targetLanguage}) translator. "
             + $"Your goal is to accurately convey the meaning and nuances of the original {source} text while adhering to {target} grammar, vocabulary, and cultural sensitivities.\n"
-            + $"Produce only the {target} translation, without any additional explanations or commentary. Please translate the following {source} text into {target}:\n\n\n{text}";
+            + (placeholders.Count > 0 ? "Copy every placeholder in braces unchanged into the translation.\n" : string.Empty)
+            + $"Produce only the {target} translation, without any additional explanations or commentary. Please translate the following {source} text into {target}:\n\n\n{sourceText}";
 
         // Try each configured host before retrying another model on the same host.
         var attempts = routes.DistinctBy(route => route.Host)
             .Concat(routes.GroupBy(route => route.Host).SelectMany(group => group.Skip(1)));
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(TimeSpan.FromMinutes(3));
+        var lostPlaceholders = false;
         foreach (var route in attempts)
         {
             if (budget.IsCancellationRequested)
@@ -63,8 +77,22 @@ public sealed class LocalTextTranslationService(
             try
             {
                 var answer = await RequestTranslationAsync(client, route, prompt, timeout.Token);
-                if (!string.IsNullOrWhiteSpace(answer))
-                    return new(answer.Trim(), route.Model, route.Host.IsOllama ? "Ollama" : "OpenAI-compatible");
+                if (string.IsNullOrWhiteSpace(answer))
+                    continue;
+
+                var translated = answer.Trim();
+                if (placeholders.Count != 0)
+                {
+                    var restored = RestorePlaceholders(translated, placeholders);
+                    if (restored is null)
+                    {
+                        lostPlaceholders = true;
+                        continue;
+                    }
+                    translated = restored;
+                }
+
+                return new(translated, route.Model, route.Host.IsOllama ? "Ollama" : "OpenAI-compatible");
             }
             catch (Exception exception) when (IsProviderFailure(exception, cancellationToken))
             {
@@ -73,7 +101,24 @@ public sealed class LocalTextTranslationService(
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (lostPlaceholders)
+            throw new InvalidOperationException("The available translation models returned no complete translation that preserved the placeholders. Try a shorter selection or check the provider in LocalGPT.");
+
         throw new InvalidOperationException("The available translation models returned no complete translation. Try a shorter selection or check the provider in LocalGPT.");
+    }
+
+    private string? RestorePlaceholders(string translation, Dictionary<string, string> placeholders)
+    {
+        var remaining = new HashSet<string>(placeholders.Keys, placeholders.Comparer);
+        foreach (Match match in _placeholderPattern.Matches(translation))
+        {
+            if (!remaining.Remove(match.Value))
+                return null;
+        }
+
+        return remaining.Count == 0
+            ? _placeholderPattern.Replace(translation, match => placeholders[match.Value])
+            : null;
     }
 
     private TranslationHost[] GetConfiguredHosts(AICoreOptions? options)
