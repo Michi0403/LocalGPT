@@ -1079,11 +1079,13 @@ $wslWasRunningBeforeProbe = $false
 $wslEffectiveShutdown = $WslShutdown
 $wslExecutable = $null
 if ($releaseHost -eq 'Windows' -and -not $WslChildBuild -and $WslLinux -ne 'Off') {
-    $wslCandidates = if ($Runtime -eq 'all') {
-        @('linux-x64','linux-arm64')
-    } else {
-        @($runtimes | Where-Object { $_ -in @('linux-x64','linux-arm64') })
-    }
+    $wslCandidates = @(
+        if ($Runtime -eq 'all') {
+            'linux-x64','linux-arm64'
+        } else {
+            $runtimes | Where-Object { $_ -in @('linux-x64','linux-arm64') }
+        }
+    )
 
     if ($wslCandidates.Count -gt 0) {
         $wslExecutable = Get-WslReleaseExecutable
