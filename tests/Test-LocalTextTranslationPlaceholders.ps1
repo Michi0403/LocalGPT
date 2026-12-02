@@ -28,7 +28,10 @@ using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
+using LocalGPT.Services.Localization;
 using LocalGPT.Services.Persistence;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,6 +43,17 @@ using var connection = new SqliteConnection("Data Source=:memory:");
 await connection.OpenAsync();
 var services = new ServiceCollection();
 services.AddLogging();
+var catalogRoot = Path.Combine(args[0], "Localization");
+Directory.CreateDirectory(catalogRoot);
+File.WriteAllText(Path.Combine(catalogRoot, "en-US.json"), """{"Hello":"Hello","Goodbye":"Goodbye"}""");
+File.WriteAllText(Path.Combine(catalogRoot, "de-DE.json"), """{"Hello":"Hallo","Goodbye":"Auf Wiedersehen"}""");
+File.WriteAllText(Path.Combine(catalogRoot, "it-IT.json"), """{"Hello":"Ciao","Goodbye":"Arrivederci"}""");
+File.WriteAllText(Path.Combine(catalogRoot, "pl-PL.json"), """{"Hello":"Cześć"}""");
+services.AddSingleton<IWebHostEnvironment>(WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    ContentRootPath = args[0]
+}).Environment);
+services.AddSingleton<ILocalGptLocalizationService, LocalGptLocalizationService>();
 services.AddDbContextFactory<LocalGptMemoryDbContext>(options => options.UseSqlite(connection));
 services.AddSingleton<IDatabaseInitializationService, FixtureDatabaseInitialization>();
 services.AddSingleton<ILocalGptRuntimePolicySeedDataService, LocalGptRuntimePolicySeedDataService>();
@@ -76,6 +90,8 @@ await db.SaveChangesAsync();
 var runtimePolicy = serviceProvider.GetRequiredService<ILocalGptRuntimePolicyDataService>();
 runtimePolicy.Reload();
 var service = serviceProvider.GetRequiredService<LocalTextTranslationService>();
+var cultures = serviceProvider.GetRequiredService<ILocalGptLocalizationService>().GetCompleteCultures();
+Require(cultures.Contains("it-IT") && !cultures.Contains("pl-PL"), "Include complete catalogs and reject incomplete catalogs without English fallback.");
 
 var result = await service.TranslateAsync(fixture, "en", "de", default);
 Require(result.Text == "Das Observatorium öffnet bei Sonnenaufgang.\nBringen Sie 12 Karten für {name} mit.", "Preserve the exact placeholder with the number and line break.");
@@ -177,7 +193,7 @@ sealed class FixtureDatabaseInitialization : IDatabaseInitializationService
 }
 '@ | Set-Content -Encoding UTF8 (Join-Path $stage 'Program.cs')
 
-    & $dotnet run --project (Join-Path $stage 'TranslationChecks.csproj') -p:BuildLocalGptDocumentation=false -p:NuGetAudit=false
+    & $dotnet run --project (Join-Path $stage 'TranslationChecks.csproj') -p:BuildLocalGptDocumentation=false -p:NuGetAudit=false -- $stage
     if ($LASTEXITCODE -ne 0) { throw "Translation regression check exited with code $LASTEXITCODE." }
 }
 finally {

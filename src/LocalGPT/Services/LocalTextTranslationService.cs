@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
+using LocalGPT.Services.Localization;
 using Microsoft.Extensions.Options;
 using ConfigurationRoot = LocalGPT.BusinessObjects.ConfigurationRoot;
 
@@ -15,14 +16,21 @@ public sealed class LocalTextTranslationService(
     IHttpClientFactory clients,
     IOptionsMonitor<ConfigurationRoot> configuration,
     ILocalGptRuntimePolicyDataService runtimePolicy,
-    IRegexPatternService regexPatterns)
+    IRegexPatternService regexPatterns,
+    ILocalGptLocalizationService localization)
 {
     internal const int MaximumTextLength = 4000;
     internal const string CapabilityKey = "localgpt.text.translate";
     internal const string HttpClientName = "LocalGPTTranslation";
-    private readonly HashSet<string> _supportedLanguages = new(
-        ["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pl", "pt", "ru", "sw", "tr", "uk", "zh-Hans", "zh-Hant"],
-        StringComparer.OrdinalIgnoreCase);
+    private CultureInfo? MatchCulture(string language, IReadOnlyList<CultureInfo> availableCultures)
+    {
+        var exact = availableCultures.FirstOrDefault(culture => culture.Name.Equals(language, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+            return exact;
+
+        var regionalMatches = availableCultures.Where(culture => culture.Parent.Name.Equals(language, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return regionalMatches.Length == 1 ? regionalMatches[0] : null;
+    }
 
     /// <summary>Discovers a reachable translation model and returns a complete response for review.</summary>
     public async Task<LocalTextTranslationResult> TranslateAsync(
@@ -30,18 +38,18 @@ public sealed class LocalTextTranslationService(
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > MaximumTextLength)
             throw new InvalidOperationException($"Select between 1 and {MaximumTextLength:N0} characters to translate.");
-        if (!_supportedLanguages.Contains(sourceLanguage) || !_supportedLanguages.Contains(targetLanguage)
-            || string.Equals(sourceLanguage, targetLanguage, StringComparison.OrdinalIgnoreCase))
+        cancellationToken.ThrowIfCancellationRequested();
+        var availableCultures = localization.GetCompleteCultures().Select(CultureInfo.GetCultureInfo).ToArray();
+        var sourceCulture = MatchCulture(sourceLanguage, availableCultures);
+        var targetCulture = MatchCulture(targetLanguage, availableCultures);
+        if (sourceCulture is null || targetCulture is null || sourceCulture.Equals(targetCulture))
             throw new InvalidOperationException("Choose two different supported languages.");
 
-        cancellationToken.ThrowIfCancellationRequested();
         var placeholderPatternName = runtimePolicy.GetString("TranslationPlaceholderRegexName");
         var placeholderPattern = await regexPatterns.GetRegexAsync(placeholderPatternName)
             ?? throw new InvalidOperationException("The configured translation placeholder regex is unavailable.");
         cancellationToken.ThrowIfCancellationRequested();
 
-        var sourceCulture = CultureInfo.GetCultureInfo(sourceLanguage);
-        var targetCulture = CultureInfo.GetCultureInfo(targetLanguage);
         sourceLanguage = sourceCulture.Name;
         targetLanguage = targetCulture.Name;
         var source = sourceCulture.EnglishName;

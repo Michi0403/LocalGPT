@@ -20,6 +20,9 @@ public interface ILocalGptLocalizationService
     /// <returns>The collection produced by the operation.</returns>
     IReadOnlyList<string> GetAvailableCultures();
 
+    /// <summary>Gets cultures whose catalogs cover all required English strings without fallback.</summary>
+    IReadOnlyList<string> GetCompleteCultures();
+
     /// <summary>
     /// Retrieves catalogs as part of the LocalGPT localization service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
@@ -142,9 +145,22 @@ public sealed class LocalGptLocalizationService(
         }
     }
 
-    /// <summary>
-    /// Retrieves catalogs as part of the LocalGPT localization service workflow, applying the service's runtime policy, state management, and diagnostics as required.
-    /// </summary>
+    /// <inheritdoc />
+    public IReadOnlyList<string> GetCompleteCultures()
+    {
+        var requiredKeys = LoadCatalogFile(GetBuiltInCatalogPath("en-US")).Keys;
+        if (!requiredKeys.Any())
+            return [];
+
+        return GetAvailableCultures().Where(culture =>
+        {
+            var strings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Merge(GetBuiltInCatalogPath(culture), strings, culture + " built-in");
+            Merge(GetUserCatalogPath(culture), strings, culture + " user override");
+            return requiredKeys.All(key => strings.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value));
+        }).ToArray();
+    }
+
     /// <inheritdoc />
     public IReadOnlyList<LocalizationCatalogDescriptor> GetCatalogs()
     {
