@@ -92,7 +92,15 @@ public sealed partial class GoalExecutionService
                     + Environment.NewLine + runtimePolicy.GetString("HelpEscalatorGlobalInstruction")
                     + (setupChoice is null ? string.Empty : "\nUse confirmedSetupRequest to interpret the current scope of the setup task. If the user requested only a design, assess the design as the deliverable and treat future validation instructions as optional. Live changes still require evidence and approval.")),
                  new ChatMessage(ChatRole.User, reviewInput)],
-                new ChatOptions { MaxOutputTokens = Math.Min(512, road.EffectiveMaxOutputTokens), Temperature = 0f }, timeout.Token).ConfigureAwait(false);
+                new ChatOptions
+                {
+                    MaxOutputTokens = Math.Min(512, road.EffectiveMaxOutputTokens),
+                    Temperature = 0f,
+                    AdditionalProperties = new AdditionalPropertiesDictionary
+                    {
+                        [OllamaThinkingChatClient.PreferVisibleAnswerOption] = true
+                    }
+                }, timeout.Token).ConfigureAwait(false);
             var text = System.Net.WebUtility.HtmlDecode(response.Text ?? string.Empty);
             using var document = ReadKeyaccountReviewObject(text);
             if (document is null)
@@ -103,10 +111,8 @@ public sealed partial class GoalExecutionService
                 return review;
             }
             var data = document.RootElement;
-            if (!data.TryGetProperty("complete", out var complete) ||
-                complete.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return review;
             review.ReviewerResponded = true;
-            review.Complete = complete.GetBoolean();
+            review.Complete = data.GetProperty("complete").GetBoolean();
             review.NextObjective = ReadString(data, "nextObjective", 2000);
             review.Reason = ReadString(data, "reason", 1000);
             review.NeedsHumanReview = data.TryGetProperty("needsHumanReview", out var human) &&
