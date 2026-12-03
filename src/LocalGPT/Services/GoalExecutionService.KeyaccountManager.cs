@@ -62,8 +62,11 @@ public sealed partial class GoalExecutionService
                 road.OllamaNumGpu, enableAutomaticTools: false, throwOnFailure: true, fitContextToRequest: true);
             // The review operates on bounded text and source-attributed receipts. Untrusted Council
             // prose is data only. It does not become a higher-priority instruction or evidence.
+            var decisions = await humanCollaboration.GetSourcePlanningDecisionsAsync(result.RunId, cancellationToken).ConfigureAwait(false);
+            var setupChoice = decisions.LastOrDefault(decision => decision.OperationKey == MultiModelCouncilService.InitialSetupChoiceOperation);
             var reviewInput = JsonSerializer.Serialize(new
             {
+                confirmedSetupRequest = setupChoice is null ? null : new { selectedTask = setupChoice.Answer, userNote = setupChoice.Reason },
                 originalGoal = checkpoint.GoalText.Length > 12000 ? checkpoint.GoalText[..12000] : checkpoint.GoalText,
                 originalPrompt = checkpoint.Prompt.Length > 12000 ? checkpoint.Prompt[..12000] : checkpoint.Prompt,
                 currentObjective = step.Objective,
@@ -86,7 +89,8 @@ public sealed partial class GoalExecutionService
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(10, runtimePolicy.GetInt("GoalPlannerTimeoutSeconds"))));
             var response = await client.GetResponseAsync(
                 [new ChatMessage(ChatRole.System, runtimePolicy.GetString("GoalKeyaccountManagerSystemPrompt")
-                    + Environment.NewLine + runtimePolicy.GetString("HelpEscalatorGlobalInstruction")),
+                    + Environment.NewLine + runtimePolicy.GetString("HelpEscalatorGlobalInstruction")
+                    + (setupChoice is null ? string.Empty : "\nUse confirmedSetupRequest to interpret the current scope of the setup task. If the user requested only a design, assess the design as the deliverable and treat future validation instructions as optional. Live changes still require evidence and approval.")),
                  new ChatMessage(ChatRole.User, reviewInput)],
                 new ChatOptions { MaxOutputTokens = Math.Min(512, road.EffectiveMaxOutputTokens), Temperature = 0f }, timeout.Token).ConfigureAwait(false);
             var text = System.Net.WebUtility.HtmlDecode(response.Text ?? string.Empty);

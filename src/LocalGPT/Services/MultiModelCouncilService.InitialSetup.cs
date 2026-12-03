@@ -4,7 +4,7 @@ namespace LocalGPT.Services;
 
 public sealed partial class MultiModelCouncilService
 {
-    private const string InitialSetupChoiceOperation = "initial.setup.intake.choice";
+    internal const string InitialSetupChoiceOperation = "initial.setup.intake.choice";
 
     /// <summary>Persists the setup starter's open-ended question before the workflow reaches its human gate.</summary>
     private async Task QueueInitialSetupChoiceAsync(

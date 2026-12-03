@@ -36,6 +36,15 @@ prerequisite. Use the tool broker to inspect and call the maintained tools relev
 
 {{PreviousStep}}
 
+For a WebAssembly inventory helper, describe a real module: source language, WASI target, inputs,
+outputs, host permissions and the .wasm artifact. Pass inventory from reviewed inputs and emit a
+read-only report. Keep downloads, installs and repository pulls in the existing approval-gated tools.
+For a design-only request, deliver this design without building or running it. To implement it on
+request, stage reviewable C or C++ source in the Council artifact workspace. In Chat, open Session
+code sandboxes, choose Isolated runtime, then C or C++ Browser WASIX / Clang. Use the reviewed
+compiler bundle and enable browser compiler isolation. Hyperlight is a separate backend. Only
+compatible standalone WASI Preview 1 modules can use the reviewed Node.js guest wrapper.
+
 Original user request:
 {{UserPrompt}}
 
@@ -51,13 +60,10 @@ HWiNFO report or a manually reviewed list. Preserve distinct hardware and model 
 Use CanIRun.ai only after explicit user opt-in, credit it by name and keep its results advisory.
 Create or refresh a benchmark team only when requested, using reviewed hardware and selected models.
 
-Show how to open the shared ASCII terminal and use localgpt.console.history to inspect the requested
+Use Show ASCII terminal in Chat and localgpt.console.history to inspect the requested
 session. If asked to run a command, show the executable, arguments and working directory and submit
 it for fresh approval through localgpt.console.execute. For Hyperlight, read session.sandbox.runs
 for supported guests. When a smoke test is requested, submit a small program through session.sandbox.run.
-For WebAssembly extension authoring, stage reviewable source and validation instructions with the
-Council artifact workspace when requested. A design-only request can be answered without executing
-anything. Route downloads and host installation through the reviewed setup tools when requested.
 
 For each supplied Learnbase URL, use localgpt.knowledge.remote.inspect to preview the source and
 revision. Ask approval individually through localgpt.knowledge.remote.import with the requested
@@ -73,8 +79,10 @@ Use the recorded setup choice and note, completed receipts and prior handoff to 
 result. If the user asked for a plan, deliver the plan with review and validation steps. Refresh only
 the relevant inventory, terminal history or Hyperlight run status. Use compact true for any call to
 initial.setup.status. A download is evidence of acquisition.
-Only report an installed and working runtime after validation. For WebAssembly, identify the staged
-source and report compiler and guest checks independently. For Learnbase, report imported repositories,
+Only report an installed and working runtime after validation. For a requested WebAssembly design,
+deliver the module interface, source language, .wasm target and optional validation steps. A design
+does not require a staged artifact or run. For implementation or execution requests, report staged
+source, compilation and guest checks independently. For Learnbase, report imported repositories,
 revisions and roles using completed receipts. List any remaining action, failure or pending request.
 For PublisherStudio use its existing 1-Wire trust and confirm advertised capabilities before claiming
 an integrated workflow works.
