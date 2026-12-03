@@ -72,4 +72,5 @@ try {
 finally {
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
 }
+& (Join-Path $root 'tests/Test-MacLauncher.ps1')
 Write-Host 'macOS PKG preflight passed: LF-only pre/postinstall, interpreter headers, shell syntax when available, negative fixtures and Installer resources.'

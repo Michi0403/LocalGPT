@@ -1084,45 +1084,28 @@ RUNTIME_VERSION_FILE="$APP/RELEASE-VERSION.txt"
 RUNTIME_SOURCE_FILE="$APP/SOURCE-SHA256.txt"
 SHOW_CONSOLE="${LOCALGPT_SHOW_CONSOLE:-1}"
 
+is_packaged_process() {
+  process_command=$(/bin/ps -ww -p "$1" -o comm= 2>/dev/null) || return 1
+  [ "$process_command" = "$BIN" ]
+}
 read_endpoint() {
-  for f in \
-    "$HOME/Library/Application Support/$PRODUCT/runtime/server.json" \
-    "$HOME/.local/share/$PRODUCT/runtime/server.json"
-  do
+  expected_pid="${1:-}"
+  for f in "$USER_DATA_DIR/runtime/server.json" "$HOME/.local/share/$PRODUCT/runtime/server.json"; do
     [ -f "$f" ] || continue
     owner_pid=$(sed -nE 's/.*"[Pp]rocess[Ii]d"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$f" | head -n 1)
-    if [ -n "${owner_pid:-}" ] && ! kill -0 "$owner_pid" 2>/dev/null; then
-      rm -f "$f" 2>/dev/null || true
-      continue
-    fi
-    endpoint_version=$(sed -nE 's/.*"[Vv]ersion"[[:space:]]*:[[:space:]]*"([^\"]+)".*/\1/p' "$f" | head -n 1)
-    endpoint_executable=$(sed -nE 's/.*"[Ee]xecutable[Pp]ath"[[:space:]]*:[[:space:]]*"([^\"]+)".*/\1/p' "$f" | head -n 1)
-    url=$(sed -nE 's/.*"([Bb]ase[Uu]rl|[Uu]rl)"[[:space:]]*:[[:space:]]*"([^\"]+)".*/\2/p' "$f" | head -n 1)
-    case "${url:-}" in
-      http://127.0.0.1:*|http://localhost:*|https://127.0.0.1:*|https://localhost:*) ;;
-      *) continue ;;
-    esac
+    case "$owner_pid" in ''|*[!0-9]*) continue ;; esac
+    [ -z "$expected_pid" ] || [ "$owner_pid" = "$expected_pid" ] || continue
+    is_packaged_process "$owner_pid" || continue
 
-    packaged_owner=0
-    if [ -n "${endpoint_executable:-}" ] && [ "$endpoint_executable" = "$BIN" ]; then
-      packaged_owner=1
-    elif [ -n "${owner_pid:-}" ] && kill -0 "$owner_pid" 2>/dev/null; then
-      owner_command=$(/bin/ps -p "$owner_pid" -o command= 2>/dev/null || true)
-      case "${owner_command:-}" in *"$BIN"*) packaged_owner=1 ;; esac
-    fi
+    endpoint_version=$(sed -nE 's/.*"[Vv]ersion"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$f" | head -n 1)
+    endpoint_executable=$(sed -nE 's/.*"[Ee]xecutable[Pp]ath"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$f" | head -n 1)
+    [ "$endpoint_executable" = "$BIN" ] && [ "$endpoint_version" = "$EXPECTED_VERSION" ] || continue
 
-    if [ "$packaged_owner" -eq 1 ]; then
-      if [ -z "${owner_pid:-}" ] || [ -z "${endpoint_version:-}" ] || [ "$endpoint_version" != "$EXPECTED_VERSION" ]; then
-        printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Rejecting stale installed runtime endpoint ${f}: pid=${owner_pid:-unknown} version=${endpoint_version:-missing} executable=${endpoint_executable:-missing}; launcher expects version=$EXPECTED_VERSION executable=$BIN." >>"$LOG_FILE" 2>/dev/null || true
-        if [ -n "${owner_pid:-}" ] && kill -0 "$owner_pid" 2>/dev/null; then
-          /bin/kill -TERM "$owner_pid" 2>/dev/null || true
-        fi
-        rm -f "$f" 2>/dev/null || true
-        continue
-      fi
-    else
-      printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Preserving alternate runtime rendezvous endpoint ${f}: pid=${owner_pid:-unknown} version=${endpoint_version:-legacy-or-unspecified} executable=${endpoint_executable:-alternate-or-unspecified}." >>"$LOG_FILE" 2>/dev/null || true
-    fi
+    url=$(sed -nE 's/.*"[Bb]ase[Uu]rl"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$f" | head -n 1)
+    case "$url" in http://127.0.0.1:*) ;; *) continue ;; esac
+    port=${url#http://127.0.0.1:}
+    case "$port" in ''|*[!0-9]*) continue ;; esac
+    [ "${#port}" -le 5 ] && [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || continue
 
     printf '%s' "$url"
     return 0
@@ -1130,13 +1113,12 @@ read_endpoint() {
   return 1
 }
 endpoint_responds() {
-  candidate="$1"
-  probe="${candidate%/}/health"
-  if [ -x /usr/bin/curl ]; then
-    /usr/bin/curl --silent --show-error --fail --connect-timeout 1 --max-time 2 --output /dev/null "$probe" >/dev/null 2>&1
-    return $?
+  /usr/bin/curl --noproxy '*' --silent --fail --connect-timeout 1 --max-time 2 --output /dev/null "$1/health"
+}
+open_browser() {
+  if ! /usr/bin/open "$1" >>"$LOG_FILE" 2>&1; then
+    printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Could not open the browser. Open $1 to use $PRODUCT." >>"$LOG_FILE"
   fi
-  return 1
 }
 ensure_writable_dir() {
   target="$1"
@@ -1292,19 +1274,17 @@ verify_bundle_identity() {
 
 terminate_stale_processes() {
   [ -x /usr/bin/pgrep ] || return 0
-  stale_pids=$(/usr/bin/pgrep -f "$BIN" 2>/dev/null || true)
+  stale_pids=$(/usr/bin/pgrep -x "${BIN##*/}" 2>/dev/null || true)
   [ -n "${stale_pids:-}" ] || return 0
   for stale_pid in $stale_pids; do
-    [ "$stale_pid" = "$$" ] && continue
+    is_packaged_process "$stale_pid" || continue
     printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Stopping stale $PRODUCT process $stale_pid that is not accepted by the current launcher identity." >>"$LOG_FILE" 2>/dev/null || true
     /bin/kill -TERM "$stale_pid" 2>/dev/null || true
   done
   sleep 1
   for stale_pid in $stale_pids; do
-    [ "$stale_pid" = "$$" ] && continue
-    if /bin/kill -0 "$stale_pid" 2>/dev/null; then
-      /bin/kill -KILL "$stale_pid" 2>/dev/null || true
-    fi
+    is_packaged_process "$stale_pid" || continue
+    /bin/kill -KILL "$stale_pid" 2>/dev/null || true
   done
 }
 
@@ -1342,7 +1322,7 @@ fi
 
 if url=$(read_endpoint 2>/dev/null); then
   if endpoint_responds "$url"; then
-    /usr/bin/open "$url" >/dev/null 2>&1 || true
+    open_browser "$url"
     exit 0
   fi
 fi
@@ -1363,14 +1343,20 @@ export LoggingCore__FileCore__FilePath="$APP_LOG_FILE"
 printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Starting $PRODUCT from $BIN with workingDirectory=$(pwd -P), applicationLog=$APP_LOG_FILE, and an automatically selected loopback port (macOS port 5000 is commonly occupied by AirPlay Receiver)." >>"$LOG_FILE"
 "$BIN" --port 0 >>"$LOG_FILE" 2>&1 &
 pid=$!
+trap '/bin/kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null; exit 0' HUP INT TERM
 
 i=0
 while [ $i -lt 600 ]; do
-  if url=$(read_endpoint 2>/dev/null); then
+  if url=$(read_endpoint "$pid" 2>/dev/null); then
     if endpoint_responds "$url"; then
       printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $PRODUCT ready at $url (pid $pid)" >>"$LOG_FILE"
-      /usr/bin/open "$url" >/dev/null 2>&1 || true
-      exit 0
+      open_browser "$url"
+      # Keep the Launch Services app job alive for the lifetime of the web host.
+      # Exiting here can terminate the child while the browser is still loading.
+      wait "$pid"
+      code=$?
+      printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $PRODUCT web host exited with code $code (pid $pid)." >>"$LOG_FILE"
+      exit "$code"
     fi
   fi
   if ! kill -0 "$pid" 2>/dev/null; then
@@ -1401,6 +1387,7 @@ show_failure "$PRODUCT did not publish a healthy local HTTP endpoint within 5 mi
 exit 1
 '@
     Write-Utf8NoBom $Destination ($template.Replace('__PRODUCT__', $ProductName).Replace('__EXECUTABLE__', $BinaryRelativePath).Replace('__VERSION__', $Version))
+    Assert-PortableShellScript -Path $Destination
     Set-UnixExecutable $Destination
 }
 function Remove-NonTargetMacRuntimeAssets([string]$AppPath,[string]$RuntimeIdentifier) {
