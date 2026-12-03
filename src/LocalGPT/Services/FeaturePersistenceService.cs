@@ -560,7 +560,7 @@ public sealed class FeaturePersistenceService(
     }
 }
 
-    /// <summary>Seeds missing maintained direct-Council prompt rows without overwriting database edits.</summary>
+    /// <summary>Seeds missing maintained direct-Council prompt rows and refreshes the original setup prompt.</summary>
     /// <param name="cancellationToken">Cancels the seed operation.</param>
     /// <returns>A task that completes when missing built-in rows are present.</returns>
     private async Task EnsureBuiltInCouncilStartersAsync(CancellationToken cancellationToken)
@@ -577,7 +577,11 @@ public sealed class FeaturePersistenceService(
             foreach (var starter in catalog.GetSuggestion().Where(item => item.StartsCouncilDirectly))
             {
                 if (!keySet.Add(starter.Key))
+                {
+                    if (starter.Key == "initial-setup-council-start")
+                        await RefreshInitialSetupStarterAsync(db, starter, cancellationToken).ConfigureAwait(false);
                     continue;
+                }
                 db.CouncilPromptStarterConfigurations.Add(new CouncilPromptStarterConfiguration
                 {
                     Id = Guid.NewGuid(),
@@ -610,6 +614,23 @@ public sealed class FeaturePersistenceService(
         throw;
     }
 }
+
+    /// <summary>Upgrades the installed starter when its prompt still matches the previous built-in default.</summary>
+    private async Task RefreshInitialSetupStarterAsync(LocalGptMemoryDbContext db, PromptSuggestion starter, CancellationToken cancellationToken)
+    {
+        const string previousPrompt = "Start the maintained AI-guided Initial Setup Team. Begin with initial.setup.status. Use human.collaboration.request for every user choice, keep CanIRun.ai optional and attributed, detect existing providers/models before proposing installation, use only confirmation-gated setup DXFunctions for changes, and finish by creating or refreshing a hardware-curated benchmark team whose curator/reviewer pool prefers the strongest installed models.";
+        const string previousSummary = "Guide hardware, provider, model and benchmark setup";
+        var updatedAtUtc = DateTime.UtcNow;
+        var count = await db.CouncilPromptStarterConfigurations
+            .Where(item => item.Key == starter.Key && item.IsBuiltIn && item.PromptMessage == previousPrompt)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.PromptMessage, starter.PromptMessage)
+                .SetProperty(item => item.Summary, item => item.Summary == previousSummary ? starter.Text : item.Summary)
+                .SetProperty(item => item.UpdatedAtUtc, updatedAtUtc), cancellationToken)
+            .ConfigureAwait(false);
+        if (count > 0)
+            logger.LogInformation("Refreshed the built-in initial setup Council prompt.");
+    }
 
     /// <summary>
     /// Ensures ready as part of the feature persistence service workflow, applying the service's runtime policy, state management, and diagnostics as required.
