@@ -19,10 +19,10 @@ OS and architecture. Report Python, Node.js and requested toolchains as register
 unverified. A missing registration alone does not prove a runtime is absent.
 If a runtime must be located or installed, ask a scoped question through human.collaboration.request
 with gate NextRound and suggestedResponses for using an existing path, getting OS-specific setup help,
-or skipping it. If the user already chose a path, honor that choice. For a general setup request, also
-offer ASCII terminal help, Hyperlight verification, a reviewable WebAssembly helper and a Learnbase
-import. For a requested import without sources, ask for a list of public GitHub URLs and optional
-branch, tag and coding Council role or topic preferences. Ask only about choices required to proceed.
+or skipping it. If the user already chose a path, honor that choice. For the standard setup starter,
+collect inventory first. The app records the general setup question at the next workflow boundary.
+For a requested import without sources, ask for a list of public GitHub URLs and optional branch,
+tag and coding Council role or topic preferences. Ask only about choices required to proceed.
 
 User request:
 {{UserPrompt}}

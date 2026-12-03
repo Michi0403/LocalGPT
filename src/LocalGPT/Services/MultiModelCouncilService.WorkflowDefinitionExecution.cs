@@ -142,6 +142,9 @@ namespace LocalGPT.Services
 
                     if (definition.RequiresHumanCheckpoint)
                     {
+                        if (team.Key == "initial-setup-assistant" && definition.Key == "setup-configure")
+                            await QueueInitialSetupChoiceAsync(result.RunId, request, team, definition, round, cancellationToken).ConfigureAwait(false);
+
                         request.ProgressMessage?.Invoke($"Council workflow is checking the human collaboration gate before configured round {round}: {phase}.");
                         await WaitForHumanBoundaryAsync(
                             result,

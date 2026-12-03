@@ -619,10 +619,12 @@ public sealed class FeaturePersistenceService(
     private async Task RefreshInitialSetupStarterAsync(LocalGptMemoryDbContext db, PromptSuggestion starter, CancellationToken cancellationToken)
     {
         const string previousPrompt = "Start the maintained AI-guided Initial Setup Team. Begin with initial.setup.status. Use human.collaboration.request for every user choice, keep CanIRun.ai optional and attributed, detect existing providers/models before proposing installation, use only confirmation-gated setup DXFunctions for changes, and finish by creating or refreshing a hardware-curated benchmark team whose curator/reviewer pool prefers the strongest installed models.";
+        const string previousGuidedPrompt = "Start the maintained AI-guided Initial Setup Team. Begin with initial.setup.status. Use human.collaboration.request to ask what the user wants to set up and whether to install missing Python, Node.js or other tools. Match the target OS and architecture, reuse existing installations, and use the maintained approval flows for changes. Offer ASCII terminal guidance, a Hyperlight smoke test, reviewable WebAssembly setup helpers and source-backed Learnbase imports from the user's GitHub links when relevant. Keep CanIRun.ai optional and attributed. Verify completed work with receipts and a small real test.";
         const string previousSummary = "Guide hardware, provider, model and benchmark setup";
         var updatedAtUtc = DateTime.UtcNow;
         var count = await db.CouncilPromptStarterConfigurations
-            .Where(item => item.Key == starter.Key && item.IsBuiltIn && item.PromptMessage == previousPrompt)
+            .Where(item => item.Key == starter.Key && item.IsBuiltIn &&
+                (item.PromptMessage == previousPrompt || item.PromptMessage == previousGuidedPrompt))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.PromptMessage, starter.PromptMessage)
                 .SetProperty(item => item.Summary, item => item.Summary == previousSummary ? starter.Text : item.Summary)
