@@ -14,9 +14,9 @@ public sealed class InitialSetupStatusFunction(IInitialSetupAssistantService set
     public DxaichatFunctionInfo Descriptor { get; } = new(
         "initial.setup.status", "POST", "/api/dxai/functions/initial.setup.status/invoke",
         "Returns detected/configured GPU devices, knowledge-backed provider profiles, installed provider-qualified models, recommended strong curator models, platform and onboarding state. During AI-guided setup use human.collaboration.request with suggestedResponses for user choices instead of inventing a second prompt mechanism.",
-        "No parameters. The normal human.collaboration.request DXFunction is the maintained menu/guidance channel for hardware source, optional web opt-in, provider choice and benchmark choices.", "Read-only local discovery; does not install or download anything.",
+        "Set compact to true for a task-sized inventory without provider bootstrap commands or individual model routes. The default returns the full snapshot.", "Read-only local discovery; does not install or download anything.",
         IsReadOnly: true, AvailableToAi: true, SupportsDirectInvocation: true, SupportsAutomaticInvocation: true, Source: "DIHandler",
-        ParameterSchemaJson: """{"type":"object","properties":{},"additionalProperties":false}""");
+        ParameterSchemaJson: """{"type":"object","properties":{"compact":{"type":"boolean"}},"additionalProperties":false}""");
 
     /// <summary>Returns the setup snapshot.</summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
@@ -24,9 +24,35 @@ public sealed class InitialSetupStatusFunction(IInitialSetupAssistantService set
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        try { return json.Success(await setup.GetSnapshotAsync(cancellationToken).ConfigureAwait(false)); }
+        try
+        {
+            var binding = json.Bind<SetupStatusRequest>(request.Parameters);
+            if (!binding.Succeeded)
+                return json.InvalidParameters(binding.Error);
+
+            var snapshot = await setup.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            if (!binding.Value.Compact)
+                return json.Success(snapshot);
+
+            return json.Success(new
+            {
+                snapshot.Platform,
+                Architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
+                HardwareCount = snapshot.Hardware.Count,
+                Hardware = snapshot.Hardware.Take(8).Select(device => new { device.Name, device.SystemMemoryGiB, device.DedicatedVramGiB }),
+                ConfiguredProviderHostCount = snapshot.ConfiguredProviderHosts.Count,
+                InstalledModelRouteCount = snapshot.InstalledModels.Count,
+                snapshot.IsOnboardingCompleted,
+                snapshot.CanStartAiGuidedSetup
+            });
+        }
         catch (OperationCanceledException exception) { logger.LogDebug(exception, "Initial setup status DXFunction was cancelled."); throw; }
         catch (Exception exception) { logger.LogError(exception, "Initial setup status DXFunction failed."); return new DxAiFunctionInvocationResult { Succeeded = false, Status = "Failed", Error = "Initial setup status could not be loaded. Review LocalGPT logs." }; }
+    }
+
+    private sealed class SetupStatusRequest
+    {
+        public bool Compact { get; set; }
     }
 }
 

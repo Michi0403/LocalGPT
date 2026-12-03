@@ -168,6 +168,9 @@ namespace LocalGPT.Services
                             cancellationToken).ConfigureAwait(false);
                     }
 
+                    if (team.Key == "initial-setup-assistant" && definition.Key is "setup-configure" or "setup-verify")
+                        visiblePreviousStep = await IncludeInitialSetupChoiceAsync(result.RunId, visiblePreviousStep, cancellationToken).ConfigureAwait(false);
+
                     var curationEvidence = await PrepareUploadWorkspaceCurationGateAsync(
                         result,
                         request,

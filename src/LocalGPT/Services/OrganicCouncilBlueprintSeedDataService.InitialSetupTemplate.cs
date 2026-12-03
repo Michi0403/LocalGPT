@@ -14,8 +14,8 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
             const string setupGuide = "Provider and runtime setup guide";
             var intake = ResilientStep(
                 "setup-intake", "Inspect setup and ask what to configure", 10, "Setup intake", setupGuide, """
-Call initial.setup.status and toolchain.installation.list for the existing setup. Use the actual target
-OS and architecture. Report Python, Node.js and requested toolchains as registered, unregistered or
+Call initial.setup.status with compact true and toolchain.installation.list for the existing setup.
+Use the actual target OS and architecture. Report Python, Node.js and requested toolchains as registered, unregistered or
 unverified. A missing registration alone does not prove a runtime is absent.
 If a runtime must be located or installed, ask a scoped question through human.collaboration.request
 with gate NextRound and suggestedResponses for using an existing path, getting OS-specific setup help,
@@ -31,13 +31,13 @@ User request:
 
             var configure = ResilientStep(
                 "setup-configure", "Guide the approved setup work", 20, "Setup actions", setupGuide, """
-Work from the inventory and the recorded human answers. For any unanswered choice, ask instead of
-guessing. Use the tool broker to inspect and call the maintained tools relevant to the request.
+Follow the recorded setup choice and user note when supplied. Ask only for a specific missing
+prerequisite. Use the tool broker to inspect and call the maintained tools relevant to the request.
 
-User request:
-{{UserPrompt}}
-Setup intake:
 {{PreviousStep}}
+
+Original user request:
+{{UserPrompt}}
 
 For a selected runtime, use an existing installation when available. Offer toolchain.discover with
 saveDiscovered false when the path is unknown. Find reviewed OS and architecture-specific downloads
@@ -54,9 +54,10 @@ Create or refresh a benchmark team only when requested, using reviewed hardware 
 Show how to open the shared ASCII terminal and use localgpt.console.history to inspect the requested
 session. If asked to run a command, show the executable, arguments and working directory and submit
 it for fresh approval through localgpt.console.execute. For Hyperlight, read session.sandbox.runs
-for supported guests and submit a small smoke program through session.sandbox.run. For WebAssembly
-extension authoring, stage reviewable source and validation instructions with the Council artifact
-workspace. Route any download or host installation through the reviewed setup tools.
+for supported guests. When a smoke test is requested, submit a small program through session.sandbox.run.
+For WebAssembly extension authoring, stage reviewable source and validation instructions with the
+Council artifact workspace when requested. A design-only request can be answered without executing
+anything. Route downloads and host installation through the reviewed setup tools when requested.
 
 For each supplied Learnbase URL, use localgpt.knowledge.remote.inspect to preview the source and
 revision. Ask approval individually through localgpt.knowledge.remote.import with the requested
@@ -68,18 +69,20 @@ and report pending approvals and user-side steps explicitly.
 
             var verify = ResilientStep(
                 "setup-verify", "Verify setup results and hand off", 30, "Setup verification", setupGuide, """
-Use completed operation receipts and the prior handoff to verify the requested setup. Refresh the
-relevant inventory, terminal history or Hyperlight run status. A download is evidence of acquisition.
+Use the recorded setup choice and note, completed receipts and prior handoff to deliver the requested
+result. If the user asked for a plan, deliver the plan with review and validation steps. Refresh only
+the relevant inventory, terminal history or Hyperlight run status. Use compact true for any call to
+initial.setup.status. A download is evidence of acquisition.
 Only report an installed and working runtime after validation. For WebAssembly, identify the staged
 source and report compiler and guest checks independently. For Learnbase, report imported repositories,
 revisions and roles using completed receipts. List any remaining action, failure or pending request.
 For PublisherStudio use its existing 1-Wire trust and confirm advertised capabilities before claiming
 an integrated workflow works.
 
-User request:
-{{UserPrompt}}
-Setup handoff:
 {{PreviousStep}}
+
+Original user request:
+{{UserPrompt}}
 """, "LeaderSingle", canUseOrganicFunctions: true, producesFinalAnswer: true, includePriorTranscript: false,
                 allowedAutomaticFunctions: ["initial.setup.status", "toolchain.installation.list", "session.sandbox.runs"]);
 

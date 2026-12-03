@@ -24,7 +24,11 @@ public sealed partial class HumanCollaborationService
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             return requests.Select(item => new CouncilSourceHumanDecision(item.Id, item.Title,
                 item.Description + " " + item.ResponsePrompt,
-                item.UserResponse, item.DecidedAtUtc!.Value)).ToList();
+                item.UserResponse, item.DecidedAtUtc!.Value)
+            {
+                OperationKey = item.OperationKey,
+                Reason = item.DecisionReason
+            }).ToList();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)

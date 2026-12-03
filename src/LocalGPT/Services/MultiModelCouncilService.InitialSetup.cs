@@ -4,6 +4,8 @@ namespace LocalGPT.Services;
 
 public sealed partial class MultiModelCouncilService
 {
+    private const string InitialSetupChoiceOperation = "initial.setup.intake.choice";
+
     /// <summary>Persists the setup starter's open-ended question before the workflow reaches its human gate.</summary>
     private async Task QueueInitialSetupChoiceAsync(
         Guid runId,
@@ -20,7 +22,7 @@ public sealed partial class MultiModelCouncilService
 
         var spec = new HumanApprovalRequestSpec(
             CorrelationId: $"initial-setup:intake:{runId:N}",
-            OperationKey: "initial.setup.intake.choice",
+            OperationKey: InitialSetupChoiceOperation,
             Title: "What would you like the Setup Council to help with?",
             Description: "Choose a starting point or describe what you need. This answer guides the Council. Installation, execution, and imports have their own approval steps.",
             RiskLevel: "Low",
@@ -42,5 +44,27 @@ public sealed partial class MultiModelCouncilService
         var choice = await humanCollaboration.AuthorizeOrEnqueueAsync(spec, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (choice.RequestId is null && !choice.IsAuthorized && !choice.IsDeclined)
             throw new InvalidOperationException(choice.Message);
+    }
+
+    private async Task<string> IncludeInitialSetupChoiceAsync(
+        Guid runId,
+        string previousStep,
+        CancellationToken cancellationToken)
+    {
+        var decisions = await humanCollaboration.GetSourcePlanningDecisionsAsync(runId, cancellationToken).ConfigureAwait(false);
+        var choice = decisions.LastOrDefault(decision => decision.OperationKey == InitialSetupChoiceOperation);
+        if (choice is null)
+            return previousStep;
+
+        return $"""
+            Confirmed setup request from this run:
+            The user already answered the setup question. Address this choice and note. Ask only for a specific missing prerequisite.
+            The choice does not grant approval to install, execute or import.
+            Selected task: {choice.Answer}
+            User note: {choice.Reason}
+
+            Earlier Council work:
+            {previousStep}
+            """;
     }
 }
