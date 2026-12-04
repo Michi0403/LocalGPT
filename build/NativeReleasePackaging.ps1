@@ -923,6 +923,24 @@ function Ensure-MacNotarySubmissionAccepted([string]$ArtifactPath) {
     return $submissionId
 }
 
+function Test-MacDiskImage([string]$ArtifactPath,[switch]$Quiet) {
+    $hdiutil = Get-ExternalCommandPath 'hdiutil'
+    if (-not $hdiutil) { return $false }
+
+    # DiskImages can briefly fail to recognize a newly written image. Always
+    # require a successful verify of the same bytes before signing or reuse.
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $output = @(& $hdiutil verify $ArtifactPath 2>&1)
+        if ($LASTEXITCODE -eq 0) {
+            if (-not $Quiet) { $output | ForEach-Object { Write-Host $_ } }
+            return $true
+        }
+        if ($attempt -lt 3) { Start-Sleep -Seconds $attempt }
+    }
+    if (-not $Quiet) { $output | ForEach-Object { Write-Host $_ } }
+    return $false
+}
+
 function Complete-MacArtifactLocalValidation([string]$ArtifactPath,[ValidateSet('dmg','pkg')][string]$Kind,[switch]$Quiet,[switch]$SignatureOnly) {
     if (-not $SignatureOnly) {
         $xcrun = Get-ExternalCommandPath 'xcrun'
@@ -948,11 +966,8 @@ function Complete-MacArtifactLocalValidation([string]$ArtifactPath,[ValidateSet(
         if ($LASTEXITCODE -ne 0) { return $false }
     }
     else {
-        $hdiutil = Get-ExternalCommandPath 'hdiutil'
         $codesign = Get-ExternalCommandPath 'codesign'
-        if (-not $hdiutil -or -not $codesign) { return $false }
-        if ($Quiet) { & $hdiutil verify $ArtifactPath *> $null } else { & $hdiutil verify $ArtifactPath 2>&1 | ForEach-Object { Write-Host $_ } }
-        if ($LASTEXITCODE -ne 0) { return $false }
+        if (-not $codesign -or -not (Test-MacDiskImage $ArtifactPath -Quiet:$Quiet)) { return $false }
         if ($Quiet) { & $codesign --verify --strict --verbose=2 $ArtifactPath *> $null } else { & $codesign --verify --strict --verbose=2 $ArtifactPath 2>&1 | ForEach-Object { Write-Host $_ } }
         if ($LASTEXITCODE -ne 0) { return $false }
     }
@@ -1516,15 +1531,13 @@ function New-Dmg([string]$AppPath,[string]$Destination) {
         }
 
         # Verify the compressed image without mounting it or opening Finder.
-        & hdiutil verify $Destination | Out-Null
-        if ($LASTEXITCODE -ne 0) {
+        if (-not (Test-MacDiskImage $Destination)) {
             Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
             throw "hdiutil verification failed for $Destination"
         }
 
         Sign-MacDiskImage $Destination
-        & hdiutil verify $Destination | Out-Null
-        if ($LASTEXITCODE -ne 0) {
+        if (-not (Test-MacDiskImage $Destination)) {
             Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
             throw "hdiutil verification failed after Developer ID signing for $Destination"
         }
