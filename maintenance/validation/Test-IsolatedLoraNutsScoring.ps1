@@ -130,8 +130,17 @@ foreach (var tag in args.Skip(3))
             var (formatValid, correct) = ((bool, bool))assess.Invoke(scorer, [answer, expected])!;
             if (deployed && formatValid)
             {
-                using var actual = JsonDocument.Parse(answer);
-                correct &= JsonElement.DeepEquals(actual.RootElement, JsonSerializer.SerializeToElement(test.Expected));
+                try
+                {
+                    using var actual = JsonDocument.Parse(answer);
+                    correct &= JsonElement.DeepEquals(actual.RootElement, JsonSerializer.SerializeToElement(test.Expected));
+                }
+                catch (JsonException)
+                {
+                    // NUTS accepts some wrapped JSON that the standalone DX fixture rejects.
+                    formatValid = false;
+                    correct = false;
+                }
             }
             counts[lane] += correct ? 1 : 0;
             receipts.Add(new { tag, digest, lane, test.Name, status = "scored", formatValid, correct });

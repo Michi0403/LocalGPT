@@ -4,7 +4,7 @@ Windows x64, LocalGPT 8.2.9 on port 5000 and PublisherStudio 5.2.2 on port 58071
 
 ## Installed DX registry
 
-The installed endpoint supplied 248 descriptors, including 245 AI-visible descriptors. The transport aliases had zero collisions. The installed assembly's argument validator accepted a synthetic valid object and rejected an array root for all 248 contracts. It rejected all 259 individual required-field omissions. These checks exercise the installed validator with no handler dispatch.
+The installed endpoint supplied 248 descriptors, including 245 AI-visible descriptors. The transport aliases had zero collisions. The installed assembly's argument validator accepted a synthetic valid object and rejected both scalar and array roots for all 248 contracts. It rejected 259/259 individual required-field omissions and 259/259 required-field type mutations. These checks exercise the installed validator with no handler dispatch. The expanded receipt is `validator-schema-types/dx-schema-validation.json`.
 
 The catalog and provider probes use synthetic fixtures. An exact route match requires one call with the expected name and typed arguments, including booleans, integers, JSON field names, and a literal file path where applicable. Native calls were sampled where advertised. The textual tests included a synthetic tagged envelope and the installed standalone `functionName` / `arguments` shape. A schema-assisted comparison constrained the response shape; it still required exact arguments. Ordinary installed Chat separately completed `initial.setup.status` through local `qwen3.5:2b`.
 
@@ -18,9 +18,20 @@ The catalog-wide lane gives the required name and synthetic parameter values in 
 
 RTX `qwen3.5:2b` passed both `dxai.tools.invoke` cases using the complete argument schema. The retest used the original synthetic fingerprint and a second fingerprint without repeated padding. Both candidates missed both plain versions, and `qwen3:1.7b` missed both constrained versions. This covers all 245 names across two RTX candidates. The original 1.7B qualification remains 244/245. See `rtx-full-catalog/exact-invoke-cross-model.json`.
 
+Each of the four responding hosts also ran one lead candidate against all 245 names. The counts in the first two result columns come from five-proposal batches. The final column includes single-function retests.
+
+| Host and lead | Schema-assisted | Plain | Exact in either mode, including retests |
+|---|---:|---:|---:|
+| RTX 3060 `qwen3:1.7b` | 241/245 | 0/245 | 244/245 |
+| RX 9070 XT `qwen3.5:9b` | 240/245 | 0/245 | 242/245 |
+| M1 Max `lfm3:1.7b` | 236/245 | 91/245 | 244/245 |
+| Steam Deck `qwen3.5:2b` | 233/245 | 9/245 | 240/245 |
+
+RX recovered `ai.help.report_attempt` and `chat.upload_workspace_file` from the batch that timed out. `ai.help.status`, `chat.upload_workspace_context` and `chat.upload_workspace_curate` stayed below the exact rubric. M1 recovered eight of its nine misses. Its remaining mismatch was `localgpt.user_dxfunction.save`. The Deck recovered seven of twelve misses. Its remaining mismatches were `dxai.tools.preview`, `initial.setup.canirun.install.plan`, `localgpt.game.control`, `localgpt.game.control.preview` and `localgpt.game.display.get`. Each retest requested a synthetic proposal and ran without a registered handler.
+
 ## LoRA
 
-Training used the locally cached SmolLM2 135M Instruct checkpoint and the installed managed Python environment. Install → Local AI runtimes reported NVIDIA CUDA LoRA APIs ready. The process used Python 3.15.2, PyTorch 2.14.1+cu130, Transformers 5.24.1, PEFT 0.22.0 and TRL 1.19.0. The installed packaged worker ran synchronous BF16 weight loading and isolated shutdown. The default asynchronous attempt hit Windows access violation `0xc0000005`. Trials 2–6 used rank 8. Trials 7–8 used rank 16 and the QA worker. Each completed training independently reloaded and evaluated its adapter.
+The first training series used the locally cached SmolLM2 135M Instruct checkpoint and the installed managed Python environment. Install → Local AI runtimes reported NVIDIA CUDA LoRA APIs ready. The process used Python 3.15.2, PyTorch 2.14.1+cu130, Transformers 5.24.1, PEFT 0.22.0 and TRL 1.19.0. The installed packaged worker ran synchronous BF16 weight loading and isolated shutdown. The default asynchronous attempt hit Windows access violation `0xc0000005`. Trials 2–6 used rank 8. Trials 7–9 used rank 16 and the QA worker. Each completed training independently reloaded and evaluated its adapter.
 
 | Candidate | Train cases | Optimizer steps | Frozen held-out DX | Fresh path challenge | Plain controls |
 |---|---:|---:|---:|---:|---:|
@@ -32,10 +43,27 @@ Training used the locally cached SmolLM2 135M Instruct checkpoint and the instal
 | Trial 6, deployed and NUTS prompt formats | 900 | 504 | 22/24 | 21/24 | 2/4 |
 | Trial 7, varied contract and control prompts | 1,160 | 672 | 24/24 | 18/24 | 2/4 |
 | Trial 8, balanced path, boolean and control prompts | 1,888 | 960 | 22/24 | 14/24 | 2/4 |
+| Trial 9, catalog drafts | 1,356 | 752 | 24/24 | 24/24 | 1/4 |
 
-The frozen held-out fixture hash matched across the baseline and Trials 2–4. Trial 3's remaining errors on that set involved literal file paths. Trial 4 varied 320 training paths and used a separate seed for the challenge. Trial 5 used chat-formatted held-out fixtures and the installed `arguments` envelope. Its evaluation loss moved from 1.2916 to 0.001726. Trials 6–8 share the same held-out, path challenge and development hashes. Trial 7 reached 24/24 correct function names on each held-out split, with six fresh path argument mismatches. Plain controls remain weak. Only one compatible full training checkpoint was verified. Available serving tags would need their own trainable checkpoints and backend compatibility evidence.
+The frozen held-out fixture hash matched across the baseline and Trials 2–4. Trial 3's remaining errors on that set involved literal file paths. Trial 4 varied 320 training paths and used a separate seed for the challenge. Trial 5 used chat-formatted held-out fixtures and the installed `arguments` envelope. Its evaluation loss moved from 1.2916 to 0.001726. Trials 6–9 share the same held-out, path challenge and development fixtures. Trial 7 reached 24/24 correct function names on each held-out split, with six fresh path argument mismatches. Plain controls remain weak. Other serving tags require matching trainable checkpoints and backend compatibility evidence.
 
-Trial 8 also reached 24/24 correct names on both splits, with more argument mismatches. Its development evaluation loss was 0.008018 against Trial 7's 0.001586. The installed function workbench completed the LoRA resource probe as operation `9c7f5840-2051-43ec-a656-cff4cef97b3f`. The exact synthetic `localgpt.training.run` request `aacc816f-b9c8-469b-8aef-96cdab82cae5` is pending human approval. Its job folder is `ModelTraining/codex-qa-20261205-r3-dx-lora` under the installed LocalGPT data root. The folder contains 900 synthetic training and 16 development records.
+Trial 8 also reached 24/24 correct names on both splits, with more argument mismatches. Its development evaluation loss was 0.008018 against Trial 7's 0.001586. Trial 9 added 196 schema-validated catalog fixtures and withheld a draft for each of the 245 AI-visible names, using fresh prompt wording and a different argument order. The 49 names held out from the added data test transfer to unseen catalog cases. Trial 9 finished 752 steps with 1,356 training cases and its reloaded development loss was 0.005435.
+
+The second training series used the [Qwen2.5-0.5B-Instruct checkpoint](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) pinned at revision `7ae557604adf67be50417f59c2c2f167def9a775`. Qwen Trial 1 trained rank 16 on the same 1,356 synthetic cases using the Qwen tokenizer for 256 steps. It independently reloaded on CUDA, with development loss moving from 0.781314 to 0.009030. Both 24-case DX sets improved from 0/24 on the base to 24/24. Plain controls improved from 1/4 to 2/4.
+
+Qwen Trial 2 used 1,695 examples and 448 optimizer steps. It added setup boolean and remainder paraphrases with different inputs, plus structured-argument examples for the same 196 catalog names. The four evaluation files matched the corresponding Trial 1 files byte for byte. Reloaded development loss was 0.000203. Trial 2 passed 23/24 held-out and 22/24 fresh path calls, with the expected name on both sets and 2/4 plain controls. Trial 1 kept the higher exact scores on the path suites.
+
+| Independent catalog draft evaluation | Exact | Correct name | Seen in added training | Held out from added training |
+|---|---:|---:|---:|---:|
+| SmolLM2 Trial 7, trained before catalog fixtures | 76/245 | 122/245 | 63/196 | 13/49 |
+| SmolLM2 Trial 9 | 177/245 | 212/245 | 143/196 | 34/49 |
+| Qwen base | 0/245 | 0/245 | 0/196 | 0/49 |
+| Qwen Trial 1 | 213/245 | 218/245 | 169/196 | 44/49 |
+| Qwen Trial 2 | 229/245 | 238/245 | 184/196 | 45/49 |
+
+The catalog test supplies the name and values and requires the exact serialized draft. Its frozen SHA-256 is `40d84f2bc58b475799b5c16fd1cc3b69dc7b78b484e7cf69a03a49209dddf880`. The last two columns use a shared split based on names included in the added catalog training. The new wording and ordering exercise transfer with the same synthetic parameter values. Receipts are under `lora/catalog-chat`, `lora/qwen25-catalog-chat` and `lora/qwen25-focused-chat`.
+
+The installed function workbench completed the LoRA resource probe as operation `9c7f5840-2051-43ec-a656-cff4cef97b3f`. The exact synthetic `localgpt.training.run` request `aacc816f-b9c8-469b-8aef-96cdab82cae5` is pending human approval. Its job folder is `ModelTraining/codex-qa-20261205-r3-dx-lora` under the installed LocalGPT data root. The folder contains 900 synthetic training and 16 development records. A subsequent browser observation was rejected by the automatic origin review because the earlier browser permission covered a named PublisherStudio scratch tab. The job remained queued at the last installed observation.
 
 Installed cancellation with an existing cancellation flag emitted `cancelled` and wrote no adapter, then the native shutdown returned `0xc0000005`. The QA patch checks cancellation before loading the training model and returns exit 3 through the managed isolated-worker exit policy. The QA regression exercised both an existing flag and a flag set after an optimizer step. Each run returned exit 3 with one cancellation event, zero result events and no adapter.
 
@@ -55,6 +83,8 @@ The Qwen and Llama routes each passed the C# control. Gemma's four responses all
 
 The independent in-process test reproduced unwanted dispatch against the installed binary in all six disabled-tool cases, covering native calls, recovered bare JSON, tags and thinking. The QA patch passed all six with a single provider request and zero registry dispatches per case. All six enabled-tool controls passed against both binaries. See `ollama-tool-disable/installed.log`, `ollama-tool-disable/qa.log` and `tests/OllamaToolDisable`.
 
+The QA Release app build exited 0 with four existing nullable warnings. It passed DocFX HTML, 12 Mermaid layouts and structural verification of the generated 5,209-page help PDF. The final Release binary passed all 12 dispatch regression checks again. The first serial attempt hit the optional Hyperlight provisioning step when the sandbox denied writes to the guest-image cache. The successful retry disabled optional guest provisioning and GitHub Pages snapshot seeding. See `ollama-tool-disable/release-serial-no-optional-provision.log` and `ollama-tool-disable/qa-release-final.log`.
+
 ## Isolated GGUF serving
 
 The base and Trials 3–5 initially scored 0/8 NUTS and 0/4 standalone DX after F16 export. The cached exporter had dropped the model's RoPE frequency from the Transformers 5 configuration. The QA exporter verified `llama.rope.freq_base=100000.0` in the finished file. Re-exported Trial 5 scored 24/24 on each frozen Ollama parity set and 3/4 on new standalone DX. Its NUTS score stayed at 0/8.
@@ -65,8 +95,16 @@ The base and Trials 3–5 initially scored 0/8 NUTS and 0/4 standalone DX after 
 | Trial 6 | 4/8 | 3/4 | 0/2 | 1/2 | 3/4 |
 | Trial 7 | 6/8 | 4/4 | 1/2 | 1/2 | 3/4 |
 | Trial 8 | 4/8 | 3/4 | 0/2 | 1/2 | 3/4 |
+| Trial 9 | 5/8 | 3/4 | 0/2 | 2/2 | 3/4 |
+| Qwen base | 2/8 | 0/4 | 1/2 | 1/2 | 0/4 |
+| Qwen Trial 1 | 7/8 | 4/4 | 1/2 | 2/2 | 3/4 |
+| Qwen Trial 2 | 8/8 | 4/4 | 2/2 | 2/2 | 3/4 |
 
-Trials 6–8 produced valid JSON on all 12 isolated prompts. Trial 7 had the highest NUTS score and still missed the C# remainder, Publisher sequence and deployed compact setup boolean. Trial 8 also missed the NUTS setup boolean. The scorer was the installed `NutsBenchmarkAssessment` with a separate scratch Ollama process that had no DX dispatch path. Receipts are `lora/isolated-gguf-nuts-trial-{6,7,8}.json`. Adapter assignment and production-role qualifications remain open.
+SmolLM2 Trials 6–9 and both Qwen adapters produced valid JSON on all 12 isolated prompts. SmolLM2 Trial 7 missed the C# remainder, Publisher sequence and deployed compact setup boolean. Trials 8–9 also missed the NUTS setup boolean. Qwen Trial 2 recovered the C# remainder that Trial 1 missed. Both Qwen adapters missed the deployed compact setup boolean. The Qwen GGUF exports verified `qwen2.rope.freq_base=1000000.0`.
+
+The scorer was the installed `NutsBenchmarkAssessment` with a separate scratch Ollama process that had no DX dispatch path. Receipts are `lora/isolated-gguf-nuts-trial-{6,7,8,9}.json`, `lora/isolated-gguf-nuts-qwen25.json` and `lora/qwen25-focused-chat/isolated-gguf-nuts.json`. The role assignment and installed full scenario qualification remain open.
+
+The Qwen base emitted wrapped JSON in the stricter standalone lane, which initially aborted the scratch comparison. The QA scorer now records those answers as format failures and continues through the remaining cases. The complete comparison includes all 12 prompts for each model.
 
 ## Approval checks and carry-forward
 

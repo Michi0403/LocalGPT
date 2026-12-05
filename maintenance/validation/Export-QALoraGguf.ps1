@@ -12,7 +12,10 @@ $converter = (Resolve-Path -LiteralPath $LlamaCpp).Path
 $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 $configPath = Join-Path $model 'config.json'
 $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
-if ($config.model_type -ne 'llama') { throw 'This QA exporter is limited to Llama checkpoints.' }
+$architecture = $config.model_type
+if ($architecture -notin @('llama', 'qwen2')) {
+    throw 'This QA exporter supports Llama and Qwen2 checkpoints.'
+}
 $rope = $config.rope_parameters
 if (($rope -and $rope.rope_type -ne 'default') -or $config.rope_scaling) {
     throw 'This QA exporter only normalizes default RoPE. Use a converter that supports this checkpoint configuration.'
@@ -31,16 +34,16 @@ sys.path.insert(0, converter)
 import convert_hf_to_gguf as export
 
 # Transformers 5 normalizes this field out of AutoConfig.to_dict().
-# Preserve it in the dictionary consumed by the older Llama converter.
+# Preserve it in the dictionary consumed by the older converter.
 load_hparams = export.ModelBase.load_hparams
 
-def load_llama_hparams(directory, is_mistral_format):
+def load_normalized_hparams(directory, is_mistral_format):
     config = load_hparams(directory, is_mistral_format)
     if directory.resolve() == Path(model).resolve():
         config.setdefault("rope_theta", float(theta))
     return config
 
-export.ModelBase.load_hparams = staticmethod(load_llama_hparams)
+export.ModelBase.load_hparams = staticmethod(load_normalized_hparams)
 sys.argv = ["convert_hf_to_gguf.py", model, "--outfile", output, "--outtype", "f16"]
 export.main()
 '@
@@ -51,12 +54,12 @@ $verifyCode = @'
 from gguf import GGUFReader
 import sys
 
-field = GGUFReader(sys.argv[1]).get_field("llama.rope.freq_base")
+field = GGUFReader(sys.argv[1]).get_field(f"{sys.argv[3]}.rope.freq_base")
 actual = None if field is None else float(field.contents())
 expected = float(sys.argv[2])
 if actual != expected:
     raise SystemExit(f"RoPE frequency differs: expected {expected}, got {actual}")
 print(f"Verified GGUF RoPE frequency: {actual}")
 '@
-& $Python -c $verifyCode $outputPath $theta
+& $Python -c $verifyCode $outputPath $theta $architecture
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

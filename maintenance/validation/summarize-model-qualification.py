@@ -66,6 +66,11 @@ def catalog_counts(rows):
     }
 
 
+def exact_catalog_functions(*lanes):
+    return {row["functionName"] for rows in lanes for row in rows
+            if "pass" in (row["standalone"], row["schema_assisted"])}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -84,15 +89,18 @@ def main():
     for path in sorted((root / "lead-full-catalog").glob("*/*.catalog.jsonl")):
         rows = read_lines(path)
         if rows:
-            lead_catalogs[path.parent.name] = {"tag": rows[0]["tag"], **catalog_counts(rows)}
-            write_rows(root / f"{path.parent.name}-full-catalog-scorecard.csv", rows)
-    rtx_exact_functions = {row["functionName"] for row in full_catalog + retries
-                           if "pass" in (row["standalone"], row["schema_assisted"])}
+            host = path.parent.name
+            retests = read_lines(path.with_name(f"{host}.catalog-retry.jsonl"))
+            lead_catalogs[host] = {"tag": rows[0]["tag"], **catalog_counts(rows),
+                                   "retry": catalog_counts(retests),
+                                   "exact_functions_after_retries": len(exact_catalog_functions(rows, retests))}
+            write_rows(root / f"{host}-full-catalog-scorecard.csv", rows)
     cross_model = root / "rtx-full-catalog" / "exact-invoke-cross-model.json"
     report = {"hosts": hosts, "probe_statuses": statuses, "tool_routes_tried": tried,
               "tool_routes_exact_in_any_mode": passed, "partitioned_catalog": catalog_counts(catalog),
               "rtx_full_catalog": catalog_counts(full_catalog), "rtx_catalog_retries": catalog_counts(retries),
-              "rtx_exact_functions_after_retries": len(rtx_exact_functions), "lead_catalogs": lead_catalogs}
+              "rtx_exact_functions_after_retries": len(exact_catalog_functions(full_catalog, retries)),
+              "lead_catalogs": lead_catalogs}
     if cross_model.exists():
         report["exact_invoke_cross_model"] = json.loads(cross_model.read_text(encoding="utf-8"))
     write_rows(root / "model-route-scorecard.csv", matrix)

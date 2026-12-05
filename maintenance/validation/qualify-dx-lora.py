@@ -1,4 +1,4 @@
-"""Synthetic LoRA comparison for four read-only DX function contracts."""
+"""Synthetic LoRA comparisons for read-only DX tasks and catalog-wide drafting."""
 import argparse
 import hashlib
 from itertools import permutations
@@ -279,7 +279,42 @@ def balanced_contract_examples(tokenizer):
                 yield chat_record(tokenizer, BENCHMARK_SYSTEM, task + BENCHMARK_SUFFIX, {"order": keys})
 
 
-def catalog_records(tokenizer, fixtures):
+def focused_control_examples(tokenizer):
+    requests = (
+        ("In the onboarding report, use {detail}.", "an at-a-glance view", "every available detail"),
+        ("I need the setup check with {detail}.", "only the essentials", "all of the configuration details"),
+        ("Report first-time configuration with {detail}.", "a quick overview", "the complete diagnostics"),
+        ("For application setup progress, choose {detail}.", "the condensed display", "the expanded display"),
+    )
+    for template, brief, full in requests:
+        for detail, compact in ((brief, True), (full, False)):
+            row = {
+                "prompt": task_prompt(template.format(detail=detail)),
+                "completion": json.dumps({"functionName": NAMES[0], "parameters": {"compact": compact}}),
+            }
+            for envelope in ("deployed", "benchmark"):
+                yield chat_example(tokenizer, row, envelope)
+
+    randomizer = random.Random(1837)
+    for index in range(128):
+        divisor = randomizer.randrange(2, 14)
+        quotient = randomizer.randrange(1, 10)
+        remainder = index % divisor
+        numerator = quotient * divisor + remainder
+        if (numerator, divisor) in ((29, 6), (7, 4)):
+            continue
+        text = f"Evaluate {numerator} % {divisor} with C# integer operands."
+        if index % 4:
+            yield chat_record(tokenizer, BENCHMARK_SYSTEM,
+                              text + " Use the JSON key result." + BENCHMARK_SUFFIX, {"result": remainder})
+        else:
+            prompt = tokenizer.apply_chat_template(
+                [{"role": "user", "content": text + " Reply with the digits only."}],
+                tokenize=False, add_generation_prompt=True)
+            yield {"prompt": prompt, "completion": str(remainder)}
+
+
+def catalog_records(tokenizer, fixtures, add_structured_examples):
     source = json.loads(fixtures.read_text(encoding="utf-8"))
     visible = sorted((row for row in source if row["visible"]), key=lambda row: row["functionName"])
     train, challenge = [], []
@@ -293,6 +328,9 @@ def catalog_records(tokenizer, fixtures):
         if seen:
             lines = "\n".join(f"{key} = {json.dumps(value)}" for key, value in arguments.items())
             train.append(chat_record(tokenizer, system, f"Draft the call for {name}.\n{lines}", expected))
+            if add_structured_examples:
+                task = f"Serialize a call to {name} with this argument object: {json.dumps(arguments)}"
+                train.append(chat_record(tokenizer, system, task, expected))
         ordered_fields = sorted(arguments.items(), reverse=True)
         details = "; ".join(f"{key} has JSON value {json.dumps(value)}" for key, value in ordered_fields)
         decision = details or "there are no parameters"
@@ -302,7 +340,8 @@ def catalog_records(tokenizer, fixtures):
 
 
 def prepare(root, base, steps, job, expanded=False, copy_paths=False, served_chat=False,
-            benchmark_chat=False, varied_contracts=False, balanced_contracts=False, catalog_fixtures=None):
+            benchmark_chat=False, varied_contracts=False, balanced_contracts=False, catalog_fixtures=None,
+            focused_contracts=False):
     root.mkdir(parents=True, exist_ok=True)
     split_definitions = {"train": (88 if expanded else 24, 431), "dev": (4, 623), "heldout": (6, 921)}
     control_tokenizer = None
@@ -311,7 +350,7 @@ def prepare(root, base, steps, job, expanded=False, copy_paths=False, served_cha
 
         control_tokenizer = AutoTokenizer.from_pretrained(base, local_files_only=True)
     if catalog_fixtures is not None:
-        catalog_train, catalog_challenge = catalog_records(control_tokenizer, catalog_fixtures)
+        catalog_train, catalog_challenge = catalog_records(control_tokenizer, catalog_fixtures, focused_contracts)
         (root / "catalog.jsonl").write_text("".join(json.dumps(row) + "\n" for row in catalog_challenge),
                                             encoding="utf-8")
     for split, (rounds, seed) in split_definitions.items():
@@ -329,6 +368,8 @@ def prepare(root, base, steps, job, expanded=False, copy_paths=False, served_cha
                     rows.extend(varied_contract_examples(control_tokenizer))
                 if balanced_contracts:
                     rows.extend(balanced_contract_examples(control_tokenizer))
+                if focused_contracts:
+                    rows.extend(focused_control_examples(control_tokenizer))
                 if catalog_fixtures is not None:
                     rows.extend(catalog_train)
         if split == "train" and control_tokenizer:
@@ -379,6 +420,12 @@ def generation(tokenizer, model, prompts, device, plain=False, answer_tokens=96)
 
 
 def evaluate(root, base, adapter, split, label):
+    import os
+
+    if os.name == "nt":
+        # Match the trainer policy on Windows, where async loading crashed this runtime.
+        os.environ["HF_DEACTIVATE_ASYNC_LOAD"] = "1"
+        os.environ["HF_ENABLE_PARALLEL_LOADING"] = "false"
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -452,6 +499,8 @@ def main():
                         help="Use varied typed controls and boolean requests with a rank-16 adapter")
     parser.add_argument("--balanced-contracts", action="store_true",
                         help="Balance the varied controls with additional randomized path and boolean fixtures")
+    parser.add_argument("--focused-contracts", action="store_true",
+                        help="Add setup, remainder, and structured-argument examples")
     parser.add_argument("--catalog-fixtures", type=Path,
                         help="Add schema-validated catalog cases and a separate catalog challenge")
     args = parser.parse_args()
@@ -463,11 +512,14 @@ def main():
         parser.error("--varied-contracts requires --benchmark-chat")
     if args.balanced_contracts and not args.varied_contracts:
         parser.error("--balanced-contracts requires --varied-contracts")
+    if args.focused_contracts and not args.varied_contracts:
+        parser.error("--focused-contracts requires --varied-contracts")
     if args.catalog_fixtures and not args.served_chat:
         parser.error("--catalog-fixtures requires --served-chat")
     if args.action == "prepare":
         prepare(args.root, args.base, args.steps, args.label, args.expanded, args.copy_paths, args.served_chat,
-                args.benchmark_chat, args.varied_contracts, args.balanced_contracts, args.catalog_fixtures)
+                args.benchmark_chat, args.varied_contracts, args.balanced_contracts, args.catalog_fixtures,
+                args.focused_contracts)
     else:
         evaluate(args.root, args.base, args.adapter, args.split, args.label)
 
