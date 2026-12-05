@@ -25,6 +25,8 @@ namespace LocalGPT.Services;
 /// <param name="peers">One wire peer registry used to list peer names and versions.</param>
 /// <param name="connections">One wire connection registry used to keep only connected peers.</param>
 /// <param name="knowledge">Council knowledge service that provides reviewed source revisions for training.</param>
+/// <param name="providerModels">Discovers and identifies exact served model revisions.</param>
+/// <param name="functions">Validates approved DX fixtures and dispatches exact, automatic-safe held-out calls.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed partial class ModelTrainingService(
     ILocalGptRuntimePolicyDataService runtimePolicy,
@@ -38,6 +40,8 @@ public sealed partial class ModelTrainingService(
     IOneWirePeerRegistry peers,
     IOneWireConnectionRegistry connections,
     ICouncilKnowledgeService knowledge,
+    IProviderModelRuntimeService providerModels,
+    IDxAiFunctionRegistry functions,
     ILogger<ModelTrainingService> logger) : IModelTrainingService
 {
     /// <summary>
@@ -215,7 +219,11 @@ public sealed partial class ModelTrainingService(
     /// <param name="baseModelFolder">Local Hugging Face safetensors model folder used as the base; it must be outside the training root.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The final JSON line printed by the trainer.</returns>
-    public async Task<string> TrainAsync(string jobFolder, string baseModelFolder, CancellationToken cancellationToken = default)
+    public Task<string> TrainAsync(string jobFolder, string baseModelFolder, CancellationToken cancellationToken = default)
+        => TrainAsync(jobFolder, new ModelTrainingBaseSelection(baseModelFolder, null, null, null), cancellationToken);
+
+    private async Task<string> TrainCoreAsync(string jobFolder, string baseModelFolder, TrainingBaseReceipt source, CancellationToken cancellationToken,
+        OllamaTrainingWeights? gguf = null)
     {
         try
         {
@@ -228,17 +236,13 @@ public sealed partial class ModelTrainingService(
             var trainFile = Path.Combine(job, runtimePolicy.GetString("ModelTrainingTrainFileName"));
             var evalFile = Path.Combine(job, runtimePolicy.GetString("ModelTrainingEvalFileName"));
             if (!File.Exists(trainFile) || !File.Exists(evalFile))
-                throw new InvalidOperationException("Prepare the job first with localgpt.training.identity.prepare or localgpt.training.knowledge.prepare.");
+                throw new InvalidOperationException("Prepare the job first with localgpt.training.dx.prepare, localgpt.training.identity.prepare or localgpt.training.knowledge.prepare.");
 
             var baseFolder = Path.GetFullPath(baseModelFolder);
             if (!Directory.Exists(baseFolder))
                 throw new InvalidOperationException("baseModelFolder does not exist.");
             if (platform.IsSameOrDescendantPath(root, baseFolder) || platform.IsSameOrDescendantPath(baseFolder, root))
                 throw new InvalidOperationException("baseModelFolder must be outside the training root and must not contain it (runtime value ModelTrainingRootFolderName); the base model is never modified.");
-            if (!Directory.EnumerateFiles(baseFolder, "*.safetensors").Any())
-                throw new InvalidOperationException(Directory.EnumerateFiles(baseFolder, "*.gguf").Any()
-                    ? "GGUF inference files cannot be trained; use the original Hugging Face safetensors checkpoint as baseModelFolder."
-                    : "baseModelFolder contains no *.safetensors weights.");
             var attemptId = Guid.NewGuid();
             var attemptFolder = Path.Combine(job, "attempts", attemptId.ToString("N"));
             Directory.CreateDirectory(attemptFolder);
@@ -251,9 +255,11 @@ public sealed partial class ModelTrainingService(
                 if (workerOptions.TryGetValue(key, out var enabled))
                     config[key] = enabled;
             }
-            config["base_model"] = baseFolder;
+            var trainingBase = gguf is null ? baseFolder : Path.Combine(attemptFolder, "converted-base");
+            config["base_model"] = trainingBase;
             var trainSnapshot = Path.Combine(attemptFolder, Path.GetFileName(trainFile));
             var evalSnapshot = Path.Combine(attemptFolder, Path.GetFileName(evalFile));
+            var dxFixtureSnapshot = Path.Combine(attemptFolder, "dx-evaluation.json");
             config["train_dataset"] = trainSnapshot;
             config["eval_dataset"] = evalSnapshot;
             config["output_dir"] = outputFolder;
@@ -280,17 +286,37 @@ public sealed partial class ModelTrainingService(
                 if (dataset.TrainSha256 != await HashTrainingFileAsync(trainSnapshot, cancellationToken).ConfigureAwait(false)
                     || dataset.EvaluationSha256 != await HashTrainingFileAsync(evalSnapshot, cancellationToken).ConfigureAwait(false))
                     throw new InvalidOperationException("The prepared dataset changed while creating the training attempt.");
+                if (dataset.Kind == "dx-functions")
+                {
+                    File.Copy(Path.Combine(job, "dx-evaluation.json"), dxFixtureSnapshot);
+                    if (dataset.DxEvaluationSha256 != await HashTrainingFileAsync(dxFixtureSnapshot, cancellationToken).ConfigureAwait(false))
+                        throw new InvalidOperationException("The held-out DX answer key changed while creating the attempt.");
+                    config["dx_evaluation_max_new_tokens"] = runtimePolicy.GetInt("ModelTrainingDxEvaluationMaxNewTokens");
+                }
                 await File.WriteAllTextAsync(configFile, config.ToJsonString(), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
                 var result = await pythonJobs.RunPackagedTrainingAsync(async (report, token) =>
                 {
                     await WriteStateAsync("running").ConfigureAwait(false);
-                    report(new PythonTrainingProgress("Identifying the base checkpoint", null, null));
-                    var baseFiles = await InspectTrainingCheckpointAsync(baseFolder, token).ConfigureAwait(false);
                     var trainerScript = ResolveTrainerScript();
                     var trainerSha256 = await HashTrainingFileAsync(trainerScript, token).ConfigureAwait(false);
                     var appAssembly = typeof(ModelTrainingService).Assembly;
                     var applicationRevision = appAssembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
                     var timeout = TimeSpan.FromSeconds(runtimePolicy.GetInt("ModelTrainingTrainTimeoutSeconds"));
+                    if (gguf is not null)
+                    {
+                        report(new PythonTrainingProgress("Verifying and converting the served GGUF layer", null, null));
+                        if (await HashTrainingFileAsync(gguf.Path, token).ConfigureAwait(false) != gguf.Sha256)
+                            throw new InvalidOperationException("The contents of the Ollama model blob do not match its manifest digest.");
+                        var conversion = await RunTrainerAsync(["convert-gguf", gguf.Path, trainingBase], timeout,
+                            "ModelTrainingTrainTimeoutSeconds", token, report).ConfigureAwait(false);
+                        trainerExitCode = conversion.ExitCode;
+                        var converted = JsonNode.Parse(ParseTrainerResult("GGUF conversion", conversion.ExitCode, conversion.LastLine));
+                        if (converted?["status"]?.GetValue<string>() != "checkpoint_ready"
+                            || await HashTrainingFileAsync(gguf.Path, token).ConfigureAwait(false) != gguf.Sha256)
+                            throw new InvalidOperationException("The GGUF conversion did not produce a verified checkpoint.");
+                    }
+                    report(new PythonTrainingProgress("Identifying the base checkpoint", null, null));
+                    var baseFiles = await InspectTrainingCheckpointAsync(trainingBase, token).ConfigureAwait(false);
                     var run = await RunTrainerAsync(["train", configFile], timeout, "ModelTrainingTrainTimeoutSeconds", token, report).ConfigureAwait(false);
                     trainerExitCode = run.ExitCode;
                     if (trainerSha256 != await HashTrainingFileAsync(trainerScript, token).ConfigureAwait(false))
@@ -305,21 +331,29 @@ public sealed partial class ModelTrainingService(
                         throw new InvalidOperationException("The trainer returned an adapter folder outside this attempt.");
                     report(new PythonTrainingProgress("Recording adapter provenance", null, null));
                     var adapterFiles = await InspectTrainingCheckpointAsync(adapterPath, token).ConfigureAwait(false);
-                    var verifiedBaseFiles = await InspectTrainingCheckpointAsync(baseFolder, token).ConfigureAwait(false);
+                    var verifiedBaseFiles = await InspectTrainingCheckpointAsync(trainingBase, token).ConfigureAwait(false);
                     if (!baseFiles.SequenceEqual(verifiedBaseFiles))
                         throw new InvalidOperationException("The base checkpoint changed during training.");
                     if (response["schedule"] is not JsonObject schedule || response["schedule_observed"] is not JsonObject observedSchedule
                         || response["runtime"] is not JsonObject trainerRuntime)
                         throw new InvalidOperationException("The packaged trainer did not return its schedule and runtime receipt.");
+                    if (dataset.Kind == "dx-functions")
+                    {
+                        report(new PythonTrainingProgress("Verifying held-out DX calls and results", null, null));
+                        response["dx_evaluation"] = await EvaluateDxTrainingAsync(dxFixtureSnapshot, outputFolder, token)
+                            .ConfigureAwait(false);
+                    }
                     var provenance = JsonSerializer.Serialize(new
                     {
                         attemptId, submittedAtUtc, applicationRevision, trainerSha256, trainerExitCode,
-                        Dataset = dataset, BaseFiles = baseFiles, AdapterFiles = adapterFiles, AdapterVerification = verification,
+                        Dataset = dataset, BaseSource = source, BaseFiles = baseFiles, AdapterFiles = adapterFiles, AdapterVerification = verification,
                         Schedule = schedule, ObservedSchedule = observedSchedule, Runtime = trainerRuntime,
+                        DxEvaluation = response["dx_evaluation"],
                         ConfigurationSha256 = await HashTrainingFileAsync(configFile, token).ConfigureAwait(false)
                     });
                     await File.WriteAllTextAsync(Path.Combine(attemptFolder, "provenance.json"), provenance, token).ConfigureAwait(false);
                     response["attempt_id"] = attemptId;
+                    response["base_source"] = JsonSerializer.SerializeToNode(source);
                     await WriteStateAsync("completed").ConfigureAwait(false);
                     return response.ToJsonString();
                 }, cancellationToken).ConfigureAwait(false);

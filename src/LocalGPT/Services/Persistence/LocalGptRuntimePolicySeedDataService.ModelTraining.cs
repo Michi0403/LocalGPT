@@ -33,7 +33,7 @@ public sealed partial class LocalGptRuntimePolicySeedDataService
 {"key":"lora-mlx","displayName":"MLX LoRA training","packages":["mlx","mlx-lm"]}
 """, "System.String"),
                 new("ModelTrainingPyTorchPackagesJson", """
-{"key":"lora-pytorch","displayName":"PyTorch LoRA training","packages":["transformers>=4.55","peft","trl","datasets","accelerate>=1.10"]}
+{"key":"lora-pytorch","displayName":"PyTorch LoRA training","packages":["transformers>=4.55","peft","trl","datasets","accelerate>=1.10","gguf>=0.19"]}
 """, "System.String"),
                 new("ModelTrainingPythonExecutableOverride", "", "System.String"),
                 new("ModelTrainingTrainerScriptRelativePath", "Runtime/Python/localgpt_lora_trainer.py", "System.String"),
@@ -44,6 +44,7 @@ public sealed partial class LocalGptRuntimePolicySeedDataService
                 new("ModelTrainingOutputFolderName", "output", "System.String"),
                 new("ModelTrainingProbeTimeoutSeconds", "120", "System.Int32"),
                 new("ModelTrainingTrainTimeoutSeconds", "86400", "System.Int32"),
+                new("ModelTrainingDxEvaluationMaxNewTokens", "160", "System.Int32"),
                 new("ModelTrainingModelKeyMaximumLength", "80", "System.Int32"),
                 new("ModelTrainingIdentityMaximumListItems", "12", "System.Int32"),
                 new("ModelTrainingIdentityListFormatJson", """

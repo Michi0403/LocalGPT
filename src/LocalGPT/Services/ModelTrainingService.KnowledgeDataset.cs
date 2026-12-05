@@ -8,7 +8,8 @@ namespace LocalGPT.Services;
 /// <summary>Prepares and verifies training datasets built from approved knowledge revisions.</summary>
 public sealed partial class ModelTrainingService
 {
-    private sealed record DatasetReceipt(string Kind, string TrainSha256, string EvaluationSha256, string? KnowledgeRevisionsSha256);
+    private sealed record DatasetReceipt(string Kind, string TrainSha256, string EvaluationSha256, string? KnowledgeRevisionsSha256,
+        string? DxEvaluationSha256 = null);
     private sealed record KnowledgeRevision(Guid KnowledgeId, string ContentSha256, bool Evaluation);
     private sealed record CheckpointFileReceipt(string FileName, string Sha256);
 
@@ -77,7 +78,7 @@ public sealed partial class ModelTrainingService
     }
 
     private async Task WritePreparedDatasetAsync(string folder, IEnumerable<string> train, IEnumerable<string> evaluation,
-        string? revisionsFile, CancellationToken cancellationToken)
+        string? revisionsFile, CancellationToken cancellationToken, string? dxFixtureFile = null)
     {
         var encoding = new UTF8Encoding(false);
         var trainFile = Path.Combine(folder, runtimePolicy.GetString("ModelTrainingTrainFileName"));
@@ -85,10 +86,11 @@ public sealed partial class ModelTrainingService
         var pendingEvaluationFile = evaluationFile + ".pending";
         await File.WriteAllLinesAsync(trainFile, train, encoding, cancellationToken).ConfigureAwait(false);
         await File.WriteAllLinesAsync(pendingEvaluationFile, evaluation, encoding, cancellationToken).ConfigureAwait(false);
-        var receipt = new DatasetReceipt(revisionsFile is null ? "identity" : "reviewed-knowledge",
+        var receipt = new DatasetReceipt(dxFixtureFile is not null ? "dx-functions" : revisionsFile is null ? "identity" : "reviewed-knowledge",
             await HashTrainingFileAsync(trainFile, cancellationToken).ConfigureAwait(false),
             await HashTrainingFileAsync(pendingEvaluationFile, cancellationToken).ConfigureAwait(false),
-            revisionsFile is null ? null : await HashTrainingFileAsync(revisionsFile, cancellationToken).ConfigureAwait(false));
+            revisionsFile is null ? null : await HashTrainingFileAsync(revisionsFile, cancellationToken).ConfigureAwait(false),
+            dxFixtureFile is null ? null : await HashTrainingFileAsync(dxFixtureFile, cancellationToken).ConfigureAwait(false));
         await File.WriteAllTextAsync(Path.Combine(folder, "dataset.json"), JsonSerializer.Serialize(receipt), encoding, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         File.Move(pendingEvaluationFile, evaluationFile);
@@ -98,15 +100,18 @@ public sealed partial class ModelTrainingService
     {
         var receiptPath = Path.Combine(folder, "dataset.json");
         var revisionsPath = Path.Combine(folder, "knowledge-revisions.json");
+        var dxFixturePath = Path.Combine(folder, "dx-evaluation.json");
         var hasRevisions = File.Exists(revisionsPath);
-        var actual = new DatasetReceipt(hasRevisions ? "reviewed-knowledge" : "identity",
+        var hasDxFixture = File.Exists(dxFixturePath);
+        var actual = new DatasetReceipt(hasDxFixture ? "dx-functions" : hasRevisions ? "reviewed-knowledge" : "identity",
             await HashTrainingFileAsync(trainFile, cancellationToken).ConfigureAwait(false),
             await HashTrainingFileAsync(evaluationFile, cancellationToken).ConfigureAwait(false),
-            hasRevisions ? await HashTrainingFileAsync(revisionsPath, cancellationToken).ConfigureAwait(false) : null);
+            hasRevisions ? await HashTrainingFileAsync(revisionsPath, cancellationToken).ConfigureAwait(false) : null,
+            hasDxFixture ? await HashTrainingFileAsync(dxFixturePath, cancellationToken).ConfigureAwait(false) : null);
         if (!File.Exists(receiptPath))
         {
-            if (hasRevisions)
-                throw new InvalidOperationException("Prepare the knowledge dataset again to record its reviewed split before training.");
+            if (hasRevisions || hasDxFixture)
+                throw new InvalidOperationException("Prepare the dataset again to record its reviewed split before training.");
             return actual with { Kind = "legacy-unverified" };
         }
         var prepared = JsonSerializer.Deserialize<DatasetReceipt>(await File.ReadAllTextAsync(receiptPath, cancellationToken).ConfigureAwait(false));

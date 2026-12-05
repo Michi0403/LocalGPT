@@ -647,7 +647,7 @@ public sealed class DxAiFunctionRegistry(
             var normalizedParameters = parameters;
             if (normalizedParameters.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
                 normalizedParameters = JsonSerializer.SerializeToElement(new Dictionary<string, object?>());
-            return ValidateSchemaElement(schemaDocument.RootElement, normalizedParameters, path);
+            return ValidateSchemaElement(schemaDocument.RootElement, normalizedParameters, path, schemaDocument.RootElement, 0);
         }
         catch (JsonException exception)
         {
@@ -665,41 +665,56 @@ public sealed class DxAiFunctionRegistry(
     /// <param name="schema">Schema fragment.</param>
     /// <param name="value">Proposed JSON value.</param>
     /// <param name="path">Human-readable parameter path.</param>
+    /// <param name="root">Registered schema document root for resolving local references.</param>
+    /// <param name="depth">Current validation depth, including reference expansion.</param>
     /// <returns>An empty string when valid; otherwise the first bounded validation failure.</returns>
-    private string ValidateSchemaElement(JsonElement schema, JsonElement value, string path)
+    private string ValidateSchemaElement(JsonElement schema, JsonElement value, string path, JsonElement root, int depth)
     {
         try
         {
             if (schema.ValueKind != JsonValueKind.Object)
                 return string.Empty;
 
-            if (schema.TryGetProperty("type", out var typeElement) && typeElement.ValueKind == JsonValueKind.String)
+            if (depth > 64)
+                throw new JsonException("The parameter schema nesting or reference depth exceeds the validation limit.");
+
+            if (schema.TryGetProperty("$ref", out var reference))
             {
-                var expectedType = typeElement.GetString() ?? string.Empty;
-                var typeMatches = expectedType switch
-                {
-                    "object" => value.ValueKind == JsonValueKind.Object,
-                    "array" => value.ValueKind == JsonValueKind.Array,
-                    "string" => value.ValueKind == JsonValueKind.String,
-                    "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
-                    "integer" => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
-                    "number" => value.ValueKind == JsonValueKind.Number,
-                    "null" => value.ValueKind == JsonValueKind.Null,
-                    _ => true
-                };
-                if (!typeMatches)
-                    return $"Parameter '{path}' must be a JSON {expectedType}.";
+                var target = ResolveLocalSchemaReference(root, reference);
+                var error = ValidateSchemaElement(target, value, path, root, depth + 1);
+                if (!string.IsNullOrWhiteSpace(error))
+                    return error;
             }
 
-            if (value.ValueKind == JsonValueKind.String &&
-                schema.TryGetProperty("format", out var formatElement) &&
-                string.Equals(formatElement.GetString(), "uuid", StringComparison.OrdinalIgnoreCase) &&
-                !Guid.TryParse(value.GetString(), out _))
-                return $"Parameter '{path}' must be a valid UUID.";
+            if (schema.TryGetProperty("type", out var typeElement))
+            {
+                if (typeElement.ValueKind == JsonValueKind.String)
+                {
+                    var expectedType = typeElement.GetString();
+                    if (!MatchesSchemaType(value, expectedType))
+                        return $"Parameter '{path}' must be a JSON {expectedType}.";
+                }
+                else if (typeElement.ValueKind == JsonValueKind.Array &&
+                         !typeElement.EnumerateArray().Any(type => MatchesSchemaType(value, type.GetString())))
+                {
+                    var expectedTypes = string.Join(" or ", typeElement.EnumerateArray().Select(type => type.GetString()));
+                    return $"Parameter '{path}' must be one of these JSON types: {expectedTypes}.";
+                }
+            }
 
             if (value.ValueKind == JsonValueKind.String)
             {
                 var text = value.GetString() ?? string.Empty;
+                if (schema.TryGetProperty("format", out var formatElement))
+                {
+                    var format = formatElement.GetString();
+                    if (string.Equals(format, "uuid", StringComparison.OrdinalIgnoreCase) && !Guid.TryParse(text, out _))
+                        return $"Parameter '{path}' must be a valid UUID.";
+                    if (string.Equals(format, "date-time", StringComparison.OrdinalIgnoreCase) &&
+                        (!value.TryGetDateTimeOffset(out _) ||
+                         !(text.EndsWith('Z') || text.LastIndexOf('+') > 10 || text.LastIndexOf('-') > 10)))
+                        return $"Parameter '{path}' must be an ISO 8601 date and time with a UTC offset.";
+                }
                 if (schema.TryGetProperty("minLength", out var minLengthElement) && minLengthElement.TryGetInt32(out var minLength) && text.Length < minLength)
                     return $"Parameter '{path}' must contain at least {minLength} character(s).";
                 if (schema.TryGetProperty("maxLength", out var maxLengthElement) && maxLengthElement.TryGetInt32(out var maxLength) && text.Length > maxLength)
@@ -712,6 +727,9 @@ public sealed class DxAiFunctionRegistry(
                     return $"Parameter '{path}' must be at least {minimum.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
                 if (schema.TryGetProperty("maximum", out var maximumElement) && maximumElement.TryGetDouble(out var maximum) && numericValue > maximum)
                     return $"Parameter '{path}' must not exceed {maximum.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
+                if (schema.TryGetProperty("exclusiveMinimum", out var exclusiveMinimumElement) &&
+                    exclusiveMinimumElement.TryGetDouble(out var exclusiveMinimum) && numericValue <= exclusiveMinimum)
+                    return $"Parameter '{path}' must be greater than {exclusiveMinimum.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
             }
 
             if (value.ValueKind == JsonValueKind.Array)
@@ -734,6 +752,10 @@ public sealed class DxAiFunctionRegistry(
 
             if (value.ValueKind == JsonValueKind.Object)
             {
+                if (schema.TryGetProperty("minProperties", out var minPropertiesElement) &&
+                    minPropertiesElement.TryGetInt32(out var minProperties) && value.GetPropertyCount() < minProperties)
+                    return $"Parameter '{path}' must contain at least {minProperties} field(s).";
+
                 if (schema.TryGetProperty("required", out var requiredElement) && requiredElement.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var required in requiredElement.EnumerateArray())
@@ -759,20 +781,32 @@ public sealed class DxAiFunctionRegistry(
                              !requiredNames.EnumerateArray().Any(name =>
                                  string.Equals(name.GetString(), property.Name, StringComparison.Ordinal))))
                             continue;
-                        var error = ValidateSchemaElement(property.Value, propertyValue, $"{path}.{property.Name}");
+                        var error = ValidateSchemaElement(property.Value, propertyValue, $"{path}.{property.Name}", root, depth + 1);
                         if (!string.IsNullOrWhiteSpace(error))
                             return error;
                     }
+                }
 
-                    if (schema.TryGetProperty("additionalProperties", out var additionalElement) &&
-                        additionalElement.ValueKind == JsonValueKind.False)
+                if (schema.TryGetProperty("additionalProperties", out var additionalElement) &&
+                    additionalElement.ValueKind is JsonValueKind.False or JsonValueKind.Object)
+                {
+                    foreach (var proposedProperty in value.EnumerateObject())
                     {
-                        var allowed = propertiesElement.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
-                        foreach (var proposedProperty in value.EnumerateObject())
+                        if (propertiesElement.ValueKind == JsonValueKind.Object &&
+                            propertiesElement.TryGetProperty(proposedProperty.Name, out _))
+                            continue;
+
+                        var propertyPath = $"{path}.{proposedProperty.Name}";
+                        if (additionalElement.ValueKind == JsonValueKind.False)
                         {
-                            if (!allowed.Contains(proposedProperty.Name))
-                                return $"Parameter '{path}.{proposedProperty.Name}' is not allowed by the registered schema. Registered fields: {string.Join(", ", allowed.OrderBy(name => name, StringComparer.Ordinal))}.";
+                            var fields = propertiesElement.ValueKind == JsonValueKind.Object
+                                ? string.Join(", ", propertiesElement.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal))
+                                : string.Empty;
+                            return $"Parameter '{propertyPath}' is not allowed by the registered schema. Registered fields: {fields}.";
                         }
+                        var error = ValidateSchemaElement(additionalElement, proposedProperty.Value, propertyPath, root, depth + 1);
+                        if (!string.IsNullOrWhiteSpace(error))
+                            return error;
                     }
                 }
             }
@@ -783,7 +817,7 @@ public sealed class DxAiFunctionRegistry(
                 var index = 0;
                 foreach (var item in value.EnumerateArray())
                 {
-                    var error = ValidateSchemaElement(itemsElement, item, $"{path}[{index}]");
+                    var error = ValidateSchemaElement(itemsElement, item, $"{path}[{index}]", root, depth + 1);
                     if (!string.IsNullOrWhiteSpace(error))
                         return error;
                     index++;
@@ -797,6 +831,40 @@ public sealed class DxAiFunctionRegistry(
             logger.LogError(exception, "Validating one DXAIFunction parameter schema element failed; parameter content was omitted.");
             throw;
         }
+    }
+
+    private bool MatchesSchemaType(JsonElement value, string? type) => type switch
+    {
+        "object" => value.ValueKind == JsonValueKind.Object,
+        "array" => value.ValueKind == JsonValueKind.Array,
+        "string" => value.ValueKind == JsonValueKind.String,
+        "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+        "integer" => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
+        "number" => value.ValueKind == JsonValueKind.Number,
+        "null" => value.ValueKind == JsonValueKind.Null,
+        _ => true
+    };
+
+    private JsonElement ResolveLocalSchemaReference(JsonElement root, JsonElement reference)
+    {
+        var pointer = reference.ValueKind == JsonValueKind.String ? reference.GetString() : null;
+        if (pointer == "#")
+            return root;
+        if (pointer is null || !pointer.StartsWith("#/", StringComparison.Ordinal))
+            throw new JsonException("Only local JSON Pointer references are supported in parameter schemas.");
+
+        var target = root;
+        foreach (var segment in Uri.UnescapeDataString(pointer[2..]).Split('/'))
+        {
+            var property = segment.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+            if (target.ValueKind != JsonValueKind.Object || !target.TryGetProperty(property, out var propertySchema))
+                throw new JsonException("The parameter schema reference does not resolve to a local schema.");
+            target = propertySchema;
+        }
+
+        if (target.ValueKind != JsonValueKind.Object)
+            throw new JsonException("The parameter schema reference must resolve to a schema object.");
+        return target;
     }
 
     /// <summary>Builds a stable fingerprint for one exact registered DXFunction invocation.</summary>

@@ -81,10 +81,13 @@ namespace LocalGPT
                 });
                 MapMcpGateway(app, logger);
                 // WASIX requires a cross-origin-isolated document. Keep these headers local to
-                // the browser workbench and explicitly opted-in Chat documents; ordinary Chat and MCP remain unchanged.
+                // the browser workbench and the compiler surfaces that explicitly request isolation.
                 app.Use(async (context, next) =>
                 {
-                    if (context.Request.Path.Equals(new PathString("/chat")) &&
+                    var path = context.Request.Path.Value?.TrimEnd('/');
+                    if ((string.Equals(path, "/chat", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(path, "/install", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(path, "/project-maintenance", StringComparison.OrdinalIgnoreCase)) &&
                         context.Request.Query.TryGetValue("browserSandbox", out var browserSandbox) && browserSandbox.ToString() == "1")
                     {
                         context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";

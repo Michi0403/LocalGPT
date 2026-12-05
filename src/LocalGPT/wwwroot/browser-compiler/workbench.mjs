@@ -2,9 +2,10 @@ import {createReviewedGuestSource} from './guest-export.mjs';
 // The page has no Blazor circuit, upload endpoint, or connection to a server execution service.
 const element = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
-const fixedLanguage = query.get('embedded') === '1' && ['c', 'cpp'].includes(query.get('language')) ? query.get('language') : undefined;
+const embedded = query.get('embedded') === '1';
+const fixedLanguage = embedded && ['c', 'cpp'].includes(query.get('language')) ? query.get('language') : undefined;
+document.documentElement.classList.toggle('embedded', embedded);
 if (fixedLanguage) {
-    document.documentElement.classList.add('embedded');
     element('languageLabel').hidden = true;
     element('language').hidden = true;
     element('workbenchTitle').textContent = fixedLanguage === 'cpp' ? 'C++ · Browser WASIX compiler' : 'C · Browser WASIX compiler';
@@ -149,7 +150,7 @@ async function initialize() {
         element('language').value = fixedLanguage ?? 'cpp'; setStandards();
         element('source').value = '#include <stdio.h>\nint main() { puts("Hello from Potato Prime"); return 0; }\n';
         update();
-        if (!window.isSecureContext || !window.crossOriginIsolated) throw new Error('Browser requires HTTPS or localhost plus cross-origin isolation. In Chat, enable browser compiler isolation and reload the parent document, or use the standalone workbench.');
+        if (!window.isSecureContext || !window.crossOriginIsolated) throw new Error('Browser requires HTTPS or localhost plus cross-origin isolation. Reload the current page or open the workbench in a separate tab.');
         const manifestResponse = await fetch('./toolchain/manifest.json', {cache: 'no-store', credentials: 'omit', redirect: 'error'});
         if (!manifestResponse.ok) throw new Error('Reviewed browser toolchain not provisioned. Language selection and source editing are available, but compile/execute are disabled. See docs/reference/browser-wasix-compiler.md.');
         const installed = await manifestResponse.json();

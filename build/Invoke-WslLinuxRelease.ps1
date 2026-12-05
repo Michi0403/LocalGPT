@@ -9,6 +9,9 @@ param(
     [ValidateSet('Release','Debug')][string]$Configuration = 'Release',
     [string]$Distribution = '',
     [string]$ReleasePackagingPackagePath = '',
+    [string]$BrowserCompilerSdkDirectory = '',
+    [string]$BrowserCompilerClangPath = '',
+    [string]$BrowserCompilerClangSha256 = '',
     [switch]$UseContainerPackaging,
     [switch]$RequireOptionalNativePackages,
     [switch]$KeepBuildTree,
@@ -54,7 +57,16 @@ try {
 
     $runtimeArgument = if ($Runtimes.Count -gt 1) { 'all' } else { [string]$Runtimes[0] }
     $arguments = [System.Collections.Generic.List[string]]::new()
-    foreach ($value in @('-d',$distro,'--','bash',$shellScriptPath,'--product',$ProductName,'--source',$repositoryPath,'--output',$outputPath,'--docs',$documentationPath,'--version',$Version,'--configuration',$Configuration,'--runtime',$runtimeArgument)) { $arguments.Add([string]$value) }
+    foreach ($value in @('-d',$distro,'--')) { $arguments.Add($value) }
+    if ($ProductName -eq 'LocalGPT') {
+        $sdkPath = ConvertTo-WslReleasePath -WslExecutable $wsl -Distribution $distro -WindowsPath $BrowserCompilerSdkDirectory
+        $clangPath = ConvertTo-WslReleasePath -WslExecutable $wsl -Distribution $distro -WindowsPath $BrowserCompilerClangPath
+        $arguments.Add('env')
+        $arguments.Add("LOCALGPT_BROWSER_COMPILER_SDK=$sdkPath")
+        $arguments.Add("LOCALGPT_BROWSER_COMPILER_CLANG=$clangPath")
+        $arguments.Add("LOCALGPT_BROWSER_COMPILER_CLANG_SHA256=$BrowserCompilerClangSha256")
+    }
+    foreach ($value in @('bash',$shellScriptPath,'--product',$ProductName,'--source',$repositoryPath,'--output',$outputPath,'--docs',$documentationPath,'--version',$Version,'--configuration',$Configuration,'--runtime',$runtimeArgument)) { $arguments.Add([string]$value) }
     if (-not [string]::IsNullOrWhiteSpace($ReleasePackagingPackagePath)) {
         if (-not (Test-Path -LiteralPath $ReleasePackagingPackagePath -PathType Leaf)) { throw "Release-packaging package for WSL is missing: $ReleasePackagingPackagePath" }
         $packagePath = ConvertTo-WslReleasePath -WslExecutable $wsl -Distribution $distro -WindowsPath ([IO.Path]::GetFullPath($ReleasePackagingPackagePath))

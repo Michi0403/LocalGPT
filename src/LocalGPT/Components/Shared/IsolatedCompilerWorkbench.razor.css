@@ -1,0 +1,76 @@
+/* Session-owned sandbox runs: compact when collapsed, readable evidence when expanded. */
+.session-sandbox-panel {
+    margin-block: 0.85rem;
+    border: 1px solid var(--bs-border-color, #adb5bd);
+    border-radius: 0.75rem;
+    background: var(--bs-body-bg, transparent);
+}
+.session-sandbox-panel > summary {
+    cursor: pointer;
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+}
+.session-sandbox-body {
+    padding: 0.25rem 1rem 1rem;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+}
+.session-sandbox-provider {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 0.75rem;
+    min-width: 0;
+}
+.session-sandbox-provider > :is(.session-sandbox-controls, .session-sandbox-source-label, .session-sandbox-run) {
+    justify-self: stretch;
+}
+.session-sandbox-provider > :is(h4, p) { margin: 0; }
+.session-sandbox-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.85rem;
+}
+.session-sandbox-controls label, .session-sandbox-source-label { display: grid; gap: 0.3rem; }
+.session-sandbox-buttons, .session-sandbox-run-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+.session-sandbox-run {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.85rem;
+    border-radius: 0.65rem;
+    border: 1px solid var(--bs-border-color, #adb5bd);
+}
+.session-sandbox-run pre {
+    max-height: 24rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 0.65rem;
+    border-radius: 0.45rem;
+    background: var(--bs-tertiary-bg, #f5f5f5);
+    color: var(--bs-body-color, inherit);
+}
+
+/* CodeDOM authoring remains a compact, optional part of the session tools panel. */
+.session-sandbox-codedom { margin: .5rem 0 1rem; }
+.session-sandbox-codedom-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; margin: .8rem 0; }
+.session-sandbox-codedom-fields label { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+
+/* Client document owns its source editor and execution; no Blazor data binding. */
+.session-sandbox-browser-frame {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: min(78vh, 58rem);
+    min-height: 30rem;
+    border: 1px solid var(--bs-border-color, #adb5bd);
+    border-radius: 0.65rem;
+    color-scheme: light dark;
+}

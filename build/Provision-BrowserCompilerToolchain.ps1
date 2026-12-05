@@ -62,6 +62,12 @@ try {
         Copy-Item -LiteralPath $file.FullName -Destination $destination
         $hashes.Add([ordered]@{ path = ($relative -replace '\\', '/'); sha256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant() })
     }
+    $sdkLicense = Join-Path $sdk 'LICENSE'
+    if (Test-Path -LiteralPath $sdkLicense -PathType Leaf) {
+        $license = Get-Item -LiteralPath $sdkLicense
+        if (($license.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Linked SDK license is not permitted.' }
+        Copy-Item -LiteralPath $license.FullName -Destination (Join-Path $stage 'SDK-LICENSE')
+    }
     $compiler = Join-Path $stage 'compiler.bin'
     Copy-Item -LiteralPath $clang.FullName -Destination $compiler
     $actual = (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash.ToLowerInvariant()

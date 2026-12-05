@@ -152,7 +152,31 @@ function check({ page, width, frame }) {
 }
 
 const start = performance.now();
-function verifyWhenReady() {
+async function checkThemeSwitch({ frame }) {
+  const document = frame.contentDocument;
+  const root = document.documentElement;
+  const diagrams = [...document.querySelectorAll("[data-docs-mermaid-source]")];
+  const [diagram] = diagrams;
+  const palette = () => diagram.querySelector(":scope > svg > style")?.textContent.replace(/docs-diagram-\d+-r\d+/g, "diagram");
+  const original = diagram.dataset.docsMermaidTheme;
+  const before = palette();
+  if (!before || !["light", "dark"].includes(original)) throw new Error("Missing initial Mermaid palette");
+  for (const theme of [original === "dark" ? "light" : "dark", original]) {
+    const previousSvg = diagram.querySelector(":scope > svg");
+    root.dataset.bsTheme = theme;
+    const deadline = performance.now() + 4000;
+    while (diagrams.some(item => item.dataset.docsMermaidTheme !== theme) && performance.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    const after = palette();
+    if (frame.contentDocument !== document || diagrams.some(item => item.dataset.docsMermaidTheme !== theme)
+        || diagram.querySelector(":scope > svg") === previousSvg || !after || (after === before) !== (theme === original)) {
+      throw new Error("Mermaid did not update its SVG palette in place for " + theme);
+    }
+  }
+}
+
+async function verifyWhenReady() {
   const pending = jobs.filter(({ page, frame }) =>
     frame.contentDocument?.querySelectorAll('[data-docs-mermaid-rendered="true"]').length !== page.count);
   if (pending.length && performance.now() - start < 25000) {
@@ -165,6 +189,7 @@ function verifyWhenReady() {
     for (const job of jobs) {
       if (!pending.includes(job)) errors.push(...check(job));
     }
+    if (!errors.length) await checkThemeSwitch(jobs.find(job => job.page.page === "index.html" && job.width === 1200));
     if (!errors.length && collectPrintDiagrams) {
       const printDiagrams = jobs.filter(job => job.width === 1200).map(({ page, frame }, pageIndex) => ({
         page: page.page,
@@ -174,7 +199,7 @@ function verifyWhenReady() {
       document.querySelector("#print-diagrams").textContent = JSON.stringify(printDiagrams);
     }
     result.dataset.status = errors.length ? "fail" : "pass";
-    result.textContent = errors.length ? errors.join("\n") : jobs.length + " desktop and narrow page layouts passed.";
+    result.textContent = errors.length ? errors.join("\n") : jobs.length + " desktop and narrow page layouts and an in-place theme round trip passed.";
   } catch (error) {
     result.dataset.status = "fail";
     result.textContent = error.stack;

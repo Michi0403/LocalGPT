@@ -1,0 +1,158 @@
+@using System.Text.Json
+@inject IModelTrainingService Training
+@inject IDxAiFunctionRegistry Functions
+@inject INotificationService Notifier
+@inject ILogger<ModelTrainingCatalog> Logger
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<details>
+    <summary>Train a served model</summary>
+    <div class="toolchain-actions">
+        <DxButton Text="Refresh training catalog" Enabled="@(!busy)" Click="@RefreshAsync" />
+        <a href="/dx-functions">Prepare a DX training dataset</a>
+    </div>
+    <p role="status">@status</p>
+    @if (catalog.Count > 0)
+    {
+        <DxGrid Data="@catalog" PageSize="10" ShowFilterRow="true">
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(ModelTrainingCatalogEntry.Model)" />
+                <DxGridDataColumn FieldName="@nameof(ModelTrainingCatalogEntry.Provider)" />
+                <DxGridDataColumn FieldName="@nameof(ModelTrainingCatalogEntry.Endpoint)" />
+                <DxGridDataColumn FieldName="@nameof(ModelTrainingCatalogEntry.Detail)" Caption="Training availability" />
+            </Columns>
+        </DxGrid>
+        <DxFormLayout>
+            <DxFormLayoutItem Caption="Served model" ColSpanMd="12">
+                <DxComboBox Data="@routes" @bind-Value="selectedRoute" TextFieldName="@nameof(TrainingOption.Label)"
+                            ValueFieldName="@nameof(TrainingOption.Id)" Enabled="@(!busy)"
+                            ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" NullText="Optional served route" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Original checkpoint" ColSpanMd="12">
+                <DxComboBox Data="@checkpoints" @bind-Value="selectedCheckpoint" TextFieldName="@nameof(TrainingOption.Label)"
+                            ValueFieldName="@nameof(TrainingOption.Id)" Enabled="@(!busy)"
+                            ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" NullText="Choose a registered checkpoint" />
+                @if (catalog.FirstOrDefault(item => item.SelectionKey is not null && item.SelectionKey == selectedRoute) is { } route)
+                {
+                    <p class="field-help">Provider revision <code>@route.ProviderRevision</code>. Choose the checkpoint you have verified for this revision.</p>
+                }
+                <p class="field-help">Use Download model files only in the model catalog to register another original checkpoint.</p>
+            </DxFormLayoutItem>
+            @if (SelectedRoute?.AcceptsOllamaManifest == true)
+            {
+                <DxFormLayoutItem Caption="Ollama manifest path" ColSpanMd="12">
+                    <DxTextBox @bind-Text="ollamaManifest" ReadOnly="@busy" />
+                    <p class="field-help">For an Ollama route, you can use its model-store manifest on the training host instead of selecting an original checkpoint.</p>
+                </DxFormLayoutItem>
+            }
+            <DxFormLayoutItem Caption="Prepared job folder" ColSpanMd="12">
+                <DxTextBox @bind-Text="jobFolder" ReadOnly="@busy" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanMd="12">
+                <DxButton Text="Request training approval" Enabled="@CanRequestTraining"
+                          Click="@RequestTrainingAsync" />
+            </DxFormLayoutItem>
+        </DxFormLayout>
+    }
+</details>
+
+@code {
+    private sealed record TrainingOption(string Id, string Label);
+
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<ModelTrainingCatalogEntry> catalog = [];
+    private IReadOnlyList<TrainingOption> routes = [];
+    private IReadOnlyList<TrainingOption> checkpoints = [];
+    private string? selectedRoute;
+    private string? selectedCheckpoint;
+    private string? ollamaManifest;
+    private string? jobFolder;
+    private string? status;
+    private bool busy;
+    private ModelTrainingCatalogEntry? SelectedRoute => catalog.FirstOrDefault(item => item.SelectionKey is not null && item.SelectionKey == selectedRoute);
+    private bool UseManifest => SelectedRoute?.AcceptsOllamaManifest == true && !string.IsNullOrWhiteSpace(ollamaManifest);
+    private bool CanRequestTraining => !busy && !string.IsNullOrWhiteSpace(jobFolder)
+        && (UseManifest != !string.IsNullOrEmpty(selectedCheckpoint));
+
+    private async Task RefreshAsync()
+    {
+        busy = true;
+        status = "Checking served models and registered checkpoints…";
+        try
+        {
+            catalog = await Training.GetCatalogAsync(lifetime.Token);
+            routes = catalog.Where(item => item.Status == "checkpoint_required")
+                .Select(item => new TrainingOption(item.SelectionKey!, $"{item.Model} · {item.Provider} · {item.Endpoint}")).ToArray();
+            checkpoints = catalog.Where(item => item.Status == "checkpoint_available")
+                .Select(item => new TrainingOption(item.CheckpointInstallationId!, $"{item.Model} · {item.CheckpointRevision}")).ToArray();
+            selectedRoute = selectedCheckpoint = ollamaManifest = null;
+            status = $"Found {catalog.Count} model routes and checkpoints.";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Training catalog refresh failed with {ExceptionType}.", exception.GetType().Name);
+            ComponentActivity.RecordFailure(nameof(ModelTrainingCatalog), nameof(RefreshAsync), exception);
+            status = "The training catalog could not be refreshed.";
+            Notifier.ShowError("ComponentSafetyToasts", status, "Model training");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task RequestTrainingAsync()
+    {
+        if (!CanRequestTraining)
+            return;
+        busy = true;
+        status = "Submitting the training request…";
+        try
+        {
+            var parameters = new Dictionary<string, string>
+            {
+                ["jobFolder"] = jobFolder!.Trim()
+            };
+            if (UseManifest)
+                parameters["ollamaManifestPath"] = ollamaManifest!.Trim();
+            else
+                parameters["checkpointInstallationId"] = selectedCheckpoint!;
+            if (catalog.FirstOrDefault(item => item.SelectionKey == selectedRoute && item.ProviderRevision is not null) is { } route)
+            {
+                parameters["modelSelectionKey"] = route.SelectionKey!;
+                parameters["providerRevision"] = route.ProviderRevision!;
+            }
+            var result = await Functions.InvokeAsync("localgpt.training.run", new DxAiFunctionInvocationRequest
+            {
+                Parameters = JsonSerializer.SerializeToElement(parameters)
+            }, lifetime.Token);
+            status = result.Status == "HumanApprovalPending"
+                ? "Training is waiting in the Human Collaboration Inbox."
+                : result.Succeeded ? "Training finished. Review the attempt in the job monitor." : result.Error ?? result.Status;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Training request failed with {ExceptionType}.", exception.GetType().Name);
+            ComponentActivity.RecordFailure(nameof(ModelTrainingCatalog), nameof(RequestTrainingAsync), exception);
+            status = "The training request could not be submitted.";
+            Notifier.ShowError("ComponentSafetyToasts", status, "Model training");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

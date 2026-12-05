@@ -66,6 +66,19 @@ if ($CompileOnly) {
     & (Join-Path $root 'build/Invoke-ReleaseCompileValidation.ps1') -Target $compileTargets -Configuration $Configuration -DotNetWorkloads $DotNetWorkloads
     return
 }
+foreach ($browserInput in @('LOCALGPT_BROWSER_COMPILER_SDK', 'LOCALGPT_BROWSER_COMPILER_CLANG', 'LOCALGPT_BROWSER_COMPILER_CLANG_SHA256')) {
+    if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($browserInput))) {
+        throw "Release packaging requires $browserInput. Supply the reviewed offline browser compiler inputs documented in docs/reference/browser-wasix-compiler.md."
+    }
+}
+$browserCompilerSdk = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_SDK).Path
+$browserCompilerClang = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_CLANG).Path
+$browserCompilerSha256 = $env:LOCALGPT_BROWSER_COMPILER_CLANG_SHA256
+if (-not (Test-Path -LiteralPath (Join-Path $browserCompilerSdk 'dist/index.mjs') -PathType Leaf) -or
+    $browserCompilerSha256 -notmatch '^[0-9a-fA-F]{64}$' -or
+    (Get-FileHash -LiteralPath $browserCompilerClang -Algorithm SHA256).Hash -ne $browserCompilerSha256) {
+    throw 'The reviewed browser compiler SDK or Clang WebC package failed release preflight.'
+}
 & (Join-Path $root 'build/Assert-ThirdPartyNotices.ps1') -RepositoryRoot $root
 $nodeRuntimeCommonScript = Join-Path $root 'build/NodeRuntime.Common.ps1'
 if (-not (Test-Path -LiteralPath $nodeRuntimeCommonScript -PathType Leaf)) { throw "Documentation runtime helper is missing: $nodeRuntimeCommonScript" }
@@ -724,6 +737,13 @@ function Ensure-WireProtocolPackage {
 }
 
 
+function Install-ReleaseBrowserCompiler {
+    param([Parameter(Mandatory)][string]$PayloadDirectory)
+
+    & (Join-Path $root 'build/Provision-BrowserCompilerToolchain.ps1') -OutputDirectory $PayloadDirectory `
+        -SdkPackageDirectory $browserCompilerSdk -ClangPackagePath $browserCompilerClang -ExpectedClangSha256 $browserCompilerSha256
+}
+
 function Publish-UnixRuntime {
     param([Parameter(Mandatory)][string]$Rid)
     if ($Rid.StartsWith('win-')) { throw "Publish-UnixRuntime received Windows RID $Rid." }
@@ -780,6 +800,7 @@ function Publish-UnixRuntime {
         [IO.File]::WriteAllText((Join-Path $publishFolder 'RELEASE-VERSION.txt'), "$appVersion`n", $utf8NoBom)
         [IO.File]::WriteAllText((Join-Path $publishFolder 'SOURCE-SHA256.txt'), "$($script:releaseSourceFingerprint)`n", $utf8NoBom)
         Write-Host "Stamped $Rid runtime payload with version $appVersion and source fingerprint $($script:releaseSourceFingerprint)." -ForegroundColor DarkCyan
+        Install-ReleaseBrowserCompiler -PayloadDirectory $publishFolder
         Assert-ThirdPartyNoticeInPayload -PayloadDirectory $publishFolder
         Copy-LocalGptRuntimeDocumentation -SourceRoot $script:documentationCacheRoot -DestinationRoot (Join-Path $publishFolder 'wwwroot/help-docs') -Version $appVersion
         Assert-LocalGptDocumentationPayload -DocumentationRoot (Join-Path $publishFolder 'wwwroot/help-docs') -Version $appVersion
@@ -953,6 +974,7 @@ function Publish-Runtime {
     }
 
     # The application and setup ZIP must independently carry the same notices as the version bundle.
+    Install-ReleaseBrowserCompiler -PayloadDirectory $appFolder
     Assert-ThirdPartyNoticeInPayload -PayloadDirectory $appFolder
     Assert-ThirdPartyNoticeInPayload -PayloadDirectory $setupFolder
     # Final release-boundary check: optional wrapper/publish steps must not reintroduce stale documentation.
@@ -1213,6 +1235,9 @@ try {
             -Runtimes $wslLinuxRuntimes `
             -Configuration $Configuration `
             -Distribution $wslResolvedDistribution `
+            -BrowserCompilerSdkDirectory $browserCompilerSdk `
+            -BrowserCompilerClangPath $browserCompilerClang `
+            -BrowserCompilerClangSha256 $browserCompilerSha256 `
             -UseContainerPackaging:$UseContainerPackaging `
             -RequireOptionalNativePackages:$RequireOptionalNativePackages `
             -KeepBuildTree:$KeepWslBuildTree `

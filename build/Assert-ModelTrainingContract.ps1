@@ -57,13 +57,18 @@ foreach ($trainingFile in $trainingFiles) {
 }
 
 # 3. Consequential functions stay behind the human approval system; the service is registered.
-foreach ($function in @('ModelTrainingIdentityPrepareFunction', 'ModelTrainingRunFunction')) {
+foreach ($function in @('ModelTrainingIdentityPrepareFunction', 'ModelTrainingDxPrepareFunction', 'ModelTrainingRunFunction')) {
     Assert-SourceTokens ('src/LocalGPT/Services/{0}.cs' -f $function) @(
         'RequiresHumanConfirmation: true', 'SupportsDeferredApprovalRequest: true',
         'ApprovalRequiredBeforeCompletion: true', 'SupportsAutomaticInvocation: false', 'IsReadOnly: false'
     )
 }
 Assert-SourceTokens 'src/LocalGPT/Services/ModelTrainingProbeFunction.cs' @('IsReadOnly: true', 'RequiresHumanConfirmation: false')
+Assert-SourceTokens 'src/LocalGPT/Services/ModelTrainingCatalogFunction.cs' @('IsReadOnly: true', 'RequiresHumanConfirmation: false')
+Assert-SourceTokens 'src/LocalGPT/Services/ModelTrainingService.DxEvaluation.cs' @(
+    'JsonElement.DeepEquals(arguments, fixture.Arguments)', 'ExpectedPreviewFingerprint = preview.PreviewFingerprint',
+    'result.HandlerDispatched != true || !result.Succeeded', 'EffectVerified = verified'
+)
 Assert-SourceTokens 'src/LocalGPT/Program.ServiceRegistration.cs' @('AddScoped<IModelTrainingService, ModelTrainingService>()')
 Assert-SourceTokens 'src/LocalGPT/Services/Persistence/LocalGptRuntimePolicySeedDataService.cs' @('CreateModelTrainingValues()', 'CreateModelTrainingCollections()')
 Assert-SourceTokens 'Directory.Build.targets' @('AssertLocalGptModelTrainingContract', 'Assert-ModelTrainingContract.ps1')

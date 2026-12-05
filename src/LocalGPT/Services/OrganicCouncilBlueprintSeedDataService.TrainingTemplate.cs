@@ -20,7 +20,7 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
                     new() { Role = "Source curator", Expertise = "verified technical sources and data splits", Responsibility = "Plan source-backed, approved training and independent evaluation samples." },
                     new() { Role = "Training reviewer", Expertise = "adapter compatibility and comparative evaluation", Responsibility = "Review evidence and propose an exact training job or a targeted Nursing action." }
                 ],
-                PreferredCapabilities = ["localgpt.training.gaps.list", "localgpt.knowledge.list", "localgpt.training.knowledge.prepare", "localgpt.training.probe", "localgpt.training.run"],
+                PreferredCapabilities = ["localgpt.training.gaps.list", "localgpt.knowledge.list", "localgpt.training.knowledge.prepare", "localgpt.training.dx.prepare", "localgpt.training.catalog", "localgpt.training.probe", "localgpt.training.run"],
                 AllowedAutomaticFunctions = ["localgpt.training.gaps.list", "localgpt.knowledge.list"],
                 WorkflowSteps =
                 [

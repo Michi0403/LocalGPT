@@ -12,7 +12,8 @@ function Assert-SourceContains([string]$RelativePath, [string]$Pattern, [string]
 
 $backend = 'src/LocalGPT/Services/SessionSandboxExecutionService.cs'
 $provider = 'src/LocalGPT/Services/HyperlightUnikraftSessionSandboxProvider.cs'
-$ui = 'src/LocalGPT/Components/Pages/Chat.razor'
+$ui = 'src/LocalGPT/Components/Shared/IsolatedCompilerWorkbench.razor'
+$guestControls = 'src/LocalGPT/Components/Shared/IsolatedCompilerWorkbench.razor.cs'
 Assert-SourceContains $backend 'ISessionSandboxExecutionService\s*,\s*IHostedService' 'backend-owned hosted execution'
 Assert-SourceContains $backend 'CreateLinkedTokenSource' 'independent bounded cancellation'
 Assert-SourceContains $backend 'Kill\(entireProcessTree:\s*true\)' 'process tree shutdown'
@@ -53,13 +54,13 @@ Assert-SourceContains $ui 'data-testid="session-sandbox-codedom"' 'explicit Code
 Assert-SourceContains 'src/LocalGPT/Services/CodeDomSourceService.cs' 'GenerateCodeFromCompileUnit' 'typed shared CodeDOM source generation'
 Assert-SourceContains 'src/LocalGPT/Services/CodeDomSourceService.cs' 'includeSandboxEntryPoint' 'standalone CodeDOM test harness'
 Assert-SourceContains 'src/LocalGPT/Services/CodeGenerationWorkflowService.WorkspacePersistence.cs' 'codeDomSource\.GenerateCSharpSource' 'existing review workflow shares CodeDOM generator'
-Assert-SourceContains 'src/LocalGPT/Components/Pages/Chat.Sandbox.razor.cs' 'CodeDomSources\.GenerateCSharpSandboxProgram' 'preview requires a separate run click'
+Assert-SourceContains $guestControls 'CodeDomSources\.GenerateCSharpSandboxProgram' 'preview requires a separate run click'
 Assert-SourceContains 'src/LocalGPT/Services/SessionSandboxExecutionService.cs' 'SHA256\.HashData' 'submitted-source digest in backend receipts'
 Assert-SourceContains 'src/LocalGPT/BusinessObjects/SessionSandboxModels.cs' 'SourceSha256' 'persisted source identity without executable bytes'
 
 # Regression coverage for the 6.6.6 build failures. These assertions complement the
 # repository-wide static-policy guard and the Razor/C# compiler; neither is bypassed.
-Assert-SourceContains 'src/LocalGPT/Components/Pages/Chat.Sandbox.razor.cs' 'using\s+LocalGPT\.Components\.Shared\s*;' 'shared DevExpress selection-option namespace in the compiled Chat partial'
+Assert-SourceContains $guestControls 'namespace\s+LocalGPT\.Components\.Shared\s*;' 'shared DevExpress selection-option namespace in the compiled compiler workbench'
 Assert-SourceContains $ui '@if\s*\(sandbox\.ExitCode\s+is\s+int\s+sandboxExitCode\)' 'exit-code pattern variable does not collide with Razor @code directive'
 Assert-SourceContains $ui 'Exit code:\s*@sandboxExitCode' 'exit-code output uses a Razor-safe expression'
 foreach ($service in @('src/LocalGPT/Services/CodeDomSourceService.cs', 'src/LocalGPT/Services/SessionSandboxExecutionService.cs', 'src/LocalGPT/Services/HyperlightUnikraftSessionSandboxProvider.cs')) {
@@ -69,8 +70,8 @@ foreach ($service in @('src/LocalGPT/Services/CodeDomSourceService.cs', 'src/Loc
     }
 }
 
-Assert-SourceContains 'src/LocalGPT/Components/Pages/Chat.LiveCouncil.razor.cs' 'SandboxRuns\.Changed\s*-=' 'UI observer detachment'
-Assert-SourceContains 'src/LocalGPT/Components/Pages/Chat.Lifecycle.razor.cs' 'SandboxRuns\.Changed\s*\+=' 'UI observer attachment'
+Assert-SourceContains $guestControls 'SandboxRuns\.Changed\s*-=' 'UI observer detachment'
+Assert-SourceContains $guestControls 'SandboxRuns\.Changed\s*\+=' 'UI observer attachment'
 
 $providerSource = [System.IO.File]::ReadAllText((Join-Path $root $provider))
 foreach ($unsafe in @('start.ArgumentList.Add("--net")', 'start.ArgumentList.Add("--mount")', 'start.ArgumentList.Add("--port")', 'UseShellExecute = true')) {
@@ -83,15 +84,17 @@ Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' 'Cross-Origin-Opener-
 Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' 'Cross-Origin-Embedder-Policy' 'browser worker COEP'
 Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' 'connect-src \{assetScope\} blob:' 'browser compiler network policy limited to workbench assets'
 Assert-SourceContains $ui 'browser-compiler/index.html' 'distinct browser workbench link'
-$chatSandbox = 'src/LocalGPT/Components/Pages/Chat.Sandbox.razor.cs'
-Assert-SourceContains $chatSandbox 'browser-wasix-c"' 'C appears in the shared manual runtime selector'
-Assert-SourceContains $chatSandbox 'browser-wasix-cpp"' 'C++ appears in the shared manual runtime selector'
-Assert-SourceContains $chatSandbox 'if \(IsBrowserSandboxSelected\)[\s\S]*?return Task\.CompletedTask;[\s\S]*?var request = new SessionSandboxRunRequest' 'client selections cannot be queued as server guest executions'
-Assert-SourceContains $chatSandbox 'browser-compiler/index\.html\?embedded=1&language=c' 'manual runtime routes to embedded client document'
-Assert-SourceContains $ui '<iframe[^>]+data-testid="session-sandbox-browser-frame"' 'compiler stays inside running session tools'
+foreach ($compilerPage in @('Chat', 'Install', 'ProjectMaintenance')) {
+    Assert-SourceContains "src/LocalGPT/Components/Pages/$compilerPage.razor" '<IsolatedCompilerWorkbench\b' "$compilerPage offers both isolated compiler surfaces"
+}
+Assert-SourceContains $ui 'aria-label="Hyperlight micro-VM"[\s\S]*?aria-label="Browser WASIX compiler"' 'Hyperlight and browser compiler have their own simultaneously available panels'
+Assert-SourceContains $guestControls 'SandboxLanguageOptions => SandboxRuns\.Languages\s*\.Select\([\s\S]*?\.ToArray\(\);' 'only backend guest runtimes enter the server selector'
+Assert-SourceContains $ui '<iframe[^>]+data-testid="session-sandbox-browser-frame"[^>]+src="browser-compiler/index\.html\?embedded=1"' 'shared workbench embeds the complete C and C++ editor'
 Assert-SourceContains $ui 'allow="cross-origin-isolated"' 'delegate isolation to same-origin compiler frame'
 Assert-SourceContains $ui 'sandbox="allow-scripts allow-same-origin allow-downloads"' 'compiler frame has explicit bounded browser permissions'
-Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' 'Request\.Path\.Equals\(new PathString\("/chat"\)\)[\s\S]*?TryGetValue\("browserSandbox"' 'only opted-in Chat documents request isolation headers'
+Assert-SourceContains $ui 'href="@BrowserSandboxUrl" data-enhance-nav="false"' 'opening the inline compiler loads a fresh isolated parent document'
+Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' '"/chat"[\s\S]*?"/install"[\s\S]*?"/project-maintenance"[\s\S]*?TryGetValue\("browserSandbox"' 'all compiler surfaces require explicit opt-in for isolation headers'
+Assert-SourceContains 'Build-Release.ps1' 'Install-ReleaseBrowserCompiler -PayloadDirectory \$publishFolder[\s\S]*?Install-ReleaseBrowserCompiler -PayloadDirectory \$appFolder' 'both Unix and Windows release payloads stage the browser toolchain'
 Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' "frame-ancestors 'self'" 'compiler CSP permits only same-origin embedding'
 Assert-SourceContains ($browser + 'workbench.mjs') 'worker\.postMessage\(request\)' 'compile and execute requests are actually handed to the worker'
 Assert-SourceContains ($browser + 'workbench.mjs') 'fixedLanguage \?\?' 'embedded source imports preserve the selected language'

@@ -4,6 +4,7 @@
 Subcommands
   probe  [--parameters-billions X --lora-rank N ...]   describe this machine as one JSON object
   train  CONFIG.json [--check-only]                    run LoRA training from one JSON config
+  convert-gguf BLOB CHECKPOINT                        convert a verified local Ollama model layer
 
 Contract with the host application
   * stdout carries JSON lines only (progress events and the final result). Library chatter is
@@ -588,7 +589,7 @@ REQUIRED = {  # key -> kind
 # Optional keys. mlx_num_layers is required when the backend resolves to mlx; the bnb_* keys when
 # quantization is "4bit". force defaults to false; cancel_file defaults to none.
 OPTIONAL = {"force", "cancel_file", "mlx_num_layers", "bnb_4bit_quant_type", "bnb_4bit_double_quant",
-            "async_weight_loading", "isolated_worker_exit"}
+            "async_weight_loading", "isolated_worker_exit", "dx_evaluation_max_new_tokens"}
 
 
 def _missing(key: str, what: str) -> TrainerError:
@@ -636,6 +637,9 @@ def load_config(path: str) -> dict:
             raise _missing(key, "true or false")
     if raw.get("cancel_file") is not None and not isinstance(raw["cancel_file"], str):
         raise _missing("cancel_file", "a path string")
+    if "dx_evaluation_max_new_tokens" in raw and (type(raw["dx_evaluation_max_new_tokens"]) is not int
+                                                or raw["dx_evaluation_max_new_tokens"] < 1):
+        raise _missing("dx_evaluation_max_new_tokens", "a positive integer")
     return raw
 
 
@@ -784,6 +788,36 @@ def _check_cancel(cfg: dict) -> None:
         raise Cancelled()
 
 
+def generate_dx_calls(cfg: dict, generate) -> list:
+    """Run deterministic, answer-key-free generations against the held-out prompts."""
+    maximum = cfg["dx_evaluation_max_new_tokens"]
+    generations = []
+    with open(cfg["eval_dataset"], encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                _check_cancel(cfg)
+                generations.append(generate(json.loads(line)["prompt"], maximum))
+    return generations
+
+
+def save_dx_generations(out: Path, baseline: list, adapter: list) -> None:
+    with (out / "dx-generations.json").open("x", encoding="utf-8") as handle:
+        json.dump({"base": baseline, "adapter": adapter}, handle, ensure_ascii=True)
+
+
+def check_torch_architecture(folder: str) -> None:
+    from transformers import AutoConfig, AutoModelForCausalLM
+
+    try:
+        config = AutoConfig.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
+    except (ValueError, OSError):
+        raise TrainerError("The offline Transformers runtime cannot load this model configuration.",
+                           "Use a checkpoint supported by this Transformers version without custom code.", "base_model") from None
+    if type(config) not in AutoModelForCausalLM._model_mapping:
+        raise TrainerError(f"Model type '{config.model_type}' has no installed text-generation training architecture.",
+                           "Use an original causal language checkpoint or a trainer for this model's task.", "base_model")
+
+
 def train_torch(cfg: dict, backend: str, precision: str, info: dict, schedule: dict) -> dict:
     device_type = {"cuda-nvidia": "cuda", "rocm": "cuda"}.get(backend, backend)
     os.environ["ACCELERATE_TORCH_DEVICE"] = device_type
@@ -868,10 +902,26 @@ def train_torch(cfg: dict, backend: str, precision: str, info: dict, schedule: d
                            "Check the interpreter's PyTorch and Accelerate builds and rerun readiness.", "backend")
     trainer = SFTTrainer(model=model, args=args, train_dataset=train, eval_dataset=evaluation,
                          peft_config=adapter, processing_class=tokenizer, callbacks=[Progress()])
+
+    @torch.inference_mode()
+    def generate_tool_call(prompt: str, maximum: int) -> str | None:
+        inputs = tokenizer(prompt, return_tensors="pt").to(trainer.model.device)
+        prompt_length = inputs["input_ids"].shape[-1]
+        max_new_tokens = min(maximum, cfg["max_sequence_length"] - prompt_length)
+        if max_new_tokens <= 0:
+            return None
+        output = trainer.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
+                                        pad_token_id=tokenizer.pad_token_id)
+        return tokenizer.decode(output[0, prompt_length:], skip_special_tokens=True)
+
     baseline = float(trainer.evaluate().get("eval_loss", float("nan")))
     if not math.isfinite(baseline):
         raise TrainerError("Held-out baseline loss is missing or not finite.", "Check the eval dataset and the precision setting.")
     emit("baseline_eval", eval_loss=baseline)
+    dx_baseline = None
+    if "dx_evaluation_max_new_tokens" in cfg:
+        with trainer.model.disable_adapter():
+            dx_baseline = generate_dx_calls(cfg, generate_tool_call)
     result = trainer.train()
     final = float(trainer.evaluate().get("eval_loss", float("nan")))
     if not math.isfinite(final):
@@ -888,6 +938,8 @@ def train_torch(cfg: dict, backend: str, precision: str, info: dict, schedule: d
     if not math.isclose(final, reloaded_loss, rel_tol=1e-5, abs_tol=1e-6):
         raise TrainerError("Reloading the saved adapter did not reproduce the held-out loss.",
                            "Check the PEFT and PyTorch versions, then rerun the training attempt.")
+    if dx_baseline is not None:
+        save_dx_generations(out, dx_baseline, generate_dx_calls(cfg, generate_tool_call))
     trainer.model.set_adapter(original_adapter)
     trainer.model.delete_adapter("verification")
     _check_cancel(cfg)
@@ -1001,6 +1053,23 @@ def train_mlx(cfg: dict, info: dict, schedule: dict) -> dict:
     if not tokens or not mx.all(mx.isfinite(model(mx.array([tokens])))).item():
         raise TrainerError("The saved MLX adapter did not produce finite evaluation logits.",
                            "Check the MLX-LM version and base checkpoint, then rerun the training attempt.")
+    if "dx_evaluation_max_new_tokens" in cfg:
+        from mlx_lm import generate
+
+        def generate_for(model, tokenizer):
+            def generate_tool_call(prompt: str, maximum: int) -> str | None:
+                token_count = len(tokenizer.encode(prompt))
+                max_new_tokens = min(maximum, cfg["max_sequence_length"] - token_count)
+                if max_new_tokens <= 0:
+                    return None
+                return generate(model, tokenizer, prompt=prompt, max_tokens=max_new_tokens, verbose=False)
+            return generate_dx_calls(cfg, generate_tool_call)
+
+        dx_adapter = generate_for(model, tokenizer)
+        del model
+        mx.clear_cache()
+        model, tokenizer = load(cfg["base_model"])
+        save_dx_generations(out, generate_for(model, tokenizer), dx_adapter)
     _check_cancel(cfg)
     return {"train_loss": train_losses[-1] if train_losses else None, "baseline_eval_loss": vals[0], "eval_loss": vals[-1],
             "adapter_path": str(adapter_dir), "merged_path": None,
@@ -1048,6 +1117,8 @@ def cmd_train(args: argparse.Namespace) -> int:
         if not isinstance(cfg.get("mlx_num_layers"), int) or isinstance(cfg.get("mlx_num_layers"), bool):
             raise _missing("mlx_num_layers", "an integer (number of layers to adapt, -1 for all; required for the mlx backend)")
     model_path = Path(cfg["base_model"])
+    if backend != "mlx" and importlib.util.find_spec("transformers") is not None:
+        check_torch_architecture(cfg["base_model"])
     model_config = json.loads((model_path / "config.json").read_text(encoding="utf-8")) if backend == "mlx" else None
     mlx_quantization = model_config.get("quantization") if isinstance(model_config, dict) else None
     if not isinstance(mlx_quantization, dict):
@@ -1111,6 +1182,50 @@ def cmd_train(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_convert_gguf(args: argparse.Namespace) -> int:
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    source, target = Path(args.blob).resolve(), Path(args.checkpoint).resolve()
+    if not source.is_file() or target.exists() or source.parent == target.parent:
+        raise TrainerError("The GGUF conversion needs a local model blob and a new checkpoint directory in the training attempt.",
+                           "Verify the Ollama model store and start a new attempt.")
+    with source.open("rb") as stream:
+        if stream.read(4) != b"GGUF":
+            raise TrainerError("The model layer is not GGUF.", "Use the original safetensors checkpoint for this served model.")
+    try:
+        import torch
+        from gguf import GGUFReader
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        from transformers.utils.quantization_config import GgufConfig
+    except ImportError:
+        raise TrainerError("The managed runtime lacks GGUF conversion dependencies.",
+                           "Prepare PyTorch LoRA dependencies with gguf and a Transformers version that supports GgufConfig.") from None
+    reader = GGUFReader(str(source))
+    # Allow for dense BF16 weights plus FP32 conversion buffers and the serialized checkpoint.
+    parameters = sum(int(tensor.n_elements) for tensor in reader.tensors)
+    del reader
+    _, ram = _ram_mib()
+    if (ram is not None and parameters * 8 > ram * MIB
+            or parameters * 3 > shutil.disk_usage(target.parent).free):
+        raise TrainerError("The training host has insufficient available RAM or disk space for dense GGUF conversion.",
+                           "Use a training host with more memory and storage, or a supported original checkpoint.")
+    emit("converting_gguf", parameters=parameters)
+    load_options = dict(gguf_file=str(source), local_files_only=True, trust_remote_code=False)
+    tokenizer = AutoTokenizer.from_pretrained(str(source.parent), **load_options)
+    model, loading = AutoModelForCausalLM.from_pretrained(
+        str(source.parent), device_map={"": "cpu"}, dtype=torch.bfloat16,
+        quantization_config=GgufConfig(dequantize=True), output_loading_info=True, **load_options)
+    if loading.get("missing_keys") or loading.get("mismatched_keys") or loading.get("error_msgs"):
+        raise TrainerError("The converter could not reconstruct all required model weights.",
+                           "Use the original safetensors checkpoint or a compatible managed runtime.")
+    target.mkdir()
+    tokenizer.save_pretrained(target)
+    model.save_pretrained(target, safe_serialization=True)
+    emit("result", status="checkpoint_ready", architecture=model.config.model_type,
+         gguf_package=_dist_version("gguf"), transformers_package=_dist_version("transformers"))
+    return 0
+
+
 # --------------------------------------------------------------------------- entry point
 
 def main(argv: list[str] | None = None) -> int:
@@ -1127,6 +1242,9 @@ def main(argv: list[str] | None = None) -> int:
     t = sub.add_parser("train", help="train from one JSON config file")
     t.add_argument("config")
     t.add_argument("--check-only", action="store_true", help="validate and run the memory pre-flight, then stop")
+    conversion = sub.add_parser("convert-gguf", help="convert a verified local GGUF model layer to safetensors")
+    conversion.add_argument("blob")
+    conversion.add_argument("checkpoint")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -1137,7 +1255,11 @@ def main(argv: list[str] | None = None) -> int:
     _OUT = sys.stdout
     sys.stdout = sys.stderr  # keep stdout JSON-only
     try:
-        return cmd_probe(args) if args.command == "probe" else cmd_train(args)
+        if args.command == "probe":
+            return cmd_probe(args)
+        if args.command == "convert-gguf":
+            return cmd_convert_gguf(args)
+        return cmd_train(args)
     except TrainerError as err:
         emit_error(err)
         return err.code

@@ -554,6 +554,41 @@ if (args.Length > 2 && args[2] != "-")
             "Exact JSON comparison must preserve literal entity-like values.");
     Console.WriteLine("PASS: compiled NUTS assessment distinguishes correct, wrong, wrong-type, truncated and duplicate-key answers.");
 
+    var dxRegistryType = localGpt.GetType("LocalGPT.Services.DxAiFunctionRegistry", throwOnError: true)!;
+    var dxRegistryConstructor = dxRegistryType.GetConstructors().Single();
+    var dxRegistry = dxRegistryConstructor.Invoke(dxRegistryConstructor.GetParameters()
+        .Select(parameter => parameter.Name == "logger" ? CreateLogger(dxRegistryType) : null).ToArray());
+    var validateDxParameters = dxRegistryType.GetMethod("ValidateInvocationParameters", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    const string dxSchema = """
+        {"type":"object","properties":{
+          "target":{"type":["string","null"],"format":"uuid"},
+          "settings":{"type":"object","additionalProperties":false},
+          "weights":{"type":"object","minProperties":1,"additionalProperties":{"type":"number","exclusiveMinimum":0}},
+          "style":{"$ref":"#/$defs/style"},
+          "startUtc":{"type":"string","format":"date-time"}},
+          "$defs":{"style":{"type":"object","properties":{"size":{"type":"integer","minimum":1}},"additionalProperties":false}}}
+        """;
+
+    foreach (var (payload, expectedErrorPath) in new (string Payload, string? ExpectedErrorPath)[]
+    {
+        ("""{"target":null,"settings":{},"weights":{"first":0.5},"style":{"size":1},"startUtc":"2030-01-01T10:00:00+01:00"}""", null),
+        ("""{"target":42}""", "parameters.target"),
+        ("""{"target":"invalid UUID"}""", "parameters.target"),
+        ("""{"settings":{"unexpected":true}}""", "parameters.settings.unexpected"),
+        ("""{"weights":{}}""", "parameters.weights"),
+        ("""{"weights":{"first":"0.5"}}""", "parameters.weights.first"),
+        ("""{"weights":{"first":0}}""", "parameters.weights.first"),
+        ("""{"style":{"size":0}}""", "parameters.style.size"),
+        ("""{"startUtc":"2030-01-01T10:00:00"}""", "parameters.startUtc")
+    })
+    {
+        using var proposedParameters = JsonDocument.Parse(payload);
+        var error = (string)validateDxParameters.Invoke(dxRegistry, ["fixture", dxSchema, proposedParameters.RootElement, "parameters"])!;
+        Require(expectedErrorPath is null ? error.Length == 0 : error.Contains($"'{expectedErrorPath}'", StringComparison.Ordinal),
+            $"DXFunction parameter validation produced an unexpected result for {payload}: {error}");
+    }
+    Console.WriteLine("PASS: compiled DXFunction validator checks nullable types, closed objects, typed maps, references and timestamps.");
+
     var scenarioParse = assessmentType.GetMethod("Parse", BindingFlags.Instance | BindingFlags.NonPublic)!;
     var scenarioFreeze = assessmentType.GetMethod("Freeze", BindingFlags.Instance | BindingFlags.NonPublic)!;
     var scenarioReportType = localGpt.GetType("LocalGPT.BusinessObjects.ProviderModelBenchmarkReport", throwOnError: true)!;
@@ -1137,7 +1172,7 @@ public class ArchivePolicy : DispatchProxy
 public class EmptyLiveSessions : DispatchProxy
 {
     protected override object? Invoke(MethodInfo? method, object?[]? arguments) =>
-        method?.Name == "Get" ? null : throw new InvalidOperationException(method?.Name);
+        method?.Name is "Get" or "GetSummary" ? null : throw new InvalidOperationException(method?.Name);
 }
 
 public class FixtureDbContextFactory : DispatchProxy

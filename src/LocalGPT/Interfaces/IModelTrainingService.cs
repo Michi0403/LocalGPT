@@ -1,3 +1,5 @@
+using LocalGPT.BusinessObjects;
+
 namespace LocalGPT.Interfaces;
 
 /// <summary>
@@ -46,4 +48,14 @@ public interface IModelTrainingService
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The final JSON line printed by the trainer.</returns>
     Task<string> TrainAsync(string jobFolder, string baseModelFolder, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns served routes and registered checkpoints without loading model weights.</summary>
+    Task<IReadOnlyList<ModelTrainingCatalogEntry>> GetCatalogAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Prepares reviewed DX examples and records a separate held-out answer key.</summary>
+    Task<(string JobFolder, int TrainSamples, int EvalSamples)> BuildDxDatasetAsync(
+        string modelKey, IReadOnlyList<ModelTrainingDxCase> cases, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs a prepared job using an explicit checkpoint and optional pinned provider route.</summary>
+    Task<string> TrainAsync(string jobFolder, ModelTrainingBaseSelection selection, CancellationToken cancellationToken = default);
 }
