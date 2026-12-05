@@ -49,6 +49,9 @@ try {
         throw 'The packaged macOS launcher must keep owning the web host after opening the browser.'
     }
     if ($isWindowsHost) { return }
+    $physicalResources = & /bin/sh -c 'cd -P -- "$1" && pwd -P' fixture $resources
+    if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the fixture resource directory.' }
+    $hostPath = Join-Path $physicalResources 'LocalGPT'
 
     # Replace OS callbacks only in the scratch copy. The shipped launcher flow runs end to end.
     $script = $script.Replace('$HOME/Library/Logs/$PRODUCT', '$LOCALGPT_LAUNCHER_TEST_ROOT/logs')
@@ -65,6 +68,7 @@ try {
 #!/bin/sh
 set -eu
 root="$LOCALGPT_LAUNCHER_TEST_ROOT"
+trap 'printf "%s\n" stopped >"$root/host-terminated"; exit 0' TERM
 printf '%s\n' "$$" >>"$root/host-pids"
 while [ ! -f "$root/allow-health" ] && [ ! -f "$root/stop" ]; do sleep 0.1; done
 printf '{"ProcessId":%s,"BaseUrl":"http://127.0.0.1:48001","Version":"8.0.0","ExecutablePath":"%s"}\n' "$$" "$0" >server.tmp
@@ -121,7 +125,24 @@ exit 9
     if (-not $owner.WaitForExit(5000) -or $owner.ExitCode -ne 9) {
         throw 'Launcher must finish with its web host and preserve the exit code.'
     }
-    Write-Host 'macOS launcher passed visible console, verified browser handoff, lifetime and reuse checks.'
+    $owner.Dispose()
+    $owner = $null
+    foreach ($fixtureFile in @('stop','host-pids','opens','data/runtime/server.json')) {
+        Remove-Item -LiteralPath (Join-Path $fixture $fixtureFile) -ErrorAction SilentlyContinue
+    }
+    $owner = Start-LauncherFixture $launcher $fixture $hostPath
+    $deadline = [DateTime]::UtcNow.AddSeconds(12)
+    do {
+        if ($owner.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'Launcher did not reach readiness for the quit check.' }
+        Start-Sleep -Milliseconds 100
+    } until ((Test-Path -LiteralPath $opens) -and @(Get-Content -LiteralPath $opens).Count -ge 2)
+    & /bin/kill -TERM $owner.Id
+    if ($LASTEXITCODE -ne 0 -or -not $owner.WaitForExit(6000) -or $owner.ExitCode -ne 0 -or
+        -not (Test-Path -LiteralPath (Join-Path $fixture 'host-terminated')) -or
+        (Test-Path -LiteralPath (Join-Path $fixture 'data/runtime/server.json'))) {
+        throw 'Terminating the launcher must gracefully stop its web host and clear the endpoint.'
+    }
+    Write-Host 'macOS launcher passed visible console, browser handoff, lifetime, reuse and graceful quit checks.'
 }
 finally {
     if (Test-Path -LiteralPath $fixture) {

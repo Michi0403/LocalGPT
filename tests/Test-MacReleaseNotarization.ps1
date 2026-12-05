@@ -88,4 +88,31 @@ catch { $summary = $_.Exception.Message }
 Assert-Equal 'package-osx-x64 package-win-x64 package-osx-arm64 finalize-osx-x64-dmg finalize-osx-x64-pkg finalize-osx-arm64-dmg finalize-osx-arm64-pkg' ($events -join ' ')
 Assert-Equal $true ($summary.Contains('Simulated Windows packaging failure') -and $summary.Contains('Simulated Apple rejection'))
 
-Write-Host 'Sequential macOS notarization regression checks passed.'
+$verifyCalls = [Collections.Generic.List[string]]::new()
+$delays = [Collections.Generic.List[int]]::new()
+function Get-ExternalCommandPath($Name) {
+    Assert-Equal 'hdiutil' $Name
+    return 'Invoke-DiskImageFixture'
+}
+function Invoke-DiskImageFixture($Operation, $Path) {
+    $verifyCalls.Add("$Operation $Path")
+    $global:LASTEXITCODE = if ($verifyCalls.Count -eq $successOnAttempt) { 0 } else { 1 }
+}
+function Start-Sleep {
+    param($Seconds)
+    $delays.Add($Seconds)
+}
+
+$successOnAttempt = 2
+Assert-Equal $true (Test-MacDiskImage 'sample.dmg' -Quiet)
+Assert-Equal 'verify sample.dmg;verify sample.dmg' ($verifyCalls -join ';')
+Assert-Equal '1' ($delays -join ',')
+
+$verifyCalls.Clear()
+$delays.Clear()
+$successOnAttempt = 0
+Assert-Equal $false (Test-MacDiskImage 'sample.dmg' -Quiet)
+Assert-Equal 3 $verifyCalls.Count
+Assert-Equal '1,2' ($delays -join ',')
+
+Write-Host 'Sequential macOS notarization and disk image verification regression checks passed.'

@@ -458,6 +458,7 @@ function Sign-MacBundle([string]$AppPath,[IO.FileInfo[]]$KnownMachOFiles = @()) 
         if ($LASTEXITCODE -ne 0) { throw "Normalized macOS apphost entitlements failed plutil validation: $entitlementsPath" }
         try {
             $appHost = [IO.Path]::GetFullPath((Join-Path $AppPath "Contents/Resources/app/$ExecutableName"))
+            $bundleExecutable = [IO.Path]::GetFullPath((Join-Path $AppPath "Contents/MacOS/$ProductName"))
             $machOFiles = [Collections.Generic.List[IO.FileInfo]]::new()
             if ($KnownMachOFiles.Count -gt 0) {
                 foreach ($item in $KnownMachOFiles) { $machOFiles.Add($item) }
@@ -468,6 +469,7 @@ function Sign-MacBundle([string]$AppPath,[IO.FileInfo[]]$KnownMachOFiles = @()) 
                 }
             }
             foreach ($item in @($machOFiles | Sort-Object { $_.FullName.Length } -Descending)) {
+                if ($item.FullName -eq $bundleExecutable) { continue } # Signed with the enclosing app below.
                 $signArguments = @('--force','--options','runtime','--timestamp','--sign',$script:MacApplicationSigningIdentity)
                 if ([IO.Path]::GetFullPath($item.FullName) -eq $appHost) { $signArguments += @('--entitlements',$entitlementsPath) }
                 $signArguments += $item.FullName
@@ -488,12 +490,13 @@ function Sign-MacBundle([string]$AppPath,[IO.FileInfo[]]$KnownMachOFiles = @()) 
             }
 
             # Sign the enclosing bundle last. The .NET apphost above owns the JIT entitlement;
-            # the small Contents/MacOS shell launcher does not need it.
+            # the native Contents/MacOS launcher does not need it.
             & $codesign --force --options runtime --timestamp --sign $script:MacApplicationSigningIdentity $AppPath 2>&1 | ForEach-Object { Write-Host $_ }
             if ($LASTEXITCODE -ne 0) { throw "Developer ID codesign failed for $AppPath" }
             & $codesign --verify --deep --strict --verbose=2 $AppPath 2>&1 | ForEach-Object { Write-Host $_ }
             if ($LASTEXITCODE -ne 0) { throw "Developer ID signature verification failed for $AppPath" }
             foreach ($item in $machOFiles) {
+                if ($item.FullName -eq $bundleExecutable) { continue } # Verified by the bundle check above.
                 & $codesign --verify --strict $item.FullName 2>&1 | ForEach-Object { Write-Host $_ }
                 if ($LASTEXITCODE -ne 0) { throw "Developer ID signature verification failed for nested Mach-O component $($item.FullName)" }
             }
@@ -920,6 +923,24 @@ function Ensure-MacNotarySubmissionAccepted([string]$ArtifactPath) {
     return $submissionId
 }
 
+function Test-MacDiskImage([string]$ArtifactPath,[switch]$Quiet) {
+    $hdiutil = Get-ExternalCommandPath 'hdiutil'
+    if (-not $hdiutil) { return $false }
+
+    # DiskImages can briefly fail to recognize a newly written image. Always
+    # require a successful verify of the same bytes before signing or reuse.
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $output = @(& $hdiutil verify $ArtifactPath 2>&1)
+        if ($LASTEXITCODE -eq 0) {
+            if (-not $Quiet) { $output | ForEach-Object { Write-Host $_ } }
+            return $true
+        }
+        if ($attempt -lt 3) { Start-Sleep -Seconds $attempt }
+    }
+    if (-not $Quiet) { $output | ForEach-Object { Write-Host $_ } }
+    return $false
+}
+
 function Complete-MacArtifactLocalValidation([string]$ArtifactPath,[ValidateSet('dmg','pkg')][string]$Kind,[switch]$Quiet,[switch]$SignatureOnly) {
     if (-not $SignatureOnly) {
         $xcrun = Get-ExternalCommandPath 'xcrun'
@@ -945,11 +966,8 @@ function Complete-MacArtifactLocalValidation([string]$ArtifactPath,[ValidateSet(
         if ($LASTEXITCODE -ne 0) { return $false }
     }
     else {
-        $hdiutil = Get-ExternalCommandPath 'hdiutil'
         $codesign = Get-ExternalCommandPath 'codesign'
-        if (-not $hdiutil -or -not $codesign) { return $false }
-        if ($Quiet) { & $hdiutil verify $ArtifactPath *> $null } else { & $hdiutil verify $ArtifactPath 2>&1 | ForEach-Object { Write-Host $_ } }
-        if ($LASTEXITCODE -ne 0) { return $false }
+        if (-not $codesign -or -not (Test-MacDiskImage $ArtifactPath -Quiet:$Quiet)) { return $false }
         if ($Quiet) { & $codesign --verify --strict --verbose=2 $ArtifactPath *> $null } else { & $codesign --verify --strict --verbose=2 $ArtifactPath 2>&1 | ForEach-Object { Write-Host $_ } }
         if ($LASTEXITCODE -ne 0) { return $false }
     }
@@ -1065,12 +1083,21 @@ function Confirm-MacGatekeeperAssessment([string]$ArtifactPath,[ValidateSet('dmg
     }
 }
 
+function New-MacApplicationLauncher([string]$Destination,[string]$Architecture) {
+    $source = Join-Path $PSScriptRoot 'assets/MacApplicationLauncher.m'
+    $xcrun = Get-ExternalCommandPath 'xcrun'
+    if (-not $xcrun) { throw 'Xcode command line tools are required for the native macOS app launcher.' }
+    $compilerArguments = @('--sdk','macosx','clang','-arch',$Architecture,'-mmacosx-version-min=12.0','-fobjc-arc','-Wall','-Wextra','-Werror','-framework','AppKit',$source,'-o',$Destination)
+    & $xcrun @compilerArguments
+    if ($LASTEXITCODE -ne 0) { throw "Could not build the native macOS app launcher for $Architecture." }
+    Set-UnixExecutable $Destination
+}
 function New-MacLauncher([string]$Destination,[string]$BinaryRelativePath) {
     $template = @'
 #!/bin/sh
 set -u
-HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-APP=$(CDPATH= cd -- "$HERE/../Resources/app" && pwd)
+HERE=$(CDPATH= cd -P -- "$(dirname -- "$0")" && pwd -P)
+APP=$(CDPATH= cd -P -- "$HERE/../Resources/app" && pwd -P)
 BIN="$APP/__EXECUTABLE__"
 PRODUCT="__PRODUCT__"
 EXPECTED_VERSION="__VERSION__"
@@ -1288,9 +1315,31 @@ terminate_stale_processes() {
   done
 }
 
+stop_owned_host() {
+  trap '' HUP INT TERM
+  /bin/kill -TERM "$pid" 2>/dev/null || true
+  attempts=0
+  while kill -0 "$pid" 2>/dev/null && [ "$attempts" -lt 40 ]; do
+    sleep 0.25
+    attempts=$((attempts+1))
+  done
+  if is_packaged_process "$pid"; then
+    printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $PRODUCT did not stop in time; ending its web host (pid $pid)." >>"$LOG_FILE"
+    /bin/kill -KILL "$pid" 2>/dev/null || true
+  fi
+  wait "$pid" 2>/dev/null || true
+  endpoint_file="$USER_DATA_DIR/runtime/server.json"
+  if [ -f "$endpoint_file" ]; then
+    endpoint_pid=$(sed -nE 's/.*"[Pp]rocess[Ii]d"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$endpoint_file" | head -n 1)
+    if [ "$endpoint_pid" = "$pid" ]; then
+      /bin/rm -f "$endpoint_file" 2>/dev/null || true
+    fi
+  fi
+}
 show_failure() {
   reason="$1"
   printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $reason" >>"$LOG_FILE" 2>/dev/null || printf '%s\n' "$reason" >&2
+  [ "${MAC_APP_CONSOLE:-0}" != "1" ] || return 0
   if [ -x /usr/bin/osascript ]; then
     /usr/bin/osascript - "$PRODUCT" "$reason" "$LOG_FILE" <<'APPLESCRIPT' >/dev/null 2>&1 || true
 on run argv
@@ -1343,7 +1392,7 @@ export LoggingCore__FileCore__FilePath="$APP_LOG_FILE"
 printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Starting $PRODUCT from $BIN with workingDirectory=$(pwd -P), applicationLog=$APP_LOG_FILE, and an automatically selected loopback port (macOS port 5000 is commonly occupied by AirPlay Receiver)." >>"$LOG_FILE"
 "$BIN" --port 0 >>"$LOG_FILE" 2>&1 &
 pid=$!
-trap '/bin/kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null; exit 0' HUP INT TERM
+trap 'stop_owned_host; exit 0' HUP INT TERM
 
 i=0
 while [ $i -lt 600 ]; do
@@ -1376,13 +1425,7 @@ while [ $i -lt 600 ]; do
 done
 
 printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $PRODUCT did not publish a healthy local endpoint within 5 minutes; terminating launcher-owned process $pid so the next start cannot inherit a stale database/port lock." >>"$LOG_FILE"
-if /bin/kill -0 "$pid" 2>/dev/null; then
-  /bin/kill -TERM "$pid" 2>/dev/null || true
-  sleep 2
-fi
-if /bin/kill -0 "$pid" 2>/dev/null; then
-  /bin/kill -KILL "$pid" 2>/dev/null || true
-fi
+stop_owned_host
 show_failure "$PRODUCT did not publish a healthy local HTTP endpoint within 5 minutes. The stuck process was terminated; inspect the launcher log and start the application again."
 exit 1
 '@
@@ -1488,15 +1531,13 @@ function New-Dmg([string]$AppPath,[string]$Destination) {
         }
 
         # Verify the compressed image without mounting it or opening Finder.
-        & hdiutil verify $Destination | Out-Null
-        if ($LASTEXITCODE -ne 0) {
+        if (-not (Test-MacDiskImage $Destination)) {
             Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
             throw "hdiutil verification failed for $Destination"
         }
 
         Sign-MacDiskImage $Destination
-        & hdiutil verify $Destination | Out-Null
-        if ($LASTEXITCODE -ne 0) {
+        if (-not (Test-MacDiskImage $Destination)) {
             Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
             throw "hdiutil verification failed after Developer ID signing for $Destination"
         }
@@ -1998,10 +2039,13 @@ if ($Rid.StartsWith('osx-')) {
     Remove-NonTargetMacRuntimeAssets $app $Rid
     Set-UnixExecutable (Join-Path $resources $ExecutableName)
     Write-DependencyHelper (Join-Path $resources 'install-dependencies.sh')
-    New-MacLauncher (Join-Path $macos $ProductName) $ExecutableName
+    $launchArchitecture = if ($Rid.EndsWith('arm64')) { 'arm64' } else { 'x86_64' }
+    $bundleLauncher = Join-Path $macos $ProductName
+    $serverLauncher = if ($isMacHost) { Join-Path $app 'Contents/Resources/run-server.sh' } else { $bundleLauncher }
+    New-MacLauncher $serverLauncher $ExecutableName
+    if ($isMacHost) { New-MacApplicationLauncher $bundleLauncher $launchArchitecture }
     $bundleIcon = New-MacBundleIcon $app
     $iconPlist = if ([string]::IsNullOrWhiteSpace($bundleIcon)) { '' } else { "<key>CFBundleIconFile</key><string>$bundleIcon</string>" }
-    $launchArchitecture = if ($Rid.EndsWith('arm64')) { 'arm64' } else { 'x86_64' }
     $nativeExecutionPlist = if ($Rid.EndsWith('arm64')) { '<key>LSRequiresNativeExecution</key><true/>' } else { '' }
     $infoPlist = @"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -2018,7 +2062,9 @@ if ($Rid.StartsWith('osx-')) {
     }
     else {
         $tar = $tarDestination
-        Invoke-PackagingTool @('tar','--source',$app,'--output',$tar,'--root',"$ProductName.app",'--executable',"Contents/MacOS/$ProductName",'--executable',"Contents/Resources/app/$ExecutableName",'--executable','Contents/Resources/app/install-dependencies.sh')
+        $tarArguments = @('tar','--source',$app,'--output',$tar,'--root',"$ProductName.app",'--executable',"Contents/MacOS/$ProductName",'--executable',"Contents/Resources/app/$ExecutableName",'--executable','Contents/Resources/app/install-dependencies.sh')
+        if ($isMacHost) { $tarArguments += @('--executable','Contents/Resources/run-server.sh') }
+        Invoke-PackagingTool $tarArguments
     }
     Add-Artifact $artifacts $tar
 
