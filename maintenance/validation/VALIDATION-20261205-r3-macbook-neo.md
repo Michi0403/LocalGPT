@@ -1,10 +1,10 @@
 # LocalGPT installed validation · 20261205-r3 · MacBook Neo
 
-Recorded 2026-12-05 18:58:20 CET. This report records installed acceptance on the MacBook Neo under shared Ollama load.
+Recorded 2026-12-05 19:04:02 CET. This report records installed acceptance on the MacBook Neo under shared Ollama load.
 
 QA branch `codex/qa/20261205-r3/macbook-neo`. This repository source base `7c844c5d96560207b2ff0d074ac121bd0820cbeb`.
 
-Companion report on the same QA branch. [Companion report](</private/tmp/qa-20261205-r3-Neo PublisherStudio/maintenance/validation/VALIDATION-20261205-r3-macbook-neo.md>).
+Companion repository PublisherStudio, branch `codex/qa/20261205-r3/macbook-neo`, file `maintenance/validation/VALIDATION-20261205-r3-macbook-neo.md`.
 
 ## Observed environment
 
@@ -35,7 +35,7 @@ Companion report on the same QA branch. [Companion report](</private/tmp/qa-2026
 | B02 PublisherStudio Release | Fail | The network-enabled direct Release build failed at Test-MacLauncher.ps1:122 because the fixture relaunch did not reopen the single expected host. |
 | B02 Windows solution wrappers | Not applicable | Run on a supported Windows test host. |
 | B03 LocalGPT release compile-only | Fail | After cold restore passed, compile-only hit an MSBuild command-path quoting failure. The documented unspaced build-storage override advanced the check to Test-MacLauncher.ps1:103, which exited 1. |
-| B03 native release and development scripts | Pending | PublisherStudio completed native arm64 packaging with existing local signing and notarization skipped. LocalGPT native packaging was started independently in an external scratch checkout with the verified installed Help payload. The fresh LocalGPT PDF has its own build result. |
+| B03 native arm64 release packages | Pass | Both native arm64 release entry points exited zero and produced a DMG, installer PKG and tar archive with configured signing and notarization skipped. LocalGPT reused the verified installed Help payload. Its fresh documentation was generated and verified in a separate Release development build. Failed Debug and alternate compile entry points have their own results. |
 | B04 clean WhatIf, both repos | Pass | `pwsh -NoLogo -NoProfile -File Clean-Build.ps1 -WhatIf` completed in both disposable checkouts. LocalGPT reported 0 targets; PublisherStudio reported 1 generated obj target. |
 | B04 real cleanup and repeat, both repos | Pass | Ran the cleanup twice in each disposable checkout. All four exits were 0; tracked source diff was empty. |
 | B04 rebuild and lock recovery | Pass | The native build commands restored and rebuilt from isolated checkouts after cleanup. Independent cross-process fixtures refused contention and recovered the same lock after the isolated owning PowerShell process was terminated in both repositories. Build outcome rows record other gates. |
@@ -72,7 +72,7 @@ Companion report on the same QA branch. [Companion report](</private/tmp/qa-2026
 | L05 Chat | Pending | Both standalone Ollama turns streamed successfully, remembered the nickname and reopened after reload through All saved chats with the original provider route. Regeneration passed. Stop, image, attachment context and provider-failure checks have separate dispositions. |
 | L06 shipped Council teams and five hosts | Fail | All 33 enabled shipped teams received a fixture through installed Chat. The ledger records the actual verified outcomes and retests. Five distinct hosts completed the separate live General Council. |
 | L07 context and synthesis | Fail | Explicit 4,096 and 16,384-token roads on the same RX 7900 XTX route completed both arithmetic fixtures. The structured fact-retention fixture missed required evidence at both budgets. The distinct 32,768-token M1 Max test reached the 360-second client deadline. |
-| L08 NUTS and all model routes | Pass | The 71-case NUTS scenario completed across five model routes with 355 stored receipts and 109 correct. Rejoin resumed the original run ID. The separate per-variant inference coverage row records the broader inventory. |
+| L08 NUTS five-host benchmark | Pass | The 71-case NUTS scenario completed across five model routes with 355 stored receipts and 109 correct. Rejoin resumed the original run ID. The separate per-variant inference coverage row records the broader inventory. |
 | L09 LoRA readiness and training | Blocked | The installed Neo managed training backend reported missing torch. The RTX 3060 base and LoRA tags were compared separately against three new held-out cases. |
 | L10 specialist translation, OCR/vision and tools | Fail | The German and French translation Council dispatched on two TranslateGemma hosts and synthesized on RX 7900 XTX Qwen. The first output retained the German fixture and truncated the French portion. Direct Neo guard, tool selection, OCR and embedding probes passed. |
 | L11 Chat/Council development | Blocked | Direct installed operator jobs passed, but Setup Council failed at model selection and sandbox integrity failures stop guest execution. Separate Chat/Council C# and Python run with approvals and workspace checks remains open. |
@@ -89,7 +89,7 @@ Companion report on the same QA branch. [Companion report](</private/tmp/qa-2026
 | P03 spreadsheet authoring and calculation | Pass | Created a blank workbook in the ribbon, entered 12/18/30 and used the formula ribbon for Sum/Average. Editor, canvas and standalone presentation exposed 60/20. |
 | P03 remaining spreadsheet operations | Pending | Chart binding, relative/absolute reference testing, style, sort, filter, workbook import/export and linked AI remain open. |
 | P04 image/shape and Layers smoke | Pass | Imported qa-field-station.png; it rendered after native reopen and in standalone HTML. Inserted rectangle on page 2 and saw the shape in Layers. |
-| P04 extended drawing and Picture Studio | Pending | Connectors/freehand, picture crop and adjustment, ordering round trip and raster/SVG export remain open. |
+| P04 extended drawing and Picture Studio | Pending | Native PNG import, Picture Studio shape and layer history, canvas crop and save passed. Native reopen with the saved crop, freehand/connectors and raster/SVG export remain unverified. |
 | P05 Video Studio trim | Pass | Imported known synthetic qa-observatory WebM, changed trim bounds from 0–2.07 s to 0.25–1.75 s and inserted a 1.5 s timeline clip. |
 | P05 extended media, conversion and streaming | Pending | Playback sync, captions, audio edits, converter/cancellation and approved local streaming remain open. |
 | P06 plain Chat panel smoke | Pass | Inserted Chat in Panel Studio, saved Readings chat, saw preview messages in standalone HTML on the readings page. |
@@ -119,7 +119,8 @@ Companion report on the same QA branch. [Companion report](</private/tmp/qa-2026
 | --- | --- | --- |
 | A01 pre-exit health and installed Help retest | Pass | Both installed health endpoints returned HTTP 200. LocalGPT served 8,924 bytes and PublisherStudio 8,832 bytes at `/help-docs/index.html`. This check preceded the separately recorded LocalGPT process exit. |
 | A01 concurrent QA browser workload and memory pressure | Fail | Around 18:56 CET macOS displayed its application-memory exhaustion dialog. The owner supplied a screenshot measuring ChatGPT at 6.65 GB, Edge at 1.76 GB and PublisherStudio at 1.44 GB at that moment. Closed the isolated Edge InPrivate window and stopped opening new test surfaces. This aggregate application snapshot and the kernel’s earlier LocalGPT low-swap event are distinct observations. |
-| A01 LocalGPT host under sustained shared load | Fail | At 18:42:07 CET on December 5 the macOS kernel recorded LocalGPT PID 3086 occupying 18,030 MiB of compressed memory and terminated it due to low swap. The installed launcher then logged exit 137 at 18:42:11 for origin 49466. PublisherStudio and Neo Ollama kept their listeners. The ordinary installed-icon reopen was delivered to the existing wrapper and did not restore the web listener. |
+| A01 LocalGPT host under sustained shared load | Fail | At 18:42:07 CET on December 5 the macOS kernel recorded LocalGPT PID 3086 using more than half of compressed memory (18,030 MiB in the kernel message) and terminated it due to low swap. The installed launcher then logged exit 137 at 18:42:11 for origin 49466. PublisherStudio and Neo Ollama kept their listeners. The ordinary installed-icon reopen was delivered to the existing wrapper and did not restore the web listener. |
+| A01 last installed health and Help check | Fail | At 19:02 CET PublisherStudio health and Help returned HTTP 200 on port 58071; the Help index was 8,832 bytes. Neo Ollama API version returned HTTP 200 on port 11434. LocalGPT health and Help on port 49466 refused the connection and had no listener after PID 3086 exited. No installed app or Ollama was moved. |
 | B01 LocalGPT cold and warm restore retry | Pass | Network-approved isolated cold .NET restore completed using its fresh package cache. A repeat with the same cache exited zero and reported that all projects were up to date. |
 | B01 PublisherStudio cold and warm restore retry | Pass | Network-approved isolated cold .NET restore completed, including the bundled wire protocol package. A repeat with the same cache exited zero. |
 | B02 LocalGPT Debug gate retry | Fail | Exit 1. Embedded-resource and LocalAI validations ran. Test-MacLauncher.ps1 stopped at line 103 with Launcher did not start its own web host. The fixture had passed in its earlier standalone execution. |
@@ -142,7 +143,7 @@ Companion report on the same QA branch. [Companion report](</private/tmp/qa-2026
 | B06 PublisherStudio fresh HTML and complete PDF | Pass | The native unsigned release preparation verified one new DocFX help snapshot. Link/accessibility preflight counted 813 HTML files, including 789 API pages. The PDF had 2,846 pages. Rendered pages 21 and 38 and visually checked their multiline diagram labels. |
 | B07 PublisherStudio older-source templates through installed API | Pass | The installed publication API validated, saved and reopened both historical 5.0.8 source fixture files. Business Presentation retained 5 pages and 30 objects. Photo Blog retained 4 pages and 14 objects. All exact IDs and both titles stayed stable. Both source files used format 1.58. |
 | L05 standalone Chat regeneration | Pass | The longer scratch turn displayed stream acceptance and rendered a list. Regenerate was scoped to its exact assistant response and the earlier two turns survived. No standalone per-response Stop control was exposed in the observed UI. |
-| S06 loaded Setup Guide intake and reconnect | Pending | The maintained guide initially reported one unavailable provider route during shared load. Retried in installed Chat with five routes across four hosts, run 3597bc9b-5263-410a-a6c2-5cf8e3861bc9. Setup intake produced the blocking choice a7a35044. The UI entered a rendering-circuit failure before confirming the response. Runtime installation and verifier receipts remain open. |
+| S06 loaded Setup Guide intake and reconnect | Pending | The maintained guide initially reported one unavailable provider route during shared load. Retried in installed Chat with five routes across four hosts, run 3597bc9b-5263-410a-a6c2-5cf8e3861bc9. Setup intake produced the blocking choice a7a35044. The UI entered a rendering-circuit failure before confirming the response. macOS then terminated the installed host through low swap. The answer, runtime installation and verifier receipts remain open. |
 | L12 live browser circuit recovery | Fail | After normal rejoin the interactive UI intermittently displayed its connection-interrupted alert while server-owned Councils remained live. Reproduced through the in-app browser and the native Edge window. The long-lived launcher log contains Blazor circuit errors reporting missing associations for components. |
 | L06 Configuration Steward shared-load five-host retry | Blocked | Installed Chat bound the five-host QA preset but preflight refused that specific run while the exact M1 Max qwen3.5:2b route was unavailable. The same route had already contributed during the completed all-five runs. The read-only installed health endpoint returned separately. |
 | P01 PublisherStudio grid and canvas zoom | Pass | In the recovered five-page QA Business Presentation, View → Show toggled Grid to checked and back. The canvas zoom step changed 80% to 85%, and the opposite step restored the slider and exact input to 80%. |
@@ -157,6 +158,7 @@ Companion report on the same QA branch. [Companion report](</private/tmp/qa-2026
 | P06 Component Studio responsive preview and long-message scroll | Pass | At the 390 px phone simulator the list was 281 px high and held 5,033 px of content, with scrollTop 4,752 at the newest reply. At the wide preset the list was 146 px high. The composer and Send stayed within both preview frames. |
 | P07 related 1-Wire AI Chat request and result | Pass | PublisherStudio showed 60 for the short fixture. Both launchers recorded CouncilRequest, WorkAccepted and WorkResult with correlation c5027c81-57ac-4b4c-a7d1-5dcae6e2533d. LocalGPT durable audit b15f4928-a91d-4574-a02d-0f5e06a1b635 identifies RX 7900 XTX qwen3.5:9b. |
 | P07 long Markdown and Unicode in phone preview | Fail | The 1,062-character fixture completed through LocalGPT run 0f3d575c-ab5c-440b-a653-76525dc15a2c and wire correlation 9a363ff7-6f5b-42e1-ba43-189ee2c8fbef. 06:30 and café survived and bold rendered. The returned Markdown heading and table appeared as literal markup. |
+| B03 LocalGPT native arm64 package and manifest | Pass | Build-Release.ps1 -Runtime osx-arm64 -AllowUnsignedMacPackages -PreparedDocumentationRoot used the installed verified 8.2.9 Help tree and exited zero. Developer ID signing verified for 18 Mach-O components and the app. hdiutil verified the generated disk-image checksum. The final installer PKG had a valid Apple developer distribution signature. All 12 release manifest entries matched. The DMG was 532,005,049 bytes, the PKG 490,556,582 bytes and the tar.gz 487,681,147 bytes. See macos-arm64-release-sha256s.txt. Notarization was skipped. |
 | B03 PublisherStudio native arm64 package and manifest | Pass | The release entry point exited 0 with the existing configured local signing identity and notarization skipped. Produced the full DMG (238,372,768 bytes), PKG (220,653,061 bytes) and tar.gz (219,536,528 bytes). All release checksum entries matched, disk-image checksum passed and the final PKG had a valid Apple developer distribution signature when verified with normal macOS trust access. |
 | P05 installed PublisherStudio converter request and capability status | Blocked | The installed converter advertised 14 presets and no available FFmpeg runtime. A malformed options request returned HTTP 400. A valid half-second WAV to Opus request returned HTTP 500 and the application logged FFmpeg is not available before a job was queued. |
 | P08 PublisherStudio JavaScript regression suite | Pass | Node standard test runner finished all 51 source regression tests, with 51 passed, 0 failed and 0 skipped. The suite includes separate reciprocal 1-Wire and responsive Mermaid contracts. |
@@ -173,7 +175,7 @@ Companion report on the same QA branch. [Companion report](</private/tmp/qa-2026
 | W01 German specialist transport and preserved variables | Pass | Matched Invoke, ApprovalRequired, WorkAccepted and WorkResult on both peers. PublisherStudio displayed translategemma:4b and LocalGPT consumed the exact approval once. |
 | L06 large installed API Council | Fail | The installed diagnostics Council recorded 253 distinct routes, 253 independent answer attempts, 253 review attempts and 195 logged recoveries. It returned the expected sum 42 in 914ec3f8-343b-495f-8f70-010e3586f962. At the effective 2,048 context and 256 output token settings, 449 replies on 152 distinct routes were usable and 252 of 701 steps reported errors. |
 | L06 five model-weight boundary routes | Fail | The closest excluded route on each host received a 2K arithmetic retest, c8ee8456-524c-4e7d-aeea-eeead2059604. Steam Deck returned nine usable steps. The other four exact routes reported eight errors across context, startup and reachability checks. Final answer was 2, expected 42. |
-| L06 Neon Relay full match | Pending | Run dc0bd300 logs 19 consumed player inputs. Latest observed phase was round 38, Pass keyboard to Player 1 · loop 10/10 · X revision 10. |
+| L06 Neon Relay full match | Pending | Run dc0bd300 logs 19 consumed player inputs. Latest logged phase was round 38, Pass keyboard to Player 1 · loop 10/10 · X revision 10. The last visible human request was Player 2 in loop 10. The browser circuit failed before confirmation and macOS subsequently terminated the installed host. |
 | L10 Neo embedding route inventory | Fail | All 7 catalogued loopback embedding routes received the same relevance case. 6 passed cosine ordering. The route ledger records timeouts and successful scores. |
 | L08 entire installed inventory, per-model execution | Blocked | Inventory contains 315 distinct provider-qualified rows. The large fixture selected 253 completion routes. The per-model file records 18 routes without text completion, 13 dedicated specialist routes and 31 above the selected shared-load weight ceilings. Dedicated sample results are tracked separately. |
 
@@ -233,9 +235,28 @@ Catalog capability flags are provider metadata. An individual model can expose s
 
 Installed LocalGPT saved the four LAN Ollama provider routes alongside loopback and two named QA model presets. Shared-load model weight ceilings were 4 GiB Neo, 20 GiB M1 Max, 8 GiB RTX 3060, 18 GiB RX 7900 XTX and 4 GiB Steam Deck. The two apps and the Ollama services stayed in their existing installation paths.
 
+## Review
+
+### Installed runtime and memory
+
+Both installed apps served the original profiles, Help and scratch artifacts earlier in the run. At 18:42 CET macOS terminated the LocalGPT web host on low swap. Ordinary icon reopen left the old origin unserved. The 18:56 CET macOS alert captured 6.65 GB for ChatGPT, 1.76 GB for Edge and 1.44 GB for PublisherStudio. QA browser sessions and source builds also ran concurrently. The kernel identified the terminated web host and low swap as the termination reason. The isolated Edge window and four approved QA tabs were released. Two unreachable Council error tabs could not be closed through browser control. No forced restart of the remaining launcher was performed.
+
+### Council and model coverage
+
+All 33 shipped teams ran a relevant fixture. General reached 60 using five hosts and rejoined by the same run ID. Kernel completed 12 loops and Green Dragon completed three. The large Council returned 42 with 253 initial attempts and 253 reviews. It had 449 usable steps across 152 routes and 252 error steps. Its 195 recovery events included 152 provider startup timeouts, 34 provider failures and nine empty answers. The boundary retry used one omitted model per host and returned 2 instead of 42. A route-specific timeout or preflight refusal under shared load establishes that attempt’s outcome. NUTS stored all 355 receipts and returned 109 correct. The LoRA comparison returned six provider errors and yielded no comparative quality score. No quality gain from NUTS role assignment was isolated in this run.
+
+### Development, runtime dependencies and packaging
+
+Managed Python, Node/npm and .NET/C# jobs in the installed app returned their exact 42 markers. The installed Python.NET probe failed. Torch, Wasmer/Clang and PublisherStudio FFmpeg were unavailable. The signed Hyperlight CLI digest mismatched the installed manifest and blocked the guest before it ran. The successful arm64 native release packages and fresh HTML/PDF builds are ready for inspection. The rows retain the earlier spaced-path quoting, launcher lifecycle, PDF browser-print and signing modes. Installed runtime observations used the owner’s existing copies throughout. The PublisherStudio older-format comparison uses the 5.0.8 source checkpoint as an explicit assumption.
+
+### PublisherStudio and reciprocal 1-Wire
+
+The saved pairing worked through a live handshake, scoped approvals, linked ribbon Chat and the exact-once note delivery. Session verification and MFA are separate from the saved pairing. German Story translation preserved meaning, the variable, time and Unicode but merged two paragraphs. The French denial, missing spreadsheet Council participants, RichEdit error and OCR timeout have separate receipts. The canvas, standalone navigation, native save and both spreadsheet totals worked. The phone preview contained the AI Chat composer and message list. Long AI Markdown rendered its headings and table as literal text. The standalone export could not play the trimmed WebM. Converter, full export compatibility and generated media remain open.
+
+
 ## Handoff
 
-Main matrix 72 Pass, 40 Fail, 20 Blocked, 20 Pending, 2 Not applicable.
+Main matrix 74 Pass, 41 Fail, 20 Blocked, 19 Pending, 2 Not applicable.
 
 Council team fixtures 15 Pass, 18 Fail, 0 Blocked, 0 Pending.
 
@@ -245,4 +266,4 @@ Case IDs with remaining work by recorded disposition
 
 - **Fail** — A01, B02, B03, B06, L01, L03, L06, L07, L09, L10, L12, P02, P07, P09, S01, S03, S06, W01, W02, W04.
 - **Blocked** — A03, B05, L03, L06, L08, L09, L10, L11, LM01, LM02, LM03, LM04, P05, P09, S03, S04, S05, W02, W03.
-- **Pending** — A01, B03, B07, L01, L02, L04, L05, L06, L12, P01, P03, P04, P05, P06, P08, P09, S02, S06, W04, W05.
+- **Pending** — A01, B07, L01, L02, L04, L05, L06, L12, P01, P03, P04, P05, P06, P08, P09, S02, S06, W04, W05.
