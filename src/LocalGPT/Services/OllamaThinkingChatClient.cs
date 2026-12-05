@@ -233,6 +233,9 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                     return CreateFailureResponse("Ollama returned no response. Verify that the selected model is available and the local runtime is healthy.");
                 }
 
+                if (!automaticToolsEnabled)
+                    break;
+
                 var toolCalls = response.Message?.ToolCalls;
                 if (toolCalls is not { Count: > 0 } && response.Message is { Content.Length: > 0 } message && functionCallRecovery is not null)
                 {
@@ -312,6 +315,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
             var missingFinalAnswerNotice = await GetPromptAsync("MissingFinalAnswerNotice", cancellationToken).ConfigureAwait(false);
             var formatter = formatterFactory.Create(protocolResolver.Resolve(providerOptions), missingFinalAnswerNotice);
             var conversation = await CreateConversationAsync(messages, cancellationToken).ConfigureAwait(false);
+            var recovery = automaticToolsEnabled ? functionCallRecovery : null;
 
             for (var round = 0; round <= MaxAutomaticToolRounds; round++)
             {
@@ -414,7 +418,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                     if (chunk?.PromptEvalCount is not null || chunk?.EvalCount is not null)
                         logger.LogInformation("Ollama observed token usage for {Model} at {Provider}: prompt {PromptTokens}, output {OutputTokens}, allocated context {Context}.",
                             model, http.BaseAddress?.Authority, chunk?.PromptEvalCount, chunk?.EvalCount, request.Options?.NumCtx);
-                    if (chunk?.Message?.ToolCalls is { Count: > 0 } chunkCalls)
+                    if (automaticToolsEnabled && chunk?.Message?.ToolCalls is { Count: > 0 } chunkCalls)
                         toolCalls.AddRange(chunkCalls);
 
                     // Whitespace can arrive as its own streamed token. Dropping whitespace-only chunks here
@@ -457,7 +461,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                             pendingContent.Append(chunk.Message.Content);
                             if (!string.IsNullOrWhiteSpace(pendingContent.ToString()))
                             {
-                                bufferPotentialFunctionText = functionCallRecovery?.LooksLikeStructuredFunctionCall(pendingContent.ToString()) == true;
+                                bufferPotentialFunctionText = recovery?.LooksLikeStructuredFunctionCall(pendingContent.ToString()) == true;
                                 contentModeDecided = true;
                                 if (!bufferPotentialFunctionText)
                                 {
@@ -510,9 +514,9 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                 }
 
                 toolCalls = DeduplicateToolCalls(toolCalls);
-                if (toolCalls.Count == 0 && bufferPotentialFunctionText && functionCallRecovery is not null)
+                if (toolCalls.Count == 0 && bufferPotentialFunctionText && recovery is not null)
                 {
-                    var recovered = functionCallRecovery.Recover(assistantContent.ToString(), automaticInvocation: true);
+                    var recovered = recovery.Recover(assistantContent.ToString(), automaticInvocation: true);
                     if (recovered.Recognized)
                     {
                         pendingContent.Clear();
@@ -532,9 +536,9 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                     }
                 }
                 else if (toolCalls.Count == 0
-                    && functionCallRecovery is not null
+                    && recovery is not null
                     && assistantContent.Length > 0
-                    && functionCallRecovery.RecoverTagged(assistantContent.ToString(), automaticInvocation: true) is { Recognized: true } taggedRecovery)
+                    && recovery.RecoverTagged(assistantContent.ToString(), automaticInvocation: true) is { Recognized: true } taggedRecovery)
                 {
                     // The model wrote the explicit tag after prose, so the first-chunk gate above did not buffer it.
                     // The prose was already streamed; keep it out of re-emission and only route the calls through the registry.
@@ -548,10 +552,10 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                         yield return taggedRecoveryUpdate;
                 }
                 else if (toolCalls.Count == 0
-                    && functionCallRecovery is not null
+                    && recovery is not null
                     && string.IsNullOrWhiteSpace(assistantContent.ToString())
                     && assistantThinking.Length > 0
-                    && functionCallRecovery.RecoverTagged(assistantThinking.ToString(), automaticInvocation: true) is { Recognized: true } thinkingRecovery)
+                    && recovery.RecoverTagged(assistantThinking.ToString(), automaticInvocation: true) is { Recognized: true } thinkingRecovery)
                 {
                     // Some models (gemma4:26b) write the complete explicit call tag into the thinking channel and never
                     // emit an answer. Route it through the normal registry and approval policy instead of losing the work.
