@@ -193,4 +193,16 @@ Run `ae9e12f1` had 299 task receipts of 83,070 planned measurements (0.36%). The
 
 The installed acceptance matrix remains open for its pending and blocked cases. Complete the active benchmark and reconcile planned coverage, then track the unreachable host and remaining capability fixtures. Retest changes on the target installed package. The launch, restart and update checks need the owner's allowed interruption window, and 1-Wire renewal needs the owner's MFA. The completed checks, reproduced defects and outstanding cases are recorded in the two QA reports.
 
+### First completed route · `qwen3.5:2b` on localhost
+
+The first route produced all 355 planned receipts between 13:24 and 17:23 CET on 5 December. It passed 184 cases, answered 21 incorrectly in the required format, finished 149 responses outside the required format, and left one response incomplete. Twenty case IDs had zero passes across all five profiles. Fifteen of those twenty also had zero responses in the required format. Start follow-up with response-schema enforcement and bounded repair for the format failures. Use clean rubric examples and a separate evaluation split for cases that returned valid structured answers with incorrect values. These counts apply to the first route only.
+
+| Profile | Planned context / output tokens | Passes |
+| --- | ---: | ---: |
+| 1 of 5 | 2,048 / 128 | 34 of 71 |
+| 2 of 5 | 9,728 / 352 | 33 of 71 |
+| 3 of 5 | 17,408 / 576 | 35 of 71 |
+| 4 of 5 | 25,088 / 800 | 40 of 71 |
+| 5 of 5 | 32,768 / 1,024 | 42 of 71 |
+
 Final listener inspection confirmed the original LocalGPT and PublisherStudio PIDs 25590 and 25721 and Ollama PID 25276. Both apps remained running. The benchmark and both comparison runs finished. A separate Setup Council question remained pending in the installed inbox. The operator terminal showed zero active jobs after fixture generation. No source fix or deployed replacement was made.
