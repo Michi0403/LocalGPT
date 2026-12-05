@@ -999,7 +999,7 @@
         </LocalGptFormLayoutSurface>
         <details class="chat-session-tools-ribbon" data-testid="chat-session-tools-ribbon" open="@(BrowserSandbox == "1")">
             <summary>
-                <span>@Localization.GetText("Running session tools")</span>
+                <span>@Localization.GetText("Running session tools") · Hyperlight and browser C/C++</span>
                 <small>@(ActiveCouncilRun is not null
                     ? $"Round {ActiveCouncilRun.CurrentRound} · {ActiveCouncilRun.Phase}"
                     : ActiveLiveCouncilSession is not null

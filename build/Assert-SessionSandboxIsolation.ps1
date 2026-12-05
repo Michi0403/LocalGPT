@@ -92,8 +92,13 @@ Assert-SourceContains $guestControls 'SandboxLanguageOptions => SandboxRuns\.Lan
 Assert-SourceContains $ui '<iframe[^>]+data-testid="session-sandbox-browser-frame"[^>]+src="browser-compiler/index\.html\?embedded=1"' 'shared workbench embeds the complete C and C++ editor'
 Assert-SourceContains $ui 'allow="cross-origin-isolated"' 'delegate isolation to same-origin compiler frame'
 Assert-SourceContains $ui 'sandbox="allow-scripts allow-same-origin allow-downloads"' 'compiler frame has explicit bounded browser permissions'
-Assert-SourceContains $ui 'href="@BrowserSandboxUrl" data-enhance-nav="false"' 'opening the inline compiler loads a fresh isolated parent document'
-Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' '"/chat"[\s\S]*?"/install"[\s\S]*?"/project-maintenance"[\s\S]*?TryGetValue\("browserSandbox"' 'all compiler surfaces require explicit opt-in for isolation headers'
+Assert-SourceContains $ui 'data-testid="session-sandbox-workspace" open>' 'both runtimes are visible when the compiler section opens'
+Assert-SourceContains $ui 'loading="lazy"' 'the embedded compiler loads when the panel is in view'
+Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' '"/chat"[\s\S]*?"/install"[\s\S]*?"/project-maintenance",[ ]*StringComparison.OrdinalIgnoreCase\)\)\s*\{\s*context.Response.Headers\["Cross-Origin-Opener-Policy"\]' 'all compiler pages receive isolation on their initial document request'
+Assert-SourceContains 'src/LocalGPT/Components/App.razor' '<body data-enhance-nav="false">' 'compiler navigation receives the document isolation headers'
+if (([IO.File]::ReadAllText((Join-Path $root $ui))) -match 'BrowserSandboxRequested|BrowserSandboxUrl') {
+    throw 'The integrated browser compiler must open with the Hyperlight panel.'
+}
 Assert-SourceContains 'Build-Release.ps1' 'Install-ReleaseBrowserCompiler -PayloadDirectory \$publishFolder[\s\S]*?Install-ReleaseBrowserCompiler -PayloadDirectory \$appFolder' 'both Unix and Windows release payloads stage the browser toolchain'
 Assert-SourceContains 'src/LocalGPT/Program.Middleware.cs' "frame-ancestors 'self'" 'compiler CSP permits only same-origin embedding'
 Assert-SourceContains ($browser + 'workbench.mjs') 'worker\.postMessage\(request\)' 'compile and execute requests are actually handed to the worker'

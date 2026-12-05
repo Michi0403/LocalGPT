@@ -1,12 +1,11 @@
 @inject ISessionSandboxExecutionService SandboxRuns
 @inject ICodeDomSourceService CodeDomSources
-@inject NavigationManager Navigation
 @inject ISupervisedTaskRunner TaskRunner
 @inject ILogger<IsolatedCompilerWorkbench> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
 
-<details class="session-sandbox-panel" data-testid="session-sandbox-workspace" open="@BrowserSandboxRequested">
+<details class="session-sandbox-panel" data-testid="session-sandbox-workspace" open>
     <summary>Session code sandboxes · Hyperlight and browser C/C++ · @TotalRunningSandboxes running</summary>
     <div class="session-sandbox-body" aria-label="Isolated compilers and session execution">
         <div class="session-sandbox-provider" role="region" aria-label="Hyperlight micro-VM">
@@ -93,19 +92,12 @@
             }
         </div>
         <div class="session-sandbox-provider" role="region" aria-label="Browser WASIX compiler">
-            <h4>Browser WASIX compiler</h4>
+            <h4>Browser C/C++ compiler</h4>
             <p class="memory-status">Compile C or C++ and run WebAssembly on this device. Source and output stay in the browser.</p>
-            @if (BrowserSandboxRequested)
-            {
-                <iframe class="session-sandbox-browser-frame" data-testid="session-sandbox-browser-frame"
-                        src="browser-compiler/index.html?embedded=1" title="Client-side C and C++ WASIX compiler"
-                        allow="cross-origin-isolated" sandbox="allow-scripts allow-same-origin allow-downloads" referrerpolicy="no-referrer"></iframe>
-            }
-            else
-            {
-                <a class="btn btn-outline-secondary" href="@BrowserSandboxUrl" data-enhance-nav="false">Open C/C++ compiler here</a>
-                <p class="memory-status">Opening the compiler reloads this page to enable browser isolation. Save unsent edits first.</p>
-            }
+            <iframe class="session-sandbox-browser-frame" data-testid="session-sandbox-browser-frame"
+                    src="browser-compiler/index.html?embedded=1" title="Client-side C and C++ WASIX compiler"
+                    loading="lazy" allow="cross-origin-isolated" sandbox="allow-scripts allow-same-origin allow-downloads"
+                    referrerpolicy="no-referrer"></iframe>
             <a href="browser-compiler/index.html" target="_blank" rel="noopener noreferrer" data-testid="browser-wasix-workbench">Open in a separate tab</a>
         </div>
     </div>

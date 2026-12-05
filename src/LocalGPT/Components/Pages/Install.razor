@@ -1002,7 +1002,7 @@
                     <DxButton Text='@T("Install.Toolchains.Refresh", "Refresh stored toolchains")' Enabled="@(!IsToolchainBusy)" Click="RefreshCompilerInstallationsAsync" />
                 </div>
             </div>
-            <IsolatedCompilerWorkbench ReturnAnchor="toolchains" />
+            <IsolatedCompilerWorkbench />
             <label class="toolchain-search-roots">
                 @T("Install.Toolchains.CustomRoots", "Additional search roots (one path per line)")
                 <DxMemo @bind-Text="ToolchainSearchRoots" Rows="3" NullText="/opt/custom-toolchains&#10;C:\Toolchains" />

@@ -80,15 +80,14 @@ namespace LocalGPT
                     await next(context).ConfigureAwait(false);
                 });
                 MapMcpGateway(app, logger);
-                // WASIX requires a cross-origin-isolated document. Keep these headers local to
-                // the browser workbench and the compiler surfaces that explicitly request isolation.
+                // WASIX requires a cross-origin-isolated parent document. Apply this when the
+                // compiler routes are first loaded so the embedded editor can start in place.
                 app.Use(async (context, next) =>
                 {
                     var path = context.Request.Path.Value?.TrimEnd('/');
-                    if ((string.Equals(path, "/chat", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(path, "/install", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(path, "/project-maintenance", StringComparison.OrdinalIgnoreCase)) &&
-                        context.Request.Query.TryGetValue("browserSandbox", out var browserSandbox) && browserSandbox.ToString() == "1")
+                    if (string.Equals(path, "/chat", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(path, "/install", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(path, "/project-maintenance", StringComparison.OrdinalIgnoreCase))
                     {
                         context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
                         context.Response.Headers["Cross-Origin-Embedder-Policy"] = "require-corp";

@@ -1,6 +1,5 @@
 using LocalGPT.BusinessObjects;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.WebUtilities;
 
 namespace LocalGPT.Components.Shared;
 
@@ -13,8 +12,6 @@ public partial class IsolatedCompilerWorkbench : IDisposable
     [Parameter] public Guid? ProjectId { get; set; }
     /// <summary>The active Council run available in the guest session selector.</summary>
     [Parameter] public Guid? CouncilRunId { get; set; }
-    /// <summary>The anchor to reopen when enabling document isolation.</summary>
-    [Parameter] public string? ReturnAnchor { get; set; }
 
     private bool isDisposed;
     /// <summary>Temporary identifier for an unsaved Chat execution session.</summary>
@@ -72,18 +69,6 @@ public partial class IsolatedCompilerWorkbench : IDisposable
     private IReadOnlyList<LocalGptSelectionOption<string>> SandboxLanguageOptions => SandboxRuns.Languages
         .Select(language => new LocalGptSelectionOption<string>(language.Key, language.DisplayName))
         .ToArray();
-
-    private bool BrowserSandboxRequested => QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query)
-        .TryGetValue("browserSandbox", out var value) && value.ToString() == "1";
-
-    private string BrowserSandboxUrl
-    {
-        get
-        {
-            var isolatedUri = Navigation.GetUriWithQueryParameter("browserSandbox", "1");
-            return ReturnAnchor is null ? isolatedUri : new UriBuilder(isolatedUri) { Fragment = ReturnAnchor }.Uri.AbsoluteUri;
-        }
-    }
 
     private IReadOnlyList<SessionSandboxRunSnapshot> SessionSandboxRuns => SandboxRuns.ListRuns(EffectiveSandboxSessionId);
     private int TotalRunningSandboxes => SandboxRuns.ListRuns().Count(run => run.Status is "Queued" or "Running");

@@ -232,7 +232,7 @@
             <h2>@T("ProjectMaintenance.Compilers", "Compiler installations")</h2>
             <p>@T("ProjectMaintenance.CompilerHelp", "Discovery checks PATH, common installation directories, and optional custom roots. Version probes and builds run only after fresh confirmation.")</p>
             <div id="isolated-compilers">
-                <IsolatedCompilerWorkbench ProjectId="@selectedProjectId" ReturnAnchor="isolated-compilers" />
+                <IsolatedCompilerWorkbench ProjectId="@selectedProjectId" />
             </div>
             <label>@T("ProjectMaintenance.CustomCompilerRoots", "Additional compiler search roots")
                 <DxMemo @bind-Text="customCompilerRoots" Rows="3" NullText="D:\SDKs\dotnet&#10;D:\Toolchains\jdk-23" />
