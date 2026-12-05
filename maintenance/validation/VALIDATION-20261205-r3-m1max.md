@@ -273,3 +273,17 @@ The RX 7900 XTX `qwen3.5:2b` route completed its 355 measurements at 20:07 CET w
 ### Help PDF visual retest
 
 Poppler rendering of page 1 of the newly built 8.3.2 Help PDF reproduced the RX 7900 XTX report's four missing-glyph boxes beside the decorative sparkles. The covered characters are U+FF65 and U+FF9F. `codex/fix/pdf-cover-glyphs` commit `ff3a4a98` replaces them in both print ornaments with a middle dot and degree sign. A one-page Edge PDF using the actual updated LocalGPT and PublisherStudio cover and document CSS rendered all four ornaments correctly in Poppler. The signed candidate listed above was built before this visual correction. A complete rebuilt Help PDF on both macOS and Windows remains an acceptance check.
+
+### Cross-host assessment and training follow-up
+
+The first three completed routes used the same `qwen3.5:2b` provider tag, 71 cases, and five profile settings in the same NUTS run. The comparison uses application receipts only. Treat route differences as observations until the exact served checkpoint, quantization and effective provider settings are verified on all three endpoints.
+
+| Route | Pass | Correct format, wrong answer | Completed with invalid format | Incomplete | Case IDs failing all five profiles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| M1 Max | 184 | 21 | 149 | 1 | 20 |
+| RTX 3060 | 176 | 36 | 142 | 1 | 34 |
+| RX 7900 XTX | 214 | 31 | 109 | 1 | 24 |
+
+Thirteen case IDs failed all 15 attempts across the three hosts. Ten of those produced zero valid-format responses, including the first Setup, Neural Training, Program Compiler and Publisher Panel cases plus Layout Reading Order. `whisper-assistant 2` produced the expected format in 14 of 15 attempts and failed correctness all 15 times. `green-dragon-runtime-story 2` and `powershell-build-development 2` produced valid format in 5 and 2 attempts respectively and failed correctness throughout. Case names identify test fixtures, not a confirmed failure of a downstream tool implementation.
+
+Use those two failure groups for distinct training checks. For format failures, first capture the raw final-answer and typed-argument boundary with a base-model control and verify schema enforcement through the actual DX workbench. For correct-format semantic failures, collect reviewed examples that vary the task wording, required arguments and reference outputs. Keep the 71 assessment cases frozen, retain unseen prompts and relative paths, and compare any adapter with the exact base checkpoint on the same host and all five profiles before attempting to promote it. The training catalog should classify each route by its supported capabilities and available original checkpoint before opening a training workflow. The Steam Deck and other queued routes remain outside this completed-route comparison.
