@@ -1,0 +1,8 @@
+{
+  "ollamaTags": 59,
+  "openAiCompatibleTags": 59,
+  "identicalTags": true,
+  "openAiCompatibleModel": "llama3.2:3b",
+  "openAiCompatibleCompletion": true,
+  "neoRecheck": "TaskCanceledException"
+}

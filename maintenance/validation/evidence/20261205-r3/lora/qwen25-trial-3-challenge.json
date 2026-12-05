@@ -1,0 +1,279 @@
+{
+  "label": "qwen25-trial-3",
+  "split": "challenge",
+  "fixture_sha256": "17ed3e3e22853419e9a9981f6d520dd10331d2e67e41ce14e241c03b94432600",
+  "device": "cuda",
+  "tool": [
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true,
+        "maxCharacters": true,
+        "offsetCharacters": true
+      },
+      "name_matches": true,
+      "exact": true
+    }
+  ],
+  "controls": [
+    true,
+    false,
+    true,
+    false
+  ],
+  "seconds": 86.005
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "tag": "qwen3:1.7b",
+    "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+    "fixture": "original",
+    "standalone": "wrong_function",
+    "schema_assisted": "wrong_arguments"
+  },
+  {
+    "tag": "qwen3:1.7b",
+    "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+    "fixture": "distinct_character_fingerprint",
+    "standalone": "wrong_function",
+    "schema_assisted": "wrong_arguments"
+  },
+  {
+    "tag": "qwen3.5:2b",
+    "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+    "fixture": "original",
+    "standalone": "wrong_function",
+    "schema_assisted": "pass"
+  },
+  {
+    "tag": "qwen3.5:2b",
+    "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+    "fixture": "distinct_character_fingerprint",
+    "standalone": "wrong_function",
+    "schema_assisted": "pass"
+  }
+]

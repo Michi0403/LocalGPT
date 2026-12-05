@@ -1,0 +1,273 @@
+{
+  "hosts": {
+    "m1max": {
+      "inventory": 110,
+      "recorded": 110,
+      "dispositions": {
+        "probed": 104,
+        "no_matching_probe": 3,
+        "above_qa_size_budget": 3
+      }
+    },
+    "macbook-neo": {
+      "unavailable": {
+        "host": "macbook-neo",
+        "status": "timeout"
+      }
+    },
+    "rtx3060": {
+      "inventory": 59,
+      "recorded": 59,
+      "dispositions": {
+        "probed": 55,
+        "above_qa_size_budget": 4
+      }
+    },
+    "rx9070xt": {
+      "inventory": 65,
+      "recorded": 65,
+      "dispositions": {
+        "probed": 50,
+        "above_qa_size_budget": 15
+      }
+    },
+    "steam-deck": {
+      "inventory": 11,
+      "recorded": 11,
+      "dispositions": {
+        "probed": 9,
+        "above_qa_size_budget": 2
+      }
+    }
+  },
+  "probe_statuses": {
+    "completion": {
+      "rubric_mismatch": 81,
+      "pass": 99,
+      "timeout": 26,
+      "http_500": 4
+    },
+    "embedding": {
+      "pass": 8
+    },
+    "translation": {
+      "pass": 2,
+      "timeout": 1
+    },
+    "vision": {
+      "pass": 39,
+      "http_400": 2,
+      "rubric_mismatch": 11,
+      "timeout": 10,
+      "http_500": 3
+    },
+    "native": {
+      "not_advertised": 79,
+      "pass": 52,
+      "multiple_calls": 1,
+      "wrong_arguments": 11,
+      "missing_call": 34,
+      "timeout": 5,
+      "http_500": 2
+    },
+    "tagged_json": {
+      "missing_call": 76,
+      "pass": 34,
+      "wrong_function": 3,
+      "wrong_arguments": 8,
+      "JSONDecodeError": 1,
+      "timeout": 6,
+      "http_500": 4
+    },
+    "textual_dx": {
+      "wrong_arguments": 9,
+      "JSONDecodeError": 101,
+      "http_500": 6,
+      "wrong_function": 2,
+      "pass": 8,
+      "timeout": 6
+    },
+    "textual_dx_schema": {
+      "wrong_arguments": 36,
+      "wrong_function": 14,
+      "pass": 53,
+      "http_500": 8,
+      "JSONDecodeError": 15,
+      "timeout": 5,
+      "ValueError": 1
+    }
+  },
+  "tool_routes_tried": 184,
+  "tool_routes_exact_in_any_mode": 118,
+  "partitioned_catalog": {
+    "proposals": 245,
+    "unique_functions": 245,
+    "standalone": {
+      "timeout": 60,
+      "pass": 14,
+      "wrong_arguments": 8,
+      "wrong_function": 3,
+      "JSONDecodeError": 80,
+      "ValueError": 80
+    },
+    "schema_assisted": {
+      "timeout": 55,
+      "pass": 189,
+      "wrong_arguments": 1
+    },
+    "exact_in_either_mode": 189
+  },
+  "rtx_full_catalog": {
+    "proposals": 245,
+    "unique_functions": 245,
+    "standalone": {
+      "ValueError": 245
+    },
+    "schema_assisted": {
+      "pass": 241,
+      "wrong_arguments": 4
+    },
+    "exact_in_either_mode": 241
+  },
+  "rtx_catalog_retries": {
+    "proposals": 4,
+    "unique_functions": 4,
+    "standalone": {
+      "pass": 2,
+      "wrong_function": 2
+    },
+    "schema_assisted": {
+      "pass": 2,
+      "wrong_arguments": 2
+    },
+    "exact_in_either_mode": 3
+  },
+  "rtx_exact_functions_after_retries": 244,
+  "lead_catalogs": {
+    "m1max": {
+      "tag": "lfm3:1.7b",
+      "proposals": 245,
+      "unique_functions": 245,
+      "standalone": {
+        "JSONDecodeError": 65,
+        "wrong_arguments": 79,
+        "pass": 91,
+        "ValueError": 5,
+        "wrong_function": 5
+      },
+      "schema_assisted": {
+        "pass": 236,
+        "JSONDecodeError": 5,
+        "wrong_arguments": 4
+      },
+      "exact_in_either_mode": 236,
+      "retry": {
+        "proposals": 9,
+        "unique_functions": 9,
+        "standalone": {
+          "wrong_arguments": 2,
+          "pass": 7
+        },
+        "schema_assisted": {
+          "pass": 8,
+          "wrong_arguments": 1
+        },
+        "exact_in_either_mode": 8
+      },
+      "exact_functions_after_retries": 244
+    },
+    "rx9070xt": {
+      "tag": "qwen3.5:9b",
+      "proposals": 245,
+      "unique_functions": 245,
+      "standalone": {
+        "JSONDecodeError": 245
+      },
+      "schema_assisted": {
+        "timeout": 5,
+        "pass": 240
+      },
+      "exact_in_either_mode": 240,
+      "retry": {
+        "proposals": 5,
+        "unique_functions": 5,
+        "standalone": {
+          "pass": 2,
+          "wrong_arguments": 2,
+          "JSONDecodeError": 1
+        },
+        "schema_assisted": {
+          "http_400": 1,
+          "wrong_arguments": 3,
+          "pass": 1
+        },
+        "exact_in_either_mode": 2
+      },
+      "exact_functions_after_retries": 242
+    },
+    "steam-deck": {
+      "tag": "qwen3.5:2b",
+      "proposals": 245,
+      "unique_functions": 245,
+      "standalone": {
+        "JSONDecodeError": 175,
+        "timeout": 10,
+        "wrong_function": 10,
+        "wrong_arguments": 41,
+        "pass": 9
+      },
+      "schema_assisted": {
+        "pass": 233,
+        "wrong_arguments": 3,
+        "wrong_function": 9
+      },
+      "exact_in_either_mode": 233,
+      "retry": {
+        "proposals": 12,
+        "unique_functions": 12,
+        "standalone": {
+          "wrong_function": 4,
+          "wrong_arguments": 5,
+          "pass": 3
+        },
+        "schema_assisted": {
+          "wrong_arguments": 5,
+          "pass": 6,
+          "http_400": 1
+        },
+        "exact_in_either_mode": 7
+      },
+      "exact_functions_after_retries": 240
+    }
+  },
+  "exact_invoke_cross_model": [
+    {
+      "tag": "qwen3:1.7b",
+      "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+      "fixture": "original",
+      "standalone": "wrong_function",
+      "schema_assisted": "wrong_arguments"
+    },
+    {
+      "tag": "qwen3:1.7b",
+      "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+      "fixture": "distinct_character_fingerprint",
+      "standalone": "wrong_function",
+      "schema_assisted": "wrong_arguments"
+    },
+    {
+      "tag": "qwen3.5:2b",
+      "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+      "fixture": "original",
+      "standalone": "wrong_function",
+      "schema_assisted": "pass"
+    },
+    {
+      "tag": "qwen3.5:2b",
+      "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+      "fixture": "distinct_character_fingerprint",
+      "standalone": "wrong_function",
+      "schema_assisted": "pass"
+    }
+  ]
+}

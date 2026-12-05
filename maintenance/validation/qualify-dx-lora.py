@@ -339,9 +339,40 @@ def catalog_records(tokenizer, fixtures, add_structured_examples):
     return train, challenge
 
 
+def typed_copy_examples(tokenizer):
+    randomizer = random.Random(2119)
+    upload_requests = (
+        "From {path}, read up to {limit} characters after skipping the first {offset}.",
+        "Skip {offset} characters in {path}, then return a slice with a limit of {limit}.",
+        "Read the upload {path}. Start at character {offset}. Maximum length: {limit} characters.",
+        "Take a character window with offset {offset} and maximum size {limit} from {path}.",
+    )
+    for index in range(256):
+        size = randomizer.randrange(1, 2001)
+        offset = randomizer.randrange(0, 1101)
+        path = f"original/qa-typed-{index}-{randomizer.randrange(10000)}.txt"
+        row = {
+            "prompt": task_prompt(upload_requests[index % len(upload_requests)].format(
+                path=path, limit=size, offset=offset)),
+            "completion": json.dumps({"functionName": NAMES[3], "parameters": {
+                "relativePath": path, "maxCharacters": size, "offsetCharacters": offset}}),
+        }
+        yield chat_example(tokenizer, row, ("deployed", "benchmark")[(index // 4) % 2])
+
+    for request in ("Check first-launch readiness in {} form.", "Show initial configuration, {} please.",
+                    "Review first-start status and keep the output {}.", "I need the {} installation summary."):
+        for wording, compact in (("abbreviated", True), ("concise", True), ("brief", True),
+                                 ("comprehensive", False), ("detailed", False), ("complete", False)):
+            row = {
+                "prompt": task_prompt(request.format(wording)),
+                "completion": json.dumps({"functionName": NAMES[0], "parameters": {"compact": compact}}),
+            }
+            yield chat_example(tokenizer, row, "deployed")
+
+
 def prepare(root, base, steps, job, expanded=False, copy_paths=False, served_chat=False,
             benchmark_chat=False, varied_contracts=False, balanced_contracts=False, catalog_fixtures=None,
-            focused_contracts=False):
+            focused_contracts=False, typed_copy=False):
     root.mkdir(parents=True, exist_ok=True)
     split_definitions = {"train": (88 if expanded else 24, 431), "dev": (4, 623), "heldout": (6, 921)}
     control_tokenizer = None
@@ -370,6 +401,8 @@ def prepare(root, base, steps, job, expanded=False, copy_paths=False, served_cha
                     rows.extend(balanced_contract_examples(control_tokenizer))
                 if focused_contracts:
                     rows.extend(focused_control_examples(control_tokenizer))
+                if typed_copy:
+                    rows.extend(typed_copy_examples(control_tokenizer))
                 if catalog_fixtures is not None:
                     rows.extend(catalog_train)
         if split == "train" and control_tokenizer:
@@ -501,6 +534,8 @@ def main():
                         help="Balance the varied controls with additional randomized path and boolean fixtures")
     parser.add_argument("--focused-contracts", action="store_true",
                         help="Add setup, remainder, and structured-argument examples")
+    parser.add_argument("--typed-copy", action="store_true",
+                        help="Add upload window argument copying and paired setup paraphrases")
     parser.add_argument("--catalog-fixtures", type=Path,
                         help="Add schema-validated catalog cases and a separate catalog challenge")
     args = parser.parse_args()
@@ -514,12 +549,14 @@ def main():
         parser.error("--balanced-contracts requires --varied-contracts")
     if args.focused_contracts and not args.varied_contracts:
         parser.error("--focused-contracts requires --varied-contracts")
+    if args.typed_copy and not args.benchmark_chat:
+        parser.error("--typed-copy requires --benchmark-chat")
     if args.catalog_fixtures and not args.served_chat:
         parser.error("--catalog-fixtures requires --served-chat")
     if args.action == "prepare":
         prepare(args.root, args.base, args.steps, args.label, args.expanded, args.copy_paths, args.served_chat,
                 args.benchmark_chat, args.varied_contracts, args.balanced_contracts, args.catalog_fixtures,
-                args.focused_contracts)
+                args.focused_contracts, args.typed_copy)
     else:
         evaluate(args.root, args.base, args.adapter, args.split, args.label)
 

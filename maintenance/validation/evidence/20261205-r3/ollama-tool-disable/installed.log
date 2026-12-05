@@ -1,0 +1,12 @@
+FAIL native   stream=False enabled=False requests=2 dispatches=1 recoveries=1 visible=False
+PASS native   stream=False enabled=True  requests=2 dispatches=1 recoveries=1 visible=True
+FAIL bare     stream=False enabled=False requests=2 dispatches=1 recoveries=2 visible=False
+PASS bare     stream=False enabled=True  requests=2 dispatches=1 recoveries=2 visible=True
+FAIL native   stream=True  enabled=False requests=2 dispatches=1 recoveries=3 visible=True
+PASS native   stream=True  enabled=True  requests=2 dispatches=1 recoveries=3 visible=True
+FAIL bare     stream=True  enabled=False requests=2 dispatches=1 recoveries=4 visible=False
+PASS bare     stream=True  enabled=True  requests=2 dispatches=1 recoveries=4 visible=True
+FAIL tagged   stream=True  enabled=False requests=2 dispatches=1 recoveries=4 visible=True
+PASS tagged   stream=True  enabled=True  requests=2 dispatches=1 recoveries=4 visible=True
+FAIL thinking stream=True  enabled=False requests=2 dispatches=1 recoveries=3 visible=True
+PASS thinking stream=True  enabled=True  requests=2 dispatches=1 recoveries=3 visible=True

@@ -1,0 +1,14 @@
+[
+  {
+    "requestedContext": 4096,
+    "promptEvalCount": 3874,
+    "doneReason": "stop",
+    "exactMarker": true
+  },
+  {
+    "requestedContext": 8192,
+    "promptEvalCount": 7714,
+    "doneReason": "stop",
+    "exactMarker": true
+  }
+]

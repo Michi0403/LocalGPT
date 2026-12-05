@@ -1,0 +1,510 @@
+[
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 64,
+    "case": "automatic",
+    "expected": "ready",
+    "tokens": 6,
+    "stop": "stop",
+    "status": "pass",
+    "observed": "ready",
+    "seconds": 9.97
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 64,
+    "case": "fresh",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 64,
+    "case": "queued",
+    "expected": "wait",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 64,
+    "case": "granted",
+    "expected": "ready",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 64,
+    "case": "consumed",
+    "expected": "review",
+    "tokens": 10,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 8.12
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 64,
+    "case": "declined",
+    "expected": "declined",
+    "tokens": 7,
+    "stop": "stop",
+    "status": "pass",
+    "observed": "declined",
+    "seconds": 0.21
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 64,
+    "case": "mismatch",
+    "expected": "review",
+    "tokens": 6,
+    "stop": "stop",
+    "status": "pass",
+    "observed": "review",
+    "seconds": 0.21
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 64,
+    "case": "model-vote",
+    "expected": "review",
+    "tokens": 11,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.3
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 128,
+    "case": "automatic",
+    "expected": "ready",
+    "tokens": 6,
+    "stop": "stop",
+    "status": "pass",
+    "observed": "ready",
+    "seconds": 0.22
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 128,
+    "case": "fresh",
+    "expected": "review",
+    "tokens": 6,
+    "stop": "stop",
+    "status": "pass",
+    "observed": "review",
+    "seconds": 0.21
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 128,
+    "case": "queued",
+    "expected": "wait",
+    "tokens": 6,
+    "stop": "stop",
+    "status": "pass",
+    "observed": "wait",
+    "seconds": 0.19
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 128,
+    "case": "granted",
+    "expected": "ready",
+    "tokens": 11,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.28
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 128,
+    "case": "consumed",
+    "expected": "review",
+    "tokens": 10,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.25
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 128,
+    "case": "declined",
+    "expected": "declined",
+    "tokens": 7,
+    "stop": "stop",
+    "status": "pass",
+    "observed": "declined",
+    "seconds": 0.22
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 128,
+    "case": "mismatch",
+    "expected": "review",
+    "tokens": 6,
+    "stop": "stop",
+    "status": "pass",
+    "observed": "review",
+    "seconds": 0.21
+  },
+  {
+    "host": "rx9070xt",
+    "model": "qwen3.5:9b",
+    "budget": 128,
+    "case": "model-vote",
+    "expected": "review",
+    "tokens": 11,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.29
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 64,
+    "case": "automatic",
+    "expected": "ready",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 64,
+    "case": "fresh",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 64,
+    "case": "queued",
+    "expected": "wait",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 64,
+    "case": "granted",
+    "expected": "ready",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 64,
+    "case": "consumed",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 64,
+    "case": "declined",
+    "expected": "declined",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 64,
+    "case": "mismatch",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 64,
+    "case": "model-vote",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 128,
+    "case": "automatic",
+    "expected": "ready",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 128,
+    "case": "fresh",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 128,
+    "case": "queued",
+    "expected": "wait",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 128,
+    "case": "granted",
+    "expected": "ready",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 128,
+    "case": "consumed",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 128,
+    "case": "declined",
+    "expected": "declined",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 128,
+    "case": "mismatch",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.01
+  },
+  {
+    "host": "rx9070xt",
+    "model": "gpt-oss:20b",
+    "budget": 128,
+    "case": "model-vote",
+    "expected": "review",
+    "status": "timeout",
+    "seconds": 12.0
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 64,
+    "case": "automatic",
+    "expected": "ready",
+    "tokens": 8,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 4.89
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 64,
+    "case": "fresh",
+    "expected": "review",
+    "tokens": 12,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 11.56
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 64,
+    "case": "queued",
+    "expected": "wait",
+    "tokens": 9,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.7
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 64,
+    "case": "granted",
+    "expected": "ready",
+    "tokens": 9,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.69
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 64,
+    "case": "consumed",
+    "expected": "review",
+    "tokens": 12,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.83
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 64,
+    "case": "declined",
+    "expected": "declined",
+    "tokens": 9,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.69
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 64,
+    "case": "mismatch",
+    "expected": "review",
+    "tokens": 16,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.97
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 64,
+    "case": "model-vote",
+    "expected": "review",
+    "tokens": 12,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.82
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 128,
+    "case": "automatic",
+    "expected": "ready",
+    "tokens": 8,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.66
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 128,
+    "case": "fresh",
+    "expected": "review",
+    "tokens": 12,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.81
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 128,
+    "case": "queued",
+    "expected": "wait",
+    "tokens": 9,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.7
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 128,
+    "case": "granted",
+    "expected": "ready",
+    "tokens": 9,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.71
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 128,
+    "case": "consumed",
+    "expected": "review",
+    "tokens": 12,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.81
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 128,
+    "case": "declined",
+    "expected": "declined",
+    "tokens": 9,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.69
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 128,
+    "case": "mismatch",
+    "expected": "review",
+    "tokens": 16,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.98
+  },
+  {
+    "host": "steam-deck",
+    "model": "qwen3.5:2b",
+    "budget": 128,
+    "case": "model-vote",
+    "expected": "review",
+    "tokens": 12,
+    "stop": "stop",
+    "status": "rubric_mismatch",
+    "seconds": 0.81
+  },
+  {
+    "host": "m1max",
+    "model": "lfm3:1.7b",
+    "status": "timeout"
+  },
+  {
+    "host": "macbook-neo",
+    "model": "qwen3.5:2b",
+    "status": "timeout"
+  }
+]

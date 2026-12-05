@@ -1,0 +1,219 @@
+{
+  "label": "qwen25-base",
+  "split": "heldout",
+  "fixture_sha256": "e9245d97363d79fb88fc26f6069b06b2d863c06ae41e008a11ff03b2b9f95315",
+  "device": "cuda",
+  "tool": [
+    {
+      "name": "initial.setup.status",
+      "json": false,
+      "fields": {
+        "compact": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "initial.setup.status",
+      "json": false,
+      "fields": {
+        "compact": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": false,
+      "fields": {
+        "relativePath": false,
+        "maxCharacters": false,
+        "offsetCharacters": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": false,
+      "fields": {
+        "relativePath": false,
+        "maxCharacters": false,
+        "offsetCharacters": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "codegen.capabilities",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": false,
+      "fields": {
+        "relativePath": false,
+        "maxCharacters": false,
+        "offsetCharacters": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "toolchain.installation.list",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "initial.setup.status",
+      "json": false,
+      "fields": {
+        "compact": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "toolchain.installation.list",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "initial.setup.status",
+      "json": false,
+      "fields": {
+        "compact": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": false,
+      "fields": {
+        "relativePath": false,
+        "maxCharacters": false,
+        "offsetCharacters": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "initial.setup.status",
+      "json": false,
+      "fields": {
+        "compact": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "codegen.capabilities",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "toolchain.installation.list",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": false,
+      "fields": {
+        "relativePath": false,
+        "maxCharacters": false,
+        "offsetCharacters": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "initial.setup.status",
+      "json": false,
+      "fields": {
+        "compact": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "toolchain.installation.list",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "codegen.capabilities",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "codegen.capabilities",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "codegen.capabilities",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "codegen.capabilities",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "toolchain.installation.list",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": false,
+      "fields": {
+        "relativePath": false,
+        "maxCharacters": false,
+        "offsetCharacters": false
+      },
+      "name_matches": false,
+      "exact": false
+    },
+    {
+      "name": "toolchain.installation.list",
+      "json": false,
+      "fields": {},
+      "name_matches": false,
+      "exact": false
+    }
+  ],
+  "controls": [
+    false,
+    false,
+    true,
+    false
+  ],
+  "seconds": 15.87
+}

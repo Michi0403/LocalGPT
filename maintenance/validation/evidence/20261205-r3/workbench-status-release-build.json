@@ -1,0 +1,13 @@
+{
+  "configuration": "Release",
+  "exitCode": 0,
+  "warnings": 4,
+  "errors": 0,
+  "appAssemblySha256": "53f5853dec5850719ef38535e1116222e06f9dfb83f86332af36205c49aac410",
+  "buildProperties": {
+    "SeedLocalGptGitHubPagesSnapshotOnBuild": false,
+    "EnableLocalGptHyperlightGuestProvisioning": false,
+    "BuildLocalGptDocumentation": false
+  },
+  "fullLogSha256": "455702f34cabde8671566c721bb16607c8719fa95bb6e0570764d647f563ef00"
+}

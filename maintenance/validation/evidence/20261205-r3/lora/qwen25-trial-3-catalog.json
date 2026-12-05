@@ -1,0 +1,2379 @@
+{
+  "label": "qwen25-trial-3",
+  "split": "catalog",
+  "fixture_sha256": "40d84f2bc58b475799b5c16fd1cc3b69dc7b78b484e7cf69a03a49209dddf880",
+  "device": "cuda",
+  "tool": [
+    {
+      "name": "ai.help.report_attempt",
+      "json": true,
+      "fields": {
+        "taskId": true,
+        "task": true,
+        "action": true,
+        "status": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "ai.help.status",
+      "json": true,
+      "fields": {
+        "taskId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "chat.upload_workspace_context",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "chat.upload_workspace_curate",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "chat.upload_workspace_file",
+      "json": true,
+      "fields": {
+        "relativePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "chat.upload_workspace_files",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "codegen.capabilities",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "codegen.review.create",
+      "json": true,
+      "fields": {},
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "codegen.review.execute",
+      "json": true,
+      "fields": {
+        "reviewId": true,
+        "request": true
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "codegen.review.get",
+      "json": true,
+      "fields": {
+        "reviewId": true
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "codegen.review.list",
+      "json": true,
+      "fields": {},
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": false
+    },
+    {
+      "name": "codegen.review.reject",
+      "json": true,
+      "fields": {
+        "reviewId": true,
+        "request": true
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.artifact_workspace.codedom.preview",
+      "json": true,
+      "fields": {
+        "workspaceName": true,
+        "codeDomType": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.artifact_workspace.codedom.write",
+      "json": true,
+      "fields": {
+        "workspaceName": true,
+        "codeDomType": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.artifact_workspace.sandbox.run",
+      "json": true,
+      "fields": {
+        "workspaceName": true,
+        "relativePath": true,
+        "languageKey": true,
+        "expectedSourceSha256": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.artifact_workspace_file.read",
+      "json": true,
+      "fields": {
+        "workspaceName": true,
+        "relativePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "council.artifact_workspace_file.write",
+      "json": true,
+      "fields": {
+        "workspaceName": true,
+        "relativePath": true,
+        "content": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.artifact_workspace_files",
+      "json": true,
+      "fields": {
+        "workspaceName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.artifact_workspace_zip",
+      "json": true,
+      "fields": {
+        "workspaceName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.artifact_workspaces",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.development.artifact.verify",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "council.repository.workspace.stage",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.teams.inspect",
+      "json": true,
+      "fields": {
+        "key": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.teams.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.teams.match",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.teams.save",
+      "json": true,
+      "fields": {
+        "team": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "council.teams.validate",
+      "json": true,
+      "fields": {
+        "team": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.x.return_text",
+      "json": true,
+      "fields": {
+        "text": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.x.revisit",
+      "json": true,
+      "fields": {
+        "reason": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.x.start_council",
+      "json": true,
+      "fields": {
+        "prompt": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "council.x.start_single_model",
+      "json": true,
+      "fields": {
+        "prompt": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "council.x.status",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "dxai.tools.discover",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "dxai.tools.invoke",
+      "json": true,
+      "fields": {
+        "functionName": true,
+        "parameters": true,
+        "previewFingerprint": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "dxai.tools.preview",
+      "json": true,
+      "fields": {
+        "functionName": false,
+        "parameters": false
+      },
+      "name_matches": true,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "embedded.catalog.get",
+      "json": true,
+      "fields": {},
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": false
+    },
+    {
+      "name": "embedded.firmware.artifacts.create",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "embedded.firmware.plan",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "embedded.sensor.telemetry.publish",
+      "json": true,
+      "fields": {
+        "deviceId": true,
+        "readings": true
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "embedded.telemetry.onewire-envelope.preview",
+      "json": true,
+      "fields": {
+        "deviceId": true,
+        "readings": true
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "embedded.telemetry.preview",
+      "json": true,
+      "fields": {
+        "deviceId": true,
+        "readings": false
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": false
+    },
+    {
+      "name": "embedded.wiring.draft.create",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "embedded.wiring.validate",
+      "json": true,
+      "fields": {
+        "draft": false
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "human.collaboration.request",
+      "json": true,
+      "fields": {
+        "title": true,
+        "description": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "identity.guid",
+      "json": true,
+      "fields": {
+        "operation": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.benchmark.team.create",
+      "json": true,
+      "fields": {
+        "modelSelectionKeys": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "initial.setup.canirun.install.plan",
+      "json": true,
+      "fields": {
+        "recommendation": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.canirun.recommendations",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.hardware.detect",
+      "json": true,
+      "fields": {
+        "endpoint": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.hardware.hwinfo.import",
+      "json": true,
+      "fields": {
+        "endpoint": true,
+        "reportText": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.hardware.save",
+      "json": false,
+      "fields": {
+        "endpoint": false,
+        "devices": false
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": false
+    },
+    {
+      "name": "initial.setup.provider.configure",
+      "json": true,
+      "fields": {
+        "profileKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.provider.detect",
+      "json": true,
+      "fields": {
+        "profileKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.provider.install",
+      "json": true,
+      "fields": {
+        "profileKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.provider.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.provider.model.install",
+      "json": true,
+      "fields": {
+        "profileKey": true,
+        "modelId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "initial.setup.provider.models.list",
+      "json": true,
+      "fields": {
+        "profileKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.provider.start",
+      "json": true,
+      "fields": {
+        "profileKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.provider.update",
+      "json": true,
+      "fields": {
+        "profileKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "initial.setup.status",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.audio.generate",
+      "json": true,
+      "fields": {
+        "modelInstallationId": true,
+        "text": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localai.audio.transcribe.workspace",
+      "json": true,
+      "fields": {
+        "modelInstallationId": true,
+        "workspaceName": true,
+        "relativePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.huggingface.search",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.image.edit.workspace",
+      "json": true,
+      "fields": {
+        "modelInstallationId": true,
+        "workspaceName": true,
+        "relativePath": true,
+        "prompt": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.image.generate",
+      "json": true,
+      "fields": {
+        "modelInstallationId": true,
+        "prompt": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.known.install",
+      "json": true,
+      "fields": {
+        "sourceKey": true,
+        "variant": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localai.model.install",
+      "json": true,
+      "fields": {
+        "modelId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.model.remove",
+      "json": true,
+      "fields": {
+        "installationId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.models.installed",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.python.configure",
+      "json": true,
+      "fields": {
+        "executablePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.python.environment.create",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localai.python.jobs.cancel",
+      "json": true,
+      "fields": {
+        "jobId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.python.jobs.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.python.package.install",
+      "json": true,
+      "fields": {
+        "profileKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.runtime.cache.clear",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.runtime.configuration",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localai.runtime.configuration.update",
+      "json": true,
+      "fields": {
+        "defaultDevice": true,
+        "defaultWhisperModel": true,
+        "defaultSpeechLanguage": true,
+        "defaultSpeechTask": true,
+        "defaultSpeechInitialPrompt": true,
+        "queueCapacity": true,
+        "maximumInputMegabytes": true,
+        "maximumImagePixels": true,
+        "maximumAudioSeconds": true,
+        "minimumAudioBytesPerSecond": true,
+        "cacheModels": true,
+        "defaultMemoryStrategy": true,
+        "maxParallelProcessJobs": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.runtime.probe",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.runtime.status",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.source.download",
+      "json": true,
+      "fields": {
+        "sourceKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.sources.known",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localai.video.from-image.workspace",
+      "json": true,
+      "fields": {
+        "modelInstallationId": true,
+        "workspaceName": true,
+        "relativePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.video.generate",
+      "json": true,
+      "fields": {
+        "modelInstallationId": true,
+        "prompt": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.web.browser.install",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localai.web.extract",
+      "json": true,
+      "fields": {
+        "url": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.architecture.public_methods",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.ascii.actions.invoke",
+      "json": true,
+      "fields": {
+        "sessionId": true,
+        "action": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.ascii.actions.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.ascii.surface.get",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.configuration.diagnose",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.configuration.repair.request",
+      "json": true,
+      "fields": {
+        "findingKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.console.execute",
+      "json": true,
+      "fields": {
+        "displayName": true,
+        "shell": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.console.history",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.debug.inspect",
+      "json": true,
+      "fields": {
+        "filePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.animation.submit",
+      "json": true,
+      "fields": {
+        "rendererName": true,
+        "frames": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.control",
+      "json": true,
+      "fields": {
+        "action": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.game.control-mode.set",
+      "json": true,
+      "fields": {
+        "controlMode": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.control.preview",
+      "json": true,
+      "fields": {
+        "action": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.display.cell.set",
+      "json": true,
+      "fields": {
+        "rendererName": true,
+        "x": true,
+        "y": true,
+        "glyph": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.display.get",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.display.palette.get",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.game.display.region.blit",
+      "json": true,
+      "fields": {
+        "rendererName": true,
+        "x": true,
+        "y": true,
+        "text": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.display.region.fill",
+      "json": true,
+      "fields": {
+        "rendererName": true,
+        "x": true,
+        "y": true,
+        "width": true,
+        "height": true,
+        "glyph": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.display.text.write",
+      "json": true,
+      "fields": {
+        "rendererName": true,
+        "x": true,
+        "y": true,
+        "text": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.frame.submit",
+      "json": true,
+      "fields": {
+        "rendererName": true,
+        "frameText": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.input-gate.set",
+      "json": true,
+      "fields": {
+        "humanInputRequired": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.game.session.close",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.session.get",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.game.session.start",
+      "json": true,
+      "fields": {
+        "gameKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.hardware.performance.presets.apply",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.hardware.performance.presets.delete",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.hardware.performance.presets.get",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.hardware.performance.presets.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.hardware.performance.presets.save",
+      "json": true,
+      "fields": {
+        "name": true,
+        "modelRoutes": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.knowledge.freshness.report",
+      "json": true,
+      "fields": {
+        "knowledgeId": true,
+        "reason": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.knowledge.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.knowledge.remote.import",
+      "json": true,
+      "fields": {
+        "sourceUrl": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.knowledge.remote.inspect",
+      "json": true,
+      "fields": {
+        "sourceUrl": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.knowledge.source.refresh",
+      "json": false,
+      "fields": {
+        "knowledgeId": false,
+        "sourceUrl": false
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.learning.file.read",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.learning.file.review",
+      "json": true,
+      "fields": {
+        "fileId": true,
+        "evidence": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.learning.files",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.learning.maintain",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.learning.snapshot",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.logs.recent",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.memory.conversations",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.models.benchmark.provider",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.onboarding.status",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.path.browse",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.path.roots",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.project.get",
+      "json": true,
+      "fields": {
+        "projectId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.projects.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.public_service.discover",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.public_service.invoke",
+      "json": true,
+      "fields": {
+        "catalogKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.regex.curator.approve",
+      "json": true,
+      "fields": {
+        "name": true,
+        "approved": true,
+        "userConfirmed": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.regex.curator.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.regex.curator.review",
+      "json": true,
+      "fields": {
+        "name": true,
+        "approved": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.regex.get",
+      "json": true,
+      "fields": {
+        "name": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.regex.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.regex.test",
+      "json": true,
+      "fields": {
+        "name": true,
+        "text": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.regex.upsert",
+      "json": true,
+      "fields": {
+        "name": true,
+        "pattern": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.remote_control.connector.delete",
+      "json": true,
+      "fields": {
+        "key": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.remote_control.connector.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.remote_control.connector.pull",
+      "json": true,
+      "fields": {
+        "key": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.remote_control.connector.rotate_webhook_token",
+      "json": true,
+      "fields": {
+        "key": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.remote_control.connector.save",
+      "json": true,
+      "fields": {
+        "key": true,
+        "displayName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.remote_control.history.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.remote_control.pipeline.delete",
+      "json": true,
+      "fields": {
+        "key": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.remote_control.pipeline.execute",
+      "json": true,
+      "fields": {
+        "key": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.remote_control.pipeline.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.remote_control.pipeline.save",
+      "json": true,
+      "fields": {
+        "key": true,
+        "displayName": true,
+        "stepsJson": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.remote_control.target.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.repository.knowledge.refresh",
+      "json": true,
+      "fields": {
+        "sourceUrl": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.runtime-class.get",
+      "json": true,
+      "fields": {
+        "key": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.runtime-class.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.runtime-class.resolve",
+      "json": true,
+      "fields": {
+        "query": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.sqlite.row.delete",
+      "json": true,
+      "fields": {
+        "tableName": true,
+        "rowId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.sqlite.row.upsert",
+      "json": true,
+      "fields": {
+        "tableName": true,
+        "values": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.sqlite.table.preview",
+      "json": true,
+      "fields": {
+        "tableName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.sqlite.table.read_exact",
+      "json": true,
+      "fields": {
+        "tableName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.sqlite.tables.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.text.json.inspect",
+      "json": true,
+      "fields": {
+        "text": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.text.json.translate",
+      "json": true,
+      "fields": {
+        "text": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.time_state.now",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.training.gaps.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.training.identity.prepare",
+      "json": true,
+      "fields": {
+        "modelKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.training.knowledge.prepare",
+      "json": false,
+      "fields": {
+        "modelKey": false,
+        "samples": false
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.training.probe",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.training.run",
+      "json": true,
+      "fields": {
+        "jobFolder": true,
+        "baseModelFolder": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.user_dxfunction.delete",
+      "json": true,
+      "fields": {
+        "functionName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.user_dxfunction.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "localgpt.user_dxfunction.save",
+      "json": true,
+      "fields": {
+        "functionName": true,
+        "pipelineKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.vision.ocr.capability",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.vision.ocr.workspace",
+      "json": true,
+      "fields": {
+        "workspaceName": true,
+        "relativePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "localgpt.web.search",
+      "json": true,
+      "fields": {
+        "query": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "minecraft.datapack.version.resolve",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "minecraft.dependency.version.resolve",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "nuts.preset.roles.add-models",
+      "json": true,
+      "fields": {
+        "benchmarkId": true,
+        "preset": true,
+        "values": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "onewire.council.host.enroll",
+      "json": true,
+      "fields": {
+        "peerId": true,
+        "userConfirmed": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "onewire.council.hosts",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "onewire.pairing.ticket",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "onewire.team.status",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "onewire.trust.establish",
+      "json": true,
+      "fields": {
+        "ticket": true,
+        "mfaCode": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "organic.plugin.invoke",
+      "json": true,
+      "fields": {
+        "peerId": true,
+        "capabilityKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "organic.plugin.work.read",
+      "json": true,
+      "fields": {
+        "workItemId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.architecture.get",
+      "json": true,
+      "fields": {
+        "projectId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "project.artifact.save",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.blob.chunk",
+      "json": true,
+      "fields": {
+        "sessionId": true,
+        "relativePath": true,
+        "chunkIndex": true,
+        "base64Data": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.blob.finalize",
+      "json": true,
+      "fields": {
+        "sessionId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.blob.start",
+      "json": true,
+      "fields": {
+        "files": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.document.import_text",
+      "json": true,
+      "fields": {
+        "projectId": true,
+        "filePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "project.file.patterns.save",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.files.scan",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.game.build",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.game.get",
+      "json": true,
+      "fields": {
+        "projectId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.game.profile.get",
+      "json": true,
+      "fields": {
+        "projectId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "project.game.profile.save",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.game.scene.get",
+      "json": true,
+      "fields": {
+        "projectId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.game.scene.patch.propose",
+      "json": true,
+      "fields": {
+        "projectId": true,
+        "draftId": true,
+        "artist": true,
+        "description": true,
+        "patch": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.game.scene.proposal.get",
+      "json": true,
+      "fields": {
+        "projectId": true,
+        "draftId": true,
+        "proposalId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.game.scene.propose",
+      "json": true,
+      "fields": {
+        "projectId": true,
+        "draftId": true,
+        "proposal": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "project.game.scene.review",
+      "json": true,
+      "fields": {
+        "projectId": true,
+        "draftId": true,
+        "review": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.game.start",
+      "json": true,
+      "fields": {
+        "projectId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.ingestion.inspect",
+      "json": true,
+      "fields": {
+        "workspaceName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.ingestion.promote",
+      "json": true,
+      "fields": {
+        "workspaceName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.ingestion.recommend",
+      "json": true,
+      "fields": {
+        "workspaceName": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "project.ingestion.review",
+      "json": true,
+      "fields": {
+        "workspaceName": true,
+        "approved": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.maintenance.get",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.requirement.save",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.revision.build.verify",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.revision.council-review",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "project.revision.ready.approve",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.revision.save",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.revision.workspace.register",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.source.navigate",
+      "json": true,
+      "fields": {
+        "projectId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.source.publish-plugin",
+      "json": true,
+      "fields": {
+        "projectId": true,
+        "trackedFileId": true,
+        "plugin": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "project.workspace.environment.assess",
+      "json": true,
+      "fields": {
+        "workspaceRootId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.workspace.environment.save",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.workspace.file.read",
+      "json": true,
+      "fields": {
+        "relativePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "project.workspace.files.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "publisher.embedded.wiring.edit.request",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "publisher.screen.capture.request",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "publisher.screen.record.request",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "publisher.spreadsheet.inspect",
+      "json": true,
+      "fields": {
+        "sessionId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "publisher.text.feedback.request",
+      "json": true,
+      "fields": {
+        "question": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "publisher.text.proposal.request",
+      "json": true,
+      "fields": {
+        "target": true,
+        "text": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "publisher.website.content.request",
+      "json": true,
+      "fields": {
+        "question": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "runtime.plugins.build",
+      "json": true,
+      "fields": {
+        "pluginId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "runtime.plugins.save",
+      "json": true,
+      "fields": {
+        "plugin": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "session.sandbox.run",
+      "json": true,
+      "fields": {
+        "languageKey": true,
+        "source": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "session.sandbox.runs",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "toolchain.acquisition.catalog",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.acquisition.download",
+      "json": true,
+      "fields": {
+        "sourceKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.discover",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.environment.change",
+      "json": true,
+      "fields": {
+        "name": true,
+        "scope": true
+      },
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.environment.list",
+      "json": true,
+      "fields": {},
+      "name_matches": false,
+      "exact": false,
+      "seen_during_training": false
+    },
+    {
+      "name": "toolchain.installation.delete",
+      "json": true,
+      "fields": {
+        "compilerId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.installation.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.installation.save",
+      "json": true,
+      "fields": {
+        "name": true,
+        "language": true,
+        "executablePath": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.installation.validate",
+      "json": true,
+      "fields": {
+        "compilerId": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.knowledge.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": false
+    },
+    {
+      "name": "toolchain.knowledge.request",
+      "json": true,
+      "fields": {
+        "profileKey": true,
+        "version": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.profile.execute",
+      "json": true,
+      "fields": {
+        "profileKey": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.profile.list",
+      "json": true,
+      "fields": {},
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    },
+    {
+      "name": "toolchain.profile.save",
+      "json": true,
+      "fields": {
+        "profile": true
+      },
+      "name_matches": true,
+      "exact": true,
+      "seen_during_training": true
+    }
+  ],
+  "controls": [
+    true,
+    false,
+    true,
+    false
+  ],
+  "seconds": 384.168
+}

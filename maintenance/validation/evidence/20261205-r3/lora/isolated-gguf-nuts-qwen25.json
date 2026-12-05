@@ -1,0 +1,218 @@
+[
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "nuts",
+    "Name": "DX boolean",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "nuts",
+    "Name": "DX installed toolchains",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "nuts",
+    "Name": "DX generator",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "nuts",
+    "Name": "DX upload",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "nuts",
+    "Name": "CSharp integer division",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "nuts",
+    "Name": "CSharp remainder",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "nuts",
+    "Name": "Publisher ordering",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "nuts",
+    "Name": "Publisher structured control",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "dx-textual",
+    "Name": "Deployed setup",
+    "status": "scored",
+    "formatValid": false,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "dx-textual",
+    "Name": "Deployed toolchains",
+    "status": "scored",
+    "formatValid": false,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "dx-textual",
+    "Name": "Deployed generator",
+    "status": "scored",
+    "formatValid": false,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-base:r3",
+    "digest": "2e942244bc8125d080aa46ba01ffb2344efe0a9193cab3331e05500ced37ca96",
+    "lane": "dx-textual",
+    "Name": "Deployed upload",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "nuts",
+    "Name": "DX boolean",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "nuts",
+    "Name": "DX installed toolchains",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "nuts",
+    "Name": "DX generator",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "nuts",
+    "Name": "DX upload",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "nuts",
+    "Name": "CSharp integer division",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "nuts",
+    "Name": "CSharp remainder",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "nuts",
+    "Name": "Publisher ordering",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "nuts",
+    "Name": "Publisher structured control",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "dx-textual",
+    "Name": "Deployed setup",
+    "status": "scored",
+    "formatValid": true,
+    "correct": false
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "dx-textual",
+    "Name": "Deployed toolchains",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "dx-textual",
+    "Name": "Deployed generator",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  },
+  {
+    "tag": "codex-qa-qwen25-trial-1:r3",
+    "digest": "f63f874e003ff44d1aa3abc5d01dad023c582f23b1e19433fb2a2354e91de5fd",
+    "lane": "dx-textual",
+    "Name": "Deployed upload",
+    "status": "scored",
+    "formatValid": true,
+    "correct": true
+  }
+]
