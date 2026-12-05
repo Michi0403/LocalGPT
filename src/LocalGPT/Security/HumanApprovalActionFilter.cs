@@ -117,7 +117,7 @@ public sealed class HumanApprovalActionFilter(
         }
 
         var profile = await collaboration.GetProfileAsync(context.HttpContext.RequestAborted).ConfigureAwait(false);
-        ApplyLegacyConfirmationFlags(context.ActionArguments);
+        ApplyLegacyConfirmationFlags(context);
 
         using var approvalScope = approvalExecutionContext.PushHumanApproval(
             profile.Id,
@@ -219,17 +219,19 @@ public sealed class HumanApprovalActionFilter(
     /// <summary>
     /// Applies legacy confirmation flags for <see cref="HumanApprovalActionFilter"/>, keeping the operation consistent with the state and invariants of the surrounding human approval action workflow.
     /// </summary>
-    /// <param name="actionArguments">Object dependency used by the human approval action workflow to provide the corresponding application capability.</param>
-    private void ApplyLegacyConfirmationFlags(IDictionary<string, object?> actionArguments)
+    /// <param name="context">The action being dispatched under the consumed grant.</param>
+    private void ApplyLegacyConfirmationFlags(ActionExecutingContext context)
     {
+        var actionArguments = context.ActionArguments;
+        // MVC can omit an unbound query argument and apply its default only when invoking the action.
+        var confirmationParameter = context.ActionDescriptor.Parameters.FirstOrDefault(parameter =>
+            parameter.ParameterType == typeof(bool) &&
+            string.Equals(parameter.Name, "userConfirmed", StringComparison.OrdinalIgnoreCase));
+        if (confirmationParameter is not null)
+            actionArguments[confirmationParameter.Name] = true;
+
         foreach (var argumentName in actionArguments.Keys.ToList())
         {
-            if (string.Equals(argumentName, "userConfirmed", StringComparison.OrdinalIgnoreCase))
-            {
-                actionArguments[argumentName] = true;
-                continue;
-            }
-
             var argument = actionArguments[argumentName];
             if (argument is null)
                 continue;

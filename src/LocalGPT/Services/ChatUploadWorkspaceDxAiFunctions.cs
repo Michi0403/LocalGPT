@@ -367,8 +367,8 @@ public sealed class ReadChatUploadWorkspaceFileFunction(
         "chat.upload_workspace_file",
         "POST",
         "/api/dxai/functions/chat.upload_workspace_file/invoke",
-        "Reads one uploaded or safely extracted file from a DXAiChat paperclip workspace by exact relative path, with continuation metadata for large text sources.",
-        "JSON parameters: relativePath required exact workspace-relative path from chat.upload_workspace_files ProjectFiles or Files; workspaceName optional; maxCharacters optional 1-1000000 (respected for model-context-sized paging); offsetCharacters optional >= 0.",
+        "Reads one uploaded or safely extracted file from a DXAiChat paperclip workspace by relative path or unique filename, with continuation metadata for large text sources.",
+        "JSON parameters: relativePath required workspace-relative path from chat.upload_workspace_files, or a filename that identifies one workspace file; workspaceName optional; maxCharacters optional 1-1000000; offsetCharacters optional >= 0.",
         "Read-only. LocalGPT resolves the path inside the bounded upload workspace and never executes the file. When HasMore is true, continue from NextOffsetCharacters; a whole-file request is not complete until HasMore is false.",
         IsReadOnly: true,
         AvailableToAi: true,
@@ -413,14 +413,22 @@ public sealed class ReadChatUploadWorkspaceFileFunction(
             {
                 var slashPath = relativePath.Replace('\\', '/');
                 var fileName = slashPath[(slashPath.LastIndexOf('/') + 1)..];
-                var candidates = workspaces.QueryFiles(workspaceName, 25, 0, fileName).Files
-                    .Select(item => item.RelativePath).ToList();
-                return new DxAiFunctionInvocationResult
+                var candidates = workspaces.QueryFiles(workspaceName, 25, 0, fileName);
+                if (!candidates.HasMore && slashPath == fileName && fileName.IndexOf(':') < 0)
                 {
-                    Status = "NotFound",
-                    Error = "The exact workspace-relative file path does not exist. Search chat.upload_workspace_files with pathContains to discover the real path, including src/ folders.",
-                    Value = new { RequestedPath = relativePath, CandidatePaths = candidates }
-                };
+                    var exactMatches = candidates.Files.Where(item =>
+                        string.Equals(Path.GetFileName(item.RelativePath), fileName, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+                    if (exactMatches.Count == 1)
+                        file = await workspaces.ReadFileAsync(workspaceName, exactMatches[0].RelativePath, maxCharacters,
+                            offsetCharacters, cancellationToken).ConfigureAwait(false);
+                }
+                if (file is null)
+                    return new DxAiFunctionInvocationResult
+                    {
+                        Status = "NotFound",
+                        Error = "The path did not identify one workspace file. Use an exact workspace-relative path from chat.upload_workspace_files.",
+                        Value = new { RequestedPath = relativePath, CandidatePaths = candidates.Files.Select(item => item.RelativePath).ToList() }
+                    };
             }
 
             logger.LogInformation(

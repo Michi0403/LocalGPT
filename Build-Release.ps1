@@ -54,6 +54,9 @@ $buildStorageScript = Join-Path $root 'build/RepositoryBuildStorage.Common.ps1'
 if (-not (Test-Path -LiteralPath $buildStorageScript -PathType Leaf)) { throw "Repository build-storage helper is missing: $buildStorageScript" }
 . $buildStorageScript
 $buildStorage = Initialize-Future2RepositoryBuildStorage -RepositoryRoot $root -DocumentationCacheRoot $DocumentationCacheRoot
+if ([string]::IsNullOrWhiteSpace($env:LOCALGPT_HYPERLIGHT_BUILD_CACHE)) {
+    $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE = Join-Path $buildStorage.Root 'hyperlight-build-cache'
+}
 Write-Host "[Build stage: preflight] LocalGPT: configuration=$Configuration; runtime=$Runtime; compileOnly=$CompileOnly." -ForegroundColor Cyan
 if ($CompileOnly) {
     $compileTargets = if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {

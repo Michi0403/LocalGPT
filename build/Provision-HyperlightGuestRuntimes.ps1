@@ -57,7 +57,8 @@ if ($effectiveTarget -ne $hostRid) {
 }
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 
-$cacheBase = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'LocalGPT/hyperlight-build-cache' }
+$cacheBase = if (-not [string]::IsNullOrWhiteSpace($env:LOCALGPT_HYPERLIGHT_BUILD_CACHE)) { $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE }
+    elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'LocalGPT/hyperlight-build-cache' }
     elseif ($env:XDG_CACHE_HOME) { Join-Path $env:XDG_CACHE_HOME 'LocalGPT/hyperlight-build-cache' }
     else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.cache/LocalGPT/hyperlight-build-cache' }
 $cacheBase = [IO.Path]::GetFullPath($cacheBase)

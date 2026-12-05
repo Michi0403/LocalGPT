@@ -620,9 +620,25 @@ public sealed partial class ProjectMaintenanceService : IProjectMaintenanceServi
             var previousVersion = compiler.Version;
             var incompatiblePython = compiler.Language.Equals("Python", StringComparison.OrdinalIgnoreCase)
                 && !platform.IsCompatiblePythonBinary(compiler.ExecutablePath);
-            var result = incompatiblePython
-                ? (ExitCode: -1, Output: "Select an arm64 or universal Python interpreter on Apple silicon.")
-                : await RunProcessAsync(compiler.ExecutablePath, compiler.ValidationArguments, compiler.CompilerHomePath, compiler.EnvironmentVariablesJson, 30, cancellationToken).ConfigureAwait(false);
+            (int ExitCode, string Output) result;
+            try
+            {
+                result = incompatiblePython
+                    ? (-1, "Select an arm64 or universal Python interpreter on Apple silicon.")
+                    : await RunProcessAsync(compiler.ExecutablePath, compiler.ValidationArguments, compiler.CompilerHomePath, compiler.EnvironmentVariablesJson, 30, cancellationToken).ConfigureAwait(false);
+            }
+            catch (System.ComponentModel.Win32Exception exception)
+            {
+                result = (-1, $"The operating system could not start the configured executable (error {exception.NativeErrorCode}). Check its architecture, dependencies, and execute permissions.");
+            }
+            catch (FileNotFoundException)
+            {
+                result = (-1, "The configured compiler executable no longer exists.");
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                result = (-1, "The compiler version probe timed out.");
+            }
             compiler.LastValidatedAtUtc = DateTime.UtcNow;
             compiler.LastValidationSucceeded = result.ExitCode == 0;
             compiler.LastValidationMessage = Trim(result.Output, 4000);

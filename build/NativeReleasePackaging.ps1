@@ -440,11 +440,32 @@ function Test-MacNotarizationRequired {
     if (-not $value) { return $false }
     return @('1','true','yes','on') -contains $value.ToLowerInvariant()
 }
+function Get-MacHyperlightSigningReceipt([string]$AppPath) {
+    $runtimeRoot = Join-Path $AppPath 'Contents/Resources/app/hyperlight'
+    $manifestPath = Join-Path $runtimeRoot 'runtimes/manifest.json'
+    $binaryPath = Join-Path $runtimeRoot 'bin/hluk'
+    $hasManifest = Test-Path -LiteralPath $manifestPath -PathType Leaf
+    $hasBinary = Test-Path -LiteralPath $binaryPath -PathType Leaf
+    if (-not $hasManifest -and -not $hasBinary) { return }
+    if (-not $hasManifest -or -not $hasBinary) { throw 'The macOS Hyperlight payload or its provisioning receipt is missing.' }
+
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $binaryHash = (Get-FileHash -LiteralPath $binaryPath -Algorithm SHA256).Hash
+    if ($manifest.BinarySha256 -ne $binaryHash) { throw 'The macOS Hyperlight CLI does not match its provisioning receipt.' }
+    return [pscustomobject]@{ ManifestPath = $manifestPath; BinaryPath = $binaryPath; Manifest = $manifest }
+}
+function Update-MacHyperlightSigningReceipt($Receipt) {
+    if ($null -eq $Receipt) { return }
+    # codesign changes the Mach-O bytes. Seal the updated receipt with the enclosing app.
+    $Receipt.Manifest.BinarySha256 = (Get-FileHash -LiteralPath $Receipt.BinaryPath -Algorithm SHA256).Hash
+    Write-Utf8NoBom $Receipt.ManifestPath ($Receipt.Manifest | ConvertTo-Json -Depth 5)
+}
 function Sign-MacBundle([string]$AppPath,[IO.FileInfo[]]$KnownMachOFiles = @()) {
     if (-not $isMacHost) { return }
     Resolve-MacDistributionSigning
     $codesign = Get-ExternalCommandPath 'codesign'
     if (-not $codesign) { throw 'codesign is required to prepare macOS application bundles.' }
+    $hyperlightReceipt = Get-MacHyperlightSigningReceipt $AppPath
 
     if ($script:MacApplicationSigningIdentity) {
         $entitlementsSourcePath = Join-Path $PSScriptRoot 'assets/mac-apphost-entitlements.plist'
@@ -472,6 +493,7 @@ function Sign-MacBundle([string]$AppPath,[IO.FileInfo[]]$KnownMachOFiles = @()) 
                 if ($item.FullName -eq $bundleExecutable) { continue } # Signed with the enclosing app below.
                 $signArguments = @('--force','--options','runtime','--timestamp','--sign',$script:MacApplicationSigningIdentity)
                 if ([IO.Path]::GetFullPath($item.FullName) -eq $appHost) { $signArguments += @('--entitlements',$entitlementsPath) }
+                if ($null -ne $hyperlightReceipt -and $item.FullName -eq $hyperlightReceipt.BinaryPath) { $signArguments += '--preserve-metadata=entitlements' }
                 $signArguments += $item.FullName
                 & $codesign @signArguments 2>&1 | ForEach-Object { Write-Host $_ }
                 if ($LASTEXITCODE -ne 0) { throw "Developer ID codesign failed for nested Mach-O component $($item.FullName)" }
@@ -491,10 +513,12 @@ function Sign-MacBundle([string]$AppPath,[IO.FileInfo[]]$KnownMachOFiles = @()) 
 
             # Sign the enclosing bundle last. The .NET apphost above owns the JIT entitlement;
             # the native Contents/MacOS launcher does not need it.
+            Update-MacHyperlightSigningReceipt $hyperlightReceipt
             & $codesign --force --options runtime --timestamp --sign $script:MacApplicationSigningIdentity $AppPath 2>&1 | ForEach-Object { Write-Host $_ }
             if ($LASTEXITCODE -ne 0) { throw "Developer ID codesign failed for $AppPath" }
             & $codesign --verify --deep --strict --verbose=2 $AppPath 2>&1 | ForEach-Object { Write-Host $_ }
             if ($LASTEXITCODE -ne 0) { throw "Developer ID signature verification failed for $AppPath" }
+            Get-MacHyperlightSigningReceipt $AppPath | Out-Null
             foreach ($item in $machOFiles) {
                 if ($item.FullName -eq $bundleExecutable) { continue } # Verified by the bundle check above.
                 & $codesign --verify --strict $item.FullName 2>&1 | ForEach-Object { Write-Host $_ }
@@ -506,8 +530,18 @@ function Sign-MacBundle([string]$AppPath,[IO.FileInfo[]]$KnownMachOFiles = @()) 
         return
     }
 
+    if ($null -ne $hyperlightReceipt) {
+        & $codesign --force --sign - --timestamp=none --preserve-metadata=entitlements $hyperlightReceipt.BinaryPath 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { throw 'Ad-hoc codesign failed for the Hyperlight CLI.' }
+    }
     & $codesign --force --deep --sign - --timestamp=none $AppPath 2>&1 | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "Ad-hoc codesign failed for $AppPath" }
+    if ($null -ne $hyperlightReceipt) {
+        Update-MacHyperlightSigningReceipt $hyperlightReceipt
+        & $codesign --force --sign - --timestamp=none $AppPath 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { throw "Ad-hoc codesign failed to seal the updated Hyperlight receipt in $AppPath" }
+        Get-MacHyperlightSigningReceipt $AppPath | Out-Null
+    }
 }
 function Sign-MacDiskImage([string]$DiskImagePath) {
     if (-not $isMacHost -or -not (Test-Path -LiteralPath $DiskImagePath -PathType Leaf)) { return }

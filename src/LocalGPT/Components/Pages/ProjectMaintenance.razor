@@ -1038,7 +1038,19 @@
             buildEdit.RevisionId = selectedRevisionId.Value;
             buildEdit.CompilerInstallationId = selectedCompilerId.Value;
             buildEdit.UserConfirmed = true;
-            try { await Maintenance.RunBuildVerificationAsync(selectedProjectId.Value, buildEdit).ConfigureAwait(false); selectedProject = await Projects.GetProjectAsync(selectedProjectId.Value).ConfigureAwait(false); Notifier.ShowSuccess(ToastName, T("ProjectMaintenance.BuildCompleted", "Build verification completed."), T("Common.Completed", "Completed")); }
+            try
+            {
+                var verification = await Maintenance.RunBuildVerificationAsync(selectedProjectId.Value, buildEdit).ConfigureAwait(false);
+                selectedProject = await Projects.GetProjectAsync(selectedProjectId.Value).ConfigureAwait(false);
+                if (!verification.BuildSucceeded || (verification.TestsExecuted && !verification.TestsSucceeded))
+                    Notifier.ShowError(ToastName, T("ProjectMaintenance.BuildChecksFailed", "A build or test check failed. See the verification record for details."), T("Common.Error", "Error"));
+                else
+                    Notifier.ShowSuccess(ToastName, T("ProjectMaintenance.BuildCompleted", "Build verification completed."), T("Common.Completed", "Completed"));
+            }
+            catch (ProjectBuildPrerequisiteException exception)
+            {
+                Notifier.ShowWarning(ToastName, T(exception.LocalizationKey, exception.Message), T("Common.Error", "Error"));
+            }
             finally { buildEdit.UserConfirmed = false; }
         }, T("ProjectMaintenance.BuildFailed", "Build verification failed.")).ConfigureAwait(false);
     

@@ -2,7 +2,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-foreach ($file in @('Build-Release.ps1', 'build/NativeReleasePackaging.ps1')) {
+foreach ($file in @('Build-Release.ps1', 'build/NativeReleasePackaging.ps1', 'build/NativeReleaseText.Common.ps1')) {
     $tokens = $null
     $errors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file), [ref]$tokens, [ref]$errors)
@@ -116,3 +116,51 @@ Assert-Equal 3 $verifyCalls.Count
 Assert-Equal '1,2' ($delays -join ',')
 
 Write-Host 'Sequential macOS notarization and disk image verification regression checks passed.'
+
+$appFixture = Join-Path ([IO.Path]::GetTempPath()) ('localgpt-hluk-signing-' + [Guid]::NewGuid().ToString('N'))
+$binary = Join-Path $appFixture 'Contents/Resources/app/hyperlight/bin/hluk'
+$manifest = Join-Path $appFixture 'Contents/Resources/app/hyperlight/runtimes/manifest.json'
+$isMacHost = $true
+$script:MacApplicationSigningIdentity = ''
+$signingCalls = [Collections.Generic.List[string]]::new()
+function Resolve-MacDistributionSigning { }
+function Get-ExternalCommandPath($Name) {
+    Assert-Equal 'codesign' $Name
+    return 'Invoke-CodeSignFixture'
+}
+function Invoke-CodeSignFixture {
+    if ($args[-1] -eq $binary) {
+        Assert-Equal $true ($args -contains '--preserve-metadata=entitlements')
+        $signingCalls.Add('binary')
+        [IO.File]::AppendAllText($binary, 'signature')
+    }
+    elseif ($args -contains '--deep') {
+        $signingCalls.Add('deep-app')
+        [IO.File]::AppendAllText($binary, 'deep-signature')
+    }
+    else {
+        $signingCalls.Add('seal-app')
+        Get-MacHyperlightSigningReceipt $appFixture | Out-Null
+    }
+    $global:LASTEXITCODE = 0
+}
+try {
+    New-Item -ItemType Directory -Force -Path (Split-Path $binary), (Split-Path $manifest) | Out-Null
+    [IO.File]::WriteAllText($binary, 'verified upstream binary')
+    $fixtureReceipt = @{ Version = '0.19.1'; BinarySha256 = 'wrong'; Images = @{ python = 'guest-digest' } }
+    Write-Utf8NoBom $manifest ($fixtureReceipt | ConvertTo-Json -Depth 5)
+    $rejection = ''
+    try { Sign-MacBundle $appFixture } catch { $rejection = $_.Exception.Message }
+    Assert-Equal $true ($rejection.Contains('does not match its provisioning receipt'))
+    Assert-Equal 0 $signingCalls.Count
+
+    $fixtureReceipt.BinarySha256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash
+    Write-Utf8NoBom $manifest ($fixtureReceipt | ConvertTo-Json -Depth 5)
+    Sign-MacBundle $appFixture
+    Assert-Equal 'binary deep-app seal-app' ($signingCalls -join ' ')
+    $sealed = (Get-MacHyperlightSigningReceipt $appFixture).Manifest
+    Assert-Equal '0.19.1' $sealed.Version
+    Assert-Equal 'guest-digest' $sealed.Images.python
+}
+finally { Remove-Item -LiteralPath $appFixture -Recurse -Force }
+Write-Host 'macOS Hyperlight receipt verified before signing and sealed after signing.'

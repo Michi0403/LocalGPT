@@ -1409,7 +1409,7 @@
   <Target Name="ProvisionLocalGptHyperlightGuestsForBuild" AfterTargets="Build"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(EnableLocalGptHyperlightGuestProvisioning)' == 'true'">
     <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(HyperlightGuestProvisionScript)&quot; -OutputDirectory &quot;$(TargetDir).&quot; -TargetRuntimeIdentifier &quot;$(RuntimeIdentifier)&quot; -Mode Developer"
-          WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="High" StandardErrorImportance="High" />
+          WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="High" StandardErrorImportance="High" />
   </Target>
   <Target Name="ProvisionLocalGptHyperlightGuestsForPublish" AfterTargets="Publish"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(EnableLocalGptHyperlightGuestProvisioning)' == 'true'">

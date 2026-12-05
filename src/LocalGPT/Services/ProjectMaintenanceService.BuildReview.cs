@@ -56,7 +56,7 @@ namespace LocalGPT.Services
             if (compiler.Language.Equals("Python", StringComparison.OrdinalIgnoreCase) && !platform.IsCompatiblePythonBinary(compiler.ExecutablePath))
                 throw new InvalidOperationException("Select a native arm64 or universal Python installation for revision builds on Apple silicon.");
             if (!compiler.LastValidationSucceeded)
-                throw new InvalidOperationException("Validate the selected compiler installation successfully before using it for a revision build.");
+                throw new ProjectBuildPrerequisiteException("ProjectMaintenance.ValidateCompilerBeforeBuild", "Validate the selected compiler installation before running a build.");
 
             var root = NormalizeAbsolutePath(!string.IsNullOrWhiteSpace(revision.SourceRootPath) ? revision.SourceRootPath : project.RootPath, nameof(project.RootPath));
             var configuredSolution = !string.IsNullOrWhiteSpace(revision.SolutionPath) ? revision.SolutionPath : project.SolutionPath;
@@ -66,7 +66,7 @@ namespace LocalGPT.Services
                 .OrderBy(item => item.ProjectRelativePath)
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             if (trackedFiles.Count == 0)
-                throw new InvalidOperationException("Scan the selected revision before running its build verification.");
+                throw new ProjectBuildPrerequisiteException("ProjectMaintenance.ScanRevisionBeforeBuild", "Scan the selected revision before running its build verification.");
             var beforeState = await CaptureTrackedSourceStateAsync(trackedFiles, requireStoredHashMatch: true, cancellationToken).ConfigureAwait(false);
             if (target == root && workspace?.PreferredCompilerInstallationId == compiler.Id &&
                 !string.IsNullOrWhiteSpace(workspace.BuildArguments) && !string.IsNullOrWhiteSpace(workspace.SolutionPattern))
