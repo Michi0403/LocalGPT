@@ -784,6 +784,15 @@ def _check_cancel(cfg: dict) -> None:
         raise Cancelled()
 
 
+def _finish_worker(cfg: dict, backend: str, exit_code: int) -> int:
+    if backend != "mlx" and cfg.get("isolated_worker_exit", False):
+        # Terminal events are already flushed. Native PyTorch shutdown can fault
+        # even after a successful result or a normally handled cancellation.
+        sys.stderr.flush()
+        os._exit(exit_code)
+    return exit_code
+
+
 def train_torch(cfg: dict, backend: str, precision: str, info: dict, schedule: dict) -> dict:
     device_type = {"cuda-nvidia": "cuda", "rocm": "cuda"}.get(backend, backend)
     os.environ["ACCELERATE_TORCH_DEVICE"] = device_type
@@ -1089,11 +1098,12 @@ def cmd_train(args: argparse.Namespace) -> int:
     sys.stdout = sys.stderr
     emit("start", backend=backend, max_steps=schedule["effective_step_budget"])
     try:
+        _check_cancel(cfg)
         res = train_mlx(cfg, info, schedule) if backend == "mlx" else train_torch(cfg, backend, precision, info, schedule)
         _check_cancel(cfg)
     except Cancelled:
         emit("cancelled")
-        return 3
+        return _finish_worker(cfg, backend, 3)
     metrics = {**res, "train_examples": info["train_examples"], "eval_examples": info["eval_examples"],
                "epochs_requested": cfg["epochs"], "steps_requested": cfg["max_steps"], "backend": backend,
                "precision": precision, "quantization": cfg["quantization"], "adapter_type": "LoRA",
@@ -1103,12 +1113,7 @@ def cmd_train(args: argparse.Namespace) -> int:
                "requires_independent_benchmark": True}
     (Path(cfg["output_dir"]) / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     emit("result", status="adapter_ready", **metrics)
-    if backend != "mlx" and cfg.get("isolated_worker_exit", False):
-        # Results are closed and flushed. This process owns the PyTorch runtime, whose
-        # native shutdown can fault after successful training on some dependency builds.
-        sys.stderr.flush()
-        os._exit(0)
-    return 0
+    return _finish_worker(cfg, backend, 0)
 
 
 # --------------------------------------------------------------------------- entry point
