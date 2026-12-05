@@ -1423,6 +1423,8 @@ fi
 cd "$USER_DATA_DIR/runtime" || { show_failure "The per-user runtime working directory could not be opened: $USER_DATA_DIR/runtime"; exit 1; }
 export PWD="$USER_DATA_DIR/runtime"
 export LoggingCore__FileCore__FilePath="$APP_LOG_FILE"
+# Polling keeps configuration reload working without a synchronous flush of mounted volumes at startup.
+export DOTNET_USE_POLLING_FILE_WATCHER="${DOTNET_USE_POLLING_FILE_WATCHER:-1}"
 printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Starting $PRODUCT from $BIN with workingDirectory=$(pwd -P), applicationLog=$APP_LOG_FILE, and an automatically selected loopback port (macOS port 5000 is commonly occupied by AirPlay Receiver)." >>"$LOG_FILE"
 "$BIN" --port 0 >>"$LOG_FILE" 2>&1 &
 pid=$!
