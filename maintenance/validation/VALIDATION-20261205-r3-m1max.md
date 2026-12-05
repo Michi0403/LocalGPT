@@ -344,3 +344,19 @@ The latest source build also passed with zero errors and the same four nullable 
 - The final RX branch `201ef426` confirms installed Windows 8.2.9 Python and .NET JIT guests, installed Help, and an isolated win-x64 packaging pass. It also reports a main Chat `{name}` display discrepancy despite preserved ASCII history, and open 1-Wire, managed execution, and model qualification cases. The 8.3.5 changes do not modify that Chat rendering path. Reproduce the same translation in current main Chat and compare the stored message, ASCII view and rendered content before changing the translator.
 - On the Neo, the live buffer defaults still allow `Int32.MaxValue` and the benchmark still awaits profiles and targets serially. Finite retained state, durable resumability and a measured host-capacity policy remain relevant before claiming dependable all-model operation on the 8 GiB machine. The active M1 Max benchmark was still writing receipts. At 23:38 CET it held 1,259 of 83,070 receipts and 685 passes, with no terminal report or all-model training acceptance.
 - Retain the earlier end-to-end reruns for Python Install Helper and Python.NET, AVR on arm64, exact Setup Council behavior, trusted 1-Wire, and an actual held-out adapter comparison. Windows baseline passes, source guards and the standalone workbench each cover their recorded scope.
+
+### Completed macOS arm64 candidate
+
+The normal release entry point exited 0 on `13e0c314`. The output is under `/private/tmp/localgpt-review-13e0c314/native-artifacts/8.3.5`. Every checksum in the artifact manifest passed. Independent macOS checks verified the disk image checksum and Developer ID signature, and the Installer package's developer certificate and timestamp. This was the local-only packaging lane with Apple notarization disabled.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| DMG | `9b761a5d20ff30d9900cea45dc24c337d3820dadf56c7ffa75af132e220c4d69` |
+| PKG | `aab2dd80641522ebea23981aba42658750fa72dace6f7d3bc9ff97fdb606a5f9` |
+| TAR.GZ | `64a143ed42f4b87913ae1d2540e5f4fa050153b848ee1e2917ab343f6f00edc2` |
+
+The TAR.GZ matched 23 reviewed browser assets and notices and the expected compiler receipt. The archived Hyperlight CLI had mode `0755`, a valid signature and `com.apple.security.hypervisor = true`. The release verifier independently accepted all eight archived guests and WABT from that TAR.GZ. The portable ZIP also held a `0755` CLI and both WABT files. This closes the missing executable bit found in the prior 8.3.2 TAR.GZ. Native guest execution remains an installed acceptance step.
+
+The completed 5,156-page PDF rendered the corrected cover and the build validated a fresh 8.3.5 Pages archive. Poppler reported the printer's source cover as tagged and the final merged Help PDF as untagged, matching the companion PublisherStudio result. Preserve document tags through the final PDF assembly if the Help is to provide tagged navigation and reading structure.
+
+The running LocalGPT 8.2.9, PublisherStudio 5.2.2 and Ollama kept the same process IDs through both candidates. At 23:51 CET the concurrent NUTS run reached 1,272 receipts and 693 passes, with Steam Deck still on its third profile and no terminal report.
