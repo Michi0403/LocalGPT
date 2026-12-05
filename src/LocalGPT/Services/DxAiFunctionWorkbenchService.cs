@@ -93,6 +93,10 @@ public sealed class DxAiFunctionWorkbenchService(
         }
     }
 
+    /// <inheritdoc />
+    public Task<DxAiFunctionInvocationAuditEntry?> GetOperationAsync(Guid operationId, CancellationToken cancellationToken = default) =>
+        audit.GetOperationAsync(operationId, cancellationToken);
+
     /// <summary>
     /// Attempts to parameters as part of the DevExpress AI function workbench service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

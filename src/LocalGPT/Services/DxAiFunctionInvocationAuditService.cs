@@ -9,10 +9,12 @@ namespace LocalGPT.Services;
 /// <summary>Persists bounded function operation metadata in the existing SystemVariables store; never stores input or output payloads.</summary>
 /// <param name="databaseInitialization">Database initialization service dependency used by the DevExpress AI function invocation audit workflow to provide the corresponding application capability.</param>
 /// <param name="dbContextFactory">Local gpt memory database context dependency used by the DevExpress AI function invocation audit workflow to provide the corresponding application capability.</param>
+/// <param name="vocabulary">Configured approval and deferred invocation statuses.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed class DxAiFunctionInvocationAuditService(
     IDatabaseInitializationService databaseInitialization,
     IDbContextFactory<LocalGptMemoryDbContext> dbContextFactory,
+    ILocalGptVocabularyService vocabulary,
     ILogger<DxAiFunctionInvocationAuditService> logger) : IDxAiFunctionInvocationAuditService
 {
     /// <summary>
@@ -23,6 +25,43 @@ public sealed class DxAiFunctionInvocationAuditService(
     /// Defines the prefix constant used by <see cref="DxAiFunctionInvocationAuditService"/> so callers and internal logic share the same stable value.
     /// </summary>
     private const string Prefix = "DxInvocation.";
+
+    /// <inheritdoc />
+    public async Task<DxAiFunctionInvocationAuditEntry?> GetOperationAsync(Guid operationId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await databaseInitialization.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            var key = Prefix + operationId.ToString("N");
+            var record = await db.SystemVariables.AsNoTracking()
+                .Where(item => item.DataType == AuditDataType && item.Name == key)
+                .Select(item => item.ValueString).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            var entry = record is null ? null : JsonSerializer.Deserialize<DxAiFunctionInvocationAuditEntry>(record);
+            if (entry is not null && entry.Status != "HumanApprovalPending")
+                return entry;
+
+            var outcomes = await ReadDeferredOutcomesAsync(db, [operationId], cancellationToken).ConfigureAwait(false);
+            if (!outcomes.TryGetValue(operationId, out var outcome))
+                return entry;
+
+            entry ??= new DxAiFunctionInvocationAuditEntry
+            {
+                OperationId = operationId,
+                FunctionName = outcome.FunctionName,
+                CreatedAtUtc = outcome.UpdatedAtUtc
+            };
+            entry.Status = outcome.ResultStatus;
+            entry.Succeeded = outcome.Succeeded;
+            return entry;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Reading the outcome for DX function operation {OperationId} failed.", operationId);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs record as part of the DevExpress AI function invocation audit service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -114,12 +153,64 @@ public sealed class DxAiFunctionInvocationAuditService(
                     logger.LogWarning(exception, "A stored DX function audit record was invalid; the record content was not logged.");
                 }
             }
+            var pending = entries.Where(entry => entry.Status == "HumanApprovalPending").ToArray();
+            if (pending.Length > 0)
+            {
+                var operations = pending.Select(entry => entry.OperationId).ToArray();
+                var outcomes = await ReadDeferredOutcomesAsync(db, operations, cancellationToken).ConfigureAwait(false);
+                foreach (var entry in pending)
+                {
+                    if (outcomes.TryGetValue(entry.OperationId, out var outcome))
+                    {
+                        entry.Status = outcome.ResultStatus;
+                        entry.Succeeded = outcome.Succeeded;
+                    }
+                }
+            }
             return entries;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
             logger.LogError(exception, "Reading sanitized DX function operation history failed.");
             throw;
         }
     }
+
+    private async Task<Dictionary<Guid, DeferredOutcome>> ReadDeferredOutcomesAsync(
+        LocalGptMemoryDbContext db, Guid[] operations, CancellationToken cancellationToken)
+    {
+        var records = await (
+            from invocation in db.DeferredDxAiInvocations.AsNoTracking()
+            where operations.Contains(invocation.OperationId)
+            join request in db.HumanCollaborationRequests.AsNoTracking() on invocation.ApprovalRequestId equals request.Id into requests
+            from request in requests.DefaultIfEmpty()
+            orderby invocation.UpdatedAtUtc descending, invocation.Id
+            select new
+            {
+                invocation.OperationId,
+                invocation.FunctionName,
+                invocation.UpdatedAtUtc,
+                invocation.Status,
+                invocation.ResultStatus,
+                ApprovalStatus = request == null ? null : request.Status
+            }).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        var terms = vocabulary.Get();
+        var outcomes = new Dictionary<Guid, DeferredOutcome>();
+        foreach (var record in records.DistinctBy(record => record.OperationId))
+        {
+            var completed = record.Status == terms.DeferredCompleted;
+            var status = completed || record.Status == terms.DeferredFailed ? record.ResultStatus
+                : record.ApprovalStatus == terms.HumanStatusDeclined ? "HumanApprovalDeclined"
+                : record.ApprovalStatus == terms.HumanStatusExpired ? "HumanApprovalExpired"
+                : record.Status == terms.DeferredCompletedElsewhere ? record.ResultStatus
+                : null;
+            if (!string.IsNullOrWhiteSpace(status))
+                outcomes.Add(record.OperationId, new DeferredOutcome(record.FunctionName, record.UpdatedAtUtc, status, completed));
+        }
+        return outcomes;
+    }
+
+    private sealed record DeferredOutcome(string FunctionName, DateTime UpdatedAtUtc, string ResultStatus, bool Succeeded);
 }

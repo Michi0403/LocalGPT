@@ -295,9 +295,9 @@
                                         }
                                         @if (_workbenchExecution is not null)
                                         {
-                                            <div class="alert @(_workbenchExecution.Succeeded ? "alert-info" : "alert-warning")" role="status">
-                                                <strong>@_workbenchExecution.Status</strong> · operation @_workbenchExecution.OperationId
-                                                @if (!string.IsNullOrWhiteSpace(_workbenchExecution.Error))
+                                            <div class="alert @((_workbenchOutcome?.Succeeded ?? _workbenchExecution.Succeeded) ? "alert-info" : "alert-warning")" role="status">
+                                                <strong>@(_workbenchOutcome?.Status ?? _workbenchExecution.Status)</strong> · operation @_workbenchExecution.OperationId
+                                                @if (_workbenchOutcome is null && !string.IsNullOrWhiteSpace(_workbenchExecution.Error))
                                                 {
                                                     <span>@_workbenchExecution.Error</span>
                                                 }
@@ -449,6 +449,7 @@
     /// Stores the internal workbench execution state used by <see cref="DxFunctionCatalog"/> while executing its surrounding workflow.
     /// </summary>
     private DxAiFunctionInvocationResult? _workbenchExecution;
+    private DxAiFunctionInvocationAuditEntry? _workbenchOutcome;
     /// <summary>
     /// Stores the internal workbench busy state used by <see cref="DxFunctionCatalog"/> while executing its surrounding workflow.
     /// </summary>
@@ -947,6 +948,7 @@
         try
         {
             _workbenchExecution = null;
+            _workbenchOutcome = null;
             var functionName = _workbenchFunctionName;
             var parametersJson = _workbenchParametersJson;
             _workbenchPreview = await FunctionWorkbench.PreviewAsync(functionName, parametersJson).ConfigureAwait(true);
@@ -977,7 +979,6 @@
             _workbenchExecution = await FunctionWorkbench.ExecuteAsync(_workbenchFunctionName, _workbenchParametersJson,
                 preview.PreviewFingerprint).ConfigureAwait(true);
             _workbenchPreview = null;
-            _workbenchHistory = (await FunctionWorkbench.GetRecentAsync().ConfigureAwait(true)).ToList();
         }
         catch (Exception exception)
         {
@@ -987,6 +988,8 @@
             _hasError = true;
         }
         finally { _workbenchBusy = false; }
+        if (_workbenchExecution is not null)
+            await RefreshWorkbenchHistoryAsync().ConfigureAwait(true);
     }
 
     /// <summary>Loads sanitized durable invocation history for the DevExpress function workbench.</summary>
@@ -997,6 +1000,18 @@
         try
         {
             _workbenchHistory = (await FunctionWorkbench.GetRecentAsync().ConfigureAwait(true)).ToList();
+            if (_workbenchExecution is { Status: "HumanApprovalPending" } execution && _workbenchOutcome is null)
+            {
+                var outcome = await FunctionWorkbench.GetOperationAsync(execution.OperationId).ConfigureAwait(true);
+                if (outcome is not null && outcome.Status != "HumanApprovalPending")
+                    _workbenchOutcome = outcome;
+            }
+            if (_workbenchOutcome is not null)
+            {
+                var index = _workbenchHistory.FindIndex(item => item.OperationId == _workbenchOutcome.OperationId);
+                if (index >= 0)
+                    _workbenchHistory[index] = _workbenchOutcome;
+            }
         }
         catch (Exception exception)
         {
