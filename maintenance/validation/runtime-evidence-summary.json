@@ -1,5 +1,5 @@
 {
-  "observedAt": "2026-12-05T17:53:03+01:00",
+  "observedAt": "2026-12-05T18:49:13+01:00",
   "councilRuns": [
     {
       "run": "f038983399b1410dae6533e6ab9639a8",
@@ -1751,6 +1751,22 @@
         },
         {
           "phase": "ASCII arena rendering · loop 7/10 · X revision 7",
+          "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
+        },
+        {
+          "phase": "Deterministic arena resolution · loop 8/10 · X revision 8",
+          "route": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        },
+        {
+          "phase": "ASCII arena rendering · loop 8/10 · X revision 8",
+          "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
+        },
+        {
+          "phase": "Deterministic arena resolution · loop 9/10 · X revision 9",
+          "route": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        },
+        {
+          "phase": "ASCII arena rendering · loop 9/10 · X revision 9",
           "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
         }
       ],
@@ -8333,6 +8349,38 @@
         {
           "round": 30,
           "phase": "Pass keyboard to Player 1 · loop 8/10 · X revision 8"
+        },
+        {
+          "round": 31,
+          "phase": "Pass keyboard to Player 2 · loop 8/10 · X revision 8"
+        },
+        {
+          "round": 32,
+          "phase": "Deterministic arena resolution · loop 8/10 · X revision 8"
+        },
+        {
+          "round": 33,
+          "phase": "ASCII arena rendering · loop 8/10 · X revision 8"
+        },
+        {
+          "round": 34,
+          "phase": "Pass keyboard to Player 1 · loop 9/10 · X revision 9"
+        },
+        {
+          "round": 35,
+          "phase": "Pass keyboard to Player 2 · loop 9/10 · X revision 9"
+        },
+        {
+          "round": 36,
+          "phase": "Deterministic arena resolution · loop 9/10 · X revision 9"
+        },
+        {
+          "round": 37,
+          "phase": "ASCII arena rendering · loop 9/10 · X revision 9"
+        },
+        {
+          "round": 38,
+          "phase": "Pass keyboard to Player 1 · loop 10/10 · X revision 10"
         }
       ],
       "recoveries": [
@@ -8348,7 +8396,7 @@
         }
       ],
       "engineTurns": [],
-      "receivedHumanResponseCount": 15,
+      "receivedHumanResponseCount": 19,
       "selectedRouteCount": 5
     }
   }
