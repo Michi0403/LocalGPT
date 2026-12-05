@@ -54,6 +54,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -827,6 +828,54 @@ def check_torch_architecture(folder: str) -> None:
                            "Use an original causal language checkpoint or a trainer for this model's task.", "base_model")
 
 
+def export_merged_checkpoint(cfg: dict, precision: str, out: Path) -> str:
+    # Export in a fresh CPU process so serialization does not copy active accelerator weights.
+    emit("exporting_merged_checkpoint", device="cpu")
+    destination = out / "merged"
+    with tempfile.TemporaryDirectory(prefix="merging-", dir=out) as staging:
+        target = Path(staging) / "checkpoint"
+        command = [sys.executable, __file__, "export-merged", cfg["base_model"],
+                   str(out / "adapter"), str(target), precision]
+        with subprocess.Popen(command, stdout=subprocess.DEVNULL) as child:
+            try:
+                while child.poll() is None:
+                    _check_cancel(cfg)
+                    try:
+                        child.wait(timeout=0.25)
+                    except subprocess.TimeoutExpired:
+                        continue
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+        _check_cancel(cfg)
+        if child.returncode != 0:
+            raise TrainerError("The CPU export of the merged checkpoint failed. The reloaded adapter is saved.",
+                               "Check the training stderr, available RAM and destination disk space before retrying.")
+        target.rename(destination)
+    return str(destination)
+
+
+def cmd_export_merged(args: argparse.Namespace) -> int:
+    os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", ACCELERATE_TORCH_DEVICE="cpu")
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    target = Path(args.target)
+    target.mkdir()
+    dtype = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[args.precision]
+    options = dict(local_files_only=True, trust_remote_code=False, device_map={"": "cpu"})
+    try:
+        base = AutoModelForCausalLM.from_pretrained(args.base, dtype=dtype, **options)
+    except TypeError:
+        base = AutoModelForCausalLM.from_pretrained(args.base, torch_dtype=dtype, **options)
+    adapter = PeftModel.from_pretrained(base, args.adapter, is_trainable=False)
+    adapter.merge_and_unload(safe_merge=True).save_pretrained(target, safe_serialization=True, max_shard_size="512MB")
+    AutoTokenizer.from_pretrained(args.adapter, local_files_only=True, trust_remote_code=False).save_pretrained(target)
+    return _finish_worker({"isolated_worker_exit": True}, "cpu", 0)
+
+
 def train_torch(cfg: dict, backend: str, precision: str, info: dict, schedule: dict) -> dict:
     device_type = {"cuda-nvidia": "cuda", "rocm": "cuda"}.get(backend, backend)
     os.environ["ACCELERATE_TORCH_DEVICE"] = device_type
@@ -952,17 +1001,18 @@ def train_torch(cfg: dict, backend: str, precision: str, info: dict, schedule: d
     trainer.model.set_adapter(original_adapter)
     trainer.model.delete_adapter("verification")
     _check_cancel(cfg)
-    merged = False
+    observed_schedule = {"steps_completed": int(trainer.state.global_step),
+                         "step_budget": int(trainer.state.max_steps),
+                         "epochs_completed": trainer.state.epoch,
+                         "epoch_ceiling": int(trainer.state.num_train_epochs)}
+    merged_path = None
     if not four:  # a 4-bit base cannot be merged losslessly; reload the 16-bit base to merge elsewhere
-        trainer.model.merge_and_unload(safe_merge=True).save_pretrained(str(out / "merged"), safe_serialization=True)
-        tokenizer.save_pretrained(str(out / "merged"))
-        merged = True
+        trainer.accelerator.free_memory()
+        del trainer, model
+        merged_path = export_merged_checkpoint(cfg, precision, out)
     return {"train_loss": float(result.training_loss), "baseline_eval_loss": baseline, "eval_loss": final,
-            "adapter_path": adapter_path, "merged_path": str(out / "merged") if merged else None,
-            "schedule_observed": {"steps_completed": int(trainer.state.global_step),
-                                  "step_budget": int(trainer.state.max_steps),
-                                  "epochs_completed": trainer.state.epoch,
-                                  "epoch_ceiling": int(trainer.state.num_train_epochs)},
+            "adapter_path": adapter_path, "merged_path": merged_path,
+            "schedule_observed": observed_schedule,
             "adapter_verification": {"method": "peft_reload_and_evaluate", "device": device_type,
                                      "eval_loss": reloaded_loss}}
 
@@ -1250,6 +1300,11 @@ def main(argv: list[str] | None = None) -> int:
     conversion = sub.add_parser("convert-gguf", help="convert a verified local GGUF model layer to safetensors")
     conversion.add_argument("blob")
     conversion.add_argument("checkpoint")
+    export = sub.add_parser("export-merged", help="export a local PEFT adapter as a merged CPU checkpoint")
+    export.add_argument("base")
+    export.add_argument("adapter")
+    export.add_argument("target")
+    export.add_argument("precision", choices=("bf16", "fp16", "fp32"))
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -1264,6 +1319,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_probe(args)
         if args.command == "convert-gguf":
             return cmd_convert_gguf(args)
+        if args.command == "export-merged":
+            return cmd_export_merged(args)
         return cmd_train(args)
     except TrainerError as err:
         emit_error(err)
