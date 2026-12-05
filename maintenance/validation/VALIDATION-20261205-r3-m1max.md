@@ -253,3 +253,19 @@ The M1 Max and Neo used macOS 27.2.1, Edge 158, LocalGPT 8.2.9 and PublisherStud
 For the Neo memory retest, use bounded batches and report pressure and queue state per app while preserving the original fixture IDs and complete case coverage. Compare one workload with a clean browser and Codex session to the same workload with the shared active sessions. In `main`, `CouncilLiveSessionService` still holds completed runs in its live dictionary and the seeded transcript and per-participant bounds are `Int32.MaxValue`. Measure that path before attributing the specific low-swap event to it. Persist and page evidence and establish tested transient limits before a wide mixed workload runs again.
 
 The arm64 release command initially stopped at its required browser compiler inputs. Wasmer SDK 0.8.0 then matched npm’s SHA-512 integrity record and the official Clang WebC 0.160000.1 matched SHA-256 `c127b7bfc0041d02c94045f40be7fb4b3eeb98cede25fad96261b7b90a82f405`. The maintained provisioning script generated a manifest and staged the SDK license in a disposable compiled output. The isolated local arm64 packaging retry passed the browser compiler and licensed dependency preflight. It is running with notarization disabled for the local candidate build. The package and installed acceptance remain pending at this checkpoint. [Wasmer registry record](https://wasmer.io/clang/clang)
+
+### Signed arm64 candidate · local package verification
+
+The packaging job exited 0 and produced the Developer ID-signed 8.3.2 DMG, PKG and TAR.GZ for local testing. The DMG checksum passed the native verifier, the package was expanded and read by the Installer validator, and the app signature passed independent verification. The local packaging run skipped Apple notarization. The signed Hyperlight CLI in the final archive matched the sealed receipt at `6df6abd8df064aaa7bd1635c774fcfb8b6180c3ccdc95fcf0ae39baaae6c3080` and retained `com.apple.security.hypervisor = true` according to the host signing tool. All eight guest images, the Clang WebC and ten Wasmer SDK files matched the staged manifests. The copied MIT license matched the SDK archive bytes. The fresh package notice guard verified the original PDFsharp license and rejected modified bytes in a scratch copy. The build validated a 5,150-page Help PDF and 12 Mermaid layouts, including a live theme round trip.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `LocalGPT-8.3.2-osx-arm64-full.dmg` | `798dd0fc5c1b05db28fbbf84d7e462b288d60d2008e4e985d5172f0421da4f93` |
+| `LocalGPT-8.3.2-osx-arm64-full.pkg` | `77a0dad2fba80616a1854230809ee0d416c4a153917f7599b4476cfef0c04c13` |
+| `LocalGPT-8.3.2-osx-arm64-full.tar.gz` | `711480940a8cc46c6cf47afbe38dfcfb645ec30518ae71f8b3b2f6bf348228e4` |
+
+Candidate source fingerprint `5f962523b14f0ade106fe52839c51c609217f91682817485aa7845e596268d59`. The candidate files are under `/private/tmp/localgpt-release-review-d24746d3/native-artifacts`. Installed runtime and approval checks still use 8.2.9 because the original apps and full benchmark remain active.
+
+### Full NUTS checkpoint · 20:10 CET
+
+The RX 7900 XTX `qwen3.5:2b` route completed its 355 measurements at 20:07 CET with 214 passes. Profiles 1 through 5 passed 34, 43, 44, 46 and 47 of 71. The three complete routes total 1,065 measurements and 574 passes. The Steam Deck started producing profile-one receipts. The last sample was 1,068 of 83,070 planned measurements and 576 passes. The benchmark remains active.
