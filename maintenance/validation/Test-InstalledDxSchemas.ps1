@@ -60,20 +60,33 @@ foreach (var descriptor in input.RootElement.EnumerateArray())
     var valid = Check(schema, request);
     var required = Required(schema).ToArray();
     var invalid = 0;
+    var testedTypes = 0;
+    var wrongTypesRejected = 0;
     foreach (var field in required)
     {
         var mutated = (JsonObject)request!.DeepClone();
         mutated.Remove(field);
         if (!Check(schema, mutated))
             invalid++;
+        var fieldSchema = schema.GetProperty("properties").GetProperty(field);
+        if (fieldSchema.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String)
+        {
+            testedTypes++;
+            mutated[field] = type.GetString() == "array" ? new JsonObject() : new JsonArray();
+            if (!Check(schema, mutated))
+                wrongTypesRejected++;
+        }
     }
-    var wrongRootRejected = !Check(schema, JsonValue.Create("wrong root type"));
-    var passed = valid && wrongRootRejected && invalid == required.Length;
+    var scalarRootRejected = !Check(schema, JsonValue.Create("wrong root type"));
+    var arrayRootRejected = !Check(schema, new JsonArray());
+    var wrongRootRejected = scalarRootRejected && arrayRootRejected;
+    var passed = valid && wrongRootRejected && invalid == required.Length && wrongTypesRejected == testedTypes;
     schemaFailures += passed ? 0 : 1;
     var visible = descriptor.GetProperty("availableToAi").GetBoolean();
     var requiresConfirmation = descriptor.GetProperty("requiresHumanConfirmation").GetBoolean();
     results.Add(new { name, visible, requiresConfirmation, valid, wrongRootRejected,
-        requiredMissingRejected = invalid, requiredCount = required.Length, passed });
+        scalarRootRejected, arrayRootRejected, requiredMissingRejected = invalid, requiredCount = required.Length,
+        wrongTypesRejected, testedTypes, passed });
     fixtures.Add(new { functionName = name, arguments = request, visible, requiresConfirmation,
         schema = schema.Clone(), purpose = descriptor.GetProperty("purpose") });
 }
