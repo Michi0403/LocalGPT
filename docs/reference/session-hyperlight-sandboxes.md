@@ -50,7 +50,7 @@ This checks the full bundle, runs a separate program in each of the eight guests
 - Linux x64 and ARM64: hardware virtualization with accessible KVM (or a verified alternative Hyperlight backend); use `pwsh` for the LocalGPT repository build pipeline.
 - macOS Apple Silicon: Hypervisor.framework with an entitlement-signed `hluk` binary, applied during provisioning. Each `hluk` invocation is a separate subprocess; Apple's one-VM-per-process restriction still applies.
 - Windows x86 and Intel macOS: the LocalGPT application targets remain, but this Hyperlight guest provider is unavailable. No host-code execution fallback is allowed.
-- Cross-publishing for a supported RID requires a prepared bundle. Run the provisioner on its native target and transfer that output's `hyperlight` directory under `<prepared-root>/<rid>/hyperlight`. Set `LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES` to `<prepared-root>` before publishing. The build verifies the target identifier and payload hashes before copying the prepared files.
+- Cross-publishing for a supported RID requires a prepared bundle. Run the provisioner on its native target and transfer that output's `hyperlight` directory under `<prepared-root>/<rid>/hyperlight`. Set `LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES` to `<prepared-root>` before publishing. The Windows WSL release bridge passes the same directory to its Linux build using the translated path. The build verifies the target identifier and payload hashes before copying the prepared files.
 
 ## Trust and execution
 

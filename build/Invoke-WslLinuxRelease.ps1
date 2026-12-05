@@ -65,6 +65,11 @@ try {
         $arguments.Add("LOCALGPT_BROWSER_COMPILER_SDK=$sdkPath")
         $arguments.Add("LOCALGPT_BROWSER_COMPILER_CLANG=$clangPath")
         $arguments.Add("LOCALGPT_BROWSER_COMPILER_CLANG_SHA256=$BrowserCompilerClangSha256")
+        if (-not [string]::IsNullOrWhiteSpace($env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES)) {
+            $bundleRoot = (Resolve-Path -LiteralPath $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES).Path
+            $bundlePath = ConvertTo-WslReleasePath -WslExecutable $wsl -Distribution $distro -WindowsPath $bundleRoot
+            $arguments.Add("LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES=$bundlePath")
+        }
     }
     foreach ($value in @('bash',$shellScriptPath,'--product',$ProductName,'--source',$repositoryPath,'--output',$outputPath,'--docs',$documentationPath,'--version',$Version,'--configuration',$Configuration,'--runtime',$runtimeArgument)) { $arguments.Add([string]$value) }
     if (-not [string]::IsNullOrWhiteSpace($ReleasePackagingPackagePath)) {
