@@ -293,13 +293,18 @@
                                                 }
                                             </div>
                                         }
-                                        @if (_workbenchExecution is not null)
+                                        @if (_workbenchExecution is { } execution)
                                         {
-                                            <div class="alert @(_workbenchExecution.Succeeded ? "alert-info" : "alert-warning")" role="status">
-                                                <strong>@_workbenchExecution.Status</strong> · operation @_workbenchExecution.OperationId
-                                                @if (!string.IsNullOrWhiteSpace(_workbenchExecution.Error))
+                                            var recorded = execution.Status == "HumanApprovalPending"
+                                                ? _workbenchHistory.Find(entry => entry.OperationId == execution.OperationId)
+                                                : null;
+                                            var status = recorded?.Status ?? execution.Status;
+                                            var succeeded = recorded?.Succeeded ?? execution.Succeeded;
+                                            <div class="alert @(succeeded ? "alert-info" : "alert-warning")" role="status">
+                                                <strong>@status</strong> · operation @execution.OperationId
+                                                @if (status == execution.Status && !string.IsNullOrWhiteSpace(execution.Error))
                                                 {
-                                                    <span>@_workbenchExecution.Error</span>
+                                                    <span>@execution.Error</span>
                                                 }
                                             </div>
                                         }

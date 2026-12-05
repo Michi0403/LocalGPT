@@ -1,0 +1,37 @@
+{
+  "installedVersion": "8.2.9+1006d72586ab30bc049969cab6a2999b085d7256",
+  "operation": "aacc816f-b9c8-469b-8aef-96cdab82cae5",
+  "uiRequestPrefix": "5c6a9c7f",
+  "uiFingerprintPrefix": "1a1945096d7d",
+  "scope": "exact_request_once",
+  "savedDecision": "consumed",
+  "operationHistoryAfterRefresh": "Completed",
+  "latestInvocationBannerAfterRefresh": "HumanApprovalPending",
+  "attempt": {
+    "attemptId": "6de36bb1-87a2-419a-be90-7cea5835c89f",
+    "status": "completed",
+    "submittedAtUtc": "2026-12-05T15:59:30.0595867Z",
+    "updatedAtUtc": "2026-12-05T16:03:55.7004488Z",
+    "trainerExitCode": 0
+  },
+  "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "trainExamples": 900,
+  "developmentExamples": 16,
+  "schedule": {
+    "steps_completed": 60,
+    "step_budget": 60,
+    "epochs_completed": 0.26666666666666666,
+    "epoch_ceiling": 1
+  },
+  "backend": "cuda-nvidia",
+  "precision": "bf16",
+  "developmentLossBefore": 1.2604773044586182,
+  "developmentLossAfter": 0.15611588954925537,
+  "adapterVerification": {
+    "method": "peft_reload_and_evaluate",
+    "device": "cuda",
+    "eval_loss": 0.15611588954925537
+  },
+  "adapterSha256": "8bc2c77d3f2308de3dd7c7c7f3d56ac1c41f1131d8dc0d527d2d5978f8134278",
+  "independentBenchmarkRequired": true
+}
