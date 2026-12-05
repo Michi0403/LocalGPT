@@ -269,3 +269,7 @@ Candidate source fingerprint `5f962523b14f0ade106fe52839c51c609217f91682817485aa
 ### Full NUTS checkpoint · 20:10 CET
 
 The RX 7900 XTX `qwen3.5:2b` route completed its 355 measurements at 20:07 CET with 214 passes. Profiles 1 through 5 passed 34, 43, 44, 46 and 47 of 71. The three complete routes total 1,065 measurements and 574 passes. The Steam Deck started producing profile-one receipts. The last sample was 1,068 of 83,070 planned measurements and 576 passes. The benchmark remains active.
+
+### Help PDF visual retest
+
+Poppler rendering of page 1 of the newly built 8.3.2 Help PDF reproduced the RX 7900 XTX report's four missing-glyph boxes beside the decorative sparkles. The covered characters are U+FF65 and U+FF9F. `codex/fix/pdf-cover-glyphs` commit `ff3a4a98` replaces them in both print ornaments with a middle dot and degree sign. A one-page Edge PDF using the actual updated LocalGPT and PublisherStudio cover and document CSS rendered all four ornaments correctly in Poppler. The signed candidate listed above was built before this visual correction. A complete rebuilt Help PDF on both macOS and Windows remains an acceptance check.
