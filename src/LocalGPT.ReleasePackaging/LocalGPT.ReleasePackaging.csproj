@@ -19,12 +19,19 @@
        notices into its explicit package-file list rather than assuming generic None
        content is included. Keep the SDK-generated tool layout unchanged. -->
   <Target Name="IncludeLocalGptToolNotices" BeforeTargets="PackTool" Condition="'$(PackAsTool)' == 'true'">
+    <!-- PackTool treats the destination of an extensionless source as a directory. -->
+    <PropertyGroup>
+      <_PdfSharpPackageLicense>$(IntermediateOutputPath)PDFsharp-6.2.4-MIT-LICENSE.txt</_PdfSharpPackageLicense>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/../../third_party/PDFsharp/LICENSE"
+          DestinationFiles="$(_PdfSharpPackageLicense)"
+          SkipUnchangedFiles="true" />
     <ItemGroup>
       <TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)/../../THIRD-PARTY-NOTICES.txt">
         <PackagePath>licenses/THIRD-PARTY-NOTICES.txt</PackagePath>
       </TfmSpecificPackageFile>
-      <TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)/../../third_party/PDFsharp/LICENSE">
-        <PackagePath>licenses/PDFsharp-6.2.4-MIT-LICENSE.txt</PackagePath>
+      <TfmSpecificPackageFile Include="$(_PdfSharpPackageLicense)">
+        <PackagePath>licenses/</PackagePath>
       </TfmSpecificPackageFile>
     </ItemGroup>
   </Target>
