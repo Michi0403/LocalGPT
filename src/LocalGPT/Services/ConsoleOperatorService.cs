@@ -156,9 +156,13 @@ public sealed class ConsoleOperatorService(IConsoleCommandService console, ILoca
         var tail = parts.ElementAtOrDefault(2) ?? string.Empty;
         if (action == "list")
         {
-            var ready = sandbox.RuntimeReadiness.Where(item => item.Provisioned).Select(item => item.Runtime).ToHashSet(StringComparer.Ordinal);
+            var readiness = sandbox.RuntimeReadiness.ToDictionary(item => item.Runtime, StringComparer.Ordinal);
             foreach (var language in sandbox.Languages)
-                console.PublishOperatorMessage($"{language.Key} · {language.DisplayName} · {(ready.Contains(language.Runtime) ? "provisioned" : "unavailable")}");
+            {
+                var summary = readiness.GetValueOrDefault(language.Runtime);
+                var status = summary is { Provisioned: true } ? "provisioned" : summary?.Explanation ?? "Unavailable";
+                console.PublishOperatorMessage($"{language.Key} · {language.DisplayName} · {status}");
+            }
             return Result(request, true, "Use :guest run <runtime> <source>, then :guest status <run ID>.");
         }
 

@@ -48,14 +48,17 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         var bundleRoot = Path.Combine(AppContext.BaseDirectory, "hyperlight");
         var cli = Path.Combine(bundleRoot, "bin", platformRuntime.GetNativeExecutableName("hluk"));
         var manifest = Path.Combine(bundleRoot, "runtimes", "manifest.json");
+        var launcherPresent = File.Exists(cli);
+        var manifestPresent = File.Exists(manifest);
         RuntimeReadiness = providers.Values.SelectMany(provider => provider.Languages)
             .Select(language =>
             {
                 var image = Path.Combine(bundleRoot, "runtimes", language.Runtime + ".cpio");
-                var ready = File.Exists(cli) && File.Exists(manifest) && File.Exists(image);
-                return new SessionSandboxRuntimeReadiness(language.DisplayName, language.Runtime, ready,
-                    ready ? "Provisioned; SHA-256 checked again before execution." :
-                        "Not provisioned on this host. Build/publish using the PowerShell guest provisioner.");
+                var missing = !launcherPresent ? "launcher" : !manifestPresent ? "verification manifest" :
+                    !File.Exists(image) ? $"{language.Runtime} guest image" : null;
+                return new SessionSandboxRuntimeReadiness(language.DisplayName, language.Runtime, missing is null,
+                    missing is null ? "Provisioned. SHA-256 is checked before each run." :
+                        $"Missing Hyperlight {missing} from this application bundle.");
             }).ToArray();
         evidenceDirectory = LocalGptApplicationDataPaths.ResolveUserPath("sandbox-sessions", "runs");
         temporaryDirectory = LocalGptApplicationDataPaths.ResolveUserPath("sandbox-sessions", "workspace");

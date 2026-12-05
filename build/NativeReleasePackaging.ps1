@@ -1879,6 +1879,8 @@ exec "$HERE/__EXECUTABLE__" "$@"
         Write-Utf8NoBom $appRun ($appRunTemplate.Replace('__EXECUTABLE__', $ExecutableName).Replace('__PRODUCT__', $ProductName))
         Set-UnixExecutable $appRun
         Set-UnixExecutable (Join-Path $appDir $ExecutableName)
+        $guestLauncher = Join-Path $appDir 'hyperlight/bin/hluk'
+        if (Test-Path -LiteralPath $guestLauncher -PathType Leaf) { Set-UnixExecutable $guestLauncher }
         $desktop = Join-Path $appDir "$ProductName.desktop"
         $iconLine = ''
         if (-not [string]::IsNullOrWhiteSpace($MacIconSource) -and (Test-Path -LiteralPath $MacIconSource -PathType Leaf)) {
@@ -1969,6 +1971,7 @@ mkdir -p %{buildroot}/opt/$($ProductName.ToLowerInvariant()) %{buildroot}/usr/bi
 cp -a /root/rpmbuild/SOURCES/payload/. %{buildroot}/opt/$($ProductName.ToLowerInvariant())/
 printf '#!/bin/sh\nexec /opt/$($ProductName.ToLowerInvariant())/$ExecutableName "`$@"\n' > %{buildroot}/usr/bin/$($ProductName.ToLowerInvariant())
 chmod 0755 %{buildroot}/usr/bin/$($ProductName.ToLowerInvariant()) %{buildroot}/opt/$($ProductName.ToLowerInvariant())/$ExecutableName
+if test -f %{buildroot}/opt/$($ProductName.ToLowerInvariant())/hyperlight/bin/hluk; then chmod 0755 %{buildroot}/opt/$($ProductName.ToLowerInvariant())/hyperlight/bin/hluk; fi
 %files
 /opt/$($ProductName.ToLowerInvariant())
 /usr/bin/$($ProductName.ToLowerInvariant())
@@ -2007,6 +2010,7 @@ mkdir -p %{buildroot}/opt/$lower %{buildroot}/usr/bin
 cp -a $payload/. %{buildroot}/opt/$lower/
 printf '#!/bin/sh\nexec /opt/$lower/$ExecutableName "`$@"\n' > %{buildroot}/usr/bin/$lower
 chmod 0755 %{buildroot}/usr/bin/$lower %{buildroot}/opt/$lower/$ExecutableName
+if test -f %{buildroot}/opt/$lower/hyperlight/bin/hluk; then chmod 0755 %{buildroot}/opt/$lower/hyperlight/bin/hluk; fi
 %files
 /opt/$lower
 /usr/bin/$lower
@@ -2072,6 +2076,8 @@ if ($Rid.StartsWith('osx-')) {
     Copy-Item -Path (Join-Path $PayloadDirectory '*') -Destination $resources -Recurse -Force
     Remove-NonTargetMacRuntimeAssets $app $Rid
     Set-UnixExecutable (Join-Path $resources $ExecutableName)
+    $guestLauncher = Join-Path $resources 'hyperlight/bin/hluk'
+    if (Test-Path -LiteralPath $guestLauncher -PathType Leaf) { Set-UnixExecutable $guestLauncher }
     Write-DependencyHelper (Join-Path $resources 'install-dependencies.sh')
     $launchArchitecture = if ($Rid.EndsWith('arm64')) { 'arm64' } else { 'x86_64' }
     $bundleLauncher = Join-Path $macos $ProductName
@@ -2097,6 +2103,7 @@ if ($Rid.StartsWith('osx-')) {
     else {
         $tar = $tarDestination
         $tarArguments = @('tar','--source',$app,'--output',$tar,'--root',"$ProductName.app",'--executable',"Contents/MacOS/$ProductName",'--executable',"Contents/Resources/app/$ExecutableName",'--executable','Contents/Resources/app/install-dependencies.sh')
+        if (Test-Path -LiteralPath $guestLauncher -PathType Leaf) { $tarArguments += @('--executable','Contents/Resources/app/hyperlight/bin/hluk') }
         if ($isMacHost) { $tarArguments += @('--executable','Contents/Resources/run-server.sh') }
         Invoke-PackagingTool $tarArguments
     }
@@ -2134,15 +2141,21 @@ elseif ($Rid.StartsWith('linux-')) {
     try {
         Copy-Item -Path (Join-Path $PayloadDirectory '*') -Destination $workingPayload -Recurse -Force
         Set-UnixExecutable (Join-Path $workingPayload $ExecutableName)
+        $guestExecutableArguments = @()
+        $guestLauncher = Join-Path $workingPayload 'hyperlight/bin/hluk'
+        if (Test-Path -LiteralPath $guestLauncher -PathType Leaf) {
+            Set-UnixExecutable $guestLauncher
+            $guestExecutableArguments += @('--executable','hyperlight/bin/hluk')
+        }
         Write-DependencyHelper (Join-Path $workingPayload 'install-dependencies.sh')
         $tar = Join-Path $OutputDirectory "$base.tar.gz"
-        Invoke-PackagingTool @('tar','--source',$workingPayload,'--output',$tar,'--root',"$ProductName-$Version",'--executable',$ExecutableName,'--executable','install-dependencies.sh')
+        Invoke-PackagingTool (@('tar','--source',$workingPayload,'--output',$tar,'--root',"$ProductName-$Version",'--executable',$ExecutableName,'--executable','install-dependencies.sh') + $guestExecutableArguments)
         Add-Artifact $artifacts $tar
         $debArch = if ($Rid.EndsWith('arm64')) { 'arm64' } else { 'amd64' }
         $deb = Join-Path $OutputDirectory "$base.deb"
         $debArgs = @('deb','--source',$workingPayload,'--output',$deb,'--package',$ProductName.ToLowerInvariant(),'--version',$Version,'--architecture',$debArch,'--executable',$ExecutableName,'--description',"$ProductName $Mode")
         if ($DependencyPolicy -eq 'PublisherStudio') { $debArgs += @('--dependency','ffmpeg') }
-        Invoke-PackagingTool $debArgs; Add-Artifact $artifacts $deb
+        Invoke-PackagingTool ($debArgs + $guestExecutableArguments); Add-Artifact $artifacts $deb
         $rpm = Join-Path $OutputDirectory "$base.rpm"
         $rpmArch = if ($Rid.EndsWith('arm64')) { 'aarch64' } else { 'x86_64' }
         if (New-Rpm $workingPayload $rpm $rpmArch) { Add-Artifact $artifacts $rpm }

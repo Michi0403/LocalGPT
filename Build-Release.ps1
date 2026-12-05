@@ -803,6 +803,7 @@ function Publish-UnixRuntime {
         [IO.File]::WriteAllText((Join-Path $publishFolder 'RELEASE-VERSION.txt'), "$appVersion`n", $utf8NoBom)
         [IO.File]::WriteAllText((Join-Path $publishFolder 'SOURCE-SHA256.txt'), "$($script:releaseSourceFingerprint)`n", $utf8NoBom)
         Write-Host "Stamped $Rid runtime payload with version $appVersion and source fingerprint $($script:releaseSourceFingerprint)." -ForegroundColor DarkCyan
+        & (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $publishFolder -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
         Install-ReleaseBrowserCompiler -PayloadDirectory $publishFolder
         Assert-ThirdPartyNoticeInPayload -PayloadDirectory $publishFolder
         Copy-LocalGptRuntimeDocumentation -SourceRoot $script:documentationCacheRoot -DestinationRoot (Join-Path $publishFolder 'wwwroot/help-docs') -Version $appVersion
@@ -831,7 +832,11 @@ function Publish-UnixRuntime {
         [IO.File]::WriteAllText((Join-Path $setupPublishFolder 'SETUP-VERSION.txt'), "$setupVersion`n", $utf8NoBom)
         [IO.File]::WriteAllText((Join-Path $setupPublishFolder 'SOURCE-SHA256.txt'), "$($script:releaseSourceFingerprint)`n", $utf8NoBom)
         Assert-ThirdPartyNoticeInPayload -PayloadDirectory $setupPublishFolder
-        New-PortableReleaseArchive -SourceDirectory $publishFolder -DestinationPath $portableAppZip -RootFolderName $profile.AppProfile -ExpectedReleaseVersion $appVersion -WriteUnixPermissions -UnixExecutableRelativePaths @('LocalGPT')
+        $unixAppExecutables = @('LocalGPT')
+        if (Test-Path -LiteralPath (Join-Path $publishFolder 'hyperlight/bin/hluk') -PathType Leaf) {
+            $unixAppExecutables += 'hyperlight/bin/hluk'
+        }
+        New-PortableReleaseArchive -SourceDirectory $publishFolder -DestinationPath $portableAppZip -RootFolderName $profile.AppProfile -ExpectedReleaseVersion $appVersion -WriteUnixPermissions -UnixExecutableRelativePaths $unixAppExecutables
         New-PortableReleaseArchive -SourceDirectory $setupPublishFolder -DestinationPath $portableSetupZip -RootFolderName "setup$($profile.SetupProfile)" -ExpectedReleaseVersion $appVersion -WriteUnixPermissions -UnixExecutableRelativePaths @($portableSetupExecutable)
         $script:releaseZipPaths.Add($portableAppZip)
         $script:releaseZipPaths.Add($portableSetupZip)
@@ -987,6 +992,7 @@ function Publish-Runtime {
     # not in a nested directory that the installer will never launch.
     $appRootFolderName = $profile.AppProfile
     $setupRootFolderName = "setup$($profile.SetupProfile)"
+    & (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $appFolder -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
     New-PortableReleaseArchive -SourceDirectory $appFolder -DestinationPath $appZip -RootFolderName $appRootFolderName -ExpectedReleaseVersion $appVersion -WriteUnixPermissions:(!$Rid.StartsWith("win-")) -UnixExecutableRelativePaths @($appExecutable)
     New-PortableReleaseArchive -SourceDirectory $setupFolder -DestinationPath $setupZip -RootFolderName $setupRootFolderName -ExpectedReleaseVersion $appVersion -WriteUnixPermissions:(!$Rid.StartsWith("win-")) -UnixExecutableRelativePaths @($setupExecutable)
     $script:releaseZipPaths.Add($appZip)

@@ -1,12 +1,12 @@
 # Hyperlight guest runtime build and session execution
 
-LocalGPT's isolated session execution is supplied by Hyperlight Unikraft `hluk` and three pinned guest rootfs images: `python`, `dotnet-jit` (C#) and `powershell`. They are **guest** runtimes. They do not replace or install Python, .NET, PowerShell or compilers on the host. The normal PowerShell build and architecture guards remain untouched.
+LocalGPT bundles Hyperlight Unikraft `hluk` and eight pinned guest images: Python, C#/.NET JIT, PowerShell, Node.js, QuickJS, PHP, Java and BusyBox shell. Each guest has its own runtime inside the micro-VM.
 
 ## Build-time provisioning
 
 After a successful LocalGPT `dotnet build`, `ProvisionLocalGptHyperlightGuestsForBuild` runs `build/Provision-HyperlightGuestRuntimes.ps1`. It checks the output directory and uses a persistent per-user cache to avoid repeated downloads. When a bundle is missing, it downloads an upstream `hluk v0.19.1` release archive, verifies its SHA-256 against the upstream checksum file or GitHub release asset SHA-256 digest, then uses `hluk init --template ... --image-version 0.19.1` to download the matching OCI guest images. The Hyperlight CLI checks OCI layer digests. It then copies the images into the app output and writes an integrity receipt.
 
-A `dotnet publish` of LocalGPT also runs `ProvisionLocalGptHyperlightGuestsForPublish` on the **native build host**. Supported native releases must have all three images. Missing downloads make this publish fail so an incomplete sandbox feature is not silently shipped. Developer builds that are offline continue with a clear warning; the sandbox itself refuses to launch without verified images.
+A normal `dotnet build` and `dotnet publish` require all eight images, the target-specific launcher and manifest, and the pinned WABT compiler on supported targets. An offline build can reuse a verified output or the cached downloads. The release coordinator verifies the published files before packaging them. Unix bundles preserve the guest launcher's executable permissions.
 
 Only the LocalGPT application project has these new targets; PublisherStudio and repository-owned PowerShell build validation remain separate.
 
@@ -20,7 +20,14 @@ LocalGPT application directory/
       python.cpio
       dotnet-jit.cpio
       powershell.cpio
+      node.cpio
+      quickjs.cpio
+      php.cpio
+      java.cpio
+      bash.cpio
       manifest.json
+    wabt/wabt.js
+    wabt/LICENSE
 ```
 
 To provision manually from the repository without running guest code:
@@ -35,15 +42,15 @@ To run the **actual isolated guest acceptance smoke tests** on a supported machi
 ./build/Assert-SessionSandboxIsolation.ps1 -RunGuestSmoke -RuntimeOutputDirectory ./src/LocalGPT/bin/Debug/net10.0
 ```
 
-This verifies the bundled CLI and CPIO hashes and executes distinct Python, C# and PowerShell guest programs, plus a Python no-network test. Those tests are **opt-in**; they are not evidence of successful VM execution until run on the target host.
+This checks the full bundle, runs a separate program in each of the eight guests, and checks guest network denial and literal Python stderr. Run it on each target host to validate its hypervisor and execution path.
 
 ## Target compatibility
 
-- Windows x64 and ARM64: Windows Hypervisor Platform (WHP); native provisioning and guest execution require the Windows hypervisor to be enabled.
+- Windows x64 and ARM64: Windows Hypervisor Platform (WHP) is required to run the guests.
 - Linux x64 and ARM64: hardware virtualization with accessible KVM (or a verified alternative Hyperlight backend); use `pwsh` for the LocalGPT repository build pipeline.
 - macOS Apple Silicon: Hypervisor.framework with an entitlement-signed `hluk` binary, applied during provisioning. Each `hluk` invocation is a separate subprocess; Apple's one-VM-per-process restriction still applies.
 - Windows x86 and Intel macOS: the LocalGPT application targets remain, but this Hyperlight guest provider is unavailable. No host-code execution fallback is allowed.
-- Cross-compiled application bundles are not falsely labeled as provisioned on another architecture. Run native provisioning on the target to add the correct guest images; ordinary LocalGPT cross-platform packaging remains available.
+- Cross-publishing for a supported RID requires a prepared bundle. Run the provisioner on its native target and transfer that output's `hyperlight` directory under `<prepared-root>/<rid>/hyperlight`. Set `LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES` to `<prepared-root>` before publishing. The build verifies the target identifier and payload hashes before copying the prepared files.
 
 ## Trust and execution
 

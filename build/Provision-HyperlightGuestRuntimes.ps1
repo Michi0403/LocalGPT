@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$TargetRuntimeIdentifier = '',
-    [ValidateSet('Developer','Release')][string]$Mode = 'Developer'
+    [ValidateSet('Developer','Release')][string]$Mode = 'Developer',
+    [switch]$VerifyOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -12,6 +13,14 @@ $runtimeIds = @('python', 'dotnet-jit', 'powershell', 'node', 'quickjs', 'php', 
 $runtimeTemplates = @{ python = 'python'; 'dotnet-jit' = 'dotnet'; powershell = 'powershell'; node = 'node'; quickjs = 'quickjs'; php = 'php'; java = 'java'; bash = 'bash' }
 $repo = 'hyperlight-dev/hyperlight-unikraft'
 $headers = @{ 'User-Agent' = 'LocalGPT-Hyperlight-Guest-Provisioner'; 'Accept' = 'application/vnd.github+json' }
+$compilerHash = 'CECF06AB5C65C3B7C05BAFE601BBBA61A45E4939889C5C51351E8817AC06F48D'
+
+function Test-CompilerPayload([string]$Root) {
+    $compiler = Join-Path $Root 'hyperlight/wabt/wabt.js'
+    return (Test-Path -LiteralPath (Join-Path $Root 'hyperlight/wabt/LICENSE') -PathType Leaf) -and
+        (Test-Path -LiteralPath $compiler -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash -eq $compilerHash
+}
 
 function Get-HostRuntimeIdentifier {
     $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
@@ -34,7 +43,7 @@ function Assert-PackageComplete([string]$Root) {
             if (-not (Test-Path -LiteralPath $image -PathType Leaf)) { return $false }
             if ((Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash -ne $metadata.Images.$id) { return $false }
         }
-        return $true
+        return (Test-CompilerPayload $Root)
     } catch { return $false }
 }
 
@@ -47,15 +56,48 @@ if ($effectiveTarget -in $unsupported) {
     return
 }
 if ($effectiveTarget -notin @('win-x64','win-arm64','linux-x64','linux-arm64','osx-arm64')) {
-    Write-Warning "Unrecognized Hyperlight guest target $effectiveTarget. LocalGPT remains buildable; no unverified sandbox binary is installed."
-    return
-}
-if ($effectiveTarget -ne $hostRid) {
-    $message = "Hyperlight guest rootfs and CLI provisioning for $effectiveTarget must run on a native $effectiveTarget build host (current host $hostRid)."
-    Write-Warning "$message Cross-target LocalGPT publishing continues with sandbox unavailable rather than altering the existing release toolchain."
-    return
+    throw "Unrecognized Hyperlight guest target $effectiveTarget. Use a supported release runtime identifier."
 }
 $root = [IO.Path]::GetFullPath($OutputDirectory)
+if (-not (Get-Command Get-FileHash -ErrorAction SilentlyContinue)) {
+    Import-Module ([IO.Path]::Combine($PSHOME, 'Modules', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Utility.psd1')) -ErrorAction Stop
+}
+
+function Set-OutputExecutableMode {
+    if ($hostRid.StartsWith('win-') -or $effectiveTarget.StartsWith('win-')) { return }
+    & chmod 755 (Join-Path $root "hyperlight/bin/$executableName")
+    if ($LASTEXITCODE -ne 0) { throw 'chmod failed on the bundled Hyperlight executable.' }
+}
+
+if (Assert-PackageComplete $root) {
+    if (-not $VerifyOnly) { Set-OutputExecutableMode }
+    Write-Host "Verified all $($runtimeIds.Count) Hyperlight $version guests and WABT for $effectiveTarget in $root."
+    return
+}
+if ($VerifyOnly) {
+    throw "Incomplete or invalid Hyperlight $version bundle for $effectiveTarget in $root. Expected hluk, all $($runtimeIds.Count) guest images, the target-specific SHA-256 manifest, and WABT."
+}
+if ($effectiveTarget -ne $hostRid) {
+    $prepared = $null
+    if ($env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES) {
+        $prepared = Join-Path $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES $effectiveTarget
+    }
+    if (-not $prepared -or -not (Assert-PackageComplete $prepared)) {
+        throw "Hyperlight $version needs a verified $effectiveTarget bundle. Run this provisioner on a native $effectiveTarget host, or place its output under LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES/$effectiveTarget. Current host: $hostRid."
+    }
+    $relativePaths = @("hyperlight/bin/$executableName", 'hyperlight/wabt/wabt.js', 'hyperlight/wabt/LICENSE')
+    $relativePaths += @($runtimeIds | ForEach-Object { "hyperlight/runtimes/$_.cpio" })
+    $relativePaths += 'hyperlight/runtimes/manifest.json'
+    foreach ($relative in $relativePaths) {
+        $destination = Join-Path $root $relative
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $prepared $relative) -Destination $destination -Force
+    }
+    if (-not (Assert-PackageComplete $root)) { throw "Copied Hyperlight payload failed verification for $effectiveTarget." }
+    Set-OutputExecutableMode
+    Write-Host "Verified and staged the prepared Hyperlight $version bundle for $effectiveTarget."
+    return
+}
 
 $cacheBase = if (-not [string]::IsNullOrWhiteSpace($env:LOCALGPT_HYPERLIGHT_BUILD_CACHE)) { $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE }
     elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'LocalGPT/hyperlight-build-cache' }
@@ -71,15 +113,12 @@ $temporary = Join-Path ([IO.Path]::GetTempPath()) ('localgpt-hluk-provision-' + 
 $oldCache = [Environment]::GetEnvironmentVariable('HLUK_CACHE_DIR')
 
 function Install-GuestWebAssemblyCompiler {
-    $compilerHash = 'CECF06AB5C65C3B7C05BAFE601BBBA61A45E4939889C5C51351E8817AC06F48D'
     $archiveIntegrity = 'ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg=='
     $archiveHash = [BitConverter]::ToString([Convert]::FromBase64String($archiveIntegrity)).Replace('-', '')
     $destination = Join-Path $root 'hyperlight/wabt'
     $compiler = Join-Path $destination 'wabt.js'
     $license = Join-Path $destination 'LICENSE'
-    if ((Test-Path -LiteralPath $compiler -PathType Leaf) -and
-        (Test-Path -LiteralPath $license -PathType Leaf) -and
-        (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash -eq $compilerHash) { return }
+    if (Test-CompilerPayload $root) { return }
 
     $cache = Join-Path $cacheBase 'wasm/wabt-1.0.39.tgz'
     $archive = Join-Path $temporary 'wabt-1.0.39.tgz'
@@ -102,13 +141,11 @@ function Install-GuestWebAssemblyCompiler {
 }
 
 try {
-    if (-not (Get-Command Get-FileHash -ErrorAction SilentlyContinue)) {
-        Import-Module ([IO.Path]::Combine($PSHOME, 'Modules', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Utility.psd1')) -ErrorAction Stop
-    }
     [IO.Directory]::CreateDirectory($temporary) | Out-Null
     Install-GuestWebAssemblyCompiler
     if (Assert-PackageComplete $root) {
-        Write-Host "Hyperlight $version Python, .NET and PowerShell guest images already verified in $root"
+        Set-OutputExecutableMode
+        Write-Host "Verified all $($runtimeIds.Count) Hyperlight $version guests and WABT for $effectiveTarget in $root."
         return
     }
 
@@ -216,12 +253,11 @@ try {
     }
     $manifestPath = Join-Path $imageOutput 'manifest.json'
     $metadata | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    Set-OutputExecutableMode
     Write-Host "Provisioned and verified Python, .NET JIT, PowerShell, Node.js, QuickJS, PHP, Java and shell Hyperlight $version runtimes for $effectiveTarget in $root"
 }
 catch {
-    $message = "LocalGPT Hyperlight guest provisioning did not complete: $($_.Exception.Message) No untrusted source executes on the host."
-    if ($Mode -eq 'Release') { throw $message }
-    Write-Warning "$message The normal development build remains available, but the sandbox is not provisioned."
+    throw "LocalGPT Hyperlight guest provisioning failed for the $effectiveTarget $Mode output: $($_.Exception.Message)"
 }
 finally {
     [Environment]::SetEnvironmentVariable('HLUK_CACHE_DIR', $oldCache)

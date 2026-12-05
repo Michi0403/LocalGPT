@@ -47,7 +47,12 @@ if (-not [regex]::IsMatch($unixSource, 'GetNativeExecutableName\(string baseName
 Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForBuild' 'first build provisions guests'
 Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForPublish' 'native publish requires bundled guests'
 Assert-SourceContains 'build/Provision-HyperlightGuestRuntimes.ps1' 'SHA256SUMS' 'upstream executable SHA256 verification'
-Assert-SourceContains 'build/Provision-HyperlightGuestRuntimes.ps1' 'dotnet-jit.*powershell' 'all three bundled guest images'
+Assert-SourceContains 'build/Provision-HyperlightGuestRuntimes.ps1' "runtimeIds = @\('python', 'dotnet-jit', 'powershell', 'node', 'quickjs', 'php', 'java', 'bash'\)" 'all eight bundled guest images'
+Assert-SourceContains 'Build-Release.ps1' 'Provision-HyperlightGuestRuntimes.ps1[^\r\n]+\$publishFolder[^\r\n]+-VerifyOnly' 'Unix release rejects an incomplete Hyperlight payload'
+Assert-SourceContains 'Build-Release.ps1' 'Provision-HyperlightGuestRuntimes.ps1[^\r\n]+\$appFolder[^\r\n]+-VerifyOnly' 'Windows release rejects an incomplete Hyperlight payload'
+Assert-SourceContains 'Build-Release.ps1' '\$unixAppExecutables \+= ''hyperlight/bin/hluk''[\s\S]+?-UnixExecutableRelativePaths \$unixAppExecutables' 'portable Unix ZIP preserves the bundled guest launcher executable bit'
+Assert-SourceContains 'build/NativeReleasePackaging.ps1' "--executable','Contents/Resources/app/hyperlight/bin/hluk'" 'macOS TAR preserves the guest launcher executable bit'
+Assert-SourceContains 'build/NativeReleasePackaging.ps1' "--executable','hyperlight/bin/hluk'" 'Linux TAR and DEB preserve the guest launcher executable bit'
 Assert-SourceContains $provider 'start\.Environment\.Clear\(\)' 'no inherited model/API credentials'
 Assert-SourceContains $ui 'data-testid="session-sandbox-workspace"' 'session tools UI'
 Assert-SourceContains $ui 'data-testid="session-sandbox-codedom"' 'explicit CodeDOM source staging in session tools'
@@ -136,22 +141,8 @@ if (-not $RuntimeOutputDirectory) { $RuntimeOutputDirectory = Join-Path $root 's
 $bundle = Join-Path $RuntimeOutputDirectory 'hyperlight'
 $hluk = Join-Path $bundle ('bin/' + $(if ($env:OS -eq 'Windows_NT') { 'hluk.exe' } else { 'hluk' }))
 $images = Join-Path $bundle 'runtimes'
-$receipt = Join-Path $images 'manifest.json'
-if (-not (Test-Path -LiteralPath $hluk -PathType Leaf) -or -not (Test-Path -LiteralPath $receipt -PathType Leaf)) {
-    throw 'Guest smoke tests require the build-provisioned hluk executable and runtime manifest. No fallback to the host runtime.'
-}
-$manifest = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
-if ($manifest.Version -ne 'v0.19.1') { throw 'The bundled Hyperlight version is not the expected pinned driver version.' }
-if ((Get-FileHash -LiteralPath $hluk -Algorithm SHA256).Hash -ne $manifest.BinarySha256) {
-    throw 'Bundled hluk SHA-256 differs from the provisioning receipt.'
-}
-foreach ($id in @('python','dotnet-jit','powershell')) {
-    $cpio = Join-Path $images ($id + '.cpio')
-    if (-not (Test-Path -LiteralPath $cpio -PathType Leaf)) { throw "Guest rootfs is missing: $cpio" }
-    if ((Get-FileHash -LiteralPath $cpio -Algorithm SHA256).Hash -ne $manifest.Images.$id) {
-        throw "Guest rootfs SHA-256 mismatch: $id"
-    }
-}
+& (Join-Path $PSScriptRoot 'Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $RuntimeOutputDirectory -Mode Release -VerifyOnly
+if (-not (Test-Path -LiteralPath $hluk -PathType Leaf)) { throw 'Guest smoke tests require a supported native Hyperlight bundle.' }
 
 $workspace = Join-Path ([IO.Path]::GetTempPath()) ('localgpt-hluk-smoke-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($workspace) | Out-Null
@@ -191,6 +182,24 @@ print("SANDBOX_DIAGNOSTIC <strong>literal text</strong>", file=sys.stderr)
         throw "PowerShell did not execute successfully in a guest micro-VM: $powershellOutput"
     }
     Write-Host 'Hyperlight PowerShell guest smoke passed.'
+
+    $runtimeSmoke = @(
+        @{ Id = 'node'; File = 'smoke.js'; Scratch = 512; Marker = 'SANDBOX_NODE_OK'; Source = 'console.log("SANDBOX_NODE_OK")' },
+        @{ Id = 'quickjs'; File = 'smoke.mjs'; Scratch = 128; Marker = 'SANDBOX_QUICKJS_OK'; Source = 'console.log("SANDBOX_QUICKJS_OK")' },
+        @{ Id = 'php'; File = 'smoke.php'; Scratch = 256; Marker = 'SANDBOX_PHP_OK'; Source = '<?php echo "SANDBOX_PHP_OK\n";' },
+        @{ Id = 'java'; File = 'Smoke.java'; Scratch = 768; Marker = 'SANDBOX_JAVA_OK'; Source = 'System.out.println("SANDBOX_JAVA_OK");' },
+        @{ Id = 'bash'; File = 'smoke.sh'; Scratch = 128; Marker = 'SANDBOX_BASH_OK'; Source = 'printf "SANDBOX_BASH_OK\n"' }
+    )
+    foreach ($fixture in $runtimeSmoke) {
+        $file = Join-Path $workspace $fixture.File
+        [IO.File]::WriteAllText($file, $fixture.Source, $utf8)
+        $cpio = Join-Path $images ($fixture.Id + '.cpio')
+        $output = (& $hluk run --initrd $cpio --scratch-mb $fixture.Scratch $file 2>&1 | Out-String)
+        if ($LASTEXITCODE -ne 0 -or $output -notmatch ('(?m)^' + $fixture.Marker + '\r?$')) {
+            throw "$($fixture.Id) did not execute successfully in a guest micro-VM: $output"
+        }
+        Write-Host "Hyperlight $($fixture.Id) guest smoke passed."
+    }
 
     $networkFile = Join-Path $workspace 'no-network.py'
     [IO.File]::WriteAllText($networkFile, @'

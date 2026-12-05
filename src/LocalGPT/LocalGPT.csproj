@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <Version>8.3.3</Version>
+    <Version>8.3.4</Version>
     <Product>LocalGPT</Product>
     <ApplicationIcon>wwwroot\favicon.ico</ApplicationIcon>
 	  <TargetFramework>net10.0</TargetFramework>
@@ -1399,9 +1399,8 @@
   </ItemGroup>
 
 
-  <!-- Reproducible, optional-on-unsupported-host Hyperlight guest provisioning.
-       A normal Debug build attempts first-use provisioning without breaking offline local development.
-       Publish fails closed on a supported native target if a required guest runtime cannot be bundled. -->
+  <!-- Build and publish require a complete guest payload on every supported RID.
+       The release coordinator skips provisioning only for the documentation-only neutral assembly. -->
   <PropertyGroup>
     <EnableLocalGptHyperlightGuestProvisioning Condition="'$(EnableLocalGptHyperlightGuestProvisioning)' == ''">true</EnableLocalGptHyperlightGuestProvisioning>
     <HyperlightGuestProvisionScript>$(MSBuildProjectDirectory)/../../build/Provision-HyperlightGuestRuntimes.ps1</HyperlightGuestProvisionScript>
