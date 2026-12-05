@@ -6,6 +6,9 @@ namespace LocalGPT.Components.Shared;
 /// <summary>Hosts independent Hyperlight and browser execution controls on compiler surfaces.</summary>
 public partial class IsolatedCompilerWorkbench : IDisposable
 {
+    /// <summary>Enables the embedded compiler on pages with cross-origin isolation headers.</summary>
+    [Parameter] public bool InlineBrowserCompiler { get; set; } = true;
+
     /// <summary>The saved conversation associated with guest receipts on this surface.</summary>
     [Parameter] public Guid? ConversationId { get; set; }
     /// <summary>The project associated with guest receipts on this surface.</summary>

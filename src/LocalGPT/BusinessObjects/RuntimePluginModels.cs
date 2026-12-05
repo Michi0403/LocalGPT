@@ -10,7 +10,9 @@ public enum RuntimePluginKind
     /// <summary>An approved Python script executed in an isolated configured CPython process, not via embedded Python.NET.</summary>
     Python = 3,
     /// <summary>A trusted precompiled .NET plugin package loaded in an isolated assembly load context.</summary>
-    CompiledAssembly = 2
+    CompiledAssembly = 2,
+    /// <summary>A WebAssembly command built or validated in a Hyperlight guest.</summary>
+    HyperlightWebAssembly = 4
 }
 
 /// <summary>Database-backed runtime extension definition that can expose one dynamic DXFunction.</summary>
@@ -53,6 +55,11 @@ public sealed class RuntimePluginDefinition
     /// <summary>Gets or sets an optional base64 ZIP containing a trusted compiled plugin and its dependencies.</summary>
     /// <value>The package payload base64 value exposed by <see cref="RuntimePluginDefinition"/>.</value>
     public string PackagePayloadBase64 { get; set; } = string.Empty;
+    /// <summary>Detached P-256 package signature and public key set only by explicit local signing.</summary>
+    public string PackageSignature { get; set; } = string.Empty;
+    /// <summary>Host-protected trust binding for the locally signed package.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PackageTrust { get; set; } = string.Empty;
     /// <summary>Gets or sets the entry assembly filename inside a compiled plugin package.</summary>
     /// <value>The entry assembly name value exposed by <see cref="RuntimePluginDefinition"/>.</value>
     public string EntryAssemblyName { get; set; } = string.Empty;

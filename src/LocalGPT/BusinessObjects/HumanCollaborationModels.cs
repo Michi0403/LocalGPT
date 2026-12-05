@@ -518,6 +518,8 @@ public sealed record HumanCollaborationSnapshot(
 /// </summary>
 public sealed class DeferredDxAiInvocation
 {
+    /// <summary>Preserves the trusted local WebAssembly terminal route across deferred approval.</summary>
+    public bool LocalWebAssemblyOperator { get; set; }
     /// <summary>
     /// Gets or sets the stable identifier used to identify or correlate this deferred DevExpress AI invocation instance with related application state.
     /// </summary>

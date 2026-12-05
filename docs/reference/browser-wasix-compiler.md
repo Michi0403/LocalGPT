@@ -37,7 +37,13 @@ The installer stages the SDK distribution and package license, the compiler WebC
 
 The browser worker checks the Clang digest, compiles in the SDK's virtual `/project` directory, and runs modules without a mounted directory or a configured network bridge. Stop and timeout terminate the owning worker. Save local results before reloading or navigating away. Browser receipts are client-reported and cannot satisfy server-side or Council artifact verification.
 
-The workbench can wrap a small standalone WASI Preview 1 module as a Hyperlight Node.js guest snippet. The export validates its imports and entry point, then includes the module bytes and digest for inspection. Hyperlight execution still requires the installed Node.js guest to support WASI and a separate explicit submission. Browser WASIX execution is browser-owned. Hyperlight runtime plugins and AI-callable functions do not use that worker.
+The workbench can wrap a small standalone WASI Preview 1 module as a Hyperlight Node.js guest snippet. The export validates its imports and entry point, then includes the module bytes and digest for inspection. Hyperlight execution still requires the installed Node.js guest to support WASI and a separate explicit submission.
+
+Open the **ASCII terminal** from the app toolbar. Use `:guest list` for available Hyperlight languages and `:guest run <runtime> <source>` to submit code. `:guest status` shows run IDs, stdout, stderr, and exit status. `:cpp` opens the shared compilers. Use the standalone C/C++ link on pages that lack browser worker isolation.
+
+The workbench links to the WASI and .NET plugin starters under **Install → Toolchains → Runtime extensions**. A WASI plugin accepts WAT or a small WASI Preview 1 module with exported memory and `_start`. Hyperlight builds or validates it before loading. JSON parameters arrive as the first argument after the command name. Browser WASIX binaries with additional imports remain compatible with the browser runner.
+
+The hosted .NET starter uses `ILocalGptRuntimePlugin` and `IHostedService`. Select a configured .NET SDK, save the definition, build the package, review and self-sign it, then load it. `Unload` withdraws the function and calls the service's stop method. The signed package stays available to load again. A hosted plugin runs inside LocalGPT with its permissions. Sign packages you trust to run with those permissions.
 
 ## Release acceptance
 

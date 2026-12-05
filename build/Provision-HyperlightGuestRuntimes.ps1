@@ -69,10 +69,44 @@ $downloadDir = Join-Path $cacheBase ('downloads/' + $version)
 $cachePath = Join-Path $cacheBase ('images/' + $version + '/' + $effectiveTarget)
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('localgpt-hluk-provision-' + [guid]::NewGuid().ToString('N'))
 $oldCache = [Environment]::GetEnvironmentVariable('HLUK_CACHE_DIR')
+
+function Install-GuestWebAssemblyCompiler {
+    $compilerHash = 'CECF06AB5C65C3B7C05BAFE601BBBA61A45E4939889C5C51351E8817AC06F48D'
+    $archiveIntegrity = 'ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg=='
+    $archiveHash = [BitConverter]::ToString([Convert]::FromBase64String($archiveIntegrity)).Replace('-', '')
+    $destination = Join-Path $root 'hyperlight/wabt'
+    $compiler = Join-Path $destination 'wabt.js'
+    $license = Join-Path $destination 'LICENSE'
+    if ((Test-Path -LiteralPath $compiler -PathType Leaf) -and
+        (Test-Path -LiteralPath $license -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash -eq $compilerHash) { return }
+
+    $cache = Join-Path $cacheBase 'wasm/wabt-1.0.39.tgz'
+    $archive = Join-Path $temporary 'wabt-1.0.39.tgz'
+    if ((Test-Path -LiteralPath $cache -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $cache -Algorithm SHA512).Hash -eq $archiveHash) {
+        Copy-Item -LiteralPath $cache -Destination $archive
+    } else {
+        Invoke-WebRequest -Uri 'https://registry.npmjs.org/wabt/-/wabt-1.0.39.tgz' -OutFile $archive -UseBasicParsing
+    }
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash -ne $archiveHash) { throw 'WABT archive integrity verification failed.' }
+    & tar -xf $archive -C $temporary package/index.js package/LICENSE
+    if ($LASTEXITCODE -ne 0) { throw 'Could not extract the two pinned WABT package files.' }
+    $entry = Join-Path $temporary 'package/index.js'
+    if ((Get-FileHash -LiteralPath $entry -Algorithm SHA256).Hash -ne $compilerHash) { throw 'WABT compiler integrity verification failed.' }
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $cache)) | Out-Null
+    Copy-Item -LiteralPath $archive -Destination $cache -Force
+    [IO.Directory]::CreateDirectory($destination) | Out-Null
+    Copy-Item -LiteralPath $entry -Destination $compiler -Force
+    Copy-Item -LiteralPath (Join-Path $temporary 'package/LICENSE') -Destination $license -Force
+}
+
 try {
     if (-not (Get-Command Get-FileHash -ErrorAction SilentlyContinue)) {
         Import-Module ([IO.Path]::Combine($PSHOME, 'Modules', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Utility.psd1')) -ErrorAction Stop
     }
+    [IO.Directory]::CreateDirectory($temporary) | Out-Null
+    Install-GuestWebAssemblyCompiler
     if (Assert-PackageComplete $root) {
         Write-Host "Hyperlight $version Python, .NET and PowerShell guest images already verified in $root"
         return
@@ -81,7 +115,6 @@ try {
     [IO.Directory]::CreateDirectory($toolDir) | Out-Null
     [IO.Directory]::CreateDirectory($downloadDir) | Out-Null
     [IO.Directory]::CreateDirectory($cachePath) | Out-Null
-    [IO.Directory]::CreateDirectory($temporary) | Out-Null
     # Do not execute remotely downloaded installer scripts. Select a pinned release asset,
     # verify its SHA-256 against the upstream release inventory, then extract locally.
     $verifiedTool = (Test-Path -LiteralPath $tool -PathType Leaf) -and (Test-Path -LiteralPath $toolReceipt -PathType Leaf)

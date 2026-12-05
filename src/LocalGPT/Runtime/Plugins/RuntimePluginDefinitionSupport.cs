@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace LocalGPT.Runtime.Plugins;
 
@@ -13,6 +14,10 @@ namespace LocalGPT.Runtime.Plugins;
 public sealed class RuntimePluginDefinitionSupport(ILocalGptRuntimePolicyDataService runtimePolicy)
 {
     public const string ModelInstallationProperty = "x-localgpt-model-installation-id";
+    internal const string WebAssemblyContentProperty = "x-localgpt-wasm-content";
+    internal const string ManagedContentProperty = "x-localgpt-managed-content";
+    internal const int MaximumManagedPackageBytes = 16 * 1024 * 1024;
+    internal const string GeneratedAssemblyName = "LocalGptUserRuntimePlugin.dll";
 
     /// <summary>
     /// Normalizes and validate for <see cref="RuntimePluginDefinitionSupport"/>, keeping the operation consistent with the state and invariants of the surrounding runtime plugin definition support workflow.
@@ -31,6 +36,30 @@ public sealed class RuntimePluginDefinitionSupport(ILocalGptRuntimePolicyDataSer
         using var schema = JsonDocument.Parse(definition.ParameterSchemaJson);
         if (schema.RootElement.ValueKind != JsonValueKind.Object)
             throw new ArgumentException("Parameter schema must be a JSON object.");
+        if (schema.RootElement.TryGetProperty(WebAssemblyContentProperty, out _) ||
+            schema.RootElement.TryGetProperty(ManagedContentProperty, out _))
+            throw new ArgumentException("Plugin content bindings are managed by LocalGPT.");
+        if (definition.Kind == RuntimePluginKind.HyperlightWebAssembly)
+        {
+            if (schema.RootElement.TryGetProperty(ModelInstallationProperty, out _))
+                throw new ArgumentException("Hyperlight WebAssembly plugins cannot receive host model paths.");
+            if (!schema.RootElement.TryGetProperty("type", out var type) ||
+                type.ValueKind != JsonValueKind.String || type.GetString() != "object")
+                throw new ArgumentException("WebAssembly parameters require a JSON schema with type object.");
+            if (Encoding.UTF8.GetByteCount(definition.SourceCode ?? string.Empty) > HyperlightWebAssemblyPluginHost.MaximumTextBytes)
+                throw new ArgumentException("WebAssembly text exceeds 64 KiB.");
+            if ((string.IsNullOrWhiteSpace(definition.SourceCode) || !string.IsNullOrEmpty(definition.PackagePayloadBase64)) &&
+                !TryReadWebAssemblyModule(definition.PackagePayloadBase64, out _))
+                throw new ArgumentException("Supply WAT source or a WebAssembly module up to 40 KiB.");
+
+            definition.SourceCode ??= string.Empty;
+            definition.IsReadOnly = false;
+            definition.RequiresHumanConfirmation = true;
+            definition.SupportsAutomaticInvocation = false;
+            definition.CompilerInstallationId = null;
+            definition.EntryAssemblyName = string.Empty;
+            definition.EntryTypeName = string.Empty;
+        }
         if (schema.RootElement.TryGetProperty(ModelInstallationProperty, out var modelId) &&
             (modelId.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(modelId.GetString())
                 || !definition.RequiresHumanConfirmation || definition.SupportsAutomaticInvocation || definition.IsReadOnly))
@@ -39,6 +68,27 @@ public sealed class RuntimePluginDefinitionSupport(ILocalGptRuntimePolicyDataSer
             throw new ArgumentException("Script source is required.");
         definition.EntryAssemblyName = Bound(definition.EntryAssemblyName, 260);
         definition.EntryTypeName = Bound(definition.EntryTypeName, 500);
+        if (definition.Kind == RuntimePluginKind.CompiledAssembly)
+        {
+            if (!schema.RootElement.TryGetProperty("type", out var type) ||
+                type.ValueKind != JsonValueKind.String || type.GetString() != "object")
+                throw new ArgumentException("Managed plugin parameters require a JSON schema with type object.");
+            definition.SourceCode ??= string.Empty;
+            definition.PackagePayloadBase64 ??= string.Empty;
+            if (Encoding.UTF8.GetByteCount(definition.SourceCode) > 256 * 1024)
+                throw new ArgumentException("C# plugin source exceeds 256 KiB.");
+            if (definition.PackagePayloadBase64.Length > (MaximumManagedPackageBytes + 2) / 3 * 4)
+                throw new ArgumentException("The ZIP package exceeds 16 MiB.");
+            if (definition.SourceCode.Length > 0 && definition.PackagePayloadBase64.Length == 0)
+                definition.EntryAssemblyName = GeneratedAssemblyName;
+            if (!definition.EntryAssemblyName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+                definition.EntryAssemblyName.Any(character => !(char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-')) ||
+                string.IsNullOrWhiteSpace(definition.EntryTypeName))
+                throw new ArgumentException("Supply an entry assembly filename and a complete entry type name.");
+            definition.RequiresHumanConfirmation = true;
+            definition.SupportsAutomaticInvocation = false;
+            definition.IsReadOnly = false;
+        }
     }
 
     /// <summary>Computes the deterministic content hash used to invalidate previously loaded executable material.</summary>
@@ -51,6 +101,49 @@ public sealed class RuntimePluginDefinitionSupport(ILocalGptRuntimePolicyDataSer
         if (ReadModelInstallationId(definition.ParameterSchemaJson) is { } installationId)
             value += $"\n{ModelInstallationProperty}={installationId}";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+    }
+
+    internal string GetInvocationSchema(RuntimePluginDefinition definition)
+    {
+        if (definition.Kind is not (RuntimePluginKind.HyperlightWebAssembly or RuntimePluginKind.CompiledAssembly))
+            return definition.ParameterSchemaJson;
+
+        var schema = JsonNode.Parse(definition.ParameterSchemaJson)!.AsObject();
+        var binding = definition.Kind == RuntimePluginKind.HyperlightWebAssembly ? WebAssemblyContentProperty : ManagedContentProperty;
+        schema[binding] = definition.ContentHash;
+        return schema.ToJsonString();
+    }
+
+    internal bool TryReadWebAssemblyModule(string? payload, out byte[] module)
+    {
+        const int maximumBytes = HyperlightWebAssemblyPluginHost.MaximumModuleBytes;
+        module = [];
+        if (string.IsNullOrEmpty(payload) || payload.Length > (maximumBytes + 2) / 3 * 4)
+            return false;
+        ReadOnlySpan<byte> header = [0, 97, 115, 109, 1, 0, 0, 0];
+        var buffer = new byte[payload.Length / 4 * 3];
+        if (!Convert.TryFromBase64String(payload, buffer, out var length) || length > maximumBytes ||
+            !buffer.AsSpan(0, length).StartsWith(header) ||
+            !string.Equals(Convert.ToBase64String(buffer.AsSpan(0, length)), payload, StringComparison.Ordinal))
+            return false;
+
+        module = buffer[..length];
+        return true;
+    }
+
+    internal bool HasWebAssemblyContentBinding(string? parameterSchema)
+        => HasContentBinding(parameterSchema, WebAssemblyContentProperty);
+
+    internal bool HasManagedContentBinding(string? parameterSchema)
+        => HasContentBinding(parameterSchema, ManagedContentProperty);
+
+    private bool HasContentBinding(string? parameterSchema, string propertyName)
+    {
+        if (string.IsNullOrEmpty(parameterSchema))
+            return false;
+        using var schema = JsonDocument.Parse(parameterSchema);
+        return schema.RootElement.ValueKind == JsonValueKind.Object &&
+               schema.RootElement.TryGetProperty(propertyName, out _);
     }
 
     /// <summary>Reads the installed model binding from the saved parameter schema.</summary>
@@ -84,6 +177,7 @@ public sealed class RuntimePluginDefinitionSupport(ILocalGptRuntimePolicyDataSer
         clone.LastBuildStatus = source.LastBuildStatus;
         clone.LastBuildMessage = source.LastBuildMessage;
         clone.LastLoadedAtUtc = source.LastLoadedAtUtc;
+        clone.PackageSignature = source.PackageSignature;
         return clone;
     }
 

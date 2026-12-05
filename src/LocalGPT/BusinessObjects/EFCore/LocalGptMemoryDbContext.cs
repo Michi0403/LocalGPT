@@ -1206,6 +1206,8 @@ namespace LocalGPT.BusinessObjects.EFCore
                 entity.Property(item => item.ParameterSchemaJson).IsRequired();
                 entity.Property(item => item.SourceCode).IsRequired();
                 entity.Property(item => item.PackagePayloadBase64).IsRequired();
+                entity.Property(item => item.PackageSignature).HasMaxLength(1024).IsRequired();
+                entity.Property(item => item.PackageTrust).HasMaxLength(1024).IsRequired();
                 entity.Property(item => item.EntryAssemblyName).HasMaxLength(260).IsRequired();
                 entity.Property(item => item.EntryTypeName).HasMaxLength(500).IsRequired();
                 entity.Property(item => item.ContentHash).HasMaxLength(128).IsRequired();

@@ -331,6 +331,8 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IUserDxAiFunctionService, UserDxAiFunctionService>();
                 builder.Services.AddSingleton<LocalGPT.Runtime.Plugins.RuntimePluginDefinitionSupport>();
                 builder.Services.AddSingleton<LocalGPT.Runtime.Plugins.RuntimePluginExecutionHost>();
+                builder.Services.AddSingleton<LocalGPT.Runtime.Plugins.RuntimePluginPackageSigner>();
+                builder.Services.AddSingleton<LocalGPT.Runtime.Plugins.HyperlightWebAssemblyPluginHost>();
                 builder.Services.AddSingleton<IRuntimePluginService, RuntimePluginService>();
                 builder.Services.AddHostedService<RuntimePluginInitializationHostedService>();
                 builder.Services.AddSingleton<DxAiFunctionHandlerMapService>();

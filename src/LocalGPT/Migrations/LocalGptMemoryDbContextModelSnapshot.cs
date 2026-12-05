@@ -1330,6 +1330,9 @@ namespace LocalGPT.Migrations
                     b.Property<DateTime?>("LastAttemptAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("LocalWebAssemblyOperator")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("OperationId")
                         .HasColumnType("TEXT");
 
@@ -2611,6 +2614,8 @@ namespace LocalGPT.Migrations
                     b.Property<DateTime?>("LastLoadedAtUtc").HasColumnType("TEXT");
                     b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("TEXT");
                     b.Property<string>("PackagePayloadBase64").IsRequired().HasColumnType("TEXT");
+                    b.Property<string>("PackageSignature").IsRequired().HasMaxLength(1024).HasColumnType("TEXT");
+                    b.Property<string>("PackageTrust").IsRequired().HasMaxLength(1024).HasColumnType("TEXT");
                     b.Property<string>("ParameterSchemaJson").IsRequired().HasColumnType("TEXT");
                     b.Property<string>("Purpose").IsRequired().HasMaxLength(2000).HasColumnType("TEXT");
                     b.Property<bool>("RequiresHumanConfirmation").HasColumnType("INTEGER");

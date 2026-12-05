@@ -28,10 +28,14 @@ internal sealed class RuntimePluginLoadContext : AssemblyLoadContext
     /// <returns>The resolved assembly, or <see langword="null"/> to fall back to the default load context.</returns>
     protected override Assembly? Load(AssemblyName assemblyName)
     {
-        if (string.Equals(assemblyName.Name, ContractAssemblyName, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(assemblyName.Name, ContractAssemblyName, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(assemblyName.Name, typeof(IHostedService).Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase))
             return null;
         var path = resolver.ResolveAssemblyToPath(assemblyName);
-        return string.IsNullOrWhiteSpace(path) ? null : LoadFromAssemblyPath(path);
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+        using var stream = File.OpenRead(path);
+        return LoadFromStream(stream);
     }
 
     /// <summary>

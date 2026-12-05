@@ -16,6 +16,7 @@ public interface IDeferredDxAiInvocationService
     /// <param name="correlationId">Identifier of the correlation to use for this operation.</param>
     /// <param name="councilRunId">Identifier of the council run to use for this operation.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
+    /// <param name="localWebAssemblyOperator">Whether the trusted local terminal originated this WebAssembly request.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
     Task QueueAsync(
         string functionName,
@@ -23,7 +24,8 @@ public interface IDeferredDxAiInvocationService
         Guid approvalRequestId,
         string correlationId,
         Guid? councilRunId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool localWebAssemblyOperator = false);
 
     /// <summary>
     /// Executes approved for heartbeat as part of the deferred DevExpress AI invocation service workflow, applying the service's runtime policy, state management, and diagnostics as required.

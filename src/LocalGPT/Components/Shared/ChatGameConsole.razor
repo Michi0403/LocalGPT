@@ -24,6 +24,7 @@
 
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
+@inject NavigationManager TerminalNavigation
 <div class="razor-component-boundary">
 <DxFormLayout CssClass="razor-component-layout-owner ChatGameConsole">
     <DxFormLayoutItem ColSpanMd="12">
@@ -41,10 +42,15 @@
          aria-label="Persistent LocalGPT ASCII chat, game and operator console">
     <header class="chat-game-console-header">
         <div>
-            <strong>@AsciiSurfaceTitle</strong>
-            <small>@AsciiSurfaceSubtitle</small>
+            <strong>@(OperatorOnly ? "Operator" : AsciiSurfaceTitle)</strong>
+            @if (!OperatorOnly)
+            {
+                <small>@AsciiSurfaceSubtitle</small>
+            }
         </div>
         <div class="chat-game-console-actions">
+            @if (!OperatorOnly)
+            {
             <DxButton Text="Chat"
                       CssClass="@("ascii-console-button ascii-operator-toggle" + (!operatorMode && conversationMode ? " is-active" : string.Empty))"
                       RenderStyle="ButtonRenderStyle.Secondary"
@@ -63,6 +69,7 @@
                       RenderStyle="ButtonRenderStyle.Secondary"
                       RenderStyleMode="ButtonRenderStyleMode.Outline"
                       Click="ToggleOperatorModeAsync" />
+            }
             <label>
                 <span>Fullscreen scale</span>
                 <DxComboBox Data="@FullscreenScaleOptions"
@@ -192,7 +199,7 @@
                 <DxTextBox @bind-Text="operatorInput"
                            BindValueMode="BindValueMode.OnInput"
                            Enabled="@(!operatorSubmitting)"
-                           NullText=":help, :chat, :council, :session, :game, :mode or a shell command"
+                           NullText=":help, :guest list, :cpp, :wasm or a shell command"
                            CssClass="ascii-operator-input" />
                 <DxButton Text="@(operatorSubmitting ? "QUEUING…" : "RUN")"
                           CssClass="ascii-console-button ascii-operator-submit"
@@ -204,7 +211,14 @@
                 <span>@operatorStatus</span>
                 <span>@ActiveJobText</span>
             </div>
+            <DxButton Text="@(operatorWorkbenchVisible ? "Hide runtime workbench" : "Hyperlight, C/C++ and plugins")"
+                      Click="@(() => operatorWorkbenchVisible = !operatorWorkbenchVisible)" />
         </div>
+        @if (operatorWorkbenchVisible)
+        {
+            <IsolatedCompilerWorkbench ConversationId="@(ConversationId ?? (CouncilRunId is null ? operatorSandboxSessionId : null))"
+                                       CouncilRunId="@CouncilRunId" InlineBrowserCompiler="@TerminalSupportsInlineCompiler" />
+        }
     }
     else if (conversationMode)
     {

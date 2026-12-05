@@ -43,6 +43,7 @@
 @inject IToolchainAcquisitionService ToolchainAcquisition
 @inject IToolchainExecutionProfileService ToolchainExecutionProfiles
 @inject IRuntimePluginService RuntimePlugins
+@inject IDxAiFunctionCatalogService RuntimePluginCatalog
 @inject IProjectSourceNavigationService ProjectSourceNavigation
 @inject ILocalGptProjectService LocalProjects
 @inject IProjectArchitectureService ProjectArchitecture
@@ -1235,9 +1236,9 @@
                 </div>
             }
 
-            <details class="provider-install-guide" open>
-                <summary><strong>Runtime extensions</strong> · database-backed C# scripts, JavaScript and isolated .NET plugins</summary>
-                <p class="field-help">Definitions and source/package payloads live in LocalGPT persistence. C# scripts compile through a configured .NET toolchain; JavaScript uses a configured Node-compatible runtime. Trusted compiled plugins are materialized from their database payload and loaded into a collectible AssemblyLoadContext. All exposed plugin.* functions still pass through the central DXFunction schema, catalog policy and human-approval/deferred-execution gate.</p>
+            <details id="runtime-plugins" class="provider-install-guide" open>
+                <summary><strong>Runtime extensions</strong> · Hyperlight WebAssembly, C#, JavaScript, Python and compiled .NET plugins</summary>
+                <p class="field-help">Create a WebAssembly plugin in Hyperlight or import a WASI command. Review each plugin's JSON schema and AI exposure before loading. Trusted compiled .NET plugins run in the LocalGPT process and can access its resources.</p>
                 <div class="toolchain-actions">
                     <DxButton Text="New runtime extension" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!RuntimePluginBusy)" Click="NewRuntimePlugin" />
                     <DxButton Text="Refresh extensions" Enabled="@(!RuntimePluginBusy)" Click="RefreshRuntimePluginsAsync" />
@@ -1265,7 +1266,17 @@
                                 }
                                 <div class="toolchain-actions">
                                     <DxButton Text="Edit" Enabled="@(!RuntimePluginBusy)" Click="@(() => EditRuntimePlugin(plugin))" />
-                                    <DxButton Text="Build / load" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!RuntimePluginBusy && plugin.IsEnabled)" Click="@(() => BuildRuntimePluginAsync(plugin.Id))" />
+                                    @if (plugin.Kind == RuntimePluginKind.CompiledAssembly)
+                                    {
+                                        <DxButton Text="Build package" Enabled="@(!RuntimePluginBusy && plugin.SourceCode.Length > 0)" Click="@(() => RunRuntimePluginActionAsync(plugin.Id, RuntimePlugins.BuildPackageAsync))" />
+                                        <DxButton Text="Self-sign saved package" Enabled="@(!RuntimePluginBusy && plugin.PackagePayloadBase64.Length > 0 && plugin.PackageSignature.Length == 0)" Click="@(() => ReviewRuntimePluginSignature(plugin))" />
+                                        <DxButton Text="Load signed package" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!RuntimePluginBusy && plugin.IsEnabled && plugin.PackageSignature.Length > 0 && plugin.LastBuildStatus != "Loaded")" Click="@(() => BuildRuntimePluginAsync(plugin.Id))" />
+                                    }
+                                    else
+                                    {
+                                        <DxButton Text="Build / load" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!RuntimePluginBusy && plugin.IsEnabled)" Click="@(() => BuildRuntimePluginAsync(plugin.Id))" />
+                                    }
+                                    <DxButton Text="Unload" Enabled="@(!RuntimePluginBusy && (plugin.LastBuildStatus is "Loaded" or "Ready"))" Click="@(() => RunRuntimePluginActionAsync(plugin.Id, RuntimePlugins.UnloadAsync))" />
                                     <DxButton Text="Remove" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!RuntimePluginBusy)" Click="@(() => DeleteRuntimePluginAsync(plugin.Id))" />
                                 </div>
                             </article>
@@ -1273,6 +1284,12 @@
                     </div>
                 }
             </details>
+            <DxPopup @bind-Visible="RuntimePluginSigningVisible" HeaderText="Trust and self-sign plugin" Width="min(95vw, 36rem)">
+                <BodyContentTemplate>
+                    <p>Self-sign the saved package for <strong>@RuntimePluginToSign?.FunctionName</strong> on this LocalGPT installation. When loaded, its C# code can use the same permissions as LocalGPT.</p>
+                    <DxButton Text="Trust and self-sign" Enabled="@(!RuntimePluginBusy && RuntimePluginToSign is not null)" Click="ConfirmRuntimePluginSignatureAsync" />
+                </BodyContentTemplate>
+            </DxPopup>
 
             <DxPopup @bind-Visible="RuntimePluginEditorVisible"
                      HeaderText="Runtime extension editor"
@@ -1282,19 +1299,19 @@
                 <BodyContentTemplate Context="runtimePluginPopupContext">
                     <div class="runtime-plugin-editor-shell">
                         <div class="execution-boundary">Executable extension content is persisted in the LocalGPT database. Saving does not execute it. Build / load is a separate explicit action. Compiled .NET plugins are trusted in-process code and are not a security boundary.</div>
-                        <DxFormLayout CssClass="runtime-plugin-form">
+                        <DxFormLayout @key="RuntimePluginDraft" CssClass="runtime-plugin-form">
                             <DxFormLayoutItem Caption="Name" ColSpanMd="3">
-                                <DxTextBox @bind-Text="RuntimePluginDraft.Name" />
+                                <DxTextBox @bind-Text="RuntimePluginDraft.Name" BindValueMode="BindValueMode.OnInput" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="Function name" ColSpanMd="3">
-                                <DxTextBox @bind-Text="RuntimePluginDraft.FunctionName" NullText="plugin.example" />
+                                <DxTextBox @bind-Text="RuntimePluginDraft.FunctionName" BindValueMode="BindValueMode.OnInput" NullText="plugin.example" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="Kind" ColSpanMd="3">
                                 <DxComboBox Data="@RuntimePluginKinds"
                                             Value="@RuntimePluginDraft.Kind"
                                             ValueChanged="@((RuntimePluginKind kind) => RuntimePluginKindChanged(kind))" />
                             </DxFormLayoutItem>
-                            @if (RuntimePluginDraft.Kind is RuntimePluginKind.CSharpScript or RuntimePluginKind.JavaScript or RuntimePluginKind.Python)
+                            @if (RuntimePluginDraft.Kind is RuntimePluginKind.CSharpScript or RuntimePluginKind.JavaScript or RuntimePluginKind.Python or RuntimePluginKind.CompiledAssembly)
                             {
                                 <DxFormLayoutItem Caption="Compiler/runtime" ColSpanMd="3">
                                     <DxComboBox Data="@RuntimePluginCompilerInstallations"
@@ -1306,14 +1323,16 @@
                                 </DxFormLayoutItem>
                             }
                             <DxFormLayoutItem Caption="Purpose" ColSpanMd="6">
-                                <DxMemo @bind-Text="RuntimePluginDraft.Purpose" Rows="3" />
+                                <DxMemo @bind-Text="RuntimePluginDraft.Purpose" BindValueMode="BindValueMode.OnInput" Rows="3" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="Safety notes" ColSpanMd="6">
-                                <DxMemo @bind-Text="RuntimePluginDraft.SafetyNotes" Rows="3" />
+                                <DxMemo @bind-Text="RuntimePluginDraft.SafetyNotes" BindValueMode="BindValueMode.OnInput" Rows="3" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="Parameter JSON Schema" ColSpanMd="12">
-                                <DxMemo @bind-Text="RuntimePluginDraft.ParameterSchemaJson" Rows="4" />
+                                <DxMemo @bind-Text="RuntimePluginDraft.ParameterSchemaJson" BindValueMode="BindValueMode.OnInput" Rows="4" />
                             </DxFormLayoutItem>
+                            @if (RuntimePluginDraft.Kind != RuntimePluginKind.HyperlightWebAssembly)
+                            {
                             <DxFormLayoutItem Caption="Installed model" ColSpanMd="12">
                                 <DxComboBox Data="@LocalAiInstalledModels"
                                             TextFieldName="@nameof(LocalAiModelInstallation.ModelId)"
@@ -1323,6 +1342,7 @@
                                             NullText="No model selected" />
                                 <small class="field-help">The approved extension receives its selected snapshot as <code>localgptModel</code> with <code>modelId</code>, <code>revision</code>, and <code>localPath</code>. The extension supplies the model adapter.</small>
                             </DxFormLayoutItem>
+                            }
 
                             @if (RuntimePluginDraft.Kind is RuntimePluginKind.CSharpScript or RuntimePluginKind.JavaScript or RuntimePluginKind.Python)
                             {
@@ -1396,16 +1416,42 @@
                                     </DxFormLayoutItem>
                                 </DxFormLayoutGroup>
                             }
+                            else if (RuntimePluginDraft.Kind == RuntimePluginKind.HyperlightWebAssembly)
+                            {
+                                <DxFormLayoutItem Caption="WebAssembly text (WAT)" ColSpanMd="12">
+                                    <DxMemo @bind-Text="RuntimePluginDraft.SourceCode" BindValueMode="BindValueMode.OnInput" Rows="10" NullText="(module ...)" />
+                                    <DxButton Text="Insert WASI starter" Enabled="@(!RuntimePluginBusy)" Click="InsertRuntimePluginTemplate" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="Import a WASI Preview 1 binary" ColSpanMd="12">
+                                    <label>WebAssembly file <InputFile OnChange="LoadRuntimePluginModuleAsync" accept=".wasm,application/wasm" /></label>
+                                    <p class="field-help">A module can receive up to 16 KiB of validated JSON in <code>argv[1]</code>. Build and run use Hyperlight with no host filesystem mounts or network. Imported modules must export memory and <code>_start</code>.</p>
+                                </DxFormLayoutItem>
+                                @if (RuntimePluginDraft.LastBuildStatus == "Loaded" && RuntimePluginDraft.PackagePayloadBase64.Length != 0)
+                                {
+                                    <DxFormLayoutItem ColSpanMd="12">
+                                        <a download="localgpt-plugin.wasm" href="@($"data:application/wasm;base64,{RuntimePluginDraft.PackagePayloadBase64}")">Download compiled WebAssembly</a>
+                                    </DxFormLayoutItem>
+                                }
+                            }
                             else
                             {
+                                <DxFormLayoutItem Caption="C# plugin source" ColSpanMd="12">
+                                    <DxMemo @bind-Text="RuntimePluginDraft.SourceCode" BindValueMode="BindValueMode.OnInput" Rows="12" />
+                                    <DxButton Text="Insert hosted plugin starter" Enabled="@(!RuntimePluginBusy)" Click="InsertRuntimePluginTemplate" />
+                                    <a href="api/runtime-plugins/contract" download>Download LocalGPT.PluginContracts.dll</a>
+                                </DxFormLayoutItem>
                                 <DxFormLayoutItem Caption="Entry assembly" ColSpanMd="6">
-                                    <DxTextBox @bind-Text="RuntimePluginDraft.EntryAssemblyName" NullText="MyPlugin.dll" />
+                                    <DxTextBox @bind-Text="RuntimePluginDraft.EntryAssemblyName" BindValueMode="BindValueMode.OnInput" NullText="MyPlugin.dll" />
                                 </DxFormLayoutItem>
                                 <DxFormLayoutItem Caption="Entry type" ColSpanMd="6">
-                                    <DxTextBox @bind-Text="RuntimePluginDraft.EntryTypeName" NullText="MyPlugin.EntryPoint" />
+                                    <DxTextBox @bind-Text="RuntimePluginDraft.EntryTypeName" BindValueMode="BindValueMode.OnInput" NullText="MyPlugin.EntryPoint" />
                                 </DxFormLayoutItem>
-                                <DxFormLayoutItem Caption="Plugin ZIP as base64" ColSpanMd="12">
-                                    <DxMemo @bind-Text="RuntimePluginDraft.PackagePayloadBase64" Rows="8" NullText="Persisted package payload" />
+                                <DxFormLayoutItem Caption="Import a compiled plugin ZIP" ColSpanMd="12">
+                                    <InputFile OnChange="LoadRuntimePluginPackageAsync" accept=".zip,application/zip" />
+                                    @if (RuntimePluginDraft.PackagePayloadBase64.Length != 0)
+                                    {
+                                        <span class="field-help">Package attached. @((RuntimePluginDraft.PackageSignature.Length > 0) ? "Self-signed" : "Signature required")</span>
+                                    }
                                 </DxFormLayoutItem>
                             }
 
@@ -1415,6 +1461,16 @@
                             <DxFormLayoutItem Caption="Expose to AI" ColSpanMd="3">
                                 <DxCheckBox @bind-Checked="RuntimePluginDraft.AvailableToAi" />
                             </DxFormLayoutItem>
+                            @if (RuntimePluginDraft.Kind == RuntimePluginKind.HyperlightWebAssembly)
+                            {
+                                <DxFormLayoutItem ColSpanMd="6"><span class="field-help">Each WASI invocation requires approval of its current module and parameters.</span></DxFormLayoutItem>
+                            }
+                            else if (RuntimePluginDraft.Kind == RuntimePluginKind.CompiledAssembly)
+                            {
+                                <DxFormLayoutItem ColSpanMd="6"><span class="field-help">Loaded .NET plugins run with LocalGPT permissions. Each DXFunction call requires confirmation.</span></DxFormLayoutItem>
+                            }
+                            else
+                            {
                             <DxFormLayoutItem Caption="Declares read-only behavior" ColSpanMd="3">
                                 <DxCheckBox @bind-Checked="RuntimePluginDraft.IsReadOnly" />
                             </DxFormLayoutItem>
@@ -1424,6 +1480,7 @@
                             <DxFormLayoutItem Caption="Permit automatic invocation when policy allows" ColSpanMd="12">
                                 <DxCheckBox @bind-Checked="RuntimePluginDraft.SupportsAutomaticInvocation" />
                             </DxFormLayoutItem>
+                            }
                         </DxFormLayout>
 
                         @if (!string.IsNullOrWhiteSpace(RuntimePluginStatus))
@@ -1436,9 +1493,9 @@
                                       RenderStyle="ButtonRenderStyle.Secondary"
                                       Enabled="@(!RuntimePluginBusy)"
                                       Click="SaveRuntimePluginAsync" />
-                            <DxButton Text="Save + Build / load"
+                            <DxButton Text="@(RuntimePluginDraft.Kind == RuntimePluginKind.CompiledAssembly ? "Save and build package" : "Save + Build / load")"
                                       RenderStyle="ButtonRenderStyle.Primary"
-                                      Enabled="@(!RuntimePluginBusy && RuntimePluginDraft.IsEnabled)"
+                                      Enabled="@(!RuntimePluginBusy && (RuntimePluginDraft.Kind == RuntimePluginKind.CompiledAssembly ? !string.IsNullOrWhiteSpace(RuntimePluginDraft.SourceCode) : RuntimePluginDraft.IsEnabled))"
                                       Click="SaveAndBuildRuntimePluginAsync" />
                             <DxButton Text="Close"
                                       Enabled="@(!RuntimePluginBusy)"

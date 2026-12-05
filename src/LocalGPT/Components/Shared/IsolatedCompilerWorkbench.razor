@@ -7,6 +7,16 @@
 
 <details class="session-sandbox-panel" data-testid="session-sandbox-workspace" open>
     <summary>Session code sandboxes · Hyperlight and browser C/C++ · @TotalRunningSandboxes running</summary>
+    <aside class="session-sandbox-codedom" aria-label="LocalGPT plugin authoring">
+        <h4>Build a LocalGPT plugin</h4>
+        <p class="memory-status">Build and test WASI commands with Hyperlight, or use the shared .NET contract to build a signed hosted service. Import compatible browser-compiled WASI modules in Install.</p>
+        <div class="session-sandbox-buttons">
+            <a href="install?pluginStarter=HyperlightWebAssembly#runtime-plugins" data-enhance-nav="false">Open WASI starter</a>
+            <a href="install?pluginStarter=CompiledAssembly#runtime-plugins" data-enhance-nav="false">Open .NET hosted plugin starter</a>
+            <a href="api/runtime-plugins/contract" download>Download the .NET contract</a>
+            <a href="install#runtime-plugins" data-enhance-nav="false">Manage plugins</a>
+        </div>
+    </aside>
     <div class="session-sandbox-body" aria-label="Isolated compilers and session execution">
         <div class="session-sandbox-provider" role="region" aria-label="Hyperlight micro-VM">
             <h4>Hyperlight micro-VM</h4>
@@ -94,10 +104,13 @@
         <div class="session-sandbox-provider" role="region" aria-label="Browser WASIX compiler">
             <h4>Browser C/C++ compiler</h4>
             <p class="memory-status">Compile C or C++ and run WebAssembly on this device. Source and output stay in the browser.</p>
-            <iframe class="session-sandbox-browser-frame" data-testid="session-sandbox-browser-frame"
+            @if (InlineBrowserCompiler)
+            {
+                <iframe class="session-sandbox-browser-frame" data-testid="session-sandbox-browser-frame"
                     src="browser-compiler/index.html?embedded=1" title="Client-side C and C++ WASIX compiler"
                     loading="lazy" allow="cross-origin-isolated" sandbox="allow-scripts allow-same-origin allow-downloads"
                     referrerpolicy="no-referrer"></iframe>
+            }
             <a href="browser-compiler/index.html" target="_blank" rel="noopener noreferrer" data-testid="browser-wasix-workbench">Open in a separate tab</a>
         </div>
     </div>

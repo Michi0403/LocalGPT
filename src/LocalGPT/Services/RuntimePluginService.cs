@@ -12,14 +12,18 @@ namespace LocalGPT.Services;
 /// <param name="dbContextFactory">Database context factory used to persist runtime extensions.</param>
 /// <param name="databaseInitializer">Database initialization dependency.</param>
 /// <param name="executionHost">Runtime host that materializes and invokes explicitly loaded executable payloads.</param>
+/// <param name="webAssemblyHost">Isolated WASI compiler and execution host.</param>
 /// <param name="definitionSupport">Validation and persistence-copy helpers for runtime extension definitions.</param>
+/// <param name="packageSigner">Authenticates the exact managed package and invocation policy approved locally.</param>
 /// <param name="scopeFactory">Creates a scope for installed local model inventory lookups.</param>
 /// <param name="logger">Logger used for bounded operational diagnostics.</param>
 public sealed class RuntimePluginService(
     IDbContextFactory<LocalGptMemoryDbContext> dbContextFactory,
     IDatabaseInitializationService databaseInitializer,
     RuntimePluginExecutionHost executionHost,
+    HyperlightWebAssemblyPluginHost webAssemblyHost,
     RuntimePluginDefinitionSupport definitionSupport,
+    RuntimePluginPackageSigner packageSigner,
     IServiceScopeFactory scopeFactory,
     ILogger<RuntimePluginService> logger) : IRuntimePluginService
 {
@@ -27,6 +31,7 @@ public sealed class RuntimePluginService(
     /// Stores the internal cache gate state used by <see cref="RuntimePluginService"/> while executing its surrounding workflow.
     /// </summary>
     private readonly object cacheGate = new();
+    private readonly SemaphoreSlim mutations = new(1, 1);
     /// <summary>
     /// Stores the in-memory cached definitions collection maintained internally by <see cref="RuntimePluginService"/> for its current workflow state.
     /// </summary>
@@ -45,8 +50,6 @@ public sealed class RuntimePluginService(
             var rows = await db.RuntimePluginDefinitions.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
             lock (cacheGate)
                 cachedDefinitions = rows.ToDictionary(item => item.FunctionName, definitionSupport.Clone, StringComparer.OrdinalIgnoreCase);
-            foreach (var disabled in rows.Where(item => !item.IsEnabled).Select(item => item.Id))
-                executionHost.Unload(disabled);
             logger.LogInformation("Refreshed {PluginCount} persisted runtime extension definition(s).", rows.Count);
         }
         catch (OperationCanceledException exception)
@@ -71,7 +74,16 @@ public sealed class RuntimePluginService(
         {
             await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
             await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-            return await db.RuntimePluginDefinitions.AsNoTracking().OrderBy(item => item.Name).ThenBy(item => item.FunctionName).ToListAsync(cancellationToken).ConfigureAwait(false);
+            var rows = await db.RuntimePluginDefinitions.AsNoTracking().OrderBy(item => item.Name).ThenBy(item => item.FunctionName).ToListAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var row in rows.Where(row => row.LastBuildStatus == "Loaded" &&
+                     row.Kind is RuntimePluginKind.CompiledAssembly or RuntimePluginKind.CSharpScript &&
+                     !executionHost.IsLoaded(row.Id)))
+            {
+                row.LastBuildStatus = "Unloaded";
+                row.LastBuildMessage = "The plugin is inactive in this LocalGPT process.";
+                row.LastLoadedAtUtc = null;
+            }
+            return rows;
         }
         catch (OperationCanceledException exception)
         {
@@ -91,6 +103,7 @@ public sealed class RuntimePluginService(
     /// <inheritdoc />
     public async Task<RuntimePluginDefinition> SaveAsync(SaveRuntimePluginRequest request, CancellationToken cancellationToken = default)
     {
+        await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ArgumentNullException.ThrowIfNull(request);
@@ -111,15 +124,24 @@ public sealed class RuntimePluginService(
                 row = new RuntimePluginDefinition { Id = source.Id == Guid.Empty ? Guid.NewGuid() : source.Id, CreatedAtUtc = DateTime.UtcNow };
                 db.RuntimePluginDefinitions.Add(row);
             }
+            var sourceChanged = !string.Equals(row.SourceCode, source.SourceCode, StringComparison.Ordinal);
+            await executionHost.UnloadAsync(row.Id, cancellationToken).ConfigureAwait(false);
             definitionSupport.CopyEditable(source, row);
+            if (row.Kind is RuntimePluginKind.HyperlightWebAssembly or RuntimePluginKind.CompiledAssembly &&
+                sourceChanged && !string.IsNullOrWhiteSpace(row.SourceCode))
+                row.PackagePayloadBase64 = string.Empty;
+            if (row.Kind != RuntimePluginKind.CompiledAssembly || !packageSigner.IsTrusted(row))
+            {
+                row.PackageSignature = string.Empty;
+                row.PackageTrust = string.Empty;
+            }
             row.UpdatedAtUtc = DateTime.UtcNow;
             row.ContentHash = definitionSupport.HashContent(row);
             row.LastBuildStatus = "NotBuilt";
             row.LastBuildMessage = string.Empty;
             row.LastLoadedAtUtc = null;
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            executionHost.Unload(row.Id);
-            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshAsync(CancellationToken.None).ConfigureAwait(false);
             logger.LogInformation("Saved runtime extension {PluginId} as function {FunctionName}; executable source and package content omitted from logs.", row.Id, row.FunctionName);
             return definitionSupport.Clone(row);
         }
@@ -133,6 +155,7 @@ public sealed class RuntimePluginService(
             logger.LogError(exception, "Saving a runtime extension failed; executable source and package content omitted from logs.");
             throw;
         }
+        finally { mutations.Release(); }
     }
 
     /// <summary>
@@ -141,6 +164,7 @@ public sealed class RuntimePluginService(
     /// <inheritdoc />
     public async Task<bool> DeleteAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default)
     {
+        await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!userConfirmed)
@@ -150,10 +174,10 @@ public sealed class RuntimePluginService(
             var row = await db.RuntimePluginDefinitions.SingleOrDefaultAsync(item => item.Id == id, cancellationToken).ConfigureAwait(false);
             if (row is null)
                 return false;
+            await executionHost.UnloadAsync(id, cancellationToken).ConfigureAwait(false);
             db.RuntimePluginDefinitions.Remove(row);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            executionHost.Unload(id);
-            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshAsync(CancellationToken.None).ConfigureAwait(false);
             logger.LogInformation("Deleted runtime extension {PluginId}.", id);
             return true;
         }
@@ -167,6 +191,7 @@ public sealed class RuntimePluginService(
             logger.LogError(exception, "Deleting runtime extension {PluginId} failed.", id);
             throw;
         }
+        finally { mutations.Release(); }
     }
 
     /// <summary>
@@ -175,6 +200,7 @@ public sealed class RuntimePluginService(
     /// <inheritdoc />
     public async Task<RuntimePluginBuildResult> BuildAndLoadAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default)
     {
+        await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!userConfirmed)
@@ -184,6 +210,12 @@ public sealed class RuntimePluginService(
             var row = await db.RuntimePluginDefinitions.SingleOrDefaultAsync(item => item.Id == id, cancellationToken).ConfigureAwait(false)
                 ?? throw new KeyNotFoundException($"Runtime extension '{id}' was not found.");
             definitionSupport.NormalizeAndValidate(row);
+            if (!row.IsEnabled)
+                return PluginResult(id, "Disabled", "Enable the plugin before loading it.");
+            if (row.Kind == RuntimePluginKind.CompiledAssembly && !packageSigner.IsTrusted(row))
+                return PluginResult(id, "SignatureRequired", "Build or import the package, then self-sign the saved version before loading.");
+            if (row.Kind == RuntimePluginKind.HyperlightWebAssembly)
+                return await BuildWebAssemblyAsync(db, row, cancellationToken).ConfigureAwait(false);
             var result = row.Kind switch
             {
                 RuntimePluginKind.CSharpScript => await executionHost.BuildCSharpAsync(row, await ResolveCompilerAsync(db, row, "DotNet", "dotnet-sdk", cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false),
@@ -197,8 +229,13 @@ public sealed class RuntimePluginService(
             row.LastLoadedAtUtc = result.Succeeded ? DateTime.UtcNow : null;
             row.ContentHash = definitionSupport.HashContent(row);
             row.UpdatedAtUtc = DateTime.UtcNow;
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+            try { await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false); }
+            catch
+            {
+                await executionHost.UnloadAsync(id, CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+            await RefreshAsync(CancellationToken.None).ConfigureAwait(false);
             logger.LogInformation("Runtime extension {PluginId} build/load finished with status {Status}.", id, result.Status);
             return result;
         }
@@ -209,10 +246,137 @@ public sealed class RuntimePluginService(
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Building/loading runtime extension {PluginId} failed.", id);
-            return new RuntimePluginBuildResult { PluginId = id, Status = "BuildFailed", Message = definitionSupport.Bound(exception.Message, 4000) };
+            logger.LogError("Building/loading runtime extension {PluginId} failed ({ExceptionType}).", id, exception.GetType().Name);
+            return PluginResult(id, "BuildFailed", exception is KeyNotFoundException or ArgumentException or IOException
+                ? definitionSupport.Bound(exception.Message, 4000) : "The build or plugin startup failed.");
         }
+        finally { mutations.Release(); }
     }
+
+    /// <inheritdoc />
+    public Task<RuntimePluginBuildResult> BuildPackageAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default) =>
+        UpdatePluginAsync(id, userConfirmed, async (db, row, token) =>
+        {
+            if (row.Kind != RuntimePluginKind.CompiledAssembly || string.IsNullOrWhiteSpace(row.SourceCode))
+                return PluginResult(id, "SourceRequired", "A .NET plugin with saved C# source is required.");
+            var compiler = await ResolveCompilerAsync(db, row, "DotNet", "dotnet-sdk", token).ConfigureAwait(false);
+            await executionHost.UnloadAsync(id, token).ConfigureAwait(false);
+            var (result, payload) = await executionHost.BuildCSharpPackageAsync(row, compiler, token).ConfigureAwait(false);
+            row.PackagePayloadBase64 = payload ?? string.Empty;
+            row.EntryAssemblyName = RuntimePluginDefinitionSupport.GeneratedAssemblyName;
+            row.PackageSignature = string.Empty;
+            row.PackageTrust = string.Empty;
+            row.ContentHash = definitionSupport.HashContent(row);
+            row.LastBuildStatus = result.Status;
+            row.LastBuildMessage = result.Message;
+            row.LastLoadedAtUtc = null;
+            return result;
+        }, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<RuntimePluginBuildResult> SignPackageAsync(Guid id, DateTime reviewedAtUtc, bool userConfirmed, CancellationToken cancellationToken = default) =>
+        UpdatePluginAsync(id, userConfirmed, (_, row, _) =>
+        {
+            if (row.UpdatedAtUtc != reviewedAtUtc)
+                return Task.FromResult(PluginResult(id, "ReviewRequired", "The plugin changed. Reload the saved definition and review it again."));
+            if (row.Kind != RuntimePluginKind.CompiledAssembly || string.IsNullOrEmpty(row.PackagePayloadBase64))
+                return Task.FromResult(PluginResult(id, "PackageMissing", "Build or import the .NET package before signing."));
+            var bytes = Convert.FromBase64String(row.PackagePayloadBase64);
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+            if (bytes.Length > RuntimePluginDefinitionSupport.MaximumManagedPackageBytes ||
+                archive.Entries.Count is 0 or > 4096 ||
+                archive.Entries.Count(entry => string.Equals(entry.Name, row.EntryAssemblyName, StringComparison.OrdinalIgnoreCase)) != 1)
+                return Task.FromResult(PluginResult(id, "InvalidPackage", "The ZIP must contain exactly one matching entry assembly."));
+            packageSigner.Sign(row);
+            if (!executionHost.IsLoaded(id))
+                row.LastBuildStatus = "Signed";
+            row.LastBuildMessage = "The exact package and its DXFunction policy were self-signed for this installation.";
+            return Task.FromResult(PluginResult(id, "Signed", row.LastBuildMessage, succeeded: true));
+        }, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<RuntimePluginBuildResult> UnloadAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default) =>
+        UpdatePluginAsync(id, userConfirmed, async (_, row, token) =>
+        {
+            await executionHost.UnloadAsync(id, token).ConfigureAwait(false);
+            row.LastBuildStatus = "Unloaded";
+            row.LastBuildMessage = "Plugin unloaded.";
+            row.LastLoadedAtUtc = null;
+            return PluginResult(id, "Unloaded", row.LastBuildMessage, succeeded: true);
+        }, cancellationToken);
+
+    private async Task<RuntimePluginBuildResult> UpdatePluginAsync(Guid id, bool userConfirmed,
+        Func<LocalGptMemoryDbContext, RuntimePluginDefinition, CancellationToken, Task<RuntimePluginBuildResult>> action,
+        CancellationToken cancellationToken)
+    {
+        if (!userConfirmed)
+            return PluginResult(id, "HumanConfirmationRequired", "This plugin operation requires explicit local confirmation.");
+        await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            var row = await db.RuntimePluginDefinitions.SingleOrDefaultAsync(item => item.Id == id, cancellationToken).ConfigureAwait(false);
+            if (row is null)
+                return PluginResult(id, "PluginMissing", "The saved plugin was not found.");
+            var result = await action(db, row, cancellationToken).ConfigureAwait(false);
+            if (db.ChangeTracker.HasChanges())
+            {
+                row.UpdatedAtUtc = DateTime.UtcNow;
+                await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                await RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            return result;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError("Runtime plugin operation failed. Plugin {PluginId}, error {ExceptionType}.", id, exception.GetType().Name);
+            return PluginResult(id, "PluginOperationFailed", exception is FormatException or InvalidDataException
+                ? "The package must contain a valid ZIP payload." : "The plugin operation failed.");
+        }
+        finally { mutations.Release(); }
+    }
+
+    private RuntimePluginBuildResult PluginResult(Guid id, string status, string message, bool succeeded = false) =>
+        new() { PluginId = id, Status = status, Message = message, Succeeded = succeeded };
+
+    private async Task<RuntimePluginBuildResult> BuildWebAssemblyAsync(LocalGptMemoryDbContext db,
+        RuntimePluginDefinition definition, CancellationToken cancellationToken)
+    {
+        var (result, payload) = await webAssemblyHost.BuildAsync(definition, cancellationToken).ConfigureAwait(false);
+        var previousHash = definition.ContentHash;
+        var previousUpdate = definition.UpdatedAtUtc;
+        if (payload is not null)
+            definition.PackagePayloadBase64 = payload;
+        var hash = definitionSupport.HashContent(definition);
+        var updated = DateTime.UtcNow;
+        DateTime? loaded = result.Succeeded ? updated : null;
+        var affected = await db.RuntimePluginDefinitions
+            .Where(item => item.Id == definition.Id && item.UpdatedAtUtc == previousUpdate && item.ContentHash == previousHash)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.PackagePayloadBase64, definition.PackagePayloadBase64)
+                .SetProperty(item => item.ContentHash, hash)
+                .SetProperty(item => item.LastBuildStatus, result.Status)
+                .SetProperty(item => item.LastBuildMessage, result.Message)
+                .SetProperty(item => item.LastLoadedAtUtc, loaded)
+                .SetProperty(item => item.UpdatedAtUtc, updated), cancellationToken).ConfigureAwait(false);
+        if (affected == 0)
+            return new RuntimePluginBuildResult
+            {
+                PluginId = definition.Id, Status = "DefinitionChanged",
+                Message = "The extension changed during compilation. Review the current definition and build again."
+            };
+        await RefreshAsync(cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    private bool CanInvoke(RuntimePluginDefinition definition) => definition.IsEnabled && (definition.Kind switch
+    {
+        RuntimePluginKind.CompiledAssembly or RuntimePluginKind.CSharpScript => executionHost.IsLoaded(definition.Id),
+        RuntimePluginKind.HyperlightWebAssembly => definition.LastBuildStatus == "Loaded",
+        _ => definition.LastBuildStatus != "Unloaded"
+    });
 
     /// <summary>
     /// Retrieves descriptors as part of the runtime plugin service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -223,7 +387,7 @@ public sealed class RuntimePluginService(
         try
         {
             lock (cacheGate)
-                return cachedDefinitions.Values.Where(item => item.IsEnabled).Select(ToDescriptor).OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                return cachedDefinitions.Values.Where(CanInvoke).Select(ToDescriptor).OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch (Exception exception)
         {
@@ -242,7 +406,7 @@ public sealed class RuntimePluginService(
         {
             lock (cacheGate)
             {
-                if (cachedDefinitions.TryGetValue(functionName, out var definition) && definition.IsEnabled)
+                if (cachedDefinitions.TryGetValue(functionName, out var definition) && CanInvoke(definition))
                 {
                     descriptor = ToDescriptor(definition);
                     return true;
@@ -271,15 +435,39 @@ public sealed class RuntimePluginService(
             RuntimePluginDefinition definition;
             lock (cacheGate)
             {
-                if (!cachedDefinitions.TryGetValue(functionName, out definition!) || !definition.IsEnabled)
+                if (!cachedDefinitions.TryGetValue(functionName, out definition!) || !CanInvoke(definition))
                     return Failure(functionName, request, "NotFound", "No enabled runtime extension exists with this function name.");
                 definition = definitionSupport.Clone(definition);
             }
             var parameters = ParseParameters(request.Parameters);
+            if (definition.Kind == RuntimePluginKind.HyperlightWebAssembly)
+            {
+                if (!string.Equals(definitionSupport.GetInvocationSchema(definition), approvedParameterSchema, StringComparison.Ordinal))
+                    return Failure(functionName, request, "WebAssemblyDefinitionChanged", "Review and approve a new call for this WebAssembly module.");
+                if (parameters.ValueKind != JsonValueKind.Object)
+                    return Failure(functionName, request, "InvalidParameters", "WebAssembly plugin parameters must be a JSON object.");
+                var run = await webAssemblyHost.InvokeAsync(definition, parameters, request, cancellationToken).ConfigureAwait(false);
+                var result = Success(functionName, request, new
+                {
+                    run.RunId, run.ProviderId, run.ExitCode, run.OutputTruncated,
+                    Output = run.OutputTruncated ? run.StandardOutput : ParseValue(run.StandardOutput),
+                    run.StandardError
+                });
+                result.Succeeded = run.Status == "Completed" && run.ExitCode == 0;
+                result.Status = run.Status;
+                if (!result.Succeeded)
+                    result.Error = run.Diagnostic;
+                return result;
+            }
+            if (definitionSupport.HasWebAssemblyContentBinding(approvedParameterSchema))
+                return Failure(functionName, request, "WebAssemblyDefinitionChanged", "The approved WebAssembly extension is no longer available.");
+            if ((definition.Kind == RuntimePluginKind.CompiledAssembly || definitionSupport.HasManagedContentBinding(approvedParameterSchema)) &&
+                !string.Equals(definitionSupport.GetInvocationSchema(definition), approvedParameterSchema, StringComparison.Ordinal))
+                return Failure(functionName, request, "PluginDefinitionChanged", "Review and approve a new call for this managed plugin.");
             var installationId = definitionSupport.ReadModelInstallationId(definition.ParameterSchemaJson);
             if (installationId is not null || definitionSupport.ReadModelInstallationId(approvedParameterSchema) is not null)
             {
-                if (!string.Equals(definition.ParameterSchemaJson, approvedParameterSchema, StringComparison.Ordinal))
+                if (!string.Equals(definitionSupport.GetInvocationSchema(definition), approvedParameterSchema, StringComparison.Ordinal))
                     return Failure(functionName, request, "ModelBindingChanged", "The runtime extension's model selection changed. Review and approve a new call.");
 
                 var model = installationId is not null ? FindInstalledModel(installationId) : null;
@@ -348,7 +536,39 @@ public sealed class RuntimePluginService(
                 RuntimePluginKind.CSharpScript => "var name = parameters.TryGetProperty(\"name\", out var value) ? value.GetString() : \"world\";\nreturn $\"Hello {name} from a LocalGPT runtime extension.\";",
                 RuntimePluginKind.Python => "import json\nimport sys\n\n# Input arrives from the approved DXFunction request.\nparameters = json.load(sys.stdin)\nprint(json.dumps({\"ok\": True, \"parameters\": parameters}))",
                 RuntimePluginKind.JavaScript => "let input = '';\nprocess.stdin.setEncoding('utf8');\nprocess.stdin.on('data', chunk => input += chunk);\nprocess.stdin.on('end', () => {\n  const parameters = input ? JSON.parse(input) : {};\n  process.stdout.write(JSON.stringify({ ok: true, parameters }));\n});",
-                RuntimePluginKind.CompiledAssembly => string.Empty,
+                RuntimePluginKind.CompiledAssembly => """
+                    using LocalGPT.PluginContracts;
+                    using Microsoft.Extensions.Hosting;
+                    using System.Text.Json;
+
+                    public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin, IHostedService
+                    {
+                        private bool started;
+
+                        public Task StartAsync(CancellationToken cancellationToken)
+                        {
+                            started = true;
+                            return Task.CompletedTask;
+                        }
+
+                        public Task StopAsync(CancellationToken cancellationToken)
+                        {
+                            started = false;
+                            return Task.CompletedTask;
+                        }
+
+                        public Task<string> ExecuteAsync(JsonElement parameters, CancellationToken cancellationToken)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (!started)
+                                throw new InvalidOperationException("The plugin service is stopped.");
+                            var name = parameters.TryGetProperty("name", out var value) && value.ValueKind == JsonValueKind.String
+                                ? value.GetString() : "world";
+                            return Task.FromResult(JsonSerializer.Serialize(new { started, name }));
+                        }
+                    }
+                    """,
+                RuntimePluginKind.HyperlightWebAssembly => HyperlightWebAssemblyPluginHost.StarterSource,
                 _ => string.Empty
             };
             logger.LogDebug("Returned runtime extension starter template for kind {PluginKind}.", kind);
@@ -440,7 +660,7 @@ public sealed class RuntimePluginService(
                 true,
                 definition.SupportsAutomaticInvocation,
                 "RuntimePlugin",
-                definition.ParameterSchemaJson,
+                definitionSupport.GetInvocationSchema(definition),
                 false,
                 definition.RequiresHumanConfirmation,
                 definition.RequiresHumanConfirmation);

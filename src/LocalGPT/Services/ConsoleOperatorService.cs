@@ -1,5 +1,6 @@
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
+using System.Text.Json;
 
 namespace LocalGPT.Services;
 
@@ -7,7 +8,12 @@ namespace LocalGPT.Services;
 /// <param name="console">Bounded console command/process service used for shell work and process control.</param>
 /// <param name="logger">Writes parser/control diagnostics without recording human-entered command text.</param>
 /// <param name="runtimePolicy">Database-backed runtime-policy service that supplies configurable operational parameters for this component.</param>
-public sealed class ConsoleOperatorService(IConsoleCommandService console, ILocalGptRuntimePolicyDataService runtimePolicy, ILogger<ConsoleOperatorService> logger) : IConsoleOperatorService
+/// <param name="sandbox">Isolated guest execution and receipt service.</param>
+/// <param name="plugins">Persisted runtime plugin service.</param>
+/// <param name="scopeFactory">Creates scopes for the DXFunction dispatcher.</param>
+public sealed class ConsoleOperatorService(IConsoleCommandService console, ILocalGptRuntimePolicyDataService runtimePolicy,
+    ISessionSandboxExecutionService sandbox, IRuntimePluginService plugins, IServiceScopeFactory scopeFactory,
+    ILogger<ConsoleOperatorService> logger) : IConsoleOperatorService
 {
     /// <summary>
     /// Retrieves available shells as part of the console operator service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -94,7 +100,13 @@ public sealed class ConsoleOperatorService(IConsoleCommandService console, ILoca
             switch (command)
             {
                 case "help":
-                    return Result(request, true, ":chat <prompt> · :council <prompt|status|stop|skip> · :session <list|new|open selector> · :game <game key or alias|project selector|status|end> · :mode <chat|game|operator> · :fullscreen [fit|width|native] · :shells · :shell <auto|zsh|bash|sh|pwsh|cmd> · :jobs · :cancel [job|all] · :signal <job> <INT|TERM|KILL|HUP> · :cd <path> · :clear");
+                    return Result(request, true, ":guest <list|run|status|stop> · :cpp · :wasm <list|create|build|run> · :chat <prompt> · :council <prompt|status|stop|skip> · :session <list|new|open selector> · :game <game key or alias|project selector|status|end> · :mode <chat|game|operator> · :fullscreen [fit|width|native] · :shells · :shell <auto|zsh|bash|sh|pwsh|cmd> · :jobs · :cancel [job|all] · :signal <job> <INT|TERM|KILL|HUP> · :cd <path> · :clear");
+                case "guest":
+                    return SubmitGuestCommand(request, parts);
+                case "cpp":
+                    return ApplicationResult(request, LocalConsoleOperatorApplicationAction.OpenRuntimeWorkbench, string.Empty, "Opened the runtime workbench.");
+                case "wasm":
+                    return await SubmitWebAssemblyCommandAsync(request, parts, cancellationToken).ConfigureAwait(false);
                 case "chat":
                     return ParseChatAction(request, commandLine);
                 case "council":
@@ -136,6 +148,112 @@ public sealed class ConsoleOperatorService(IConsoleCommandService console, ILoca
             logger.LogError(exception, "Executing ASCII operator meta command failed; command arguments were omitted from logs.");
             throw;
         }
+    }
+
+    private LocalConsoleOperatorResult SubmitGuestCommand(LocalConsoleOperatorRequest request, string[] parts)
+    {
+        var action = parts.ElementAtOrDefault(1)?.ToLowerInvariant();
+        var tail = parts.ElementAtOrDefault(2) ?? string.Empty;
+        if (action == "list")
+        {
+            var ready = sandbox.RuntimeReadiness.Where(item => item.Provisioned).Select(item => item.Runtime).ToHashSet(StringComparer.Ordinal);
+            foreach (var language in sandbox.Languages)
+                console.PublishOperatorMessage($"{language.Key} · {language.DisplayName} · {(ready.Contains(language.Runtime) ? "provisioned" : "unavailable")}");
+            return Result(request, true, "Use :guest run <runtime> <source>, then :guest status <run ID>.");
+        }
+
+        if (request.SandboxSessionId is not Guid sessionId)
+            return Result(request, false, "Open an ASCII terminal session before running a guest.");
+        if (action == "run")
+        {
+            var arguments = tail.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (!request.UserConfirmed || arguments.Length != 2 || !sandbox.Languages.Any(language => language.Key == arguments[0]))
+                return Result(request, false, "Submit :guest run <runtime> <source>. Use :guest list for runtime keys.");
+            var started = sandbox.Start(new SessionSandboxRunRequest(sessionId, null, null, arguments[0], arguments[1], "ASCII terminal", true));
+            return Result(request, true, $"Guest {started.RunId:D} · {started.Status}.");
+        }
+
+        if (action is not ("status" or "stop"))
+            return Result(request, false, "Use :guest list, :guest run <runtime> <source>, :guest status [run ID], or :guest stop <run ID>.");
+        var matching = sandbox.ListRuns(sessionId).Where(run => run.RunId.ToString("D").StartsWith(tail, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var receipt = tail.Length == 0 && action == "status" ? matching.FirstOrDefault() : matching.Length == 1 ? matching[0] : null;
+        if (receipt is null || (action == "stop" && (tail.Length == 0 || !request.UserConfirmed)))
+            return Result(request, false, "Enter a unique run ID from this terminal session.");
+        if (action == "stop")
+        {
+            var stopped = sandbox.Stop(receipt.RunId);
+            return Result(request, stopped, stopped ? $"Cancellation requested for guest {receipt.RunId:D}." : "The guest is no longer active.");
+        }
+
+        if (!string.IsNullOrEmpty(receipt.StandardOutput))
+            console.PublishOperatorMessage($"stdout: {receipt.StandardOutput}");
+        if (!string.IsNullOrEmpty(receipt.StandardError))
+            console.PublishOperatorMessage($"stderr: {receipt.StandardError}");
+        return Result(request, true, $"Guest {receipt.RunId:D} · {receipt.Status} · exit {receipt.ExitCode?.ToString() ?? "pending"}{(receipt.OutputTruncated ? " · truncated output" : string.Empty)}. {receipt.Diagnostic}");
+    }
+
+    private async Task<LocalConsoleOperatorResult> SubmitWebAssemblyCommandAsync(LocalConsoleOperatorRequest request, string[] parts, CancellationToken cancellationToken)
+    {
+        var action = parts.ElementAtOrDefault(1)?.ToLowerInvariant();
+        var arguments = (parts.ElementAtOrDefault(2) ?? string.Empty).Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var definitions = (await plugins.ListAsync(cancellationToken).ConfigureAwait(false)).Where(item => item.Kind == RuntimePluginKind.HyperlightWebAssembly).ToArray();
+        if (action == "list")
+        {
+            foreach (var item in definitions)
+                console.PublishOperatorMessage($"{item.FunctionName} · {item.LastBuildStatus}");
+            return Result(request, true, $"{definitions.Length} WASI plugin(s). Use :wasm create <plugin.name> <WAT>, :wasm build <plugin.name>, or :wasm run <plugin.name> [JSON].");
+        }
+        if (!request.UserConfirmed || arguments.Length == 0 || action is not ("create" or "build" or "run"))
+            return Result(request, false, "Use :wasm list for plugin commands.");
+        var name = arguments[0];
+        await using var scope = scopeFactory.CreateAsyncScope();
+        if (action == "create")
+        {
+            if (arguments.Length != 2 || !name.StartsWith("plugin.", StringComparison.OrdinalIgnoreCase) || definitions.Any(item => item.FunctionName.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                return Result(request, false, "Use :wasm create with a new plugin.name and one line of WAT source.");
+            try
+            {
+                var saved = await plugins.SaveAsync(new SaveRuntimePluginRequest
+                {
+                    UserConfirmed = true,
+                    Plugin = new RuntimePluginDefinition
+                    {
+                        Name = name, FunctionName = name, Purpose = "Run a WebAssembly command in Hyperlight.",
+                        SourceCode = arguments[1], Kind = RuntimePluginKind.HyperlightWebAssembly, AvailableToAi = false
+                    }
+                }, cancellationToken).ConfigureAwait(false);
+                return Result(request, true, $"Saved {saved.FunctionName}. Use :wasm build {saved.FunctionName}.");
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                return Result(request, false, "Could not save this name or source. Plugin names must be unique and WAT source must fit the editor limit.");
+            }
+        }
+
+        var definition = definitions.FirstOrDefault(item => item.FunctionName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (definition is null)
+            return Result(request, false, "No matching WASI plugin. Use :wasm list.");
+        if (action == "build")
+        {
+            var result = await plugins.BuildAndLoadAsync(definition.Id, true, cancellationToken).ConfigureAwait(false);
+            await scope.ServiceProvider.GetRequiredService<IDxAiFunctionCatalogService>().SynchronizeAsync(cancellationToken).ConfigureAwait(false);
+            return Result(request, result.Succeeded, $"{result.Status}: {result.Message}");
+        }
+
+        var json = arguments.ElementAtOrDefault(1) ?? "{}";
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > 16 * 1024)
+            return Result(request, false, "WASI plugin parameters exceed 16 KiB.");
+        JsonElement parameters;
+        try { parameters = JsonSerializer.Deserialize<JsonElement>(json); }
+        catch (JsonException) { return Result(request, false, "Plugin parameters must be valid JSON."); }
+        var invoked = await ((DxAiFunctionRegistry)scope.ServiceProvider.GetRequiredService<IDxAiFunctionRegistry>())
+            .InvokeWebAssemblyFromOperatorAsync(definition.FunctionName, new DxAiFunctionInvocationRequest
+            {
+                Parameters = parameters, UserConfirmed = request.UserConfirmed, RequestedBy = "ASCII operator", ConversationId = request.SandboxSessionId
+            }, cancellationToken).ConfigureAwait(false);
+        if (invoked.Value is not null)
+            console.PublishOperatorMessage(JsonSerializer.Serialize(invoked.Value));
+        return Result(request, invoked.Succeeded, $"{invoked.Status} · operation {invoked.OperationId} · {invoked.Error}");
     }
 
     /// <summary>Formats host shell discovery for the compact operator status row.</summary>

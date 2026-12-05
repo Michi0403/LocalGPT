@@ -1,0 +1,29 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ILogger<GlobalAsciiTerminal> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner GlobalAsciiTerminal">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="terminalLauncherContext">
+                <DxButton Text="ASCII terminal" CssClass="global-ascii-terminal-launcher" Click="ToggleTerminal" />
+                <DxPopup @bind-Visible="visible" HeaderText="ASCII terminal" Width="min(96vw, 1100px)" Height="85dvh">
+                    <BodyContentTemplate Context="terminalPopupContext">
+                        @if (visible)
+                        {
+                            <ChatGameConsole OperatorOnly="true" ConversationId="@terminalSessionId" CloseRequested="ToggleTerminal" />
+                        }
+                    </BodyContentTemplate>
+                </DxPopup>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    private readonly Guid terminalSessionId = Guid.NewGuid();
+    private bool visible;
+
+    private void ToggleTerminal() => visible = !visible;
+}

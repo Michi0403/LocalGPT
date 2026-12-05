@@ -12,7 +12,10 @@ namespace LocalGPT.Runtime.Plugins;
 /// <summary>Materializes, builds, loads, unloads, and invokes executable runtime-extension payloads.</summary>
 /// <param name="definitionSupport">Validation and bounded-text helpers shared with the persistence service.</param>
 /// <param name="pythonJobs">Python job orchestration service dependency used by the runtime plugin execution host workflow to provide the corresponding application capability.</param>
-public sealed class RuntimePluginExecutionHost(RuntimePluginDefinitionSupport definitionSupport, IPythonJobOrchestrationService pythonJobs)
+/// <param name="scopeFactory">Creates an owned DI scope for each active managed plugin.</param>
+/// <param name="logger">Records lifecycle diagnostics without capturing plugin source or parameters.</param>
+public sealed class RuntimePluginExecutionHost(RuntimePluginDefinitionSupport definitionSupport, IPythonJobOrchestrationService pythonJobs,
+    IServiceScopeFactory scopeFactory, ILogger<RuntimePluginExecutionHost> logger)
 {
     /// <summary>
     /// Stores the in-memory loaded plugins collection maintained internally by <see cref="RuntimePluginExecutionHost"/> for its current workflow state.
@@ -26,10 +29,6 @@ public sealed class RuntimePluginExecutionHost(RuntimePluginDefinitionSupport de
     /// <returns>The runtime plugin build result produced by the operation.</returns>
     public async Task<RuntimePluginBuildResult> BuildCSharpAsync(RuntimePluginDefinition definition, ProjectCompilerInstallation compiler, CancellationToken cancellationToken)
     {
-        var root = PrepareRoot(definition.Id);
-        var projectPath = Path.Combine(root, "RuntimePlugin.csproj");
-        var sourcePath = Path.Combine(root, "RuntimePlugin.cs");
-        var contractPath = typeof(ILocalGptRuntimePlugin).Assembly.Location;
         var source = $$"""
 using LocalGPT.PluginContracts;
 using System.Text.Json;
@@ -42,6 +41,42 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
     }
 }
 """;
+        await UnloadAsync(definition.Id, cancellationToken).ConfigureAwait(false);
+        var (assemblyPath, message) = await CompileCSharpAsync(definition.Id, source, compiler, cancellationToken).ConfigureAwait(false);
+        if (assemblyPath is null)
+            return Failure(definition.Id, "BuildFailed", message);
+        await LoadAssemblyAsync(definition, assemblyPath, "LocalGptUserRuntimePlugin", cancellationToken).ConfigureAwait(false);
+        return Success(definition.Id, "Loaded", "C# runtime extension compiled and loaded.");
+    }
+
+    internal async Task<(RuntimePluginBuildResult Result, string? Payload)> BuildCSharpPackageAsync(
+        RuntimePluginDefinition definition, ProjectCompilerInstallation compiler, CancellationToken cancellationToken)
+    {
+        var (assemblyPath, message) = await CompileCSharpAsync(definition.Id, definition.SourceCode, compiler, cancellationToken).ConfigureAwait(false);
+        if (assemblyPath is null)
+            return (Failure(definition.Id, "BuildFailed", message), null);
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(assemblyPath)!).Order(StringComparer.Ordinal))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                archive.CreateEntryFromFile(file, Path.GetFileName(file));
+            }
+        }
+        if (buffer.Length > RuntimePluginDefinitionSupport.MaximumManagedPackageBytes)
+            return (Failure(definition.Id, "BuildFailed", "The generated package exceeds 16 MiB."), null);
+        return (Success(definition.Id, "Built", "Plugin package built. Self-sign it before loading."),
+            Convert.ToBase64String(buffer.GetBuffer(), 0, (int)buffer.Length));
+    }
+
+    private async Task<(string? AssemblyPath, string Message)> CompileCSharpAsync(Guid id, string source,
+        ProjectCompilerInstallation compiler, CancellationToken cancellationToken)
+    {
+        var root = PrepareRoot(id);
+        var projectPath = Path.Combine(root, "RuntimePlugin.csproj");
+        var sourcePath = Path.Combine(root, "RuntimePlugin.cs");
+        var contractPath = typeof(ILocalGptRuntimePlugin).Assembly.Location;
         var project = $$"""
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -52,6 +87,7 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
     <AssemblyName>LocalGptUserRuntimePlugin</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Reference Include="LocalGPT.PluginContracts">
       <HintPath>{{System.Security.SecurityElement.Escape(contractPath)}}</HintPath>
       <Private>false</Private>
@@ -63,12 +99,11 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
         await File.WriteAllTextAsync(projectPath, project, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         var run = await RunProcessAsync(compiler, root, ["build", projectPath, "--configuration", "Release", "--nologo"], string.Empty, cancellationToken).ConfigureAwait(false);
         if (run.ExitCode != 0)
-            return Failure(definition.Id, "BuildFailed", definitionSupport.Bound(string.IsNullOrWhiteSpace(run.StandardError) ? run.StandardOutput : run.StandardError, 4000));
-        var assemblyPath = Directory.EnumerateFiles(Path.Combine(root, "bin", "Release"), "LocalGptUserRuntimePlugin.dll", SearchOption.AllDirectories).FirstOrDefault();
-        if (assemblyPath is null)
-            return Failure(definition.Id, "BuildFailed", "The configured .NET toolchain completed without producing the expected runtime plugin assembly.");
-        LoadAssembly(definition, assemblyPath, "LocalGptUserRuntimePlugin");
-        return Success(definition.Id, "Loaded", "C# runtime extension compiled through the configured .NET toolchain and loaded into an isolated collectible context.");
+            return (null, definitionSupport.Bound(string.IsNullOrWhiteSpace(run.StandardError) ? run.StandardOutput : run.StandardError, 4000));
+        var assemblyPath = Path.Combine(root, "bin", "Release", "net10.0", RuntimePluginDefinitionSupport.GeneratedAssemblyName);
+        return File.Exists(assemblyPath)
+            ? (assemblyPath, string.Empty)
+            : (null, "The configured .NET toolchain completed without producing the expected runtime plugin assembly.");
     }
 
     /// <summary>Materializes and loads a user-supplied compiled plugin ZIP into an isolated collectible load context.</summary>
@@ -81,37 +116,64 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
             return Failure(definition.Id, "PackageMissing", "Compiled plugins require a persisted base64 ZIP payload.");
         if (string.IsNullOrWhiteSpace(definition.EntryAssemblyName) || string.IsNullOrWhiteSpace(definition.EntryTypeName))
             return Failure(definition.Id, "EntryPointMissing", "Compiled plugins require both entry assembly and entry type names.");
+        await UnloadAsync(definition.Id, cancellationToken).ConfigureAwait(false);
         var root = PrepareRoot(definition.Id);
         var bytes = Convert.FromBase64String(definition.PackagePayloadBase64);
         var memory = new MemoryStream(bytes, writable: false);
         await using (memory.ConfigureAwait(false))
         {
             using var archive = new ZipArchive(memory, ZipArchiveMode.Read, leaveOpen: false);
+            if (archive.Entries.Count > 4096)
+                throw new InvalidDataException("Plugin package contains too many archive entries.");
+            long totalBytes = 0;
+            var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var prefix = root + Path.DirectorySeparatorChar;
+            var buffer = new byte[81920];
             foreach (var entry in archive.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (string.IsNullOrWhiteSpace(entry.Name))
+                var name = entry.FullName.TrimEnd('/');
+                if ((entry.ExternalAttributes >> 16 & 0xF000) == 0xA000 ||
+                    (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0 ||
+                    name.IndexOfAny(['\\', ':', '\0']) >= 0 ||
+                    name.Split('/').Any(part => part.Length == 0 || part.EndsWith('.') || part.EndsWith(' ')))
+                    throw new InvalidDataException("Plugin package contains an invalid path or link.");
+                var target = Path.GetFullPath(Path.Combine(root, name));
+                if (!target.StartsWith(prefix, StringComparison.Ordinal) || !destinations.Add(target))
+                    throw new InvalidDataException("Plugin package contains an unsafe or duplicate archive path.");
+                if (entry.FullName.EndsWith('/'))
                     continue;
-                var target = Path.GetFullPath(Path.Combine(root, entry.FullName));
-                var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-                if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Plugin package contains an unsafe archive path.");
+                if (entry.Length > 128L * 1024 * 1024 - totalBytes)
+                    throw new InvalidDataException("Plugin package exceeds the extracted size limit.");
+                totalBytes += entry.Length;
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 var source = entry.Open();
                 await using (source.ConfigureAwait(false))
                 {
-                    var destination = File.Create(target);
+                    var destination = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
                     await using (destination.ConfigureAwait(false))
                     {
-                        await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                        var remaining = entry.Length;
+                        while (remaining > 0)
+                        {
+                            var chunk = buffer.AsMemory(0, (int)Math.Min(remaining, buffer.Length));
+                            await source.ReadExactlyAsync(chunk, cancellationToken).ConfigureAwait(false);
+                            await destination.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                            remaining -= chunk.Length;
+                        }
+                        if (await source.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false) != 0)
+                            throw new InvalidDataException("Plugin archive entry exceeds its declared size.");
                     }
                 }
             }
         }
-        var assemblyPath = Directory.EnumerateFiles(root, definition.EntryAssemblyName, SearchOption.AllDirectories).FirstOrDefault()
-            ?? throw new FileNotFoundException("Plugin entry assembly was not found after package materialization.", definition.EntryAssemblyName);
-        LoadAssembly(definition, assemblyPath, definition.EntryTypeName);
-        return Success(definition.Id, "Loaded", "Compiled plugin materialized from database payload and loaded into an isolated collectible context.");
+        var assemblies = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(file => string.Equals(Path.GetFileName(file), definition.EntryAssemblyName, StringComparison.OrdinalIgnoreCase))
+            .Take(2).ToArray();
+        if (assemblies.Length != 1)
+            throw new InvalidDataException("The package must contain exactly one entry assembly matching the definition.");
+        await LoadAssemblyAsync(definition, assemblies[0], definition.EntryTypeName, cancellationToken).ConfigureAwait(false);
+        return Success(definition.Id, "Loaded", "Verified .NET plugin loaded. Its hosted service has started if the entry type implements IHostedService.");
     }
 
     /// <summary>Validates that the configured JavaScript runtime can start before the script is exposed for invocation.</summary>
@@ -174,7 +236,18 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
     {
         if (!loadedPlugins.TryGetValue(definition.Id, out var loaded))
             throw new InvalidOperationException("The runtime extension is not loaded. Use Setup → Toolchains → Runtime extensions → Build / load first.");
-        return await loaded.Instance.ExecuteAsync(parameters, cancellationToken).ConfigureAwait(false);
+        await loaded.InvocationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!loadedPlugins.TryGetValue(definition.Id, out var current) || !ReferenceEquals(loaded, current) ||
+                !string.Equals(loaded.ContentHash, definition.ContentHash, StringComparison.Ordinal))
+                throw new InvalidOperationException("The runtime extension was unloaded before execution started.");
+            return await loaded.Instance.ExecuteAsync(parameters, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            loaded.InvocationGate.Release();
+        }
     }
 
     /// <summary>Invokes a persisted JavaScript extension through its selected configured runtime.</summary>
@@ -195,12 +268,35 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
         return run.StandardOutput.Trim();
     }
 
-    /// <summary>Unloads one materialized .NET extension if it is currently active.</summary>
-    /// <param name="id">Identifier of the resource to use for this operation.</param>
-    public void Unload(Guid id)
+    internal bool IsLoaded(Guid id) => loadedPlugins.ContainsKey(id);
+
+    internal async Task UnloadAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (loadedPlugins.TryRemove(id, out var loaded))
-            loaded.Context.Unload();
+        if (!loadedPlugins.TryGetValue(id, out var loaded))
+            return;
+        await loaded.InvocationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!loadedPlugins.TryRemove(new KeyValuePair<Guid, LoadedRuntimePlugin>(id, loaded)))
+                return;
+            await ReleaseAsync(loaded, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            loaded.InvocationGate.Release();
+        }
+    }
+
+    internal async Task StopAllAsync(CancellationToken cancellationToken)
+    {
+        foreach (var id in loadedPlugins.Keys)
+        {
+            try { await UnloadAsync(id, cancellationToken).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogError("A hosted runtime plugin could not stop cleanly. Plugin ID {PluginId}.", id);
+            }
+        }
     }
 
     /// <summary>
@@ -209,25 +305,64 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
     /// <param name="definition">Definition value supplied to the runtime plugin execution host operation and used when producing its result.</param>
     /// <param name="assemblyPath">Assembly path value supplied to the runtime plugin execution host operation and used when producing its result.</param>
     /// <param name="typeName">Type name value supplied to the runtime plugin execution host operation and used when producing its result.</param>
-    private void LoadAssembly(RuntimePluginDefinition definition, string assemblyPath, string typeName)
+    /// <param name="cancellationToken">Cancels startup before the plugin is made available.</param>
+    private async Task LoadAssemblyAsync(RuntimePluginDefinition definition, string assemblyPath, string typeName, CancellationToken cancellationToken)
     {
-        Unload(definition.Id);
+        await UnloadAsync(definition.Id, cancellationToken).ConfigureAwait(false);
         var context = new RuntimePluginLoadContext(assemblyPath);
+        var scope = scopeFactory.CreateAsyncScope();
+        LoadedRuntimePlugin? loaded = null;
         try
         {
-            var assembly = context.LoadFromAssemblyPath(Path.GetFullPath(assemblyPath));
+            using var assemblyStream = File.OpenRead(assemblyPath);
+            var assembly = context.LoadFromStream(assemblyStream);
             var type = assembly.GetType(typeName, throwOnError: true, ignoreCase: false)
                 ?? throw new InvalidOperationException($"Plugin entry type '{typeName}' was not found.");
             if (!typeof(ILocalGptRuntimePlugin).IsAssignableFrom(type))
                 throw new InvalidOperationException($"Plugin entry type '{typeName}' does not implement {nameof(ILocalGptRuntimePlugin)}.");
-            var instance = Activator.CreateInstance(type) as ILocalGptRuntimePlugin
-                ?? throw new InvalidOperationException("Plugin entry type could not be constructed through its public parameterless constructor.");
-            loadedPlugins[definition.Id] = new LoadedRuntimePlugin(context, instance);
+            var instance = (ILocalGptRuntimePlugin)ActivatorUtilities.CreateInstance(scope.ServiceProvider, type);
+            loaded = new LoadedRuntimePlugin(context, scope, instance, definitionSupport.HashContent(definition));
+            if (instance is IHostedService hosted)
+                await hosted.StartAsync(cancellationToken).ConfigureAwait(false);
+            loadedPlugins[definition.Id] = loaded;
         }
         catch
         {
-            context.Unload();
+            if (loaded is null)
+            {
+                try { await scope.DisposeAsync().ConfigureAwait(false); }
+                finally { context.Unload(); }
+            }
+            else
+            {
+                try { await ReleaseAsync(loaded, CancellationToken.None).ConfigureAwait(false); }
+                catch { logger.LogError("Hosted runtime plugin cleanup after a failed start did not complete. Plugin ID {PluginId}.", definition.Id); }
+            }
             throw;
+        }
+    }
+
+    private async Task ReleaseAsync(LoadedRuntimePlugin loaded, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (loaded.Instance is IHostedService hosted)
+                await hosted.StopAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            try
+            {
+                if (loaded.Instance is IAsyncDisposable asyncDisposable)
+                    await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                else if (loaded.Instance is IDisposable disposable)
+                    disposable.Dispose();
+            }
+            finally
+            {
+                try { await loaded.Scope.DisposeAsync().ConfigureAwait(false); }
+                finally { loaded.Context.Unload(); }
+            }
         }
     }
 
@@ -238,12 +373,16 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
     /// <returns>The string produced by the operation.</returns>
     private string PrepareRoot(Guid id)
     {
-        var baseRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(baseRoot))
-            baseRoot = AppContext.BaseDirectory;
-        var root = Path.GetFullPath(Path.Combine(baseRoot, "LocalGPT", "RuntimePlugins", id.ToString("N")));
+        var pluginsRoot = Directory.CreateDirectory(LocalGptApplicationDataPaths.ResolveUserPath("RuntimePlugins"));
+        if (pluginsRoot.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException("The runtime plugin directory cannot be a symbolic link.");
+        var root = Path.Combine(pluginsRoot.FullName, id.ToString("N"));
         if (Directory.Exists(root))
+        {
+            if (File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException("The runtime plugin workspace cannot be a symbolic link.");
             Directory.Delete(root, recursive: true);
+        }
         Directory.CreateDirectory(root);
         return root;
     }
@@ -371,8 +510,13 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
     /// Represents a loaded runtime plugin helper type nested within <see cref="RuntimePluginExecutionHost"/>, grouping the state or behavior used only by that containing workflow.
     /// </summary>
     /// <param name="Context">Context value supplied to the runtime plugin execution host operation and used when producing its result.</param>
+    /// <param name="Scope">Owns the scoped host services for this plugin instance.</param>
     /// <param name="Instance">Local gpt runtime plugin dependency used by the runtime plugin execution host workflow to provide the corresponding application capability.</param>
-    private sealed record LoadedRuntimePlugin(RuntimePluginLoadContext Context, ILocalGptRuntimePlugin Instance);
+    /// <param name="ContentHash">Materialized executable content hash.</param>
+    private sealed record LoadedRuntimePlugin(RuntimePluginLoadContext Context, AsyncServiceScope Scope, ILocalGptRuntimePlugin Instance, string ContentHash)
+    {
+        internal SemaphoreSlim InvocationGate { get; } = new(1, 1);
+    }
     /// <summary>
     /// Represents the outcome of process, carrying the data and status produced by the corresponding application operation.
     /// </summary>

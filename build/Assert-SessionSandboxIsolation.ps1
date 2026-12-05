@@ -158,28 +158,39 @@ $workspace = Join-Path ([IO.Path]::GetTempPath()) ('localgpt-hluk-smoke-' + [gui
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 try {
     $pythonFile = Join-Path $workspace 'main.py'
-    [IO.File]::WriteAllText($pythonFile, 'print("SANDBOX_PYTHON_OK")', $utf8)
-    $pythonOutput = (& $hluk run --initrd (Join-Path $images 'python.cpio') --scratch-mb 256 $pythonFile 2>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $pythonOutput -notmatch 'SANDBOX_PYTHON_OK') {
+    [IO.File]::WriteAllText($pythonFile, @'
+import sys
+print("SANDBOX_PYTHON_OK")
+print("SANDBOX_DIAGNOSTIC <strong>literal text</strong>", file=sys.stderr)
+'@, $utf8)
+    $pythonErrorPath = Join-Path $workspace 'python.stderr'
+    $pythonOutput = (& $hluk run --initrd (Join-Path $images 'python.cpio') --scratch-mb 256 $pythonFile 2>$pythonErrorPath | Out-String)
+    $pythonExit = $LASTEXITCODE
+    $pythonError = Get-Content -LiteralPath $pythonErrorPath -Raw
+    if ($pythonExit -ne 0 -or $pythonOutput -notmatch '(?m)^SANDBOX_PYTHON_OK\r?$' -or
+        $pythonOutput -match 'SANDBOX_DIAGNOSTIC' -or
+        $pythonError -notmatch 'SANDBOX_DIAGNOSTIC <strong>literal text</strong>') {
         throw "Python did not execute successfully in a guest micro-VM: $pythonOutput"
     }
-    Write-Host 'Hyperlight Python guest smoke passed.'
+    Write-Host 'Hyperlight Python guest smoke and separate stderr passed.'
 
     $csharpFile = Join-Path $workspace 'Hello.cs'
     [IO.File]::WriteAllText($csharpFile, 'using System; class Program { static void Main() { Console.WriteLine("SANDBOX_CSHARP_OK"); } }', $utf8)
     $csharpOutput = (& $hluk run --initrd (Join-Path $images 'dotnet-jit.cpio') --scratch-mb 768 $csharpFile 2>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $csharpOutput -notmatch 'SANDBOX_CSHARP_OK') {
+    if ($LASTEXITCODE -ne 0 -or $csharpOutput -notmatch '(?m)^SANDBOX_CSHARP_OK\r?$') {
         throw "C# did not execute successfully in a guest micro-VM: $csharpOutput"
     }
     Write-Host 'Hyperlight C#/.NET JIT guest smoke passed.'
 
     $powershellFile = Join-Path $workspace 'Hello.ps1'
-    [IO.File]::WriteAllText($powershellFile, 'Write-Output "SANDBOX_POWERSHELL_OK"', $utf8)
+    # The minimal guest runs PowerShell via the .NET host and does not ship Write-Output.
+    # Require a full output line so a diagnostic quoting the script cannot satisfy the smoke test.
+    [IO.File]::WriteAllText($powershellFile, '[System.Console]::WriteLine("SANDBOX_POWERSHELL_OK")', $utf8)
     $powershellOutput = (& $hluk run --initrd (Join-Path $images 'powershell.cpio') --scratch-mb 1024 $powershellFile 2>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $powershellOutput -notmatch 'SANDBOX_POWERSHELL_OK') {
+    if ($LASTEXITCODE -ne 0 -or $powershellOutput -notmatch '(?m)^SANDBOX_POWERSHELL_OK\r?$') {
         throw "PowerShell did not execute successfully in a guest micro-VM: $powershellOutput"
     }
-    Write-Host 'Hyperlight PowerShell guest smoke passed.' 
+    Write-Host 'Hyperlight PowerShell guest smoke passed.'
 
     $networkFile = Join-Path $workspace 'no-network.py'
     [IO.File]::WriteAllText($networkFile, @'
@@ -192,7 +203,7 @@ else:
     raise RuntimeError("Guest unexpectedly reached the network")
 '@, $utf8)
     $networkOutput = (& $hluk run --initrd (Join-Path $images 'python.cpio') --scratch-mb 256 $networkFile 2>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $networkOutput -notmatch 'SANDBOX_NETWORK_DENIED') {
+    if ($LASTEXITCODE -ne 0 -or $networkOutput -notmatch '(?m)^SANDBOX_NETWORK_DENIED\r?$') {
         throw "Guest outbound network isolation did not pass: $networkOutput"
     }
     Write-Host 'Hyperlight guest network-denial smoke passed.'

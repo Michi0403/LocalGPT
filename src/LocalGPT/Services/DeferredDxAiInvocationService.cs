@@ -35,6 +35,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
     /// <param name="correlationId">Identifier of the correlation to use for this operation.</param>
     /// <param name="councilRunId">Identifier of the council run to use for this operation.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
+    /// <param name="localWebAssemblyOperator">Whether the trusted local terminal originated this WebAssembly request.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
     public async Task QueueAsync(
         string functionName,
@@ -42,7 +43,8 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
         Guid approvalRequestId,
         string correlationId,
         Guid? councilRunId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool localWebAssemblyOperator = false)
     {
     try
     {
@@ -70,6 +72,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                 {
                     ApprovalRequestId = approvalRequestId,
                     CouncilRunId = councilRunId,
+                    LocalWebAssemblyOperator = localWebAssemblyOperator,
                     OperationId = request.OperationId ?? Guid.NewGuid(),
                     CorrelationId = Limit(correlationId, 180),
                     FunctionName = Limit(functionName, 180),
@@ -393,24 +396,24 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
             using var scope = scopeFactory.CreateScope();
             var registry = scope.ServiceProvider.GetRequiredService<IDxAiFunctionRegistry>();
             using var document = JsonDocument.Parse(candidate.ParametersJson);
-            result = await registry.InvokeAsync(
-                candidate.FunctionName,
-                new DxAiFunctionInvocationRequest
-                {
-                    OperationId = candidate.OperationId,
-                    Parameters = document.RootElement.Clone(),
-                    UserConfirmed = false,
-                    AutomaticInvocation = false,
-                    ConfirmationSummaryHash = string.IsNullOrWhiteSpace(candidate.ConfirmationSummaryHash)
-                        ? null
-                        : candidate.ConfirmationSummaryHash,
-                    RequestedBy = $"DeferredApprovedInvocation:{councilRound}",
-                    ConversationId = candidate.ConversationId,
-                    ProjectId = candidate.ProjectId,
-                    ProjectVersionId = candidate.ProjectVersionId,
-                    ApplicationVersion = candidate.ApplicationVersion
-                },
-                cancellationToken).ConfigureAwait(false);
+            var request = new DxAiFunctionInvocationRequest
+            {
+                OperationId = candidate.OperationId,
+                Parameters = document.RootElement.Clone(),
+                UserConfirmed = false,
+                AutomaticInvocation = false,
+                ConfirmationSummaryHash = string.IsNullOrWhiteSpace(candidate.ConfirmationSummaryHash)
+                    ? null
+                    : candidate.ConfirmationSummaryHash,
+                RequestedBy = $"DeferredApprovedInvocation:{councilRound}",
+                ConversationId = candidate.ConversationId,
+                ProjectId = candidate.ProjectId,
+                ProjectVersionId = candidate.ProjectVersionId,
+                ApplicationVersion = candidate.ApplicationVersion
+            };
+            result = candidate.LocalWebAssemblyOperator && registry is DxAiFunctionRegistry localRegistry
+                ? await localRegistry.InvokeWebAssemblyFromOperatorAsync(candidate.FunctionName, request, cancellationToken).ConfigureAwait(false)
+                : await registry.InvokeAsync(candidate.FunctionName, request, cancellationToken).ConfigureAwait(false);
             scope.ServiceProvider.GetRequiredService<OneWire.PublisherMediaDeliveryService>().Record(candidate.CouncilRunId, result);
         }
         catch (Exception ex)
@@ -573,6 +576,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
         Id = value.Id,
         ApprovalRequestId = value.ApprovalRequestId,
         CouncilRunId = value.CouncilRunId,
+        LocalWebAssemblyOperator = value.LocalWebAssemblyOperator,
         OperationId = value.OperationId,
         CorrelationId = value.CorrelationId,
         FunctionName = value.FunctionName,

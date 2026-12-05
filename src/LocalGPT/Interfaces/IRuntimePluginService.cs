@@ -34,6 +34,25 @@ public interface IRuntimePluginService
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The runtime plugin build result produced by the operation.</returns>
     Task<RuntimePluginBuildResult> BuildAndLoadAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default);
+    /// <summary>Compiles owned C# source into a package without activating the plugin.</summary>
+    /// <param name="id">Saved plugin identifier.</param>
+    /// <param name="userConfirmed">Whether the local operator confirmed the build.</param>
+    /// <param name="cancellationToken">Token used to cancel compilation.</param>
+    /// <returns>The packaging result.</returns>
+    Task<RuntimePluginBuildResult> BuildPackageAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default);
+    /// <summary>Self-signs the exact stored managed package for this installation.</summary>
+    /// <param name="id">Saved plugin identifier.</param>
+    /// <param name="reviewedAtUtc">Saved revision shown to the operator.</param>
+    /// <param name="userConfirmed">Whether the local operator confirmed signing.</param>
+    /// <param name="cancellationToken">Token used to cancel signing.</param>
+    /// <returns>The signing result.</returns>
+    Task<RuntimePluginBuildResult> SignPackageAsync(Guid id, DateTime reviewedAtUtc, bool userConfirmed, CancellationToken cancellationToken = default);
+    /// <summary>Withdraws an active extension and stops its hosted service.</summary>
+    /// <param name="id">Saved plugin identifier.</param>
+    /// <param name="userConfirmed">Whether the local operator confirmed unloading.</param>
+    /// <param name="cancellationToken">Token used to cancel unloading.</param>
+    /// <returns>The unloading result.</returns>
+    Task<RuntimePluginBuildResult> UnloadAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default);
     /// <summary>
     /// Retrieves descriptors as part of the runtime plugin service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

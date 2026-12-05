@@ -96,15 +96,21 @@ public sealed class DxAiFunctionRegistry(
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
-    public async Task<DxAiFunctionInvocationResult> InvokeAsync(
+    public Task<DxAiFunctionInvocationResult> InvokeAsync(
         string functionName,
         DxAiFunctionInvocationRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => InvokeAuditedAsync(functionName, request, false, cancellationToken);
+
+    internal Task<DxAiFunctionInvocationResult> InvokeWebAssemblyFromOperatorAsync(string functionName,
+        DxAiFunctionInvocationRequest request, CancellationToken cancellationToken) => InvokeAuditedAsync(functionName, request, true, cancellationToken);
+
+    private async Task<DxAiFunctionInvocationResult> InvokeAuditedAsync(string functionName,
+        DxAiFunctionInvocationRequest request, bool localWebAssemblyOperator, CancellationToken cancellationToken)
     {
         var context = ambientContext.Current;
         try
         {
-            var result = await InvokeCoreAsync(functionName, request, cancellationToken).ConfigureAwait(false);
+            var result = await InvokeCoreAsync(functionName, request, localWebAssemblyOperator, cancellationToken).ConfigureAwait(false);
             result.HandlerDispatched ??= false;
             if (!request.PreviewOnly)
                 await audit.RecordAsync(result, request, context, CancellationToken.None).ConfigureAwait(false);
@@ -127,12 +133,14 @@ public sealed class DxAiFunctionRegistry(
     /// <summary>Shared invocation engine for chat, Council, API and workbench. Previews return before any approval/execution.</summary>
     /// <param name="functionName">Function name value supplied to the DevExpress AI function operation and used when producing its result.</param>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
+    /// <param name="localWebAssemblyOperator">Allows the local terminal to select a WASM tool hidden from the AI catalog.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
     private async Task<DxAiFunctionInvocationResult> InvokeCoreAsync(
         string functionName,
         DxAiFunctionInvocationRequest request,
-        CancellationToken cancellationToken = default)
+        bool localWebAssemblyOperator,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(functionName);
         ArgumentNullException.ThrowIfNull(request);
@@ -206,8 +214,10 @@ public sealed class DxAiFunctionRegistry(
             logger.LogWarning(exception, "Could not read persisted DXAIFunction policy for {FunctionName}; descriptor safety defaults will be used.", functionName);
         }
 
-        if (catalogPolicy is not null &&
-            (!catalogPolicy.IsAvailable || !catalogPolicy.IsEnabled || !catalogPolicy.ExposeToAiChat))
+        var localWebAssembly = runtimeSource == "RuntimePlugin" &&
+            runtimePluginDefinitionSupport.HasWebAssemblyContentBinding(descriptor.ParameterSchemaJson);
+        if ((localWebAssemblyOperator && !localWebAssembly) || (catalogPolicy is not null &&
+            (!catalogPolicy.IsAvailable || !catalogPolicy.IsEnabled || (!localWebAssemblyOperator && !catalogPolicy.ExposeToAiChat))))
         {
             logger.LogInformation("Rejected DXAIFunction {FunctionName} because the user-owned catalog policy disables AI-chat invocation.", functionName);
             return new DxAiFunctionInvocationResult
@@ -223,7 +233,9 @@ public sealed class DxAiFunctionRegistry(
         // write/safety gate for a live function descriptor.
         var modelBoundPlugin = runtimeSource == "RuntimePlugin" &&
             runtimePluginDefinitionSupport.ReadModelInstallationId(descriptor.ParameterSchemaJson) is not null;
-        var requiresHumanConfirmation = modelBoundPlugin
+        var contentBoundPlugin = localWebAssembly || (runtimeSource == "RuntimePlugin" &&
+            runtimePluginDefinitionSupport.HasManagedContentBinding(descriptor.ParameterSchemaJson));
+        var requiresHumanConfirmation = modelBoundPlugin || contentBoundPlugin
             || (catalogPolicy?.RequiresFrontendConfirmation ?? descriptor.RequiresHumanConfirmation)
             || (!descriptor.IsReadOnly && !descriptor.IsCoordinationOnly)
             || (request.AutomaticInvocation && !descriptor.SupportsAutomaticInvocation);
@@ -293,9 +305,9 @@ public sealed class DxAiFunctionRegistry(
         if (requiresHumanConfirmation)
         {
             var parameterFingerprint = BuildInvocationFingerprint(functionName, request);
-            if (modelBoundPlugin)
+            if (modelBoundPlugin || contentBoundPlugin)
                 parameterFingerprint = $"{parameterFingerprint}:{schemaHash}";
-            var correlationId = modelBoundPlugin || string.IsNullOrWhiteSpace(request.ConfirmationSummaryHash)
+            var correlationId = modelBoundPlugin || contentBoundPlugin || string.IsNullOrWhiteSpace(request.ConfirmationSummaryHash)
                 ? $"dxai:{functionName}:{parameterFingerprint}"
                 : $"dxai:{functionName}:{request.ConfirmationSummaryHash.Trim()}";
             var gate = await humanCollaboration.AuthorizeOrEnqueueAsync(
@@ -343,7 +355,8 @@ public sealed class DxAiFunctionRegistry(
                         pendingApprovalRequestId,
                         gate.CorrelationId,
                         ambientContext.Current.CouncilRunId,
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken,
+                        localWebAssemblyOperator).ConfigureAwait(false);
                 }
 
                 logger.LogInformation("DXAIFunction {FunctionName} is queued for non-blocking human review as request {RequestId}.", functionName, gate.RequestId);

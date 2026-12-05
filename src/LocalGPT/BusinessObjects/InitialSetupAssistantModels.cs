@@ -246,12 +246,16 @@ public enum LocalConsoleOperatorApplicationAction
     /// <summary>Keep the shared ASCII surface in operator mode.</summary>
     ModeOperator,
     /// <summary>Toggle fullscreen using the optional requested scaling mode.</summary>
-    Fullscreen
+    Fullscreen,
+    /// <summary>Shows the terminal's isolated runtime workbench.</summary>
+    OpenRuntimeWorkbench
 }
 
 /// <summary>Represents one line submitted to the reusable LocalGPT ASCII operator command layer.</summary>
 public sealed class LocalConsoleOperatorRequest
 {
+    /// <summary>Identifies the terminal session that owns isolated guest runs.</summary>
+    public Guid? SandboxSessionId { get; set; }
     /// <summary>
     /// Gets or sets the input value that forms part of the local console operator state consumed or produced by the surrounding workflow.
     /// </summary>

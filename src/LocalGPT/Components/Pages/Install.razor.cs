@@ -483,7 +483,7 @@ namespace LocalGPT.Components.Pages
                 "mcp" or "mcp-gateway" => "mcp",
                 "tls-certificate" => "tls",
                 "setup-guide" => "guide",
-                "toolchains" => "toolchains",
+                "toolchains" or "runtime-plugins" => "toolchains",
                 "local-ai-runtime" => "local-ai",
                 "localization" => "languages",
                 "layout" or "layout-studio" => "layout",

@@ -76,14 +76,27 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
 
     /// <summary>Retrieves runs optionally filtered by their owning session.</summary>
     public IReadOnlyList<SessionSandboxRunSnapshot> ListRuns(Guid? sessionId = null) => runs.Values
-        .Select(state => Read(state))
+        .Select(state => PublicReceipt(Read(state)))
         .Where(item => sessionId is null || item.SessionId == sessionId.Value)
         .OrderByDescending(item => item.StartedUtc)
         .Take(MaximumSavedRuns)
         .ToArray();
 
     /// <summary>Queues an explicitly submitted isolated guest run.</summary>
-    public SessionSandboxRunSnapshot Start(SessionSandboxRunRequest request)
+    public SessionSandboxRunSnapshot Start(SessionSandboxRunRequest request) => Read(Queue(request));
+
+    internal async Task<SessionSandboxRunSnapshot> RunWebAssemblyAsync(Guid sessionId, string source,
+        bool compiling, CancellationToken cancellationToken, Guid? conversationId = null, Guid? projectId = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var state = Queue(new SessionSandboxRunRequest(sessionId, conversationId, projectId, "hyperlight-node", source,
+            compiling ? "WebAssembly build" : "WebAssembly plugin", UserConfirmed: true), generated: true);
+        using var stop = cancellationToken.Register(() => Stop(Read(state).RunId));
+        await state.ExecutionTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return Read(state);
+    }
+
+    private RunState Queue(SessionSandboxRunRequest request, bool generated = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!request.UserConfirmed)
@@ -91,8 +104,8 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         if (request.SessionId == Guid.Empty)
             throw new ArgumentException("An owning Chat or Council session is required.", nameof(request));
         if (string.IsNullOrWhiteSpace(request.Source))
-            throw new ArgumentException("Enter Python or C# source before requesting execution.", nameof(request));
-        if (request.Source.Length > MaximumSourceCharacters)
+            throw new ArgumentException("Enter source before requesting execution.", nameof(request));
+        if (request.Source.Length > (generated ? 900_000 : MaximumSourceCharacters))
             throw new ArgumentException("The submitted source exceeds the isolated execution size limit.", nameof(request));
         var language = Languages.FirstOrDefault(item => item.Key == request.LanguageKey)
             ?? throw new InvalidOperationException("No registered sandbox provider supports the selected language.");
@@ -112,7 +125,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                 ConversationId = request.ConversationId, ProjectId = request.ProjectId,
                 ProviderId = provider.Id, LanguageKey = language.Key, Runtime = language.Runtime,
                 StartedUtc = DateTimeOffset.UtcNow, Status = "Queued",
-                SourceKind = request.SourceKind == "CodeDOM-derived" ? "CodeDOM-derived" : "Manual",
+                SourceKind = generated || request.SourceKind == "CodeDOM-derived" ? request.SourceKind : "Manual",
                 SourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Source)))
             };
             state = new RunState(snapshot);
@@ -124,7 +137,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         // The execution lifetime belongs to this singleton; never await it in a UI event handler.
         state.ExecutionTask = Task.Run(() => ExecuteAsync(state, provider, language, request.Source));
         logger.LogInformation("Queued isolated {Runtime} sandbox {SandboxRunId} for session {SessionId}.", language.Runtime, snapshot.RunId, snapshot.SessionId);
-        return snapshot;
+        return state;
     }
 
     /// <summary>Requests cancellation and termination of a guest run.</summary>
@@ -339,7 +352,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             Directory.CreateDirectory(evidenceDirectory);
             var filename = Path.Combine(evidenceDirectory, snapshot.RunId.ToString("N") + ".json");
             var temporary = filename + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(snapshot));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(PublicReceipt(snapshot)));
             File.Move(temporary, filename, overwrite: true);
         }
         catch (Exception exception)
@@ -347,6 +360,11 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             logger.LogWarning(exception, "Sandbox {SandboxRunId} evidence could not be persisted.", snapshot.RunId);
         }
     }
+
+    private SessionSandboxRunSnapshot PublicReceipt(SessionSandboxRunSnapshot snapshot) =>
+        snapshot.SourceKind == "WebAssembly build"
+            ? snapshot with { StandardOutput = string.Empty }
+            : snapshot;
 
     private bool IsTerminal(string status) => status is "Completed" or "Failed" or "Stopped" or "Timed out" or "Interrupted";
 

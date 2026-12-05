@@ -113,6 +113,13 @@ public partial class ChatGameConsole
     /// </summary>
     /// <value>The close requested value exposed by <see cref="ChatGameConsole"/>.</value>
     [Parameter] public EventCallback CloseRequested { get; set; }
+    /// <summary>Uses the shared terminal in operator mode on pages without a chat context.</summary>
+    [Parameter] public bool OperatorOnly { get; set; }
+
+    private readonly Guid operatorSandboxSessionId = Guid.NewGuid();
+    private bool operatorWorkbenchVisible;
+    private bool TerminalSupportsInlineCompiler => new Uri(TerminalNavigation.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant()
+        is "/chat" or "/install" or "/project-maintenance";
     /// <summary>Reports whether this terminal currently owns a running game for its chat/Council context.</summary>
     /// <value>Callback used by the Chat page to make game/view availability visible before the user opens the game plane.</value>
     [Parameter] public EventCallback<bool> GameAvailabilityChanged { get; set; }
@@ -473,13 +480,18 @@ public partial class ChatGameConsole
     {
         try
         {
-        Games.Changed += OnGameChanged;
-        HumanCollaboration.Changed += OnHumanCollaborationChanged;
         Console.Changed += OnConsoleChanged;
         consoleOutput = Console.GetRecentOutput(160);
         availableShells = Operator.GetAvailableShells();
         if (availableShells.Count > 0 && !availableShells.Any(item => item.Shell == operatorShell))
             operatorShell = availableShells[0].Shell;
+        if (OperatorOnly)
+        {
+            operatorMode = true;
+            return;
+        }
+        Games.Changed += OnGameChanged;
+        HumanCollaboration.Changed += OnHumanCollaborationChanged;
         snapshot = await ResolveActiveGameAsync().ConfigureAwait(true);
         // A prebootstrapped Council game may precede the terminal component's mount.
         // Showing Chat by default in that case hides the running game's frame entirely.
@@ -507,6 +519,8 @@ public partial class ChatGameConsole
     {
         try
         {
+        if (OperatorOnly)
+            return;
         if (snapshot is null || !MatchesCurrentGameContext(snapshot))
         {
             snapshot = await ResolveActiveGameAsync().ConfigureAwait(true);
@@ -819,15 +833,23 @@ public partial class ChatGameConsole
         var submitted = operatorInput;
         try
         {
+            var profile = await HumanCollaboration.GetProfileAsync().ConfigureAwait(true);
+            using var humanScope = HumanAmbientContext.PushHumanInteraction(profile.Id, profile.DisplayName, nameof(ChatGameConsole));
             var result = await Operator.SubmitAsync(new LocalConsoleOperatorRequest
             {
                 Input = submitted,
                 Shell = operatorShell,
                 WorkingDirectory = operatorWorkingDirectory,
+                SandboxSessionId = ConversationId ?? CouncilRunId ?? operatorSandboxSessionId,
                 UserConfirmed = true
             }).ConfigureAwait(true);
 
-            if (result.ApplicationAction != LocalConsoleOperatorApplicationAction.None)
+            if (result.ApplicationAction == LocalConsoleOperatorApplicationAction.OpenRuntimeWorkbench)
+                operatorWorkbenchVisible = true;
+            else if (OperatorOnly && result.ApplicationAction != LocalConsoleOperatorApplicationAction.None &&
+                     result.ApplicationAction != LocalConsoleOperatorApplicationAction.Fullscreen)
+                result.Message = "Open Chat to use Chat, Council, session, and game commands.";
+            else if (result.ApplicationAction != LocalConsoleOperatorApplicationAction.None)
                 await DispatchApplicationOperatorActionAsync(result).ConfigureAwait(true);
 
             await InvokeAsync(() =>

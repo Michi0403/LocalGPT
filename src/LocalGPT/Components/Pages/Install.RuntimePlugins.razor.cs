@@ -2,6 +2,8 @@ using DevExpress.Blazor;
 using DevExpress.Blazor.Office;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Runtime.Plugins;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -82,6 +84,38 @@ public partial class Install
     private bool RuntimePluginEditorVisible;
     /// <summary>Tracks runtime extension persistence/build activity.</summary>
     private bool RuntimePluginBusy;
+    private bool RuntimePluginSigningVisible;
+    private RuntimePluginDefinition? RuntimePluginToSign;
+    [SupplyParameterFromQuery(Name = "pluginStarter")]
+    private string? RuntimePluginStarter { get; set; }
+    private string? appliedRuntimePluginStarter;
+
+    /// <summary>Opens the requested runtime plugin starter when navigating from a workbench.</summary>
+    protected override void OnParametersSet()
+    {
+        try
+        {
+            if (string.Equals(RuntimePluginStarter, appliedRuntimePluginStarter, StringComparison.Ordinal))
+                return;
+            appliedRuntimePluginStarter = RuntimePluginStarter;
+            if (!Enum.TryParse<RuntimePluginKind>(RuntimePluginStarter, out var kind) ||
+                kind is not (RuntimePluginKind.HyperlightWebAssembly or RuntimePluginKind.CompiledAssembly))
+                return;
+            ActiveInstallSection = "toolchains";
+            NewRuntimePlugin();
+            RuntimePluginKindChanged(kind);
+            InsertRuntimePluginTemplate();
+            if (kind == RuntimePluginKind.CompiledAssembly)
+                RuntimePluginDraft.ParameterSchemaJson = """
+                    {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}
+                    """;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Opening the runtime plugin starter failed.");
+            throw;
+        }
+    }
     /// <summary>
     /// Stores the internal runtime plugin status state used by <see cref="Install"/> while executing its surrounding workflow.
     /// </summary>
@@ -91,7 +125,7 @@ public partial class Install
     /// <value>The runtime plugin compiler installations value exposed by <see cref="Install"/>.</value>
     private IReadOnlyList<ProjectCompilerInstallation> RuntimePluginCompilerInstallations => RuntimePluginDraft.Kind switch
     {
-        RuntimePluginKind.CSharpScript => CompilerInstallations
+        RuntimePluginKind.CSharpScript or RuntimePluginKind.CompiledAssembly => CompilerInstallations
             .Where(item => item.IsEnabled && (string.Equals(item.KnowledgeProfileKey, "dotnet-sdk", StringComparison.OrdinalIgnoreCase) || string.Equals(item.Language, "DotNet", StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(item => item.LastValidationSucceeded)
             .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
@@ -278,7 +312,8 @@ public partial class Install
     {
         try
         {
-        RuntimePluginDraft.SourceCode = RuntimePluginDefinitionSupport.FromEditorMarkup(RuntimePluginSourceMarkup);
+        if (RuntimePluginDraft.Kind is RuntimePluginKind.CSharpScript or RuntimePluginKind.JavaScript or RuntimePluginKind.Python)
+            RuntimePluginDraft.SourceCode = RuntimePluginDefinitionSupport.FromEditorMarkup(RuntimePluginSourceMarkup);
     
         }
         catch (Exception __componentMethodException)
@@ -294,6 +329,18 @@ public partial class Install
         try
         {
         RuntimePluginDraft.SourceCode = RuntimePlugins.GetTemplate(RuntimePluginDraft.Kind);
+        if (RuntimePluginDraft.Kind == RuntimePluginKind.CompiledAssembly)
+        {
+            RuntimePluginDraft.EntryAssemblyName = LocalGPT.Runtime.Plugins.RuntimePluginDefinitionSupport.GeneratedAssemblyName;
+            RuntimePluginDraft.EntryTypeName = "LocalGptUserRuntimePlugin";
+            RuntimePluginDraft.PackagePayloadBase64 = string.Empty;
+            RuntimePluginDraft.PackageSignature = string.Empty;
+        }
+        if (RuntimePluginDraft.Kind == RuntimePluginKind.HyperlightWebAssembly)
+        {
+            RuntimePluginDraft.PackagePayloadBase64 = string.Empty;
+            RuntimePluginDraft.LastBuildStatus = "NotBuilt";
+        }
         SyncRuntimePluginEditorFromDraft();
     
         }
@@ -311,6 +358,17 @@ public partial class Install
         try
         {
         SyncRuntimePluginDraftFromEditor();
+        if (RuntimePluginDraft.Kind != kind &&
+            (kind is RuntimePluginKind.HyperlightWebAssembly or RuntimePluginKind.CompiledAssembly ||
+             RuntimePluginDraft.Kind is RuntimePluginKind.HyperlightWebAssembly or RuntimePluginKind.CompiledAssembly))
+        {
+            RuntimePluginDraft.SourceCode = string.Empty;
+            RuntimePluginDraft.PackagePayloadBase64 = string.Empty;
+            RuntimePluginDraft.PackageSignature = string.Empty;
+            RuntimePluginDraft.LastBuildStatus = "NotBuilt";
+            if (kind == RuntimePluginKind.HyperlightWebAssembly)
+                RuntimePluginModelInstallationId = null;
+        }
         RuntimePluginDraft.Kind = kind;
         if (RuntimePluginCompilerInstallations.All(item => item.Id != RuntimePluginDraft.CompilerInstallationId))
             RuntimePluginDraft.CompilerInstallationId = RuntimePluginCompilerInstallations.FirstOrDefault()?.Id;
@@ -324,6 +382,38 @@ public partial class Install
         }
     }
 
+    private async Task LoadRuntimePluginModuleAsync(InputFileChangeEventArgs selection)
+    {
+        var maximumSize = HyperlightWebAssemblyPluginHost.MaximumModuleBytes;
+        if (selection.File.Size > maximumSize)
+        {
+            RuntimePluginStatus = $"Choose a WebAssembly binary no larger than {maximumSize / 1024} KiB.";
+            return;
+        }
+
+        try
+        {
+            await using var stream = selection.File.OpenReadStream(maximumSize);
+            using var bytes = new MemoryStream();
+            await stream.CopyToAsync(bytes).ConfigureAwait(true);
+            var payload = Convert.ToBase64String(bytes.ToArray());
+            if (!RuntimePluginDefinitionSupport.TryReadWebAssemblyModule(payload, out _))
+            {
+                RuntimePluginStatus = "Choose a valid WebAssembly version 1 binary.";
+                return;
+            }
+            RuntimePluginDraft.SourceCode = string.Empty;
+            RuntimePluginDraft.PackagePayloadBase64 = payload;
+            RuntimePluginDraft.LastBuildStatus = "NotBuilt";
+            RuntimePluginStatus = "Module is ready for validation in Hyperlight. Save and build to load it.";
+        }
+        catch (IOException exception)
+        {
+            Logger.LogWarning(exception, "Could not read the selected WASI module.");
+            RuntimePluginStatus = "Could not read the selected module.";
+        }
+    }
+
     /// <summary>Persists the current runtime extension definition after explicit local action.</summary>
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task SaveRuntimePluginAsync()
@@ -334,6 +424,7 @@ public partial class Install
             await InvokeAsync(StateHasChanged).ConfigureAwait(false) /* renderer dispatch */;
             SyncRuntimePluginDraftFromEditor();
             var saved = await RuntimePlugins.SaveAsync(new SaveRuntimePluginRequest { Plugin = RuntimePluginDraft, UserConfirmed = true }).ConfigureAwait(false);
+            await RuntimePluginCatalog.SynchronizeAsync().ConfigureAwait(false);
             RuntimePluginDraft = ClonePlugin(saved);
             RuntimePluginSourceContext.PluginId = RuntimePluginDraft.Id;
             RuntimePluginSourceContext.SelectionVersion++;
@@ -365,7 +456,10 @@ public partial class Install
             await InvokeAsync(StateHasChanged).ConfigureAwait(false) /* renderer dispatch */;
             SyncRuntimePluginDraftFromEditor();
             var saved = await RuntimePlugins.SaveAsync(new SaveRuntimePluginRequest { Plugin = RuntimePluginDraft, UserConfirmed = true }).ConfigureAwait(false);
-            var result = await RuntimePlugins.BuildAndLoadAsync(saved.Id, userConfirmed: true).ConfigureAwait(false);
+            var result = saved.Kind == RuntimePluginKind.CompiledAssembly
+                ? await RuntimePlugins.BuildPackageAsync(saved.Id, userConfirmed: true).ConfigureAwait(false)
+                : await RuntimePlugins.BuildAndLoadAsync(saved.Id, userConfirmed: true).ConfigureAwait(false);
+            await RuntimePluginCatalog.SynchronizeAsync().ConfigureAwait(false);
             RuntimePluginDraft = ClonePlugin((await RuntimePlugins.ListAsync().ConfigureAwait(false)).First(item => item.Id == saved.Id));
             RuntimePluginSourceContext.PluginId = RuntimePluginDraft.Id;
             RuntimePluginSourceContext.SelectionVersion++;
@@ -393,13 +487,24 @@ public partial class Install
     /// <summary>Builds/materializes and activates one explicitly selected runtime extension.</summary>
     /// <param name="id">Persisted runtime extension identifier.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
-    private async Task BuildRuntimePluginAsync(Guid id)
+    private Task BuildRuntimePluginAsync(Guid id)
+    {
+        try { return RunRuntimePluginActionAsync(id, RuntimePlugins.BuildAndLoadAsync); }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Starting plugin load failed.");
+            throw;
+        }
+    }
+
+    private async Task RunRuntimePluginActionAsync(Guid id, Func<Guid, bool, CancellationToken, Task<RuntimePluginBuildResult>> action)
     {
         try
         {
             RuntimePluginBusy = true;
             await InvokeAsync(StateHasChanged).ConfigureAwait(false) /* renderer dispatch */;
-            var result = await RuntimePlugins.BuildAndLoadAsync(id, userConfirmed: true).ConfigureAwait(false);
+            var result = await action(id, true, CancellationToken.None).ConfigureAwait(false);
+            await RuntimePluginCatalog.SynchronizeAsync().ConfigureAwait(false);
             RuntimePluginStatus = $"{result.Status}: {result.Message}";
             RuntimePluginDefinitions = await RuntimePlugins.ListAsync().ConfigureAwait(false);
             if (result.Succeeded)
@@ -409,7 +514,7 @@ public partial class Install
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Building/loading runtime extension {PluginId} failed.", id);
+            Logger.LogError(exception, "Runtime extension action failed for {PluginId}.", id);
             RuntimePluginStatus = exception.Message;
             Notifier.ShowError(toastName, RuntimePluginStatus, "Runtime extensions");
         }
@@ -417,6 +522,57 @@ public partial class Install
         {
             RuntimePluginBusy = false;
             await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+        }
+    }
+
+    private void ReviewRuntimePluginSignature(RuntimePluginDefinition plugin)
+    {
+        try
+        {
+            RuntimePluginToSign = plugin;
+            RuntimePluginSigningVisible = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Opening plugin signature review failed.");
+            throw;
+        }
+    }
+
+    private async Task ConfirmRuntimePluginSignatureAsync()
+    {
+        try
+        {
+            if (RuntimePluginToSign is not { } reviewed)
+                return;
+            RuntimePluginSigningVisible = false;
+            RuntimePluginToSign = null;
+            await RunRuntimePluginActionAsync(reviewed.Id, (id, confirmed, token) =>
+                RuntimePlugins.SignPackageAsync(id, reviewed.UpdatedAtUtc, confirmed, token)).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Signing the reviewed plugin failed.");
+            throw;
+        }
+    }
+
+    private async Task LoadRuntimePluginPackageAsync(InputFileChangeEventArgs args)
+    {
+        try
+        {
+            await using var stream = args.File.OpenReadStream(LocalGPT.Runtime.Plugins.RuntimePluginDefinitionSupport.MaximumManagedPackageBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer).ConfigureAwait(false);
+            RuntimePluginDraft.PackagePayloadBase64 = Convert.ToBase64String(buffer.GetBuffer(), 0, (int)buffer.Length);
+            RuntimePluginDraft.PackageSignature = string.Empty;
+            RuntimePluginDraft.SourceCode = string.Empty;
+            RuntimePluginStatus = "Package attached. Save the definition before reviewing the package signature.";
+        }
+        catch (IOException exception)
+        {
+            Logger.LogWarning("Plugin package upload failed ({ExceptionType}).", exception.GetType().Name);
+            RuntimePluginStatus = "Select a ZIP package up to 16 MiB.";
         }
     }
 
@@ -432,6 +588,7 @@ public partial class Install
             RuntimePluginBusy = true;
             await InvokeAsync(StateHasChanged).ConfigureAwait(false) /* renderer dispatch */;
             await RuntimePlugins.DeleteAsync(id, userConfirmed: true).ConfigureAwait(false);
+            await RuntimePluginCatalog.SynchronizeAsync().ConfigureAwait(false);
             RuntimePluginDefinitions = await RuntimePlugins.ListAsync().ConfigureAwait(false);
             RuntimePluginStatus = "Runtime extension removed.";
             Notifier.ShowSuccess(toastName, RuntimePluginStatus, "Runtime extensions");
@@ -503,6 +660,7 @@ public partial class Install
         RequiresHumanConfirmation = source.RequiresHumanConfirmation,
         SupportsAutomaticInvocation = source.SupportsAutomaticInvocation,
         ContentHash = source.ContentHash,
+        PackageSignature = source.PackageSignature,
         LastBuildStatus = source.LastBuildStatus,
         LastBuildMessage = source.LastBuildMessage,
         LastLoadedAtUtc = source.LastLoadedAtUtc,
