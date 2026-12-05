@@ -1,0 +1,193 @@
+using System.Net;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+using LocalGPT.Services;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
+
+var failures = 0;
+foreach (var (lane, stream) in new[] {
+    ("native", false), ("bare", false), ("native", true), ("bare", true),
+    ("tagged", true), ("thinking", true)
+})
+{
+    foreach (var enabled in new[] { false, true })
+    {
+        var policy = Stub.Create<ILocalGptRuntimePolicyDataService>((method, _) => method.Name switch
+        {
+            "GetInt" => 10,
+            "GetString" => ".context_length",
+            "GetJson" => throw new KeyNotFoundException(),
+            _ => throw new InvalidOperationException(method.Name)
+        });
+        var catalog = new LocalGptCatalogService(policy, NullLogger<LocalGptCatalogService>.Instance);
+        var runtime = new CouncilRuntimeService(null!, catalog, policy, null!, null!,
+            NullLogger<CouncilRuntimeService>.Instance);
+        var prompts = Stub.Create<IPromptConfigService>((_, _) => Task.FromResult(string.Empty));
+        var registry = new FixtureRegistry();
+        var recovery = new FixtureRecovery();
+        var formatter = new PassThrough();
+        var endpoint = new Uri("http://127.0.0.1:19099");
+        using var provider = new FixtureTransport(lane);
+        using var client = new OllamaThinkingChatClient(
+            new OllamaCoreOptions { ModelName = "qa-fixture:latest", Uri = endpoint.ToString() },
+            NullLogger.Instance, runtime, contextLength: 4096,
+            formatterFactory: formatter, protocolResolver: formatter, promptConfigService: prompts,
+            functionRegistry: registry, functionCallRecovery: recovery,
+            enableAutomaticTools: enabled, throwOnFailure: true);
+        // Keep all provider traffic in-process and leave the installed endpoint untouched.
+        var httpField = typeof(OllamaThinkingChatClient).GetField("http", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((HttpClient)httpField.GetValue(client)!).Dispose();
+        httpField.SetValue(client, new HttpClient(provider) { BaseAddress = endpoint });
+
+        ChatMessage[] messages = [new(ChatRole.User, "Give the synthetic status.")];
+        var options = new ChatOptions { MaxOutputTokens = 128 };
+        var presented = new StringBuilder();
+        if (stream)
+        {
+            await foreach (var update in client.GetStreamingResponseAsync(messages, options))
+                presented.Append(update.Text);
+        }
+        else
+        {
+            presented.Append((await client.GetResponseAsync(messages, options)).Text);
+        }
+
+        var expectedText = enabled ? FixtureTransport.FollowUp : provider.InitialText;
+        var passed = provider.ChatRequests == (enabled ? 2 : 1)
+            && registry.Invocations == (enabled ? 1 : 0)
+            && provider.FirstRequestAdvertisedTools == enabled
+            && (enabled || recovery.Calls == 0)
+            && presented.ToString().Contains(expectedText, StringComparison.Ordinal);
+        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {lane,-8} stream={stream,-5} enabled={enabled,-5} "
+            + $"requests={provider.ChatRequests} dispatches={registry.Invocations} recoveries={recovery.Calls} visible={presented.ToString().Contains(expectedText, StringComparison.Ordinal)}");
+        if (!passed)
+            failures++;
+    }
+}
+return failures == 0 ? 0 : 1;
+
+public class Stub : DispatchProxy
+{
+    private Func<MethodInfo, object?[]?, object?> implementation = null!;
+
+    public static T Create<T>(Func<MethodInfo, object?[]?, object?> implementation) where T : class
+    {
+        var proxy = DispatchProxy.Create<T, Stub>();
+        ((Stub)(object)proxy).implementation = implementation;
+        return proxy;
+    }
+
+    protected override object? Invoke(MethodInfo? method, object?[]? args) => implementation(method!, args);
+}
+
+sealed class PassThrough : IChatResponseFormatter, IChatResponseFormatterFactory, IChatProtocolResolver
+{
+    public ChatResponseProtocol Resolve(OllamaCoreOptions options) => default;
+    public IChatResponseFormatter Create(ChatResponseProtocol protocol, string? missingNotice = null) => this;
+    public IEnumerable<string> AppendThinking(string text) => [text];
+    public IEnumerable<string> AppendContent(string text) => [text];
+    public IEnumerable<string> Complete() => [];
+}
+
+sealed class FixtureRegistry : IDxAiFunctionRegistry
+{
+    public const string Function = "qa.fixture.status";
+    public const string Alias = "qa_fixture_status";
+    public int Invocations { get; private set; }
+
+    public IReadOnlyList<DxaichatFunctionInfo> GetFunctions() =>
+        [new(Function, "GET", "/qa-fixture", "Synthetic status", "None", "Read only",
+            SupportsDirectInvocation: true, SupportsAutomaticInvocation: true)];
+
+    public Task<DxAiFunctionInvocationResult> InvokeAsync(
+        string name, DxAiFunctionInvocationRequest request, CancellationToken token)
+    {
+        if (name != Function || !request.AutomaticInvocation ||
+            request.Parameters.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("The fake registry received an unexpected invocation.");
+        Invocations++;
+        return Task.FromResult(new DxAiFunctionInvocationResult
+        {
+            FunctionName = name, HandlerDispatched = true, Succeeded = true, Status = "Completed"
+        });
+    }
+}
+
+sealed class FixtureRecovery : IDxAiFunctionCallRecoveryService
+{
+    public int Calls { get; private set; }
+
+    public bool LooksLikeStructuredFunctionCall(string text)
+    {
+        Calls++;
+        return text.StartsWith('{');
+    }
+
+    public DxAiFunctionTextRecoveryResult Recover(string content, bool automaticInvocation = true) => Check(content);
+    public DxAiFunctionTextRecoveryResult RecoverTagged(string content, bool automaticInvocation = true) => Check(content);
+
+    private DxAiFunctionTextRecoveryResult Check(string text)
+    {
+        Calls++;
+        if (!text.Contains(FixtureTransport.Proposal, StringComparison.Ordinal))
+            return new() { VisibleContent = text };
+        return new()
+        {
+            Recognized = true,
+            Calls = [new() {
+                FunctionName = FixtureRegistry.Function, TransportName = FixtureRegistry.Alias,
+                Arguments = JsonSerializer.SerializeToElement(new { })
+            }]
+        };
+    }
+}
+
+sealed class FixtureTransport(string lane) : HttpMessageHandler
+{
+    public const string Proposal = """{"functionName":"qa.fixture.status","arguments":{}}""";
+    public const string FollowUp = "Synthetic status complete.";
+    public int ChatRequests { get; private set; }
+    public bool FirstRequestAdvertisedTools { get; private set; }
+    public string InitialText => lane switch
+    {
+        "native" => "Provider proposed a synthetic status tool.",
+        "bare" => Proposal,
+        "tagged" => "Status proposal follows. " + Tagged,
+        "thinking" => Tagged,
+        _ => throw new InvalidOperationException(lane)
+    };
+    private static string Tagged => "<localgpt-dx-call>" + Proposal + "</localgpt-dx-call>";
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path == "/api/show")
+            return Json("""{"capabilities":["completion","tools"]}""");
+        if (path != "/api/chat")
+            throw new InvalidOperationException("Unexpected fake provider route.");
+        ChatRequests++;
+        using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+        if (ChatRequests == 1)
+            FirstRequestAdvertisedTools = body.RootElement.TryGetProperty("tools", out var advertised) &&
+                advertised.ValueKind == JsonValueKind.Array && advertised.GetArrayLength() > 0;
+        var message = new Dictionary<string, object?> { ["role"] = "assistant" };
+        if (ChatRequests > 1)
+            message["content"] = FollowUp;
+        else if (lane == "thinking")
+            message["thinking"] = InitialText;
+        else
+            message["content"] = InitialText;
+        if (ChatRequests == 1 && lane == "native")
+            message["tool_calls"] = new[] { new { function = new { name = FixtureRegistry.Alias, arguments = new { } } } };
+        return Json(JsonSerializer.Serialize(new { message, done = true, done_reason = "stop" }) + "\n");
+    }
+
+    private static HttpResponseMessage Json(string text) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(text, Encoding.UTF8, "application/json")
+    };
+}
