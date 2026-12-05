@@ -1959,7 +1959,7 @@ html, body { background: #fff0f8 !important; color: #51285d !important; }
 }
 .localgpt-print-cover::after {
   color: rgba(255,255,255,.95);
-  content: "✦ ･ﾟ✧ 🐾 🐱 🐶 ✧･ﾟ ✦";
+  content: "✦ ·°✧ 🐾 🐱 🐶 ✧·° ✦";
   font-family: "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
   font-size: 15pt;
   letter-spacing: .16em;
@@ -2004,7 +2004,7 @@ html, body { background: #fff0f8 !important; color: #51285d !important; }
 }
 .localgpt-print-document::before {
   color: #d946ef;
-  content: "✦ ･ﾟ✧ 🐾 🐱 🐶 ✧･ﾟ ✦";
+  content: "✦ ·°✧ 🐾 🐱 🐶 ✧·° ✦";
   display: block;
   font-family: "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
   font-size: 7.5pt;
