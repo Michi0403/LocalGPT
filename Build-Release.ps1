@@ -153,7 +153,7 @@ $wirePackageName = "LocalGPT.WireProtocolVersion.$WireProtocolVersion.nupkg"
 $wirePackage = Join-Path $packageDirectory $wirePackageName
 $sharedWirePackageDirectory = Join-Path $buildStorage.Root 'shared-package-cache/LocalGPT/NuGet'
 $documentationToolCacheBase = Get-LocalGptDocumentationToolCacheRoot -FallbackRoot (Join-Path $root 'docs/.tools')
-$documentationCacheRoot = Join-Path $documentationToolCacheBase 'release-payload/LocalGPT' 
+$documentationCacheRoot = Join-Path $buildStorage.Temp "lg-docs-$([guid]::NewGuid().ToString('N'))"
 $documentationPrepared = $false
 $releaseZipPaths = New-Object 'System.Collections.Generic.List[string]'
 $deferMacNotarization = $false
@@ -288,7 +288,7 @@ function Initialize-ReleaseArtifactSourceIdentity {
             } |
             Remove-Item -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath (Join-Path $artifacts 'LocalGPT.app') -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath (Join-Path $artifacts 'staging') -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $artifacts "staging/$appVersion") -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $script:runtimeResumeDirectory -Recurse -Force -ErrorAction SilentlyContinue
     }
     [IO.File]::WriteAllText($markerPath, "$($script:releaseSourceFingerprint)`n", (New-Object Text.UTF8Encoding($false)))
@@ -1288,7 +1288,7 @@ try {
 }
 finally {
     Remove-Item -LiteralPath $documentationCacheRoot -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $artifacts 'staging') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $artifacts "staging/$appVersion") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $artifacts 'LocalGPT.app') -Recurse -Force -ErrorAction SilentlyContinue
     $postReleaseBuildStateCount = Clear-RepositoryReleaseBuildState -BestEffort
     if ($postReleaseBuildStateCount -gt 0) {

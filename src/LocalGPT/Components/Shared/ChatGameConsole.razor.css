@@ -338,6 +338,11 @@
     box-shadow: 0 0 1.5rem rgba(40,255,92,.16), inset 0 0 1.5rem rgba(0,80,20,.08);
 }
 
+.chat-game-console-operator[data-operator-workbench-open="true"] {
+    grid-template-rows: auto auto auto;
+    overflow: auto;
+}
+
 .ascii-operator-toggle.is-active {
     border-color: #66ff82;
     color: #9cffad;
@@ -351,7 +356,7 @@
     min-height: 17rem;
     min-width: 0;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-rows: minmax(0, 1fr) auto auto auto;
     background:
         linear-gradient(rgba(0, 255, 70, .025) 50%, transparent 50%),
         #020704;
