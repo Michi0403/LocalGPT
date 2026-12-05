@@ -291,3 +291,27 @@ Use those two failure groups for distinct training checks. For format failures, 
 ### Full NUTS checkpoint · 21:47 CET
 
 The Steam Deck `qwen3.5:2b` route passed 37 of 71 in profile one. Forty-two responses matched the format, one response was incomplete, and the median recorded case time was 72.6 seconds. Profile two was at 27 of 71 with 18 passes. The full run had 1,163 of 83,070 receipts and 629 passes, with no terminal report. In a separate installed Install page tab, Test for the exact saved Neo provider row again returned “Host is down (192.168.178.77:11434)”. The Neo remains outside this run’s planned targets.
+
+## Main PC pull review · LocalGPT 8.3.4
+
+Reviewed `main` and `origin/main` at `e1bdd226` against the previously built `d24746d3` (8.3.2), the M1 Max fix branches and the MacBook Neo, RTX 3060 and RX 7900 XTX validation branches. The pull adds six commits across 48 files. The original installed app remained at 8.2.9 with its NUTS run active. The 8.3.4 results here come from a clean source snapshot and its build and package verification tools.
+
+### Changes included in main
+
+| Area | Observed in the pulled version | Verification |
+| --- | --- | --- |
+| Compiler and workbench | `5b1518bd` adds a global sandbox terminal and runtime plugins. `5d6479fa` wires the workbench activation and uses a unique documentation working directory per run. | Release compile and source guards passed. UI interaction and documentation builds launched concurrently still need runtime checks. |
+| Runtime plugins | `5b1518bd` adds WAT compilation with the pinned compiler, C# build, signing and explicit load and unload, and durable operator identity for deferred WASM actions. The host checks package trust before loading and refreshes saved descriptors at startup. | Architecture, migration consistency, and callback and isolation guards passed. Interactive trust, approval, cancellation, lifecycle and migration from a copied old profile still need verification. |
+| Runtime packaging | `48a88b64` requires all eight supported guests and the pinned WABT build compiler. It sets the Hyperlight CLI executable bit in the applicable native and portable outputs. `c3f47f8b` forwards prepared per-RID bundles to the Windows WSL build. | The final 8.3.2 macOS TAR.GZ held the signed CLI at mode `0644`. Using its eight payloads in a disposable fixture, 8.3.4 rejected the missing compiler, provisioned and digest-checked WABT 1.0.39, restored the CLI to `0755`, and passed arm64 VerifyOnly. The same fixture was correctly rejected for Linux x64. |
+| Earlier fixes retained | The signed CLI digest work, deferred operation receipts, invalid-language rejection, LoRA CPU cleanup and compiler pane changes remain in the new head. The committed Pages archive identifies itself as 8.3.4. | Twelve Ollama tool-disable checks and 21 combined NUTS and authenticated delivery checks passed against the new LocalGPT and PublisherStudio assemblies. The macOS notarization script simulation passed. |
+
+The Release compile succeeded with zero errors and the same four nullable warnings as 8.3.2. It used the local NuGet feed, a portable compile, and disabled documentation generation and guest provisioning for that compile. The separate guest provisioning fixture exercised the release verifier and downloaded the pinned WABT archive. Signed native packaging and guest execution for 8.3.4 remain open. The supported guest release RIDs are Windows x64 and arm64, Linux x64 and arm64, and macOS arm64. The provisioner exempts Windows x86 and macOS x64.
+
+### Missing fixes and open acceptance
+
+- The Help PDF glyph fix `ff3a4a98` on `codex/fix/pdf-cover-glyphs` is absent. The two characters that produced four missing-glyph boxes in the 8.3.2 M1 Max PDF and were also reported on the RX remain in 8.3.4 source. The corrected ornaments rendered in the Edge/Poppler fixture.
+- The shared release wrapper still needs the fix for an intermediate path containing spaces. A prior minimal MSBuild invocation reproduced the failure with a spaced path and passed with an unspaced one. The new documentation working directory does not change that wrapper.
+- Repeat Python acquisition and rediscovery through Install Helper, the Python.NET external Team ID case, native and browser compiler cases including C++17 headers and AVR on arm64, and the Python, JavaScript and C# session sandbox workflows on the installed candidate. Exercise all eight guests on their supported platforms and check final archive permissions and receipts.
+- Repeat the installed Setup Council, saved context and reviewer cases, plus authenticated 1-Wire delivery after pairing. No change in this pull closes the earlier repeated intake, unverified citation, invalid reviewer response or expired pairing observations by itself.
+- Record memory pressure and process exit evidence during a dedicated Neo run before attributing its observed exit 137 to a specific process. The user's report of Codex consuming much of the 8 GiB machine makes this a competing workload worth measuring. The Neo provider remained unreachable from this M1 Max and is absent from the current NUTS plan.
+- Qualify trained models with an exact base checkpoint, verified tool calls and held-out comparisons before promotion. At 22:30 CET the unchanged installed NUTS run held 1,198 of 83,070 planned receipts and 646 passes. Steam Deck `qwen3.5:2b` was on its second profile, and the run had no terminal report. These receipts provide partial benchmark evidence. Full route and training acceptance remains open.
