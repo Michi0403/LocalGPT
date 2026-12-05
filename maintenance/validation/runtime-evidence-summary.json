@@ -1,5 +1,5 @@
 {
-  "observedAt": "2026-12-05T16:26:33+01:00",
+  "observedAt": "2026-12-05T17:53:03+01:00",
   "councilRuns": [
     {
       "run": "f038983399b1410dae6533e6ab9639a8",
@@ -1703,6 +1703,54 @@
         },
         {
           "phase": "ASCII arena rendering · loop 1/10",
+          "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
+        },
+        {
+          "phase": "Deterministic arena resolution · loop 2/10 · X revision 2",
+          "route": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        },
+        {
+          "phase": "ASCII arena rendering · loop 2/10 · X revision 2",
+          "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
+        },
+        {
+          "phase": "Deterministic arena resolution · loop 3/10 · X revision 3",
+          "route": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        },
+        {
+          "phase": "ASCII arena rendering · loop 3/10 · X revision 3",
+          "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
+        },
+        {
+          "phase": "Deterministic arena resolution · loop 4/10 · X revision 4",
+          "route": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        },
+        {
+          "phase": "ASCII arena rendering · loop 4/10 · X revision 4",
+          "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
+        },
+        {
+          "phase": "Deterministic arena resolution · loop 5/10 · X revision 5",
+          "route": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        },
+        {
+          "phase": "ASCII arena rendering · loop 5/10 · X revision 5",
+          "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
+        },
+        {
+          "phase": "Deterministic arena resolution · loop 6/10 · X revision 6",
+          "route": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        },
+        {
+          "phase": "ASCII arena rendering · loop 6/10 · X revision 6",
+          "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
+        },
+        {
+          "phase": "Deterministic arena resolution · loop 7/10 · X revision 7",
+          "route": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        },
+        {
+          "phase": "ASCII arena rendering · loop 7/10 · X revision 7",
           "route": "Ollama — gemma3:1b @ http://192.168.178.74:11434"
         }
       ],
@@ -8185,6 +8233,106 @@
         {
           "round": 5,
           "phase": "ASCII arena rendering · loop 1/10"
+        },
+        {
+          "round": 6,
+          "phase": "Pass keyboard to Player 1 · loop 2/10 · X revision 2"
+        },
+        {
+          "round": 7,
+          "phase": "Pass keyboard to Player 2 · loop 2/10 · X revision 2"
+        },
+        {
+          "round": 8,
+          "phase": "Deterministic arena resolution · loop 2/10 · X revision 2"
+        },
+        {
+          "round": 9,
+          "phase": "ASCII arena rendering · loop 2/10 · X revision 2"
+        },
+        {
+          "round": 10,
+          "phase": "Pass keyboard to Player 1 · loop 3/10 · X revision 3"
+        },
+        {
+          "round": 11,
+          "phase": "Pass keyboard to Player 2 · loop 3/10 · X revision 3"
+        },
+        {
+          "round": 12,
+          "phase": "Deterministic arena resolution · loop 3/10 · X revision 3"
+        },
+        {
+          "round": 13,
+          "phase": "ASCII arena rendering · loop 3/10 · X revision 3"
+        },
+        {
+          "round": 14,
+          "phase": "Pass keyboard to Player 1 · loop 4/10 · X revision 4"
+        },
+        {
+          "round": 15,
+          "phase": "Pass keyboard to Player 2 · loop 4/10 · X revision 4"
+        },
+        {
+          "round": 16,
+          "phase": "Deterministic arena resolution · loop 4/10 · X revision 4"
+        },
+        {
+          "round": 17,
+          "phase": "ASCII arena rendering · loop 4/10 · X revision 4"
+        },
+        {
+          "round": 18,
+          "phase": "Pass keyboard to Player 1 · loop 5/10 · X revision 5"
+        },
+        {
+          "round": 19,
+          "phase": "Pass keyboard to Player 2 · loop 5/10 · X revision 5"
+        },
+        {
+          "round": 20,
+          "phase": "Deterministic arena resolution · loop 5/10 · X revision 5"
+        },
+        {
+          "round": 21,
+          "phase": "ASCII arena rendering · loop 5/10 · X revision 5"
+        },
+        {
+          "round": 22,
+          "phase": "Pass keyboard to Player 1 · loop 6/10 · X revision 6"
+        },
+        {
+          "round": 23,
+          "phase": "Pass keyboard to Player 2 · loop 6/10 · X revision 6"
+        },
+        {
+          "round": 24,
+          "phase": "Deterministic arena resolution · loop 6/10 · X revision 6"
+        },
+        {
+          "round": 25,
+          "phase": "ASCII arena rendering · loop 6/10 · X revision 6"
+        },
+        {
+          "round": 26,
+          "phase": "Pass keyboard to Player 1 · loop 7/10 · X revision 7"
+        },
+        {
+          "round": 27,
+          "phase": "Pass keyboard to Player 2 · loop 7/10 · X revision 7"
+        },
+        {
+          "round": 28,
+          "phase": "Deterministic arena resolution · loop 7/10 · X revision 7"
+        },
+        {
+          "round": 29,
+          "phase": "ASCII arena rendering · loop 7/10 · X revision 7"
+        },
+        {
+          "round": 30,
+          "phase": "Pass keyboard to Player 1 · loop 8/10 · X revision 8"
         }
       ],
       "recoveries": [
@@ -8200,7 +8348,7 @@
         }
       ],
       "engineTurns": [],
-      "receivedHumanResponseCount": 2,
+      "receivedHumanResponseCount": 15,
       "selectedRouteCount": 5
     }
   }

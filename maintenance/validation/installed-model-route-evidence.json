@@ -1476,6 +1476,26 @@
     "largeCouncilRoleReceipts": [],
     "largeCouncilAuditSteps": {},
     "largeCouncilLoggedFailureKinds": {},
+    "boundaryCouncilRoleReceipts": [
+      {
+        "phase": "Independent answers",
+        "role": "Council participant",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 30.8618583,
+        "providerError": true,
+        "answerPresent": true
+      },
+      {
+        "phase": "Review",
+        "role": "Peer reviewer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 40.2133682,
+        "providerError": true,
+        "answerPresent": true
+      }
+    ],
     "largeCouncilDisposition": "Outside shared-load model weight budget"
   },
   {
@@ -1722,6 +1742,26 @@
     "largeCouncilRoleReceipts": [],
     "largeCouncilAuditSteps": {},
     "largeCouncilLoggedFailureKinds": {},
+    "boundaryCouncilRoleReceipts": [
+      {
+        "phase": "Independent answers",
+        "role": "Council participant (automatic recovery)",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 0.5747018,
+        "providerError": true,
+        "answerPresent": true
+      },
+      {
+        "phase": "Review",
+        "role": "Peer reviewer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 3.7928449,
+        "providerError": true,
+        "answerPresent": true
+      }
+    ],
     "largeCouncilDisposition": "Outside shared-load model weight budget"
   },
   {
@@ -5542,6 +5582,89 @@
     "largeCouncilRoleReceipts": [],
     "largeCouncilAuditSteps": {},
     "largeCouncilLoggedFailureKinds": {},
+    "boundaryCouncilRoleReceipts": [
+      {
+        "phase": "Independent answers",
+        "role": "Council participant",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 16.0708794,
+        "providerError": false,
+        "answerPresent": true
+      },
+      {
+        "phase": "Independent answers · automatic member recovery 2.1",
+        "role": "Council participant",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 1.5895837,
+        "providerError": false,
+        "answerPresent": true
+      },
+      {
+        "phase": "Independent answers · automatic member recovery 3.1",
+        "role": "Council participant",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 1.7281746,
+        "providerError": false,
+        "answerPresent": true
+      },
+      {
+        "phase": "Independent answers · automatic member recovery 4.1",
+        "role": "Council participant",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 11.1174883,
+        "providerError": false,
+        "answerPresent": true
+      },
+      {
+        "phase": "Review",
+        "role": "Peer reviewer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 13.8566866,
+        "providerError": false,
+        "answerPresent": true
+      },
+      {
+        "phase": "Review · automatic member recovery 2.1",
+        "role": "Peer reviewer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 9.4260315,
+        "providerError": false,
+        "answerPresent": true
+      },
+      {
+        "phase": "Review · automatic member recovery 3.1",
+        "role": "Peer reviewer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 2.8473228,
+        "providerError": false,
+        "answerPresent": true
+      },
+      {
+        "phase": "Review · automatic member recovery 4.1",
+        "role": "Peer reviewer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 1.4814087,
+        "providerError": false,
+        "answerPresent": true
+      },
+      {
+        "phase": "Consensus",
+        "role": "Consensus writer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 2.5348975,
+        "providerError": false,
+        "answerPresent": true
+      }
+    ],
     "largeCouncilDisposition": "Outside shared-load model weight budget"
   },
   {
@@ -5561,6 +5684,26 @@
     "largeCouncilRoleReceipts": [],
     "largeCouncilAuditSteps": {},
     "largeCouncilLoggedFailureKinds": {},
+    "boundaryCouncilRoleReceipts": [
+      {
+        "phase": "Independent answers",
+        "role": "Council participant",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 30.8375569,
+        "providerError": true,
+        "answerPresent": true
+      },
+      {
+        "phase": "Review",
+        "role": "Peer reviewer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 40.0958203,
+        "providerError": true,
+        "answerPresent": true
+      }
+    ],
     "largeCouncilDisposition": "Outside shared-load model weight budget"
   },
   {
@@ -12789,6 +12932,26 @@
     "largeCouncilRoleReceipts": [],
     "largeCouncilAuditSteps": {},
     "largeCouncilLoggedFailureKinds": {},
+    "boundaryCouncilRoleReceipts": [
+      {
+        "phase": "Independent answers",
+        "role": "Council participant",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 0.3783098,
+        "providerError": true,
+        "answerPresent": true
+      },
+      {
+        "phase": "Review",
+        "role": "Peer reviewer",
+        "effectiveContextTokens": 2048,
+        "effectiveOutputTokens": 256,
+        "elapsedSeconds": 0,
+        "providerError": true,
+        "answerPresent": true
+      }
+    ],
     "largeCouncilDisposition": "Outside shared-load model weight budget"
   },
   {
