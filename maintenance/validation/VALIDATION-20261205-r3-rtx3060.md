@@ -40,7 +40,7 @@ Installed LocalGPT 8.2.9+1006d72586ab30bc049969cab6a2999b085d7256, port 5000, PI
 | LM03 | Pending | Speech and audio fixtures remain open. |
 | LM04 | Blocked | No saved mutual 1-Wire trust or authenticated media delivery. |
 | B01 | Pass | Cold and warm native restores passed in 59 s and 2 s in an independent QA package cache. Windows x64, .NET SDK 10.0.404, MSBuild 18.9.15.53019, PowerShell 5.1 and pwsh 7.6.9, Node 26.13.1, npm 12.0.1 and shell Python 3.15.2. |
-| B02 | Pending | Debug app project with documentation passed in 24 min 7 s. Other full native build cells require their own completed receipts. |
+| B02 | Pending | Debug and Release compiled for the app project and wrapper solution. The Debug app and wrapper builds also completed with fresh documentation. The full Release documentation runs remain open. |
 | B03 | Pending | Mocked macOS release notarization passed in both PowerShell versions. WSL is unavailable on this host. Windows script and wrapper matrix remains open. |
 | B04 | Pass | Preview and two real cleanup runs passed using a disposable fixture repository. The first run removed two generated paths and preserved tracked input and a custom release root. The second removed zero. The active build checkout received a preview only. |
 | B05 | Blocked | Running installed executable and version confirmed. Owner-window first launch, update and failed-update recovery remain open. |
@@ -70,4 +70,4 @@ The installed-release source emitted PDFsharp’s license as `licenses/PDFsharp-
 
 ## Evidence
 
-Build receipts are in the adjacent QA folder under `LocalGPT-native-build.log`. Installed Help is `LocalGPT-installed-help.pdf`. The installed process and origin were independently rechecked with `Get-NetTCPConnection` and `Invoke-WebRequest`. No app restart or new 1-Wire trust was performed. The cleanup fixture receipt is `LocalGPT-cleanup-fixture.log`. The NuGet fix is committed on the QA branch as `015f3ad8`.
+Build receipts are in the adjacent QA folder under `LocalGPT-native-build.log`. Installed Help is `LocalGPT-installed-help.pdf`. The installed process and origin were independently rechecked with `Get-NetTCPConnection` and `Invoke-WebRequest`. No app restart or new 1-Wire trust was performed. The cleanup fixture receipt is `LocalGPT-cleanup-fixture.log`. The NuGet fix is committed on the QA branch as `015f3ad8`. The separate Debug and Release compile receipts are `LocalGPT-compile-matrix.log`.
