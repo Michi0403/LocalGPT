@@ -758,6 +758,7 @@ public sealed partial class ModelTrainingService(
                 "checkpoint" => "Saving checkpoint",
                 "eval" => "Evaluating adapter",
                 "verifying_adapter" => "Reloading and verifying the saved adapter",
+                "exporting_merged_checkpoint" => "Exporting the merged checkpoint on CPU",
                 "result" => "Adapter ready",
                 _ => null
             };

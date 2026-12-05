@@ -61,6 +61,7 @@ from typing import Any
 
 _OUT = sys.stdout  # real stdout; sys.stdout is pointed at stderr once main() starts
 _T0 = time.monotonic()
+_PENDING_EXPORT_METRICS = "metrics-awaiting-export.json"
 
 ESTIMATOR = {
     "bytes_per_param_16bit": 2.0,
@@ -829,14 +830,13 @@ def check_torch_architecture(folder: str) -> None:
 
 
 def export_merged_checkpoint(cfg: dict, precision: str, out: Path) -> str:
-    # Export in a fresh CPU process so serialization does not copy active accelerator weights.
     emit("exporting_merged_checkpoint", device="cpu")
     destination = out / "merged"
     with tempfile.TemporaryDirectory(prefix="merging-", dir=out) as staging:
         target = Path(staging) / "checkpoint"
         command = [sys.executable, __file__, "export-merged", cfg["base_model"],
                    str(out / "adapter"), str(target), precision]
-        with subprocess.Popen(command, stdout=subprocess.DEVNULL) as child:
+        with subprocess.Popen(command, stdout=sys.stderr) as child:
             try:
                 while child.poll() is None:
                     _check_cancel(cfg)
@@ -1001,18 +1001,12 @@ def train_torch(cfg: dict, backend: str, precision: str, info: dict, schedule: d
     trainer.model.set_adapter(original_adapter)
     trainer.model.delete_adapter("verification")
     _check_cancel(cfg)
-    observed_schedule = {"steps_completed": int(trainer.state.global_step),
-                         "step_budget": int(trainer.state.max_steps),
-                         "epochs_completed": trainer.state.epoch,
-                         "epoch_ceiling": int(trainer.state.num_train_epochs)}
-    merged_path = None
-    if not four:  # a 4-bit base cannot be merged losslessly; reload the 16-bit base to merge elsewhere
-        trainer.accelerator.free_memory()
-        del trainer, model
-        merged_path = export_merged_checkpoint(cfg, precision, out)
     return {"train_loss": float(result.training_loss), "baseline_eval_loss": baseline, "eval_loss": final,
-            "adapter_path": adapter_path, "merged_path": merged_path,
-            "schedule_observed": observed_schedule,
+            "adapter_path": adapter_path, "merged_path": None,
+            "schedule_observed": {"steps_completed": int(trainer.state.global_step),
+                                  "step_budget": int(trainer.state.max_steps),
+                                  "epochs_completed": trainer.state.epoch,
+                                  "epoch_ceiling": int(trainer.state.num_train_epochs)},
             "adapter_verification": {"method": "peft_reload_and_evaluate", "device": device_type,
                                      "eval_loss": reloaded_loss}}
 
@@ -1145,7 +1139,31 @@ def training_schedule(cfg: dict[str, Any], backend: str) -> dict[str, Any]:
             "batch_size": cfg["batch_size"], "gradient_accumulation_steps": cfg["gradient_accumulation_steps"]}
 
 
+def publish_training_metrics(out: Path, metrics: dict) -> None:
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    emit("result", status="adapter_ready", **metrics)
+
+
 def cmd_train(args: argparse.Namespace) -> int:
+    if args.check_only:
+        return cmd_train_worker(args)
+    cfg = load_config(args.config)
+    out = Path(cfg["output_dir"])
+    _check_cancel(cfg)
+    # Release the training process and its accelerator allocations before starting a CPU export.
+    exit_code = subprocess.call([sys.executable, __file__, "train-worker", args.config])
+    if exit_code != 0:
+        return exit_code
+    pending = out / _PENDING_EXPORT_METRICS
+    if pending.is_file():
+        metrics = json.loads(pending.read_text(encoding="utf-8"))
+        metrics["merged_path"] = export_merged_checkpoint(cfg, metrics["precision"], out)
+        pending.unlink()
+        publish_training_metrics(out, metrics)
+    return 0
+
+
+def cmd_train_worker(args: argparse.Namespace) -> int:
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["HF_DATASETS_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
@@ -1232,8 +1250,12 @@ def cmd_train(args: argparse.Namespace) -> int:
                    name: _dist_version(name) for name in (("mlx", "mlx-lm") if backend == "mlx" else
                                                           ("torch", "transformers", "trl", "peft", "accelerate"))}},
                "requires_independent_benchmark": True}
-    (Path(cfg["output_dir"]) / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
-    emit("result", status="adapter_ready", **metrics)
+    out = Path(cfg["output_dir"])
+    if backend != "mlx" and not four:
+        # A quantized base cannot be merged losslessly. Its verified adapter is the final artifact.
+        (out / _PENDING_EXPORT_METRICS).write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    else:
+        publish_training_metrics(out, metrics)
     return _finish_worker(cfg, backend, 0)
 
 
@@ -1297,6 +1319,9 @@ def main(argv: list[str] | None = None) -> int:
     t = sub.add_parser("train", help="train from one JSON config file")
     t.add_argument("config")
     t.add_argument("--check-only", action="store_true", help="validate and run the memory pre-flight, then stop")
+    worker = sub.add_parser("train-worker")
+    worker.add_argument("config")
+    worker.set_defaults(check_only=False)
     conversion = sub.add_parser("convert-gguf", help="convert a verified local GGUF model layer to safetensors")
     conversion.add_argument("blob")
     conversion.add_argument("checkpoint")
@@ -1321,6 +1346,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_convert_gguf(args)
         if args.command == "export-merged":
             return cmd_export_merged(args)
+        if args.command == "train-worker":
+            return cmd_train_worker(args)
         return cmd_train(args)
     except TrainerError as err:
         emit_error(err)
