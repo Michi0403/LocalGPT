@@ -318,3 +318,29 @@ The Release compile succeeded with zero errors and the same four nullable warnin
 - Qualify trained models with an exact base checkpoint, verified tool calls and held-out comparisons before promotion. At 22:30 CET the unchanged installed NUTS run held 1,198 of 83,070 planned receipts and 646 passes. Steam Deck `qwen3.5:2b` was on its second profile, and the run had no terminal report. These receipts provide partial benchmark evidence. Full route and training acceptance remains open.
 
 The 8.3.4 benchmark service still awaits each profile within a single target loop. At 23:19 CET the installed run was on the third Steam Deck profile with 1,246 receipts and 679 passes. It added 48 receipts in about 49 minutes. A full plan of this size takes weeks if that sample rate persists, and throughput varies by model and host. For future runs, evaluate bounded parallelism across distinct endpoints with one active route per endpoint, durable resume, and deterministic report ordering. Compare results to a serial control before relying on concurrent timing or scores.
+
+## Release roll-forward review · LocalGPT 8.3.5
+
+The shared remote and the Mac checkout agreed on `13e0c314`. Compared with `e1bdd226`, it introduces the BrowserCC compiler, libc++ and static license notices and integrates the portable PDF ornament correction. The integrated `8ced0e01` implementation is byte-identical to the M1 Max fix `ff3a4a98` in the documentation script. The tracked Pages archive still identifies itself as 8.3.4.
+
+### C and C++ browser validation
+
+Verified the pinned BrowserCC archive SHA-256, six compiler asset SHA-256 values, and the Wasmer SDK 0.8.0 archive against its npm SHA-512 integrity metadata. The updated production provisioner accepted the inputs and installed them into a disposable compiled output. The real 8.3.5 standalone compiler page was served on loopback with the app's compiler security headers and exercised through browser controls.
+
+| Fixture | Observed outcome |
+| --- | --- |
+| C++17 `<iostream>` | Compiled and ran with exit 0. Output `iostream-835 42`. WASM SHA-256 `1a97c0c379593dcde9dc235e23fc8ccded4e1a776cf39ac506d5be683a1fa3cf`. |
+| C++17 `<string>` with runtime argument and string mutation | Compiled and ran with exit 0. Output `string-ok-835-present`. WASM SHA-256 `a4874c9417029ee077ae72efb2c793f93bd9115976108ab790f9cbafa8355a3d`. |
+| C11 with `stdio.h` and `_Static_assert` | Compiled and ran with exit 0. Output `c11-835 42`. WASM SHA-256 `e02a0683450b2c5de1b240b9e38446167cac8b0edd56730b2816346290c17fd8`. |
+| Bad C++17 source after a successful compile | Exit 1 and a source-line diagnostic naming the undefined symbol. The old module download disappeared and Execute stayed disabled. |
+
+The latest source build also passed with zero errors and the same four nullable warnings. Twelve Ollama tool-disable cases and 21 combined NUTS and authenticated delivery checks against the 8.3.5 and 5.2.6 assemblies passed. The compiler UI check used the candidate's standalone assets. The embedded Chat, Install and Project Maintenance routes, native signed bundle launch and actual Hyperlight execution need installed candidate evidence.
+
+### Findings for the next release
+
+- The native release script rejected the prior cached `LocalGPT.ReleasePackaging.1.1.2.nupkg` because its bundled notice lacked the new BrowserCC text and rebuilt it successfully. Both archives now have the same package identity with distinct hashes. Before publishing that shared dependency, give the revised package a new version and align both consumers so the selected licenses and bytes are deterministic. Preserve the verified upstream notices. Release automation that still supplies a Clang WebC file must switch to an extracted BrowserCC directory.
+- Carry the PublisherStudio runtime-neutral installer preflight change to LocalGPT. Its normal macOS release entry point still uses unqualified restore and build arguments for the portable preflight. Keep the actual RID publish and its runtime restore.
+- Run the spaced-path release wrapper case again after a shared fix. Retain the completed BrowserCC acceptance fixtures, verify the final macOS archive modes and embedded notices, and validate Windows and Linux including WSL and prepared RID bundles with the updated input interface.
+- The final RX branch `201ef426` confirms installed Windows 8.2.9 Python and .NET JIT guests, installed Help, and an isolated win-x64 packaging pass. It also reports a main Chat `{name}` display discrepancy despite preserved ASCII history, and open 1-Wire, managed execution, and model qualification cases. The 8.3.5 changes do not modify that Chat rendering path. Reproduce the same translation in current main Chat and compare the stored message, ASCII view and rendered content before changing the translator.
+- On the Neo, the live buffer defaults still allow `Int32.MaxValue` and the benchmark still awaits profiles and targets serially. Finite retained state, durable resumability and a measured host-capacity policy remain relevant before claiming dependable all-model operation on the 8 GiB machine. The active M1 Max benchmark was still writing receipts. At 23:38 CET it held 1,259 of 83,070 receipts and 685 passes, with no terminal report or all-model training acceptance.
+- Retain the earlier end-to-end reruns for Python Install Helper and Python.NET, AVR on arm64, exact Setup Council behavior, trusted 1-Wire, and an actual held-out adapter comparison. Windows baseline passes, source guards and the standalone workbench each cover their recorded scope.
