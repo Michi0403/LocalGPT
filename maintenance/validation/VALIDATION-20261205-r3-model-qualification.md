@@ -1,0 +1,73 @@
+# Installed LocalGPT model qualification
+
+Windows x64, LocalGPT 8.2.9 on port 5000 and PublisherStudio 5.2.2 on port 58071. The training workstation has an RTX 3060 with 12,287 MiB VRAM. Source and validation tools are on `codex/qa/20261205-r3/rtx3060`. Models, datasets, and scored receipts are in the adjacent `model-qualification` evidence folder. The installed binaries and model-role assignments were kept in place.
+
+## Installed DX registry
+
+The installed endpoint supplied 248 descriptors, including 245 AI-visible descriptors. The transport aliases had zero collisions. The installed assembly's argument validator accepted a synthetic valid object and rejected an array root for all 248 contracts. It rejected all 259 individual required-field omissions. These checks exercise the installed validator with no handler dispatch.
+
+The catalog and provider probes use synthetic fixtures. An exact route match requires one call with the expected name and typed arguments, including booleans, integers, JSON field names, and a literal file path where applicable. Native calls were sampled where advertised. The textual tests included a synthetic tagged envelope and the installed standalone `functionName` / `arguments` shape. A schema-assisted comparison constrained the response shape; it still required exact arguments. Ordinary installed Chat separately completed `initial.setup.status` through local `qwen3.5:2b`.
+
+## Provider inventory and DX proposals
+
+The inventory contains 245 model/digest-host rows: 59 on the RTX 3060, 65 on the RX 9070 XT, 11 on Steam Deck and 110 on the M1 Max. The MacBook Neo provider timed out on the initial inventory and the recheck. Windows loopback and its LAN alias identify one host. The Windows OpenAI-compatible endpoint returned the same 59 IDs as native Ollama and produced the exact smoke answer over `/v1/chat/completions`. No separate LM Studio provider was verified. The primary probes attempted 218 routes, excluded 24 under the measured host budget and found three with no compatible probe. Embedding-only routes have no generative tool interface. The model scorecard records each exclusion, timeout and mismatch.
+
+Of the sampled capability probes, 99/210 completion answers, 8/8 embeddings, 2/3 translations and 39/65 vision responses met their exact rubrics. Of the 184 routes with a tool test, 118 produced an exact call in at least one mode. Evidence for each mode is in `model-route-scorecard.csv` and `matrix-summary.json`.
+
+The catalog-wide lane gives the required name and synthetic parameter values in the prompt, so it measures typed serialization. Four lead models each received one portion of the 245 AI-visible contracts. RTX 3060 `qwen3:1.7b` also attempted all 245 and scored 241/245 exact under a constrained response schema. The same five-proposal batches scored 0/245 exact in the unconstrained lane. Single-function retests recovered three of the four misses across the two formats, raising combined coverage to 244/245. The last miss was `dxai.tools.invoke`, with incorrect arguments in the full-schema retest and an incorrect function name in the plain retest. The per-route lane sampled capability and tool selection using a four-function read-only fixture. All provider probes ran in proposal-only mode. Full per-model coverage and handler execution are still open.
+
+RTX `qwen3.5:2b` passed both `dxai.tools.invoke` cases using the complete argument schema. The retest used the original synthetic fingerprint and a second fingerprint without repeated padding. Both candidates missed both plain versions, and `qwen3:1.7b` missed both constrained versions. This covers all 245 names across two RTX candidates. The original 1.7B qualification remains 244/245. See `rtx-full-catalog/exact-invoke-cross-model.json`.
+
+## LoRA
+
+Training used the locally cached SmolLM2 135M Instruct checkpoint and the installed managed Python environment. Install → Local AI runtimes reported NVIDIA CUDA LoRA APIs ready. The process used Python 3.15.2, PyTorch 2.14.1+cu130, Transformers 5.24.1, PEFT 0.22.0 and TRL 1.19.0. The installed packaged worker ran synchronous BF16 weight loading and isolated shutdown. The default asynchronous attempt hit Windows access violation `0xc0000005`. Trials 2–6 used rank 8. Trials 7–8 used rank 16 and the QA worker. Each completed training independently reloaded and evaluated its adapter.
+
+| Candidate | Train cases | Optimizer steps | Frozen held-out DX | Fresh path challenge | Plain controls |
+|---|---:|---:|---:|---:|---:|
+| Base | — | — | 0/24 | — | 0/4 |
+| Trial 2, initial paraphrases | 96 | 72 | 12/24 | — | 0/4 |
+| Trial 3, expanded paraphrases and controls | 392 | 224 | 20/24 | 10/24 | 1/4 |
+| Trial 4, varied path copying | 712 | 416 | 24/24 | 23/24 | 1/4 |
+| Trial 5, ChatML and installed DX envelope | 744 | 464 | 24/24 | 24/24 | 1/4 |
+| Trial 6, deployed and NUTS prompt formats | 900 | 504 | 22/24 | 21/24 | 2/4 |
+| Trial 7, varied contract and control prompts | 1,160 | 672 | 24/24 | 18/24 | 2/4 |
+| Trial 8, balanced path, boolean and control prompts | 1,888 | 960 | 22/24 | 14/24 | 2/4 |
+
+The frozen held-out fixture hash matched across the baseline and Trials 2–4. Trial 3's remaining errors on that set involved literal file paths. Trial 4 varied 320 training paths and used a separate seed for the challenge. Trial 5 used chat-formatted held-out fixtures and the installed `arguments` envelope. Its evaluation loss moved from 1.2916 to 0.001726. Trials 6–8 share the same held-out, path challenge and development hashes. Trial 7 reached 24/24 correct function names on each held-out split, with six fresh path argument mismatches. Plain controls remain weak. Only one compatible full training checkpoint was verified. Available serving tags would need their own trainable checkpoints and backend compatibility evidence.
+
+Trial 8 also reached 24/24 correct names on both splits, with more argument mismatches. Its development evaluation loss was 0.008018 against Trial 7's 0.001586. The installed function workbench completed the LoRA resource probe as operation `9c7f5840-2051-43ec-a656-cff4cef97b3f`. The exact synthetic `localgpt.training.run` request `aacc816f-b9c8-469b-8aef-96cdab82cae5` is pending human approval. Its job folder is `ModelTraining/codex-qa-20261205-r3-dx-lora` under the installed LocalGPT data root. The folder contains 900 synthetic training and 16 development records.
+
+Installed cancellation with an existing cancellation flag emitted `cancelled` and wrote no adapter, then the native shutdown returned `0xc0000005`. The QA patch checks cancellation before loading the training model and returns exit 3 through the managed isolated-worker exit policy. The QA regression exercised both an existing flag and a flag set after an optimizer step. Each run returned exit 3 with one cancellation event, zero result events and no adapter.
+
+## Installed NUTS and Ollama dispatch
+
+The installed app persisted the four-case NUTS comparisons. Each listed result counts exact final answers on the same two DX and two control tasks.
+
+| Installed route | Context / answer budget | Result | Run |
+|---|---:|---:|---|
+| RTX 3060 `qwen3.5:2b` | 32,768 / 1,024 | 1/4 | `41b66804-5ab9-4fbd-8eeb-080aae046ea2` |
+| RTX 3060 `gemma3:1b` | 4,096 / 1,024 | 0/4 | `5ac33046-11e2-4f0c-92c1-63f4e4fe139c` |
+| RTX 3060 `qwen3.5:2b` | 32,768 / 4,096 | 1/4 | `438d51c6-5628-4aee-a74d-11c863553d62` |
+| RTX 3060 `llama3.2:3b` | 4,096 / 512 | 1/4 | `501ad307-555e-4e30-9b6f-884141f91c45` |
+| RTX 3060 `qwen2.5-coder:7b` | 4,096 / 512 | 1/4 | `501ad307-555e-4e30-9b6f-884141f91c45` |
+
+The Qwen and Llama routes each passed the C# control. Gemma's four responses all missed the expected values. The larger Qwen budget still exhausted both DX answers in thinking and hit repetition protection on the Publisher case. In the two-model run, the installed Ollama integration attempted ordinary DX recovery despite NUTS requesting disabled tools. The independent installed scoring regression passed its C# and strict/malformed JSON controls.
+
+The independent in-process test reproduced unwanted dispatch against the installed binary in all six disabled-tool cases, covering native calls, recovered bare JSON, tags and thinking. The QA patch passed all six with a single provider request and zero registry dispatches per case. All six enabled-tool controls passed against both binaries. See `ollama-tool-disable/installed.log`, `ollama-tool-disable/qa.log` and `tests/OllamaToolDisable`.
+
+## Isolated GGUF serving
+
+The base and Trials 3–5 initially scored 0/8 NUTS and 0/4 standalone DX after F16 export. The cached exporter had dropped the model's RoPE frequency from the Transformers 5 configuration. The QA exporter verified `llama.rope.freq_base=100000.0` in the finished file. Re-exported Trial 5 scored 24/24 on each frozen Ollama parity set and 3/4 on new standalone DX. Its NUTS score stayed at 0/8.
+
+| Corrected GGUF | NUTS exact | NUTS DX | C# | Publisher | Standalone DX |
+|---|---:|---:|---:|---:|---:|
+| Trial 5 | 0/8 | 0/4 | 0/2 | 0/2 | 3/4 |
+| Trial 6 | 4/8 | 3/4 | 0/2 | 1/2 | 3/4 |
+| Trial 7 | 6/8 | 4/4 | 1/2 | 1/2 | 3/4 |
+| Trial 8 | 4/8 | 3/4 | 0/2 | 1/2 | 3/4 |
+
+Trials 6–8 produced valid JSON on all 12 isolated prompts. Trial 7 had the highest NUTS score and still missed the C# remainder, Publisher sequence and deployed compact setup boolean. Trial 8 also missed the NUTS setup boolean. The scorer was the installed `NutsBenchmarkAssessment` with a separate scratch Ollama process that had no DX dispatch path. Receipts are `lora/isolated-gguf-nuts-trial-{6,7,8}.json`. Adapter assignment and production-role qualifications remain open.
+
+## Approval checks and carry-forward
+
+The acceptance inbox review recorded five existing open requests persisting across navigation. Saved history showed queued, consumed, declined and answered records. The exact scratch Codex testing approval was consumed once and ran its fixture. The separate denial preserved the scratch file. Those receipts and the owner-approved PublisherStudio workbook restriction are in the [installed acceptance report](VALIDATION-20261205-r3-rtx3060.md). Older live entries were only inspected. Provider and catalog probes had no path to invoke an approval or a handler.
