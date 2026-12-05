@@ -10,7 +10,7 @@
 <main>
 <h1 id="workbenchTitle">Browser WASIX compiler</h1>
 <p>Client-owned C/C++ compilation and WebAssembly execution. Source, compilation and program output remain in this browser. This workbench does not invoke Hyperlight, host compilers or server-side runtime plugins.</p>
-<p>The reviewed local Wasmer/Clang bundle must be provisioned before use. No CDN or registry downloads are performed by this page. HTTPS or localhost and browser cross-origin isolation are required.</p>
+<p>The locally provisioned Clang toolchain targets WASI Preview 1. Its C++ standard library is built without exception support. HTTPS or localhost and browser cross-origin isolation are required.</p>
 <p id="status" role="status">Checking browser and installed toolchain…</p>
 <label id="languageLabel" for="language">Language</label><select id="language" disabled></select>
 <label for="standard">Language standard</label><select id="standard" disabled></select>

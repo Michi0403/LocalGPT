@@ -11,7 +11,6 @@ param(
     [string]$ReleasePackagingPackagePath = '',
     [string]$BrowserCompilerSdkDirectory = '',
     [string]$BrowserCompilerClangPath = '',
-    [string]$BrowserCompilerClangSha256 = '',
     [switch]$UseContainerPackaging,
     [switch]$RequireOptionalNativePackages,
     [switch]$KeepBuildTree,
@@ -64,7 +63,6 @@ try {
         $arguments.Add('env')
         $arguments.Add("LOCALGPT_BROWSER_COMPILER_SDK=$sdkPath")
         $arguments.Add("LOCALGPT_BROWSER_COMPILER_CLANG=$clangPath")
-        $arguments.Add("LOCALGPT_BROWSER_COMPILER_CLANG_SHA256=$BrowserCompilerClangSha256")
         if (-not [string]::IsNullOrWhiteSpace($env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES)) {
             $bundleRoot = (Resolve-Path -LiteralPath $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES).Path
             $bundlePath = ConvertTo-WslReleasePath -WslExecutable $wsl -Distribution $distro -WindowsPath $bundleRoot

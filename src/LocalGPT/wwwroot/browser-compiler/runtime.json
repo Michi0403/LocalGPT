@@ -2,10 +2,19 @@
   "providerId": "browser-wasix-clang",
   "executionLocation": "client-browser",
   "sdkVersion": "0.8.0",
-  "compilerPackage": "clang/clang@0.160000.1",
+  "compilerPackage": "browsercc@0.1.1",
+  "compilerSha256": "a937c2588bef53124ebcb4909248393fdf4b08c9baec254d071a6bf1d3b57d9a",
+  "compilerFiles": {
+    "clang.js": "27aeadfcdb71f37fdeb6f1ca339de913ef9e2fdd1fd53c238a5decf635d9b129",
+    "clang.wasm": "d574339640a9764544f405d4b5ae79ef7d05e49725b416fba74f5b15c00f8ee5",
+    "index.js": "0265e7fccbf29facb65db6cc59045bec746fc184fe5f0fdf05aa0150d9699570",
+    "lld.js": "b5054c24942687c744adbadcd549073ce3ecaf69b9fed5fa85a20c046751c1bf",
+    "lld.wasm": "810bb3be4eec8ad6bae60ceb7355c07bf7de8a54b5c8acb4d7a80613bd43c4bf",
+    "sysroot.tar": "dbed83f93f0fa695f36041b82a95a8cd78f106a3f49d9cd860e57ae1ac823318"
+  },
   "languages": [
-    { "key": "c", "extension": "c", "compilerLanguage": "c", "standards": ["c89", "c99", "c11", "c17"], "defaultStandard": "c11" },
-    { "key": "cpp", "extension": "cpp", "compilerLanguage": "c++", "standards": ["c++98", "c++03", "c++11", "c++14", "c++17", "c++20"], "defaultStandard": "c++17" }
+    { "key": "c", "extension": "c", "compilerLanguage": "c", "driverFlags": ["--driver-mode=gcc"], "standards": ["c89", "c99", "c11", "c17"], "defaultStandard": "c11" },
+    { "key": "cpp", "extension": "cpp", "compilerLanguage": "c++", "driverFlags": ["-fno-exceptions"], "standards": ["c++98", "c++03", "c++11", "c++14", "c++17", "c++20"], "defaultStandard": "c++17" }
   ],
   "maximumSourceBytes": 1048576,
   "maximumHyperlightSnippetCharacters": 160000,

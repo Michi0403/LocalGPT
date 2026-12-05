@@ -112,15 +112,16 @@ Assert-SourceContains ($browser + 'workbench.mjs') 'policy = descriptor;[\s\S]*?
 Assert-SourceContains ($browser + 'workbench.mjs') 'if \(!ready \|\| activeWorker\) return;' 'client execution remains disabled until verified readiness'
 
 Assert-SourceContains ($browser + 'compiler-worker.mjs') 'crossOriginIsolated' 'fail closed without browser isolation'
-Assert-SourceContains ($browser + 'compiler-worker.mjs') 'Wasmer\.fromFile\(compilerBytes\)' 'local compiler package, not host interpreter'
+Assert-SourceContains ($browser + 'compiler-worker.mjs') 'clang\.callMain\(invocation\.compilerArgs\)' 'browser-owned Clang frontend'
+Assert-SourceContains ($browser + 'compiler-worker.mjs') 'linker\.callMain\(invocation\.linkerArgs\)' 'browser-owned WASI linker'
 Assert-SourceContains ($browser + 'compiler-worker.mjs') 'WebAssembly\.validate' 'validate compiled and imported modules'
 Assert-SourceContains ($browser + 'compiler-worker.mjs') 'verifiedByServer: false' 'client receipt is not trusted server verification'
-Assert-SourceContains ($browser + 'compiler-worker.mjs') 'compilerSha256\.toLowerCase' 'validate installed compiler hash before loading'
+Assert-SourceContains ($browser + 'compiler-worker.mjs') 'await sha256\(bytes\) !== policy\.compilerFiles\[name\]' 'validate compiler binaries and sysroot before use'
 Assert-SourceContains ($browser + 'workbench.mjs') 'activeWorker\.terminate\(\)' 'browser worker cancellation'
 Assert-SourceContains ($browser + 'guest-export.mjs') 'wasi_snapshot_preview1' 'WASI Preview 1 guest transfer only'
 Assert-SourceContains ($browser + 'guest-export.mjs') 'preopens: \{\}' 'guest wrapper does not mount directories'
 Assert-SourceContains ($browser + 'guest-export.mjs') 'maximumSourceCharacters' 'guest source size checked before export'
-Assert-SourceContains 'build/Provision-BrowserCompilerToolchain.ps1' 'ExpectedClangSha256' 'administrator-reviewed offline toolchain identity'
+Assert-SourceContains 'build/Provision-BrowserCompilerToolchain.ps1' 'descriptor\.compilerFiles' 'pinned offline compiler assets'
 $browserDescriptor = Get-Content -LiteralPath (Join-Path $root ($browser + 'runtime.json')) -Raw | ConvertFrom-Json
 $backendSource = [IO.File]::ReadAllText((Join-Path $root $backend))
 $sourceLimit = [regex]::Match($backendSource, 'MaximumSourceCharacters\s*=\s*([0-9_]+)\s*;')

@@ -1,26 +1,22 @@
 <#
 .SYNOPSIS
-Installs an administrator-reviewed offline Wasmer browser SDK and Clang WebC package into a LocalGPT build.
+Installs an administrator-reviewed offline Wasmer browser SDK and BrowserCC Clang into a LocalGPT build.
 .DESCRIPTION
 The SDK package must already be extracted from an independently verified @wasmer/sdk npm archive.
-The Clang package must already have been obtained from a trusted source and matched to the expected digest.
+The BrowserCC package must already be extracted. Its copied files are checked against the release descriptor.
 This command does not download, execute, extract, or modify third-party code and never replaces an existing installation.
 #>
 param(
-    [Parameter(Mandatory = $true)][string]$OutputDirectory,
+    [string]$OutputDirectory,
     [Parameter(Mandatory = $true)][string]$SdkPackageDirectory,
-    [Parameter(Mandatory = $true)][string]$ClangPackagePath,
-    [Parameter(Mandatory = $true)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedClangSha256
+    [Parameter(Mandatory = $true)][string]$ClangPackageDirectory,
+    [switch]$ValidateOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $descriptorPath = Join-Path $root 'src/LocalGPT/wwwroot/browser-compiler/runtime.json'
 $descriptor = Get-Content -LiteralPath $descriptorPath -Raw | ConvertFrom-Json
-$output = (Resolve-Path -LiteralPath $OutputDirectory).Path
-if (-not (Test-Path -LiteralPath (Join-Path $output 'LocalGPT.dll') -PathType Leaf)) {
-    throw 'OutputDirectory must be an existing compiled LocalGPT application directory.'
-}
 $sdk = (Resolve-Path -LiteralPath $SdkPackageDirectory).Path
 $package = Get-Content -LiteralPath (Join-Path $sdk 'package.json') -Raw | ConvertFrom-Json
 if ($package.name -ne '@wasmer/sdk' -or $package.version -ne $descriptor.sdkVersion) {
@@ -28,11 +24,40 @@ if ($package.name -ne '@wasmer/sdk' -or $package.version -ne $descriptor.sdkVers
 }
 $dist = Join-Path $sdk 'dist'
 if (-not (Test-Path -LiteralPath (Join-Path $dist 'index.mjs') -PathType Leaf)) { throw 'The reviewed SDK dist/index.mjs is missing.' }
-$clang = Get-Item -LiteralPath $ClangPackagePath
-if ($clang.PSIsContainer -or (($clang.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or $clang.Length -gt $descriptor.maximumToolchainBytes) {
-    throw 'Use a regular, bounded offline Clang WebC package file.'
+function Assert-UnlinkedDirectory($directory) {
+    if (-not $directory.PSIsContainer -or (($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw ('Use a regular package directory: {0}' -f $directory.FullName)
+    }
 }
-if ((Get-FileHash -LiteralPath $clang.FullName -Algorithm SHA256).Hash -ne $ExpectedClangSha256) { throw 'Clang package SHA-256 differs from the reviewed digest.' }
+
+function Assert-CompilerAsset($file, $digest) {
+    if ($file.PSIsContainer -or (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or $file.Length -gt $descriptor.maximumToolchainBytes) {
+        throw ('Use a regular, bounded compiler asset: {0}' -f $file.Name)
+    }
+    if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne $digest) {
+        throw ('Compiler asset SHA-256 differs from the reviewed digest: {0}' -f $file.Name)
+    }
+}
+
+$clang = Get-Item -LiteralPath $ClangPackageDirectory
+Assert-UnlinkedDirectory $clang
+$clangDist = Get-Item -LiteralPath (Join-Path $clang.FullName 'dist')
+Assert-UnlinkedDirectory $clangDist
+foreach ($asset in $descriptor.compilerFiles.PSObject.Properties) {
+    $file = Get-Item -LiteralPath (Join-Path $clangDist.FullName $asset.Name)
+    Assert-CompilerAsset $file $asset.Value
+}
+$clangLicense = Get-Item -LiteralPath (Join-Path $clang.FullName 'LICENSE')
+if ($clangLicense.PSIsContainer -or (($clangLicense.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+    throw 'Use the unlinked BrowserCC package license.'
+}
+if ($ValidateOnly) { return }
+if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { throw 'OutputDirectory is required when installing the browser toolchain.' }
+$output = (Resolve-Path -LiteralPath $OutputDirectory).Path
+if (-not (Test-Path -LiteralPath (Join-Path $output 'LocalGPT.dll') -PathType Leaf)) {
+    throw 'OutputDirectory must be an existing compiled LocalGPT application directory.'
+}
+
 # Reject links before copying any SDK assets. Walk directories individually, without following links.
 $pending = New-Object 'System.Collections.Generic.Queue[string]'
 $files = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
@@ -68,14 +93,20 @@ try {
         if (($license.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Linked SDK license is not permitted.' }
         Copy-Item -LiteralPath $license.FullName -Destination (Join-Path $stage 'SDK-LICENSE')
     }
-    $compiler = Join-Path $stage 'compiler.bin'
-    Copy-Item -LiteralPath $clang.FullName -Destination $compiler
-    $actual = (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actual -ne $ExpectedClangSha256) { throw 'Clang package changed during installation.' }
+    $compiler = Join-Path $stage 'clang'
+    $null = New-Item -ItemType Directory -Path $compiler
+    foreach ($asset in $descriptor.compilerFiles.PSObject.Properties) {
+        $destination = Join-Path $compiler $asset.Name
+        Copy-Item -LiteralPath (Join-Path $clangDist.FullName $asset.Name) -Destination $destination
+        Assert-CompilerAsset (Get-Item -LiteralPath $destination) $asset.Value
+    }
+    Copy-Item -LiteralPath $clangLicense.FullName -Destination (Join-Path $stage 'BROWSERCC-LICENSE')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'browsercc-licenses') -Destination (Join-Path $stage 'licenses') -Recurse
     $receipt = [ordered]@{
         sdkVersion = $descriptor.sdkVersion
         compilerPackage = $descriptor.compilerPackage
-        compilerSha256 = $actual
+        compilerSha256 = $descriptor.compilerSha256
+        compilerFiles = $descriptor.compilerFiles
         sdkFiles = @($hashes.ToArray())
         installedAtUtc = [DateTime]::UtcNow.ToString('o')
     }

@@ -154,7 +154,7 @@ async function initialize() {
         const manifestResponse = await fetch('./toolchain/manifest.json', {cache: 'no-store', credentials: 'omit', redirect: 'error'});
         if (!manifestResponse.ok) throw new Error('Reviewed browser toolchain not provisioned. Language selection and source editing are available, but compile/execute are disabled. See docs/reference/browser-wasix-compiler.md.');
         const installed = await manifestResponse.json();
-        if (descriptor.sdkVersion !== installed.sdkVersion || descriptor.compilerPackage !== installed.compilerPackage || !/^[0-9a-f]{64}$/i.test(installed.compilerSha256)) throw new Error('Installed toolchain does not match the release descriptor.');
+        if (descriptor.sdkVersion !== installed.sdkVersion || descriptor.compilerPackage !== installed.compilerPackage || descriptor.compilerSha256 !== installed.compilerSha256) throw new Error('Installed toolchain does not match the release descriptor.');
         ready = true; status('Local toolchain manifest found. Actual compiler and module validation occur on execution.');
     } catch (error) { status(String(error.message ?? error)); }
     update();

@@ -69,19 +69,15 @@ if ($CompileOnly) {
     & (Join-Path $root 'build/Invoke-ReleaseCompileValidation.ps1') -Target $compileTargets -Configuration $Configuration -DotNetWorkloads $DotNetWorkloads
     return
 }
-foreach ($browserInput in @('LOCALGPT_BROWSER_COMPILER_SDK', 'LOCALGPT_BROWSER_COMPILER_CLANG', 'LOCALGPT_BROWSER_COMPILER_CLANG_SHA256')) {
+foreach ($browserInput in @('LOCALGPT_BROWSER_COMPILER_SDK', 'LOCALGPT_BROWSER_COMPILER_CLANG')) {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($browserInput))) {
         throw "Release packaging requires $browserInput. Supply the reviewed offline browser compiler inputs documented in docs/reference/browser-wasix-compiler.md."
     }
 }
 $browserCompilerSdk = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_SDK).Path
 $browserCompilerClang = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_CLANG).Path
-$browserCompilerSha256 = $env:LOCALGPT_BROWSER_COMPILER_CLANG_SHA256
-if (-not (Test-Path -LiteralPath (Join-Path $browserCompilerSdk 'dist/index.mjs') -PathType Leaf) -or
-    $browserCompilerSha256 -notmatch '^[0-9a-fA-F]{64}$' -or
-    (Get-FileHash -LiteralPath $browserCompilerClang -Algorithm SHA256).Hash -ne $browserCompilerSha256) {
-    throw 'The reviewed browser compiler SDK or Clang WebC package failed release preflight.'
-}
+& (Join-Path $root 'build/Provision-BrowserCompilerToolchain.ps1') -ValidateOnly `
+    -SdkPackageDirectory $browserCompilerSdk -ClangPackageDirectory $browserCompilerClang
 & (Join-Path $root 'build/Assert-ThirdPartyNotices.ps1') -RepositoryRoot $root
 $nodeRuntimeCommonScript = Join-Path $root 'build/NodeRuntime.Common.ps1'
 if (-not (Test-Path -LiteralPath $nodeRuntimeCommonScript -PathType Leaf)) { throw "Documentation runtime helper is missing: $nodeRuntimeCommonScript" }
@@ -744,7 +740,7 @@ function Install-ReleaseBrowserCompiler {
     param([Parameter(Mandatory)][string]$PayloadDirectory)
 
     & (Join-Path $root 'build/Provision-BrowserCompilerToolchain.ps1') -OutputDirectory $PayloadDirectory `
-        -SdkPackageDirectory $browserCompilerSdk -ClangPackagePath $browserCompilerClang -ExpectedClangSha256 $browserCompilerSha256
+        -SdkPackageDirectory $browserCompilerSdk -ClangPackageDirectory $browserCompilerClang
 }
 
 function Publish-UnixRuntime {
@@ -1246,7 +1242,6 @@ try {
             -Distribution $wslResolvedDistribution `
             -BrowserCompilerSdkDirectory $browserCompilerSdk `
             -BrowserCompilerClangPath $browserCompilerClang `
-            -BrowserCompilerClangSha256 $browserCompilerSha256 `
             -UseContainerPackaging:$UseContainerPackaging `
             -RequireOptionalNativePackages:$RequireOptionalNativePackages `
             -KeepBuildTree:$KeepWslBuildTree `
