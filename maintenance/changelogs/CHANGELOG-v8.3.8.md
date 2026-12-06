@@ -1,0 +1,11 @@
+# LocalGPT 8.3.8 · Careful Chipmunk
+
+Draft for owner review. This intermediate Undersuperiority Series candidate builds on 8.3.7 Portable Pika. LocalGPT Setup follows its independent version policy at 5.0.3.
+
+- Chat can present learning candidates with their observed Council evidence, affected role and review history. Operators can review, dismiss, snooze or reopen a candidate.
+- Native Council assessment records the selected team and participants for a frozen scenario. Project-scoped learning uses explicit consent and records request evidence for supported transport.
+- Executable postconditions and benchmark attempt receipts distinguish wrong output from a provider or toolchain failure.
+- A persistent neural role policy can be trained on reviewed evidence. Training, trial registration, activation and rollback use Human Collaboration. Qualification requires independent outcomes on held-out families.
+- LoRA job admission rejects ambiguous training records. An exact-revision serving probe can reproduce route failures independently of training.
+
+The historical base and candidate revisions both returned HTTP 500 on the RTX 3060 host on 6 December. The release claim of measured learning transfer remains open. See the [qualification ledger](../validation/VALIDATION-20261206-NUTS-QUALIFICATION.md) for per-requirement results and [8.3.7 changes since the prior public release](CHANGELOG-v8.3.7.md) for earlier source changes.
