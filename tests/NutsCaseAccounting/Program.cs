@@ -1,6 +1,14 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 
+if (args is [var trainingControl, var packagedRoot, var managedPython, var checkpoint, var fixtureParent] &&
+    trainingControl is "--training-lifecycle" or "--training-queue-interruption")
+{
+    await new TrainingQualification().RunAsync(Path.GetFullPath(packagedRoot), Path.GetFullPath(managedPython),
+        Path.GetFullPath(checkpoint), Path.GetFullPath(fixtureParent), trainingControl == "--training-queue-interruption");
+    return;
+}
+
 if (args is ["--interrupt-fixture", var root, var run])
 {
     await new BenchmarkFaultQualification(root).RunCaseAsync("interrupt", Guid.Parse(run));
