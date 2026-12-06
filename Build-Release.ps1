@@ -291,7 +291,8 @@ function Initialize-ReleaseArtifactSourceIdentity {
 }
 
 $script:runtimeResumeDirectory = Join-Path $artifacts ".runtime-resume-$appVersion"
-$script:releaseSourceFingerprint = Get-ReleaseSourceFingerprint -RepositoryRoot $root
+$script:releaseSourceFingerprint = Get-ReleaseSourceFingerprint -RepositoryRoot $root `
+    -PreparedHyperlightRoot ([string]$env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES)
 Initialize-ReleaseArtifactSourceIdentity -Version $appVersion
 
 

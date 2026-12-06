@@ -77,17 +77,18 @@ if (Assert-PackageComplete $root) {
 if ($VerifyOnly) {
     throw "Incomplete or invalid Hyperlight $version bundle for $effectiveTarget in $root. Expected hluk, all $($runtimeIds.Count) guest images, the target-specific SHA-256 manifest, and WABT."
 }
-if ($effectiveTarget -ne $hostRid) {
-    $prepared = $null
-    if ($env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES) {
-        $prepared = Join-Path $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES $effectiveTarget
-    }
-    if (-not $prepared -or -not (Assert-PackageComplete $prepared)) {
-        throw "Hyperlight $version needs a verified $effectiveTarget bundle. Run this provisioner on a native $effectiveTarget host, or place its output under LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES/$effectiveTarget. Current host: $hostRid."
+$prepared = if ($env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES) {
+    Join-Path $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES $effectiveTarget
+}
+if ($prepared -and (Test-Path -LiteralPath $prepared -PathType Container)) {
+    if (-not (Assert-PackageComplete $prepared)) {
+        throw "The prepared Hyperlight bundle failed verification for $effectiveTarget in $prepared."
     }
     $relativePaths = @("hyperlight/bin/$executableName", 'hyperlight/wabt/wabt.js', 'hyperlight/wabt/LICENSE')
     $relativePaths += @($runtimeIds | ForEach-Object { "hyperlight/runtimes/$_.cpio" })
     $relativePaths += 'hyperlight/runtimes/manifest.json'
+    $license = 'hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt'
+    if (Test-Path -LiteralPath (Join-Path $prepared $license) -PathType Leaf) { $relativePaths += $license }
     foreach ($relative in $relativePaths) {
         $destination = Join-Path $root $relative
         [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
@@ -97,6 +98,9 @@ if ($effectiveTarget -ne $hostRid) {
     Set-OutputExecutableMode
     Write-Host "Verified and staged the prepared Hyperlight $version bundle for $effectiveTarget."
     return
+}
+if ($effectiveTarget -ne $hostRid) {
+    throw "Hyperlight $version needs a verified $effectiveTarget bundle. Restore the target NuGet package or prepare it on that host and set LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES. Current host: $hostRid."
 }
 
 $cacheBase = if (-not [string]::IsNullOrWhiteSpace($env:LOCALGPT_HYPERLIGHT_BUILD_CACHE)) { $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE }
