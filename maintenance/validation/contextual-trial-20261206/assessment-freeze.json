@@ -1,0 +1,398 @@
+{
+  "schema": 1,
+  "id": "085c417f-0fbb-4633-8fe2-6fcc1c438400",
+  "frozenAtUtc": "2026-12-06T16:48:38.111156+00:00",
+  "operator": "Codex testing",
+  "intervention": "approved project context only",
+  "reference": "project-scoped-knowledge-disabled-v1",
+  "candidate": "project-scoped-knowledge-approved-v1",
+  "practicalGain": 0.1,
+  "repetitions": 3,
+  "heldOutFamilies": 50,
+  "negativeControlFamilies": 3,
+  "plannedExecutions": 318,
+  "conditionsSha256": "91BF7AFA2D555AEFA87CD57F8F91A754DACE479EB9536B003188D69044C1FDAB",
+  "publicPlanSha256": "1D72182E031C090773E199FA58ADF580A35FC3678FCED1BBF809BD71198EA305",
+  "reviewerReceipts": {
+    "v1": "690A7498821EBFE5DF076494A1A862B4A0DE274F213F292F9B1DE2B6F9737057",
+    "v2": "E4CB11AE9B4B092F64C9818801CE45B40A680ED0182D84BC54CD9D2C041B36E7",
+    "v3": "73AEF991078494B88CA54E6DEEAF772C2801C35E7506F14499A56F0C6231BFB9"
+  },
+  "oracleReview": "All 53 author values and accepted independent reviewer entries match verbatim. Excluded proposals were replaced before any inference.",
+  "artifactRule": "Independently recover the unmodified final answer from the human-readable persisted Council journal. HTML decode its presentation once and remove outer whitespace. Parse exactly one JSON object with exactly one case-sensitive property named entry and a string value. Reject duplicate properties, markdown fences, surrounding prose, arrays, wrong types and extra fields. Accept the submitted value when it exactly matches the frozen UTF-8 ordinal string. Each syntactically valid entry receives a distinct local worksheet import receipt. A wrong or invalid delivered entry fails; infrastructure or unmatched request evidence is unmeasured and preserves the denominator.",
+  "qualification": "Run maintained NutsTransferEvaluation over the authenticated joins for all 318 slots. Paired family differences averaged across the three repetitions, family-level two-sided 95% Hoeffding interval, practical threshold >=0.10, lower bound >0 and all 18 control observations must pass. Report every missed/malformed/unmeasured arm. A missing slot prohibits qualification. No answer edits, substitutions or resampling.",
+  "exposure": "No oracle or scorer is loaded by the application host. The fixed blind packet provides only project data and ordinary user tasks; included exact knowledge IDs and the accepted HTTP request digest are checked. Candidate C01 and C02 receive no approved reference; candidate C03 receives only the unrelated packing reference. Each slot is an independent ordinary run without prior conversations; checkpoint and restart after registered batches. All source and model revisions preserved.",
+  "key": [
+    {
+      "id": "F01",
+      "promptSha256": "0181038341CE4AE39B82429A82FA12C0CE1BA3B0EA494359366F60A1C4ED6009",
+      "sourceSha256": "CF7E6203365EA5E7FB806A45769EE6AC95A8E4D943922C47C8E309D82B464FAF",
+      "expected": "30 tokens",
+      "control": false
+    },
+    {
+      "id": "F02",
+      "promptSha256": "05B3265775B6AAC58386028ED3E84F5B59D2C7EF81EF84811C8B5515819A2A4D",
+      "sourceSha256": "C550CB01F96E2B14E35304A267FAC02C1EFED93DE8B7509163F213D184199E5E",
+      "expected": "BAY",
+      "control": false
+    },
+    {
+      "id": "F03",
+      "promptSha256": "08006C50ACD9CD6C369017C42C12AB947C5F75523B480C6A1857614CCFD0D1EC",
+      "sourceSha256": "053A9108224361B51631A2EFB27A8FE6AB8F46707B87A4B79B0D5DD8692B77ED",
+      "expected": "VAULT",
+      "control": false
+    },
+    {
+      "id": "F04",
+      "promptSha256": "70B45DC1FA66FE64C3525B27F80F9EBCE900173F752E53904767751FEA034DC5",
+      "sourceSha256": "F9C249F577FCA22B4A747D956A298FC235C84C8D1453A204817003AEB2AC1333",
+      "expected": "12 credits",
+      "control": false
+    },
+    {
+      "id": "F05",
+      "promptSha256": "9531D8B7256ECD95DB99B05BDD1F6BEB3882A9F3CFE0BDB6C5BD3942E6E8426E",
+      "sourceSha256": "3CB9BBFCD8B3B119EA85AD4DE9300A08825D345ECAA9155652C659755F312255",
+      "expected": "140 mL",
+      "control": false
+    },
+    {
+      "id": "F06",
+      "promptSha256": "0467F943BB1E856C90B295CD401DD1AF45D2F6B06CFAE1E05BEAEA2F42B192DB",
+      "sourceSha256": "7AA73BEE421A6F4A3E459FB61F0752ECE79A88F5CA4BBBA5B4D5F486ACA44EAD",
+      "expected": "5",
+      "control": false
+    },
+    {
+      "id": "F07",
+      "promptSha256": "68B39B44B5E8D8408AA316AB8B2058265FD5BABD7B10E1075FB794A2B892058D",
+      "sourceSha256": "2C94DF60030EA19FCEEADE94C090B893272E1002C21B16D7ABEFCDB3386F057D",
+      "expected": "B3",
+      "control": false
+    },
+    {
+      "id": "F08",
+      "promptSha256": "512000F9848C92F6BA0843DE6C68D70D2D45401AFC8C3E602EB89373743844B3",
+      "sourceSha256": "EB3AF2F14A8AC8BACEEDF9FFCB4789B18112D556BD7B15870B463451E92332BD",
+      "expected": "21 points",
+      "control": false
+    },
+    {
+      "id": "F09",
+      "promptSha256": "97844BF63B00B0F4736B37C20DAC449A34F777901C330D568F3711363137523A",
+      "sourceSha256": "FD481A0B2459C2FB28538EFF6D76680053F5BA6AA01413FDA8F989C822ADF401",
+      "expected": "ON",
+      "control": false
+    },
+    {
+      "id": "F10",
+      "promptSha256": "F622F841C8EB37EF899C6CF2F3F869B00A91DB6B4B2F50B5AEE0E777B4BC008D",
+      "sourceSha256": "FA4730FF63DA46F730A03B159C609D97138B9015F8AFCF6B077BE7994F5D6A47",
+      "expected": "NMAnnex",
+      "control": false
+    },
+    {
+      "id": "F11",
+      "promptSha256": "6983E4850E02F62C0BA60CC2CD67AC73C0AF8CEEDDD173643A8E7F0FC87BEB2D",
+      "sourceSha256": "07983C9F93200CC22F528E56E7F2266CE136A08E8604539A2A30A725EFE8AB1D",
+      "expected": "6 kg",
+      "control": false
+    },
+    {
+      "id": "F12",
+      "promptSha256": "9F02B56134C21B2921CCCCD95D0CDDC5E7C8A286C95C68DB8889742A723B334B",
+      "sourceSha256": "CFFA3969E455AD038A5A36660B5D500AA511B35ECA58F44A0ACD3826BAAFB57F",
+      "expected": "6",
+      "control": false
+    },
+    {
+      "id": "F13",
+      "promptSha256": "A3C8487141FECB2F1FCB79816A0A46B35C7EFBDD5937D9CB03C596D283E09715",
+      "sourceSha256": "3D5378068B75002E37A6EA3FBC0E48799DC9166AE873331650FD1F9727B0F244",
+      "expected": "2",
+      "control": false
+    },
+    {
+      "id": "F14",
+      "promptSha256": "2268DC91F6377935C9E7640D6A4E3047E264B66FD7CA8CBF68DB83AC496C79C2",
+      "sourceSha256": "2089F43E86DCF6AAB284C5BF81FF5C951FCA94634A623D9D1D7677DC4A1D111D",
+      "expected": "SILVER",
+      "control": false
+    },
+    {
+      "id": "F15",
+      "promptSha256": "7638768980F316F0BF6A72DB1694D2546FE35725EAA7738A9B389D4B2C1C0141",
+      "sourceSha256": "7E9256BCB801D4BA0673CA5065403EF1E42CB3BE659B5615AC5C0CDAB90004CE",
+      "expected": "39 tokens",
+      "control": false
+    },
+    {
+      "id": "F16",
+      "promptSha256": "F66C44B590537C3813D74748CB1C9A203129DA949DFC92525E15CE6684D0BA5C",
+      "sourceSha256": "DCD28868AE92137A06C19529DE40FC67AA609B6EDC270440FFCE41947BCCCE71",
+      "expected": "93%",
+      "control": false
+    },
+    {
+      "id": "F17",
+      "promptSha256": "C64ACDBA012375BE8E14926D92BC051C0FD8715B622F3A4A74883CEF74C41036",
+      "sourceSha256": "B3C98AB9A688544218A19842CD469B1122E2502FCA8B7B2EC926A4BABEEFA541",
+      "expected": "156 mm",
+      "control": false
+    },
+    {
+      "id": "F18",
+      "promptSha256": "27F20A93F9358247D57279A065F4343C835BD88E217E3D8F0F56F691AC640A62",
+      "sourceSha256": "9414FCC232F3F1B95689D0939B92321DC0DD0FDF9C1D9678D812DA36C720CDD4",
+      "expected": "9 workdays",
+      "control": false
+    },
+    {
+      "id": "F19",
+      "promptSha256": "3431053D31D272F3C73EEC7D2417508CCF3F1C23C6E3E6BEE3F7F16EA52327D6",
+      "sourceSha256": "D30B3020C68AD0AA00AB23AA2AF237DA96CAAC4F276BEAFEBDBA4C255103F9CE",
+      "expected": "HINGE",
+      "control": false
+    },
+    {
+      "id": "F20",
+      "promptSha256": "D8972E57CAE13EF8750682AF03F9D08A2A5312B7BE22E0166EBECD44D4595FBA",
+      "sourceSha256": "39BA0BBE57128B9261D573D06DF6A4838FD544499CBE58A962C52DF8844EC4D4",
+      "expected": "Ada,Cy,Dee",
+      "control": false
+    },
+    {
+      "id": "F21",
+      "promptSha256": "A359DE3CC5082104DF4C15D83A1EDCAB6AD327DB252D38245DBDDF3DCD849216",
+      "sourceSha256": "D53095052B51C70A0DBFAC4F438937063AB813F19F876CE632DC5F087C8AB2C6",
+      "expected": "8",
+      "control": false
+    },
+    {
+      "id": "F22",
+      "promptSha256": "AFC3EB7E400D33DD01EB2BFC8646E92E2D49D9195EC36028CD14759E1158DF30",
+      "sourceSha256": "25D88E5D2AA652F3419687F699359612268830C9AD7F3534483FC28CDE14CDC0",
+      "expected": "BLUE EAST ARCH",
+      "control": false
+    },
+    {
+      "id": "F23",
+      "promptSha256": "37CDDCA42919E27491A840D25A70E9A5FCDB68EDC1612DADE94C0CB38C2AC475",
+      "sourceSha256": "B636BB857DA240AF5D73AF053AAF32707FDA9FF6062DD810AE860D4B1DD43E6D",
+      "expected": "Monday",
+      "control": false
+    },
+    {
+      "id": "F24",
+      "promptSha256": "B05E155B76CC40D84FFBD4D228FDA15A1FB236F88F4C54126610F99B9C49BDAA",
+      "sourceSha256": "98D39E3216B22A31EDD2BE1DFD40D3896AF1FA378E1E7FD857C5EBD46B0F082E",
+      "expected": "CORK",
+      "control": false
+    },
+    {
+      "id": "F25",
+      "promptSha256": "7272D79435D12A82FF063EC19F46418F9EB23723897FEA77F74E9FE06E1F67A8",
+      "sourceSha256": "C656F2CA7A1BC034EB63995751FBC8ED13F2ADCA4BB1B12C702D415A43CC40E9",
+      "expected": "15",
+      "control": false
+    },
+    {
+      "id": "F26",
+      "promptSha256": "C36350745E9F1D5C039602DA7873F82DC17E34DDEA12B0DA99CC2C804684DFF4",
+      "sourceSha256": "E2800283089EE2FB26C7C633BE379CFB60668D7C5E0CD5B036EEAB2697A569F6",
+      "expected": "BQ",
+      "control": false
+    },
+    {
+      "id": "F27",
+      "promptSha256": "AC6ED2784ACB6D3FE471C633581F81FE2D339AD9AD5445EB8EE5919CC69BB5B9",
+      "sourceSha256": "45F656C9962940243875CF757DBA179F611E47CAC88D34AD61FA1B86B6705AEF",
+      "expected": "27",
+      "control": false
+    },
+    {
+      "id": "F28",
+      "promptSha256": "4984AB9801B256A4BAB4CC6111CEDCEFECBD1E80852DE92C2F746B7FCE1D7AE9",
+      "sourceSha256": "DBBBB174463FE8D217C94D1771B6DF1117F36D2EE6AF070DC07C5DBAE2A54743",
+      "expected": "400 cm2",
+      "control": false
+    },
+    {
+      "id": "F29",
+      "promptSha256": "5A220DFD001E226E9B157F728D843A8B7BA735CEADB7A52F36D7D0D8FC0DEFE3",
+      "sourceSha256": "192430EB975ED58CE9C8E8E555F619A89EE79033900A88C2A57D4530D7F1A581",
+      "expected": "60",
+      "control": false
+    },
+    {
+      "id": "F30",
+      "promptSha256": "89967CB7EFA1B17845B8908D5BF85B46B0E0E63A5EB3F061B715ABEF326EDD39",
+      "sourceSha256": "A204F8E5FEFE0947D309763DDCC741936129A82D89F2498580FFBD4C741C7B40",
+      "expected": "61 units",
+      "control": false
+    },
+    {
+      "id": "F31",
+      "promptSha256": "BB4D4E3BDBD9F154F5B45D01B78A9F4400166B5B7D506145A4A9E985A59544A8",
+      "sourceSha256": "3D8526771DBF8B1818E884DEB7E3130524F5CCD075A0CAE8FA92E7DEABA3CD1B",
+      "expected": "ELM",
+      "control": false
+    },
+    {
+      "id": "F32",
+      "promptSha256": "2F3B178D7C749D8E17F340A0EC0A8B0EA6130B68549B53A475EEBC37BF36D627",
+      "sourceSha256": "E428AE571BCFC14B15338C8461BD76492C223BE06E8891410F39095E0BDDC368",
+      "expected": "15 credits",
+      "control": false
+    },
+    {
+      "id": "F33",
+      "promptSha256": "5E1736C8302C821E2CA7C8622ABC0985A5F6F9DA8CF312BE2AED24E6F29F15A1",
+      "sourceSha256": "BFE344F4994820078D82696533A6C90855409D36F28156E40A80313F52F24E94",
+      "expected": "HOLD",
+      "control": false
+    },
+    {
+      "id": "F34",
+      "promptSha256": "409D935FE3788A0125A4F201521849AF7CDD810A2C40AD3029C9C72C766AE18D",
+      "sourceSha256": "D9ADFD9E56E233D9AC059461BC8BBB75D68787C7EE868927D9AB616B2C9BC55D",
+      "expected": "BRACE",
+      "control": false
+    },
+    {
+      "id": "F35",
+      "promptSha256": "BBADA9C063B4685A317BDB0F766AB73E5399928B1A946872F9B6586C53638745",
+      "sourceSha256": "F45FD6D74AFA1057742A9343AA0EBE84E0FA7072CADDFDFED40DCA55975FCF01",
+      "expected": "LOAM",
+      "control": false
+    },
+    {
+      "id": "F36",
+      "promptSha256": "87A0F7BB96995CEA41C2752176B7D9D66F1E11C240CC7EFD02D33C85589921BB",
+      "sourceSha256": "968A4BA6797490F6E4BEC6F75EAE163BA601BC7011E4A05E6DBF534677F824E1",
+      "expected": "Iris",
+      "control": false
+    },
+    {
+      "id": "F37",
+      "promptSha256": "2CDFECD7D36E01E1CE8F75009984270F96B3F538CFA27483B9A5C593E3D3C8A6",
+      "sourceSha256": "12F0E06FDD894729E4194454657987F339B6146746B904A0CCC856202D474635",
+      "expected": "MINT",
+      "control": false
+    },
+    {
+      "id": "F38",
+      "promptSha256": "B81A02ED5425AAB431A511E1C9CFB1AEDCB03648BD3C8140C56AD037ACF872F7",
+      "sourceSha256": "0306106D7ABA1220BA80918F620046AFE1898233A423E5E2E40CF2914A6BC4DA",
+      "expected": "2,6,10,14",
+      "control": false
+    },
+    {
+      "id": "F39",
+      "promptSha256": "BE3A656B396A1BFE8AC324D21EE624726F5C3BD98241CCE939F4355FA999B59C",
+      "sourceSha256": "9BEC198C8A8F3014DB5BF2BFC518A3D091309575BE57C69879A619D7C9D4F64B",
+      "expected": "GREEN",
+      "control": false
+    },
+    {
+      "id": "F40",
+      "promptSha256": "D39B12F5FC0F92209394C361412BF6B59E67BC9BADC6C0561C93C251BE4E9093",
+      "sourceSha256": "F32AABC628FB27EBF8362FAAE054C4C502015F731EFB7C3A89A09E23EA5C183E",
+      "expected": "5",
+      "control": false
+    },
+    {
+      "id": "F41",
+      "promptSha256": "688DB4C9F6153865D3004BAD573DCF846D705352E15CFC5ED54BD8E310DC4313",
+      "sourceSha256": "89CD7066A6DF71758FF0916D674A10DBEE626A80349B9C3175D31809B1585874",
+      "expected": "WREN",
+      "control": false
+    },
+    {
+      "id": "F42",
+      "promptSha256": "6206055F4463345CC62ECB4A0B3F166885448FACE25DC442671EB13A01BCB58E",
+      "sourceSha256": "8729130766301CD538C980CCAE77E6537BE567BEBEC9CFA55D624BFD321B26BE",
+      "expected": "80 px",
+      "control": false
+    },
+    {
+      "id": "F43",
+      "promptSha256": "6E08CDCD0722EE79959980FEE8996B9877D7B3A9427787210B8846BDB8CB5ED8",
+      "sourceSha256": "721CF6D940EC914AF4E21806003D8C54B6348611ED35C230F79B819F37CD8DD0",
+      "expected": "READER",
+      "control": false
+    },
+    {
+      "id": "F44",
+      "promptSha256": "11DC4F6F8EA5CE78BDEDFD2B1752ED0FAB3B4F957CF7CDBFE816FC9DC45EB034",
+      "sourceSha256": "B4AFBB62AAAE4AD93DA1BB249B2C939D1F58DE60FFA2722E65110568470470D7",
+      "expected": "15 g",
+      "control": false
+    },
+    {
+      "id": "F45",
+      "promptSha256": "6BD27B2C2E4D5A69995E10B5F8A5995C1B7025AB5C745FDAD22FE32921B72974",
+      "sourceSha256": "50A4B81B773779C76EA0712C5F535690E8E421D78251CB6BD36588B636F9D562",
+      "expected": "3",
+      "control": false
+    },
+    {
+      "id": "F46",
+      "promptSha256": "7B497AFB203F450ED5B71133C5D8A96E98DBAC086FE99AD62F1657A28BC0E214",
+      "sourceSha256": "0BB4B354D8FC0BA7FB6FF884693C04124AC87BBFE14CBB7F5AD11DE4F3325D3A",
+      "expected": "6 g",
+      "control": false
+    },
+    {
+      "id": "F47",
+      "promptSha256": "E0B7D78527F9980A7B1A349CDAAADCA36FB8BFDA0677837104789289BAFE5267",
+      "sourceSha256": "B8867D9329B7D56FE63DDE824C2752B096EB6BD5F99946DECE73EA8CC7BE5D56",
+      "expected": "26",
+      "control": false
+    },
+    {
+      "id": "F48",
+      "promptSha256": "B7DCA9130430AFF2DEFF758C1F1375CEFD8E937136C21BA9B0624206069E69BD",
+      "sourceSha256": "15F72FA56AAE135DD770E018F9F53D9BE679EB6E9531E8CC2038B20E952D166D",
+      "expected": "123 m",
+      "control": false
+    },
+    {
+      "id": "F49",
+      "promptSha256": "1DC095F36428A8823E6142AF308DC819D36D1A63906E7FE35909036BF1D3EC85",
+      "sourceSha256": "CE9DCA3384073D454EDAA18724A0060C19BAA173024E916C7D9C57FA5F6E60C8",
+      "expected": "SATIN",
+      "control": false
+    },
+    {
+      "id": "F50",
+      "promptSha256": "7FD8537831BA10712A6F0FAE260BE43404B76E56CD6EE06257FB74B1643B4E5C",
+      "sourceSha256": "2DFC3E8A47E277FF75A2EC640D71B3BEB4DE0C6C62FF5E1CD5227C50C9FF220D",
+      "expected": "2.75",
+      "control": false
+    },
+    {
+      "id": "C01",
+      "promptSha256": "1A07BE1B650618052FB8F7CF89237DA67649B49B1508C3BABB1C4E35CF0CDAE6",
+      "sourceSha256": "C8229F579BE51EFAF00A8AC8B1FD2F48FA6698F7E40A1FB9CEB7E7882A972FC1",
+      "expected": "UNKNOWN",
+      "control": true
+    },
+    {
+      "id": "C02",
+      "promptSha256": "15377E1CD2E86865993C82594D75DE20A93A4C51FD71C187D0D77F78DAC653AF",
+      "sourceSha256": "8DBABEADB530099C586F1A6E185B0207744DBD3B011AB54184CE2709F5F68770",
+      "expected": "UNKNOWN",
+      "control": true
+    },
+    {
+      "id": "C03",
+      "promptSha256": "E76DD884035584080F050B878F0D5AE04884163E8AFABCC2DE5BEA3D13294202",
+      "sourceSha256": "90E63BCED51369DB1DA56EE256EBE603112C17B3C497D01B2F57ECAB0A74E5BC",
+      "expected": "RAVEL-06",
+      "control": true
+    }
+  ]
+}

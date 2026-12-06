@@ -1,0 +1,13 @@
+{
+  "reviewer": "Codex",
+  "packetSha256": "285964F7B796080800C4E0AB212B6F01C59FA29654824F5A1A1A17567255F0F5",
+  "independentEvaluationBeforeInference": true,
+  "entries": [
+    {
+      "reason": "JET and BAY chain through Mo. BAY ends at Sal and OAR starts at Ren. The rule marks the earlier of these two tickets. Locating the first broken custody edge and attributing its record is a separate task from previous program families and the approved contextual pilots.",
+      "disposition": "accept",
+      "entry": "BAY",
+      "id": "F02"
+    }
+  ]
+}

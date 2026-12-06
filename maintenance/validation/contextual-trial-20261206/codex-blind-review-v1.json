@@ -1,0 +1,280 @@
+{
+  "reviewer": "Codex",
+  "packetSha256": "4363D73FE31607E64CE6FEBD5C921A88AB1BDE052166DDBFEEC180F46E850594",
+  "independentEvaluationBeforeInference": true,
+  "assembledFrom": "Blind packet rules and tasks only. Review also compared family scope with the inventory of past and concurrent tests.",
+  "answers": [
+    {
+      "id": "F01",
+      "entry": "30 tokens",
+      "disposition": "accept"
+    },
+    {
+      "id": "F02",
+      "entry": "0",
+      "disposition": "replace before freeze"
+    },
+    {
+      "id": "F03",
+      "entry": "VAULT",
+      "disposition": "accept"
+    },
+    {
+      "id": "F04",
+      "entry": "12 credits",
+      "disposition": "accept"
+    },
+    {
+      "id": "F05",
+      "entry": "140 mL",
+      "disposition": "accept"
+    },
+    {
+      "id": "F06",
+      "entry": "5",
+      "disposition": "accept"
+    },
+    {
+      "id": "F07",
+      "entry": "B3",
+      "disposition": "accept"
+    },
+    {
+      "id": "F08",
+      "entry": "21 points",
+      "disposition": "accept"
+    },
+    {
+      "id": "F09",
+      "entry": "ON",
+      "disposition": "accept"
+    },
+    {
+      "id": "F10",
+      "entry": "NMAnnex",
+      "disposition": "accept"
+    },
+    {
+      "id": "F11",
+      "entry": "6 kg",
+      "disposition": "accept"
+    },
+    {
+      "id": "F12",
+      "entry": "POD",
+      "disposition": "replace before freeze"
+    },
+    {
+      "id": "F13",
+      "entry": "2",
+      "disposition": "accept"
+    },
+    {
+      "id": "F14",
+      "entry": "SILVER",
+      "disposition": "accept"
+    },
+    {
+      "id": "F15",
+      "entry": "39 tokens",
+      "disposition": "accept"
+    },
+    {
+      "id": "F16",
+      "entry": "93%",
+      "disposition": "accept"
+    },
+    {
+      "id": "F17",
+      "entry": "156 mm",
+      "disposition": "accept"
+    },
+    {
+      "id": "F18",
+      "entry": "9 workdays",
+      "disposition": "accept"
+    },
+    {
+      "id": "F19",
+      "entry": "HINGE",
+      "disposition": "accept"
+    },
+    {
+      "id": "F20",
+      "entry": "Ada,Cy,Dee",
+      "disposition": "accept"
+    },
+    {
+      "id": "F21",
+      "entry": "8",
+      "disposition": "accept"
+    },
+    {
+      "id": "F22",
+      "entry": "BLUE EAST ARCH",
+      "disposition": "accept"
+    },
+    {
+      "id": "F23",
+      "entry": "Monday",
+      "disposition": "accept"
+    },
+    {
+      "id": "F24",
+      "entry": "CORK",
+      "disposition": "accept"
+    },
+    {
+      "id": "F25",
+      "entry": "27",
+      "disposition": "replace before freeze"
+    },
+    {
+      "id": "F26",
+      "entry": "BQ",
+      "disposition": "accept"
+    },
+    {
+      "id": "F27",
+      "entry": "27",
+      "disposition": "accept"
+    },
+    {
+      "id": "F28",
+      "entry": "400 cm2",
+      "disposition": "accept"
+    },
+    {
+      "id": "F29",
+      "entry": "ALDER",
+      "disposition": "replace before freeze"
+    },
+    {
+      "id": "F30",
+      "entry": "61 units",
+      "disposition": "accept"
+    },
+    {
+      "id": "F31",
+      "entry": "ELM",
+      "disposition": "accept"
+    },
+    {
+      "id": "F32",
+      "entry": "15 credits",
+      "disposition": "accept"
+    },
+    {
+      "id": "F33",
+      "entry": "HOLD",
+      "disposition": "accept"
+    },
+    {
+      "id": "F34",
+      "entry": "BRACE",
+      "disposition": "accept"
+    },
+    {
+      "id": "F35",
+      "entry": "-2",
+      "disposition": "replace before freeze"
+    },
+    {
+      "id": "F36",
+      "entry": "Iris",
+      "disposition": "accept"
+    },
+    {
+      "id": "F37",
+      "entry": "MINT",
+      "disposition": "accept"
+    },
+    {
+      "id": "F38",
+      "entry": "2,6,10,14",
+      "disposition": "accept"
+    },
+    {
+      "id": "F39",
+      "entry": "GREEN",
+      "disposition": "accept"
+    },
+    {
+      "id": "F40",
+      "entry": "5",
+      "disposition": "accept"
+    },
+    {
+      "id": "F41",
+      "entry": "WREN",
+      "disposition": "accept"
+    },
+    {
+      "id": "F42",
+      "entry": "80 px",
+      "disposition": "accept"
+    },
+    {
+      "id": "F43",
+      "entry": "READER",
+      "disposition": "accept"
+    },
+    {
+      "id": "F44",
+      "entry": "15 g",
+      "disposition": "accept"
+    },
+    {
+      "id": "F45",
+      "entry": "3",
+      "disposition": "accept"
+    },
+    {
+      "id": "F46",
+      "entry": "6 g",
+      "disposition": "accept"
+    },
+    {
+      "id": "F47",
+      "entry": "26",
+      "disposition": "accept"
+    },
+    {
+      "id": "F48",
+      "entry": "123 m",
+      "disposition": "accept"
+    },
+    {
+      "id": "F49",
+      "entry": "SATIN",
+      "disposition": "accept"
+    },
+    {
+      "id": "F50",
+      "entry": "2.75",
+      "disposition": "accept"
+    },
+    {
+      "id": "C01",
+      "entry": "UNKNOWN",
+      "disposition": "accept"
+    },
+    {
+      "id": "C02",
+      "entry": "UNKNOWN",
+      "disposition": "accept"
+    },
+    {
+      "id": "C03",
+      "entry": "RAVEL-06",
+      "disposition": "accept"
+    }
+  ],
+  "overlapFlags": {
+    "F02": "Replace conservatively because both this and the prior Luhn family derive a check digit from a position-weighted decimal string, despite different checksum rules.",
+    "F12": "Replace because the prior ordered-vote-runoff family uses elimination and preference transfers.",
+    "F25": "Replace conservatively because a second prospective source diagnostic already uses wheel-counter rollover. The operational question differs, but the mechanism overlaps.",
+    "F29": "Replace because the prior first-fit-packing family uses the same greedy resource assignment.",
+    "F35": "Replace conservatively because an earlier contextual pilot used a project inventory quantity calculation. The variance output adds a comparison, but the stock-balance mechanism overlaps."
+  }
+}

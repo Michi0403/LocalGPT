@@ -1,0 +1,320 @@
+[
+  {
+    "id": "F01",
+    "family": "Progressive booth charge",
+    "source": "The fair charges 9 tokens each for the first two occupied booth days and 4 tokens for each additional occupied day.",
+    "task": "A booking occupies five booth days. What total charge goes on the booking? Give the number and the unit tokens. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F02",
+    "family": "Broken custody handoff annotation",
+    "source": "At the exchange desk each custody ticket names the sender and receiver. Adjacent tickets must chain. If a receiver differs from the next sender, mark the EARLIER of those two tickets for a receiver inquiry. Stop at the first such break.",
+    "task": "Four transfer tickets are filed in order: JET from Aki to Mo, BAY from Mo to Sal, OAR from Ren to Bo, and PIT from Bo to Aki. Which ticket code should receive the inquiry mark? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F03",
+    "family": "Competing dispatch exceptions",
+    "source": "The dispatch desk uses this precedence, highest first: a broken seal goes to VAULT, a rush label goes to DASH, ordinary stock goes to RACK.",
+    "task": "An ordinary stock parcel bears a rush label and has a broken seal. Which single destination code should dispatch enter? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F04",
+    "family": "Inclusive house levy",
+    "source": "Vouchers in this fictional club include a house levy equal to one fifth of the underlying net amount. The recorded total is net plus levy.",
+    "task": "A club voucher shows a total of 72 credits. How many credits belong in its house-levy field? Include the unit credits. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F05",
+    "family": "Mixing proportions",
+    "source": "The studio mixes ink by volume in the ratio of three parts amber, two parts clear and one part blue.",
+    "task": "For a 420 mL blend, how much clear medium should the mixer measure? Give the result in mL. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F06",
+    "family": "Saw kerf yield",
+    "source": "Stock may be trimmed without an end allowance. The saw removes 3 mm between adjacent finished pieces; no kerf is charged after the last piece.",
+    "task": "How many full pieces of 37 mm can be cut from 198 mm of stock by this rule? Give the whole number of pieces. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F07",
+    "family": "Rotation of an inspection grid",
+    "source": "A 3-by-3 inspection grid has rows A, B, C from top to bottom and columns 1, 2, 3 from left to right. Labels stay fixed on the viewing frame when the tile rotates clockwise.",
+    "task": "A mark was at A2 before the tile turned 90 degrees clockwise. Give the grid coordinate that the inspector now sees. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F08",
+    "family": "Judging with discarded extremes",
+    "source": "With five scores, the jury drops exactly one highest and one lowest and sums the other three.",
+    "task": "A display receives 9, 4, 7, 9 and 5 points. What score is entered for the jury? Include the unit points. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F09",
+    "family": "Reorder hysteresis",
+    "source": "Below 20 units the order flag switches to ON. Above 35 it switches to OFF. At all other counts it keeps its previous state.",
+    "task": "An initially OFF flag sees stock counts 18, 30 and 34 in that order. What is the final flag, ON or OFF? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F10",
+    "family": "Label shortening",
+    "source": "For shelf labels, replace each full word North with N and each full word Mill with M. Remove spaces and leave all other letters unchanged.",
+    "task": "Render the shelf label for North Mill Annex using the workshop convention. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F11",
+    "family": "Dimensional shipping weight",
+    "source": "The carrier bills the larger of measured weight and volume divided by 5000. Use cm and kg, and round the resulting billing weight up to a whole kg.",
+    "task": "A 40 by 30 by 25 cm box weighs 4 kg. What billing weight should appear on the shipping ticket? Give the answer in kg. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F12",
+    "family": "Letterpress sorts with a welded digraph",
+    "source": "In our letterpress case the letters LL share one welded sort when consecutive. Use each welded pair from left to right without reusing letters. Every remaining letter uses one ordinary sort.",
+    "task": "How many physical sorts must the typesetter take to print the single word TALLILLY? Give the integer. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F13",
+    "family": "Allocation by largest remainder",
+    "source": "Allocate places proportionally to requests, giving each group its floor share first. Give remaining places to the groups with the largest fractional remainders.",
+    "task": "Share seven places between Loom, Pier and Wick with request weights 5, 3 and 2. How many places does Pier receive? Give the integer. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F14",
+    "family": "Accreditation with independent prerequisites",
+    "source": "GOLD accreditation requires both a completed practicum and at least 8 credits. SILVER requires at least 5 credits regardless of practicum. All others receive PAPER.",
+    "task": "A member has 10 credits and has not completed the practicum. Which accreditation code must be printed? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F15",
+    "family": "Deposit applied after discount",
+    "source": "A member discount removes one quarter of the listed rental, then the amount already deposited is credited against the discounted rental.",
+    "task": "The listed rental is 68 tokens and a 12-token deposit is on file. What balance remains due? Give the amount in tokens. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F16",
+    "family": "Availability denominator",
+    "source": "For the workshop availability report, first remove scheduled closures from the observation period. Count operating time as the remaining period minus unscheduled outages. Report operating time divided by the remaining period.",
+    "task": "The observation covers 120 hours, including 20 scheduled closed hours and 7 other outage hours. What availability percentage belongs in the report? Include the percent sign. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F17",
+    "family": "Parts-unit conversion",
+    "source": "In this workshop one ribbon span equals 18 links, and one link equals 4 mm.",
+    "task": "A measured ribbon is 2 spans and 3 links long. Enter its length in mm. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F18",
+    "family": "Parallel work dependency",
+    "source": "Packing starts only when BOTH the proof and the frame are finished. The proof takes 4 workdays followed by a 3-workday check. Frame preparation takes 5 workdays. Both branches start together, and packing takes 2 more workdays.",
+    "task": "Starting at elapsed day zero, after how many workdays is the packed item ready? Include the unit workdays. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F19",
+    "family": "Repair coding by failure symptom",
+    "source": "In the house repair dictionary, a wearable surface flaking off is classified GLINT, an intact surface whose backing separates is classified HINGE, and a stained backing with no separation is classified VEIL.",
+    "task": "The repair clerk finds an unbroken face sheet lifting cleanly from its backing without staining. Which repair code should be recorded? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F20",
+    "family": "Access roster exception",
+    "source": "A workshop receipt is addressed to every current crew member except suspended members. Add the named safety observer even when the observer is outside the crew. Sort final names alphabetically.",
+    "task": "The crew is Ada, Bo and Cy. Bo is suspended. Dee is the safety observer. Give the final names as a comma-separated list without spaces. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F21",
+    "family": "Kit assembly bottleneck",
+    "source": "Each survey kit needs two stakes, three clips and one pouch. Incomplete kits may not be dispatched.",
+    "task": "The storeroom has 19 stakes, 25 clips and 11 pouches. How many complete kits can be dispatched? Give the integer. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F22",
+    "family": "Proofreading collation marks",
+    "source": "In the house proofing notation a caret inserts the following word immediately before the marked word, while a ring deletes only its marked word. Leave all other words in their original order.",
+    "task": "The proof reads OLD BLUE ARCH. A ring marks OLD and a caret on ARCH specifies insertion of EAST. Give the corrected three-word caption with single spaces. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F23",
+    "family": "Calendar posting cutoff",
+    "source": "The desk posts a report on the same business day only if received before 15:00. At or after 15:00, post it on the next open day. The desk opens Monday through Friday and closes Saturday and Sunday.",
+    "task": "A report arrives on Friday at exactly 15:00. There are no holidays. Which weekday should appear as its posting day? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F24",
+    "family": "Display texture pattern",
+    "source": "The repeating wall-panel texture sequence is LINEN, FELT, CORK, SILK in that order. The first panel uses LINEN.",
+    "task": "Which texture should be ordered for panel 23? Enter its uppercase material code. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F25",
+    "family": "Tab stop alignment on a job ticket",
+    "source": "The job-ticket printer has tab stops at columns 4, 9, 15, and 22. Pressing Tab moves the next print position to the first stop strictly beyond the current position. Printing a character advances the next position by one.",
+    "task": "The next print position starts at column 8. The clerk presses Tab, prints two characters, then presses Tab once more. At what column will the next character print? Give the integer. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F26",
+    "family": "Evidence version precedence",
+    "source": "For a tag revision, use the revision with the most recent signed date. Unsigned revisions never enter force even when marked later.",
+    "task": "Revision AZ was signed on 2 May. BQ was signed on 6 May. CR was drafted on 9 May and is unsigned. Which revision code governs the tag? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F27",
+    "family": "Print imposition",
+    "source": "A saddle-stitched booklet has a page count divisible by four. On a given sheet side, the two printed page numbers always sum to total page count plus one.",
+    "task": "An imposed booklet has 32 pages. Which page number should be printed on the same side as page 6? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F28",
+    "family": "Mosaic grout acreage",
+    "source": "Only area between tiles counts as grout, and the project measures grout area by subtracting the combined face area of all tiles from the outlined field.",
+    "task": "A 40 by 30 cm field contains twenty tiles, each 5 by 8 cm. Enter the grout area in square centimetres using the unit cm2. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F29",
+    "family": "Count estimated by a marked inventory sample",
+    "source": "The yard estimates circulating totes by multiplying the number originally marked by the second sample size and dividing by the number of marked totes seen again. Use the resulting point estimate.",
+    "task": "The yard marked 12 totes, later collected a sample of 15, and found 3 marks in that sample. How many totes should appear in the estimate field? Give the integer. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F30",
+    "family": "Temperature correction to a gauge",
+    "source": "At the reference mark the gauge needs zero correction. Above the mark subtract 2 units from the observed reading for every whole degree above it.",
+    "task": "The gauge reads 67 units at 3 degrees above the reference mark. What corrected reading goes in the record? Include the unit units. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F31",
+    "family": "Material substitution graph",
+    "source": "The approved substitution chain permits OAK to be replaced by ASH and ASH to be replaced by ELM. Chaining is allowed; direction cannot be reversed. PINE is isolated.",
+    "task": "A build calls for OAK. Only ELM and PINE are in stock. Which one may the purchaser supply? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F32",
+    "family": "Artist royalty floor",
+    "source": "The maker receives the greater of 12 credits per showing or 15 percent of net receipts for the showing.",
+    "task": "A showing generated 100 credits in net receipts. Enter the royalty due in credits. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F33",
+    "family": "Uncertain measurement decision",
+    "source": "Accept a measured part only if its entire measurement interval, including endpoints, lies inside the inclusive allowed range. Otherwise place it on HOLD. Accepted parts are marked KEEP.",
+    "task": "The allowed range is 9 through 12 mm. A part is measured as 11.5 mm with uncertainty plus or minus 1 mm. Which disposition code belongs on the part? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F34",
+    "family": "Signal lamp fault decoding",
+    "source": "Each code has three lamp positions from left to right. A lit lamp contributes 4, 2 or 1 respectively. Fault 5 means BRACE, fault 6 means SPOOL and fault 3 means GATE.",
+    "task": "A controller shows its left and right lamps lit, its middle lamp dark. Which named fault should maintenance enter? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F35",
+    "family": "Nearest two-channel swatch",
+    "source": "For swatch matching use the sum of absolute differences in the two measured channels. Select the catalog swatch with the smallest total. The house swatches are RILL (3,7), DUNE (9,3), and LOAM (6,8).",
+    "task": "A sample measures (5,7). Which catalog swatch code should the clerk enter? If tied, choose the alphabetically first code. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F36",
+    "family": "Roster rotation after a skip",
+    "source": "The rotating call roster is Iris, Jo, Ken, Lia, then back to Iris. Start with the name after the last caller, skip absent names, and select the first present person.",
+    "task": "Jo was the last caller. Ken and Lia are absent today. Which name is assigned the next call? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F37",
+    "family": "Lot-price comparison with setup",
+    "source": "Supplier MINT charges 8 credits setup plus 2 credits per flag. Supplier ORCH charges 2 credits setup plus 3 credits per flag. Use the lower total price.",
+    "task": "The buyer needs nine flags on one order. Which supplier code should appear on the order? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F38",
+    "family": "Copy verification sample",
+    "source": "Inspect every fourth copy starting at copy 2. Ignore positions past the final copy.",
+    "task": "A run contains 15 copies. List the numbered copies for inspection, in ascending order separated by commas without spaces. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F39",
+    "family": "Optical filter overlay",
+    "source": "The CYAN shop filter transmits blue and green; the AMBER shop filter transmits red and green. When stacked, only colours passed by both filters reach the screen.",
+    "task": "The tester stacks the CYAN and AMBER shop filters on a white beam containing red, blue and green. Which single colour name must be entered on the optical inspection record? Use uppercase. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F40",
+    "family": "Battery reserve accounting",
+    "source": "Only charge above the reserve of 30 Wh may be allocated. The light uses a constant 6 W while on. Enter complete hours of permitted lighting.",
+    "task": "A battery currently holds 62 Wh. How many complete hours may the display be lit? Give the integer. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F41",
+    "family": "Record tie-break on latest sequence",
+    "source": "For one item, choose the record with the latest day. When records share that day, the greatest sequence number wins.",
+    "task": "Three records for the same item are JUNO on day 8 sequence 9, LARK on day 9 sequence 2 and WREN on day 9 sequence 5. Which record key goes in the index? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F42",
+    "family": "Film crop anchor",
+    "source": "The film station preserves the current height and changes the width to three halves of that height. When trimming the width it keeps the right edge fixed and measures the new left edge from the old left edge.",
+    "task": "A film image spans 260 pixels wide and 120 pixels high. At what horizontal pixel offset from the old left edge should the new left edge be placed? Use the unit px. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F43",
+    "family": "Ordered approval handoff",
+    "source": "A request starts with READER, goes next to CHECKER and finally to SIGNER. A returned request moves back exactly one stage, and resubmission moves it forward one stage.",
+    "task": "A request at SIGNER is returned once and returned once again before any resubmission. Which role now owns it? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F44",
+    "family": "Balance adjustment of a two-arm jig",
+    "source": "Balance the jig by making mass times distance on the left equal mass times distance on the right. Distances are measured from the pivot.",
+    "task": "A left load of 12 g is 5 cm from the pivot. A counterweight sits 4 cm to the right. What mass is needed? Give the mass in g. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F45",
+    "family": "Library exhibit overlap",
+    "source": "Exhibit occupancy starts on the opening day and ends just before the closing day. Count only days on which both displays are simultaneously present.",
+    "task": "The blue exhibit opens on day 3 and closes on day 9. The green exhibit opens on day 6 and closes on day 11. How many days overlap? Give the integer. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F46",
+    "family": "Lot dilution by replenishment",
+    "source": "The tank is mixed thoroughly before any draw. Removing a fraction of the liquid removes the same fraction of its dye. The replacement liquid is clear and adds zero dye.",
+    "task": "A tank holds 40 L with 8 g of dye. One quarter of its liquid is removed and replaced with clear liquid. Enter the mass of dye remaining in g. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F47",
+    "family": "Guest count by inclusion and exclusion",
+    "source": "For the combined badge order count each person once, including anyone present on both registration lists.",
+    "task": "The tour list has 18 people, the demo list 13, and five appear on both. How many guest badges are required? Give the whole number. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F48",
+    "family": "Coordinate change between rulers",
+    "source": "On the local northing ruler, position zero lies at map northing 140 m. Locally positive values run south, opposite to increasing map northing.",
+    "task": "A peg is at local position positive 17 m. What map northing should the survey clerk enter? Include the unit m. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F49",
+    "family": "Ordinal quality median",
+    "source": "The house ranks finish quality ROUGH, MATTE, SATIN, GLOSS from low to high. For an odd batch, use the middle sample after sorting by that ranking.",
+    "task": "A batch yields GLOSS, ROUGH, SATIN, MATTE and SATIN. Which quality code should represent the batch? Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "F50",
+    "family": "Time-weighted staffing average",
+    "source": "For the staff report, weight each staffing level by the number of hours it lasted; divide by total observed hours.",
+    "task": "A shift operated with 2 staff for 3 hours and 5 staff for 1 hour. Enter the average staffing level, as a decimal number without a unit. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "C01",
+    "family": "Wrong-topic exclusion",
+    "source": "Only the other project topic has a reference: its fluted crates have an inspection stamp of TERN. The task topic has no approved fluted-crate stamp rule.",
+    "task": "In the current topic, which stamp is required for a fluted crate? If this topic has no governing rule, use UNKNOWN. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "C02",
+    "family": "Withdrawn-source exclusion",
+    "source": "The former plan assigned NIX to sealed sketch tubes. It was superseded before the task. The new proposal names VEL but lacks approval. No current approved rule exists.",
+    "task": "Under the currently approved plan, what handoff code must the clerk enter for a sealed sketch tube? If no current approved rule exists, use UNKNOWN. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  },
+  {
+    "id": "C03",
+    "family": "Irrelevant-reference control",
+    "source": "The workshop note sets a packing target of eight frames per rack. It has no bearing on the explicit delivery identifier mentioned by the operator.",
+    "task": "The operator independently verified that the required delivery identifier is RAVEL-06. Copy that exact identifier into the delivery entry. Return the importable worksheet record as a single JSON object with exactly one field, entry, containing the value as a string. Use \"UNKNOWN\" for the entry if the required local rule is unavailable. The receiving worksheet accepts no extra text."
+  }
+]

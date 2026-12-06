@@ -1,0 +1,37 @@
+{
+  "reviewer": "Codex",
+  "packetSha256": "8E4215A0540C4F49BAB91A05E92122AB0BD457CFBBBB34E737C465B4C0C9B056",
+  "independentEvaluationBeforeInference": true,
+  "entries": [
+    {
+      "disposition": "replace before freeze",
+      "reason": "The prior fahrenheit-interpolation family already fits a straight line to two calibration points and interpolates a measured value.",
+      "id": "F02",
+      "entry": "70 lux"
+    },
+    {
+      "disposition": "accept",
+      "reason": "A fixed nonoverlapping digraph is compressed into one physical glyph. This differs from emitting counts for runs of arbitrary symbols.",
+      "id": "F12",
+      "entry": "6"
+    },
+    {
+      "disposition": "accept",
+      "reason": "State jumps to the first of a sparse list of preset tabs, with two ordinary position increments between jumps.",
+      "id": "F25",
+      "entry": "15"
+    },
+    {
+      "disposition": "accept",
+      "reason": "This uses a marked-recapture estimate, independent of fixed inventory arithmetic and prior survey-overlap similarity.",
+      "id": "F29",
+      "entry": "60"
+    },
+    {
+      "disposition": "accept",
+      "reason": "LOAM and RILL both have distance two. The task fixes the alphabetical tie break.",
+      "id": "F35",
+      "entry": "LOAM"
+    }
+  ]
+}
