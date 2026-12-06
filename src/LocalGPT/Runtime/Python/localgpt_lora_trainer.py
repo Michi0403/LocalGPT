@@ -676,6 +676,27 @@ def _sniff_jsonl(path: Path, key: str) -> int:
     return count
 
 
+def check_tokenizer_vocabulary(base: Path) -> None:
+    """Reject a serialized tokenizer that can only emit special tokens, before allocating model weights."""
+    tokenizer_file = base / "tokenizer.json"
+    if not tokenizer_file.is_file():
+        return  # Some supported checkpoints use a backend-specific tokenizer format.
+    try:
+        from tokenizers import Tokenizer
+    except ImportError as error:
+        raise TrainerError("The training runtime cannot read the checkpoint tokenizer.",
+                           "Prepare the managed tokenizer dependency and retry.", "base_model") from error
+    try:
+        tokenizer = Tokenizer.from_file(str(tokenizer_file))
+    except Exception as error:
+        raise TrainerError("The checkpoint tokenizer.json could not be loaded.",
+                           "Verify the tokenizer files and compatible runtime for this base checkpoint.", "base_model") from error
+    special_ids = {index for index, token in tokenizer.get_added_tokens_decoder().items() if token.special}
+    if all(index in special_ids for index in tokenizer.get_vocab().values()):
+        raise TrainerError("The base tokenizer has no ordinary vocabulary tokens.",
+                           "Select a trainable checkpoint with a tokenizer that can represent task text.", "base_model")
+
+
 def validate_paths(cfg: dict) -> dict:
     """Fail-closed checks carried over from the original trainer."""
     base, out = Path(cfg["base_model"]), Path(cfg["output_dir"])
@@ -691,6 +712,7 @@ def validate_paths(cfg: dict) -> dict:
                            "base_model")
     if out.exists():
         raise TrainerError("Refusing to overwrite any prior trainer output.", "Choose an output_dir that does not exist yet.", "output_dir")
+    check_tokenizer_vocabulary(base)
     train_n = _sniff_jsonl(Path(cfg["train_dataset"]), "train_dataset")
     eval_n = _sniff_jsonl(Path(cfg["eval_dataset"]), "eval_dataset")
     return {"shards": shards, "train_examples": train_n, "eval_examples": eval_n}

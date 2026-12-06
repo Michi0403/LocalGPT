@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "scope": "Direct serving pilot on the archived SmolLM2 JSON adapter. Each prompt is one task. No release qualification or activation decision is possible from this pilot.",
+  "base": {"name": "nuts-verification-base:latest", "manifest": "f67e7e15cc37b2e92d1cd8753256ee52e5c474a8aabb11265129598199dd12b4"},
+  "candidate": {"name": "nuts-verification-json:latest", "manifest": "3c5d7e4fe97ef424a40d96563e8375b1a08d3c490f6c5e69a209c7a964f244cb"},
+  "seeds": [17, 43, 79],
+  "options": {"temperature": 0.6, "num_ctx": 1024, "num_predict": 72},
+  "cases": [
+    {"id": "box-count", "prompt": "Five crates each hold six jars. Return a JSON object with the single numeric field jars giving the total. Return the object alone.", "expected": {"jars": 30}},
+    {"id": "label-order", "prompt": "Sort these three labels alphabetically: willow, acorn, birch. Respond only with a JSON object whose sole field labels contains the ordered array of strings.", "expected": {"labels": ["acorn", "birch", "willow"]}},
+    {"id": "empty-control", "prompt": "The pickup list is empty. Return only a JSON object with one field pickups whose value is an empty array.", "expected": {"pickups": []}}
+  ],
+  "scorer": "One complete JSON object, no duplicate keys at any depth, exact keys, values and types. Additional prose or missing output fails. Transport failures remain unassessed. A later valid repetition cannot replace an earlier failure."
+}

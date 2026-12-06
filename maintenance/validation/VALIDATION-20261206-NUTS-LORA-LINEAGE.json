@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "fixture": "all57 historical CPU LoRA",
+  "sourceSha256": {
+    "create-gguf-fixture.py": "a72130d65ff2387de3d79c38effa60e67696632d6acb168acd4e532b9f93a615",
+    "gguf-base/config.json": "c2a3dfbb591788d0e84699afe51a35b0495b18b23a0206f56d7ff216bb0d5dcd",
+    "gguf-base/tokenizer.json": "4583bd4389144d457e5dda79ae3f9f15cad54e6fc0ca4dc38b322653d64c1ae4",
+    "gguf-base/tokenizer_config.json": "cf9bb3e7b8d075dba6873235df9edbd21dfdc03298e83428271ea0163c0a4dbf",
+    "gguf-base/model.safetensors": "fdece4e994b820b9cc09a2821da4b27b12deb3f0359b1afd77b513646d508540",
+    "gguf-train.json": "110ade183c1611443f0ff1494fce41735da756e6b288f6a3c68ee7b3a75a21f4",
+    "train.jsonl": "dd1d290dace6872ba78f07c8f55a226a74c09588f2f72257de95ce96de16d37f",
+    "eval.jsonl": "f08e57a269b7e445313278e754f7dbd4990e934e7d1e35ed43244130a8c2eb3f",
+    "gguf-lora/metrics.json": "d838e4f36a3990899a478ea7f694174681862ff2091d17dc5c63f6f6b0072140",
+    "gguf-lora/adapter/adapter_config.json": "0d8b69be322c9e63b3a7f02aee559a6e0890920da97a3ad17cbaeea51046d185",
+    "gguf-lora/adapter/adapter_model.safetensors": "353a3e43b0c4d020ebe1fdd7687ba71678aafd285b74d97be099c24c9472bc82",
+    "gguf-lora/checkpoints/checkpoint-6/adapter_model.safetensors": "353a3e43b0c4d020ebe1fdd7687ba71678aafd285b74d97be099c24c9472bc82",
+    "gguf-lora/checkpoints/checkpoint-6/trainer_state.json": "382912d42f8af2af33dcd897d45bb13e659b187074c2e29d4ac3da7bf0292746",
+    "gguf-lora/merged/config.json": "446e311955d0d70653da30b0b64335f77bb7a6155835864daa103db7910c0e77",
+    "gguf-lora/merged/tokenizer.json": "b20a300b8e7aa22fe3cfe7c3dc5cf5f24863d59b56e92fcb7d180e8df39018a4",
+    "gguf-lora/merged/model.safetensors": "fdece4e994b820b9cc09a2821da4b27b12deb3f0359b1afd77b513646d508540",
+    "llama.cpp/convert_hf_to_gguf.py": "732e946a195ee3e2bb21b93210f6909605fa65622c882a3b25ca2a4e04c0967b",
+    "base.gguf": "24ec53fd7f88d1528584fa5e6bb79f48f3d1595e4c65891959962bb578ead5fb",
+    "merged.gguf": "f8f1805025f5c64ebb5354c3342cf0f3ea58b8d5921aa81c9d7c5710dbb5ec01"
+  },
+  "recipe": {
+    "backend": "cpu",
+    "seed": 7,
+    "max_steps": 6,
+    "lora_rank": 4,
+    "lora_alpha": 8,
+    "learning_rate": 0.005
+  },
+  "historicalMetrics": {
+    "train_examples": 3,
+    "eval_examples": 2,
+    "precision": "fp32",
+    "train_loss": 0.0,
+    "baseline_eval_loss": 0.0,
+    "eval_loss": 0.0
+  },
+  "tokenizerIds": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "specialIds": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "reconstructedTensors": 21,
+  "lowRankMatrixPairs": 14,
+  "changedFromBase": 0,
+  "maxAbsoluteReconstructionError": 0.0,
+  "converterCommit": "10e9780154365b191fb43ca4830659ef12def80f",
+  "reconvertedLayerSha256": {
+    "base.gguf": "24ec53fd7f88d1528584fa5e6bb79f48f3d1595e4c65891959962bb578ead5fb",
+    "merged.gguf": "f8f1805025f5c64ebb5354c3342cf0f3ea58b8d5921aa81c9d7c5710dbb5ec01"
+  },
+  "freshExportOptions": [
+    "--outtype",
+    "f16"
+  ],
+  "installedServingEvidence": "VALIDATION-20261206-NUTS-INSTALLED.md"
+}

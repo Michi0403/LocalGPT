@@ -41,3 +41,33 @@ with tempfile.TemporaryDirectory() as folder:
 print("Passed seven dataset admission controls and one recipe control.")
 '@ | & $Python -B - $trainer
 if ($LASTEXITCODE -ne 0) { throw 'LoRA input admission tests failed.' }
+
+# The serialized-tokenizer controls use the same installed dependency as training.
+@'
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+from tokenizers import Tokenizer, models
+
+spec = importlib.util.spec_from_file_location("localgpt_lora_trainer", sys.argv[1])
+trainer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(trainer)
+with tempfile.TemporaryDirectory() as folder:
+    base = Path(folder)
+    trainer.check_tokenizer_vocabulary(base)  # backend-specific tokenizer format
+    tokenizer = Tokenizer(models.WordLevel({"<unk>": 0}, unk_token="<unk>"))
+    tokenizer.add_special_tokens(["<unk>", "<pad>"])
+    tokenizer.save(str(base / "tokenizer.json"))
+    try:
+        trainer.check_tokenizer_vocabulary(base)
+    except trainer.TrainerError as error:
+        assert error.key == "base_model" and "no ordinary" in str(error)
+    else:
+        raise RuntimeError("The trainer accepted a special-token-only checkpoint")
+    tokenizer.add_tokens(["ordinary"])
+    tokenizer.save(str(base / "tokenizer.json"))
+    trainer.check_tokenizer_vocabulary(base)
+print("Passed three tokenizer vocabulary controls.")
+'@ | & $Python -B - $trainer
+if ($LASTEXITCODE -ne 0) { throw 'LoRA tokenizer admission tests failed.' }
