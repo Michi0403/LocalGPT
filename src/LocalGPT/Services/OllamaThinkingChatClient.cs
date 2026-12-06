@@ -91,6 +91,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// Stores the DevExpress AI function registry dependency used by <see cref="OllamaThinkingChatClient"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
     private readonly IDxAiFunctionRegistry? functionRegistry;
+    private readonly IDxAiFunctionCatalogService? functionCatalog;
     /// <summary>
     /// Stores the DevExpress AI function call recovery service dependency used by <see cref="OllamaThinkingChatClient"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
@@ -127,6 +128,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// <param name="formatterFactory">Chat response formatter factory dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="protocolResolver">Chat protocol resolver dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="promptConfigService">Prompt config service dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
+    /// <param name="functionCatalog">Persisted AI exposure policy for advertised and recovered tools.</param>
     /// <param name="functionRegistry">Devexpress ai function registry dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="functionCallRecovery">Devexpress ai function call recovery service dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="enableAutomaticTools">Value indicating whether enable automatic tools should apply to this operation.</param>
@@ -154,10 +156,12 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
         IReadOnlyCollection<string>? automaticFunctionAllowList = null,
         IChatSessionContext? sessionContext = null,
         bool fitContextToRequest = false,
-        CouncilExecutionIdentity? councilExecutionIdentity = null, CouncilContextDelivery? contextDelivery = null)
+        CouncilExecutionIdentity? councilExecutionIdentity = null, CouncilContextDelivery? contextDelivery = null,
+        IDxAiFunctionCatalogService? functionCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         this.contextDelivery = contextDelivery;
+        this.functionCatalog = functionCatalog;
         this.fitContextToRequest = fitContextToRequest;
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.councilRuntime = councilRuntime ?? throw new ArgumentNullException(nameof(councilRuntime));
@@ -602,9 +606,10 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                     ToolCalls = toolCalls
                 });
 
+                var eligibleFunctions = await GetAutomaticFunctionsAsync(cancellationToken, includeUnlisted: true).ConfigureAwait(false);
                 foreach (var call in toolCalls)
                 {
-                    var registryName = ResolveRegistryFunctionName(call.Function.Name);
+                    var registryName = ResolveRegistryFunctionName(call.Function.Name, eligibleFunctions);
                     var toolUpdate = councilRuntime.OllamaThinkingChatClientCreateStreamingStatusUpdate(
                         registryName is null
                             ? $"Ollama requested unknown function {call.Function.Name}; LocalGPT will return a denied tool result."

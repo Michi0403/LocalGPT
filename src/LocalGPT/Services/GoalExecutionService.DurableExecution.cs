@@ -632,7 +632,7 @@ public sealed partial class GoalExecutionService
                 .Select(receipt => receipt.StepKey)
         });
         var proposal = await TrySemanticPlanAsync(checkpoint.GoalText, request, configured,
-            snapshot.Functions.Where(item => item.AvailableToAi && !item.IsCoordinationOnly).ToArray(),
+            snapshot.GetAiExposedFunctions().Select(row => row.Function).Where(item => !item.IsCoordinationOnly).ToArray(),
             snapshot.Skills.Where(item => item.IsEnabled && item.IsOnline).ToArray(), models,
             cancellationToken, recoveryContext: cause).ConfigureAwait(false);
         var availableSlots = Math.Max(1, runtimePolicy.GetInt("GoalMaximumPlanSteps")) - failedIndex;

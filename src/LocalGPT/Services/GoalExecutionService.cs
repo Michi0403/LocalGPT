@@ -70,8 +70,8 @@ public sealed partial class GoalExecutionService(
         var configuredTeams = GetEligibleGoalTeams(
             await teams.GetTeamsAsync(cancellationToken: cancellationToken).ConfigureAwait(false),
             request.PreserveSelectedTeam, request.CouncilRequest.CouncilTeamKey);
-        var functions = snapshot.Functions
-            .Where(function => function.AvailableToAi && !function.IsCoordinationOnly &&
+        var functions = snapshot.GetAiExposedFunctions().Select(row => row.Function)
+            .Where(function => !function.IsCoordinationOnly &&
                 (function.SupportsAutomaticInvocation || function.SupportsDirectInvocation || function.SupportsDeferredApprovalRequest))
             .ToArray();
         var skills = snapshot.Skills.Where(skill => skill.IsEnabled && skill.IsOnline).ToArray();

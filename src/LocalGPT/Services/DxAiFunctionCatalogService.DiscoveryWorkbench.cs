@@ -7,6 +7,16 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed partial class DxAiFunctionCatalogService
 {
+    /// <summary>Returns callable runtime descriptors with their current, persisted AI exposure policies.</summary>
+    /// <param name="cancellationToken">Cancels the catalog read.</param>
+    /// <returns>All eligible functions before search, pagination or a request-specific allow-list.</returns>
+    public async Task<IReadOnlyList<(DxaichatFunctionInfo Function, DxAiFunctionCatalogEntry Policy)>> GetAiFunctionsAsync(CancellationToken cancellationToken = default)
+    {
+        var policies = await GetEntriesAsync(cancellationToken).ConfigureAwait(false);
+        var snapshot = new RuntimeCapabilityDirectorySnapshot { Functions = registry.GetFunctions(), CatalogEntries = policies };
+        return snapshot.GetAiExposedFunctions().Where(row => row.Function.SupportsDirectInvocation).ToList();
+    }
+
     /// <summary>Two-stage, persisted-policy-aware function discovery. Detail schemas are returned only when explicitly requested.</summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
@@ -16,21 +26,16 @@ public sealed partial class DxAiFunctionCatalogService
         try
         {
             ArgumentNullException.ThrowIfNull(request);
-            var enabled = (await GetEntriesAsync(cancellationToken).ConfigureAwait(false))
-                .Where(entry => entry.CatalogKey.StartsWith("dx:", StringComparison.OrdinalIgnoreCase) &&
-                                entry.IsAvailable && entry.IsEnabled && entry.ExposeToAiChat)
-                .ToDictionary(entry => entry.FunctionName, StringComparer.OrdinalIgnoreCase);
+            var directory = await GetAiFunctionsAsync(cancellationToken).ConfigureAwait(false);
             var tokens = (request.Query ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var results = registry.GetFunctions()
-                .Where(function => function.AvailableToAi && function.SupportsDirectInvocation && enabled.ContainsKey(function.Name))
-                .Select(function => new
+            var results = directory.Select(row => new
                 {
-                    Function = function,
-                    Policy = enabled[function.Name],
+                    row.Function,
+                    row.Policy,
                     Score = tokens.Sum(token =>
-                        function.Name.Contains(token, StringComparison.OrdinalIgnoreCase) ? 4 :
-                        function.Purpose.Contains(token, StringComparison.OrdinalIgnoreCase) ? 2 :
-                        function.Parameters.Contains(token, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                        row.Function.Name.Contains(token, StringComparison.OrdinalIgnoreCase) ? 4 :
+                        row.Function.Purpose.Contains(token, StringComparison.OrdinalIgnoreCase) ? 2 :
+                        row.Function.Parameters.Contains(token, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                 })
                 .Where(row => tokens.Length == 0 || row.Score > 0)
                 .OrderByDescending(row => row.Score)

@@ -25,6 +25,7 @@ namespace LocalGPT.Services;
 /// <param name="formatterFactory">Chat response formatter factory dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
 /// <param name="protocolResolver">Chat protocol resolver dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
 /// <param name="promptConfigService">Prompt config service dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
+/// <param name="functionCatalog">Persisted AI exposure policy supplied to native tool providers.</param>
 /// <param name="functionRegistry">Devexpress ai function registry dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
 /// <param name="functionCallRecovery">Devexpress ai function call recovery service dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
 /// <param name="sessionContext">Scoped chat/project identity propagated into provider-native automatic functions.</param>
@@ -40,6 +41,7 @@ public sealed class ProviderModelRuntimeService(
     IChatProtocolResolver protocolResolver,
     IPromptConfigService promptConfigService,
     IDxAiFunctionRegistry functionRegistry,
+    IDxAiFunctionCatalogService functionCatalog,
     IDxAiFunctionCallRecoveryService functionCallRecovery,
     IChatSessionContext sessionContext,
     IAmbientLocalGptContext ambientContext,
@@ -584,7 +586,7 @@ public sealed class ProviderModelRuntimeService(
                         automaticFunctionAllowList,
                         sessionContext,
                         fitContextToRequest,
-                        ambientContext.Current.ExecutionIdentity, contextDelivery),
+                        ambientContext.Current.ExecutionIdentity, contextDelivery, functionCatalog),
                     loggerFactory.CreateLogger($"AI.Ollama.{model.StableId}"));
             }
 

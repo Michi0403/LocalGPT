@@ -78,7 +78,7 @@ public sealed partial class OllamaThinkingChatClient
             cancellationToken.ThrowIfCancellationRequested();
             var requestMessages = messages.Select(CloneMessage).ToList();
             bool? think = councilRuntime.OllamaThinkingChatClientShouldSkipExplicitThinking(http.BaseAddress, model, logger) ? null : true;
-            var tools = BuildAutomaticTools();
+            var tools = await BuildAutomaticToolsAsync(cancellationToken).ConfigureAwait(false);
             var modelDetails = await councilRuntime.ResolveOllamaModelDetailsAsync(http, model, logger, cancellationToken).ConfigureAwait(false);
             if (modelDetails?.SupportsCompletion == false)
                 return (null, $"Ollama reports {string.Join(", ", modelDetails.Capabilities)} capability. {model} does not support chat");

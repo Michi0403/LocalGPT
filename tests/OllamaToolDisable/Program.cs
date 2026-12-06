@@ -28,6 +28,10 @@ foreach (var (lane, stream) in new[] {
             NullLogger<CouncilRuntimeService>.Instance);
         var prompts = Stub.Create<IPromptConfigService>((_, _) => Task.FromResult(string.Empty));
         var registry = new FixtureRegistry();
+        var directory = Stub.Create<IDxAiFunctionCatalogService>((method, _) => method.Name == "GetAiFunctionsAsync"
+            ? Task.FromResult<IReadOnlyList<(DxaichatFunctionInfo, DxAiFunctionCatalogEntry)>>(
+                registry.GetFunctions().Select(function => (function, new DxAiFunctionCatalogEntry { FunctionName = function.Name })).ToList())
+            : throw new InvalidOperationException(method.Name));
         var recovery = new FixtureRecovery();
         var formatter = new PassThrough();
         var endpoint = new Uri("http://127.0.0.1:19099");
@@ -36,7 +40,7 @@ foreach (var (lane, stream) in new[] {
             new OllamaCoreOptions { ModelName = "qa-fixture:latest", Uri = endpoint.ToString() },
             NullLogger.Instance, runtime, contextLength: 4096,
             formatterFactory: formatter, protocolResolver: formatter, promptConfigService: prompts,
-            functionRegistry: registry, functionCallRecovery: recovery,
+            functionRegistry: registry, functionCallRecovery: recovery, functionCatalog: directory,
             enableAutomaticTools: enabled, throwOnFailure: true);
         // Keep all provider traffic in-process and leave the installed endpoint untouched.
         var httpField = typeof(OllamaThinkingChatClient).GetField("http", BindingFlags.Instance | BindingFlags.NonPublic)!;

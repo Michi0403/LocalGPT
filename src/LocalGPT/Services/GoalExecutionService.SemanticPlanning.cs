@@ -73,6 +73,8 @@ public sealed partial class GoalExecutionService
                 .OrderByDescending(team => string.Equals(team.Key, request.CouncilRequest.CouncilTeamKey,
                     StringComparison.OrdinalIgnoreCase) ? int.MaxValue : Match(goalTerms, team.Key, team.DisplayName, team.Purpose))
                 .Take(16).ToList();
+            var exposedNames = functions.Select(function => function.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var requiredFunctions = request.RequiredFunctions.Where(exposedNames.Contains).ToArray();
             var relevantFunctions = functions
                 .OrderByDescending(function => request.RequiredFunctions.Contains(function.Name, StringComparer.OrdinalIgnoreCase)
                     ? int.MaxValue : Match(goalTerms, function.Name, function.Purpose))
@@ -94,13 +96,13 @@ public sealed partial class GoalExecutionService
                 goal = goalText,
                 previousFailure = recoveryContext,
                 explicitTeam,
-                requiredFunctions = request.RequiredFunctions,
+                requiredFunctions,
                 requiredCapabilities = request.RequiredCapabilities,
                 teams = relevantTeams.Select(team => new
                 {
                     team.Key, team.DisplayName, team.Purpose,
                     roles = team.Roles.Select(role => role.Role),
-                    functions = team.AllowedAutomaticFunctions,
+                    functions = team.AllowedAutomaticFunctions.Where(exposedNames.Contains),
                     capabilities = team.PreferredCapabilities
                 }),
                 functions = relevantFunctions.Select(function => new { function.Name, function.Purpose }),
@@ -134,7 +136,7 @@ public sealed partial class GoalExecutionService
                     goal = goalText,
                     previousFailure = recoveryContext,
                     explicitTeam,
-                    requiredFunctions = request.RequiredFunctions,
+                    requiredFunctions,
                     requiredCapabilities = request.RequiredCapabilities,
                     teams = relevantTeams.Take(4).Select(team => new { team.Key }),
                     functions = relevantFunctions.Take(8).Select(function => new { function.Name }),

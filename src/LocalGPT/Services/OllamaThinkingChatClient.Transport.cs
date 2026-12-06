@@ -41,7 +41,7 @@ public sealed partial class OllamaThinkingChatClient
                 logger.LogDebug(
                     "Skipping native tool metadata for Ollama model {Model} because this provider-qualified model rejected it earlier in the current LocalGPT process.",
                     model);
-                EnsureTextualDxFunctionFallbackPrompt(request);
+                await EnsureTextualDxFunctionFallbackPromptAsync(request, cancellationToken).ConfigureAwait(false);
                 request.Tools = null;
             }
 
@@ -106,7 +106,7 @@ public sealed partial class OllamaThinkingChatClient
                 {
                     withoutThinking.Dispose();
                     request.Think = true;
-                    EnsureTextualDxFunctionFallbackPrompt(request);
+                    await EnsureTextualDxFunctionFallbackPromptAsync(request, cancellationToken).ConfigureAwait(false);
                     request.Tools = null;
                     var (withoutTools, withoutToolsFailure) = await SendRequestOnceAsync(request, completionOption, cancellationToken).ConfigureAwait(false);
                     if (withoutTools is null)
@@ -148,7 +148,7 @@ public sealed partial class OllamaThinkingChatClient
                     model,
                     (int)response.StatusCode);
                 response.Dispose();
-                EnsureTextualDxFunctionFallbackPrompt(request);
+                await EnsureTextualDxFunctionFallbackPromptAsync(request, cancellationToken).ConfigureAwait(false);
                 request.Tools = null;
                 var fallback = await SendRequestOnceAsync(request, completionOption, cancellationToken).ConfigureAwait(false);
                 if (fallback.Response?.IsSuccessStatusCode == true)
@@ -172,7 +172,8 @@ public sealed partial class OllamaThinkingChatClient
     /// Ensures textual DevExpress function fallback prompt for <see cref="OllamaThinkingChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding Ollama thinking chat workflow.
     /// </summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
-    private void EnsureTextualDxFunctionFallbackPrompt(OllamaChatRequest request)
+    /// <param name="cancellationToken">Cancels the policy read.</param>
+    private async Task EnsureTextualDxFunctionFallbackPromptAsync(OllamaChatRequest request, CancellationToken cancellationToken)
     {
         try
         {
@@ -185,7 +186,7 @@ public sealed partial class OllamaThinkingChatClient
             }
 
             var nativeNames = request.Tools?.Select(tool => tool.Function.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var functions = GetAutomaticFunctions()
+            var functions = (await GetAutomaticFunctionsAsync(cancellationToken).ConfigureAwait(false))
                 .Where(function => nativeNames is null || nativeNames.Contains(ToOllamaToolName(function.Name))).ToList();
             ValidateUniqueAutomaticToolNames(functions);
             if (functions.Count == 0)
@@ -196,9 +197,12 @@ public sealed partial class OllamaThinkingChatClient
             // registry remains fully accessible through dxai.tools.discover/invoke.
             // Keep explicit strict/preferred tool lists intact.
             var functionNames = functions.Select(function => function.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var advertisedFunctions = automaticFunctionAllowList is null && functions.Count > 48 &&
-                functionNames.Contains("dxai.tools.discover") && functionNames.Contains("dxai.tools.preview") &&
-                functionNames.Contains("dxai.tools.invoke")
+            var hasBroker = functionNames.Contains("dxai.tools.discover") && functionNames.Contains("dxai.tools.preview") &&
+                functionNames.Contains("dxai.tools.invoke");
+            var discoveryGuidance = hasBroker
+                ? "If another registered capability is needed, first call dxai.tools.discover with a narrow search query; use dxai.tools.preview with the exact name and parameters to get a previewFingerprint, then call dxai.tools.invoke with that fingerprint. Preserve approval requirements. Only report a capability gap if discovery confirms it is unavailable."
+                : "Use only names in the exact function directory below.";
+            var advertisedFunctions = automaticFunctionAllowList is null && functions.Count > 48 && hasBroker
                 ? functions.Where(function =>
                     function.Name.StartsWith("dxai.tools.", StringComparison.OrdinalIgnoreCase) ||
                     function.Name.StartsWith("chat.upload_workspace_", StringComparison.OrdinalIgnoreCase)).ToList()
@@ -215,7 +219,7 @@ public sealed partial class OllamaThinkingChatClient
                 If a function is genuinely needed, emit one standalone JSON object with exactly this shape and no invented function name:
                 {"functionName":"exact.registry.name","arguments":{}}
                 LocalGPT will validate the exact registry name, apply normal automatic/deferred approval policy, execute it when permitted, display the tool activity, return the tool result, and then continue your response.
-                Do not guess a function name. If another registered capability is needed, first call dxai.tools.discover with a narrow search query; use dxai.tools.preview with the exact name and parameters to get a previewFingerprint, then call dxai.tools.invoke with that fingerprint. Preserve approval requirements. Only report a capability gap if discovery confirms it is unavailable.
+                Do not guess a function name. {{{discoveryGuidance}}}
                 Exact automatic/deferred function directory for this request:
                 {{{functionDirectory}}}
                 """
