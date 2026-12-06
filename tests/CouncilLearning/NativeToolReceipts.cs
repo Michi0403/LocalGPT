@@ -4,7 +4,14 @@ using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
+using LocalGPT.Components.Shared;
+using LocalGPT.Services.Localization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 internal static class NativeToolReceipts
@@ -56,6 +63,47 @@ internal static class NativeToolReceipts
         if ((await audit.GetOperationAsync(failure.OperationId))?.Status != "InvalidParameters" ||
             (await audit.GetOperationAsync(success.OperationId))?.Status != "Translated")
             throw new InvalidOperationException("SQLite no longer contains both native registry operation receipts.");
+        await VerifyDigestLabelsAsync(candidate.Evidence[0]);
+    }
+
+    private static async Task VerifyDigestLabelsAsync(CouncilLearningEvidence native)
+    {
+        var view = new CouncilLearningCandidates();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var localization = DispatchProxy.Create<ILocalGptLocalizationService, TestPolicy>();
+        view.GetType().GetProperty("Localization", flags)!.SetValue(view, localization);
+        var fragment = view.GetType().GetMethod("ReceiptDigests", flags)!;
+        using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        async Task<string> Render(CouncilLearningEvidence receipt, bool related) =>
+            await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<DigestMarkup>(
+                ParameterView.FromDictionary(new Dictionary<string, object?>
+                {
+                    [nameof(DigestMarkup.Content)] = fragment.Invoke(view, [receipt, related])
+                }))).ToHtmlString());
+
+        foreach (var related in new[] { false, true })
+        {
+            var html = await Render(native, related);
+            if (!html.Contains($"Operation ID SHA-256 <code>{native.SourceSha256}</code>") ||
+                !html.Contains($"Parameter schema SHA-256 <code>{native.RelatedSourceSha256}</code>") ||
+                html.Contains("Response SHA-256"))
+                throw new InvalidOperationException("The native operation or schema digest was mislabeled.");
+        }
+        var response = new CouncilLearningEvidence { EvidenceKind = "StructuredResponse", SourceSha256 = "response-digest",
+            RelatedSourceSha256 = "related-digest" };
+        var primary = await Render(response, false);
+        var observation = await Render(response, true);
+        if (!primary.Contains("Response SHA-256 <code>response-digest</code>") || primary.Contains("Operation ID SHA-256") ||
+            !observation.Contains("Source SHA-256 <code>response-digest</code>") ||
+            !observation.Contains("Related source SHA-256 <code>related-digest</code>"))
+            throw new InvalidOperationException("A structured response or related observation lost its digest label.");
+    }
+
+    private sealed class DigestMarkup : ComponentBase
+    {
+        [Parameter] public RenderFragment? Content { get; set; }
+        protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, Content);
     }
 
     private sealed class Initialized : IDatabaseInitializationService

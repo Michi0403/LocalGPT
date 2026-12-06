@@ -158,7 +158,7 @@ try
     Require((await service.GetEvidenceAsync()).Count(item => item.Evaluator == "council.source.commit" &&
         item.ExecutionConditionsSha256 == null) == 1, "An ambiguous author transmission qualified.");
     await NativeToolReceipts.VerifyAsync(factory, service, controls, result, route);
-    Console.WriteLine("PASS Codex testing: SQLite journal ownership, attribution, restart/deduplication, triage/reminders, consent-bound reconciliation, receiver readback, input-fingerprint admission and native DX schema recovery.");
+    Console.WriteLine("PASS Codex testing: SQLite journal ownership, attribution, restart/deduplication, triage/reminders, consent-bound reconciliation, receiver readback, input-fingerprint admission, native DX schema recovery and rendered evidence digest labels.");
 }
 finally
 {
@@ -173,6 +173,7 @@ public class TestPolicy : DispatchProxy
         (method?.Name, args?[0]) switch
         {
             ("GetInt", "CouncilLearningEnabled") => Enabled ? 1 : 0,
+            ("GetText", string source) => source,
             ("GetInt", "CouncilLearningReminderHours") => 24,
             ("GetInt", "CouncilLearningSummaryEvidenceCount") => 5,
             ("GetLong", "MaxSingleFileBytes") => 4L,

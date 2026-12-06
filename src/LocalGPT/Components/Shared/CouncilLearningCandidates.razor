@@ -27,16 +27,23 @@
                     @foreach (var candidate in visible)
                     {
                         var latest = candidate.Evidence[0];
+                        var nativeParameters = latest.EvidenceKind == "NativeParameterValidation";
                         <details @key="candidate.Id">
                             <summary>@latest.Role · @latest.RouteKey · @T(candidate.State) · @latest.Evaluator</summary>
                             <dl>
                                 <dt>@T("Council team")</dt><dd>@latest.TeamKey</dd>
                                 <dt>@T("Model revision")</dt><dd>@(string.IsNullOrEmpty(latest.ModelRevision) ? T("Unavailable") : latest.ModelRevision)</dd>
-                                <dt>@T("Reason")</dt><dd>@T("The coordinator rejected a structured response.") @latest.Evaluator (@latest.EvaluatorRevision)</dd>
+                                <dt>@T("Reason")</dt><dd>@T(nativeParameters
+                                    ? "The registry rejected tool arguments before dispatch."
+                                    : "The coordinator rejected a structured response.") @latest.Evaluator (@latest.EvaluatorRevision)</dd>
                                 <dt>@T("Observed history")</dt>
                                 <dd>@candidate.Evidence.Count(item => item.Passed == false) @T("failed") · @candidate.Evidence.Count(item => item.Passed == true) @T("passed")</dd>
-                                <dt>@T("Proposed intervention")</dt><dd>@T("Review a failed response against the required schema and prepare role-specific guidance.")</dd>
-                                <dt>@T("Expected benefit")</dt><dd>@T("Fewer invalid responses for this evaluator.")</dd>
+                                <dt>@T("Proposed intervention")</dt><dd>@T(nativeParameters
+                                    ? "Compare the tool arguments with the registered parameter schema and prepare role-specific guidance."
+                                    : "Review a failed response against the required schema and prepare role-specific guidance.")</dd>
+                                <dt>@T("Expected benefit")</dt><dd>@T(nativeParameters
+                                    ? "Fewer calls rejected for invalid arguments."
+                                    : "Fewer invalid responses for this evaluator.")</dd>
                                 <dt>@T("Evaluation required")</dt><dd>@T("Compare the current and proposed guidance on independent held-out tasks using this route and evaluator revision.")</dd>
                                 <dt>@T("Policy approval history")</dt>
                                 <dd>
@@ -82,7 +89,7 @@
                                 {
                                     <li><a href="@($"/Chat?rejoinCouncilRunId={receipt.RunId:D}")">@receipt.ObservedUtc.ToString("u") · @receipt.Phase · @T(receipt.Passed == true ? "Passed" : "Failed")</a>
                                         <br />@T("Receipt ID") <code>@receipt.Id</code>
-                                        <br />@T("Response SHA-256") <code>@receipt.SourceSha256</code></li>
+                                        @ReceiptDigests(receipt, false)</li>
                                 }
                             </ul>
                             @if (candidate.Evidence.Count > Candidates.SummaryEvidenceCount && !history.Contains(candidate.Id))
@@ -99,11 +106,7 @@
                                         <li><a href="@($"/Chat?rejoinCouncilRunId={observation.RunId:D}")">@observation.ObservedUtc.ToString("u") · @observation.Evaluator</a>
                                             · @(string.IsNullOrEmpty(observation.RouteKey) ? T("Council team") : observation.RouteKey) @observation.Role
                                             <br />@T("Receipt ID") <code>@observation.Id</code>
-                                            <br />@T("Source SHA-256") <code>@observation.SourceSha256</code>
-                                            @if (!string.IsNullOrEmpty(observation.RelatedSourceSha256))
-                                            {
-                                                <br />@T("Related source SHA-256") <code>@observation.RelatedSourceSha256</code>
-                                            }
+                                            @ReceiptDigests(observation, true)
                                         </li>
                                     }
                                 </ul>
@@ -143,6 +146,22 @@
     private IReadOnlyList<CouncilLearningCandidate> visible => Candidates.Filter(candidates, state, filter);
 
     private string T(string source) => Localization.GetText(source);
+
+    private RenderFragment ReceiptDigests(CouncilLearningEvidence receipt, bool relatedObservation) => @<text>
+        @if (receipt.EvidenceKind == "NativeParameterValidation")
+        {
+            <br />@T("Operation ID SHA-256") <code>@receipt.SourceSha256</code>
+            <br />@T("Parameter schema SHA-256") <code>@receipt.RelatedSourceSha256</code>
+        }
+        else
+        {
+            <br />@T(relatedObservation ? "Source SHA-256" : "Response SHA-256") <code>@receipt.SourceSha256</code>
+            @if (relatedObservation && !string.IsNullOrEmpty(receipt.RelatedSourceSha256))
+            {
+                <br />@T("Related source SHA-256") <code>@receipt.RelatedSourceSha256</code>
+            }
+        }
+    </text>;
 
     protected override async Task OnInitializedAsync()
     {
