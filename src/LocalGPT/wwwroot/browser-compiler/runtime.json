@@ -2,6 +2,7 @@
   "providerId": "browser-wasix-clang",
   "executionLocation": "client-browser",
   "sdkVersion": "0.8.0",
+  "sdkSha256": "7616bd5d8d889cb2bb370942f3660ec4a9b6c97d72d92cf7417edfffa958c7d3",
   "compilerPackage": "browsercc@0.1.1",
   "compilerSha256": "a937c2588bef53124ebcb4909248393fdf4b08c9baec254d071a6bf1d3b57d9a",
   "compilerFiles": {

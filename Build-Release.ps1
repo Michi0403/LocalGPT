@@ -15,6 +15,7 @@ param(
     [string]$DocumentationCacheRoot = "",
     [switch]$DisableDocumentationToolProvisioning,
     [string]$ReleaseOutputRoot = "",
+    [string]$ToolchainArtifactsDirectory = "",
     [switch]$ForceRebuildArtifacts,
     [switch]$AllowMissingDevExpressLicense,
     [ValidateSet("Auto", "Off", "Require")]
@@ -49,6 +50,8 @@ Initialize-BuildConsoleEncoding
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'build/RepositoryBuildLock.Common.ps1')
 $repositoryBuildLock = Enter-LocalGptRepositoryBuildLock -RepositoryRoot $root -Operation 'the release build'
+$restoredToolchains = $null
+$previousPreparedHyperlightRoot = $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES
 try {
 $buildStorageScript = Join-Path $root 'build/RepositoryBuildStorage.Common.ps1'
 if (-not (Test-Path -LiteralPath $buildStorageScript -PathType Leaf)) { throw "Repository build-storage helper is missing: $buildStorageScript" }
@@ -58,6 +61,11 @@ if ([string]::IsNullOrWhiteSpace($env:LOCALGPT_HYPERLIGHT_BUILD_CACHE)) {
     $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE = Join-Path $buildStorage.Root 'hyperlight-build-cache'
 }
 Write-Host "[Build stage: preflight] LocalGPT: configuration=$Configuration; runtime=$Runtime; compileOnly=$CompileOnly." -ForegroundColor Cyan
+if ($ToolchainArtifactsDirectory) {
+    $restoredToolchains = Join-Path $buildStorage.Temp ('release-toolchains-' + [guid]::NewGuid().ToString('N'))
+    & (Join-Path $root 'build/Restore-ReleaseToolchainArtifacts.ps1') -ArtifactDirectory $ToolchainArtifactsDirectory -OutputDirectory $restoredToolchains
+    $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES = Join-Path $restoredToolchains 'hyperlight-bundles'
+}
 if ($CompileOnly) {
     $compileTargets = if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
         'src/LocalGPTWebviewWrapper.sln'
@@ -69,13 +77,18 @@ if ($CompileOnly) {
     & (Join-Path $root 'build/Invoke-ReleaseCompileValidation.ps1') -Target $compileTargets -Configuration $Configuration -DotNetWorkloads $DotNetWorkloads
     return
 }
-foreach ($browserInput in @('LOCALGPT_BROWSER_COMPILER_SDK', 'LOCALGPT_BROWSER_COMPILER_CLANG')) {
-    if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($browserInput))) {
-        throw "Release packaging requires $browserInput. Supply the reviewed offline browser compiler inputs documented in docs/reference/browser-wasix-compiler.md."
+if ($restoredToolchains) {
+    $browserCompilerSdk = Join-Path $restoredToolchains 'browser-compiler/wasmer-sdk'
+    $browserCompilerClang = Join-Path $restoredToolchains 'browser-compiler/browsercc'
+} else {
+    foreach ($browserInput in @('LOCALGPT_BROWSER_COMPILER_SDK', 'LOCALGPT_BROWSER_COMPILER_CLANG')) {
+        if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($browserInput))) {
+            throw "Release packaging requires $browserInput. Supply the reviewed offline browser compiler inputs documented in docs/reference/browser-wasix-compiler.md."
+        }
     }
+    $browserCompilerSdk = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_SDK).Path
+    $browserCompilerClang = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_CLANG).Path
 }
-$browserCompilerSdk = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_SDK).Path
-$browserCompilerClang = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_CLANG).Path
 & (Join-Path $root 'build/Provision-BrowserCompilerToolchain.ps1') -ValidateOnly `
     -SdkPackageDirectory $browserCompilerSdk -ClangPackageDirectory $browserCompilerClang
 & (Join-Path $root 'build/Assert-ThirdPartyNotices.ps1') -RepositoryRoot $root
@@ -1201,9 +1214,10 @@ if ($sharedWirePackageDirectory) {
 
 # Compile the dependency-light installer before the multi-hour documentation/notarization lane.
 # This deliberately catches setup-only source failures while the release can still fail cheaply.
+$installerPreflightProperties = @('-p:RuntimeIdentifier=', '-p:RuntimeIdentifiers=')
 Write-Host "Preflighting the LocalGPT installer compile before expensive documentation and native packaging..." -ForegroundColor Cyan
-Invoke-DotNet -Arguments @("restore", $setupProject, "--disable-parallel", "--force-evaluate") -FailureMessage "LocalGPT installer preflight restore failed."
-Invoke-DotNet -Arguments @("build", $setupProject, "-c", $Configuration, "--no-restore", "-maxcpucount:1") -FailureMessage "LocalGPT installer preflight compile failed."
+Invoke-DotNet -Arguments (@("restore", $setupProject, "--disable-parallel", "--force-evaluate") + $installerPreflightProperties) -FailureMessage "LocalGPT installer preflight restore failed."
+Invoke-DotNet -Arguments (@("build", $setupProject, "-c", $Configuration, "--no-restore", "-maxcpucount:1") + $installerPreflightProperties) -FailureMessage "LocalGPT installer preflight compile failed."
 Write-Host "LocalGPT installer compile preflight passed." -ForegroundColor Green
 
 Prepare-LocalGptDocumentation
@@ -1298,5 +1312,14 @@ Write-Host "Protocol package cache: $(Join-Path $artifacts $wirePackageName)" -F
 Write-Host "Release-packaging package cache: $(Join-Path $artifacts $releasePackagingPackageName)" -ForegroundColor Green
 }
 finally {
-    $repositoryBuildLock.Dispose()
+    try {
+        if ($restoredToolchains) {
+            $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES = $previousPreparedHyperlightRoot
+            if (Test-Path -LiteralPath $restoredToolchains) {
+                Remove-Item -LiteralPath $restoredToolchains -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } finally {
+        $repositoryBuildLock.Dispose()
+    }
 }

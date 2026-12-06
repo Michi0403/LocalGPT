@@ -1,6 +1,6 @@
 # Hyperlight runtime packages
 
-Run **Build Hyperlight runtime packages** from the repository’s Actions tab. The manual workflow uses one standard arm64 macOS runner. It downloads pinned launchers and architecture-specific guest initrds, signs the macOS launcher with its hypervisor entitlement, creates one data-only NuGet package per supported target, and restores and verifies every package. It runs without a guest hypervisor.
+Run **Prepare LocalGPT release toolchains** from the repository’s Actions tab. The manual workflow uses one standard arm64 macOS runner. It downloads pinned launchers and architecture-specific guest initrds, signs the macOS launcher with its hypervisor entitlement, creates one data-only NuGet package per supported target, and restores and verifies every package. It runs without a guest hypervisor.
 
 | Release name | Runtime identifier | Hyperlight 0.19.1 |
 | --- | --- | --- |
@@ -15,7 +15,15 @@ Hyperlight 0.19.1 supplies a macOS launcher for Apple silicon. The existing Inte
 
 ## Produce and consume a release feed
 
-The workflow uploads a short-lived artifact containing the packages, the pinned input catalog and `SHA256SUMS.txt`. Enable **Publish to GitHub Packages** on the default branch to publish under the repository owner’s NuGet feed. Choose a new package version when the published package contents change. Keep the matching checksum manifest with the release inputs.
+Extract the `localgpt-release-toolchains` workflow artifact and pass its directory to the normal release script.
+
+```powershell
+./Build-Release.ps1 -ToolchainArtifactsDirectory /path/to/localgpt-release-toolchains
+```
+
+The script restores the five packages from the local feed, checks their hashes and verifies each target’s runtime files. It also checks the BrowserCC and Wasmer SDK archives included under `browser-compiler`. These browser assets are shared by every application target. The regular package and WSL build paths consume the restored files. Your release output directory still contains the application packages and upload checksums.
+
+The workflow artifact includes the package version, pinned input catalog and `SHA256SUMS.txt`. Enable **Publish to GitHub Packages** on the default branch to publish just the NuGet packages under the repository owner’s feed. Choose a new package version when the published package contents change. Keep the matching checksum manifest with the release inputs.
 
 Standard runner compute and public package storage are free for public repositories and packages. GitHub initially makes a newly published NuGet package private. The five 0.19.1 packages total about 1.26 GB, so the owner’s private storage allowance and artifact retention matter. See the [GitHub-hosted runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) and [GitHub Packages billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages).
 
@@ -23,9 +31,13 @@ Build the same feed locally on macOS with PowerShell 7.4 or later and the reposi
 
 ```powershell
 ./build/New-HyperlightRuntimePackages.ps1 -OutputDirectory /path/to/nuget-feed -CacheDirectory /path/to/hyperlight-cache
+./build/Restore-BrowserCompilerReleaseInputs.ps1 -Download `
+  -ArchiveDirectory /path/to/nuget-feed/browser-compiler `
+  -OutputDirectory /path/to/reviewed-browser-inputs
+./Build-Release.ps1 -ToolchainArtifactsDirectory /path/to/nuget-feed
 ```
 
-Restore from the workflow artifact or an authenticated HTTPS NuGet feed. Supply the checksum manifest from the matching trusted workflow output. The restored directory becomes the release input for native and cross-builds.
+To restore the Hyperlight inputs separately, use the workflow artifact as a local feed or provide an authenticated HTTPS NuGet feed. Supply the checksum manifest from the matching trusted workflow output and set the normal browser input environment variables to the reviewed browser directories.
 
 ```powershell
 ./build/Restore-HyperlightRuntimePackages.ps1 `

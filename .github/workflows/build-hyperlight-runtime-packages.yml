@@ -1,4 +1,4 @@
-name: Build Hyperlight runtime packages
+name: Prepare LocalGPT release toolchains
 
 on:
   workflow_dispatch:
@@ -34,16 +34,19 @@ jobs:
         run: |
           $feed = Join-Path $env:RUNNER_TEMP 'hyperlight-feed'
           $cache = Join-Path $env:RUNNER_TEMP 'hyperlight-downloads'
-          $prepared = Join-Path $env:RUNNER_TEMP 'hyperlight-prepared'
+          $prepared = Join-Path $env:RUNNER_TEMP 'localgpt-toolchains-prepared'
           $version = @{}
           if ($env:HYPERLIGHT_PACKAGE_VERSION) { $version.PackageVersion = $env:HYPERLIGHT_PACKAGE_VERSION }
           ./build/New-HyperlightRuntimePackages.ps1 -OutputDirectory $feed -CacheDirectory $cache @version
-          ./build/Restore-HyperlightRuntimePackages.ps1 -Source $feed -ChecksumManifest (Join-Path $feed 'SHA256SUMS.txt') -OutputDirectory $prepared @version
+          $browserArchives = Join-Path $feed 'browser-compiler'
+          $browserCheck = Join-Path $env:RUNNER_TEMP 'localgpt-browser-check'
+          ./build/Restore-BrowserCompilerReleaseInputs.ps1 -ArchiveDirectory $browserArchives -OutputDirectory $browserCheck -Download
+          ./build/Restore-ReleaseToolchainArtifacts.ps1 -ArtifactDirectory $feed -OutputDirectory $prepared
           'Built and restored win-x64, win-arm64, linux-arm64, linux-x64 and osx-arm64.' >> $env:GITHUB_STEP_SUMMARY
           'Intel macOS remains unsupported by upstream Hyperlight 0.19.1.' >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7
         with:
-          name: hyperlight-runtime-packages
+          name: localgpt-release-toolchains
           path: ${{ runner.temp }}/hyperlight-feed
           compression-level: 0
           retention-days: 7
