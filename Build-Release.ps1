@@ -551,7 +551,7 @@ function Test-VersionDirectoryName {
 }
 
 function Test-ExistingReleaseBundleComplete {
-    param([Parameter(Mandatory)][string]$Version, [string[]]$RequiredArtifacts = @())
+    param([Parameter(Mandatory)][string]$Version, [string[]]$RequiredArtifacts = @(), [string[]]$RequiredSupportArtifacts = @())
     $versionDirectory = Join-Path $artifacts $Version
     $sourceFingerprintPath = Join-Path $versionDirectory 'SOURCE-SHA256.txt'
     if (-not (Test-Path -LiteralPath $sourceFingerprintPath -PathType Leaf)) { return $false }
@@ -573,7 +573,7 @@ function Test-ExistingReleaseBundleComplete {
         if (-not [string]::Equals($expectedHash, $actualHash, [StringComparison]::Ordinal)) { return $false }
         [void]$manifestNames.Add($name)
     }
-    $requiredBundleNames = @($wirePackageName, $releasePackagingPackageName, "LocalGPT-$Version.pdf", 'THIRD-PARTY-NOTICES.txt') + $RequiredArtifacts
+    $requiredBundleNames = @($wirePackageName, $releasePackagingPackageName, "LocalGPT-$Version.pdf", 'THIRD-PARTY-NOTICES.txt') + $RequiredArtifacts + $RequiredSupportArtifacts
     foreach ($requiredBundleName in $requiredBundleNames) {
         if (-not $manifestNames.Contains($requiredBundleName)) { return $false }
     }
@@ -647,14 +647,16 @@ function Complete-ReleaseBundle {
         [Parameter(Mandatory)][string]$ReleasePackagingPackagePath,
         [Parameter(Mandatory)][string]$SetupIconPath,
         [Parameter(Mandatory)][bool]$RequireWindowsX64Setup,
-        [Parameter(Mandatory)][string[]]$RequiredArtifacts
+        [Parameter(Mandatory)][string[]]$RequiredArtifacts,
+        [string[]]$ReleaseSupportPaths = @()
     )
 
     $versionDirectory = Join-Path $artifacts $Version
     if ($ForceRebuildArtifacts -and (Test-Path -LiteralPath $versionDirectory -PathType Container)) {
         Remove-Item -LiteralPath $versionDirectory -Recurse -Force
     }
-    if ((Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts) -and -not $ForceRebuildArtifacts) {
+    $supportNames = @($ReleaseSupportPaths | ForEach-Object { [IO.Path]::GetFileName($_) })
+    if ((Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts -RequiredSupportArtifacts $supportNames) -and -not $ForceRebuildArtifacts) {
         Write-Host "Upload-ready release bundle already exists and all SHA-256 entries validate: $versionDirectory" -ForegroundColor Green
         return
     }
@@ -687,7 +689,7 @@ function Complete-ReleaseBundle {
         Move-OrReuseReleaseFile -SourcePath $zipPath -DestinationDirectory $versionDirectory -Move | Out-Null
     }
     Move-OrReuseReleaseFile -SourcePath $DocumentationPdfPath -DestinationDirectory $versionDirectory -Move | Out-Null
-    foreach ($supportFile in @($ReadmePath, $LicensePath, $ThirdPartyNoticesPath, $WireProtocolPackagePath, $ReleasePackagingPackagePath, $SetupIconPath)) {
+    foreach ($supportFile in (@($ReadmePath, $LicensePath, $ThirdPartyNoticesPath, $WireProtocolPackagePath, $ReleasePackagingPackagePath, $SetupIconPath) + $ReleaseSupportPaths)) {
         if (-not (Test-Path -LiteralPath $supportFile -PathType Leaf)) { throw "Required upload-ready release file is missing: $supportFile" }
         Move-OrReuseReleaseFile -SourcePath $supportFile -DestinationDirectory $versionDirectory | Out-Null
     }
@@ -707,7 +709,7 @@ function Complete-ReleaseBundle {
         "$hash  $($file.Name)"
     }
     [IO.File]::WriteAllLines($checksumPath, [string[]]$checksumLines, (New-Object Text.UTF8Encoding($false)))
-    if (-not (Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts)) { throw "Release bundle checksum verification failed after assembly: $versionDirectory" }
+    if (-not (Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts -RequiredSupportArtifacts $supportNames)) { throw "Release bundle checksum verification failed after assembly: $versionDirectory" }
     Write-Host "Upload-ready release bundle: $versionDirectory" -ForegroundColor Green
 }
 
@@ -1173,7 +1175,26 @@ Write-Host "Release host $releaseHost selected runtime(s): $($displayRuntimes -j
 $requiredReleaseArtifacts = @(foreach ($rid in @($runtimes) + @($wslLinuxRuntimes)) {
     Get-RequiredRuntimeArtifactNames -Rid $rid -Version $appVersion
 })
-if (-not $ForceRebuildArtifacts -and -not $SkipReleaseBundle -and (Test-ExistingReleaseBundleComplete -Version $appVersion -RequiredArtifacts $requiredReleaseArtifacts)) {
+$hyperlightPackageRids = @()
+$hyperlightSupportNames = @()
+$hyperlightPackageVersion = ''
+if (-not $SkipReleaseBundle) {
+    $hyperlightInputs = Get-Content -LiteralPath (Join-Path $root 'build/HyperlightRuntimePackages/inputs.json') -Raw | ConvertFrom-Json
+    $suppliedRids = @()
+    $hyperlightPackageVersion = $hyperlightInputs.protocolVersion.TrimStart('v')
+    if ($restoredToolchains) {
+        $hyperlightPackageVersion = (Get-Content -LiteralPath (Join-Path $ToolchainArtifactsDirectory 'PACKAGE-VERSION.txt') -Raw).Trim()
+        $suppliedRids = @(Get-ChildItem -LiteralPath (Join-Path $restoredToolchains 'hyperlight-bundles') -Directory | ForEach-Object Name)
+    }
+    $selectedRids = @($runtimes) + @($wslLinuxRuntimes) + $suppliedRids
+    $hyperlightPackageRids = @($hyperlightInputs.drivers.PSObject.Properties.Name | Where-Object { $_ -cin $selectedRids })
+    if ($hyperlightPackageRids.Count -gt 0) {
+        $hyperlightSupportNames = @('PACKAGE-VERSION.txt', 'inputs.json') + @(
+            $hyperlightPackageRids | ForEach-Object { "LocalGPT.Hyperlight.$_.$hyperlightPackageVersion.nupkg" }
+        )
+    }
+}
+if (-not $ForceRebuildArtifacts -and -not $SkipReleaseBundle -and (Test-ExistingReleaseBundleComplete -Version $appVersion -RequiredArtifacts $requiredReleaseArtifacts -RequiredSupportArtifacts $hyperlightSupportNames)) {
     Write-Host "Release $appVersion already contains all requested packages, and its SHA-256 checksums match: $(Join-Path $artifacts $appVersion)" -ForegroundColor Green
     return
 }
@@ -1192,6 +1213,15 @@ $deferMacNotarization = $releaseHost -eq 'macOS' -and @($runtimes | Where-Object
     (-not $AllowUnsignedMacPackages)
 & (Join-Path $root 'build/Initialize-MacReleaseTrust.ps1') -ProductName 'LocalGPT' -SelectedRuntimes @($runtimes) -AllowUnsignedMacPackages:$AllowUnsignedMacPackages
 $requiresNativePackaging = @($runtimes | Where-Object { -not $_.StartsWith('win-') }).Count -gt 0
+
+$hyperlightReleaseFiles = @()
+if ($hyperlightPackageRids.Count -gt 0) {
+    Write-Host "[Build stage: preflight] Preparing public Hyperlight NuGets for $($hyperlightPackageRids -join ', ')." -ForegroundColor Cyan
+    $hyperlightReleaseFiles = @(& (Join-Path $root 'build/Resolve-HyperlightReleasePackageFiles.ps1') `
+        -RuntimeIdentifier $hyperlightPackageRids -PackageVersion $hyperlightPackageVersion `
+        -ResumeDirectory $script:runtimeResumeDirectory -DownloadCache (Join-Path $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE 'downloads') `
+        -ArtifactDirectory $ToolchainArtifactsDirectory)
+}
 
 New-Item -ItemType Directory -Path $artifacts -Force | Out-Null
 Remove-Item -LiteralPath $documentationCacheRoot -Recurse -Force -ErrorAction SilentlyContinue
@@ -1291,7 +1321,8 @@ try {
             -ReleasePackagingPackagePath $releasePackagingPackage `
             -SetupIconPath (Join-Path $root "src/LocalGPT/wwwroot/favicon.ico") `
             -RequireWindowsX64Setup $requireWinX64Setup `
-            -RequiredArtifacts $requiredReleaseArtifacts
+            -RequiredArtifacts $requiredReleaseArtifacts `
+            -ReleaseSupportPaths $hyperlightReleaseFiles
     }
     else {
         Write-Host 'Skipping the upload-ready version bundle because this is a delegated Linux release child.' -ForegroundColor DarkCyan

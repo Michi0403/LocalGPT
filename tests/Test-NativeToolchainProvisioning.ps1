@@ -18,7 +18,23 @@ if (!(Test-Path -LiteralPath (Join-Path $payload 'wwwroot/browser-compiler/toolc
 $feed = Join-Path $ScratchRoot 'native-local-feed'
 $restored = Join-Path $ScratchRoot 'native-restored-feed'
 & (Join-Path $build 'New-HyperlightRuntimePackages.ps1') -OutputDirectory $feed -CacheDirectory (Join-Path $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE 'downloads') -RuntimeIdentifier $RuntimeIdentifier
-& (Join-Path $build 'Restore-ReleaseToolchainArtifacts.ps1') -ArtifactDirectory $feed -OutputDirectory $restored
+$version = (Get-Content -LiteralPath (Join-Path $feed 'PACKAGE-VERSION.txt') -Raw).Trim()
+$package = "LocalGPT.Hyperlight.$RuntimeIdentifier.$version.nupkg"
+$releaseFiles = @(& (Join-Path $build 'Resolve-HyperlightReleasePackageFiles.ps1') -RuntimeIdentifier $RuntimeIdentifier `
+    -PackageVersion $version -ArtifactDirectory $feed -ResumeDirectory (Join-Path $ScratchRoot 'native-release-resume') `
+    -DownloadCache (Join-Path $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE 'downloads'))
+$release = Join-Path $ScratchRoot 'native-release-bundle'
+$null = [IO.Directory]::CreateDirectory($release)
+foreach ($file in $releaseFiles) { Copy-Item -LiteralPath $file -Destination $release }
+if ((Get-FileHash -LiteralPath (Join-Path $feed $package)).Hash -cne (Get-FileHash -LiteralPath (Join-Path $release $package)).Hash) {
+    throw 'The verified Hyperlight NuGet was changed while staging it for the public release.'
+}
+[IO.File]::WriteAllText((Join-Path $release 'README.md'), 'Release documentation')
+$checksums = foreach ($file in Get-ChildItem -LiteralPath $release -File) {
+    '{0}  {1}' -f (Get-FileHash -LiteralPath $file.FullName).Hash, $file.Name
+}
+$checksums | Set-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt') -Encoding ascii
+& (Join-Path $build 'Restore-ReleaseToolchainArtifacts.ps1') -ArtifactDirectory $release -OutputDirectory $restored
 $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES = Join-Path $restored 'hyperlight-bundles'
 $fromFeed = Join-Path $ScratchRoot 'native-feed-payload'
 & (Join-Path $build 'Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $fromFeed -Mode Release

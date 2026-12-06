@@ -19,6 +19,14 @@ On Windows, `Build-Release.cmd` is also supported. The same provisioning runs fo
 
 Hyperlight 0.19.1 supplies a macOS launcher for Apple silicon. The existing Intel macOS application package can still be built. Adding Hyperlight there requires a supported Intel launcher, signing and a native guest acceptance run. The bundler rejects an explicit `osx-x64` request.
 
+## Download packages from a release
+
+The upload-ready `artifacts/release/<app-version>` directory contains the existing installer assets, `LocalGPT.WireProtocolVersion.*.nupkg`, `LocalGPT.ReleasePackaging.*.nupkg`, and the Hyperlight NuGet packages for the supported targets in the build. A full macOS-coordinated build exports all five Hyperlight packages. A targeted build exports its supported target and any verified packages supplied with `-ToolchainArtifactsDirectory`.
+
+Upload these files with the regular GitHub release. Public release downloads are independent of GitHub Actions artifact retention and GitHub Packages authentication. Each installed Full app already carries the Hyperlight bundle for its supported target, so app users can run guests offline. The separate NuGets are reusable build inputs.
+
+Download the Hyperlight `.nupkg` files listed in the release's `SHA256SUMS.txt` and the matching `PACKAGE-VERSION.txt` into one directory. That directory can be passed directly to `Build-Release.ps1 -ToolchainArtifactsDirectory`. To restore a single runtime, download its package and use the explicit `-RuntimeIdentifier` example below.
+
 ## Supply locally built NuGet packages
 
 Build the SDK packages and pass the resulting feed directory to the normal release script.
