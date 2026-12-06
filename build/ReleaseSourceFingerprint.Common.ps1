@@ -3,7 +3,10 @@ if (-not (Get-Command -Name Get-FileHash -Module Microsoft.PowerShell.Utility -E
 }
 
 function Get-ReleaseSourceFingerprint {
-    param([Parameter(Mandatory)][string]$RepositoryRoot)
+    param(
+        [Parameter(Mandatory)][string]$RepositoryRoot,
+        [AllowEmptyString()][string]$PreparedHyperlightRoot = ''
+    )
 
     $root = [IO.Path]::GetFullPath($RepositoryRoot)
     $separator = [IO.Path]::DirectorySeparatorChar
@@ -46,6 +49,22 @@ function Get-ReleaseSourceFingerprint {
     $fingerprintLines = foreach ($relative in $paths) {
         $hash = (Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
         "$relative`t$hash"
+    }
+    if ($PreparedHyperlightRoot) {
+        if (-not (Test-Path -LiteralPath $PreparedHyperlightRoot -PathType Container)) {
+            throw "Prepared Hyperlight bundle directory does not exist: $PreparedHyperlightRoot"
+        }
+        $bundleFingerprints = foreach ($rid in 'linux-arm64','linux-x64','osx-arm64','win-arm64','win-x64') {
+            $bundle = Join-Path $PreparedHyperlightRoot $rid
+            if (-not (Test-Path -LiteralPath $bundle -PathType Container)) { continue }
+            foreach ($path in 'hyperlight/runtimes/manifest.json','hyperlight/wabt/LICENSE','hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt') {
+                $file = Join-Path $bundle $path
+                if ($path -eq 'hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt' -and -not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+                $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+                "prepared-hyperlight/$rid/$path`t$hash"
+            }
+        }
+        $fingerprintLines = @($fingerprintLines) + @($bundleFingerprints)
     }
     $payload = [Text.Encoding]::UTF8.GetBytes(($fingerprintLines -join "`n"))
     $sha = [Security.Cryptography.SHA256]::Create()
