@@ -1,0 +1,90 @@
+{
+  "actor": "Codex testing",
+  "sourceRevision": "1ffce0b3ac940ee2e8e6f6eb88ae9901882a9a17",
+  "verifiedUtc": "2026-12-06T18:19:22.772118+00:00",
+  "configuration": "Release",
+  "suites": [
+    {
+      "suite": "CouncilLearning",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": false,
+      "LocalGPTApplicationSha256": "8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2",
+      "log": "CouncilLearning.log",
+      "logSha256": "09595ee0b98c90f3e7e9c120d40a231380e9522c07df4fbb2dfa6af8f0ae4bd3"
+    },
+    {
+      "suite": "NativeCouncilContext",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": false,
+      "LocalGPTApplicationSha256": "8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2",
+      "log": "NativeCouncilContext.log",
+      "logSha256": "f28578cda5de135b5429d6eefb2cbd5d025ff2ec928041fdc406e7d2e07dfa94"
+    },
+    {
+      "suite": "NutsCaseAccounting",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": false,
+      "LocalGPTApplicationSha256": "8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2",
+      "log": "NutsCaseAccounting-current-Release.log",
+      "logSha256": "968045f6b5baa98ea29f1b8fe15b08c736dc249fca4bad260e030109de57b41e"
+    },
+    {
+      "suite": "NutsNeural",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": false,
+      "LocalGPTApplicationSha256": "8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2",
+      "log": "NutsNeural.log",
+      "logSha256": "2a7bc9342668bd3398c5b8ce745c1c8ff1e43a4daf26ad5967296dd377e94e8e"
+    },
+    {
+      "suite": "NutsTransfer",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": true,
+      "LocalGPTApplicationSha256": null,
+      "log": "NutsTransfer.log",
+      "logSha256": "bcab1064f227a4525d0902d9df342a767d911dd626936454a2b6c6994ef139fc"
+    },
+    {
+      "suite": "NutsWorkspace",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": false,
+      "LocalGPTApplicationSha256": "8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2",
+      "log": "NutsWorkspace.log",
+      "logSha256": "42a0fd74f7c36a67e3d45393572b645785d68e765600c473a0acffaa6fd7c625"
+    },
+    {
+      "suite": "LargeFunctionCatalog",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": false,
+      "LocalGPTApplicationSha256": "8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2",
+      "log": "LargeFunctionCatalog.log",
+      "logSha256": "80b6a67b4cb963e07fa66f48681aa35646dfc73f2269b7dea0fae53b1595f356"
+    },
+    {
+      "suite": "OllamaToolDisable",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": false,
+      "LocalGPTApplicationSha256": "8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2",
+      "log": "OllamaToolDisable-current-Release.log",
+      "logSha256": "50b0efb3a24a702f2eaf5fd1494d4fdd3f56fc2dd40e6e1cb94453093aac3adb"
+    },
+    {
+      "suite": "OneWireInteraction",
+      "exit": 0,
+      "linkedEvaluationSourceOnly": false,
+      "LocalGPTApplicationSha256": "8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2",
+      "log": "OneWireInteraction.log",
+      "logSha256": "b774d2e20ff2df28eb22f733658719218566a9054a8f8ed06cdafb94591676cc"
+    }
+  ],
+  "portableScenario": {
+    "passed": true,
+    "mode": "compiled form and file-based envelope round trip",
+    "publisherVersion": "5.2.9",
+    "publisherAppSha256": "cef21cb740ace9f37eb3611552514c79e526560efe23df6444618aabbf761786",
+    "fixtureV1DefinitionSha256": "8e65eb29d3f7b81f90119ce1289523b88fa1e8e3af67b52d860abe3cfeb1634f",
+    "publisherEnvelopeSha256": "650fd4dd81974b988c63aa7e41d751ac4cc77ceec03a270793dd88a9a50512d9",
+    "rejectedInvalidPackages": 6,
+    "logSha256": "0195cccb4592675e4dcaaec827df099963cd60bbfbf77c55237d60ee5651874d"
+  }
+}

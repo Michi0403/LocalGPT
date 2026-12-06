@@ -48,6 +48,8 @@ Every row starts at LocalGPT `eed0f36c52b46ee152519facc3c0e914eec65a50` (8.3.7) 
 
 Nine Release regression suites built and exited successfully on the RTX host. Eight ran against application SHA-256 `60db446b7d9a45b51aad33ca1c0043e54b8f908510c7113c7a4d64f7184d7fb9`. NutsTransfer compiled the production evaluation sources directly. The recorded build and run logs were individually rehashed before the matrix was added to this ledger. [Per-suite exits, times and log digests](VALIDATION-20261206-NUTS-REGRESSIONS.json)
 
+All nine suites also exited 0 after the latest-main integration and the shutdown fix at `1ffce0b3`. Eight loaded the exact Release application assembly with SHA-256 `8d47cbcd9d77c740f5dd896c2dbfc4d2866a5d9f022f44dbbd606092430da8a2`. NutsTransfer compiled the production evaluation sources directly. The existing database logger final-flush warning appeared after the OneWire assertions passed. The portable scenario also passed through the exact installed PublisherStudio 5.2.9 form and the LocalGPT file-based envelope decoder. [Post-merge exits, assembly identities and log digests](VALIDATION-20261206-NUTS-POSTMERGE-REGRESSIONS.json)
+
 Seven supporting regression scripts also passed. Both repositories passed same-version PDF recovery and simulated notarization ordering. LocalGPT also passed frozen manifest, package notice and training admission controls. The trainer first stopped when the default Python lacked `tokenizers`, then passed with the CPU training runtime used for the governed LoRA trial. [Supporting script and log digests](VALIDATION-20261206-NUTS-SUPPORTING-REGRESSIONS.json)
 
 | ID | Status | Implementation, revision and observed evidence | Remaining dependency, action and test |
