@@ -23,3 +23,7 @@ The global ASCII terminal, Hyperlight guests and browser C/C++ compiler are avai
 - Use the independently versioned LocalGPT release-packaging helper 1.1.3, which includes the original PDFsharp license in its package.
 
 Intel macOS can run LocalGPT and the browser compiler. Hyperlight 0.19.1 supports macOS on Apple silicon. Native guest execution requires the target’s supported hypervisor.
+
+## Known issues
+
+- The bundled PowerShell guest fails to discover some standard cmdlets automatically on Apple silicon. A script that calls `Write-Output` can report a command error on stderr while the guest exits with code zero. Treat this as a failed PowerShell run when checking the release.
