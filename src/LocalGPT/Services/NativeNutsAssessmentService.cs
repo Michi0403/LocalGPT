@@ -40,14 +40,24 @@ public sealed class NativeNutsAssessmentService(
         await using var manifest = File.OpenRead(Path.Combine(folder, "manifest.json"));
         using var snapshot = await JsonDocument.ParseAsync(manifest, cancellationToken: token).ConfigureAwait(false);
         var plan = snapshot.RootElement.GetProperty("Cases").Deserialize<List<CaseRun>>()!;
+        return await ReadCasesAsync(id, plan, token).ConfigureAwait(false);
+    }
+
+    private async Task<Result> ReadCasesAsync(Guid id, List<CaseRun> plan, CancellationToken token)
+    {
+        var folder = EvidenceFolder(id);
         var result = new Result(id, []);
         foreach (var run in plan)
         {
+            token.ThrowIfCancellationRequested();
             var evaluation = Path.Combine(folder, $"{run.RunId:N}-evaluation.json");
             if (File.Exists(evaluation))
             {
                 await using var receipt = File.OpenRead(evaluation);
-                result.Cases.Add((await JsonSerializer.DeserializeAsync<CaseReceipt>(receipt, cancellationToken: token).ConfigureAwait(false))!);
+                var saved = await JsonSerializer.DeserializeAsync<CaseReceipt>(receipt, cancellationToken: token).ConfigureAwait(false);
+                if (saved == null || saved.RunId != run.RunId || saved.Case != run.Name)
+                    throw new InvalidDataException("The evaluation receipt does not match its frozen native Council case.");
+                result.Cases.Add(saved);
             }
             else
             {
@@ -102,7 +112,7 @@ public sealed class NativeNutsAssessmentService(
         return await ExecuteAsync(manifest, subjects, reviewers, calibration, onStart, cancellationToken).ConfigureAwait(false);
     }
 
-    internal async Task<Result> ResumeAsync(Guid id, Func<CaseRun, Task> onStart, CancellationToken token)
+    private async Task<(Manifest Manifest, ProviderModelBenchmarkReport Metadata)> ReadFrozenManifestAsync(Guid id, CancellationToken token)
     {
         await using var file = File.OpenRead(Path.Combine(EvidenceFolder(id), "manifest.json"));
         var manifest = await JsonSerializer.DeserializeAsync<Manifest>(file, cancellationToken: token).ConfigureAwait(false);
@@ -113,6 +123,39 @@ public sealed class NativeNutsAssessmentService(
         assessment.Freeze(manifest.Scenario, metadata);
         if (metadata.NutsScenarioIdentity != manifest.NutsScenarioIdentity)
             throw new InvalidDataException("The stored native assessment scenario has changed.");
+        return (manifest, metadata);
+    }
+
+    internal async Task<Stream> OpenSummaryExportAsync(Guid id, CancellationToken token)
+    {
+        var (manifest, _) = await ReadFrozenManifestAsync(id, token).ConfigureAwait(false);
+        var result = await ReadCasesAsync(id, manifest.Cases, token).ConfigureAwait(false);
+        var planned = (long)manifest.Cases.Count * manifest.SubjectRoutes.Length;
+        var measured = result.Cases.Sum(item => (long)item.Outcomes.Count(outcome => outcome.AnswerSha256 is not null));
+        var stream = new MemoryStream();
+        try
+        {
+            await JsonSerializer.SerializeAsync(stream, new
+            {
+                SchemaVersion = 1, manifest.Execution, manifest.AssessmentId, manifest.NutsScenarioIdentity,
+                manifest.SubjectRoutes, manifest.ReviewerRoutes, manifest.QualificationRun, manifest.MaximumReviewers,
+                manifest.RequiredIndependentReviews, manifest.ContextTokens, manifest.OutputTokens, manifest.TimeoutSeconds,
+                PlannedCases = manifest.Cases.Count, PlannedSubjectCases = planned, MeasuredSubjectCases = measured,
+                UnmeasuredSubjectCases = planned - measured, result.Cases
+            }, cancellationToken: token).ConfigureAwait(false);
+            stream.Position = 0;
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    internal async Task<Result> ResumeAsync(Guid id, Func<CaseRun, Task> onStart, CancellationToken token)
+    {
+        var (manifest, metadata) = await ReadFrozenManifestAsync(id, token).ConfigureAwait(false);
         var routes = (await providers.GetCandidatesAsync(token).ConfigureAwait(false))
             .GroupBy(route => route.SelectionKey, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First().ToReference(), StringComparer.OrdinalIgnoreCase);

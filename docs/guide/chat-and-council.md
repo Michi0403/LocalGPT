@@ -185,6 +185,8 @@ The Configuration Steward helps find and fix configuration and data problems wit
 
 ## Reviewing Council learning
 
+In **Chat configuration → AI Council → Benchmark Council → NUTS role assessment**, save the assessment ID when you run a frozen scenario through the native Council. Enter that ID under **Open native assessment** to see each case and rejoin its Chat. **Export native assessment summary JSON** downloads the route selections, case IDs, scored answers by digest, independent review counts and recorded provider turns. The planned and unmeasured totals include subjects whose case never ran. Use the linked Chat to inspect the conversation.
+
 Open **Council learning candidates** in Chat. Filter by model, role, team, evaluator or review state. Expand a candidate to inspect the observation, source revision and earlier decisions. Use **Reconcile stored Council evidence** to recover supported observations from completed runs. Marking a candidate reviewed records a triage decision. Use the existing approval controls for training and activation.
 
 For a neural policy trial, open DX Functions and select `localgpt.nuts.policy`. Review the team, role, project revision, evaluator, training and validation families before approving training. The resulting revision identifies the trained parameters. Freeze the held-out comparison and its executable output expectations before running either arm. Use **assess** to inspect coverage and the measured gain. Activation requires a separate approval for a qualifying trial. Rollback records the prior policy choice. For an incomplete or failed comparison, keep the results with the candidate.

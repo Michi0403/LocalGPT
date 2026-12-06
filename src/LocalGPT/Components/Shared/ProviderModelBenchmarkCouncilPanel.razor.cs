@@ -1,5 +1,6 @@
 using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
+using Microsoft.JSInterop;
 
 namespace LocalGPT.Components.Shared;
 
@@ -88,6 +89,29 @@ public partial class ProviderModelBenchmarkCouncilPanel
         {
             nativeCases = [];
             statusText = "The native assessment record is unavailable.";
+        }
+    }
+
+    private async Task ExportNativeAsync()
+    {
+        if (isBusy || !Guid.TryParse(nativeLookupId, out var id)) return;
+        isBusy = true;
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<NativeNutsAssessmentService>();
+            using var reference = new DotNetStreamReference(await service.OpenSummaryExportAsync(id, CancellationToken.None));
+            await JavaScript.InvokeVoidAsync("localGptChatUi.downloadBenchmarkEvidence", $"native-assessment-{id:N}.json", reference);
+            statusText = $"Native assessment {id:D} summary export prepared.";
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Native assessment {AssessmentId} export failed with {ExceptionType}.", id, exception.GetType().Name);
+            statusText = "The native assessment summary could not be exported.";
+        }
+        finally
+        {
+            isBusy = false;
         }
     }
 }

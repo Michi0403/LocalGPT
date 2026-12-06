@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject IProviderModelBenchmarkService BenchmarkService
 @inject IServiceScopeFactory ScopeFactory
+@inject IJSRuntime JavaScript
 @inject LocalGptCatalogService Catalog
 @inject CouncilTextService CouncilText
 @inject ILogger<ProviderModelBenchmarkCouncilPanel> Logger
@@ -47,6 +48,7 @@
         </label>
         <DxButton Enabled="@(!isBusy && Guid.TryParse(nativeLookupId, out _))" Click="LoadNativeAsync">Open native assessment</DxButton>
         <DxButton Enabled="@(!isBusy && Guid.TryParse(nativeLookupId, out _))" Click="ResumeNativeAsync">Run remaining undispatched cases</DxButton>
+        <DxButton Enabled="@(!isBusy && Guid.TryParse(nativeLookupId, out _))" Click="ExportNativeAsync">Export native assessment summary JSON</DxButton>
         @if (nativeCases.Count > 0)
         {
             <ul>

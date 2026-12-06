@@ -93,6 +93,25 @@ internal static class NativeAssessmentRecovery
             using var manifest = JsonDocument.Parse(frozenBytes);
             var plan = manifest.RootElement.GetProperty("Cases").EnumerateArray().Select(c => c.GetProperty("RunId").GetGuid()).ToArray();
             Check(received.SequenceEqual([plan[0]]), "cancellation leaves undispatched cases untouched");
+            using (var stream = (Stream)(await Invoke(Method("OpenSummaryExportAsync"), Service(emptySpooler), assessmentId, CancellationToken.None))!)
+            using (var summary = await JsonDocument.ParseAsync(stream))
+            {
+                var export = summary.RootElement;
+                Check(export.GetProperty("Execution").GetString() == "NativeCouncil" && export.GetProperty("AssessmentId").GetGuid() == assessmentId &&
+                    export.GetProperty("PlannedSubjectCases").GetInt64() == 6 && export.GetProperty("MeasuredSubjectCases").GetInt64() == 1 &&
+                    export.GetProperty("UnmeasuredSubjectCases").GetInt64() == 5 && export.GetProperty("Cases")[1].GetProperty("Status").GetString() == "Planned" &&
+                    export.GetProperty("SubjectRoutes").EnumerateArray().Select(route => route.GetString()).SequenceEqual(subjects.Select(s => s.SelectionKey)) &&
+                    !export.GetRawText().Contains("secret answer"), "reopened export preserves the partial denominator, ordered routes and withheld answer");
+            }
+            var mismatchedReceipt = Path.Combine(folder, $"{plan[1]:N}-evaluation.json");
+            File.Copy(Path.Combine(folder, $"{plan[0]:N}-evaluation.json"), mismatchedReceipt);
+            try
+            {
+                await Invoke(Method("OpenSummaryExportAsync"), Service(emptySpooler), assessmentId, CancellationToken.None);
+                throw new InvalidOperationException("Accepted another native case's evaluation receipt.");
+            }
+            catch (InvalidDataException failure) when (failure.Message.Contains("frozen native Council case", StringComparison.Ordinal)) { }
+            File.Delete(mismatchedReceipt);
             File.WriteAllText(Path.Combine(folder, $"{plan[2]:N}-dispatch.json"), "{}");
             var resumed = Service(spooler);
             await Invoke(Method("ResumeAsync"), resumed, assessmentId, callback, CancellationToken.None);

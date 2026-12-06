@@ -5,13 +5,17 @@ The current candidate has zero qualifying installed Council comparisons. None of
 | Intervention | Observed result | Decision |
 | --- | --- | --- |
 | Deterministic fallback | The source tests exercise existing role routing. No matched installed cohort with joined Council and evaluator receipts. | Baseline effect unestimated. |
-| Approved contextual guidance | SQLite consent, role/revision scoping and actual outgoing request content were tested. | Request consumption established within the tested transport. Task gain unestimated. |
-| Persistent neural policy | The source regression trained a ranking policy on controlled evidence, persisted parameters, reloaded inference and exercised governed trial, activation and rollback. | A real installed candidate still needs independent held-out outcomes. |
+| Approved contextual guidance | An ordinary frozen task reached the same Ollama revision before consent, during consent and after supersession. Each generated `UNKNOWN`. | 0/1 baseline and 0/1 assisted. Two of two no-context observations abstained. |
+| Persistent neural policy | Ordinary Council failures in a disposable RTX profile led to an approved trained policy. Chat displayed its exact revision and approved held-out trial. The source regression also covered restart and rollback. | The functional evidence from the frozen trial governs qualification. |
 | Historical all57 LoRA | Both exact routes returned 500. Reconstruction recovered the original base in every merged tensor. | Zero assessable pairs. Exclude from activation. [Installed diagnostic](VALIDATION-20261206-NUTS-INSTALLED.md) |
 | Separate SmolLM2 JSON LoRA | Both endpoints served. The base passed 0/9 and the adapter passed 0/9. | Zero observed gain in this pilot. Both failed the negative control on all three seeds. |
 | Combined intervention | No admitted installed comparison with verified task effects. | Gain unestimated. |
 
-## Direct serving pilot
+## Approved contextual guidance in ordinary Chat
+
+The operator froze an independent fact lookup at SHA-256 `4D17EC194CA5EF339A8A90FC04526E67B2552EEC8602394944A9874B826A4549`. Three ordinary Councils used `qwen2.5:1.5b` revision `65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b`. The baseline was `155a17c2-c3a2-4831-b9c2-46abf34c3250`. Approval `daaa7866-746d-4f7d-ab27-88074b7da932` authorized the scoped note for assisted run `e1600e80-b050-4ab2-a1bf-58a07385929d`. Run `597a1f1e-c7d1-4e25-9fb3-def2b49dfddc` followed supersession. The accepted outgoing HTTP request carried the note only in the assisted run. All three produced the same abstention. The frozen target was `QUILL-73`. The 15-file local evidence archive had SHA-256 `22879391548A4E10119E5EBBB7E8BF4C63E9801628759971D2BC2AB01C18DC03`.
+
+## Direct serving pilot results
 
 An isolated copy of the archived Ollama QA model store served the SmolLM2 base and the JSON adapter at loopback port 58134, using Ollama 0.40.21. The frozen manifest bound the exact model digests, three tasks, scoring conditions, settings and three seeds. Arm order alternated. The scorer required one complete JSON object with the expected keys and typed values and rejected duplicate keys. Two tasks requested arithmetic and ordering. The control requested an empty array.
 
@@ -24,6 +28,8 @@ The application used ordinary file work in an isolated RTX QA profile and reache
 The built-in team's saved definition uses its own role selection policy. Editing it created a separately scoped custom team. Training evidence and route choices must match the team that will actually execute the comparison. The operator-only trial input binds 50 Python families, a literal-fidelity control, their stdout contracts, three repetitions in each arm and a gain threshold of 0.10. Its 306 slots become a product trial only when Human Collaboration approves a freeze against an exact trained policy and observed execution conditions. The independent audit recalculated all 51 outputs. [Operator manifest](VALIDATION-20261206-NUTS-PROSPECTIVE-FAMILIES.json) · [Independent audit](VALIDATION-20261206-NUTS-PROSPECTIVE-AUDIT.md)
 
 The custom team ran its own ordinary training tasks and produced policy `49fb2c0f38ecc24075286d76c6be131a6d110906821361e9ec75db97a9c37930`. Its training manifest identifies dataset `00c5c14f7ad3a4bac7c1a5e0d98ac89f51e181316f9dc6941ea09a272d6d1a96`. The held-out validation family had log loss 0.04541029. A separate routing probe `a5ab0165-c3cf-4539-a3c9-7d6c24ad15d9` observed both routes at conditions `5045bbda609524ab0baa98011d18e5c6f3ef1bf3b5cdc4538cb4c555dbacf8a5`. Approval `086c9237-607e-4ac5-99ac-3c29db5858bd` was consumed and froze trial `0f894d76-7b1a-4ea0-8a13-35045ec49b56` against the reviewed manifest. Its functional comparison is distinct from the one-family training validation loss.
+
+The operator independently reopened ordinary run `a6c38baf-615b-4d86-8041-459da9ec1377` in the source-built Chat UI. In Chat configuration → AI Council → Council learning candidates, filtering for “Program architect” returned the custom team's `council.source-manifest.json` candidate on Ollama `qwen2.5:0.5b`, revision `a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67`. At inspection, its history showed 40 failed responses and zero passed. It identified a coordinator-rejected structured response, linked the individual producing runs and receipts, and described role-specific guidance and an independent evaluation requirement. Expanding the response history and checking linked policy decisions displayed “Held-out trial approved” with the exact custom policy and trial IDs above.
 
 ## Qualification rule and prior evidence
 
