@@ -7,9 +7,15 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LocalGPT.BusinessObjects;
+using LocalGPT.Components.Shared;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 internal sealed class BenchmarkFaultQualification(string directory)
@@ -70,11 +76,23 @@ internal sealed class BenchmarkFaultQualification(string directory)
             coverage.ProviderCallCount != 1 || coverage.UnmeasuredTaskCount != 2 || coverage.MeasurableTaskCount != 0 ||
             restored.UnlinkedTasks?.Single().Task.Attempts?.Single().Completed != false)
             throw new InvalidDataException("Restart changed the interrupted call or its frozen plan.");
+        if (coverage.AttemptedTaskCount != 1 || coverage.AttemptedTargetCount != 1 || coverage.SuccessfulTargetCount != 0 ||
+            !coverage.UnresolvedSelectionKeys.SequenceEqual([model.SelectionKey]) || !coverage.IsArithmeticConsistent)
+            throw new InvalidDataException("The attempted provider route disappeared before its target summary was written.");
         using var export = await service.OpenStoredEvidenceExportAsync(id) ?? throw new InvalidDataException("Missing recovered export.");
         using var document = await JsonDocument.ParseAsync(export);
-        if (document.RootElement.GetProperty("coverage").GetProperty("plannedCases").GetArrayLength() != 2)
-            throw new InvalidDataException("Recovered export omitted planned cases.");
-        Console.WriteLine("Killed a child streaming a real outstanding request and recovered its call, both plan slots and export.");
+        var exported = document.RootElement.GetProperty("coverage");
+        if (exported.GetProperty("plannedCases").GetArrayLength() != 2 || exported.GetProperty("attemptedTargetCount").GetInt32() != 1 ||
+            exported.GetProperty("unresolvedSelectionKeys").EnumerateArray().Single().GetString() != model.SelectionKey)
+            throw new InvalidDataException("Recovered export omitted planned cases or the interrupted provider route.");
+        var summary = await AuditSummaryFixture.VisibleTextAsync(restored);
+        foreach (var expected in new[] { "0/1 targets with a successful measured recommendation", "1 cases with a recorded provider attempt",
+            "1 provider call attempts including retries", "1 unresolved provider-qualified targets", "1 - 0 = 1", model.SelectionKey })
+            if (!summary.Contains(expected, StringComparison.Ordinal))
+                throw new InvalidDataException($"Recovered audit summary did not show '{expected}'.");
+        if (summary.Contains("No unresolved attempted", StringComparison.Ordinal))
+            throw new InvalidDataException("Recovered audit summary falsely reported no unresolved targets.");
+        Console.WriteLine("Killed an outstanding provider call; reopened and exported one unresolved route and two unmeasured cases. Compiled audit summary showed 0/1 recommended and the exact unresolved route.");
     }
 
     public async Task<ProviderModelBenchmarkTaskResult> RunCaseAsync(string fault, Guid id)
@@ -179,6 +197,37 @@ internal sealed class BenchmarkFaultQualification(string directory)
             _ => "{\"sum\":15,\"sum\":15}"
         };
         yield return new ChatResponseUpdate(ChatRole.Assistant, content);
+    }
+}
+
+// Render the compiled audit component's HTML with a pass-through layout for its DevExpress form templates.
+internal sealed class AuditSummaryFixture : IComponentActivator
+{
+    public static async Task<string> VisibleTextAsync(ProviderModelBenchmarkReport report)
+    {
+        using var services = new ServiceCollection().AddLogging().AddSingleton<IComponentActivator, AuditSummaryFixture>()
+            .AddSingleton(FaultProxy.For<INotificationService>((_, _) => null))
+            .AddSingleton(FaultProxy.For<IComponentActivityService>((_, _) => null)).BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<ProviderModelBenchmarkReportAuditSummary>(
+                ParameterView.FromDictionary(new Dictionary<string, object?> { ["Report"] = report }))).ToHtmlString());
+        return Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]*>", "")), @"\s+", " ");
+    }
+
+    public IComponent CreateInstance(Type componentType) => componentType == typeof(ProviderModelBenchmarkReportAuditSummary)
+        ? new ProviderModelBenchmarkReportAuditSummary() : new TemplateLayout();
+
+    private sealed class TemplateLayout : ComponentBase
+    {
+        [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            if (Attributes?.GetValueOrDefault("ChildContent") is RenderFragment content) builder.AddContent(0, content);
+            if (Attributes?.GetValueOrDefault("Template") is Delegate template)
+                builder.AddContent(1, (RenderFragment?)template.DynamicInvoke([null]));
+        }
     }
 }
 

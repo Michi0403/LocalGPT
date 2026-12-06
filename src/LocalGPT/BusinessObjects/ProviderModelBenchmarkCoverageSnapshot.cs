@@ -4,11 +4,11 @@ namespace LocalGPT.BusinessObjects;
 /// Represents the machine-derived coverage truth for one provider-model benchmark report.
 /// </summary>
 /// <remarks>
-/// Coverage is calculated only from provider-qualified target results. Council/model prose is not an input.
+/// Coverage is calculated from provider-qualified target results and task receipts matched to the original plan.
 /// </remarks>
 public sealed class ProviderModelBenchmarkCoverageSnapshot
 {
-    /// <summary>Gets the distinct provider-qualified targets returned by the benchmark engine.</summary>
+    /// <summary>Gets the distinct provider-qualified targets with a target result or a plan-matched provider attempt.</summary>
     /// <value>The attempted target count value exposed by <see cref="ProviderModelBenchmarkCoverageSnapshot"/>.</value>
     public int AttemptedTargetCount { get; init; }
 
@@ -22,7 +22,7 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
     /// <value>The unresolved target count value exposed by <see cref="ProviderModelBenchmarkCoverageSnapshot"/>.</value>
     public int UnresolvedTargetCount => UnresolvedSelectionKeys.Count;
 
-    /// <summary>Gets the exact provider-qualified identities returned by the measurement engine.</summary>
+    /// <summary>Gets the exact provider-qualified identities with target results or recovered attempts.</summary>
     /// <value>The attempted selection keys value exposed by <see cref="ProviderModelBenchmarkCoverageSnapshot"/>.</value>
     public List<string> AttemptedSelectionKeys { get; init; } = [];
 
@@ -109,10 +109,7 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
             .Select(group => group.First())
             .ToList();
 
-        AttemptedSelectionKeys = targets
-            .Select(target => target.Model.SelectionKey)
-            .OrderBy(value => value, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var attemptedSet = targets.Select(target => target.Model.SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         SuccessfulSelectionKeys = targets
             .Where(HasSuccessfulMeasuredRecommendation)
@@ -120,11 +117,6 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
             .OrderBy(value => value, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var successfulSet = SuccessfulSelectionKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        UnresolvedSelectionKeys = AttemptedSelectionKeys
-            .Where(value => !successfulSet.Contains(value))
-            .ToList();
-        AttemptedTargetCount = AttemptedSelectionKeys.Count;
         SuccessfulTargetCount = SuccessfulSelectionKeys.Count;
         RequestedTargetCount = report.RequestedTargets?.Count;
         BlockedTargetCount = report.BlockedTargets?.Count;
@@ -182,8 +174,15 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
                 outcomes.Add(new(profile, index + 1, names[index], Disposition(receipt), receipt?.EvidenceArtifactId));
             }
             PlannedCases = outcomes;
+            // A crash can leave a started call on disk before the engine writes its target summary.
+            attemptedSet.UnionWith(receipts.Where(pair => pair.Value.AttemptCount > 0)
+                .Select(pair => pair.Key.Profile.TargetSelectionKey));
             tasks = receipts.Values;
         }
+        AttemptedSelectionKeys = attemptedSet.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList();
+        AttemptedTargetCount = AttemptedSelectionKeys.Count;
+        var successfulSet = SuccessfulSelectionKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        UnresolvedSelectionKeys = AttemptedSelectionKeys.Where(value => !successfulSet.Contains(value)).ToList();
         foreach (var task in tasks)
         {
             ProviderCallCount += task.AttemptCount;

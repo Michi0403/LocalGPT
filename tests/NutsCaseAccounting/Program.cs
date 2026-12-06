@@ -42,6 +42,8 @@ var report = new ProviderModelBenchmarkReport
 var recovered = JsonSerializer.Deserialize<ProviderModelBenchmarkReport>(JsonSerializer.Serialize(report))!;
 var coverage = new ProviderModelBenchmarkCoverageSnapshot(recovered);
 Require(coverage.RequestedTargetCount == 2 && coverage.EligibleTargetCount == 1 && coverage.BlockedTargetCount == 1, "Route denominators");
+Require(coverage.AttemptedSelectionKeys.SequenceEqual([model.SelectionKey]) && coverage.IsArithmeticConsistent,
+    "Deduplicate the same target across aggregate, pending and foreign records");
 Require(coverage.PlannedTaskCount == 8 && coverage.AttemptedTaskCount == 5 && coverage.ProviderCallCount == 6, "Case and call denominators");
 Require(coverage.FirstAttemptPassedCount == 0 && coverage.FirstAttemptAssessedCount == 1, "First-attempt verdict");
 Require(coverage.CorrectTaskCount == 1 && coverage.IncorrectTaskCount == 1 && coverage.MeasurableTaskCount == 2, "Final answer verdicts");
@@ -76,6 +78,23 @@ Require(faults.OperationallyBlockedTaskCount == 6 && faults.UnmeasuredTaskCount 
     faults.ProviderCallCount == 6 && faults.FirstAttemptAssessedCount == 0 && faults.MeasurableTaskCount == 0 &&
     interrupted.UnlinkedTasks![^1].Task.Attempts![0].Completed == false, "Retained interrupted call and qualified fault counts");
 Console.WriteLine("Passed 6 typed operational fault projections and an in-flight call recovery control.");
+
+var unsent = small with { TargetSelectionKey = "no-send" };
+var untouched = small with { TargetSelectionKey = "only-planned" };
+var unrouted = new ProviderModelBenchmarkReport
+{
+    PlannedTasksPerProfile = ["case"], PlannedProfiles = [small, unsent, untouched],
+    UnlinkedTasks = [
+        new(unsent.TargetSelectionKey, unsent.ProfileName, 1, new() { TaskName = "case", PlannedProfile = unsent, AttemptCount = 0 }),
+        new(untouched.TargetSelectionKey, small.ProfileName, 1, new() { TaskName = "case", PlannedProfile = small, AttemptCount = 1 })
+    ]
+};
+var unsentCoverage = new ProviderModelBenchmarkCoverageSnapshot(unrouted);
+Require(unsentCoverage.AttemptedTargetCount == 0 && unsentCoverage.UnresolvedTargetCount == 0 && unsentCoverage.ProviderCallCount == 0 &&
+    unsentCoverage.UnmatchedTaskReceiptCount == 1, "Planned, zero-send and mismatched routes stay unattempted");
+unrouted.PlannedProfiles = null;
+Require(new ProviderModelBenchmarkCoverageSnapshot(unrouted).AttemptedTargetCount == 0,
+    "A planless legacy receipt cannot establish a recovered target identity");
 
 var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("15"u8));
 var sandbox = new SessionSandboxRunSnapshot
