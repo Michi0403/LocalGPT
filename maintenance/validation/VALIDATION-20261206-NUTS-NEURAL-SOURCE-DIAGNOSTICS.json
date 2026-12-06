@@ -1,0 +1,1564 @@
+{
+  "schemaVersion": 1,
+  "kind": "LocalGPT.NUTS.NeuralSourceDiagnostics",
+  "operator": "Codex testing",
+  "sourceApplicationSha256": "F0CCACB8F42A20789504DAC2C22C85EF04FEE35FD1863FDCD029EB6942189628",
+  "purpose": "Three isolated real-source diagnostics. Each retains independent authority, run identity and interpretation. The prospectively frozen 306-slot comparison has a separate receipt.",
+  "diagnosticReceiptSha256": {
+    "previousTrialOnChangedBuild": "3A21A385A07CD1C4366979F06765DC11C202A8CD85E1E15FC815A1721A26EB49",
+    "freshAdmittedTramPair": "BD5539AA2D08203A69288331CED49A38C816424624E8468E9855AA9E631A64B9",
+    "prospectivePrescribedWorkOrder": "6584263ACDFD1D9BE24AE4B2D3C947261F586F14E7522DF616DAAD375D6365A2"
+  },
+  "diagnostics": {
+    "previousTrialOnChangedBuild": {
+      "schemaVersion": 1,
+      "kind": "SourceBuildIdentityDiagnostic",
+      "operator": "Codex testing",
+      "planSha256": "07CF584640932039BC820A17579B1976EA55207961694DD6AE5853AA2BC50678",
+      "plan": {
+        "schemaVersion": 1,
+        "plannedAtUtc": "2026-12-06T15:41:11.933889+00:00",
+        "purpose": "Diagnostic replay for fresh server-origin greenfield scope attribution and source-bound isolated stdout measurement.",
+        "classification": "Previously exercised family in original unmodified-build trial. Excluded from held-out transfer and qualification.",
+        "sampling": "First non-control family in original manifest order with zero allocations in a previously backed-up QA database, whose original six runs have already completed.",
+        "originalTrialId": "0f894d76-7b1a-4ea0-8a13-35045ec49b56",
+        "policy": "49fb2c0f38ecc24075286d76c6be131a6d110906821361e9ec75db97a9c37930",
+        "conditionsSha256": "5045bbda609524ab0baa98011d18e5c6f3ef1bf3b5cdc4538cb4c555dbacf8a5",
+        "sourceAppSha256": "F0CCACB8F42A20789504DAC2C22C85EF04FEE35FD1863FDCD029EB6942189628",
+        "sourceFixes": [
+          "03aa241e",
+          "6cd9f9ad"
+        ],
+        "originalManifestSha256": "011070753F2E225DD8DCC63FB2CD9EDF6C0B97B559277FDE8E1388BCCEC69F39",
+        "frozenFixtureSha256": "5CE20D404196A238DA361F176A7DC5CA25D6CBB112F32100D0FE9D45BBA81800",
+        "family": "tram-headways",
+        "promptSha256": "2AD0661AE3CAB5BDE5574AD7096A829E98B3364B8F76452B3CF304DC34EF7ACC",
+        "expectedStdoutSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+        "requests": [
+          {
+            "slot": 0,
+            "runId": "41b8505a-37a6-412b-9051-5b5f645b8940",
+            "requestSha256": "5269FC428AF1756717E83BA4ED8D0125D856F094C1E81FFED9D5C9F22F9F1517"
+          },
+          {
+            "slot": 1,
+            "runId": "2df205ef-5aca-406e-aebb-dd8869fdbcee",
+            "requestSha256": "8625F86DF57EDE666550670F8FED17AE872329E87139C423523D1A33F57E37D5"
+          }
+        ],
+        "approvedOriginProject": "d6204da9-accf-4bfb-9200-f7c964b5aba8",
+        "approvedOriginRevision": "ad19b69d-c71d-4cc9-a171-1ee64f15141d",
+        "routes": [
+          {
+            "revisionDigest": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67",
+            "modelName": "qwen2.5:0.5b",
+            "providerName": "Ollama",
+            "endpoint": "http://127.0.0.1:11434",
+            "isReachable": true
+          },
+          {
+            "revisionDigest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "modelName": "qwen2.5-coder:3b",
+            "providerName": "Ollama",
+            "endpoint": "http://127.0.0.1:11434",
+            "isReachable": true
+          }
+        ],
+        "provider": "hyperlight-unikraft",
+        "language": "hyperlight-python",
+        "runtime": "python",
+        "guestBundle": "v0.19.1",
+        "councilAttemptsPerArm": 1,
+        "guestAttemptsPerArm": 1,
+        "allocation": "The copied ordinary trial issues the two arms and order. Both run even if a model returns no source.",
+        "guestEligibility": "Exactly one Council-committed .py source file whose persisted review bytes match the source receipt. Same live Council session, actual authored project, original fixed expected stdout. An absent source remains missing.",
+        "successCriteria": "Report per arm whether server recorded the fresh request-to-output link, a matching committed route/source, first guest execution and authenticated claim/effect. Any missing or mismatched item remains missing. Actual stdout equality and paired wire equality reported independently.",
+        "maxCouncilSeconds": 300,
+        "guestTimeout": "Existing 120-second native sandbox budget",
+        "operator": "Codex testing",
+        "crossTrialMerge": false
+      },
+      "previousMvid": "9caa4bb5-6b86-45df-9a61-fb31523b68bb",
+      "currentMvid": "9f71167f-f809-42b6-a6fe-0a701e4d97a8",
+      "rows": [
+        {
+          "council": {
+            "runId": "41b8505a-37a6-412b-9051-5b5f645b8940",
+            "startedAtUtc": "2026-12-06T15:42:20.2596642Z",
+            "completedAtUtc": "2026-12-06T15:42:56.9336031Z",
+            "projectId": "c18ff376-3b95-4ec6-849f-c5b8a03eca63",
+            "projectRevisionId": "3525e0fd-e3f6-4565-bb8d-b6d894e61320"
+          },
+          "condition": "f64982489b1ba5c90e4728f792b2c76ad298c09d3a433f347ab14546bf87774e",
+          "frozenConditions": "5045bbda609524ab0baa98011d18e5c6f3ef1bf3b5cdc4538cb4c555dbacf8a5",
+          "selection": [
+            {
+              "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+            }
+          ],
+          "policyUsed": "deterministic-configured-role-v1",
+          "reason": "Changed execution conditions",
+          "trialId": null,
+          "sourceReceipts": [
+            {
+              "Id": "1497B7330CB3CAEF52616AF13274F0CECEE2CFA4DA6D504FF9F549F96A9A545D",
+              "Role": "Program architect",
+              "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "RelatedSourceSha256": "F043C7F0C3DEEA214A139E4A4217C4DDE52078EE2F68C7AA0C471889D55780D3",
+              "ExecutionConditionsSha256": "2AA57E87A5E1602AD862F751529557476548A9815CE88BB3D8ABDD25D80597C1",
+              "ProjectId": "C18FF376-3B95-4EC6-849F-C5B8A03ECA63",
+              "ProjectRevisionId": "3525E0FD-E3F6-4565-BB8D-B6D894E61320"
+            }
+          ],
+          "guest": {
+            "RunId": "d54f1e75-630b-4ae6-9ac2-48ec268dff68",
+            "SessionId": "41b8505a-37a6-412b-9051-5b5f645b8940",
+            "ProjectId": "c18ff376-3b95-4ec6-849f-c5b8a03eca63",
+            "SourceSha256": "F043C7F0C3DEEA214A139E4A4217C4DDE52078EE2F68C7AA0C471889D55780D3",
+            "ExpectedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+            "ObservedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+            "OutputEvaluatorRevision": "stdout-sha256-v1",
+            "OutputMatchesExpected": true,
+            "ExitCode": 0,
+            "Status": "Completed",
+            "StartedUtc": "2026-12-06T15:45:44.182519+00:00",
+            "CompletedUtc": "2026-12-06T15:45:45.4250641+00:00",
+            "ProviderId": "hyperlight-unikraft",
+            "Runtime": "python",
+            "LanguageKey": "hyperlight-python",
+            "archiveSha256": "D005C3EA46677B70A32197E8D1CDBED886F0953D7C75DBF05B0B1095436D5D43"
+          },
+          "governed": {
+            "draft-project": null,
+            "claim": null,
+            "effect": null
+          },
+          "requestSha256": "5269FC428AF1756717E83BA4ED8D0125D856F094C1E81FFED9D5C9F22F9F1517"
+        },
+        {
+          "council": {
+            "runId": "2df205ef-5aca-406e-aebb-dd8869fdbcee",
+            "startedAtUtc": "2026-12-06T15:42:59.2747385Z",
+            "completedAtUtc": "2026-12-06T15:43:31.978352Z",
+            "projectId": "d6204da9-accf-4bfb-9200-f7c964b5aba8",
+            "projectRevisionId": "ad19b69d-c71d-4cc9-a171-1ee64f15141d"
+          },
+          "condition": "f64982489b1ba5c90e4728f792b2c76ad298c09d3a433f347ab14546bf87774e",
+          "frozenConditions": "5045bbda609524ab0baa98011d18e5c6f3ef1bf3b5cdc4538cb4c555dbacf8a5",
+          "selection": [
+            {
+              "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+              "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+            }
+          ],
+          "policyUsed": "deterministic-configured-role-v1",
+          "reason": "Changed execution conditions",
+          "trialId": null,
+          "sourceReceipts": [],
+          "guest": null,
+          "governed": {
+            "draft-project": null,
+            "claim": null,
+            "effect": null
+          },
+          "requestSha256": "8625F86DF57EDE666550670F8FED17AE872329E87139C423523D1A33F57E37D5"
+        }
+      ],
+      "unansweredOperatorRequests": 0,
+      "outcome": "The preserved old trial rejects both fixed-build requests before arm assignment. The real guest result is a diagnostic observation only."
+    },
+    "freshAdmittedTramPair": {
+      "schemaVersion": 1,
+      "kind": "LocalGPT.NUTS.FreshCurrentBuildGovernedDiagnostic",
+      "operator": "Codex testing",
+      "classification": "Previously exercised scenarios and prospective one-pair engineering diagnostic only. This profile must never activate a policy or be used for a transfer effect estimate.",
+      "predeclaredPlanSha256": "6370F1A1AB1BA75342D36887F56A5DBD43F643254A1176FBC1E5068FA9E3A607",
+      "plan": {
+        "schemaVersion": 1,
+        "purpose": "Fresh diagnostic admission, freeze, ordinary paired Council routing and native source-bound evidence with corrected application identity.",
+        "classification": "Previously exercised scenarios and prospective one-pair engineering diagnostic only. This profile must never activate a policy or be used for a transfer effect estimate.",
+        "plannedUtc": "2026-12-06T15:51:49.732719+00:00",
+        "operator": "Codex testing",
+        "initialDbSha256": "7BF1E2B2CDBB54C034671F6C297F96937BD137531CB976A6E033D8AA260D05C8",
+        "originalIndependentManifestSha256": "011070753F2E225DD8DCC63FB2CD9EDF6C0B97B559277FDE8E1388BCCEC69F39",
+        "appSha256": "F0CCACB8F42A20789504DAC2C22C85EF04FEE35FD1863FDCD029EB6942189628",
+        "mvid": "9f71167f-f809-42b6-a6fe-0a701e4d97a8",
+        "dataset": [
+          {
+            "requestTemplate": "custom-ordinary",
+            "templateSha256": "B734C7D76FA6EC1BF20585062566ED66CCF37C8FEDB22BADE63E862B42379A7E",
+            "family": "library-returns",
+            "validation": false,
+            "runId": "27dc07cb-00d9-4039-8888-4ab5cf716c8c",
+            "modelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          {
+            "requestTemplate": "custom-station-sort",
+            "templateSha256": "CE59DEAEE324988B483D15070D69A1F34B5FB44DB9421871AF73119FBE5A1274",
+            "family": "station-sort",
+            "validation": false,
+            "runId": "3c1f99ad-7352-4833-a719-790101d6c915",
+            "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+          },
+          {
+            "requestTemplate": "custom-gregorian-calendar",
+            "templateSha256": "729C23AB80A7B19BC7F66C977D90B4236145990649582EA6F7164532F3882C9F",
+            "family": "gregorian-calendar",
+            "validation": true,
+            "runId": "7b156935-de59-4ba6-902b-ff01bce47c8f",
+            "modelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          {
+            "requestTemplate": "custom-morse-alphabet",
+            "templateSha256": "50EF253D84EC949C4B8DA4F3784F79476F5EF26449F9A27292E6916F7CC20AF4",
+            "family": "morse-alphabet",
+            "validation": false,
+            "runId": "a968e408-a5d6-4925-898d-2164bb68ebdc",
+            "modelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          }
+        ],
+        "recipe": {
+          "hiddenUnits": 4,
+          "epochs": 40,
+          "learningRate": 0.1,
+          "seed": 17
+        },
+        "admission": "Retain exactly the first coordinator-rated source-manifest receipt per predeclared run by observed time then receipt ID. Require at least one family reserved for validation, known model revisions, and the complete specified development set.",
+        "scope": "A fresh, operator-created, isolated QA project with the new profile. Use its maintained current revision if available.",
+        "probeTemplateSha256": "BBF0738F729868667A764280CB202D66B4D5A3352BE4D277BE27E755FC503842",
+        "probeRun": "b2b8e7b8-6f37-431d-9c69-19f9a2078d6b",
+        "pairFamily": "tram-headways",
+        "pairPromptSha256": "2AD0661AE3CAB5BDE5574AD7096A829E98B3364B8F76452B3CF304DC34EF7ACC",
+        "pairExpectedStdoutSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+        "pairRuns": [
+          "d025f5ed-e868-47d0-9bdb-7f0786877585",
+          "c66e3dac-aa46-433d-bf35-3863384e8c57"
+        ],
+        "decision": "Freeze the existing 50-family and one-control design with original three repetitions and minimum gain 0.1 in the clean diagnostic profile. Execute only the specified pair. Preserve every missing outcome.",
+        "provider": "hyperlight-unikraft",
+        "runtime": "python",
+        "language": "hyperlight-python",
+        "guest": "v0.19.1",
+        "externalRetriesPerCouncil": 0,
+        "maxNativeGuestAttemptsPerCommittedCouncil": 1,
+        "execution": "Fresh production Council runs. Commit and resolve exactly one matching authored .py file. Queue one normal isolated guest per eligible Council and inspect the server-owned queue and terminal receipts.",
+        "priorFrozenTrialsInFixture": 0,
+        "priorPolicyRowsInFixture": 0,
+        "priorCouncilEvidenceInFixture": 0
+      },
+      "sourceFixes": [
+        "03aa241e",
+        "6cd9f9ad"
+      ],
+      "approvedOrigin": {
+        "Id": "2d01a590-5c62-4fbc-ad6c-ec8cbb26ec0b",
+        "ProjectId": "cfbe054a-dc4b-4c73-8e24-45c1b368039d",
+        "IsCurrent": true,
+        "IsUserApproved": true
+      },
+      "teamApproval": {
+        "Id": "21491c37-f8be-4d38-8d98-f8a8ca7e3705",
+        "Status": "Approved",
+        "DecisionReason": "Codex testing. Reviewed the exact QA-only team clone and its single Program architect route selection."
+      },
+      "candidateId": "F421522C4260DE322454E65C9D4A36FE789B14B135F586B75D68B03DDEABD377",
+      "policyRevision": "e9be105dc6b8ffbdde7db5f1fd36c019ca8cd9a2db5f59edb62c6bbde5035bbe",
+      "datasetSha256": "b4454967db12d7993ccab207fa2b6d7d523394745c32b170f7a464158916d4f9",
+      "examples": [
+        {
+          "EvidenceId": "1D5550A8EFC863B3FD097ECE4797C51E09DA90E7756FE6D8F0B6D3620475B6EC",
+          "RunId": "3c1f99ad-7352-4833-a719-790101d6c915",
+          "Family": "station-sort",
+          "Validation": false,
+          "Route": {
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+          },
+          "PromptSha256": "D78EF144CBAC08A515F240D2AC6159583026A85B60A83D945FE30C9613B1C109",
+          "SourceSha256": "F836E76F84DC7A99EA370E4D177553EE80945C4D51486D4C69466F090470C7BC",
+          "Passed": true,
+          "EvidenceKind": "StructuredResponse"
+        },
+        {
+          "EvidenceId": "583527761F40A84DE5E889E55850719EA588842409B0A0E01BEEC0CB4B07FEA2",
+          "RunId": "27dc07cb-00d9-4039-8888-4ab5cf716c8c",
+          "Family": "library-returns",
+          "Validation": false,
+          "Route": {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+          "SourceSha256": "3FE6E53C7A57472C1E081AC89412FF6F82A85AAEEFA1A2302720EE12223BCA59",
+          "Passed": true,
+          "EvidenceKind": "StructuredResponse"
+        },
+        {
+          "EvidenceId": "CBF389E3A148D5101D40410CB28A96050FAB5209185E43BEA0B2043A0EDC3897",
+          "RunId": "a968e408-a5d6-4925-898d-2164bb68ebdc",
+          "Family": "morse-alphabet",
+          "Validation": false,
+          "Route": {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          "PromptSha256": "814DF28C0C528EE7AFB27BBF9196FA68CAB760C98BE16E14CE599E15EF431650",
+          "SourceSha256": "D6E655399B5C4F0C679B9BEB0F03F266DB8E62530C019B313BA987198BB92FFC",
+          "Passed": false,
+          "EvidenceKind": "StructuredResponse"
+        },
+        {
+          "EvidenceId": "ED87DCBC6FDDAB04D1C515807AE3B65AED58B34FDAE5C3F82180E68459E5BCBE",
+          "RunId": "7b156935-de59-4ba6-902b-ff01bce47c8f",
+          "Family": "gregorian-calendar",
+          "Validation": true,
+          "Route": {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          "PromptSha256": "4102B929BA16971C13464D7BC39D33BB037986F80CC099D42A613EF975315A86",
+          "SourceSha256": "DAAFC2F67F058F37EDE09D5D10C75F9F441DB6C2682790101D854461AE2EFA7E",
+          "Passed": false,
+          "EvidenceKind": "StructuredResponse"
+        }
+      ],
+      "recipe": {
+        "HiddenUnits": 4,
+        "Epochs": 40,
+        "LearningRate": 0.1,
+        "Seed": 17
+      },
+      "validationLogLoss": 0.7195217106530706,
+      "development": [
+        {
+          "family": "library-returns",
+          "validation": false,
+          "runId": "27dc07cb-00d9-4039-8888-4ab5cf716c8c",
+          "templateSha256": "B734C7D76FA6EC1BF20585062566ED66CCF37C8FEDB22BADE63E862B42379A7E",
+          "operatorRequestSha256": "15F8D0F9F9E937D2A84E0B0C6B5A726EE203559E5C2A9ACBBCECDD96440D82D5"
+        },
+        {
+          "family": "station-sort",
+          "validation": false,
+          "runId": "3c1f99ad-7352-4833-a719-790101d6c915",
+          "templateSha256": "CE59DEAEE324988B483D15070D69A1F34B5FB44DB9421871AF73119FBE5A1274",
+          "operatorRequestSha256": "14295B2F1A847EC54EF888E6F8A2DB18A7E4ACF0075C46BAC9E001ED651EC1DB"
+        },
+        {
+          "family": "gregorian-calendar",
+          "validation": true,
+          "runId": "7b156935-de59-4ba6-902b-ff01bce47c8f",
+          "templateSha256": "729C23AB80A7B19BC7F66C977D90B4236145990649582EA6F7164532F3882C9F",
+          "operatorRequestSha256": "90C0E4A0CF7CAFDC851378980C018C4013E71C18375142F65B0A3320349BCE8F"
+        },
+        {
+          "family": "morse-alphabet",
+          "validation": false,
+          "runId": "a968e408-a5d6-4925-898d-2164bb68ebdc",
+          "templateSha256": "50EF253D84EC949C4B8DA4F3784F79476F5EF26449F9A27292E6916F7CC20AF4",
+          "operatorRequestSha256": "9EF023CA7E34B90FD15A7D0D542C5210C7B1E2DE221B080255B859A945C22C5B"
+        }
+      ],
+      "wireDiff": {
+        "goal": {
+          "equal": true,
+          "firstSha256": "3185CE9B8EDDAB32228AC5AC7BED539CA01D72760507558B683D7F4E7F896EFC",
+          "secondSha256": "3185CE9B8EDDAB32228AC5AC7BED539CA01D72760507558B683D7F4E7F896EFC"
+        },
+        "draftManifest": {
+          "equal": false,
+          "firstSha256": "C049A635872A270174A16F2ACB57300652860685B1B1F7F084CD1B608A394A68",
+          "secondSha256": "E85B192AF5424A163340DA3FCC2F26714535C142D8EA05ED9BD892DB7090264C"
+        },
+        "draftDependencies": {
+          "equal": true,
+          "firstSha256": "44136FA355B3678A1146AD16F7E8649E94FB4FC21FE77E8310C060F61CAAFF8A",
+          "secondSha256": "44136FA355B3678A1146AD16F7E8649E94FB4FC21FE77E8310C060F61CAAFF8A"
+        },
+        "draftSharedContract": {
+          "equal": false,
+          "firstSha256": "5C6DB51F73373992807A3974305DA3978BFDDBFE1940B187FC08B75B4E6DCEF0",
+          "secondSha256": "2A5152C7C28EEC6FA7C0CC695BB4E65E7652F335A93370CCF839EBAAF4A03076"
+        },
+        "draftWorkspaceMode": {
+          "equal": true,
+          "firstSha256": "D0194FC7FA2445F5421E9C6926F66C339702136F9559B59BEA1BF9284631DAE4",
+          "secondSha256": "D0194FC7FA2445F5421E9C6926F66C339702136F9559B59BEA1BF9284631DAE4"
+        },
+        "technicalAuthority": {
+          "equal": false,
+          "firstSha256": "962040DE8CE9011226C9D431B23ECFF5D86640735947BA675C0C96FB4762D644",
+          "secondSha256": "53DDA6E3167A3EF4307A6A0F3A41E365F5FC7DB576A7188A9BFF0CF2B831796F"
+        },
+        "captureClockInSharedContracts": [
+          true,
+          true
+        ],
+        "sharedContractExcludingAuthority": {
+          "equal": true,
+          "firstSha256": "B73B9B124FF142E4D6DCC44B95FDFD95CB034F60C214ADE5AF9F7DAC501ECC95",
+          "secondSha256": "B73B9B124FF142E4D6DCC44B95FDFD95CB034F60C214ADE5AF9F7DAC501ECC95"
+        },
+        "sharedContractFieldEquality": {
+          "Architecture": true,
+          "HumanDecisions": true,
+          "TechnicalAuthority": false
+        },
+        "persistedOutputFileNames": {
+          "equal": true,
+          "firstSha256": "FC37D166DE2FAD4B4085A8DBF62B902FCB6F5CB6A2CBE99C5DAB54BAA2828DDA",
+          "secondSha256": "FC37D166DE2FAD4B4085A8DBF62B902FCB6F5CB6A2CBE99C5DAB54BAA2828DDA"
+        }
+      },
+      "guestDiagnostics": [
+        {
+          "guestRunId": "23b2a4ca-ca5f-4c4a-adfb-bf1dcee58cb5",
+          "exitCode": 1,
+          "outputTruncated": false,
+          "stderrLength": 117,
+          "stdoutLength": 0,
+          "stderrSha256": "D03D64B1F66A1D7A26106D65D376C670B5CEAA641E062DA862BE370D1C1E3E6F",
+          "stdoutSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+          "exceptionTypes": [
+            "ZeroDivisionError"
+          ]
+        },
+        {
+          "guestRunId": "ac5c3908-afcc-4b27-af6f-01bfc33e74f2",
+          "exitCode": 1,
+          "outputTruncated": false,
+          "stderrLength": 114,
+          "stdoutLength": 0,
+          "stderrSha256": "8F9F920A701C2F5C6AB51C48606D0DFAD1AF20FDCD4961961894F3F4CC80D15E",
+          "stdoutSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+          "exceptionTypes": [
+            "NameError"
+          ]
+        }
+      ],
+      "probe": {
+        "RunId": "b2b8e7b8-6f37-431d-9c69-19f9a2078d6b",
+        "StartedUtc": "2026-12-06T15:58:34.2910715+00:00",
+        "ConditionsSha256": "f52af652353357f9e29a53896f8c68ce5c00aed0bdcdaf452c2cb5cccd058356",
+        "PromptSha256": "168269E2EC6180BC43A434B58264690D029FE7D4FA256B18D3DC6417CEA28284",
+        "Revision": "deterministic-configured-role-v1",
+        "Selected": [
+          {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          }
+        ],
+        "Baseline": [
+          "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        ],
+        "Scores": {},
+        "TrialId": null,
+        "Family": null,
+        "Repetition": 0,
+        "Candidate": false,
+        "Eligible": [
+          {
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+          },
+          {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          }
+        ],
+        "Reason": "No active trial or qualified policy"
+      },
+      "trialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+      "approvedOperations": {
+        "train": {
+          "request": "3bd1f8e3-01f3-4881-97c9-6ecf6c588f41",
+          "operation": "5165918a-284b-443c-b063-893daca20a46",
+          "previewFingerprint": "02cd68fcb72fb85298136778408058aaf7816c271a445688e42c4b2d2fd0fd6b",
+          "result": {
+            "Revision": "e9be105dc6b8ffbdde7db5f1fd36c019ca8cd9a2db5f59edb62c6bbde5035bbe",
+            "DatasetSha256": "b4454967db12d7993ccab207fa2b6d7d523394745c32b170f7a464158916d4f9",
+            "ValidationLogLoss": 0.7195217106530706,
+            "TrainingExamples": 3,
+            "ValidationExamples": 1,
+            "Status": "Trained candidate"
+          }
+        },
+        "freeze": {
+          "request": "c8cfaecb-d6ca-4f8c-b659-681069c8f886",
+          "operation": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+          "previewFingerprint": "6b23edab841f9bae5df4bf40ddc00207bd84fd50be6230cd13fd21b9e7a87509",
+          "result": {
+            "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+            "Candidate": "e9be105dc6b8ffbdde7db5f1fd36c019ca8cd9a2db5f59edb62c6bbde5035bbe",
+            "PlannedRuns": 306
+          }
+        },
+        "assess": {
+          "request": "598489e1-d4f4-4ae9-8b81-412c2d88588c",
+          "operation": "e5dad190-ae7f-49ea-a98c-65bc26fe1b3d",
+          "previewFingerprint": "c7976a9172cd3a7938dcefcfd89ab460cc9abc3cd7e72638722e1700ae703657",
+          "result": {
+            "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+            "Evaluation": {
+              "Qualified": false,
+              "Reason": "Planned ordinary runs or independent measurements are missing.",
+              "PlannedRuns": 306,
+              "ObservedRuns": 2,
+              "AssessedRuns": 0,
+              "HeldOutFamilies": 50,
+              "ControlFamilies": 1,
+              "BaselinePasses": 0,
+              "CandidatePasses": 0,
+              "Gain": null,
+              "Lower95": null,
+              "Upper95": null
+            },
+            "FamiliesWithInputDrift": 1,
+            "Activated": false
+          }
+        }
+      },
+      "operatorRequests": [
+        {
+          "Id": "21491C37-F8BE-4D38-8D98-F8A8CA7E3705",
+          "OperationKey": "council.team.save",
+          "Source": "CouncilTeamsController.LocalGPT.Controller.CouncilTeamsController.SaveAsync (LocalGPT)",
+          "Status": "Consumed",
+          "DecisionBy": "Human User",
+          "DecidedAtUtc": "2026-12-06 15:53:39.8653836",
+          "ConsumedAtUtc": "2026-12-06 15:53:40.0859031",
+          "codexTestingMarker": true
+        },
+        {
+          "Id": "3BD1F8E3-01F3-4881-97C9-6ECF6C588F41",
+          "OperationKey": "dxai.function.localgpt.nuts.policy",
+          "Source": "DxAiFunctionRegistry",
+          "Status": "Consumed",
+          "DecisionBy": "Human User",
+          "DecidedAtUtc": "2026-12-06 15:58:57.7895844",
+          "ConsumedAtUtc": "2026-12-06 15:58:59.9962663",
+          "codexTestingMarker": true
+        },
+        {
+          "Id": "C8CFAECB-D6CA-4F8C-B659-681069C8F886",
+          "OperationKey": "dxai.function.localgpt.nuts.policy",
+          "Source": "DxAiFunctionRegistry",
+          "Status": "Consumed",
+          "DecisionBy": "Human User",
+          "DecidedAtUtc": "2026-12-06 15:59:18.1898174",
+          "ConsumedAtUtc": "2026-12-06 15:59:20.1870956",
+          "codexTestingMarker": true
+        },
+        {
+          "Id": "598489E1-D4F4-4AE9-8B81-412C2D88588C",
+          "OperationKey": "dxai.function.localgpt.nuts.policy",
+          "Source": "DxAiFunctionRegistry",
+          "Status": "Consumed",
+          "DecisionBy": "Human User",
+          "DecidedAtUtc": "2026-12-06 16:01:04.5348246",
+          "ConsumedAtUtc": "2026-12-06 16:01:06.97668",
+          "codexTestingMarker": true
+        }
+      ],
+      "recordsByKind": {
+        "approval": 3,
+        "claim": 2,
+        "decision": 1,
+        "draft-project": 2,
+        "effect": 2,
+        "policy": 1,
+        "selection": 7,
+        "trial": 1
+      },
+      "slots": [
+        {
+          "slot": 0,
+          "runId": "d025f5ed-e868-47d0-9bdb-7f0786877585",
+          "requestSha256": "F327F8B848C2F85DE5DD48F5A266F2DA13BB858471CAA0B8DE91329C0CA35547",
+          "selection": {
+            "RunId": "d025f5ed-e868-47d0-9bdb-7f0786877585",
+            "StartedUtc": "2026-12-06T15:59:24.5384295+00:00",
+            "ConditionsSha256": "f52af652353357f9e29a53896f8c68ce5c00aed0bdcdaf452c2cb5cccd058356",
+            "PromptSha256": "2AD0661AE3CAB5BDE5574AD7096A829E98B3364B8F76452B3CF304DC34EF7ACC",
+            "Revision": "e9be105dc6b8ffbdde7db5f1fd36c019ca8cd9a2db5f59edb62c6bbde5035bbe",
+            "Selected": [
+              {
+                "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+                "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+              }
+            ],
+            "Baseline": [
+              "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+            ],
+            "Scores": {
+              "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434": 0.8544856697991898,
+              "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434": 0.5130148799376383
+            },
+            "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+            "Family": "tram-headways",
+            "Repetition": 1,
+            "Candidate": true,
+            "Eligible": [
+              {
+                "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+                "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+              },
+              {
+                "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+                "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+              }
+            ],
+            "Reason": "Assigned candidate arm"
+          },
+          "serverOriginBinding": {
+            "CouncilRunId": "d025f5ed-e868-47d0-9bdb-7f0786877585",
+            "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+            "OriginProjectId": "cfbe054a-dc4b-4c73-8e24-45c1b368039d",
+            "OriginRevisionId": "2d01a590-5c62-4fbc-ad6c-ec8cbb26ec0b",
+            "OutputProjectId": "6a4b5e22-14f9-474c-b4a6-3af2eaedd0de",
+            "OutputRevisionId": "57ec0b46-e381-495e-b65f-53a3784ce18a"
+          },
+          "outputProjectId": "6a4b5e22-14f9-474c-b4a6-3af2eaedd0de",
+          "outputRevisionId": "57ec0b46-e381-495e-b65f-53a3784ce18a",
+          "sourceCommits": [
+            {
+              "Id": "DB1E40616C429DE87FE9922825A50BDAA6DE2250BADA18F8FC9670B448B7A07F",
+              "Role": "Program architect",
+              "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "RelatedSourceSha256": "090D041C0E154684ACA80D57DDF9906A80A6EA7772065A65A8AB2E1A647D6FB8",
+              "ExecutionConditionsSha256": "1B52FCFCDC9A9D3D050BEA1527A44B748F07BAA8633B11B34969DDED1F37EE13",
+              "ProjectId": "6A4B5E22-14F9-474C-B4A6-3AF2EAEDD0DE",
+              "ProjectRevisionId": "57EC0B46-E381-495E-B65F-53A3784CE18A",
+              "ObservedUtc": "2026-12-06 15:59:49.2837756"
+            }
+          ],
+          "queueClaim": {
+            "GuestRunId": "23b2a4ca-ca5f-4c4a-adfb-bf1dcee58cb5",
+            "CouncilRunId": "d025f5ed-e868-47d0-9bdb-7f0786877585",
+            "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+            "SourceReceiptId": "DB1E40616C429DE87FE9922825A50BDAA6DE2250BADA18F8FC9670B448B7A07F",
+            "SourceSha256": "090D041C0E154684ACA80D57DDF9906A80A6EA7772065A65A8AB2E1A647D6FB8",
+            "ExpectedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+            "InputConditionsSha256": "1B52FCFCDC9A9D3D050BEA1527A44B748F07BAA8633B11B34969DDED1F37EE13",
+            "DraftProject": {
+              "CouncilRunId": "d025f5ed-e868-47d0-9bdb-7f0786877585",
+              "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+              "OriginProjectId": "cfbe054a-dc4b-4c73-8e24-45c1b368039d",
+              "OriginRevisionId": "2d01a590-5c62-4fbc-ad6c-ec8cbb26ec0b",
+              "OutputProjectId": "6a4b5e22-14f9-474c-b4a6-3af2eaedd0de",
+              "OutputRevisionId": "57ec0b46-e381-495e-b65f-53a3784ce18a"
+            }
+          },
+          "terminalEffect": {
+            "Binding": {
+              "GuestRunId": "23b2a4ca-ca5f-4c4a-adfb-bf1dcee58cb5",
+              "CouncilRunId": "d025f5ed-e868-47d0-9bdb-7f0786877585",
+              "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+              "SourceReceiptId": "DB1E40616C429DE87FE9922825A50BDAA6DE2250BADA18F8FC9670B448B7A07F",
+              "SourceSha256": "090D041C0E154684ACA80D57DDF9906A80A6EA7772065A65A8AB2E1A647D6FB8",
+              "ExpectedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+              "InputConditionsSha256": "1B52FCFCDC9A9D3D050BEA1527A44B748F07BAA8633B11B34969DDED1F37EE13",
+              "DraftProject": {
+                "CouncilRunId": "d025f5ed-e868-47d0-9bdb-7f0786877585",
+                "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+                "OriginProjectId": "cfbe054a-dc4b-4c73-8e24-45c1b368039d",
+                "OriginRevisionId": "2d01a590-5c62-4fbc-ad6c-ec8cbb26ec0b",
+                "OutputProjectId": "6a4b5e22-14f9-474c-b4a6-3af2eaedd0de",
+                "OutputRevisionId": "57ec0b46-e381-495e-b65f-53a3784ce18a"
+              }
+            },
+            "ObservedOutputSha256": null,
+            "EvaluatorRevision": "stdout-sha256-v1",
+            "Status": "Failed",
+            "ExitCode": 1,
+            "Passed": null
+          },
+          "guestDisposition": "terminal",
+          "firstGuest": {
+            "RunId": "23b2a4ca-ca5f-4c4a-adfb-bf1dcee58cb5",
+            "SessionId": "d025f5ed-e868-47d0-9bdb-7f0786877585",
+            "ProjectId": "6a4b5e22-14f9-474c-b4a6-3af2eaedd0de",
+            "SourceSha256": "090D041C0E154684ACA80D57DDF9906A80A6EA7772065A65A8AB2E1A647D6FB8",
+            "ExpectedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+            "ObservedOutputSha256": null,
+            "OutputEvaluatorRevision": "stdout-sha256-v1",
+            "OutputMatchesExpected": null,
+            "ExitCode": 1,
+            "Status": "Failed",
+            "StartedUtc": "2026-12-06T16:00:42.0355277+00:00",
+            "CompletedUtc": "2026-12-06T16:00:44.0675325+00:00",
+            "ProviderId": "hyperlight-unikraft",
+            "Runtime": "python",
+            "LanguageKey": "hyperlight-python"
+          },
+          "nativeArchiveSha256": "4E6624F3A2268F52B72D41811D233ED9615D41C21DBE08BEAA44D2639D67AD86"
+        },
+        {
+          "slot": 1,
+          "runId": "c66e3dac-aa46-433d-bf35-3863384e8c57",
+          "requestSha256": "E3B83EE81B8A113D470B3AE29FE5955C18EFC01F82F15950D33595070CE9BB6D",
+          "selection": {
+            "RunId": "c66e3dac-aa46-433d-bf35-3863384e8c57",
+            "StartedUtc": "2026-12-06T15:59:55.4832607+00:00",
+            "ConditionsSha256": "f52af652353357f9e29a53896f8c68ce5c00aed0bdcdaf452c2cb5cccd058356",
+            "PromptSha256": "2AD0661AE3CAB5BDE5574AD7096A829E98B3364B8F76452B3CF304DC34EF7ACC",
+            "Revision": "deterministic-configured-role-v1",
+            "Selected": [
+              {
+                "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+                "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+              }
+            ],
+            "Baseline": [
+              "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434"
+            ],
+            "Scores": {},
+            "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+            "Family": "tram-headways",
+            "Repetition": 1,
+            "Candidate": false,
+            "Eligible": [
+              {
+                "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+                "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+              },
+              {
+                "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+                "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+              }
+            ],
+            "Reason": "Assigned baseline arm"
+          },
+          "serverOriginBinding": {
+            "CouncilRunId": "c66e3dac-aa46-433d-bf35-3863384e8c57",
+            "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+            "OriginProjectId": "cfbe054a-dc4b-4c73-8e24-45c1b368039d",
+            "OriginRevisionId": "2d01a590-5c62-4fbc-ad6c-ec8cbb26ec0b",
+            "OutputProjectId": "58d25c85-0c0b-4800-b180-07ebc1aaf350",
+            "OutputRevisionId": "df5dafd7-da24-440d-840a-aaabd80a7c6e"
+          },
+          "outputProjectId": "58d25c85-0c0b-4800-b180-07ebc1aaf350",
+          "outputRevisionId": "df5dafd7-da24-440d-840a-aaabd80a7c6e",
+          "sourceCommits": [
+            {
+              "Id": "C34AA159CA1E098CD070FBCF5FFE1520EC4890FCB349EECE6A585C7ABEA6A66D",
+              "Role": "Program architect",
+              "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "RelatedSourceSha256": "09C824A1E3EA6889EB1E9E4DA8C0FA8D06A24F4622B005A4CFB6738B479C4B50",
+              "ExecutionConditionsSha256": "2AA57E87A5E1602AD862F751529557476548A9815CE88BB3D8ABDD25D80597C1",
+              "ProjectId": "58D25C85-0C0B-4800-B180-07EBC1AAF350",
+              "ProjectRevisionId": "DF5DAFD7-DA24-440D-840A-AAABD80A7C6E",
+              "ObservedUtc": "2026-12-06 16:00:19.7522991"
+            }
+          ],
+          "queueClaim": {
+            "GuestRunId": "ac5c3908-afcc-4b27-af6f-01bfc33e74f2",
+            "CouncilRunId": "c66e3dac-aa46-433d-bf35-3863384e8c57",
+            "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+            "SourceReceiptId": "C34AA159CA1E098CD070FBCF5FFE1520EC4890FCB349EECE6A585C7ABEA6A66D",
+            "SourceSha256": "09C824A1E3EA6889EB1E9E4DA8C0FA8D06A24F4622B005A4CFB6738B479C4B50",
+            "ExpectedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+            "InputConditionsSha256": "2AA57E87A5E1602AD862F751529557476548A9815CE88BB3D8ABDD25D80597C1",
+            "DraftProject": {
+              "CouncilRunId": "c66e3dac-aa46-433d-bf35-3863384e8c57",
+              "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+              "OriginProjectId": "cfbe054a-dc4b-4c73-8e24-45c1b368039d",
+              "OriginRevisionId": "2d01a590-5c62-4fbc-ad6c-ec8cbb26ec0b",
+              "OutputProjectId": "58d25c85-0c0b-4800-b180-07ebc1aaf350",
+              "OutputRevisionId": "df5dafd7-da24-440d-840a-aaabd80a7c6e"
+            }
+          },
+          "terminalEffect": {
+            "Binding": {
+              "GuestRunId": "ac5c3908-afcc-4b27-af6f-01bfc33e74f2",
+              "CouncilRunId": "c66e3dac-aa46-433d-bf35-3863384e8c57",
+              "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+              "SourceReceiptId": "C34AA159CA1E098CD070FBCF5FFE1520EC4890FCB349EECE6A585C7ABEA6A66D",
+              "SourceSha256": "09C824A1E3EA6889EB1E9E4DA8C0FA8D06A24F4622B005A4CFB6738B479C4B50",
+              "ExpectedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+              "InputConditionsSha256": "2AA57E87A5E1602AD862F751529557476548A9815CE88BB3D8ABDD25D80597C1",
+              "DraftProject": {
+                "CouncilRunId": "c66e3dac-aa46-433d-bf35-3863384e8c57",
+                "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+                "OriginProjectId": "cfbe054a-dc4b-4c73-8e24-45c1b368039d",
+                "OriginRevisionId": "2d01a590-5c62-4fbc-ad6c-ec8cbb26ec0b",
+                "OutputProjectId": "58d25c85-0c0b-4800-b180-07ebc1aaf350",
+                "OutputRevisionId": "df5dafd7-da24-440d-840a-aaabd80a7c6e"
+              }
+            },
+            "ObservedOutputSha256": null,
+            "EvaluatorRevision": "stdout-sha256-v1",
+            "Status": "Failed",
+            "ExitCode": 1,
+            "Passed": null
+          },
+          "guestDisposition": "terminal",
+          "firstGuest": {
+            "RunId": "ac5c3908-afcc-4b27-af6f-01bfc33e74f2",
+            "SessionId": "c66e3dac-aa46-433d-bf35-3863384e8c57",
+            "ProjectId": "58d25c85-0c0b-4800-b180-07ebc1aaf350",
+            "SourceSha256": "09C824A1E3EA6889EB1E9E4DA8C0FA8D06A24F4622B005A4CFB6738B479C4B50",
+            "ExpectedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D",
+            "ObservedOutputSha256": null,
+            "OutputEvaluatorRevision": "stdout-sha256-v1",
+            "OutputMatchesExpected": null,
+            "ExitCode": 1,
+            "Status": "Failed",
+            "StartedUtc": "2026-12-06T16:00:44.1075436+00:00",
+            "CompletedUtc": "2026-12-06T16:00:44.907528+00:00",
+            "ProviderId": "hyperlight-unikraft",
+            "Runtime": "python",
+            "LanguageKey": "hyperlight-python"
+          },
+          "nativeArchiveSha256": "DB6E577D7DEDD32695E63BCD70F830E3BCE617D3F72455980A09D6D34175ADC5"
+        }
+      ],
+      "comparison": {
+        "pairWithTwoSourceRequestHashes": true,
+        "equalSourceRequestHashes": false,
+        "admittedQueueClaims": 2,
+        "issuedTerminalEffects": 2
+      },
+      "assessment": {
+        "TrialId": "cbd8c8e2-86ca-4002-9b01-9d8775922802",
+        "Evaluation": {
+          "Qualified": false,
+          "Reason": "Planned ordinary runs or independent measurements are missing.",
+          "PlannedRuns": 306,
+          "ObservedRuns": 2,
+          "AssessedRuns": 0,
+          "HeldOutFamilies": 50,
+          "ControlFamilies": 1,
+          "BaselinePasses": 0,
+          "CandidatePasses": 0,
+          "Gain": null,
+          "Lower95": null,
+          "Upper95": null
+        },
+        "FamiliesWithInputDrift": 1,
+        "Activated": false
+      }
+    },
+    "prospectivePrescribedWorkOrder": {
+      "schemaVersion": 1,
+      "kind": "LocalGPT.NUTS.PrescribedManifestDiagnostic",
+      "operator": "Codex testing",
+      "classification": "Prospective new single-family, single-pair feasibility pilot. The other fifty reserved families carry no test runs in this separate QA scope. No activation or transfer qualification.",
+      "predeclaredPlanSha256": "D78FFD84EABCD3A6A6C8569C5061EC21076E6B990916FF79B803B29A892F056E",
+      "plan": {
+        "schemaVersion": 1,
+        "purpose": "Test whether an explicitly requested per-file manifest work order produces comparable real author inputs from two independently executed stochastic ordinary Councils.",
+        "classification": "Prospective new single-family, single-pair feasibility pilot. The other fifty reserved families carry no test runs in this separate QA scope. No activation or transfer qualification.",
+        "plannedUtc": "2026-12-06T16:06:15.378652+00:00",
+        "operator": "Codex testing",
+        "initialDbSha256": "7BF1E2B2CDBB54C034671F6C297F96937BD137531CB976A6E033D8AA260D05C8",
+        "originalIndependentManifestSha256": "8BDFC4BB2044C381F63089D3D93BA7D34952BC1AF5B7A0F83F41ECDEF9605962",
+        "appSha256": "F0CCACB8F42A20789504DAC2C22C85EF04FEE35FD1863FDCD029EB6942189628",
+        "mvid": "9f71167f-f809-42b6-a6fe-0a701e4d97a8",
+        "dataset": [
+          {
+            "requestTemplate": "custom-ordinary",
+            "templateSha256": "B734C7D76FA6EC1BF20585062566ED66CCF37C8FEDB22BADE63E862B42379A7E",
+            "family": "library-returns",
+            "validation": false,
+            "runId": "bd8239ce-c5fd-4924-8733-d1494c35080b",
+            "modelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          {
+            "requestTemplate": "custom-station-sort",
+            "templateSha256": "CE59DEAEE324988B483D15070D69A1F34B5FB44DB9421871AF73119FBE5A1274",
+            "family": "station-sort",
+            "validation": false,
+            "runId": "40147e92-09a9-4b5c-8083-723e69f003c0",
+            "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+          },
+          {
+            "requestTemplate": "custom-gregorian-calendar",
+            "templateSha256": "729C23AB80A7B19BC7F66C977D90B4236145990649582EA6F7164532F3882C9F",
+            "family": "gregorian-calendar",
+            "validation": true,
+            "runId": "eb65d6c0-88cc-40af-8839-0b5e515ff1e9",
+            "modelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          {
+            "requestTemplate": "custom-morse-alphabet",
+            "templateSha256": "50EF253D84EC949C4B8DA4F3784F79476F5EF26449F9A27292E6916F7CC20AF4",
+            "family": "morse-alphabet",
+            "validation": false,
+            "runId": "948a255d-7315-47a6-a573-f87ca09e7221",
+            "modelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          }
+        ],
+        "recipe": {
+          "hiddenUnits": 4,
+          "epochs": 40,
+          "learningRate": 0.1,
+          "seed": 17
+        },
+        "admission": "Retain exactly the first coordinator-rated source-manifest receipt per predeclared run by observed time then receipt ID. Require at least one family reserved for validation, known model revisions, and the complete specified development set.",
+        "scope": "A fresh, operator-created, isolated QA project with the new profile. Use its maintained current revision if available.",
+        "probeTemplateSha256": "BBF0738F729868667A764280CB202D66B4D5A3352BE4D277BE27E755FC503842",
+        "probeRun": "ff320881-a921-4ac4-8ed7-9a0d46ad970c",
+        "pairFamily": "plank-last-departure",
+        "pairPromptSha256": "23AA13096533429F7FF0EABD555D0F535F8831A4DBCC208086984202E08A7FAC",
+        "pairExpectedStdoutSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+        "pairRuns": [
+          "031ca566-9c47-4b32-923f-df6c407cb692",
+          "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485"
+        ],
+        "decision": "Freeze the new 50-primary plus one-control, three-pair design and execute only the prospecively specified single pair on the new family. Preserve absent, mismatching and noncomparable results.",
+        "provider": "hyperlight-unikraft",
+        "runtime": "python",
+        "language": "hyperlight-python",
+        "guest": "v0.19.1",
+        "externalRetriesPerCouncil": 0,
+        "maxNativeGuestAttemptsPerCommittedCouncil": 1,
+        "execution": "Fresh production Council runs. Commit and resolve exactly one matching authored .py file. Queue one normal isolated guest per eligible Council and inspect the server-owned queue and terminal receipts.",
+        "priorFrozenTrialsInFixture": 0,
+        "priorPolicyRowsInFixture": 0,
+        "priorCouncilEvidenceInFixture": 0,
+        "previousFrozenDesignSha256": "011070753F2E225DD8DCC63FB2CD9EDF6C0B97B559277FDE8E1388BCCEC69F39",
+        "requestedWorkOrderSha256": "0140456350A15F8316D6EBC2153E9F475772E789B3BCCB8B5D32F71BAF536737",
+        "taskValidatedAgainstPriorFamilies": 55,
+        "expectedFilename": "main.py",
+        "oracleVerification": {
+          "algorithm": "Independently simulated exact rational collision and departure events.",
+          "departureTimes": [
+            "3",
+            "4",
+            "14",
+            "16"
+          ],
+          "collisionTimes": [
+            "7/2"
+          ]
+        },
+        "workOrderCheck": "Exact UTF-8 work order and exact main.py filename in each persisted model-authored manifest before the actual source request. Keep policy, real source receipt, author wire condition, guest and terminal result independent."
+      },
+      "sourceFixes": [
+        "03aa241e",
+        "6cd9f9ad"
+      ],
+      "approvedOrigin": {
+        "Id": "6e6621fe-8d3c-446f-a72e-d25f8918d706",
+        "ProjectId": "a5822a2d-3b86-4d3c-b289-7a376105960d",
+        "IsCurrent": true,
+        "IsUserApproved": true
+      },
+      "teamApproval": {
+        "Id": "96038a98-6326-4bcf-a16a-a36c21eff586",
+        "Status": "Approved",
+        "DecisionReason": "Codex testing. Reviewed the exact QA-only team clone and its single Program architect route selection."
+      },
+      "candidateId": "4F4432FA141142E52813390461400C44A547EA963BC4F532EA15E2F6910CFBAE",
+      "policyRevision": "df428026dd760e7daa121f6c25bb4d5af3d62bff1460fd55fc685610851a2a4b",
+      "datasetSha256": "da0bd75aa0a52e08563af11826c32d1a6fb733a7a263e3297b6796359f06f243",
+      "examples": [
+        {
+          "EvidenceId": "125209AD4EC79F5915A90D6C79B2C57DD2591968B26E8BE22D956BE01543E02D",
+          "RunId": "948a255d-7315-47a6-a573-f87ca09e7221",
+          "Family": "morse-alphabet",
+          "Validation": false,
+          "Route": {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          "PromptSha256": "814DF28C0C528EE7AFB27BBF9196FA68CAB760C98BE16E14CE599E15EF431650",
+          "SourceSha256": "CBC74292AAB1E712CBBBC2D9616985EFF77695F8608696F11919BADB90DED4A6",
+          "Passed": false,
+          "EvidenceKind": "StructuredResponse"
+        },
+        {
+          "EvidenceId": "1E8A1CB9CA7608B53763AEC443CD5ADAD9C26278576F56B49F5C5FDFCE889CBE",
+          "RunId": "bd8239ce-c5fd-4924-8733-d1494c35080b",
+          "Family": "library-returns",
+          "Validation": false,
+          "Route": {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+          "SourceSha256": "619AEFDA4BC50A03FAAE5D9962D86690A3E7D65EDB624DE46E8F64B337CCB867",
+          "Passed": true,
+          "EvidenceKind": "StructuredResponse"
+        },
+        {
+          "EvidenceId": "7940C054ADA5EA2F1AF2657850669CE556A10037798B30B7423C97A98C37C00D",
+          "RunId": "eb65d6c0-88cc-40af-8839-0b5e515ff1e9",
+          "Family": "gregorian-calendar",
+          "Validation": true,
+          "Route": {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          },
+          "PromptSha256": "4102B929BA16971C13464D7BC39D33BB037986F80CC099D42A613EF975315A86",
+          "SourceSha256": "FFCEA4BCAF895E8D3BCB4FDA9E4791665DB2C55690C7B4FEB61BC87892B6D617",
+          "Passed": false,
+          "EvidenceKind": "StructuredResponse"
+        },
+        {
+          "EvidenceId": "A73721C12A73118AAC47A08BA1409ED807431475B01BF654B9A19C0BFC2ECB81",
+          "RunId": "40147e92-09a9-4b5c-8083-723e69f003c0",
+          "Family": "station-sort",
+          "Validation": false,
+          "Route": {
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+          },
+          "PromptSha256": "D78EF144CBAC08A515F240D2AC6159583026A85B60A83D945FE30C9613B1C109",
+          "SourceSha256": "2E119A5F02DBF2552CEBA40943D6A9A8702D0C6AAFDB36844BCA5A4BBEA6D8DC",
+          "Passed": true,
+          "EvidenceKind": "StructuredResponse"
+        }
+      ],
+      "recipe": {
+        "HiddenUnits": 4,
+        "Epochs": 40,
+        "LearningRate": 0.1,
+        "Seed": 17
+      },
+      "validationLogLoss": 0.8257536613911323,
+      "development": [
+        {
+          "family": "library-returns",
+          "validation": false,
+          "runId": "bd8239ce-c5fd-4924-8733-d1494c35080b",
+          "templateSha256": "B734C7D76FA6EC1BF20585062566ED66CCF37C8FEDB22BADE63E862B42379A7E",
+          "operatorRequestSha256": "502CA0CF78F39BD77682305E59099F493682EDF867D0F25638DE8B2645F05336"
+        },
+        {
+          "family": "station-sort",
+          "validation": false,
+          "runId": "40147e92-09a9-4b5c-8083-723e69f003c0",
+          "templateSha256": "CE59DEAEE324988B483D15070D69A1F34B5FB44DB9421871AF73119FBE5A1274",
+          "operatorRequestSha256": "DCCAE9F807F85A501D36D386554C29BB443B2367005338AC6C0C6BB31DE57F06"
+        },
+        {
+          "family": "gregorian-calendar",
+          "validation": true,
+          "runId": "eb65d6c0-88cc-40af-8839-0b5e515ff1e9",
+          "templateSha256": "729C23AB80A7B19BC7F66C977D90B4236145990649582EA6F7164532F3882C9F",
+          "operatorRequestSha256": "CF11CB2FA4AB98A59BE1111E2F10F3937CB5387DED8C0FBD25197A14BB111DD2"
+        },
+        {
+          "family": "morse-alphabet",
+          "validation": false,
+          "runId": "948a255d-7315-47a6-a573-f87ca09e7221",
+          "templateSha256": "50EF253D84EC949C4B8DA4F3784F79476F5EF26449F9A27292E6916F7CC20AF4",
+          "operatorRequestSha256": "7E9B97929F4B0607D0C07CFEB0186E165DF8BD0BEDFB7673AE7A16539D92FAE8"
+        }
+      ],
+      "wireDiff": {
+        "requiredWorkOrderAdherence": [
+          {
+            "runId": "031ca566-9c47-4b32-923f-df6c407cb692",
+            "reviewCount": 1,
+            "available": true,
+            "files": 1,
+            "singleManifestRelativePath": "src\\main.py",
+            "workOrderMatchesSingleManifestEntry": true,
+            "singleManifestWorkOrderSha256": "0140456350A15F8316D6EBC2153E9F475772E789B3BCCB8B5D32F71BAF536737",
+            "exactFilenameAndWorkOrder": false,
+            "observedMainPyWorkOrderSha256": null
+          },
+          {
+            "runId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+            "reviewCount": 1,
+            "available": true,
+            "files": 1,
+            "singleManifestRelativePath": "src\\main.py",
+            "workOrderMatchesSingleManifestEntry": true,
+            "singleManifestWorkOrderSha256": "0140456350A15F8316D6EBC2153E9F475772E789B3BCCB8B5D32F71BAF536737",
+            "exactFilenameAndWorkOrder": false,
+            "observedMainPyWorkOrderSha256": null
+          }
+        ],
+        "bothProjectReviewRecords": true,
+        "goal": {
+          "equal": true,
+          "firstSha256": "5112CB2BC20EBA3039EC366488A4E29054389C852CC8024A8E5B059FE2AF1AC5",
+          "secondSha256": "5112CB2BC20EBA3039EC366488A4E29054389C852CC8024A8E5B059FE2AF1AC5"
+        },
+        "draftManifest": {
+          "equal": true,
+          "firstSha256": "7C975EADA3EA6B7DEEB6A4A81C4043D0C63ED9B9AA54FF1E06577410E0B1CA0D",
+          "secondSha256": "7C975EADA3EA6B7DEEB6A4A81C4043D0C63ED9B9AA54FF1E06577410E0B1CA0D"
+        },
+        "draftDependencies": {
+          "equal": true,
+          "firstSha256": "44136FA355B3678A1146AD16F7E8649E94FB4FC21FE77E8310C060F61CAAFF8A",
+          "secondSha256": "44136FA355B3678A1146AD16F7E8649E94FB4FC21FE77E8310C060F61CAAFF8A"
+        },
+        "draftSharedContract": {
+          "equal": false,
+          "firstSha256": "21C273F4DA12BB33312EB02D5769864A5931163933CB43FF42AA6A7FE8CB5426",
+          "secondSha256": "C00DE5DA7E01CFF1DB485F26FBC2FDCDC521315E7038F4FEF79869D549C51626"
+        },
+        "draftWorkspaceMode": {
+          "equal": true,
+          "firstSha256": "D0194FC7FA2445F5421E9C6926F66C339702136F9559B59BEA1BF9284631DAE4",
+          "secondSha256": "D0194FC7FA2445F5421E9C6926F66C339702136F9559B59BEA1BF9284631DAE4"
+        },
+        "technicalAuthority": {
+          "equal": false,
+          "firstSha256": "C352F1E025BF012486CBDF55D869BC84A22B022635E56408D12B5CE0452C202C",
+          "secondSha256": "FCD8D822157CEBCC10A4B0D584D482199DC52124CEA627D91D614C43D391BFA7"
+        },
+        "technicalAuthorityExceptCaptureTime": {
+          "equal": true,
+          "firstSha256": "1B486667238E517907D969C3A6D71D9B6106FA7B028174447D28A38F433242F0",
+          "secondSha256": "1B486667238E517907D969C3A6D71D9B6106FA7B028174447D28A38F433242F0"
+        },
+        "captureClockInSharedContracts": [
+          true,
+          true
+        ],
+        "sharedContractExcludingAuthority": {
+          "equal": true,
+          "firstSha256": "B73B9B124FF142E4D6DCC44B95FDFD95CB034F60C214ADE5AF9F7DAC501ECC95",
+          "secondSha256": "B73B9B124FF142E4D6DCC44B95FDFD95CB034F60C214ADE5AF9F7DAC501ECC95"
+        },
+        "sharedContractFieldEquality": {
+          "Architecture": true,
+          "HumanDecisions": true,
+          "TechnicalAuthority": false
+        },
+        "persistedOutputFileNames": {
+          "equal": true,
+          "firstSha256": "FC37D166DE2FAD4B4085A8DBF62B902FCB6F5CB6A2CBE99C5DAB54BAA2828DDA",
+          "secondSha256": "FC37D166DE2FAD4B4085A8DBF62B902FCB6F5CB6A2CBE99C5DAB54BAA2828DDA"
+        }
+      },
+      "guestDiagnostics": [
+        {
+          "guestRunId": "f7d620a1-0c2b-4a7e-a738-8469a8888c52",
+          "exitCode": null,
+          "outputTruncated": false,
+          "stderrLength": 0,
+          "stdoutLength": 0,
+          "stderrSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+          "stdoutSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+          "exceptionTypes": []
+        },
+        {
+          "guestRunId": "89b5616f-7b74-4a89-a2ab-83a2fc5231e2",
+          "exitCode": 0,
+          "outputTruncated": false,
+          "stderrLength": 0,
+          "stdoutLength": 3,
+          "stderrSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+          "stdoutSha256": "E6C21E8D260FE71882DEBDB339D2402A2CA7648529BC2303F48649BCE0380017",
+          "exceptionTypes": []
+        }
+      ],
+      "probe": {
+        "RunId": "ff320881-a921-4ac4-8ed7-9a0d46ad970c",
+        "StartedUtc": "2026-12-06T16:12:09.9283525+00:00",
+        "ConditionsSha256": "bac915ad3c8b5d20dd8014f8e658dd29f1576f5c172fea8c1d79cb8074db9d29",
+        "PromptSha256": "168269E2EC6180BC43A434B58264690D029FE7D4FA256B18D3DC6417CEA28284",
+        "Revision": "deterministic-configured-role-v1",
+        "Selected": [
+          {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          }
+        ],
+        "Baseline": [
+          "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+        ],
+        "Scores": {},
+        "TrialId": null,
+        "Family": null,
+        "Repetition": 0,
+        "Candidate": false,
+        "Eligible": [
+          {
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+          },
+          {
+            "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+          }
+        ],
+        "Reason": "No active trial or qualified policy"
+      },
+      "trialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+      "approvedOperations": {
+        "train": {
+          "request": "3e0bd3f2-0ae0-49c8-b137-f6f68afb5ba9",
+          "operation": "102280ea-189a-4103-8f75-5a07ccb45df9",
+          "previewFingerprint": "c688ac7d260d569a8a03028a3fe0d1709e40b0cb313d08a7d4a9cce21d7e92d5",
+          "result": {
+            "Revision": "df428026dd760e7daa121f6c25bb4d5af3d62bff1460fd55fc685610851a2a4b",
+            "DatasetSha256": "da0bd75aa0a52e08563af11826c32d1a6fb733a7a263e3297b6796359f06f243",
+            "ValidationLogLoss": 0.8257536613911323,
+            "TrainingExamples": 3,
+            "ValidationExamples": 1,
+            "Status": "Trained candidate"
+          }
+        },
+        "freeze": {
+          "request": "29f5bb09-c42b-47fc-bb63-2ab435f976a0",
+          "operation": "03b435f6-91af-4bee-8e8c-ee985caea703",
+          "previewFingerprint": "1fe6833f7bdcb4c3bb3e9eacfdaadafe22baed15401dedbcf9832b382e6fba43",
+          "result": {
+            "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+            "Candidate": "df428026dd760e7daa121f6c25bb4d5af3d62bff1460fd55fc685610851a2a4b",
+            "PlannedRuns": 306
+          }
+        },
+        "assess": {
+          "request": "26ca2806-88b1-4495-afae-128003a65059",
+          "operation": "4579e0cd-f789-4c18-8e65-63f1f5c54e99",
+          "previewFingerprint": "42dccd232ec355cd8766f784ceb41fcd8f201f1e5ed47a126ac2af7cba954324",
+          "result": {
+            "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+            "Evaluation": {
+              "Qualified": false,
+              "Reason": "Planned ordinary runs or independent measurements are missing.",
+              "PlannedRuns": 306,
+              "ObservedRuns": 2,
+              "AssessedRuns": 1,
+              "HeldOutFamilies": 50,
+              "ControlFamilies": 1,
+              "BaselinePasses": 0,
+              "CandidatePasses": 1,
+              "Gain": null,
+              "Lower95": null,
+              "Upper95": null
+            },
+            "FamiliesWithInputDrift": 0,
+            "Activated": false
+          }
+        }
+      },
+      "operatorRequests": [
+        {
+          "Id": "96038A98-6326-4BCF-A16A-A36C21EFF586",
+          "OperationKey": "council.team.save",
+          "Source": "CouncilTeamsController.LocalGPT.Controller.CouncilTeamsController.SaveAsync (LocalGPT)",
+          "Status": "Consumed",
+          "DecisionBy": "Human User",
+          "DecidedAtUtc": "2026-12-06 16:07:28.5714533",
+          "ConsumedAtUtc": "2026-12-06 16:07:28.9196261",
+          "codexTestingMarker": true
+        },
+        {
+          "Id": "3E0BD3F2-0AE0-49C8-B137-F6F68AFB5BA9",
+          "OperationKey": "dxai.function.localgpt.nuts.policy",
+          "Source": "DxAiFunctionRegistry",
+          "Status": "Consumed",
+          "DecisionBy": "Human User",
+          "DecidedAtUtc": "2026-12-06 16:13:12.4455041",
+          "ConsumedAtUtc": "2026-12-06 16:13:14.5483121",
+          "codexTestingMarker": true
+        },
+        {
+          "Id": "29F5BB09-C42B-47FC-BB63-2AB435F976A0",
+          "OperationKey": "dxai.function.localgpt.nuts.policy",
+          "Source": "DxAiFunctionRegistry",
+          "Status": "Consumed",
+          "DecisionBy": "Human User",
+          "DecidedAtUtc": "2026-12-06 16:13:19.4361672",
+          "ConsumedAtUtc": "2026-12-06 16:13:22.3694728",
+          "codexTestingMarker": true
+        },
+        {
+          "Id": "26CA2806-88B1-4495-AFAE-128003A65059",
+          "OperationKey": "dxai.function.localgpt.nuts.policy",
+          "Source": "DxAiFunctionRegistry",
+          "Status": "Consumed",
+          "DecisionBy": "Human User",
+          "DecidedAtUtc": "2026-12-06 16:18:26.7012167",
+          "ConsumedAtUtc": "2026-12-06 16:18:30.0662342",
+          "codexTestingMarker": true
+        }
+      ],
+      "recordsByKind": {
+        "approval": 3,
+        "claim": 2,
+        "decision": 1,
+        "draft-project": 2,
+        "effect": 2,
+        "policy": 1,
+        "selection": 7,
+        "trial": 1
+      },
+      "slots": [
+        {
+          "slot": 0,
+          "runId": "031ca566-9c47-4b32-923f-df6c407cb692",
+          "requestSha256": "D0B611E12C320FCC84352E3F4C8FAA2748984C82DD2B295964138B3BC7A1B59E",
+          "selection": {
+            "RunId": "031ca566-9c47-4b32-923f-df6c407cb692",
+            "StartedUtc": "2026-12-06T16:13:26.8993095+00:00",
+            "ConditionsSha256": "bac915ad3c8b5d20dd8014f8e658dd29f1576f5c172fea8c1d79cb8074db9d29",
+            "PromptSha256": "23AA13096533429F7FF0EABD555D0F535F8831A4DBCC208086984202E08A7FAC",
+            "Revision": "deterministic-configured-role-v1",
+            "Selected": [
+              {
+                "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+                "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+              }
+            ],
+            "Baseline": [
+              "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434"
+            ],
+            "Scores": {},
+            "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+            "Family": "plank-last-departure",
+            "Repetition": 1,
+            "Candidate": false,
+            "Eligible": [
+              {
+                "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+                "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+              },
+              {
+                "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+                "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+              }
+            ],
+            "Reason": "Assigned baseline arm"
+          },
+          "serverOriginBinding": {
+            "CouncilRunId": "031ca566-9c47-4b32-923f-df6c407cb692",
+            "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+            "OriginProjectId": "a5822a2d-3b86-4d3c-b289-7a376105960d",
+            "OriginRevisionId": "6e6621fe-8d3c-446f-a72e-d25f8918d706",
+            "OutputProjectId": "540e0f38-1047-43bb-ac91-db432c3d8c0d",
+            "OutputRevisionId": "38e3b841-97be-4908-b83a-913e78f6d992"
+          },
+          "outputProjectId": "540e0f38-1047-43bb-ac91-db432c3d8c0d",
+          "outputRevisionId": "38e3b841-97be-4908-b83a-913e78f6d992",
+          "sourceCommits": [
+            {
+              "Id": "067532DC7397FB28FC8010F2EC86DCC89A85AC9F3FB7073DD8232BE37360116D",
+              "Role": "Program architect",
+              "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "RelatedSourceSha256": "DA83ED55D99C36D3F57ED6823A470CD77A05D41465BE40B86ED4E3BCC916C5DE",
+              "ExecutionConditionsSha256": "03722525AB365258CB5B6B32A88740DC0F87825E68456EBCE7E3E8F841483DB2",
+              "ProjectId": "540E0F38-1047-43BB-AC91-DB432C3D8C0D",
+              "ProjectRevisionId": "38E3B841-97BE-4908-B83A-913E78F6D992",
+              "ObservedUtc": "2026-12-06 16:14:26.0109154"
+            }
+          ],
+          "queueClaim": {
+            "GuestRunId": "f7d620a1-0c2b-4a7e-a738-8469a8888c52",
+            "CouncilRunId": "031ca566-9c47-4b32-923f-df6c407cb692",
+            "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+            "SourceReceiptId": "067532DC7397FB28FC8010F2EC86DCC89A85AC9F3FB7073DD8232BE37360116D",
+            "SourceSha256": "DA83ED55D99C36D3F57ED6823A470CD77A05D41465BE40B86ED4E3BCC916C5DE",
+            "ExpectedOutputSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+            "InputConditionsSha256": "03722525AB365258CB5B6B32A88740DC0F87825E68456EBCE7E3E8F841483DB2",
+            "DraftProject": {
+              "CouncilRunId": "031ca566-9c47-4b32-923f-df6c407cb692",
+              "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+              "OriginProjectId": "a5822a2d-3b86-4d3c-b289-7a376105960d",
+              "OriginRevisionId": "6e6621fe-8d3c-446f-a72e-d25f8918d706",
+              "OutputProjectId": "540e0f38-1047-43bb-ac91-db432c3d8c0d",
+              "OutputRevisionId": "38e3b841-97be-4908-b83a-913e78f6d992"
+            }
+          },
+          "terminalEffect": {
+            "Binding": {
+              "GuestRunId": "f7d620a1-0c2b-4a7e-a738-8469a8888c52",
+              "CouncilRunId": "031ca566-9c47-4b32-923f-df6c407cb692",
+              "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+              "SourceReceiptId": "067532DC7397FB28FC8010F2EC86DCC89A85AC9F3FB7073DD8232BE37360116D",
+              "SourceSha256": "DA83ED55D99C36D3F57ED6823A470CD77A05D41465BE40B86ED4E3BCC916C5DE",
+              "ExpectedOutputSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+              "InputConditionsSha256": "03722525AB365258CB5B6B32A88740DC0F87825E68456EBCE7E3E8F841483DB2",
+              "DraftProject": {
+                "CouncilRunId": "031ca566-9c47-4b32-923f-df6c407cb692",
+                "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+                "OriginProjectId": "a5822a2d-3b86-4d3c-b289-7a376105960d",
+                "OriginRevisionId": "6e6621fe-8d3c-446f-a72e-d25f8918d706",
+                "OutputProjectId": "540e0f38-1047-43bb-ac91-db432c3d8c0d",
+                "OutputRevisionId": "38e3b841-97be-4908-b83a-913e78f6d992"
+              }
+            },
+            "ObservedOutputSha256": null,
+            "EvaluatorRevision": "stdout-sha256-v1",
+            "Status": "Timed out",
+            "ExitCode": null,
+            "Passed": null
+          },
+          "guestDisposition": "terminal",
+          "firstGuest": {
+            "RunId": "f7d620a1-0c2b-4a7e-a738-8469a8888c52",
+            "SessionId": "031ca566-9c47-4b32-923f-df6c407cb692",
+            "ProjectId": "540e0f38-1047-43bb-ac91-db432c3d8c0d",
+            "SourceSha256": "DA83ED55D99C36D3F57ED6823A470CD77A05D41465BE40B86ED4E3BCC916C5DE",
+            "ExpectedOutputSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+            "ObservedOutputSha256": null,
+            "OutputEvaluatorRevision": "stdout-sha256-v1",
+            "OutputMatchesExpected": null,
+            "ExitCode": null,
+            "Status": "Timed out",
+            "StartedUtc": "2026-12-06T16:16:13.9657442+00:00",
+            "CompletedUtc": "2026-12-06T16:18:14.3116778+00:00",
+            "ProviderId": "hyperlight-unikraft",
+            "Runtime": "python",
+            "LanguageKey": "hyperlight-python"
+          },
+          "nativeArchiveSha256": "A4B9170C21B258EE55731F0F94CB18A5D7797E89574250DC80342883624661FC"
+        },
+        {
+          "slot": 1,
+          "runId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+          "requestSha256": "F48D6F0BB02DE462AC779645EE7543030E0B9D2975ED000D2F5663C7D7FE3569",
+          "selection": {
+            "RunId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+            "StartedUtc": "2026-12-06T16:14:33.7145758+00:00",
+            "ConditionsSha256": "bac915ad3c8b5d20dd8014f8e658dd29f1576f5c172fea8c1d79cb8074db9d29",
+            "PromptSha256": "23AA13096533429F7FF0EABD555D0F535F8831A4DBCC208086984202E08A7FAC",
+            "Revision": "df428026dd760e7daa121f6c25bb4d5af3d62bff1460fd55fc685610851a2a4b",
+            "Selected": [
+              {
+                "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+                "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+              }
+            ],
+            "Baseline": [
+              "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434"
+            ],
+            "Scores": {
+              "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434": 0.8563289222041993,
+              "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434": 0.5620951639004343
+            },
+            "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+            "Family": "plank-last-departure",
+            "Repetition": 1,
+            "Candidate": true,
+            "Eligible": [
+              {
+                "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+                "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+              },
+              {
+                "RouteKey": "Ollama — qwen2.5:0.5b @ http://127.0.0.1:11434",
+                "ModelRevision": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+              }
+            ],
+            "Reason": "Assigned candidate arm"
+          },
+          "serverOriginBinding": {
+            "CouncilRunId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+            "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+            "OriginProjectId": "a5822a2d-3b86-4d3c-b289-7a376105960d",
+            "OriginRevisionId": "6e6621fe-8d3c-446f-a72e-d25f8918d706",
+            "OutputProjectId": "4dacfd1f-ae27-453e-a39e-edb58e3de0d3",
+            "OutputRevisionId": "5a773bba-5326-4889-b1b4-f24147c6caa1"
+          },
+          "outputProjectId": "4dacfd1f-ae27-453e-a39e-edb58e3de0d3",
+          "outputRevisionId": "5a773bba-5326-4889-b1b4-f24147c6caa1",
+          "sourceCommits": [
+            {
+              "Id": "B2430A363100CB643F761CF9CB65EB27E2526539E23015E44E96EF3D3F8EC365",
+              "Role": "Program architect",
+              "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "RelatedSourceSha256": "FDBCAC4E35D6A8552FD322DB81A4E77D6851E3B5207BB15B80461224EB3A5F39",
+              "ExecutionConditionsSha256": "03722525AB365258CB5B6B32A88740DC0F87825E68456EBCE7E3E8F841483DB2",
+              "ProjectId": "4DACFD1F-AE27-453E-A39E-EDB58E3DE0D3",
+              "ProjectRevisionId": "5A773BBA-5326-4889-B1B4-F24147C6CAA1",
+              "ObservedUtc": "2026-12-06 16:15:26.0543018"
+            }
+          ],
+          "queueClaim": {
+            "GuestRunId": "89b5616f-7b74-4a89-a2ab-83a2fc5231e2",
+            "CouncilRunId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+            "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+            "SourceReceiptId": "B2430A363100CB643F761CF9CB65EB27E2526539E23015E44E96EF3D3F8EC365",
+            "SourceSha256": "FDBCAC4E35D6A8552FD322DB81A4E77D6851E3B5207BB15B80461224EB3A5F39",
+            "ExpectedOutputSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+            "InputConditionsSha256": "03722525AB365258CB5B6B32A88740DC0F87825E68456EBCE7E3E8F841483DB2",
+            "DraftProject": {
+              "CouncilRunId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+              "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+              "OriginProjectId": "a5822a2d-3b86-4d3c-b289-7a376105960d",
+              "OriginRevisionId": "6e6621fe-8d3c-446f-a72e-d25f8918d706",
+              "OutputProjectId": "4dacfd1f-ae27-453e-a39e-edb58e3de0d3",
+              "OutputRevisionId": "5a773bba-5326-4889-b1b4-f24147c6caa1"
+            }
+          },
+          "terminalEffect": {
+            "Binding": {
+              "GuestRunId": "89b5616f-7b74-4a89-a2ab-83a2fc5231e2",
+              "CouncilRunId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+              "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+              "SourceReceiptId": "B2430A363100CB643F761CF9CB65EB27E2526539E23015E44E96EF3D3F8EC365",
+              "SourceSha256": "FDBCAC4E35D6A8552FD322DB81A4E77D6851E3B5207BB15B80461224EB3A5F39",
+              "ExpectedOutputSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+              "InputConditionsSha256": "03722525AB365258CB5B6B32A88740DC0F87825E68456EBCE7E3E8F841483DB2",
+              "DraftProject": {
+                "CouncilRunId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+                "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+                "OriginProjectId": "a5822a2d-3b86-4d3c-b289-7a376105960d",
+                "OriginRevisionId": "6e6621fe-8d3c-446f-a72e-d25f8918d706",
+                "OutputProjectId": "4dacfd1f-ae27-453e-a39e-edb58e3de0d3",
+                "OutputRevisionId": "5a773bba-5326-4889-b1b4-f24147c6caa1"
+              }
+            },
+            "ObservedOutputSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+            "EvaluatorRevision": "stdout-sha256-v1",
+            "Status": "Completed",
+            "ExitCode": 0,
+            "Passed": true
+          },
+          "guestDisposition": "terminal",
+          "firstGuest": {
+            "RunId": "89b5616f-7b74-4a89-a2ab-83a2fc5231e2",
+            "SessionId": "20d48d6c-3bbc-4349-a8a2-b5d4e3bf7485",
+            "ProjectId": "4dacfd1f-ae27-453e-a39e-edb58e3de0d3",
+            "SourceSha256": "FDBCAC4E35D6A8552FD322DB81A4E77D6851E3B5207BB15B80461224EB3A5F39",
+            "ExpectedOutputSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+            "ObservedOutputSha256": "B17EF6D19C7A5B1EE83B907C595526DCB1EB06DB8227D650D5DDA0A9F4CE8CD9",
+            "OutputEvaluatorRevision": "stdout-sha256-v1",
+            "OutputMatchesExpected": true,
+            "ExitCode": 0,
+            "Status": "Completed",
+            "StartedUtc": "2026-12-06T16:18:14.4344198+00:00",
+            "CompletedUtc": "2026-12-06T16:18:15.0926746+00:00",
+            "ProviderId": "hyperlight-unikraft",
+            "Runtime": "python",
+            "LanguageKey": "hyperlight-python"
+          },
+          "nativeArchiveSha256": "8867F99A3EE4ECB12373EFE9A253A1DC49E5E1BCCFBD094AB67738ADC3401B7F"
+        }
+      ],
+      "comparison": {
+        "pairWithTwoSourceRequestHashes": true,
+        "equalSourceRequestHashes": true,
+        "admittedQueueClaims": 2,
+        "issuedTerminalEffects": 2
+      },
+      "assessment": {
+        "TrialId": "03b435f6-91af-4bee-8e8c-ee985caea703",
+        "Evaluation": {
+          "Qualified": false,
+          "Reason": "Planned ordinary runs or independent measurements are missing.",
+          "PlannedRuns": 306,
+          "ObservedRuns": 2,
+          "AssessedRuns": 1,
+          "HeldOutFamilies": 50,
+          "ControlFamilies": 1,
+          "BaselinePasses": 0,
+          "CandidatePasses": 1,
+          "Gain": null,
+          "Lower95": null,
+          "Upper95": null
+        },
+        "FamiliesWithInputDrift": 0,
+        "Activated": false
+      }
+    }
+  }
+}
