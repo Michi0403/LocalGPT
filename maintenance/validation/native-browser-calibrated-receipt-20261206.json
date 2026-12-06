@@ -1,0 +1,127 @@
+{
+  "assessmentId": "48996dc8-266d-4795-9831-acd5e64bc4aa",
+  "operator": "Codex testing",
+  "downloadSha256": "0e4aca408d9a3d561fbb4573a900c350e369932fd347b9a4e07724db216ee800",
+  "downloadBytes": 7918,
+  "manifestSha256": "ec143206bdf505cdddd3df1a5832efbf66fcaa73a261080f26cdeee09976480d",
+  "manifestSchema": 2,
+  "scenario": {
+    "ScenarioId": "2693fa33-5ff6-4459-bb61-30031c50b536",
+    "Revision": 1,
+    "Sha256": "AE084BA626B775F0B57C83DC103D923E84558C26B5F0A325D631F33A8A8C7BB5"
+  },
+  "qualificationRun": "6cda97bb-5671-4c35-8596-f7d648893966",
+  "routeRevisions": {
+    "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+    "Ollama — gemma3:1b @ http://127.0.0.1:11434": "97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c",
+    "Ollama — llama3.2:3b @ http://127.0.0.1:11434": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+    "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+  },
+  "requiredIndependentReviews": 2,
+  "plannedSubjectCases": 4,
+  "measuredSubjectCases": 3,
+  "unmeasuredSubjectCases": 1,
+  "cases": [
+    {
+      "runId": "3d9fc086-5706-4338-9c71-258dc788f6f5",
+      "name": "Inventory ordering",
+      "status": "Completed",
+      "dispatchSha256": "91ad4b9d9251a6557b43b44a92a7b2ccbeba430a6fe1f6c87980269bb18e6fcb",
+      "evaluationSha256": "1cc46737b1d1ea22ace5c87b2035c249e12c88d15bc6ba187a77b695aee0c8ab",
+      "providerTurns": 10,
+      "successfulProviderTurns": 9,
+      "outcomes": [
+        {
+          "subject": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+          "status": "Unmeasured",
+          "observed": false,
+          "validReviews": 0,
+          "reviewCountMet": false,
+          "reviews": []
+        },
+        {
+          "subject": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+          "status": "Incorrect",
+          "observed": true,
+          "validReviews": 2,
+          "reviewCountMet": true,
+          "reviews": [
+            {
+              "Route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+              "Status": "SubjectExcluded",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+              "Status": "IndependentDirectReview",
+              "SupportsAnswer": false
+            },
+            {
+              "Route": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "Status": "IndependentDirectReview",
+              "SupportsAnswer": false
+            }
+          ]
+        },
+        {
+          "subject": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+          "status": "InvalidFormat",
+          "observed": true,
+          "validReviews": 0,
+          "reviewCountMet": false,
+          "reviews": [
+            {
+              "Route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+              "Status": "NoMatchingQualification",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+              "Status": "SubjectExcluded",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            }
+          ]
+        },
+        {
+          "subject": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "status": "InvalidFormat",
+          "observed": true,
+          "validReviews": 1,
+          "reviewCountMet": false,
+          "reviews": [
+            {
+              "Route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+              "Status": "NoMatchingQualification",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+              "Status": "IndependentDirectReview",
+              "SupportsAnswer": true
+            },
+            {
+              "Route": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "Status": "SubjectExcluded",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

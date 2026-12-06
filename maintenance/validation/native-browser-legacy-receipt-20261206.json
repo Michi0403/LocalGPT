@@ -1,0 +1,40 @@
+{
+  "assessmentId": "e39c3297-518c-4e21-aafd-5990a08f65f9",
+  "operator": "Codex testing",
+  "downloadSha256": "7b2eb333d0b1abfbd7dcbcf5ca83f1686033289af8874e45277993d933ff1060",
+  "downloadBytes": 3452,
+  "manifestSha256": "0b077efdc59b3bac003f107429ae7bdc7b0478afbd57d7529607eb034c2fbbff",
+  "manifestSchema": 1,
+  "scenario": {
+    "ScenarioId": "956d6ce1-e4b3-4e29-b1de-353dae4655a8",
+    "Revision": 1,
+    "Sha256": "2C850879D118AD27E9A35FDA9588FF993F985AAD9CE5BB86134CD813B773940F"
+  },
+  "qualificationRun": null,
+  "routeRevisions": null,
+  "requiredIndependentReviews": 0,
+  "plannedSubjectCases": 1,
+  "measuredSubjectCases": 1,
+  "unmeasuredSubjectCases": 0,
+  "cases": [
+    {
+      "runId": "5e70b063-bce3-4563-9607-7399576c2c2c",
+      "name": "Departure board",
+      "status": "Completed",
+      "dispatchSha256": "5618a3ab625732123fd222bda282d13a6dd66719a81bf8b118dc43e02e9d7642",
+      "evaluationSha256": "83be6f1080fff3ecef280aa5c2402df7c31740d8428566596762e28c036bcf20",
+      "providerTurns": 6,
+      "successfulProviderTurns": 2,
+      "outcomes": [
+        {
+          "subject": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+          "status": "Correct",
+          "observed": true,
+          "validReviews": 0,
+          "reviewCountMet": true,
+          "reviews": []
+        }
+      ]
+    }
+  ]
+}

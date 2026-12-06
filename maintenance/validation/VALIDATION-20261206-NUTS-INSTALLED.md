@@ -39,6 +39,8 @@ The [ledger](VALIDATION-20261206-NUTS-QUALIFICATION.md) links the exact revision
 
 A second read-only check on 6 December used the same five configured addresses outside the build sandbox. At 16:13:08 UTC, the RTX loopback service returned Ollama 0.40.21 and 59 model tags. The M1 Max address refused the connection at 16:13:11 UTC. The MacBook Neo, previous RX address and Steam Deck each exceeded the three-second deadline at 16:13:14, 16:13:17 and 16:13:20 UTC respectively. Only the RTX host supplied current provider inventory. The other four hosts’ current native acceptance results remain unknown.
 
+A parallel recheck at 17:50 UTC returned the same results. RTX had 59 tags and 59 revision digests. M1 Max refused the connection. The Neo, last recorded RX address and Deck reached the three-second deadline. A read-only count of the original LocalGPT Human Collaboration database still showed zero Pending requests after the Codex decisions.
+
 ## Mandatory scenario
 
 | Mission steps | Evidence still needed on the installed candidate |

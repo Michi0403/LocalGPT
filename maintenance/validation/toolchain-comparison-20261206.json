@@ -1,0 +1,145 @@
+{
+  "originalRun": {
+    "id": 47638855483,
+    "head": "fd86792d5f085265d85b9a08cf41a93b306c0a94",
+    "manifestSha256": "7413977c75d753bfa16e6120e25fd1ee07fba4766de5c104c521f6a3c34eb6fe"
+  },
+  "latestMainRun": {
+    "id": 47680669792,
+    "head": "fa0552eb5716fcb306ec754e6f8b14529e4f7ddb",
+    "manifestSha256": "8164e21f12ed80a7e35e243703789f1f06a69763bf8a43976787eb2d232f0b7f"
+  },
+  "identicalSupportingFiles": {
+    "PACKAGE-VERSION.txt": "1e2014bb4df1afe535af98f048e6e3772508e5273c142f83b9fc747b40f9cf4d",
+    "browser-compiler/browsercc-0.1.1.tgz": "a937c2588bef53124ebcb4909248393fdf4b08c9baec254d071a6bf1d3b57d9a",
+    "browser-compiler/wasmer-sdk-0.8.0.tgz": "7616bd5d8d889cb2bb370942f3660ec4a9b6c97d72d92cf7417edfffa958c7d3",
+    "inputs.json": "51a7e09c8790908ae23074005ffe5ca54b24bcb1a7c7685bb7f9249968aae39a"
+  },
+  "packages": [
+    {
+      "name": "LocalGPT.Hyperlight.linux-arm64.0.19.1.nupkg",
+      "originalSha256": "0b14db0bfbf4f5e2e526ec3afb7cf985d313816f51ebe327eb7ebf5abf78b3dd",
+      "latestSha256": "4631289e4d99d07912aa5c665227c7649dadec8c4764200f56e8afa99c7357e1",
+      "nuspecDifference": "repository commit",
+      "identicalEntriesSha256": {
+        "README.md": "105386350a8636b77d12a23c6fdc1ecd7700371c7d7dfbfaa4c0cc405ba1665b",
+        "[Content_Types].xml": "5456ea1a36491df2060caaa721ba46f99e8558f9e3c2efe97ae264a03265055e",
+        "_rels/.rels": "f3964b6ff254560156332dc7088ccf440beedc1db8c2e9d480ad6e49aef168c6",
+        "package/services/metadata/core-properties/nuget.psmdcp": "5b4d3ea43237da53ca2d50f97ddee2018af59fb38046b453e73a3e6e5d7ef495",
+        "tools/hyperlight/bin/hluk": "76d61702b702d926c74c3e3d36b1ef1b85867090eecb66072a517c69b87aba17",
+        "tools/hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt": "6cc469e233c5ceba2c8a3021b5f3cafc43b2ac5143a25adc331fa0bdd618d0b0",
+        "tools/hyperlight/runtimes/bash.cpio": "3d2367c8f0164a60cc3ce1c4e6cd4251d10772a355c816207e32584d1e50b6d8",
+        "tools/hyperlight/runtimes/dotnet-jit.cpio": "e4d0f0af7fbe8a5bd45ecddb66c0702be9e8541bf73afbf0b0e16e06da4f3d6f",
+        "tools/hyperlight/runtimes/java.cpio": "e4d09f5da934d6b00774740fb9132f820b6105eb4bd5f9e68d36c0c05a4e2958",
+        "tools/hyperlight/runtimes/manifest.json": "e52c2e1304b23a21c0dcb6c57e86162e3024be74b8b8951999e10ebf81d1cf05",
+        "tools/hyperlight/runtimes/node.cpio": "ff7c0edcaa5feb13f3694ebeb946f60f7a0c626a23d58f9dd3ab67a58f893d42",
+        "tools/hyperlight/runtimes/php.cpio": "0ea31ba951c7b20cc0608cb1d05e25eddf9f69801d568b6d303390b7c95d9293",
+        "tools/hyperlight/runtimes/powershell.cpio": "2a5f23775b7a74d829c0e5ea1a0c8754fe86d0cf5cb3c8afb9251273d91313d6",
+        "tools/hyperlight/runtimes/python.cpio": "9c8cd2d65b29f5f167f0cd0164e85960f800720c4cd0f8d971a222abf251ca02",
+        "tools/hyperlight/runtimes/quickjs.cpio": "83e10c8024ec9dfcb5f72b6536a7328699ab89e3c11d82212ed86cba169d14e1",
+        "tools/hyperlight/wabt/LICENSE": "1d2c1da880eb3805f6033e90d80205a8e44e826c5747ecf23853f4a33e909850",
+        "tools/hyperlight/wabt/wabt.js": "cecf06ab5c65c3b7c05bafe601bbba61a45e4939889c5c51351e8817ac06f48d"
+      }
+    },
+    {
+      "name": "LocalGPT.Hyperlight.linux-x64.0.19.1.nupkg",
+      "originalSha256": "cf7ec3180a0312ae29b2eff8cf518c1268aa7334cc6dad7bed8cbffd144a0bea",
+      "latestSha256": "b142d23c26536d0b4f188f13e7b2630713bd908292297163fa5bc6bb44645e1f",
+      "nuspecDifference": "repository commit",
+      "identicalEntriesSha256": {
+        "README.md": "105386350a8636b77d12a23c6fdc1ecd7700371c7d7dfbfaa4c0cc405ba1665b",
+        "[Content_Types].xml": "5456ea1a36491df2060caaa721ba46f99e8558f9e3c2efe97ae264a03265055e",
+        "_rels/.rels": "09002f50f20c602876fc1ec7dd1c9f0a973310216d587ab0edb8e0efc9cd14d6",
+        "package/services/metadata/core-properties/nuget.psmdcp": "d28313234318f426aeba3abcd9348ad94b3a3d6bf25bcc802cfd3efa94b0ddcc",
+        "tools/hyperlight/bin/hluk": "decd42e99cf2a7907a835fc41f4b1c7ef1b968b0d9019b33be89267ff794dc62",
+        "tools/hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt": "6cc469e233c5ceba2c8a3021b5f3cafc43b2ac5143a25adc331fa0bdd618d0b0",
+        "tools/hyperlight/runtimes/bash.cpio": "4355a5347c27c629967aa3828321ad1ecefb18e17caface7d1026c4889a60627",
+        "tools/hyperlight/runtimes/dotnet-jit.cpio": "f4d30c395c56d0195b7658722730c60e84a98b8bbfeb22fff68c315547fac9aa",
+        "tools/hyperlight/runtimes/java.cpio": "1386421cbc810d7565f3b2cea037628a3a72ea0161a17bdd90710511389f7d59",
+        "tools/hyperlight/runtimes/manifest.json": "771a925918bb31dac252748f00d50bd273cf1dfb3061f485e79bf4939a7337c3",
+        "tools/hyperlight/runtimes/node.cpio": "3bdb41d4b3d3d4011955a5b348fb8a0e1d24836fdcfdc5e81b66a8ce6d4ce16b",
+        "tools/hyperlight/runtimes/php.cpio": "e97afe90d427ae89e1242603b61961bcf95e2d7f7dfee2bf5688465004ac8136",
+        "tools/hyperlight/runtimes/powershell.cpio": "5b0b2261e7de969119d42e71ea50e7c3145ea36bbc3a572da0b04b4722c6880e",
+        "tools/hyperlight/runtimes/python.cpio": "e2098f351a26577c4c9e3ba771c265419881e72ef4fb370746a2acd241642816",
+        "tools/hyperlight/runtimes/quickjs.cpio": "2ad3beadb6bd4d2bcb22b624983267d25796fb4f637aed3429cb531847c3f8d8",
+        "tools/hyperlight/wabt/LICENSE": "1d2c1da880eb3805f6033e90d80205a8e44e826c5747ecf23853f4a33e909850",
+        "tools/hyperlight/wabt/wabt.js": "cecf06ab5c65c3b7c05bafe601bbba61a45e4939889c5c51351e8817ac06f48d"
+      }
+    },
+    {
+      "name": "LocalGPT.Hyperlight.osx-arm64.0.19.1.nupkg",
+      "originalSha256": "a9d828adbbc2adcbf1ca21e08e580270b5bc96e49361eabf89e6a4d9fb4fc7f9",
+      "latestSha256": "7f75b20124b6865e00e60bc525d906b1f7b9dfb5c89e224766531407b0a08f2c",
+      "nuspecDifference": "repository commit",
+      "identicalEntriesSha256": {
+        "README.md": "105386350a8636b77d12a23c6fdc1ecd7700371c7d7dfbfaa4c0cc405ba1665b",
+        "[Content_Types].xml": "5456ea1a36491df2060caaa721ba46f99e8558f9e3c2efe97ae264a03265055e",
+        "_rels/.rels": "a7cfffee6ceef6b7e2287fe2a53b2c46ba55d87ec52f5a2426ec7d051f869a54",
+        "package/services/metadata/core-properties/nuget.psmdcp": "e66ed8ed96dd2be4369d07eb583a3ec94e97f448cbc29fddce3330f7e5793751",
+        "tools/hyperlight/bin/hluk": "0db96b0052a30fe858c27c3d3a109ed555b3220d7da416f6e438d2dc543f8382",
+        "tools/hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt": "6cc469e233c5ceba2c8a3021b5f3cafc43b2ac5143a25adc331fa0bdd618d0b0",
+        "tools/hyperlight/runtimes/bash.cpio": "3d2367c8f0164a60cc3ce1c4e6cd4251d10772a355c816207e32584d1e50b6d8",
+        "tools/hyperlight/runtimes/dotnet-jit.cpio": "e4d0f0af7fbe8a5bd45ecddb66c0702be9e8541bf73afbf0b0e16e06da4f3d6f",
+        "tools/hyperlight/runtimes/java.cpio": "e4d09f5da934d6b00774740fb9132f820b6105eb4bd5f9e68d36c0c05a4e2958",
+        "tools/hyperlight/runtimes/manifest.json": "96469db405906357266c21aaed4633b9b18f8e23b56493eb64299ea9a9cd163e",
+        "tools/hyperlight/runtimes/node.cpio": "ff7c0edcaa5feb13f3694ebeb946f60f7a0c626a23d58f9dd3ab67a58f893d42",
+        "tools/hyperlight/runtimes/php.cpio": "0ea31ba951c7b20cc0608cb1d05e25eddf9f69801d568b6d303390b7c95d9293",
+        "tools/hyperlight/runtimes/powershell.cpio": "2a5f23775b7a74d829c0e5ea1a0c8754fe86d0cf5cb3c8afb9251273d91313d6",
+        "tools/hyperlight/runtimes/python.cpio": "9c8cd2d65b29f5f167f0cd0164e85960f800720c4cd0f8d971a222abf251ca02",
+        "tools/hyperlight/runtimes/quickjs.cpio": "83e10c8024ec9dfcb5f72b6536a7328699ab89e3c11d82212ed86cba169d14e1",
+        "tools/hyperlight/wabt/LICENSE": "1d2c1da880eb3805f6033e90d80205a8e44e826c5747ecf23853f4a33e909850",
+        "tools/hyperlight/wabt/wabt.js": "cecf06ab5c65c3b7c05bafe601bbba61a45e4939889c5c51351e8817ac06f48d"
+      }
+    },
+    {
+      "name": "LocalGPT.Hyperlight.win-arm64.0.19.1.nupkg",
+      "originalSha256": "a3b908932a9ddebfe51a18355d71f76e5da88feb268bb4beeead5fd60b979d23",
+      "latestSha256": "5546e045f57ae53ba9995d7a8bfae8a65a61930d25756f5b555f26000d47e8d9",
+      "nuspecDifference": "repository commit",
+      "identicalEntriesSha256": {
+        "README.md": "105386350a8636b77d12a23c6fdc1ecd7700371c7d7dfbfaa4c0cc405ba1665b",
+        "[Content_Types].xml": "c43dee94c0c2c88cc4ff577e938c7eadd94cd02a27e9aa8baa0444ae8bff595f",
+        "_rels/.rels": "4e46d85425563bd2edbc48809cf74136d4e1f9901c65826d47a8dcb4e7f6ab42",
+        "package/services/metadata/core-properties/nuget.psmdcp": "5e2091b43ec60729649ee6a4c2659a7791440cb133d38a6a944c2ec4f28682dd",
+        "tools/hyperlight/bin/hluk.exe": "7f7f4b962f2ec547875642e81c7c3de810bd5d1d5208538d2fb24beff9b4e649",
+        "tools/hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt": "6cc469e233c5ceba2c8a3021b5f3cafc43b2ac5143a25adc331fa0bdd618d0b0",
+        "tools/hyperlight/runtimes/bash.cpio": "3d2367c8f0164a60cc3ce1c4e6cd4251d10772a355c816207e32584d1e50b6d8",
+        "tools/hyperlight/runtimes/dotnet-jit.cpio": "e4d0f0af7fbe8a5bd45ecddb66c0702be9e8541bf73afbf0b0e16e06da4f3d6f",
+        "tools/hyperlight/runtimes/java.cpio": "e4d09f5da934d6b00774740fb9132f820b6105eb4bd5f9e68d36c0c05a4e2958",
+        "tools/hyperlight/runtimes/manifest.json": "783e3bea50845ec81cdd18931a7499aa0c62d619cf2a009b19ae64e57bd2dca1",
+        "tools/hyperlight/runtimes/node.cpio": "ff7c0edcaa5feb13f3694ebeb946f60f7a0c626a23d58f9dd3ab67a58f893d42",
+        "tools/hyperlight/runtimes/php.cpio": "0ea31ba951c7b20cc0608cb1d05e25eddf9f69801d568b6d303390b7c95d9293",
+        "tools/hyperlight/runtimes/powershell.cpio": "2a5f23775b7a74d829c0e5ea1a0c8754fe86d0cf5cb3c8afb9251273d91313d6",
+        "tools/hyperlight/runtimes/python.cpio": "9c8cd2d65b29f5f167f0cd0164e85960f800720c4cd0f8d971a222abf251ca02",
+        "tools/hyperlight/runtimes/quickjs.cpio": "83e10c8024ec9dfcb5f72b6536a7328699ab89e3c11d82212ed86cba169d14e1",
+        "tools/hyperlight/wabt/LICENSE": "1d2c1da880eb3805f6033e90d80205a8e44e826c5747ecf23853f4a33e909850",
+        "tools/hyperlight/wabt/wabt.js": "cecf06ab5c65c3b7c05bafe601bbba61a45e4939889c5c51351e8817ac06f48d"
+      }
+    },
+    {
+      "name": "LocalGPT.Hyperlight.win-x64.0.19.1.nupkg",
+      "originalSha256": "b70468020951a108e8b6e9791da607c7dc49a4ff289b5c6bf137111c735b06a7",
+      "latestSha256": "c6767d6f91a5cc24cf8a140a7d35c436e39052e8bc86c3a2dfce6f94c0b36b39",
+      "nuspecDifference": "repository commit",
+      "identicalEntriesSha256": {
+        "README.md": "105386350a8636b77d12a23c6fdc1ecd7700371c7d7dfbfaa4c0cc405ba1665b",
+        "[Content_Types].xml": "c43dee94c0c2c88cc4ff577e938c7eadd94cd02a27e9aa8baa0444ae8bff595f",
+        "_rels/.rels": "aa50e72135a06700db801559854d28e4c57f2c9c1422645af19e4f9cb8ae5439",
+        "package/services/metadata/core-properties/nuget.psmdcp": "70b94841c7648bf7e6f23ef53c138d3bc33cea6fdd0d9a82d9dbec0c5cf17679",
+        "tools/hyperlight/bin/hluk.exe": "e1918d26309d29382ff4a79de1c457ec563378addce032f3ea4c68dc71a0ea7c",
+        "tools/hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt": "6cc469e233c5ceba2c8a3021b5f3cafc43b2ac5143a25adc331fa0bdd618d0b0",
+        "tools/hyperlight/runtimes/bash.cpio": "4355a5347c27c629967aa3828321ad1ecefb18e17caface7d1026c4889a60627",
+        "tools/hyperlight/runtimes/dotnet-jit.cpio": "f4d30c395c56d0195b7658722730c60e84a98b8bbfeb22fff68c315547fac9aa",
+        "tools/hyperlight/runtimes/java.cpio": "1386421cbc810d7565f3b2cea037628a3a72ea0161a17bdd90710511389f7d59",
+        "tools/hyperlight/runtimes/manifest.json": "25b5f5c54d4fc6d72c041031dae78f802bee181e97a5cd8f6061c82c94839f37",
+        "tools/hyperlight/runtimes/node.cpio": "3bdb41d4b3d3d4011955a5b348fb8a0e1d24836fdcfdc5e81b66a8ce6d4ce16b",
+        "tools/hyperlight/runtimes/php.cpio": "e97afe90d427ae89e1242603b61961bcf95e2d7f7dfee2bf5688465004ac8136",
+        "tools/hyperlight/runtimes/powershell.cpio": "5b0b2261e7de969119d42e71ea50e7c3145ea36bbc3a572da0b04b4722c6880e",
+        "tools/hyperlight/runtimes/python.cpio": "e2098f351a26577c4c9e3ba771c265419881e72ef4fb370746a2acd241642816",
+        "tools/hyperlight/runtimes/quickjs.cpio": "2ad3beadb6bd4d2bcb22b624983267d25796fb4f637aed3429cb531847c3f8d8",
+        "tools/hyperlight/wabt/LICENSE": "1d2c1da880eb3805f6033e90d80205a8e44e826c5747ecf23853f4a33e909850",
+        "tools/hyperlight/wabt/wabt.js": "cecf06ab5c65c3b7c05bafe601bbba61a45e4939889c5c51351e8817ac06f48d"
+      }
+    }
+  ]
+}

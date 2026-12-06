@@ -16,5 +16,9 @@ Draft for owner review. This intermediate Undersuperiority Series candidate buil
 - LocalGPT signs the effective 1-Wire interaction kind before transmitting an approval-sensitive request. PublisherStudio can verify an ordinary request whose caller left the kind unspecified.
 - A remote Council that fails before its first model turn now carries that failure into the durable goal result.
 - Remote Councils honor the sender's choices about reading and saving memory. A run with saving disabled can still rejoin Chat after restart.
+- During graceful shutdown, LocalGPT flushes its bounded Council checkpoint. Completed and failed Council states reopen with their original disposition, and a run caught in progress reopens as interrupted.
+- The toolchain initialization service completes shutdown cleanly when its host token has already expired.
+- Native function candidate receipts show separate operation ID and parameter schema digests. Snoozed candidates keep their review state and due time across restart.
+- Windows Setup can inspect installed executables under long profile paths. Release packaging installs the pinned browser compiler once per payload and requires the exact Hyperlight native assets before sealing the bundle.
 
 The historical base and candidate revisions both returned HTTP 500 on the RTX 3060 host on 6 December. The release claim of measured learning transfer remains open. See the [qualification ledger](../validation/VALIDATION-20261206-NUTS-QUALIFICATION.md) for per-requirement results and [8.3.7 changes since the prior public release](CHANGELOG-v8.3.7.md) for earlier source changes.

@@ -1,0 +1,79 @@
+{
+  "assessmentId": "22823159-c41c-4e32-954c-572fe697d820",
+  "operator": "Codex testing",
+  "downloadSha256": "2da994a8c38a4b477de302d06711ae26bcac02f295ea4443c4596d7fcb9f5c51",
+  "downloadBytes": 2485,
+  "manifestSha256": "dc59bbe1789b5ec1a328eae3bd59844951168cc82f0fbd986fa66b17359e3f17",
+  "manifestSchema": 2,
+  "scenario": {
+    "ScenarioId": "c84e11b7-1c94-4f69-be7a-5d28f19e83fe",
+    "Revision": 1,
+    "Sha256": "6F0EF451CE0131AF251662C3FBF78DE94B9EDB7A6CE8906D97CE8F216B8B2679"
+  },
+  "qualificationRun": "6cda97bb-5671-4c35-8596-f7d648893966",
+  "routeRevisions": {
+    "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+    "Ollama — gemma3:1b @ http://127.0.0.1:11434": "97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c",
+    "Ollama — llama3.2:3b @ http://127.0.0.1:11434": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+    "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+  },
+  "requiredIndependentReviews": 2,
+  "plannedSubjectCases": 8,
+  "measuredSubjectCases": 0,
+  "unmeasuredSubjectCases": 8,
+  "cases": [
+    {
+      "runId": "8c5217a7-7a4d-4db5-9c21-2960661a1348",
+      "name": "Inventory ordering",
+      "status": "Failed",
+      "dispatchSha256": "6f9771c0d38d096e16e99c92e979a6a9392ae4e6272d1cabc4fddd4b87d0f0a1",
+      "evaluationSha256": "0d40a1daedeab1159ac27674f9b095175f7964f36515ee9fc5d986e7252a30af",
+      "providerTurns": 0,
+      "successfulProviderTurns": 0,
+      "outcomes": [
+        {
+          "subject": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+          "status": "Unmeasured",
+          "observed": false,
+          "validReviews": 0,
+          "reviewCountMet": false,
+          "reviews": []
+        },
+        {
+          "subject": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+          "status": "Unmeasured",
+          "observed": false,
+          "validReviews": 0,
+          "reviewCountMet": false,
+          "reviews": []
+        },
+        {
+          "subject": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+          "status": "Unmeasured",
+          "observed": false,
+          "validReviews": 0,
+          "reviewCountMet": false,
+          "reviews": []
+        },
+        {
+          "subject": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "status": "Unmeasured",
+          "observed": false,
+          "validReviews": 0,
+          "reviewCountMet": false,
+          "reviews": []
+        }
+      ]
+    },
+    {
+      "runId": "88fb116c-f1ab-4acc-bd17-ed7db6d4ba8d",
+      "name": "Second planned case",
+      "status": "Planned",
+      "dispatchSha256": null,
+      "evaluationSha256": null,
+      "providerTurns": 0,
+      "successfulProviderTurns": 0,
+      "outcomes": []
+    }
+  ]
+}
