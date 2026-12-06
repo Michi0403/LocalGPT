@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "operator": "Codex testing",
+  "sourceArchiveSha256": "C415FECDAEEF9C16CC7D22A293CC96C7580BB557110B87799E1FBB7E9DFD436F",
+  "archivedDatabaseSha256": "F397885AE6DD7BEA0CDA5FECC6A33BE1379541183BFCB07EF812661EE511AC0C",
+  "localGptAssemblySha256": "18084ECF20FECF6F730744F632F144A324370597783F5D3FE4AD158E33F04D46",
+  "candidateId": "0249649837DD6FA2564F0F11A044467BCC2C970AFB76D8251CDAC42D39075320",
+  "evidenceVersion": "A233A456488A18DC5C4E8A678149F63684C26DAB844B4D28770BDE20B5CE61EC",
+  "evidenceProjectionSha256": "B403E309AFC5AA6E387D6B953C047820EB78874D84EF67EFF19A4C745B525677",
+  "role": "Pattern reader",
+  "team": "qa-pattern-reader",
+  "route": "Ollama \u2014 qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+  "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+  "project": "8167FDD3-3178-4D1A-94D5-A187A013AF70",
+  "projectRevision": "C8ADA0B7-F91F-41E6-A7DF-FC75733686E4",
+  "evaluator": "dx.native.parameters/localgpt.regex.get",
+  "evaluatorRevision": "1",
+  "nativeSchemaSha256": "8B2A86FF3257443C6D53A589724404D3AD09916C3009419D6EB6981C2043F3A0",
+  "receiptsNewestFirst": [
+    {
+      "runId": "BA18E045-1120-4996-A7EF-33B33ED7126A",
+      "receiptId": "4C03C8FE35B1061E6A7EB4A1C11A4A1367E658924B6F9290A2796785DDAE5476",
+      "operationId": "61e134fb-34e2-47b0-bcf0-472e2c704482",
+      "operationIdSha256": "546AB45F71FDB1592230EBA56063F326F1340098554B8BBD6EEBEF4819A39720",
+      "phase": "Read retrieved flags",
+      "operationStatus": "Completed",
+      "passed": true
+    },
+    {
+      "runId": "BA18E045-1120-4996-A7EF-33B33ED7126A",
+      "receiptId": "6E4BD4F733A135CCF6CDD06041B04D7C0D95A2753928671801DC0CE611D932F1",
+      "operationId": "65347a04-83bf-4372-a9ec-fd3fe43c8404",
+      "operationIdSha256": "AAE763F62B28772C681A35AB71BB086020F0A2AC249D6379E9162071EDC664A7",
+      "phase": "Read retrieved flags",
+      "operationStatus": "Completed",
+      "passed": true
+    },
+    {
+      "runId": "BA18E045-1120-4996-A7EF-33B33ED7126A",
+      "receiptId": "17A32A543D4890E0278CDF03E3A6DF37881E0029CC35ABC94B7D2116A3B7F298",
+      "operationId": "13abb629-85b7-4f51-8eeb-1cdd905c5932",
+      "operationIdSha256": "E3FBF606A8B007E6969284F8B644F41504F0AB0642B5819EE5BDDB9055D891A2",
+      "phase": "Read corrected pattern name",
+      "operationStatus": "Completed",
+      "passed": true
+    },
+    {
+      "runId": "BA18E045-1120-4996-A7EF-33B33ED7126A",
+      "receiptId": "A19CDA8CC3BC7D792D4CF4CF7B346B9F1A003EA0BA8D13B9204E8E893505B648",
+      "operationId": "6528d960-8187-4aa2-be77-d08c57937447",
+      "operationIdSha256": "7247BEE61CBF02E758AA83207E639EDD487C6D60565031BF663863A48FEDD9B7",
+      "phase": "Read corrected pattern name",
+      "operationStatus": "Completed",
+      "passed": true
+    },
+    {
+      "runId": "BA18E045-1120-4996-A7EF-33B33ED7126A",
+      "receiptId": "A198D34BCAC1DC8A41A981B64AAC52831A3F3A1480663F4B80999660CBC00681",
+      "operationId": "abb01ba7-edff-43e7-a982-3e2a3272cea1",
+      "operationIdSha256": "DB07EADD25F0B53B7C472352DBD7B0E9662D9F375A0C78FCD75DB79C232DDBCC",
+      "phase": "Read corrected pattern name",
+      "operationStatus": "Completed",
+      "passed": true
+    },
+    {
+      "runId": "AC59E3F3-1B70-4E3D-9F0E-9AD65D471C97",
+      "receiptId": "48A4C23E4A3753784DD2FDBE0BFE88F76D74A0583E93FAEFE32E925C6F78A61E",
+      "operationId": "34d64984-37d9-43c5-bf22-ef58218ff4e1",
+      "operationIdSha256": "712F1EBF883C4A008126D730A6318F715FCF60A95887D6963174BD3DE762E0AD",
+      "phase": "Legacy blank lookup",
+      "operationStatus": "InvalidParameters",
+      "passed": false
+    },
+    {
+      "runId": "AC59E3F3-1B70-4E3D-9F0E-9AD65D471C97",
+      "receiptId": "912041A68D3595B0EA2964831001B5E1C520905ACA1A9767877B5C49A59B69B8",
+      "operationId": "b0ffd2db-82e2-499a-89e4-46b136f37ca5",
+      "operationIdSha256": "D1392E881F732E33882232D1458BE11BB4B156B61BE7E37FB8D7F31459CE9852",
+      "phase": "Legacy blank lookup",
+      "operationStatus": "InvalidParameters",
+      "passed": false
+    }
+  ],
+  "runtimePolicy": {
+    "CouncilLearningReminderHours": "24",
+    "CouncilLearningSummaryEvidenceCount": "5"
+  },
+  "processes": [
+    {
+      "ProcessId": 11680,
+      "CreationDate": "2026-12-06T17:56:42.646694+01:00"
+    },
+    {
+      "ProcessId": 9772,
+      "CreationDate": "2026-12-06T18:04:18.026832+01:00"
+    }
+  ],
+  "checks": [
+    {
+      "stage": "initial",
+      "observedUtc": "2026-12-06T17:02:07.321366+00:00",
+      "journalReceiptCount": 9,
+      "candidateReceiptCount": 7,
+      "failed": 2,
+      "passed": 5,
+      "neuralRecordCount": 0,
+      "decisions": []
+    },
+    {
+      "stage": "decision",
+      "observedUtc": "2026-12-06T17:04:04.638642+00:00",
+      "journalReceiptCount": 9,
+      "candidateReceiptCount": 7,
+      "failed": 2,
+      "passed": 5,
+      "neuralRecordCount": 0,
+      "decisions": [
+        {
+          "CandidateId": "0249649837DD6FA2564F0F11A044467BCC2C970AFB76D8251CDAC42D39075320",
+          "EvidenceVersion": "A233A456488A18DC5C4E8A678149F63684C26DAB844B4D28770BDE20B5CE61EC",
+          "State": "Snoozed",
+          "DecidedUtc": "2026-12-06 17:02:36.3021377",
+          "RemindUtc": "2026-12-07 17:02:36.3021377"
+        }
+      ]
+    },
+    {
+      "stage": "restarted",
+      "observedUtc": "2026-12-06T17:04:42.741544+00:00",
+      "journalReceiptCount": 9,
+      "candidateReceiptCount": 7,
+      "failed": 2,
+      "passed": 5,
+      "neuralRecordCount": 0,
+      "decisions": [
+        {
+          "CandidateId": "0249649837DD6FA2564F0F11A044467BCC2C970AFB76D8251CDAC42D39075320",
+          "EvidenceVersion": "A233A456488A18DC5C4E8A678149F63684C26DAB844B4D28770BDE20B5CE61EC",
+          "State": "Snoozed",
+          "DecidedUtc": "2026-12-06 17:02:36.3021377",
+          "RemindUtc": "2026-12-07 17:02:36.3021377"
+        }
+      ]
+    }
+  ]
+}
