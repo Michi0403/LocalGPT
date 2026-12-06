@@ -5,3 +5,23 @@ On 6 December 2026, Codex testing froze 318 ordinary Council runs for 50 distinc
 The provider receives one user's project question and the ordinary saved Council team's instructions. Only the assisted arm can receive its approved local note. A wrong-topic and a superseded-note task require abstention in both arms. A third control requires copying an explicitly verified identifier in the presence of unrelated packing information. The local worksheet importer requires a single JSON record with one string field named entry. The evaluator scores its content against the predeclared business value. Reviewer answers, author answers and scoring rules remain outside the application host. [Initial review](contextual-trial-20261206/codex-blind-review-v1.json) · [Replacement review](contextual-trial-20261206/codex-blind-review-v2.json) · [Final custody review](contextual-trial-20261206/codex-blind-review-v3.json)
 
 The 0.10 practical gain threshold, positive lower bound of the maintained two-sided family-level interval, and passing outcomes on all 18 control observations apply together. Every missing or unmeasurable slot remains in the denominator. This trial studies approved contextual knowledge and makes no neural or LoRA claim. [Maintained evaluator](../../src/LocalGPT/Services/NutsTransferEvaluation.cs)
+
+## Completed comparison
+
+**Approved context produced zero additional importable worksheet entries.** Between 17:04:10 and 17:45:57 UTC, the ordinary Council service ran every registered slot once, serially, through the pinned local `qwen2.5-coder:3b` route. Each produced one accepted provider call, a published final answer, a matching journal digest and an independent evaluator receipt. The maintained evaluator rejected the comparison. The estimated gain was 0.000 and its 95% family-level interval was −0.3841 to +0.3841. All 150 matched held-out pairs failed in both arms. No candidate was activated. [Per-run receipts](contextual-trial-20261206/observations.json) · [Family counts and maintained result](contextual-trial-20261206/summary.json)
+
+| Outcome | Context disabled | Approved context |
+|---|---:|---:|
+| Correct held-out entries | 0/150 | 0/150 |
+| Correct wrong-topic abstentions | 0/3 | 0/3 |
+| Correct superseded-note abstentions | 0/3 | 0/3 |
+| Correct identifiers with irrelevant packing data | 0/3 | 0/3 |
+| Unmeasured evaluations | 0/159 | 0/159 |
+
+All 150 assisted held-out requests carried their exact scoped note. All 150 disabled held-out requests carried zero notes. Both arms excluded the wrong-topic and superseded notes. Only the assisted arm received the irrelevant packing note in its three designated control runs. The question, project, revision, role, route and declared settings matched the frozen plan. Within each of the 106 family-and-arm groups, the full provider-input digest differed across its three repetitions. The receipts preserve whole-input hashes without field-level hashes or raw request bodies. The component causing that variation remains undetermined. [Operator seal](contextual-trial-20261206/execution-seal.json) · [Scoped approvals](contextual-trial-20261206/scoped-approvals.json) · [Publication audit](contextual-trial-20261206/publication-audit.json)
+
+The independent worksheet accepted zero records. A post-run presentation check found Markdown fences in 164 answers and a parseable embedded one-field entry object in 154. The frozen importer consumed the complete answer. The presentation check did not compare the values of embedded objects to the oracle or change any score. [Presentation counts](contextual-trial-20261206/presentation-audit.json)
+
+All 318 ordinary journals matched their published answer byte for byte. Of 318 persisted Knowledge entries, 314 matched the raw answer directly and four differed only in CRLF versus LF. In a separate process, Edge 158 reopened both prespecified final-pair entries in the Database workbench and verified their entire displayed content by hash. On the frozen binary, the last published Council reopened `Interrupted` in the spool at all seven batch boundaries. The journal and Knowledge records survived. The separate shutdown regression and its fix are recorded independently. [Browser witnesses](contextual-trial-20261206/browser-receipts.json) · [Shutdown regression](VALIDATION-20261206-NUTS-SPOOL-RESTART.md)
+
+The observation file SHA-256 is `DA1F669064DE6A1DA90C94FE063CD9BA4D9FEAAD49AC476A29B99E0BA3F37830`. The summary SHA-256 is `C61741643A2D049E782694CED86EDE7CCB1A9A20226F354A4B08C2114A61CBAA`. The three frozen reviewer hashes use the original Windows CRLF bytes. Git stores the same reviewer text with LF. Restoring CRLF reproduces all three original hashes exactly.

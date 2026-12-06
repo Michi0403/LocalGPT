@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "slots": 318,
+  "postFreezeDescriptiveChecks": true,
+  "meaning": "All official worksheet decisions remain frozen. Counts describe presentation structure. They do not score underlying values or change any outcome.",
+  "decodedLength": {
+    "min": 7,
+    "medianUpper": 441,
+    "max": 1335
+  },
+  "structuralCounts": {
+    "containsMarkdownFence": 164,
+    "containsEntryField": 159,
+    "containsParseableEntryObject": 154,
+    "containsFinalAnswerLabel": 1,
+    "beginsMarkdownFence": 126,
+    "mentionsUnknown": 140,
+    "containsMarkdownHeading": 4
+  },
+  "knowledgeReconstructionDifferences": [
+    {
+      "slot": 117,
+      "hasRecord": true,
+      "journalChars": 587,
+      "reconstructedChars": 579,
+      "journalExactSubstring": false,
+      "contentChars": 2035,
+      "hasWarningsInAnswer": false
+    },
+    {
+      "slot": 238,
+      "hasRecord": true,
+      "journalChars": 701,
+      "reconstructedChars": 696,
+      "journalExactSubstring": false,
+      "contentChars": 2150,
+      "hasWarningsInAnswer": false
+    },
+    {
+      "slot": 283,
+      "hasRecord": true,
+      "journalChars": 385,
+      "reconstructedChars": 377,
+      "journalExactSubstring": false,
+      "contentChars": 1853,
+      "hasWarningsInAnswer": false
+    },
+    {
+      "slot": 314,
+      "hasRecord": true,
+      "journalChars": 652,
+      "reconstructedChars": 648,
+      "journalExactSubstring": false,
+      "contentChars": 2040,
+      "hasWarningsInAnswer": false
+    }
+  ]
+}

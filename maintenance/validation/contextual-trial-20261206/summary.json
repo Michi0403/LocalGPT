@@ -1,0 +1,1129 @@
+{
+  "schema": 1,
+  "comparison": "085c417f-0fbb-4633-8fe2-6fcc1c438400",
+  "originalFreezeUtc": "2026-12-06T16:48:38.111156+00:00",
+  "startedUtc": "2026-12-06T17:04:10.204015Z",
+  "lastEndUtc": "2026-12-06T17:45:57.5665824Z",
+  "planned": 318,
+  "observed": 318,
+  "providerAccepted": 318,
+  "publishedKnowledgeEntriesWithMatchingDigest": 314,
+  "measured": 318,
+  "firstTryImportRows": 0,
+  "heldOut": {
+    "baseline": {
+      "planned": 150,
+      "passed": 0,
+      "wrong": 0,
+      "invalid": 150,
+      "unmeasured": 0,
+      "imports": 0
+    },
+    "candidate": {
+      "planned": 150,
+      "passed": 0,
+      "wrong": 0,
+      "invalid": 150,
+      "unmeasured": 0,
+      "imports": 0
+    }
+  },
+  "controlArms": {
+    "baseline": {
+      "planned": 9,
+      "passed": 0,
+      "wrong": 0,
+      "invalid": 9,
+      "unmeasured": 0,
+      "imports": 0
+    },
+    "candidate": {
+      "planned": 9,
+      "passed": 0,
+      "wrong": 0,
+      "invalid": 9,
+      "unmeasured": 0,
+      "imports": 0
+    }
+  },
+  "pairedOutcomes": {
+    "neither": 150
+  },
+  "controls": {
+    "C01": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "C02": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "C03": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    }
+  },
+  "familyEffectArms": {
+    "C01": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "C02": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "C03": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F01": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F02": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F03": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F04": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F05": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F06": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F07": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F08": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F09": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F10": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F11": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F12": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F13": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F14": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F15": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F16": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F17": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F18": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F19": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F20": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F21": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F22": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F23": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F24": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F25": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F26": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F27": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F28": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F29": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F30": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F31": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F32": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F33": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F34": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F35": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F36": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F37": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F38": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F39": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F40": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F41": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F42": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F43": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F44": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F45": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F46": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F47": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F48": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F49": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    },
+    "F50": {
+      "baseline": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      },
+      "candidate": {
+        "planned": 3,
+        "passed": 0,
+        "wrong": 0,
+        "invalid": 3,
+        "unmeasured": 0,
+        "imports": 0
+      }
+    }
+  },
+  "maintainedResult": {
+    "Qualified": false,
+    "Reason": "A mandatory negative control failed.",
+    "PlannedRuns": 318,
+    "ObservedRuns": 318,
+    "AssessedRuns": 318,
+    "HeldOutFamilies": 50,
+    "ControlFamilies": 3,
+    "BaselinePasses": 0,
+    "CandidatePasses": 0,
+    "Gain": 0,
+    "Lower95": -0.38412911652796833,
+    "Upper95": 0.38412911652796833
+  },
+  "receiptSha256": "DA1F669064DE6A1DA90C94FE063CD9BA4D9FEAAD49AC476A29B99E0BA3F37830",
+  "setupSha256": "7F5635E1BF694F478505828185142FE585E00409D841A731EF77A25E320A5651",
+  "authorizationCount": 53,
+  "sourceSealSha256": "5A1F70204B78572B11E3776CA0499EB5E574885B18A7B46A409EE412600363CF",
+  "acceptedHashCountsAcrossThreeRepeats": {
+    "3": 106
+  },
+  "reopens": [
+    {
+      "utc": "2026-12-06T17:04:35.0137217Z",
+      "runId": "2918e8df-0e87-4c79-be91-de3f21283fcd",
+      "status": "Interrupted",
+      "publishedDigestMatches": false
+    },
+    {
+      "utc": "2026-12-06T17:12:11.5716655Z",
+      "runId": "40554097-37fa-4b80-aa0f-ab9dba03fb11",
+      "status": "Interrupted",
+      "publishedDigestMatches": false
+    },
+    {
+      "utc": "2026-12-06T17:19:11.967402Z",
+      "runId": "1d96d2c0-4a0d-4dbe-9743-c58092dbab2d",
+      "status": "Interrupted",
+      "publishedDigestMatches": false
+    },
+    {
+      "utc": "2026-12-06T17:25:25.4217148Z",
+      "runId": "a45dcf71-5baf-455f-8299-789df249cf4d",
+      "status": "Interrupted",
+      "publishedDigestMatches": false
+    },
+    {
+      "utc": "2026-12-06T17:32:22.0666793Z",
+      "runId": "2dbe7ebe-9a64-4271-96c4-54a4831a5524",
+      "status": "Interrupted",
+      "publishedDigestMatches": false
+    },
+    {
+      "utc": "2026-12-06T17:38:44.9990942Z",
+      "runId": "2b84aa3f-80b1-490d-b12f-24e945e4514d",
+      "status": "Interrupted",
+      "publishedDigestMatches": false
+    },
+    {
+      "utc": "2026-12-06T17:46:08.6805228Z",
+      "runId": "1d3c8a53-9a9f-4f5d-a17b-6fdd3bd9c617",
+      "status": "Interrupted",
+      "publishedDigestMatches": false
+    }
+  ]
+}

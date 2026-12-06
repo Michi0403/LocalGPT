@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "knowledgePublications": 318,
+  "byteIdentical": 314,
+  "identicalAfterCrLfToLf": 318,
+  "acceptedWithOneScopedNote": 153,
+  "acceptedWithZeroScopedNotes": 165,
+  "allStartRecords": 318,
+  "completionReceiptCount": 318,
+  "nonoverlapConfirmed": true,
+  "assessmentDatabaseSha256": "0FE594B18D3F15BAE214FCDAC9F994843CDF2F6B269C7AD08FC7705CA7598EDC"
+}

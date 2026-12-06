@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "browser": "158.0.4370.61",
+  "surface": "/database > Council Knowledge > Content",
+  "status": 200,
+  "utc": "2026-12-06T17:47:05.285Z",
+  "rows": [
+    {
+      "slot": 317,
+      "runId": "9a3b4bd5-ad87-45eb-83db-ee5a1fc653a1",
+      "knowledgeId": "0acc3bb0-d835-4d19-8ab6-1ecf13bba9f6",
+      "answerSha256": "BA09206A0B86303BE4C8DE4554774EFB68D71213D77716322F894EFFC3017DB9",
+      "visibleCharacters": 505
+    },
+    {
+      "slot": 318,
+      "runId": "1d3c8a53-9a9f-4f5d-a17b-6fdd3bd9c617",
+      "knowledgeId": "5f37499a-8778-46c8-bf31-622fd6d19015",
+      "answerSha256": "C06CD14E0D8009EC02984B9E351A45B73BCBC9B6DB5711DDDC00A85435EB36F9",
+      "visibleCharacters": 553
+    }
+  ]
+}
