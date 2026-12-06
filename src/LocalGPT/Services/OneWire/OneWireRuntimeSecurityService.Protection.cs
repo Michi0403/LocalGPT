@@ -29,6 +29,8 @@ public sealed partial class OneWireRuntimeSecurityService
             var peer = file?.TrustedPeers.FirstOrDefault(candidate => IsCurrentTrust(candidate, envelope.TargetPeerId));
             if (file is null || peer is null || IsSecurityBootstrap(envelope.MessageType)) return;
 
+            // The wire codec derives this signed field from the target interaction flags when sealing the frame.
+            envelope.NormalizeInteractionKind();
             var sensitive = new OneWireSensitivePayload
             {
                 Properties = envelope.Properties,

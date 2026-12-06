@@ -1,0 +1,112 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+using LocalGPT.Interfaces;
+using LocalGPT.WireProtocol;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+
+if (args.Length == 0)
+{
+    var profile = Directory.CreateTempSubdirectory("localgpt-wire-test-");
+    try
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+        if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(typeof(Program).Assembly.Location);
+        start.ArgumentList.Add(profile.FullName);
+        foreach (var name in new[] { "LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOME", "XDG_DATA_HOME" })
+            start.Environment[name] = profile.FullName;
+        start.Environment["LocalGptDatabase__Path"] = Path.Combine(profile.FullName, "qa.db");
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the isolated test.");
+        await child.WaitForExitAsync();
+        return child.ExitCode;
+    }
+    finally
+    {
+        profile.Delete(recursive: true);
+    }
+}
+
+var root = Path.GetFullPath(args.Single());
+var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+    Environment.SpecialFolderOption.DoNotVerify);
+if (!UnderProfile(root, profileRoot))
+    throw new InvalidOperationException("The operating system did not select the disposable test profile.");
+
+await using var app = LocalGPT.Program.BuildWebApp([]);
+var security = app.Services.GetRequiredService<IOneWireRuntimeSecurityService>();
+var codec = app.Services.GetRequiredService<IOneWireEnvelopeCodec>();
+var status = await security.GetStatusAsync();
+if (status.HasSecret || !UnderProfile(root, status.SecretPath))
+    throw new InvalidOperationException("An empty, isolated signing identity is required.");
+
+await security.EnsureCreatedAsync();
+var ticket = await security.CreatePairingTicketAsync(TimeSpan.FromMinutes(5));
+var uri = new Uri(await security.GetOtpAuthUriAsync());
+var encodedSeed = QueryHelpers.ParseQuery(uri.Query)["secret"].ToString();
+var request = new OneWireTrustEstablishmentRequest { Ticket = ticket, MfaCode = Totp(encodedSeed), ValidForMinutes = 5 };
+if (!await security.EstablishTrustAsync(request))
+    throw new InvalidOperationException("Fixture enrollment failed.");
+
+foreach (var (human, automatic, expected) in new[]
+{
+    (false, false, OneWireInteractionKind.None), (true, false, OneWireInteractionKind.Human),
+    (false, true, OneWireInteractionKind.Automated), (true, true, OneWireInteractionKind.HumanAndAutomated)
+})
+{
+    var envelope = new OneWireEnvelope
+    {
+        SourcePeerId = ticket.PeerId, TargetPeerId = ticket.PeerId,
+        MessageType = OneWireMessageType.Invoke, CapabilityKey = "fixture.document",
+        RequiresHumanInteractionOnTargetSystem = human, RequiresAutomatedInteractionOnTargetSystem = automatic,
+        Properties = new() { ["marker"] = JsonSerializer.SerializeToElement("round trip") }
+    };
+    await security.ProtectOutgoingAsync(envelope);
+    var frame = codec.Serialize(envelope);
+    var received = codec.DeserializeAndValidate(frame);
+    await security.UnprotectIncomingAsync(received);
+    if (received.SecurityMode != OneWireSecurityMode.EncryptedAndSigned || received.InteractionKind != expected
+        || received.UserConfirmed || received.Properties?["marker"].GetString() != "round trip")
+        throw new InvalidOperationException($"Failed {expected} signed round trip or changed approval.");
+
+    var changed = codec.DeserializeAndValidate(frame);
+    changed.UserConfirmed = true;
+    try { await security.UnprotectIncomingAsync(changed); }
+    catch (CryptographicException) { continue; }
+    throw new InvalidOperationException("The receiver accepted a changed approval field.");
+}
+Console.WriteLine("Passed four signed interaction modes. Changed approval rejected for every mode.");
+return 0;
+
+static bool UnderProfile(string root, string path)
+{
+    if (string.IsNullOrEmpty(path)) return false;
+    var relative = Path.GetRelativePath(root, path);
+    return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar);
+}
+
+static string Totp(string encodedSeed)
+{
+    const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    var seed = new List<byte>();
+    var bits = 0;
+    uint buffer = 0;
+    foreach (var ch in encodedSeed.TrimEnd('='))
+    {
+        var digit = alphabet.IndexOf(ch);
+        if (digit < 0) throw new FormatException("Unexpected authenticator encoding.");
+        buffer = (buffer << 5) | (uint)digit;
+        bits += 5;
+        if (bits < 8) continue;
+        bits -= 8;
+        seed.Add((byte)(buffer >> bits));
+    }
+    Span<byte> time = stackalloc byte[8];
+    BinaryPrimitives.WriteInt64BigEndian(time, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+    var digest = HMACSHA1.HashData(seed.ToArray(), time);
+    var offset = digest[^1] & 15;
+    var value = BinaryPrimitives.ReadInt32BigEndian(digest.AsSpan(offset)) & 0x7fffffff;
+    return (value % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+}
