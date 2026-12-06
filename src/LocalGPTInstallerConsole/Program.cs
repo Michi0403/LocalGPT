@@ -745,7 +745,16 @@ internal static class Program
             // executables have no uniform Windows FileVersion resource and use the release markers.
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                var setupFileVersion = FileVersionInfo.GetVersionInfo(installedSetupExecutable).FileVersion;
+                var versionPath = Path.GetFullPath(installedSetupExecutable);
+                // The native version-resource reader can return no version beyond MAX_PATH.
+                if (!versionPath.StartsWith(@"\\?\", StringComparison.Ordinal) &&
+                    !versionPath.StartsWith(@"\\.\", StringComparison.Ordinal))
+                {
+                    versionPath = versionPath.StartsWith(@"\\", StringComparison.Ordinal)
+                        ? @"\\?\UNC\" + versionPath[2..]
+                        : @"\\?\" + versionPath;
+                }
+                var setupFileVersion = FileVersionInfo.GetVersionInfo(versionPath).FileVersion;
                 if (!Version.TryParse(setupFileVersion, out var parsedSetupFileVersion) ||
                     parsedSetupFileVersion.ToString(3) != setupBuildVersion)
                     throw new InvalidDataException($"Installed LocalGPT setup binary version '{setupFileVersion ?? "missing"}' does not match published setup {setupBuildVersion}.");
