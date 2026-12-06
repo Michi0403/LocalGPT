@@ -1,0 +1,370 @@
+{
+  "schemaVersion": 1,
+  "operator": "Codex testing",
+  "environment": "Isolated Windows source application, before native reviewer display decoding and frozen route revision checks",
+  "calibrations": [
+    {
+      "run": "5b08455d-fa3b-4b09-a18d-fffb0a5185fe",
+      "scenario": {
+        "scenarioId": "83973406-4b4d-44b0-b87a-688b990d03fc",
+        "revision": 1,
+        "sha256": "27C5EF2DF786440BAA9368084B142A40C5C24AAF167ABD3BBE6B2DBEF39CA6FD"
+      },
+      "heldOutDigest": "1E3073D35D4A97BEA96BBB1E8D83FA7A01E3CFDE5BDB31A62E696DBB1107961D",
+      "families": [
+        {
+          "team": "GENERAL",
+          "role": "COUNCIL PARTICIPANT",
+          "family": "MINUTE CONVERSION",
+          "promptSha256": "A0B58F9F946E2FDDE9FD5C9AF07B4CED49E4F061E5863E4D99AFFCEE38A5C86E"
+        },
+        {
+          "team": "GENERAL",
+          "role": "COUNCIL PARTICIPANT",
+          "family": "PHYSICAL STATE",
+          "promptSha256": "A974A751A1AE091E5F1705061E3DD5E64F5A35CB6E2F2E8DBB9D62E66454CDFE"
+        }
+      ],
+      "reportSha256": "96321571CFF978689B2CA366A6563C2DABDEF79A61EA424204E7FE2D7A192652",
+      "planSha256": "E22F0460E4FB4551FE7F9C509A561EB732C800D0147B999C220A96FF44410F0A",
+      "roles": [
+        {
+          "route": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+          "revision": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+          "team": "general",
+          "role": "Council participant",
+          "passed": 2,
+          "capabilityGaps": 0,
+          "unmeasured": 0,
+          "contextTokens": 32768,
+          "outputTokens": 1024
+        },
+        {
+          "route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+          "revision": "97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c",
+          "team": "general",
+          "role": "Council participant",
+          "passed": 1,
+          "capabilityGaps": 1,
+          "unmeasured": 0,
+          "contextTokens": 32768,
+          "outputTokens": 1024
+        }
+      ]
+    },
+    {
+      "run": "6cda97bb-5671-4c35-8596-f7d648893966",
+      "scenario": {
+        "scenarioId": "83973406-4b4d-44b0-b87a-688b990d03fc",
+        "revision": 1,
+        "sha256": "27C5EF2DF786440BAA9368084B142A40C5C24AAF167ABD3BBE6B2DBEF39CA6FD"
+      },
+      "heldOutDigest": "1E3073D35D4A97BEA96BBB1E8D83FA7A01E3CFDE5BDB31A62E696DBB1107961D",
+      "families": [
+        {
+          "team": "GENERAL",
+          "role": "COUNCIL PARTICIPANT",
+          "family": "MINUTE CONVERSION",
+          "promptSha256": "A0B58F9F946E2FDDE9FD5C9AF07B4CED49E4F061E5863E4D99AFFCEE38A5C86E"
+        },
+        {
+          "team": "GENERAL",
+          "role": "COUNCIL PARTICIPANT",
+          "family": "PHYSICAL STATE",
+          "promptSha256": "A974A751A1AE091E5F1705061E3DD5E64F5A35CB6E2F2E8DBB9D62E66454CDFE"
+        }
+      ],
+      "reportSha256": "7E15D19BF4F6866E6ED0629A76F9016C2523D3A7C9FE613785116ACC1F16FFAF",
+      "planSha256": "17CC0781E13ADAAD17A705DA2664DC9B0D33C8BAF36C6FEF2A25DA9D006853A3",
+      "roles": [
+        {
+          "route": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+          "revision": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+          "team": "general",
+          "role": "Council participant",
+          "passed": 2,
+          "capabilityGaps": 0,
+          "unmeasured": 0,
+          "contextTokens": 32768,
+          "outputTokens": 1024
+        },
+        {
+          "route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+          "revision": "97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c",
+          "team": "general",
+          "role": "Council participant",
+          "passed": 1,
+          "capabilityGaps": 1,
+          "unmeasured": 0,
+          "contextTokens": 32768,
+          "outputTokens": 1024
+        },
+        {
+          "route": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+          "revision": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+          "team": "general",
+          "role": "Council participant",
+          "passed": 2,
+          "capabilityGaps": 0,
+          "unmeasured": 0,
+          "contextTokens": 32768,
+          "outputTokens": 1024
+        },
+        {
+          "route": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "revision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "team": "general",
+          "role": "Council participant",
+          "passed": 2,
+          "capabilityGaps": 0,
+          "unmeasured": 0,
+          "contextTokens": 32768,
+          "outputTokens": 1024
+        }
+      ]
+    }
+  ],
+  "nativeAssessments": [
+    {
+      "assessment": "8f2e1b8b-a1b9-4cb0-b540-0852b2e4a39b",
+      "council": "7cb24b6b-16ab-4054-9d90-68d5137c8f9a",
+      "status": "Completed",
+      "scenario": {
+        "ScenarioId": "2693fa33-5ff6-4459-bb61-30031c50b536",
+        "Revision": 1,
+        "Sha256": "AE084BA626B775F0B57C83DC103D923E84558C26B5F0A325D631F33A8A8C7BB5"
+      },
+      "manifestSha256": "B0A9AB4A8C1418A199DF7324DD610A43761D96F383569A6B76B7832D3CEDDD91",
+      "evaluationSha256": "FEE9826DE7C91AA662A348E8E1B1385BEB16DD07B35089942F9CDE18B5342B7B",
+      "dispatchSha256": "18116D1530127533A7D3223B020B5D0FFB120775CB05AE2ADD4E2C95C8A3D465",
+      "transcriptSha256": "376E221B2623F81811C0D864A4DB59CD0A0CBEB6205BF2A600312BC278D95AF0",
+      "qualification": null,
+      "requiredIndependentReviews": 0,
+      "maximumReviewers": 2,
+      "selectedSubjects": [
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434"
+      ],
+      "selectedReviewers": [
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434"
+      ],
+      "effectiveRoutes": [
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434"
+      ],
+      "effectiveTeam": "general",
+      "providerTurns": 6,
+      "failedProviderTurns": 1,
+      "outcomes": [
+        {
+          "Subject": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+          "Step": 0,
+          "AnswerSha256": null,
+          "Status": "Unmeasured",
+          "Reviews": [],
+          "ReviewCountMet": false
+        },
+        {
+          "Subject": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+          "Step": 1,
+          "AnswerSha256": "7BCBE3F7D35B68E9E3CC33D97CA629E53A91BEC71D9978016ED246E8DD26FEEF",
+          "Status": "Incorrect",
+          "Reviews": [],
+          "ReviewCountMet": true
+        }
+      ]
+    },
+    {
+      "assessment": "67158215-8754-47df-afda-6ca88f521a3f",
+      "council": "c35b6c1f-a74f-4ed9-b5e1-f61d8f2d2372",
+      "status": "Completed",
+      "scenario": {
+        "ScenarioId": "2693fa33-5ff6-4459-bb61-30031c50b536",
+        "Revision": 1,
+        "Sha256": "AE084BA626B775F0B57C83DC103D923E84558C26B5F0A325D631F33A8A8C7BB5"
+      },
+      "manifestSha256": "2B9300F5723C3E3EC4378EAD83A6097E4DE55AC19FAE66E0473ACB5D8A0806A4",
+      "evaluationSha256": "C27BD6960586AD4A5F827877974F905480FE11C87AF8506C4BF2F97D2554F566",
+      "dispatchSha256": "2EED08C9DD5BBB48634974D9DF45C2071AC14D9A3C43D98D2C33023442B342DB",
+      "transcriptSha256": "0FCB5EA38EF8099355D64E631C0A725B176F9D720EE240D1EA4F2A1A8FF2F87B",
+      "qualification": "5b08455d-fa3b-4b09-a18d-fffb0a5185fe",
+      "requiredIndependentReviews": 2,
+      "maximumReviewers": 2,
+      "selectedSubjects": [
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434"
+      ],
+      "selectedReviewers": [
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434"
+      ],
+      "effectiveRoutes": [
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434"
+      ],
+      "effectiveTeam": "general",
+      "providerTurns": 6,
+      "failedProviderTurns": 1,
+      "outcomes": [
+        {
+          "Subject": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+          "Step": 0,
+          "AnswerSha256": null,
+          "Status": "Unmeasured",
+          "Reviews": [],
+          "ReviewCountMet": false
+        },
+        {
+          "Subject": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+          "Step": 1,
+          "AnswerSha256": "7BCBE3F7D35B68E9E3CC33D97CA629E53A91BEC71D9978016ED246E8DD26FEEF",
+          "Status": "Incorrect",
+          "Reviews": [
+            {
+              "Route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+              "Status": "SubjectExcluded",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            }
+          ],
+          "ReviewCountMet": false
+        }
+      ]
+    },
+    {
+      "assessment": "56e00cfe-e89d-4008-9136-425a5d966f0d",
+      "council": "56c78414-c677-4304-954d-93b053fdba71",
+      "status": "Completed",
+      "scenario": {
+        "ScenarioId": "2693fa33-5ff6-4459-bb61-30031c50b536",
+        "Revision": 1,
+        "Sha256": "AE084BA626B775F0B57C83DC103D923E84558C26B5F0A325D631F33A8A8C7BB5"
+      },
+      "manifestSha256": "1A6E94BD065111385B4CE0D19A2476F0EB88D69402C75B6ABF5C858B03B89EFA",
+      "evaluationSha256": "7C3423571AEE3A5D2F57EBD20B0ABB177D7BAE13DF5000D7DB8619195CE3E69E",
+      "dispatchSha256": "3C4DCE35ECFEBF1D5575E97F5EE991595B6B2C7C5997EAEFAD9D84FA12F848B1",
+      "transcriptSha256": "D662B545573C2FFDB3D4D3DB03A715F81E4355F06ACD4A84C044A74350C71870",
+      "qualification": "6cda97bb-5671-4c35-8596-f7d648893966",
+      "requiredIndependentReviews": 2,
+      "maximumReviewers": 2,
+      "selectedSubjects": [
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+        "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+        "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434"
+      ],
+      "selectedReviewers": [
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+        "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+        "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434"
+      ],
+      "effectiveRoutes": [
+        "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+        "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+        "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+        "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434"
+      ],
+      "effectiveTeam": "general",
+      "providerTurns": 10,
+      "failedProviderTurns": 1,
+      "outcomes": [
+        {
+          "Subject": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+          "Step": 0,
+          "AnswerSha256": null,
+          "Status": "Unmeasured",
+          "Reviews": [],
+          "ReviewCountMet": false
+        },
+        {
+          "Subject": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+          "Step": 1,
+          "AnswerSha256": "4DDC722E4112DD17672A40D7D33341E0D2FFB3281E0FEE6B07A631E09F88E086",
+          "Status": "Incorrect",
+          "Reviews": [
+            {
+              "Route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+              "Status": "SubjectExcluded",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            }
+          ],
+          "ReviewCountMet": false
+        },
+        {
+          "Subject": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+          "Step": 2,
+          "AnswerSha256": "051B611FD2581F2001E973840B94BF41887031B8964D591A43CB6D24A361DE82",
+          "Status": "InvalidFormat",
+          "Reviews": [
+            {
+              "Route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+              "Status": "NoMatchingQualification",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+              "Status": "SubjectExcluded",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            }
+          ],
+          "ReviewCountMet": false
+        },
+        {
+          "Subject": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "Step": 3,
+          "AnswerSha256": "FDA4D799E2629A171700E5BF1C2FEFE151C4EB0A49DFD2029F6F8E4A2165B55C",
+          "Status": "InvalidFormat",
+          "Reviews": [
+            {
+              "Route": "Ollama — gemma3:1b @ http://127.0.0.1:11434",
+              "Status": "NoMatchingQualification",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — llama3.2:3b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+              "Status": "SubjectExcluded",
+              "SupportsAnswer": null
+            },
+            {
+              "Route": "Ollama — qwen2.5:1.5b @ http://127.0.0.1:11434",
+              "Status": "JsonReaderException",
+              "SupportsAnswer": null
+            }
+          ],
+          "ReviewCountMet": false
+        }
+      ]
+    }
+  ]
+}

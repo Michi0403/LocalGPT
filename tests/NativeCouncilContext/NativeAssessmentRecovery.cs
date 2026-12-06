@@ -27,7 +27,8 @@ internal static class NativeAssessmentRecovery
             _ => throw new UnexpectedMethodException(name)
         });
         var routes = new[] { "http://127.0.0.1:31001", "http://127.0.0.1:31002" }
-            .Select(endpoint => new MultiModelCouncilModelCandidate("fixture", "Ollama", endpoint, true, true, true, null)).ToList();
+            .Select(endpoint => new MultiModelCouncilModelCandidate("fixture", "Ollama", endpoint, true, true, true, null)
+                { RevisionDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(endpoint))) }).ToList();
         var providers = FixtureProxy.Create<IProviderModelRuntimeService>((name, _) => name == "GetCandidatesAsync"
             ? Task.FromResult<IReadOnlyList<MultiModelCouncilModelCandidate>>(routes) : throw new UnexpectedMethodException(name));
         var emptySpooler = FixtureProxy.Create<ICouncilSpoolerService>((name, _) => name == "GetSnapshot" ? null : throw new UnexpectedMethodException(name));
@@ -101,6 +102,7 @@ internal static class NativeAssessmentRecovery
                     export.GetProperty("PlannedSubjectCases").GetInt64() == 6 && export.GetProperty("MeasuredSubjectCases").GetInt64() == 1 &&
                     export.GetProperty("UnmeasuredSubjectCases").GetInt64() == 5 && export.GetProperty("Cases")[1].GetProperty("Status").GetString() == "Planned" &&
                     export.GetProperty("SubjectRoutes").EnumerateArray().Select(route => route.GetString()).SequenceEqual(subjects.Select(s => s.SelectionKey)) &&
+                    export.GetProperty("RouteRevisions").GetProperty(subjects[0].SelectionKey).GetString() == subjects[0].RevisionDigest &&
                     !export.GetRawText().Contains("secret answer"), "reopened export preserves the partial denominator, ordered routes and withheld answer");
             }
             var mismatchedReceipt = Path.Combine(folder, $"{plan[1]:N}-evaluation.json");
@@ -114,6 +116,33 @@ internal static class NativeAssessmentRecovery
             File.Delete(mismatchedReceipt);
             File.WriteAllText(Path.Combine(folder, $"{plan[2]:N}-dispatch.json"), "{}");
             var resumed = Service(spooler);
+            var readReview = Method("ReadReviewDecision");
+            const string dissent = """{"supportsAnswer":false,"reason":"The value is different."}""";
+            var encoded = System.Net.WebUtility.HtmlEncode(dissent);
+            Check(Equals(readReview.Invoke(resumed, [dissent, false]), false) &&
+                Equals(readReview.Invoke(resumed, [encoded, true]), false) &&
+                readReview.Invoke(resumed, ["""{"supportsAnswer":true,"reason":""}""", false]) is null,
+                "raw and display-encoded reviews preserve dissent and require a nonempty reason");
+            foreach (var (response, displayEncoded) in new[] { (encoded, false), (System.Net.WebUtility.HtmlEncode(encoded), true),
+                ("""{"supportsAnswer":false,"supportsAnswer":true,"reason":"duplicate"}""", false) })
+            {
+                try { readReview.Invoke(resumed, [response, displayEncoded]); throw new InvalidOperationException("Accepted malformed review JSON."); }
+                catch (TargetInvocationException error) when (error.InnerException is JsonException) { }
+            }
+            var original = routes[0];
+            foreach (var unavailable in new[] { routes[1].RevisionDigest, string.Empty })
+            {
+                routes[0] = original with { RevisionDigest = unavailable };
+                try
+                {
+                    await Invoke(Method("ResumeAsync"), resumed, assessmentId, callback, CancellationToken.None);
+                    throw new InvalidOperationException("Accepted a changed or unavailable model revision.");
+                }
+                catch (ArgumentException failure) when (failure.Message.Contains("frozen revision", StringComparison.Ordinal)) { }
+            }
+            Check(received.Count == 1 && !File.Exists(Path.Combine(folder, $"{plan[1]:N}-dispatch.json")),
+                "changed and missing subject revisions fail before dispatch under the same model tag");
+            routes[0] = original;
             await Invoke(Method("ResumeAsync"), resumed, assessmentId, callback, CancellationToken.None);
             await Invoke(Method("ResumeAsync"), Service(emptySpooler), assessmentId, callback, CancellationToken.None);
             Check(received.SequenceEqual([plan[0], plan[1]]) && File.ReadAllBytes(manifestFile).SequenceEqual(frozenBytes),
@@ -137,6 +166,15 @@ internal static class NativeAssessmentRecovery
             }
             catch (ArgumentException failure) when (failure.Message.Contains("SHA-256", StringComparison.Ordinal)) { }
             Check(received.Count == 2, "changed attachment fails before another provider dispatch");
+            var legacy = JsonNode.Parse(frozenBytes)!.AsObject();
+            legacy["Schema"] = 1;
+            legacy.Remove("RouteRevisions");
+            File.WriteAllText(manifestFile, legacy.ToJsonString());
+            using (var stream = (Stream)(await Invoke(Method("OpenSummaryExportAsync"), resumed, assessmentId, CancellationToken.None))!)
+            using (var summary = await JsonDocument.ParseAsync(stream))
+                Check(summary.RootElement.GetProperty("RouteRevisions").ValueKind == JsonValueKind.Null,
+                    "legacy exports preserve unknown model revisions");
+            Console.WriteLine("Passed frozen route revision checks, restored exact revision and legacy unknown-revision export.");
             Console.WriteLine("Passed native attachment delivery on initial and resumed Council cases and rejection of changed frozen attachment bytes.");
             Console.WriteLine("Passed native assessment cancellation, restart, route fidelity, Chat transcript and missing-evidence controls using a fixture Council.");
         }
@@ -185,6 +223,14 @@ internal static class NativeAssessmentRecovery
         ambiguous.CouncilLeaderModelName = "shared-name";
         try { await Select(ambiguous); throw new InvalidOperationException("Selector guessed an ambiguous leader."); }
         catch (InvalidOperationException failure) when (failure.GetType().Name == "CouncilModelSelectionException") { }
+        routes[0] = routes[0] with { RevisionDigest = new string('A', 64) };
+        var native = Request();
+        typeof(MultiModelCouncilRequest).GetProperty("NativeAssessmentTeam", flags)!.SetValue(native, new OrganicCouncilTeamDefinition { Key = "fixture" });
+        native.ModelSelections[0].RevisionDigest = new string('B', 64);
+        try { await Select(native); throw new InvalidOperationException("Native Council rebound its frozen revision."); }
+        catch (InvalidOperationException failure) when (failure.GetType().Name == "CouncilModelSelectionException") { }
+        native.ModelSelections[0].RevisionDigest = routes[0].RevisionDigest;
+        Check((await Select(native)).SequenceEqual(routes.Select(route => route.SelectionKey)), "native selector preserves the exact observed revisions");
         Console.WriteLine("Passed native participant selection for 96 same-name routes, explicit capacity rejection and ambiguous leader rejection.");
     }
 

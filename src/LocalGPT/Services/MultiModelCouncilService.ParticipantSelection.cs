@@ -43,7 +43,13 @@ namespace LocalGPT.Services
                     .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
                     .Select(group => group.First()))
                 {
-                    if (currentBySelectionKey.TryGetValue(requestedReference.SelectionKey, out var currentCandidate))
+                    currentBySelectionKey.TryGetValue(requestedReference.SelectionKey, out var currentCandidate);
+                    if (request.NativeAssessmentTeam is not null && (currentCandidate is null ||
+                        (!string.IsNullOrWhiteSpace(requestedReference.RevisionDigest) &&
+                         !string.Equals(requestedReference.RevisionDigest, currentCandidate.RevisionDigest, StringComparison.OrdinalIgnoreCase))))
+                        throw new CouncilModelSelectionException($"The exact route and frozen revision for '{requestedReference.SelectionKey}' are unavailable for this native assessment.");
+
+                    if (currentCandidate is not null)
                     {
                         references.Add(currentCandidate.ToReference());
                         continue;
