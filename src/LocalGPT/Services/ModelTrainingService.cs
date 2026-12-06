@@ -302,6 +302,7 @@ public sealed partial class ModelTrainingService(
                     var appAssembly = typeof(ModelTrainingService).Assembly;
                     var applicationRevision = appAssembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
                     var timeout = TimeSpan.FromSeconds(runtimePolicy.GetInt("ModelTrainingTrainTimeoutSeconds"));
+                    JsonNode? ggufConversion = null;
                     if (gguf is not null)
                     {
                         report(new PythonTrainingProgress("Verifying and converting the served GGUF layer", null, null));
@@ -314,6 +315,13 @@ public sealed partial class ModelTrainingService(
                         if (converted?["status"]?.GetValue<string>() != "checkpoint_ready"
                             || await HashTrainingFileAsync(gguf.Path, token).ConfigureAwait(false) != gguf.Sha256)
                             throw new InvalidOperationException("The GGUF conversion did not produce a verified checkpoint.");
+                        ggufConversion = JsonSerializer.SerializeToNode(new
+                        {
+                            InputLayerSha256 = gguf.Sha256,
+                            Architecture = converted["architecture"]?.GetValue<string>(),
+                            GgufPackage = converted["gguf_package"]?.GetValue<string>(),
+                            TransformersPackage = converted["transformers_package"]?.GetValue<string>()
+                        });
                     }
                     report(new PythonTrainingProgress("Identifying the base checkpoint", null, null));
                     var baseFiles = await InspectTrainingCheckpointAsync(trainingBase, token).ConfigureAwait(false);
@@ -327,10 +335,17 @@ public sealed partial class ModelTrainingService(
                         throw new InvalidOperationException("The trainer exited without verifying that the saved adapter loads and runs.");
                     var adapterPath = Path.GetFullPath(response["adapter_path"]?.GetValue<string>()
                         ?? throw new InvalidOperationException("The trainer did not return an adapter folder."));
-                    if (!platform.IsSameOrDescendantPath(outputFolder, adapterPath))
-                        throw new InvalidOperationException("The trainer returned an adapter folder outside this attempt.");
+                    if (!platform.PathsEqual(Path.Combine(outputFolder, "adapter"), adapterPath))
+                        throw new InvalidOperationException("The trainer returned an unexpected adapter folder.");
                     report(new PythonTrainingProgress("Recording adapter provenance", null, null));
                     var adapterFiles = await InspectTrainingCheckpointAsync(adapterPath, token).ConfigureAwait(false);
+                    IReadOnlyList<CheckpointFileReceipt>? mergedFiles = null;
+                    if (response["merged_path"]?.GetValue<string>() is string mergedPath)
+                    {
+                        if (!platform.PathsEqual(Path.Combine(outputFolder, "merged"), Path.GetFullPath(mergedPath)))
+                            throw new InvalidOperationException("The trainer returned an unexpected merged checkpoint folder.");
+                        mergedFiles = await InspectTrainingCheckpointAsync(mergedPath, token).ConfigureAwait(false);
+                    }
                     var verifiedBaseFiles = await InspectTrainingCheckpointAsync(trainingBase, token).ConfigureAwait(false);
                     if (!baseFiles.SequenceEqual(verifiedBaseFiles))
                         throw new InvalidOperationException("The base checkpoint changed during training.");
@@ -346,7 +361,8 @@ public sealed partial class ModelTrainingService(
                     var provenance = JsonSerializer.Serialize(new
                     {
                         attemptId, submittedAtUtc, applicationRevision, trainerSha256, trainerExitCode,
-                        Dataset = dataset, BaseSource = source, BaseFiles = baseFiles, AdapterFiles = adapterFiles, AdapterVerification = verification,
+                        ProvenanceSchema = 2, Dataset = dataset, BaseSource = source, GgufConversion = ggufConversion,
+                        BaseFiles = baseFiles, AdapterFiles = adapterFiles, AdapterVerification = verification, MergedFiles = mergedFiles,
                         Schedule = schedule, ObservedSchedule = observedSchedule, Runtime = trainerRuntime,
                         DxEvaluation = response["dx_evaluation"],
                         ConfigurationSha256 = await HashTrainingFileAsync(configFile, token).ConfigureAwait(false)
