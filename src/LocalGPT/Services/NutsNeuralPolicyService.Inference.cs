@@ -124,6 +124,31 @@ public sealed partial class NutsNeuralPolicyService
             $"NUTS {role}: {choice.Reason}, {choice.Revision}, conditions {choice.ConditionsSha256}{trial}{prediction}.");
     }
 
+    internal void ObservePlanningInput(MultiModelCouncilRequest request, MultiModelCouncilResult result, string team,
+        string role, MultiModelCouncilStep step, IReadOnlyDictionary<string, CouncilRoleRuntimeAssignment> assignments)
+    {
+        if (!learning.Enabled || !request.IncludeMemory || !request.SaveToMemory || !result.RouteNeutralRoles.Contains(role) ||
+            step.ExecutionRoute is not { } route || step.ProjectContext?.OllamaResponses
+                .Where(response => response.Status is >= 200 and < 300).ToArray() is not [{ InputConditionsSha256: var input }] ||
+            !ranker.IsDigest(input)) return;
+        var scope = ScopeKey(team, role, request.ProjectId, request.ProjectRevisionId);
+        using var db = database.CreateDbContext();
+        using var transaction = db.Database.BeginTransaction();
+        var row = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Key == $"selection:{result.RunId}:{scope}");
+        if (row == null) return;
+        var choice = Read<NutsPolicySelection>(row);
+        if (choice.TrialId is not Guid trialId || choice.Selected.Single() != route) return;
+        var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + trialId));
+        if (trial.Specification.Comparison != PlannerComparison) return;
+        var key = "planning-input:" + choice.RunId;
+        if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
+        var otherRoles = ranker.Hash(assignments.Where(x => !x.Key.Equals(role, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new { Role = x.Key, x.Value.AiParticipants }));
+        Append(db, key, scope, "planning-input", new NutsPlanningInput(choice.RunId, trialId, input!, otherRoles));
+        db.SaveChanges();
+        transaction.Commit();
+    }
+
     /// <summary>Called only by the live sandbox issuer on queue and terminal transitions, never from imported history or a DX payload.</summary>
     internal void ObserveSandbox(SessionSandboxRunSnapshot guest)
     {

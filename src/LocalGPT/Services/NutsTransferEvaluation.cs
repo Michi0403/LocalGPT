@@ -73,7 +73,7 @@ public sealed class NutsTransferEvaluation
                 else baselinePasses++;
             }
             differences[family.Id] = differences.GetValueOrDefault(family.Id)
-                + (passed ? (outcome.Candidate ? 1 : -1) : 0);
+                + (passed && !outcome.SameModelRevisionInBothArms ? (outcome.Candidate ? 1 : -1) : 0);
         }
         if (slots.Count != plannedRuns || measured != plannedRuns)
             return Incomplete("Planned ordinary runs or independent measurements are missing.");

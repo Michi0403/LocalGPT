@@ -10,6 +10,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
     CouncilLearningCandidateService learning, NutsNeuralRanker ranker, NutsTransferEvaluation transfer)
 {
     private const string Baseline = "deterministic-configured-role-v1";
+    private const string PlannerComparison = "source-planning-input-v1";
 
     private string ScopeKey(string team, string role, Guid? project, Guid? revision) =>
         ranker.Hash(new { Team = team, Role = role, Project = project, Revision = revision });
@@ -73,7 +74,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         }
         var scope = command.Scope ?? throw new InvalidOperationException("Supply the exact policy scope.");
         if (string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) ||
-            scope.EvaluatorRevision != "1" || scope.Evaluator is not ("council.source-manifest.json" or "council.source-inspection.schema"
+            scope.EvaluatorRevision != "1" || scope.Evaluator is not ("council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
                 or "council.dx-call.schema" or "council.artifact-source-plan.schema" or "council.source-repair.schema"
                 or "council.source-file.schema"))
             throw new InvalidOperationException("Select a versioned Council evaluator and exact team and role.");
@@ -147,6 +148,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var policy = LoadPolicy(db, command.Policy);
         var spec = command.Trial ?? throw new InvalidOperationException("Supply the frozen functional trial specification.");
         if (scope != policy.Scope || !CurrentProvenance(db, policy) || !ranker.IsDigest(spec.ConditionsSha256) || !double.IsFinite(spec.MinimumGain) ||
+            spec.Comparison is not (null or PlannerComparison) ||
             spec.MinimumGain is <= 0 or > 1 || spec.Repetitions is < 3 or > 100 ||
             string.IsNullOrWhiteSpace(spec.SandboxProviderId) || string.IsNullOrWhiteSpace(spec.LanguageKey) ||
             string.IsNullOrWhiteSpace(spec.Runtime) || spec.Families is not { Count: >= 51 and <= 10000 } ||
@@ -202,21 +204,61 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var receipts = Records<NutsSandboxObservation>(db, "effect", key).Where(x => x.Binding.TrialId == decision.TrialId)
             .ToDictionary(x => x.Binding.CouncilRunId);
         var choices = Records<NutsPolicySelection>(db, "selection", key).Where(x => x.TrialId == decision.TrialId).ToArray();
-        var differingInputs = choices.Where(x => receipts.ContainsKey(x.RunId)).GroupBy(x => x.Family!).Where(group =>
-            group.Select(x => receipts[x.RunId].Binding.InputConditionsSha256).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
-            .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        var plannerComparison = trial.Specification.Comparison == PlannerComparison;
+        var differingInputs = plannerComparison ? [] : choices.Where(x => receipts.ContainsKey(x.RunId)).GroupBy(x => x.Family!)
+            .Where(group => group.Select(x => receipts[x.RunId].Binding.InputConditionsSha256)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        var comparableRuns = new HashSet<Guid>();
+        var sameModelRuns = new HashSet<Guid>();
+        var comparablePairs = 0;
+        var changedModelPairs = 0;
+        var pairsMissingPlanningInput = 0;
+        if (plannerComparison)
+        {
+            var planningInputs = Records<NutsPlanningInput>(db, "planning-input", key)
+                .Where(x => x.TrialId == decision.TrialId).ToDictionary(x => x.CouncilRunId);
+            foreach (var pair in choices.GroupBy(x => (x.Family, x.Repetition)))
+            {
+                if (pair.ToArray() is not [var first, var second] || first.Candidate == second.Candidate) continue;
+                if (!planningInputs.TryGetValue(first.RunId, out var firstInput) || !planningInputs.TryGetValue(second.RunId, out var secondInput))
+                {
+                    pairsMissingPlanningInput++;
+                    continue;
+                }
+                if (!EqualDigest(firstInput.InputSha256, secondInput.InputSha256) ||
+                    !EqualDigest(firstInput.OtherRolesSha256, secondInput.OtherRolesSha256))
+                {
+                    differingInputs.Add(first.Family!);
+                    continue;
+                }
+                comparablePairs++;
+                comparableRuns.Add(first.RunId);
+                comparableRuns.Add(second.RunId);
+                if (EqualDigest(first.Selected.Single().ModelRevision, second.Selected.Single().ModelRevision))
+                {
+                    sameModelRuns.Add(first.RunId);
+                    sameModelRuns.Add(second.RunId);
+                }
+                else changedModelPairs++;
+            }
+        }
         var outcomes = choices.Select(x =>
         {
             receipts.TryGetValue(x.RunId, out var receipt);
+            var comparable = plannerComparison ? comparableRuns.Contains(x.RunId) : !differingInputs.Contains(x.Family!);
             return new NutsTransferOutcome(x.Family!, x.Repetition, x.Candidate, x.RunId,
                 receipt?.Binding.GuestRunId.ToString() ?? "unmeasured:" + x.RunId, x.StartedUtc,
-                x.Revision, x.ConditionsSha256, x.PromptSha256, differingInputs.Contains(x.Family!) ? null : receipt?.Passed);
+                x.Revision, x.ConditionsSha256, x.PromptSha256, comparable ? receipt?.Passed : null)
+                { SameModelRevisionInBothArms = sameModelRuns.Contains(x.RunId) };
         }).ToArray();
         var report = transfer.Evaluate(trial.Manifest, outcomes);
         if (command.Action == "activate" && report.Qualified && decision.Action != "activate")
             Append(db, "decision:" + operation, key, "decision", new NutsPolicyDecision(trial.Manifest.CandidateRevision,
                 Baseline, decision.TrialId, decision.ConditionsSha256, "activate"));
         return new { decision.TrialId, Evaluation = report, FamiliesWithInputDrift = differingInputs.Count,
+            Comparison = trial.Specification.Comparison, ComparablePairs = plannerComparison ? (int?)comparablePairs : null,
+            PairsChangingModel = plannerComparison ? (int?)changedModelPairs : null,
+            PairsMissingPlanningInput = plannerComparison ? (int?)pairsMissingPlanningInput : null,
             Activated = decision.Action == "activate" || command.Action == "activate" && report.Qualified };
     }
 
@@ -252,7 +294,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             {
                 trial.Manifest.Id, trial.Manifest.SchemaVersion, trial.Manifest.FrozenAtUtc, trial.Manifest.BaselineRevision,
                 trial.Manifest.CandidateRevision, trial.Manifest.ConditionsSha256, trial.Manifest.MinimumGain, trial.Manifest.Repetitions,
-                trial.Specification.SandboxProviderId, trial.Specification.LanguageKey, trial.Specification.Runtime, Page = page,
+                trial.Specification.SandboxProviderId, trial.Specification.LanguageKey, trial.Specification.Runtime,
+                trial.Specification.Comparison, Page = page,
                 FamilyCount = trial.Specification.Families.Count, Families = trial.Specification.Families.Skip(page * 50).Take(50)
             };
         }
@@ -270,6 +313,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             {
                 "selection" => (object)Read<NutsPolicySelection>(x),
                 "draft-project" => Read<NutsDraftProjectBinding>(x),
+                "planning-input" => Read<NutsPlanningInput>(x),
                 "claim" => Read<NutsSandboxBinding>(x),
                 "effect" => Read<NutsSandboxObservation>(x),
                 "decision" => Read<NutsPolicyDecision>(x),

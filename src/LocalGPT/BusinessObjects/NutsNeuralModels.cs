@@ -27,7 +27,11 @@ public sealed record NutsTrainedPolicy(int SchemaVersion, NutsPolicyScope Scope,
 /// <summary>Expected functional result fixed by the reviewer before the Council receives the task.</summary>
 public sealed record NutsFunctionalFamily(string Id, string PromptSha256, bool NegativeControl, string ExpectedOutputSha256);
 public sealed record NutsTrialSpecification(string ConditionsSha256, double MinimumGain, int Repetitions,
-    string SandboxProviderId, string LanguageKey, string Runtime, IReadOnlyList<NutsFunctionalFamily> Families);
+    string SandboxProviderId, string LanguageKey, string Runtime, IReadOnlyList<NutsFunctionalFamily> Families)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? Comparison { get; init; }
+}
 internal sealed record NutsPolicyTrial(NutsTransferManifest Manifest, NutsTrialSpecification Specification);
 internal sealed record NutsPolicyDecision(string Policy, string Previous, Guid TrialId, string ConditionsSha256, string Action);
 internal sealed record NutsPolicySelection(Guid RunId, DateTimeOffset StartedUtc, string ConditionsSha256, string PromptSha256,
@@ -36,6 +40,7 @@ internal sealed record NutsPolicySelection(Guid RunId, DateTimeOffset StartedUtc
     IReadOnlyList<NutsRouteRevision> Eligible, string Reason);
 internal sealed record NutsDraftProjectBinding(Guid CouncilRunId, Guid TrialId, Guid? OriginProjectId,
     Guid? OriginRevisionId, Guid OutputProjectId, Guid OutputRevisionId);
+internal sealed record NutsPlanningInput(Guid CouncilRunId, Guid TrialId, string InputSha256, string OtherRolesSha256);
 internal sealed record NutsSandboxBinding(Guid GuestRunId, Guid CouncilRunId, Guid TrialId, string SourceReceiptId,
     string SourceSha256, string ExpectedOutputSha256, string InputConditionsSha256, NutsDraftProjectBinding? DraftProject = null);
 internal sealed record NutsSandboxObservation(NutsSandboxBinding Binding, string? ObservedOutputSha256,

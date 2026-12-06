@@ -685,6 +685,7 @@ namespace LocalGPT.BusinessObjects
     public sealed class MultiModelCouncilStep
     {
         public CouncilContextReceipt? ProjectContext { get; set; }
+        internal NutsRouteRevision? ExecutionRoute { get; init; }
         internal const string ChatUnsupportedDiagnostic = "CouncilModelChatUnsupported;";
 
         /// <summary>Whether the harness reported a context-budget failure rather than a model capability result.</summary>

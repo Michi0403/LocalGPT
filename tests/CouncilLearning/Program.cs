@@ -158,6 +158,8 @@ try
     Require((await service.GetEvidenceAsync()).Count(item => item.Evaluator == "council.source.commit" &&
         item.ExecutionConditionsSha256 == null) == 1, "An ambiguous author transmission qualified.");
     await NativeToolReceipts.VerifyAsync(factory, service, controls, result, route);
+    await ManifestAdmissionReceipts.VerifyAsync(factory, service, policy);
+    Console.WriteLine("PASS Codex testing: persisted draft admission, idempotent replay, uncertain gateway results, candidate attribution and scoped ranker training.");
     Console.WriteLine("PASS Codex testing: SQLite journal ownership, attribution, restart/deduplication, triage/reminders, consent-bound reconciliation, receiver readback, input-fingerprint admission, native DX schema recovery and rendered evidence digest labels.");
 }
 finally
@@ -177,6 +179,9 @@ public class TestPolicy : DispatchProxy
             ("GetInt", "CouncilLearningReminderHours") => 24,
             ("GetInt", "CouncilLearningSummaryEvidenceCount") => 5,
             ("GetLong", "MaxSingleFileBytes") => 4L,
+            ("GetPattern", "runtime.codegen.explicit-dotnet-target") => new System.Text.RegularExpressions.Regex(@"net\d+\.\d+"),
+            ("GetPattern", "runtime.project.solution-file-extension") => new System.Text.RegularExpressions.Regex(@"\.sln$"),
+            ("GetPattern", "runtime.path.windows-reserved-device-name") => new System.Text.RegularExpressions.Regex(@"^(COM|LPT)[1-9]$", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
             ("GetJson", "CouncilFileWorkRuntimeParametersJson") => new CouncilFileWorkRuntimeParameters { MaximumCommitConflicts = 1 },
             _ => throw new NotSupportedException(method?.Name)
         };

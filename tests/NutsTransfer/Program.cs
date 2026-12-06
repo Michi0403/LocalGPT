@@ -32,6 +32,9 @@ Require(positive.Qualified && positive.HeldOutFamilies == 50 && positive.Control
     && positive.AssessedRuns == 306 && positive.PlannedRuns == 306 && positive.BaselinePasses == 0
     && positive.CandidatePasses == 150 && positive.Gain == 1 && positive.Lower95 > 0, "complete paired arithmetic");
 Require(!evaluator.Evaluate(manifest, rows.Select(r => r with { EffectPassed = true }).ToArray()).Qualified, "unchanged baseline");
+var noModelChange = evaluator.Evaluate(manifest, rows.Select(r => r with { SameModelRevisionInBothArms = true }).ToArray());
+Require(!noModelChange.Qualified && noModelChange.AssessedRuns == 306 && noModelChange.CandidatePasses == 150 &&
+    noModelChange.Gain == 0, "same model variance contributes no routing gain");
 var smallGain = evaluator.Evaluate(manifest, rows.Select(r => r with {
     EffectPassed = r.FamilyId == "family-50" || r.Candidate && r.Repetition == 1 }).ToArray());
 Require(!smallGain.Qualified && smallGain.Gain > manifest.MinimumGain && smallGain.Lower95 < 0, "uncertain effect");

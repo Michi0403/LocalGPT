@@ -12,7 +12,10 @@ public sealed record NutsTransferManifest(int SchemaVersion, Guid Id, DateTimeOf
 /// A null effect means that the evaluator could not measure a functional outcome.</summary>
 public sealed record NutsTransferOutcome(string FamilyId, int Repetition, bool Candidate, Guid CouncilRunId,
     string EvaluatorReceiptId, DateTimeOffset StartedAtUtc, string Revision, string ConditionsSha256,
-    string PromptSha256, bool? EffectPassed);
+    string PromptSha256, bool? EffectPassed)
+{
+    internal bool SameModelRevisionInBothArms { get; init; }
+}
 
 public sealed record NutsTransferResult(bool Qualified, string Reason, long PlannedRuns, int ObservedRuns,
     int AssessedRuns, int HeldOutFamilies, int ControlFamilies, int BaselinePasses, int CandidatePasses,

@@ -1,5 +1,22 @@
 namespace LocalGPT.BusinessObjects;
 
+/// <summary>Next-file response from the draft gateway, with an in-process receipt for a newly persisted manifest.</summary>
+/// <param name="ReviewId">Durable review identifier.</param>
+/// <param name="ProjectId">Bound project.</param>
+/// <param name="ProjectRevisionId">Bound project revision.</param>
+/// <param name="RelativePath">Next pending path, when present.</param>
+/// <param name="WorkOrder">Instructions for the next path.</param>
+/// <param name="CompletedFiles">Number of completed paths.</param>
+/// <param name="FileCount">Number of manifest paths.</param>
+/// <param name="ReadyToSubmit">Whether every path has a committed file.</param>
+public sealed record CodeGenerationDraftWorkStatus(Guid ReviewId, Guid? ProjectId, Guid? ProjectRevisionId,
+    string? RelativePath, string? WorkOrder, int CompletedFiles, int FileCount, bool ReadyToSubmit)
+{
+    /// <summary>Hash returned only by the invocation that inserted the run-owned draft.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? CreatedManifestSha256 { get; init; }
+}
+
 /// <summary>Compact server-origin state for a Council draft or its immutable submitted review.</summary>
 /// <param name="ReviewId">Durable draft or review identifier.</param>
 /// <param name="ProjectId">Bound database project identifier.</param>

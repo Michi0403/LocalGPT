@@ -160,6 +160,8 @@ public sealed partial class MultiModelCouncilService
                     var replies = await RunFileWorkPhaseAsync(result, request, planStep, baseUri, routes, [architect],
                         round++, planStep.Phase, _ => prompt, modelRoutes, maxParallelModels, keepAlive, ollamaNumGpu,
                         maxContextTokens, modelTimeoutSeconds, null, cancellationToken).ConfigureAwait(false);
+                    if (attempt == 0 && planStep.Role == generateStep.Role && replies is [var firstPlan])
+                        neuralPolicies.ObservePlanningInput(request, result, team.Key, planStep.Role, firstPlan, roleAssignments);
                     var reply = replies.LastOrDefault(item => string.IsNullOrWhiteSpace(item.Error));
                     if (reply is null)
                     {
@@ -167,12 +169,15 @@ public sealed partial class MultiModelCouncilService
                         continue;
                     }
                     var parsedManifestObject = false;
+                    var validatingProposal = true;
                     try
                     {
                         var explicitPlan = new Dictionary<string, JsonElement>(ReadFileWorkJson<Dictionary<string, JsonElement>>(ReadFileWorkAnswer(reply)), StringComparer.OrdinalIgnoreCase);
                         parsedManifestObject = true;
+                        validatingProposal = false;
                         await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
                             "council.source-manifest.json", true, cancellationToken).ConfigureAwait(false);
+                        validatingProposal = true;
                         if (!explicitPlan.TryGetValue("draftWorkspaceMode", out var workspaceMode) || workspaceMode.ValueKind != JsonValueKind.String)
                             throw new ArgumentException("Choose one explicit workspace mode.");
                         if (workspaceMode.GetString() == "ExistingRepository" && !existingSourceAvailable)
@@ -184,12 +189,15 @@ public sealed partial class MultiModelCouncilService
                             return null; // Existing staged-repository approval workflow remains authoritative.
                         if (plan.DraftWorkspaceMode == "HyperlightProject")
                             return runtimePolicy.GetString("CouncilFileWorkGuestProjectUnsupportedNotice");
+                        // Provisioning and role permissions are properties of the host, not the architect's proposal.
+                        validatingProposal = false;
                         if (plan.DraftWorkspaceMode == "HyperlightSourceDraft" && generationPolicy.IsStrict &&
                             generationPolicy.AutomaticFunctionAllowList is { } guestAllowed && !guestAllowed.Contains("session.sandbox.run"))
                             throw new ArgumentException("The configured strict generation role does not permit isolated script execution.");
                         if (plan.DraftWorkspaceMode == "HyperlightSourceDraft" && !fileWorkSandboxes.Languages.Any(language => language.Key == plan.DraftGuestLanguageKey &&
                             fileWorkSandboxes.RuntimeReadiness.Any(runtime => runtime.Runtime == language.Runtime && runtime.Provisioned)))
                             throw new ArgumentException("The selected isolated guest runtime is not provisioned.");
+                        validatingProposal = true;
                         if (plan.DraftWorkspaceMode is not ("ReviewedSourceDraft" or "HyperlightSourceDraft"))
                             throw new ArgumentException("Unknown workspace mode.");
                         plan.Goal = goal;
@@ -209,17 +217,19 @@ public sealed partial class MultiModelCouncilService
                             draftSharedContract = plan.DraftSharedContract, draftDependencies = plan.DraftDependencies ?? new Dictionary<string, List<string>>(),
                             outputs = plan.Outputs };
                         var candidate = JsonSerializer.Serialize(beginParameters);
+                        validatingProposal = false;
                         if (!attemptedManifests.Add(candidate))
                             throw new ArgumentException(runtimePolicy.GetString("CouncilFileWorkRepeatedManifestNotice"));
                         beginAttempted = true;
                         uncertainBegin = true;
                         var created = await InvokeFileWorkFunctionAsync(result, request, round - 1, planStep.Phase,
                             "codegen.review.create", beginParameters, cancellationToken).ConfigureAwait(false);
+                        // A rejected or interrupted gateway may already have persisted a draft.
+                        progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
+                        await learningCandidates.ObserveManifestAdmissionAsync(request, result, reply, created, progress, cancellationToken).ConfigureAwait(false);
                         if (!created.Succeeded)
                         {
                             planDiagnostic = created.Error ?? created.Status;
-                            // A rejected or interrupted gateway may already have persisted a draft.
-                            progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
                             if (progress is not null) break;
                             var retryNotice = runtimePolicy.GetString("CouncilFileWorkManifestRetryNotice") + " " + planDiagnostic;
                             result.Warnings.Add(retryNotice);
@@ -236,7 +246,6 @@ public sealed partial class MultiModelCouncilService
                                 previousCandidate = rejectedProposal;
                             continue;
                         }
-                        progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
                         if (progress is not null)
                         {
                             neuralPolicies.ObserveDraftProject(request, result, team.Key, progress);
@@ -247,6 +256,9 @@ public sealed partial class MultiModelCouncilService
                     }
                     catch (Exception exception) when (exception is JsonException or ArgumentException)
                     {
+                        if (validatingProposal)
+                            await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
+                                CouncilLearningCandidateService.ManifestAdmissionEvaluator, false, cancellationToken).ConfigureAwait(false);
                         if (!parsedManifestObject)
                             await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
                                 "council.source-manifest.json", false, cancellationToken).ConfigureAwait(false);

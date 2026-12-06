@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 // Test-only event fixtures exercise the application service/EF journal. They measure no Council or guest capability.
+var plannerComparison = args.Contains("--planner-comparison", StringComparer.Ordinal);
 var path = Path.Combine(Path.GetTempPath(), $"codex-testing-nuts-{Guid.NewGuid():N}.sqlite");
 try
 {
@@ -115,6 +116,9 @@ try
     var selectionMethod = typeof(NutsNeuralPolicyService).GetMethod("Select", BindingFlags.Instance | BindingFlags.NonPublic)!;
     var sandboxMethod = typeof(NutsNeuralPolicyService).GetMethod("ObserveSandbox", BindingFlags.Instance | BindingFlags.NonPublic)!;
     var draftMethod = typeof(NutsNeuralPolicyService).GetMethod("ObserveDraftProject", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var planningMethod = typeof(NutsNeuralPolicyService).GetMethod("ObservePlanningInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var assignments = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string),
+        planningMethod.GetParameters()[5].ParameterType.GetGenericArguments()[1]))!;
     var lastResult = new MultiModelCouncilResult();
     (IReadOnlyList<string> Models, string Reason) Select(Guid id, string task)
     {
@@ -132,7 +136,8 @@ try
             .GetProperty("ConditionsSha256").GetString()!;
     var families = Enumerable.Range(0,51).Select(i => new NutsFunctionalFamily("held-" + i, Digest("task " + i),
         i == 50, Digest("expected " + i))).ToArray();
-    var trial = new NutsTrialSpecification(conditions, .25, 3, "fixture-issuer", "fixture-language", "fixture-runtime", families);
+    var trial = new NutsTrialSpecification(conditions, .25, 3, "fixture-issuer", "fixture-language", "fixture-runtime", families)
+        { Comparison = plannerComparison ? "source-planning-input-v1" : null };
     var trialId = Guid.NewGuid();
     var freeze = new { action = "freeze", scope, policy = candidate, trial };
     Check(Value(await Act(freeze, trialId)).GetProperty("PlannedRuns").GetInt32() == 306, "Incomplete plan.");
@@ -170,12 +175,29 @@ try
             var selected = Select(run, task);
             Check(Select(run, task).Reason == selected.Reason, "Replay allocated another slot.");
             var index = Array.IndexOf(routes, selected.Models.Single());
+            if (plannerComparison)
+            {
+                var step = new MultiModelCouncilStep
+                {
+                    ProjectContext = new("test", [], [new(200, Digest("wire request " + run), [])
+                        { InputConditionsSha256 = Digest($"planner input {family}/{slot / 2}") }])
+                };
+                var route = typeof(MultiModelCouncilStep).GetProperty("ExecutionRoute", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                route.SetValue(step, new NutsRouteRevision(routes[index], "stale"));
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
+                using (var db = factory.CreateDbContext())
+                    Check(!db.NutsNeuralRecords.Any(x => x.Key == "planning-input:" + run),
+                        "A planning request from a different model revision was admitted.");
+                route.SetValue(step, new NutsRouteRevision(routes[index], models[index].RevisionDigest));
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
+            }
             var commit = Source("commit-" + run, run, index, null, task);
             commit.EvidenceKind = "CommittedSource";
             commit.Evaluator = "council.source.commit";
             commit.RelatedRouteKey = routes[index];
             commit.RelatedSourceSha256 = Digest("file " + run);
-            commit.ExecutionConditionsSha256 = Digest("wire " + family);
+            commit.ExecutionConditionsSha256 = Digest("wire " + (plannerComparison ? run.ToString() : family.ToString()));
             var greenfield = family == 0 && slot == 1;
             CodeGenerationDraftProgress? output = null;
             if (greenfield)
@@ -257,20 +279,40 @@ try
     // Introduce wire-input drift on one synthetic arm, then restore the unchanged positive control fixture.
     using (var db = factory.CreateDbContext())
     {
-        var fixture = db.NutsNeuralRecords.First(x => x.Kind == "effect");
+        var fixture = db.NutsNeuralRecords.First(x => x.Kind == (plannerComparison ? "planning-input" : "effect"));
         var original = fixture.Payload;
         var changed = System.Text.Json.Nodes.JsonNode.Parse(original)!;
-        changed["Binding"]!["InputConditionsSha256"] = Digest("changed provider inputs");
+        if (plannerComparison)
+            changed["OtherRolesSha256"] = Digest("changed comparison assignments");
+        else
+            changed["Binding"]!["InputConditionsSha256"] = Digest("changed provider inputs");
         fixture.Payload = changed.ToJsonString();
         await db.SaveChangesAsync();
         var drift = Value(await Act(new { action = "activate", scope, trialId }));
         Check(!drift.GetProperty("Activated").GetBoolean() && drift.GetProperty("FamiliesWithInputDrift").GetInt32() == 1,
-            "The gate accepted arms with different authoring prompts.");
+            "The gate accepted different comparison inputs.");
+        if (plannerComparison)
+            Check(drift.GetProperty("ComparablePairs").GetInt32() == 152 &&
+                drift.GetProperty("Evaluation").GetProperty("AssessedRuns").GetInt32() == 304,
+                "A changed pair also invalidated unrelated repetitions.");
+        if (plannerComparison)
+        {
+            db.NutsNeuralRecords.Remove(fixture);
+            await db.SaveChangesAsync();
+            var missing = Value(await Act(new { action = "assess", scope, trialId }));
+            Check(missing.GetProperty("PairsMissingPlanningInput").GetInt32() == 1 &&
+                missing.GetProperty("ComparablePairs").GetInt32() == 152 &&
+                missing.GetProperty("Evaluation").GetProperty("AssessedRuns").GetInt32() == 304,
+                "A missing planner receipt was counted or invalidated unrelated repetitions.");
+            db.NutsNeuralRecords.Add(fixture);
+        }
         fixture.Payload = original;
         await db.SaveChangesAsync();
     }
     var activated = Value(await Act(new { action = "activate", scope, trialId }));
     Check(activated.GetProperty("Activated").GetBoolean(), "The complete test-only comparison failed: " + activated);
+    if (plannerComparison)
+        Check(activated.GetProperty("PairsChangingModel").GetInt32() == 153, "Exact route changes were not counted.");
     policies = Open();
     Check(Select(Guid.NewGuid(), "Unseen future task").Models.Single() == routes[0], "Activated weights did not survive reloading.");
     models[0].RevisionDigest += "-changed";
@@ -286,7 +328,8 @@ try
     Check(first.GetRawText() == Value(await Act(rollback, rollbackId)).GetRawText(), "Rollback replay changed history.");
     policies = Open();
     Check(Select(Guid.NewGuid(), "After rollback").Models.Single() == routes[1], "Rollback did not persist.");
-    Console.WriteLine("PASS Codex testing: SQLite trained weights, exact admission, held-out leakage, idempotency, opt-out, frozen trial, source/guest binding, activation, restart, invalidation and rollback. Fixture events only.");
+    var comparison = plannerComparison ? "planner input" : "legacy author input";
+    Console.WriteLine($"PASS Codex testing ({comparison}): SQLite trained weights, exact admission, held-out leakage, idempotency, opt-out, frozen trial, source/guest binding, activation, restart, invalidation and rollback. Fixture events only.");
 }
 finally
 {

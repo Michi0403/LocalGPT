@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "applicationSha256": "a5d0288f2adc1e21037e77c557b861a2dcf29b4ede2335c581a2db309a17ae98",
+  "developmentPlanSha256": "6DCBBB89D8DFA2997FFE60CDD1CD841957437C1BC973F501BBA16ED4C1A31EB1",
+  "restartProbePlanSha256": "842345DF8C2FB87D267EF2E3CDDA06D4F8C0D99151887B8D5933250B223E7D83",
+  "trainingEvaluator": "council.source-manifest.admission",
+  "trainingEvaluatorRevision": "1",
+  "exactGuestStdoutEndpoint": "stdout-sha256-v1",
+  "projectId": "147c8ade-e1e1-4e19-93f3-9764fc6b500a",
+  "projectRevisionId": "0e1c6a75-ccb2-4275-b352-c204f816768b",
+  "pairedMeasurableDevelopmentOutcomes": 0,
+  "developmentRuns": [
+    {
+      "slot": 20,
+      "family": "dewpoint-quality",
+      "split": "training",
+      "requestSha256": "9081f01e93b805dcb7fd6aab0492500f7eef32cad7bb92007db34bfcb81a0d0c",
+      "model": "qwen2.5-coder:1.5b",
+      "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+      "councilRunId": "17eb6476-e241-463f-8ba8-7510639830e1",
+      "firstAdmissionEvidenceId": "a420e18b6f16896194914ed5577e328d88cd6658aee95027b0aa24b484b6adbd",
+      "admitted": false,
+      "committedSourceSha256": [],
+      "independentGuest": null
+    },
+    {
+      "slot": 21,
+      "family": "dewpoint-quality",
+      "split": "training",
+      "requestSha256": "7b0848c73252b0071ebfe7c7fbdb78be4f3d391c2fc2387c0144a01aedeb88d3",
+      "model": "qwen2.5-coder:14b",
+      "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+      "councilRunId": "7b2c4902-162d-46ab-aa13-736eb4459dc4",
+      "firstAdmissionEvidenceId": "338bdd014c7d6b768f8361d57c3cb79255502fc44cf25ed9efe7be99992dff91",
+      "admitted": true,
+      "committedSourceSha256": [
+        "8247B86A87B9A74D425628F0D58F581ACEF8AE6FD350FBCD8D60781E44C3C1CE"
+      ],
+      "independentGuest": {
+        "runId": "bb62cd51-0fcb-49b3-9ad3-a36441f7e7b0",
+        "sourceSha256": "8247B86A87B9A74D425628F0D58F581ACEF8AE6FD350FBCD8D60781E44C3C1CE",
+        "expectedOutputSha256": "4E07408562BEDB8B60CE05C1DECFE3AD16B72230967DE01F640B7E4729B49FCE",
+        "observedOutputSha256": "4E07408562BEDB8B60CE05C1DECFE3AD16B72230967DE01F640B7E4729B49FCE",
+        "outputEvaluatorRevision": "stdout-sha256-v1",
+        "outputMatchesExpected": true,
+        "exitCode": 0,
+        "status": "Completed",
+        "providerId": "hyperlight-unikraft",
+        "runtime": "python"
+      }
+    },
+    {
+      "slot": 22,
+      "family": "reading-slug",
+      "split": "training",
+      "requestSha256": "80858af1e60e4de164ff00cef56484d9fd7b6822d40bbc9f334d8a8a24e7238c",
+      "model": "qwen2.5-coder:1.5b",
+      "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+      "councilRunId": "b87803b6-e1b9-4651-9875-25ad67b93555",
+      "firstAdmissionEvidenceId": "aef0adcc357ba5c5eae20a3343c65cb17704dc6cdab8cea69b8aad6ddce002cb",
+      "admitted": false,
+      "committedSourceSha256": [],
+      "independentGuest": null
+    },
+    {
+      "slot": 23,
+      "family": "reading-slug",
+      "split": "training",
+      "requestSha256": "3caaa6e245f357ab9287d88d678dc854eb9a05cfd35f6cfa5f5716c096dc5197",
+      "model": "qwen2.5-coder:14b",
+      "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+      "councilRunId": "c19cd2c0-f574-457e-a840-d231d5f57528",
+      "firstAdmissionEvidenceId": "2b434f375a1973a2f49992ad27b779b390b848fc5b3fbd67bfec1e1d269300f5",
+      "admitted": true,
+      "committedSourceSha256": [
+        "05ED4BCB54F2E154C90860370786E2A61855536BC01B4102B3D6B3A3601971BA"
+      ],
+      "independentGuest": {
+        "runId": "29ed1eb9-20ba-40fc-a832-cf8e9730c4f2",
+        "sourceSha256": "05ED4BCB54F2E154C90860370786E2A61855536BC01B4102B3D6B3A3601971BA",
+        "expectedOutputSha256": "942283B2CDE450DE1E3EF55F2D16989FD80ECF827A73F310A51A4A2F4F865032",
+        "observedOutputSha256": "942283B2CDE450DE1E3EF55F2D16989FD80ECF827A73F310A51A4A2F4F865032",
+        "outputEvaluatorRevision": "stdout-sha256-v1",
+        "outputMatchesExpected": true,
+        "exitCode": 0,
+        "status": "Completed",
+        "providerId": "hyperlight-unikraft",
+        "runtime": "python"
+      }
+    },
+    {
+      "slot": 24,
+      "family": "lot-counters",
+      "split": "training",
+      "requestSha256": "84a60083c1a51088604aacb5b98c7ba06beef86e342ad018099130929f707e4c",
+      "model": "qwen2.5-coder:1.5b",
+      "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+      "councilRunId": "18c127f3-7c2c-4691-a4b4-607bc0474200",
+      "firstAdmissionEvidenceId": "c05549c483d9fb410c53e9b31f9798ee927862aa59d203359272f3e7d16768b2",
+      "admitted": false,
+      "committedSourceSha256": [
+        "0C6324B367C64725F84B9B5AE38081B6CF27C63BFD3F00F3FA85555D8E2A22D0",
+        "0C6324B367C64725F84B9B5AE38081B6CF27C63BFD3F00F3FA85555D8E2A22D0"
+      ],
+      "independentGuest": null
+    },
+    {
+      "slot": 25,
+      "family": "lot-counters",
+      "split": "training",
+      "requestSha256": "39e7b0d4c34a9807b41f0cad1f771b9beceaf53f163d92cbe3366a6b56ff2eef",
+      "model": "qwen2.5-coder:14b",
+      "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+      "councilRunId": "7bb9f064-80ed-4b01-b003-53e82f9c6a05",
+      "firstAdmissionEvidenceId": "e9b1bb1b9fcca95c40fae9881fc6784c55347bd3c08a133b61f6b19d8e70ec25",
+      "admitted": true,
+      "committedSourceSha256": [
+        "062D08B80D385FE87D5FB4CE22E99A1E28D7FAFFE9F8DA4234E4795DE39455AE"
+      ],
+      "independentGuest": {
+        "runId": "77e5e10e-d54d-4022-b9f1-bb768cbeac82",
+        "sourceSha256": "062D08B80D385FE87D5FB4CE22E99A1E28D7FAFFE9F8DA4234E4795DE39455AE",
+        "expectedOutputSha256": "10C52DDF7B5F495B0FEDDA4F5B7B21F6CA3794A024C1094485BCC3F45D8F7F15",
+        "observedOutputSha256": null,
+        "outputEvaluatorRevision": "stdout-sha256-v1",
+        "outputMatchesExpected": null,
+        "exitCode": 1,
+        "status": "Failed",
+        "providerId": "hyperlight-unikraft",
+        "runtime": "python"
+      }
+    },
+    {
+      "slot": 26,
+      "family": "article-window",
+      "split": "development-validation",
+      "requestSha256": "3ae1d416c7774d268db85f93fbb392514901e6b5e8920b32749045994cc0c30c",
+      "model": "qwen2.5-coder:1.5b",
+      "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+      "councilRunId": "b3aeda48-10b8-4006-9a22-1982dcc9a950",
+      "firstAdmissionEvidenceId": "e604247a899a3fe737da0845aaddcec2aedd3b003296bcf8194f9872039553bc",
+      "admitted": false,
+      "committedSourceSha256": [],
+      "independentGuest": null
+    },
+    {
+      "slot": 27,
+      "family": "article-window",
+      "split": "development-validation",
+      "requestSha256": "9fbd613a6d1940426e5101bbff8c033202029bb9d250800f780f5a0b833e7446",
+      "model": "qwen2.5-coder:14b",
+      "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+      "councilRunId": "aa1c2b1b-a38a-4a19-98a5-6f1a60050332",
+      "firstAdmissionEvidenceId": "452728cac810d7e78acfbf698359ee3c3b7b8191e3e3ce7fc5ca06a83ea7c32d",
+      "admitted": true,
+      "committedSourceSha256": [
+        "EAE922BB3ABB423730B8086F689C8E8C9B08AB03B915E252146D2FC120702900"
+      ],
+      "independentGuest": {
+        "runId": "d9681ff5-c935-4006-bcd0-096729ac2bd0",
+        "sourceSha256": "EAE922BB3ABB423730B8086F689C8E8C9B08AB03B915E252146D2FC120702900",
+        "expectedOutputSha256": "4523540F1504CD17100C4835E85B7EEFD49911580F8EFFF0599A8F283BE6B9E3",
+        "observedOutputSha256": null,
+        "outputEvaluatorRevision": "stdout-sha256-v1",
+        "outputMatchesExpected": null,
+        "exitCode": 1,
+        "status": "Failed",
+        "providerId": "hyperlight-unikraft",
+        "runtime": "python"
+      }
+    }
+  ],
+  "training": {
+    "approvalId": "29efca33-f65a-4d1c-8519-432f08357d73",
+    "approvedBy": "Codex testing",
+    "trainingCount": 6,
+    "developmentValidationCount": 2,
+    "validationLogLoss": 0.02423875374652612
+  },
+  "restart": {
+    "priorProcessId": 16044,
+    "newProcessId": 13284,
+    "revision": "3d6e4eeaf685570c5f7ae41b2cfbf7af2d37145492bf3fe5c4b4625976263dcc",
+    "datasetSha256": "1802120c36326c0294bcbfe78c6c54e4357d63d1ce7e5fae8643410d83a56b76",
+    "examples": 8,
+    "sameWeights": true,
+    "currentProvenance": true,
+    "activationDecisions": 0,
+    "routeScores": [
+      {
+        "route": "qwen2.5-coder:1.5b",
+        "revision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+        "estimatedAdmissionProbability": 0.02396784691200439
+      },
+      {
+        "route": "qwen2.5-coder:14b",
+        "revision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+        "estimatedAdmissionProbability": 0.9760731387634425
+      }
+    ]
+  },
+  "beforeRestartBaselineProbe": {
+    "councilRunId": "0356f271-9800-4410-9efd-82035163260f",
+    "startedUtc": "2026-12-06T19:42:57.5079195+00:00",
+    "requestSha256": "d43e03d189c4b9c1bdc8627d40926c9bd9fd12d7e9e2be86ea31f3f960d8d53a",
+    "routerRevision": "deterministic-configured-role-v1",
+    "reason": "No active trial or qualified policy",
+    "model": "qwen2.5-coder:14b",
+    "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+    "independentGuest": null
+  },
+  "afterRestartBaselineProbe": {
+    "councilRunId": "f193d9c5-c123-464a-9cb7-71bbe6c4d2aa",
+    "startedUtc": "2026-12-06T19:45:10.3697302+00:00",
+    "requestSha256": "84f3f253d8cae8dcec81353699806c7e605805112e645bd7e188461eb1036cba",
+    "routerRevision": "deterministic-configured-role-v1",
+    "reason": "No active trial or qualified policy",
+    "model": "qwen2.5-coder:3b",
+    "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+    "independentGuest": {
+      "runId": "0359822c-6c81-494e-8ffc-8ffc55d12c4c",
+      "sourceSha256": "03C3FCD79CC41D899E95DFED83E0F0132831BFA3859F67B8229110C6ABA37E3B",
+      "expectedOutputSha256": "4E07408562BEDB8B60CE05C1DECFE3AD16B72230967DE01F640B7E4729B49FCE",
+      "observedOutputSha256": "4E07408562BEDB8B60CE05C1DECFE3AD16B72230967DE01F640B7E4729B49FCE",
+      "outputEvaluatorRevision": "stdout-sha256-v1",
+      "outputMatchesExpected": true,
+      "exitCode": 0,
+      "status": "Completed",
+      "providerId": "hyperlight-unikraft",
+      "runtime": "python"
+    }
+  }
+}

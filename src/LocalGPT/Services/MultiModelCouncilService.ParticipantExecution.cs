@@ -643,6 +643,8 @@ namespace LocalGPT.Services
                     var completedStep = new MultiModelCouncilStep
                     {
                         ProjectContext = projectContext?.Receipt,
+                        ExecutionRoute = providerModel.IsReachable
+                            ? new(providerModel.SelectionKey, providerModel.RevisionDigest) : null,
                         Round = round,
                         Phase = phase,
                         ModelName = modelName,
