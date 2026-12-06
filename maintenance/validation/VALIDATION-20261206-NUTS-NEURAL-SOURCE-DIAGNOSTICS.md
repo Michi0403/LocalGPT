@@ -4,6 +4,8 @@ On 6 December 2026, an ordinary Council produced a Python program for a previous
 
 [Machine receipt and per-run provenance](VALIDATION-20261206-NUTS-NEURAL-SOURCE-DIAGNOSTICS.json)
 
+The Git blob's LF-encoded JSON has SHA-256 `E4EEEB6BE15032B101CCED1A81F10D420B877BA4632A3CADDA36D7AD70191D55`. The Windows export of that receipt used CRLF and has SHA-256 `B14D338926CD0336200547D252C3CD14E69E35112D5B0B74CA00EC71EE27CFA8`.
+
 ## Three isolated experiments
 
 | Experiment | Observation | Governed assessment |
