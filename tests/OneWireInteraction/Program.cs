@@ -78,6 +78,7 @@ foreach (var (human, automatic, expected) in new[]
     throw new InvalidOperationException("The receiver accepted a changed approval field.");
 }
 Console.WriteLine("Passed four signed interaction modes. Changed approval rejected for every mode.");
+await CouncilSpoolerShutdown.VerifyAsync(app.Services);
 await CouncilResultDisposition.VerifyAsync(app.Services);
 await new CouncilMemoryPreferences().VerifyAsync(app.Services, ticket.PeerId);
 return 0;

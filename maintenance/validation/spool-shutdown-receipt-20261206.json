@@ -1,0 +1,38 @@
+{
+  "schema": "localgpt.council.shutdown.validation.v1",
+  "date": "2026-12-06",
+  "originalAssemblySha256": "A4CC530AEB76B20B41E492DEB5ED6B40586BBF08D114CF75D4BC8C68263E625B",
+  "fixedAssemblySha256": "E5643DFAF50C5C26A9A3F6A6DB48DC9BF68DEE39D1707DE1A46C46393CF9880E",
+  "ordinaryCouncilWitnesses": [
+    {
+      "CouncilRunId": "2918e8df-0e87-4c79-be91-de3f21283fcd",
+      "PublishedAnswerSha256": "316F503E989394A59092A6E2D10B1828C4457254495FDE0EE781870711A74AAF",
+      "ReopenedStatus": "Interrupted",
+      "ReopenedAnswerSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+    },
+    {
+      "CouncilRunId": "40554097-37fa-4b80-aa0f-ab9dba03fb11",
+      "PublishedAnswerSha256": "823C3E9D78792D44BD0DA3BFFE9FC429428E1A501726A466C1443E707B216DA2",
+      "ReopenedStatus": "Interrupted",
+      "ReopenedAnswerSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+    }
+  ],
+  "preFix": {
+    "writerProcessId": 14112,
+    "readerProcessId": 4108,
+    "activeReopened": "Interrupted",
+    "publishedReopened": "Interrupted",
+    "publishedHash": "15E6C1AF0143D793FB103B4FBC03896EB7440E907BA5B59C2F752B6B144F3896",
+    "reopenedHash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  "postFix": {
+    "writerProcessId": 11440,
+    "readerProcessId": 28040,
+    "activeReopened": "Interrupted",
+    "publishedReopened": "Completed",
+    "publishedHash": "15E6C1AF0143D793FB103B4FBC03896EB7440E907BA5B59C2F752B6B144F3896",
+    "reopenedHash": "15E6C1AF0143D793FB103B4FBC03896EB7440E907BA5B59C2F752B6B144F3896"
+  },
+  "maintainedTest": "tests/OneWireInteraction/CouncilSpoolerShutdown.cs",
+  "maintainedSuiteExitCode": 0
+}
