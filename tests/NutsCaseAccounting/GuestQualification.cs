@@ -12,6 +12,12 @@ internal sealed class GuestQualification
     {
         var session = Guid.NewGuid();
         var storage = Path.Combine(directory, "sandbox-runs-" + session.ToString("N"));
+        if (OperatingSystem.IsWindows())
+        {
+            // Exercise profile paths that CreateProcessW rejects as a child working directory.
+            while (storage.Length < 260)
+                storage = Path.Combine(storage, "nested-qualification-profile");
+        }
         IPlatformRuntimeService platform = OperatingSystem.IsWindows() ? new WindowsPlatformRuntimeService() : new UnixPlatformRuntimeService();
         ISessionSandboxExecutionProvider[] providers = [new HyperlightUnikraftSessionSandboxProvider(platform)];
         var constructor = typeof(SessionSandboxExecutionService).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
