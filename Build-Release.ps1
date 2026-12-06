@@ -51,6 +51,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'build/RepositoryBuildLock.Common.ps1')
 $repositoryBuildLock = Enter-LocalGptRepositoryBuildLock -RepositoryRoot $root -Operation 'the release build'
 $restoredToolchains = $null
+$suppliedHyperlightPackageVersion = ''
 $downloadedBrowserInputs = $null
 $previousBrowserSdk = $env:LOCALGPT_BROWSER_COMPILER_SDK
 $previousBrowserClang = $env:LOCALGPT_BROWSER_COMPILER_CLANG
@@ -67,6 +68,7 @@ Write-Host "[Build stage: preflight] LocalGPT: configuration=$Configuration; run
 if ($ToolchainArtifactsDirectory) {
     $restoredToolchains = Join-Path $buildStorage.Temp ('release-toolchains-' + [guid]::NewGuid().ToString('N'))
     & (Join-Path $root 'build/Restore-ReleaseToolchainArtifacts.ps1') -ArtifactDirectory $ToolchainArtifactsDirectory -OutputDirectory $restoredToolchains
+    $suppliedHyperlightPackageVersion = (Get-Content -LiteralPath (Join-Path $ToolchainArtifactsDirectory 'PACKAGE-VERSION.txt') -Raw).Trim()
     $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES = Join-Path $restoredToolchains 'hyperlight-bundles'
 }
 $browserInputs = @{
@@ -305,7 +307,7 @@ function Initialize-ReleaseArtifactSourceIdentity {
 
 $script:runtimeResumeDirectory = Join-Path $artifacts ".runtime-resume-$appVersion"
 $script:releaseSourceFingerprint = Get-ReleaseSourceFingerprint -RepositoryRoot $root `
-    -PreparedHyperlightRoot ([string]$env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES)
+    -PreparedHyperlightRoot ([string]$env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES) -HyperlightPackageVersion $suppliedHyperlightPackageVersion
 Initialize-ReleaseArtifactSourceIdentity -Version $appVersion
 
 
@@ -648,7 +650,8 @@ function Complete-ReleaseBundle {
         [Parameter(Mandatory)][string]$SetupIconPath,
         [Parameter(Mandatory)][bool]$RequireWindowsX64Setup,
         [Parameter(Mandatory)][string[]]$RequiredArtifacts,
-        [string[]]$ReleaseSupportPaths = @()
+        [string[]]$ReleaseSupportPaths = @(),
+        [string[]]$RequiredSupportArtifacts = @()
     )
 
     $versionDirectory = Join-Path $artifacts $Version
@@ -656,7 +659,10 @@ function Complete-ReleaseBundle {
         Remove-Item -LiteralPath $versionDirectory -Recurse -Force
     }
     $supportNames = @($ReleaseSupportPaths | ForEach-Object { [IO.Path]::GetFileName($_) })
-    if ((Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts -RequiredSupportArtifacts $supportNames) -and -not $ForceRebuildArtifacts) {
+    foreach ($required in $RequiredSupportArtifacts) {
+        if ($required -cnotin $supportNames) { throw "Required release support file was not produced: $required" }
+    }
+    if ((Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts -RequiredSupportArtifacts $RequiredSupportArtifacts) -and -not $ForceRebuildArtifacts) {
         Write-Host "Upload-ready release bundle already exists and all SHA-256 entries validate: $versionDirectory" -ForegroundColor Green
         return
     }
@@ -709,7 +715,7 @@ function Complete-ReleaseBundle {
         "$hash  $($file.Name)"
     }
     [IO.File]::WriteAllLines($checksumPath, [string[]]$checksumLines, (New-Object Text.UTF8Encoding($false)))
-    if (-not (Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts -RequiredSupportArtifacts $supportNames)) { throw "Release bundle checksum verification failed after assembly: $versionDirectory" }
+    if (-not (Test-ExistingReleaseBundleComplete -Version $Version -RequiredArtifacts $RequiredArtifacts -RequiredSupportArtifacts $RequiredSupportArtifacts)) { throw "Release bundle checksum verification failed after assembly: $versionDirectory" }
     Write-Host "Upload-ready release bundle: $versionDirectory" -ForegroundColor Green
 }
 
@@ -1183,7 +1189,7 @@ if (-not $SkipReleaseBundle) {
     $suppliedRids = @()
     $hyperlightPackageVersion = $hyperlightInputs.protocolVersion.TrimStart('v')
     if ($restoredToolchains) {
-        $hyperlightPackageVersion = (Get-Content -LiteralPath (Join-Path $ToolchainArtifactsDirectory 'PACKAGE-VERSION.txt') -Raw).Trim()
+        $hyperlightPackageVersion = $suppliedHyperlightPackageVersion
         $suppliedRids = @(Get-ChildItem -LiteralPath (Join-Path $restoredToolchains 'hyperlight-bundles') -Directory | ForEach-Object Name)
     }
     $selectedRids = @($runtimes) + @($wslLinuxRuntimes) + $suppliedRids
@@ -1322,7 +1328,8 @@ try {
             -SetupIconPath (Join-Path $root "src/LocalGPT/wwwroot/favicon.ico") `
             -RequireWindowsX64Setup $requireWinX64Setup `
             -RequiredArtifacts $requiredReleaseArtifacts `
-            -ReleaseSupportPaths $hyperlightReleaseFiles
+            -ReleaseSupportPaths $hyperlightReleaseFiles `
+            -RequiredSupportArtifacts $hyperlightSupportNames
     }
     else {
         Write-Host 'Skipping the upload-ready version bundle because this is a delegated Linux release child.' -ForegroundColor DarkCyan
