@@ -5,7 +5,8 @@ if (-not (Get-Command -Name Get-FileHash -Module Microsoft.PowerShell.Utility -E
 function Get-ReleaseSourceFingerprint {
     param(
         [Parameter(Mandatory)][string]$RepositoryRoot,
-        [AllowEmptyString()][string]$PreparedHyperlightRoot = ''
+        [AllowEmptyString()][string]$PreparedHyperlightRoot = '',
+        [AllowEmptyString()][string]$HyperlightPackageVersion = ''
     )
 
     $root = [IO.Path]::GetFullPath($RepositoryRoot)
@@ -65,6 +66,9 @@ function Get-ReleaseSourceFingerprint {
             }
         }
         $fingerprintLines = @($fingerprintLines) + @($bundleFingerprints)
+    }
+    if ($HyperlightPackageVersion) {
+        $fingerprintLines = @($fingerprintLines) + "hyperlight-package-version`t$HyperlightPackageVersion"
     }
     $payload = [Text.Encoding]::UTF8.GetBytes(($fingerprintLines -join "`n"))
     $sha = [Security.Cryptography.SHA256]::Create()

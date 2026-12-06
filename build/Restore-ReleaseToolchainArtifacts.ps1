@@ -19,12 +19,16 @@ try {
         & (Join-Path $PSScriptRoot 'Restore-BrowserCompilerReleaseInputs.ps1') -ArchiveDirectory $browserArchives -OutputDirectory (Join-Path $stage 'browser-compiler')
     }
     $packageVersion = (Get-Content -LiteralPath (Join-Path $artifacts 'PACKAGE-VERSION.txt') -Raw).Trim()
+    if ($packageVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$') {
+        throw 'Invalid Hyperlight package version in PACKAGE-VERSION.txt.'
+    }
     $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'HyperlightRuntimePackages/inputs.json') -Raw | ConvertFrom-Json
     $manifest = Join-Path $artifacts 'SHA256SUMS.txt'
-    $inventory = Get-Content -LiteralPath $manifest -Raw
+    . (Join-Path $PSScriptRoot 'HyperlightRuntimePackageInventory.Common.ps1')
+    $inventory = Read-HyperlightRuntimePackageChecksums -ChecksumManifest $manifest
     $rids = @($catalog.drivers.PSObject.Properties.Name | Where-Object {
         $file = "LocalGPT.Hyperlight.$_.$packageVersion.nupkg"
-        $listed = $inventory -match ('(?im)^[a-f0-9]{64}\s+\*?' + [regex]::Escape($file) + '\s*$')
+        $listed = $inventory.ContainsKey($file)
         $present = Test-Path -LiteralPath (Join-Path $artifacts $file) -PathType Leaf
         if ($listed -ne $present) { throw "Package inventory and feed disagree about $file." }
         $listed

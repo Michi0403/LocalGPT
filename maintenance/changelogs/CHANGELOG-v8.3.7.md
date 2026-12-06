@@ -21,6 +21,7 @@ Changes since the public [LocalGPT 8.2.9 release](https://github.com/Michi0403/L
 ## Installation, release builds, and documentation
 
 - Provision verified Hyperlight bundles and the offline browser compiler in the regular build. Hyperlight bundles are available for Windows x64 and arm64, Linux x64 and arm64, and Apple silicon macOS. A local NuGet feed or GitHub Actions artifact is optional. GitHub CLI can prepare and download the runner artifact.
+- Download the verified Hyperlight NuGet packages from the regular release and reuse them as a local build feed. The same release folder keeps the installer, 1-Wire package, and managed packaging helper available as separate files.
 - Preserve the executable permission on the Unix Hyperlight launcher and the hypervisor entitlement on Apple silicon. Windows release builds can forward verified Linux inputs to WSL. Native guest execution requires the target's supported hypervisor. Intel macOS can run LocalGPT and the browser compiler.
 - Use polling for configuration changes in the macOS launcher to avoid startup stalls observed on some Macs.
 - Merge and verify the full offline handbook with the repository-owned packaging helper. Release builds skip external PDF rewriting even on systems with Ghostscript or qpdf installed. The helper package includes the original PDFsharp license.

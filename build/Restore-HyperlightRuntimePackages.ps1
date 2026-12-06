@@ -32,12 +32,8 @@ $outputParent = Split-Path -Parent $output
 $null = [IO.Directory]::CreateDirectory($outputParent)
 $work = Join-Path $outputParent ('.hyperlight-restore-' + [guid]::NewGuid().ToString('N'))
 
-$checksums = @{}
-foreach ($line in Get-Content -LiteralPath $ChecksumManifest) {
-    if ($line -notmatch '^([a-fA-F0-9]{64})\s+\*?([A-Za-z0-9._-]+\.nupkg)$') { throw 'Invalid package checksum manifest line.' }
-    if ($checksums.ContainsKey($Matches[2])) { throw "Duplicate checksum for $($Matches[2])." }
-    $checksums[$Matches[2]] = $Matches[1]
-}
+. (Join-Path $PSScriptRoot 'HyperlightRuntimePackageInventory.Common.ps1')
+$checksums = Read-HyperlightRuntimePackageChecksums -ChecksumManifest $ChecksumManifest
 $packageNames = foreach ($rid in $RuntimeIdentifier) {
     $id = "LocalGPT.Hyperlight.$rid"
     if (!$checksums.ContainsKey("$id.$PackageVersion.nupkg")) { throw "Missing checksum for $id $PackageVersion." }

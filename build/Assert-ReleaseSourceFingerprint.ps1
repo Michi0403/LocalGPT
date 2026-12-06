@@ -22,6 +22,9 @@ $source = Join-Path $fixture 'docs/architecture/diagram.md'
 try {
     [IO.File]::WriteAllText($source, 'Authored documentation')
     $expected = Get-ReleaseSourceFingerprint -RepositoryRoot $fixture
+    $revisionOne = Get-ReleaseSourceFingerprint -RepositoryRoot $fixture -HyperlightPackageVersion '0.19.1'
+    $revisionTwo = Get-ReleaseSourceFingerprint -RepositoryRoot $fixture -HyperlightPackageVersion '0.19.2'
+    if ($revisionOne -ceq $revisionTwo) { throw 'Changing the supplied Hyperlight NuGet version did not invalidate the release.' }
     foreach ($relative in $outputs) {
         $file = Join-Path $fixture $relative
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
