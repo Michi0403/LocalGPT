@@ -688,22 +688,5 @@ public sealed class ToolchainEnvironmentInitializationHostedService(
     /// <summary>Performs no environment rollback because the process is stopping and persisted configuration remains authoritative.</summary>
     /// <param name="cancellationToken">Cancellation token supplied by the host.</param>
     /// <returns>A completed task.</returns>
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.CompletedTask;
-        }
-        catch (OperationCanceledException exception)
-        {
-            logger.LogDebug(exception, "Toolchain environment hosted-service stop was cancelled.");
-            throw;
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Toolchain environment hosted-service stop failed.");
-            throw;
-        }
-    }
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

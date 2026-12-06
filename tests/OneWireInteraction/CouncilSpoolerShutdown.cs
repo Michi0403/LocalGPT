@@ -1,5 +1,6 @@
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
+using LocalGPT.Services;
 using LocalGPT.Services.Council;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -10,6 +11,8 @@ internal static class CouncilSpoolerShutdown
     {
         using var scope = services.CreateScope();
         var provider = scope.ServiceProvider;
+        var toolchainEnvironment = ActivatorUtilities.CreateInstance<ToolchainEnvironmentInitializationHostedService>(provider);
+        await toolchainEnvironment.StopAsync(new CancellationToken(canceled: true));
         await provider.GetRequiredService<IDatabaseInitializationService>().InitializeAsync();
         var runner = new CheckpointRunner();
         CouncilSpoolerService Open() => new(provider.GetRequiredService<ILocalGptVocabularyService>(),
