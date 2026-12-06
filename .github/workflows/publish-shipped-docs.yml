@@ -3,12 +3,8 @@ name: Publish LocalGPT Kawaii documentation
 on:
   push:
     paths:
-      - '.github/workflows/publish-shipped-docs.yml'
-      - 'build/Assert-PagesArtifact.ps1'
-      - 'build/Assert-MermaidLayout.ps1'
-      - 'build/ProcessArguments.Common.ps1'
+      # The release build refreshes the snapshot after the source version is bumped.
       - '.github/pages/localgpt-kawaii-docs.zip'
-      - 'src/LocalGPT/LocalGPT.csproj'
   workflow_dispatch:
 
 permissions:

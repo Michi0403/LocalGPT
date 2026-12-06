@@ -4,7 +4,9 @@ LocalGPT places **Browser WASIX / Clang** and **Hyperlight micro-VM** side by si
 
 ## Build and package the toolchain
 
-The source archive contains no Wasmer or Clang binaries. Full Windows, Linux, and macOS release packaging requires the reviewed offline toolchain and installs it into each application payload. The browser serves those assets locally. The `runtime.json` descriptor pins the SDK and Clang versions, allowed language standards, and operation limits.
+The source archive contains no Wasmer or Clang binaries. Full Windows, Linux, and macOS release packaging installs the reviewed offline toolchain into each application payload. The browser serves those assets locally. The `runtime.json` descriptor pins the SDK and Clang archive hashes, allowed language standards, and operation limits. Both tools execute in the browser, so all application CPU targets use the same assets.
+
+For CI-prepared inputs, extract the **Prepare LocalGPT release toolchains** artifact and run `./Build-Release.ps1 -ToolchainArtifactsDirectory /path/to/localgpt-release-toolchains`. The release script verifies and restores the browser assets and the Hyperlight packages together. [Workflow and platform coverage](hyperlight-runtime-packages.md)
 
 1. Obtain and verify the [Wasmer SDK 0.8.0 package](https://www.npmjs.com/package/@wasmer/sdk/v/0.8.0) against its [npm integrity metadata](https://registry.npmjs.org/@wasmer%2fsdk/0.8.0), then extract the npm package. Preserve the package license.
 2. Obtain and verify [BrowserCC 0.1.1](https://www.npmjs.com/package/browsercc/v/0.1.1), then extract the npm package. The release descriptor pins the archive digest and each required Clang, LLD and WASI sysroot file.

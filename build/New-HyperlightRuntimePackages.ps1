@@ -197,6 +197,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "NuGet pack failed for $rid." }
     }
     Copy-Item -LiteralPath (Join-Path $packageFiles 'inputs.json') -Destination $feed
+    Set-Content -LiteralPath (Join-Path $feed 'PACKAGE-VERSION.txt') -Value $PackageVersion -Encoding ascii
     $checksums = foreach ($package in Get-ChildItem -LiteralPath $feed -Filter '*.nupkg' | Sort-Object Name) {
         '{0}  {1}' -f (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $package.Name
     }
