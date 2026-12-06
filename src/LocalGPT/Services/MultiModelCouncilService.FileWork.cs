@@ -118,7 +118,7 @@ public sealed partial class MultiModelCouncilService
                         if (!ordinaryRoute || alternativeRouteObserved || uncertainBegin ||
                             (await deferredDxAiInvocations.GetForRunAsync(result.RunId, cancellationToken).ConfigureAwait(false)).Count != 0)
                             break;
-                        var decision = await aiHelpEscalator.ReportAttemptAsync(new AiHelpAttemptReport
+                        var decision = await ReportCouncilHelpAsync(result, round, planStep.Phase, new AiHelpAttemptReport
                         {
                             TaskId = $"council:{result.RunId:N}:source-manifest", AttemptId = Guid.NewGuid(),
                             CouncilRunId = result.RunId, Task = goal[..Math.Min(goal.Length, 2000)],
@@ -437,7 +437,7 @@ public sealed partial class MultiModelCouncilService
                         if (draftRecoveryPass < Math.Max(0, policy.MaximumDraftRecoveryPasses) && progress.IsDraft &&
                             progress.WorkspaceMode == "ReviewedSourceDraft" && progress.MissingPaths.Count > 0)
                         {
-                            var recovery = await aiHelpEscalator.ReportAttemptAsync(new AiHelpAttemptReport
+                            var recovery = await ReportCouncilHelpAsync(result, round, generateStep.Phase, new AiHelpAttemptReport
                             {
                                 TaskId = $"council:{result.RunId:N}:draft:{progress.ReviewId:N}", AttemptId = Guid.NewGuid(),
                                 CouncilRunId = result.RunId, Task = string.Join("; ", progress.MissingPaths).Length > 2000

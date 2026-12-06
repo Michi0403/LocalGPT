@@ -385,7 +385,7 @@ namespace LocalGPT.Services
                             var taskId = $"council:{result.RunId:N}:{digest}";
                             var taskDescription = $"Council run {result.RunId:N}, workflow step {definition.Key}, role {roleAssignment.RoleName}";
                             var attemptedAction = $"Recover failed Council participant {failedModel} in phase {phase}";
-                            var helpDecision = await aiHelpEscalator.ReportAttemptAsync(new AiHelpAttemptReport
+                            var helpDecision = await ReportCouncilHelpAsync(result, round, phase, new AiHelpAttemptReport
                             {
                                 TaskId = taskId,
                                 AttemptId = new Guid(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("attempt:" + identity))[..16]),
@@ -567,6 +567,18 @@ namespace LocalGPT.Services
                 logger.LogError(ex, "Failed to re-address the pairing of {FailedModel} to {SubstituteModel} in role {RoleName}.", failedModel, substituteModel, roleName);
                 throw;
             }
+        }
+
+        private async Task<AiHelpRecoveryDecision> ReportCouncilHelpAsync(
+            MultiModelCouncilResult result,
+            int round,
+            string phase,
+            AiHelpAttemptReport report,
+            CancellationToken cancellationToken)
+        {
+            using var scope = ambientContext.PushCouncil(
+                result.RunId, round, phase, executionIdentity: result.ExecutionIdentity());
+            return await aiHelpEscalator.ReportAttemptAsync(report, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>Identifies the base configured phase and its automatic member-recovery child phases.</summary>
