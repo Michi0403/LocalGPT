@@ -55,12 +55,13 @@ internal sealed class TrainingQualification
             throw new InvalidOperationException(method.Name));
         var monitor = FaultProxy.For<IOptionsMonitor<ConfigurationRoot>>((_, _) => new ConfigurationRoot());
         using var services = new ServiceCollection().BuildServiceProvider();
-        TrainingAttemptMonitor History(ILocalGptApplicationPathService roots) => new(roots, policy, new WindowsPlatformRuntimeService(),
+        IPlatformRuntimeService platform = OperatingSystem.IsWindows() ? new WindowsPlatformRuntimeService() : new UnixPlatformRuntimeService();
+        TrainingAttemptMonitor History(ILocalGptApplicationPathService roots) => new(roots, policy, platform,
             NullLogger<TrainingAttemptMonitor>.Instance);
         PythonTaskOrchestrationService Jobs(TrainingAttemptMonitor? history = null) => new(null!, monitor, services.GetRequiredService<IServiceScopeFactory>(),
             NullLogger<PythonTaskOrchestrationService>.Instance, history ?? History(paths));
         ModelTrainingService Training(IPythonJobOrchestrationService jobs) => new(policy, paths, runtime, jobs,
-            new WindowsPlatformRuntimeService(), host, null!, null!, null!, null!, null!, null!, null!,
+            platform, host, null!, null!, null!, null!, null!, null!, null!,
             NullLogger<ModelTrainingService>.Instance);
         using var jobs = Jobs();
         var training = Training(jobs);

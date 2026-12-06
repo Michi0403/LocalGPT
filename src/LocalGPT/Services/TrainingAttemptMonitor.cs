@@ -126,7 +126,9 @@ public sealed class TrainingAttemptMonitor(ILocalGptApplicationPathService paths
             }
             ownership = new FileStream(lease, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
-        catch (IOException ex) when (OperatingSystem.IsWindows() ? (ex.HResult & 0xffff) is 32 or 33 : (ex.HResult & 0xffff) is 11 or 35)
+        catch (IOException ex) when (platform.ToolchainPlatform == ToolchainPlatformKind.Windows
+            ? (ex.HResult & 0xffff) is 32 or 33
+            : (ex.HResult & 0xffff) is 11 or 35)
         {
             return receipt; // Another process holds this attempt's exclusive lease.
         }
