@@ -798,6 +798,7 @@ function Publish-UnixRuntime {
             "-p:Version=$appVersion",
             '-p:PublishSingleFile=false',
             '-p:BuildLocalGptDocumentation=false',
+            '-p:EnableLocalGptBrowserCompilerProvisioning=false',
             '-p:SeedLocalGptGitHubPagesSnapshotOnBuild=false',
             '-p:RequireLocalGptDocumentationPdf=false'
         ) -FailureMessage "LocalGPT application publish failed for $Rid $mode."
@@ -894,6 +895,7 @@ function Publish-Runtime {
         "-p:PublishDir=$appPublishDir",
         "-p:PublishUrl=$appPublishDir",
         "-p:BuildLocalGptDocumentation=$buildDocumentation",
+        "-p:EnableLocalGptBrowserCompilerProvisioning=false",
         "-p:SeedLocalGptGitHubPagesSnapshotOnBuild=false",
         "-p:RequireLocalGptDocumentationPdf=$requireDocumentationPdf"
     ) -FailureMessage "LocalGPT application publish failed for $Rid."
@@ -992,7 +994,7 @@ function Publish-Runtime {
         }
     }
 
-    # The application and setup ZIP must independently carry the same notices as the version bundle.
+    # Release owns browser provisioning after all publish and optional wrapper content is in place.
     Install-ReleaseBrowserCompiler -PayloadDirectory $appFolder
     Assert-ThirdPartyNoticeInPayload -PayloadDirectory $appFolder
     Assert-ThirdPartyNoticeInPayload -PayloadDirectory $setupFolder
