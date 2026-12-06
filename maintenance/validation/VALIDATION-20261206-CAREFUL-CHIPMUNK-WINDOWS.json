@@ -65,6 +65,7 @@
       "installedAssemblySha256": "d93e4ce605b857c0863678e1194847c19108fe35a10309837215285ecabe22ca",
       "longInstallPathCharacters": 324,
       "ctrlCExitCodes": [0, 0, 0],
+      "browserHostExitEvidence": "Direct observation. The later x86 run reused the PID and overwrote the helper's per-PID receipt.",
       "browserHostLogSha256": "5df8af9764b49c34f8bf204485ad9d6ad00820ba189d678ace7dcfd2b407f0d",
       "browserHostShutdownWarning": "Database logger final flush failed: disposed IServiceProvider",
       "browserReadbackReport": "VALIDATION-20261206-NUTS-PACKAGED-REPORT.md"
