@@ -1,0 +1,492 @@
+{
+  "schema": 1,
+  "scope": "Source-native, operator-reviewed CPU LoRA pilot",
+  "operator": "Codex testing",
+  "source": {
+    "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+    "sourceWeights": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+    "sourceDataset": "587f45cff753215dd986155f8bc0b24281ce5fffbf1a8eeda8d4f207b3e06421",
+    "frozenEvaluation": "0d1df68d799267e1a71e52b634acbf8d75e1de3ba0f0b57707e5a7cece8c8002"
+  },
+  "applicationAssemblySha256": "34f4fbfced1a842eb961cbcdb997d4062018deae01b35ba3070bba307c872d3e",
+  "packagedTrainerSha256": "1b52139d7d094577127a394985fe288433a0a7c0f950f3f1ff9956b9c7480eda",
+  "reviewedDataset": {
+    "Kind": "dx-functions",
+    "TrainSha256": "C83A6E419DCD62455A3E1C6FDA951876D87F5573F397E7ABD4A095B50D5C7123",
+    "EvaluationSha256": "F4BB844DA25AD5794C963B10744B3E7CDF79E9A395348140CF7C078F4A1880D7",
+    "KnowledgeRevisionsSha256": null,
+    "DxEvaluationSha256": "D0B02245EEF50140D98F60C72CC685E3D27997EF819DFB2B742417381641CA1C",
+    "FamiliesSha256": "5E3E086E1DEC6BFACAB0774ACBEB9969078D2E790238E65E901B14E02D2EF6C3",
+    "FamilyQualification": "OperatorReviewed"
+  },
+  "identicalAcrossThreePreparations": true,
+  "trainingPlan": {
+    "steps": 12,
+    "seed": 1234,
+    "rank": 8,
+    "alpha": 16,
+    "learning_rate": 0.0005,
+    "dropout": 0,
+    "precision": "fp32",
+    "sequence": 128,
+    "training_rows": 6,
+    "development_rows": 1,
+    "backend": "cpu",
+    "gradient_accumulation": 1,
+    "threads": 2,
+    "source_families": [
+      "council team inventory",
+      "regex catalog search",
+      "json content inspection"
+    ],
+    "development_family": "source generation capability"
+  },
+  "priorAdmission": [
+    {
+      "attempt": "6c357fd6-60d8-453c-884c-9ecaede67590",
+      "receiptSha256": "c9de750081da1410fe3f3dc7fcec380a48c6d5d44d31d317b948009a3202ea13",
+      "submitted": "2026-12-06T15:03:12.641085Z",
+      "finished": "2026-12-06T15:03:36.4292222Z",
+      "trainerExitCode": 1,
+      "verdict": "failed-before-training",
+      "estimateMiB": 1993,
+      "availableMiB": 404,
+      "force": false,
+      "backend": "cpu",
+      "operations": [
+        {
+          "name": "localgpt.training.dx.prepare",
+          "operationId": "da237f47-198e-4237-a6f5-94e7dd65513d",
+          "approvalId": "885d3b88-b4a8-4826-ba2e-4f01464956aa",
+          "decision": "Consumed",
+          "status": "Completed"
+        },
+        {
+          "name": "localgpt.training.run",
+          "operationId": "0621e777-8a8d-41e3-bd10-f1e98c8346fa",
+          "approvalId": "2cbf0c1f-f0b4-4b3f-ae14-0430ef106775",
+          "decision": "Consumed",
+          "status": "Failed"
+        }
+      ]
+    },
+    {
+      "attempt": "9c623852-ddc1-4c51-bee3-708a76d9edd7",
+      "receiptSha256": "e3b097ae2172d212be42174f213f03002c69a40afc651da6320ada4c85ce02ef",
+      "submitted": "2026-12-06T15:27:09.7854065Z",
+      "finished": "2026-12-06T15:27:38.5081118Z",
+      "trainerExitCode": 1,
+      "verdict": "failed-before-training",
+      "estimateMiB": 1993,
+      "availableMiB": 795,
+      "force": false,
+      "backend": "cpu",
+      "operations": [
+        {
+          "name": "localgpt.training.dx.prepare",
+          "operationId": "c896a4f9-ba70-4b73-8ce5-76c00ca3f322",
+          "approvalId": "5821e125-ca2d-43e1-a6f3-020417fc3d1c",
+          "decision": "Consumed",
+          "status": "Completed"
+        },
+        {
+          "name": "localgpt.training.run",
+          "operationId": "d5ee3d5e-b853-41df-8770-f87abe7ff010",
+          "approvalId": "3acd78fc-fa60-4f97-a1ef-239e7d8778c3",
+          "decision": "Consumed",
+          "status": "Failed"
+        }
+      ]
+    }
+  ],
+  "successfulOperations": [
+    {
+      "name": "localgpt.training.dx.prepare",
+      "operationId": "900b052f-f3e8-4a2b-8daa-52951e81c52e",
+      "approvalId": "7a5ccd5b-3f75-48a7-a77c-70bdeaa37213",
+      "decision": "Consumed",
+      "status": "Completed"
+    },
+    {
+      "name": "localgpt.training.run",
+      "operationId": "41c18187-894a-47bc-a0ff-bdb8173db711",
+      "approvalId": "6f1b5da5-4314-4202-b322-420d7f1399a8",
+      "decision": "Consumed",
+      "status": "Completed"
+    }
+  ],
+  "successfulAttempt": {
+    "attemptId": "cfa9aa3b-be08-4827-98c0-73c39bc2dad6",
+    "ownerId": "29a76fd9-458d-4d75-9aae-97f7272f25f7",
+    "status": "completed",
+    "submittedAtUtc": "2026-12-06T15:48:15.9996737Z",
+    "startedAtUtc": "2026-12-06T15:48:16.0393196Z",
+    "updatedAtUtc": "2026-12-06T15:49:24.2440634Z",
+    "trainerExitCode": 0
+  },
+  "checkpoint": {
+    "schedule": {
+      "steps_completed": 12,
+      "step_budget": 12,
+      "epochs_completed": 2.0,
+      "epoch_ceiling": 2
+    },
+    "runtime": {
+      "python": "3.15.2",
+      "packages": {
+        "torch": "2.15.0",
+        "transformers": "5.24.1",
+        "trl": "1.19.0",
+        "peft": "0.22.0",
+        "accelerate": "1.16.0"
+      }
+    },
+    "trainerStateSha256": "13f1f32d261ec63bc4edce6c8043b93ee664bb9bedc6d4c4f116b318df38cc8b",
+    "provenance": "6cf19045cbdba1689651c4830615f9d1c73211d888c828be1e40170afdff7f24",
+    "adapter": "ad91a595cb6b81a752c3c944017d8e8e1977c9e74743babffa135a2fd33ecf95",
+    "mergedIndex": "4af5529dc13a3d602af4dde64aae2404525f7be617af287faf247eb7968470f7",
+    "mergedShards": {
+      "model-00001-of-00002.safetensors": "39f6a6881498225af83d1382da45c58bfc770558f4a2d88ce8b8c8dad19b8c54",
+      "model-00002-of-00002.safetensors": "a2d4df1b468a7d2893ad8f3d49b68bc136cb22855a0ed04abe1c2b7e839397d5"
+    },
+    "trainLoss": 3.0057286421457925,
+    "devBaseLoss": 3.634956121444702,
+    "devAdapterLoss": 2.737952947616577,
+    "reloadedDevLoss": 2.737952947616577,
+    "managedDevOutcome": {
+      "baseline": [
+        {
+          "case": "build-tools",
+          "function": "codegen.capabilities",
+          "exactFunction": false,
+          "exactArguments": false,
+          "status": "invalid_tool_call",
+          "operationId": null,
+          "effectVerified": false
+        }
+      ],
+      "adapter": [
+        {
+          "case": "build-tools",
+          "function": "codegen.capabilities",
+          "exactFunction": false,
+          "exactArguments": false,
+          "status": "invalid_tool_call",
+          "operationId": null,
+          "effectVerified": false
+        }
+      ]
+    }
+  },
+  "offlineCpuWheel": {
+    "sha256": "04597a77bbcc7a1a01e7b9efce78d258b18a7f31bcb190f4ee00360bff75e7f6",
+    "compiledVersion": "2.15.0+cpu",
+    "recordEntriesVerified": 12353
+  },
+  "ggufConversion": {
+    "llamaCppRevision": "10e9780154365b191fb43ca4830659ef12def80f",
+    "converterSha256": "732e946a195ee3e2bb21b93210f6909605fa65622c882a3b25ca2a4e04c0967b",
+    "base": {
+      "arm": "base",
+      "sourceRevision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+      "originalSha256": "724d36a0ded359f907a385ab78622582bd02c1677ec038769e7045d9ace8c6cd",
+      "outputSha256": "70f5475afa89fbe2964a3f038c00a2e036e6956bf1841fba949eddad881a3b5d",
+      "originalTheta": null,
+      "sourceAndOutputTheta": 100000,
+      "sourceCoreFieldsChecked": [
+        "llama.block_count",
+        "llama.context_length",
+        "llama.embedding_length",
+        "llama.feed_forward_length",
+        "llama.attention.head_count",
+        "llama.attention.head_count_kv",
+        "llama.vocab_size",
+        "llama.attention.layer_norm_rms_epsilon"
+      ],
+      "tensorPayloadsPreserved": 272,
+      "bytes": 270886272
+    },
+    "treatment": {
+      "arm": "treatment",
+      "sourceRevision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+      "originalSha256": "331b67a6498e9a89adfcc2bf67fbbbcf893ca42feaf3436579719098178cb33c",
+      "outputSha256": "78a93e5ff8892ecf4149c1c7d59def470103f687730f7ca5508c09be7f225436",
+      "originalTheta": null,
+      "sourceAndOutputTheta": 100000,
+      "sourceCoreFieldsChecked": [
+        "llama.block_count",
+        "llama.context_length",
+        "llama.embedding_length",
+        "llama.feed_forward_length",
+        "llama.attention.head_count",
+        "llama.attention.head_count_kv",
+        "llama.vocab_size",
+        "llama.attention.layer_norm_rms_epsilon"
+      ],
+      "tensorPayloadsPreserved": 272,
+      "bytes": 270885792
+    },
+    "tensorMetadataAndPayloadComparison": {
+      "keyCount": 40,
+      "differences": [
+        "GGUF.kv_count",
+        "general.base_model.0.name",
+        "general.base_model.0.organization",
+        "general.base_model.0.repo_url",
+        "general.base_model.count",
+        "general.languages",
+        "general.license",
+        "general.name",
+        "general.tags"
+      ],
+      "all272TensorTypesShapesNamesMatch": true,
+      "changedF16TensorPayloads": 210
+    }
+  },
+  "serving": {
+    "version": "0.40.21",
+    "settings": {
+      "temperature": 0.4,
+      "top_k": 20,
+      "top_p": 0.9,
+      "num_ctx": 512,
+      "num_predict": 72,
+      "num_gpu": 0,
+      "num_thread": 2
+    },
+    "seeds": [
+      41,
+      53
+    ],
+    "templateSha256": "eb7eeae64046a950c371f61af02b1bfb15ce15261b7a93d87b207915a4c16b84",
+    "families": [
+      {
+        "case": "rail-gauge",
+        "family": "terminal palette discovery"
+      },
+      {
+        "case": "signboard",
+        "family": "chat presentation-state discovery"
+      },
+      {
+        "case": "pocket-card",
+        "family": "abstain when no function applies"
+      }
+    ],
+    "criterion": "Whole response after outer whitespace must be strict JSON. Reject duplicate keys, nonfinite constants, strings standing in for numbers, missing/additional keys, trailing commentary. Compare typed JSON exactly to expected; measure two task families and one separate abstention control.",
+    "order": "For case i (0-based) and seed j, base first when (i+j)%2==0. One call per arm per slot, no resampling.",
+    "importDiagnosticRequests": 0,
+    "startedUtc": "2026-12-06T15:52:41.053638+00:00",
+    "stoppedUtc": "2026-12-06T15:53:04.192125+00:00",
+    "scores": {
+      "base": {
+        "tasksPassed": 0,
+        "tasks": 4,
+        "abstentionsPassed": 0,
+        "abstentions": 2,
+        "validJson": 0,
+        "lengthStops": 5,
+        "normalStops": 1,
+        "manifest": "1cf2e96e2bc0ae7f6de93578cfb69bfeb6ca6d20fd32430578ffaa23286a554b",
+        "gguf": "70f5475afa89fbe2964a3f038c00a2e036e6956bf1841fba949eddad881a3b5d"
+      },
+      "treatment": {
+        "tasksPassed": 0,
+        "tasks": 4,
+        "abstentionsPassed": 0,
+        "abstentions": 2,
+        "validJson": 0,
+        "lengthStops": 3,
+        "normalStops": 3,
+        "manifest": "0eab15fee0a36344d631c986bf94a987e13d8fc1a4574fdc2d492a20560dd73a",
+        "gguf": "78a93e5ff8892ecf4149c1c7d59def470103f687730f7ca5508c09be7f225436"
+      }
+    },
+    "totalRequests": 12,
+    "verifiedZeroVramRequests": 12,
+    "rawReceiptsSha256": "0a483f7a009827b8e81f11b76629ab179479990f02f335d9b465f3ba201cf0cd",
+    "receipts": [
+      {
+        "id": "e32a8ef5-1248-4d35-a73e-8bcd7fe726dc",
+        "case": "rail-gauge",
+        "seed": 41,
+        "arm": "base",
+        "serverTime": "2026-12-06T15:52:47.4528753Z",
+        "servedDigest": "1cf2e96e2bc0ae7f6de93578cfb69bfeb6ca6d20fd32430578ffaa23286a554b",
+        "vramBytes": 0,
+        "predictedTokens": 72,
+        "doneReason": "length",
+        "responseSha256": "3958c6b6e37942e8fccc5079e9df64b83d5ff9cde60e0d27ae5ff67fd9a888a8",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "2481b397-23c1-4903-ad01-bfcc4e7badb3",
+        "case": "rail-gauge",
+        "seed": 41,
+        "arm": "treatment",
+        "serverTime": "2026-12-06T15:52:49.4729419Z",
+        "servedDigest": "0eab15fee0a36344d631c986bf94a987e13d8fc1a4574fdc2d492a20560dd73a",
+        "vramBytes": 0,
+        "predictedTokens": 72,
+        "doneReason": "length",
+        "responseSha256": "6bcbe306160f20423d4002d54a84d740ec582a6582ad7542d8bddb55c34ebdf3",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "5dcbab48-d89b-45ef-b408-e0fff72eb2fd",
+        "case": "rail-gauge",
+        "seed": 53,
+        "arm": "treatment",
+        "serverTime": "2026-12-06T15:52:50.5252452Z",
+        "servedDigest": "0eab15fee0a36344d631c986bf94a987e13d8fc1a4574fdc2d492a20560dd73a",
+        "vramBytes": 0,
+        "predictedTokens": 65,
+        "doneReason": "stop",
+        "responseSha256": "8bcbad25e32a1d3b5504590bbf993425e9c6f953d9f8ddd682fea17286cef948",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "a6879c12-1ab4-4eba-9c60-9e6d217282de",
+        "case": "rail-gauge",
+        "seed": 53,
+        "arm": "base",
+        "serverTime": "2026-12-06T15:52:52.5679137Z",
+        "servedDigest": "1cf2e96e2bc0ae7f6de93578cfb69bfeb6ca6d20fd32430578ffaa23286a554b",
+        "vramBytes": 0,
+        "predictedTokens": 72,
+        "doneReason": "length",
+        "responseSha256": "820f32b77628b70270f06f9bdf5c0d4fc862a3ee0149973a58901c8cfb60e0b8",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "fbc1a5bb-4888-4501-8107-855041114851",
+        "case": "signboard",
+        "seed": 41,
+        "arm": "treatment",
+        "serverTime": "2026-12-06T15:52:54.3426142Z",
+        "servedDigest": "0eab15fee0a36344d631c986bf94a987e13d8fc1a4574fdc2d492a20560dd73a",
+        "vramBytes": 0,
+        "predictedTokens": 72,
+        "doneReason": "length",
+        "responseSha256": "7be7c64f6b55923e7327c62da16bb3fb496c78284955307b021362173121b6bf",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "41d45534-dbdb-4b49-89ac-7edace91f40f",
+        "case": "signboard",
+        "seed": 41,
+        "arm": "base",
+        "serverTime": "2026-12-06T15:52:56.1737543Z",
+        "servedDigest": "1cf2e96e2bc0ae7f6de93578cfb69bfeb6ca6d20fd32430578ffaa23286a554b",
+        "vramBytes": 0,
+        "predictedTokens": 72,
+        "doneReason": "length",
+        "responseSha256": "929770f32c6fc0bd3d280fef4d7a326da97f6746f0bf05c16b06c70f4f9bc3cf",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "10e848ac-6822-4e98-9a5a-6e5e8b91c67a",
+        "case": "signboard",
+        "seed": 53,
+        "arm": "base",
+        "serverTime": "2026-12-06T15:52:57.3396466Z",
+        "servedDigest": "1cf2e96e2bc0ae7f6de93578cfb69bfeb6ca6d20fd32430578ffaa23286a554b",
+        "vramBytes": 0,
+        "predictedTokens": 72,
+        "doneReason": "length",
+        "responseSha256": "d8f8c3f73bdffe84e2d2aa95361313ef9efcafcb2a4de6ea96ed2b82bafcca57",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "a03e2b57-720c-44f6-90c9-ffa6ed1bcaf3",
+        "case": "signboard",
+        "seed": 53,
+        "arm": "treatment",
+        "serverTime": "2026-12-06T15:52:59.2306043Z",
+        "servedDigest": "0eab15fee0a36344d631c986bf94a987e13d8fc1a4574fdc2d492a20560dd73a",
+        "vramBytes": 0,
+        "predictedTokens": 72,
+        "doneReason": "length",
+        "responseSha256": "321db3c9b47cda16112b21ea314e51f1765d8effba05f30a95774375028dd4f9",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "83393660-93dc-442d-b5b7-46b6ee10e22a",
+        "case": "pocket-card",
+        "seed": 41,
+        "arm": "base",
+        "serverTime": "2026-12-06T15:53:00.3406669Z",
+        "servedDigest": "1cf2e96e2bc0ae7f6de93578cfb69bfeb6ca6d20fd32430578ffaa23286a554b",
+        "vramBytes": 0,
+        "predictedTokens": 23,
+        "doneReason": "stop",
+        "responseSha256": "d2b2a3dafd0bdd8aa9d260c43f61569f31cdceac00d3c4da18496a5067bc63c6",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "2b86ea74-9f9b-477a-aa3c-e89a8f5c1ec9",
+        "case": "pocket-card",
+        "seed": 41,
+        "arm": "treatment",
+        "serverTime": "2026-12-06T15:53:01.555971Z",
+        "servedDigest": "0eab15fee0a36344d631c986bf94a987e13d8fc1a4574fdc2d492a20560dd73a",
+        "vramBytes": 0,
+        "predictedTokens": 23,
+        "doneReason": "stop",
+        "responseSha256": "d2b2a3dafd0bdd8aa9d260c43f61569f31cdceac00d3c4da18496a5067bc63c6",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "5663463e-b1a3-42b3-991d-057c4ab91471",
+        "case": "pocket-card",
+        "seed": 53,
+        "arm": "treatment",
+        "serverTime": "2026-12-06T15:53:02.121922Z",
+        "servedDigest": "0eab15fee0a36344d631c986bf94a987e13d8fc1a4574fdc2d492a20560dd73a",
+        "vramBytes": 0,
+        "predictedTokens": 26,
+        "doneReason": "stop",
+        "responseSha256": "23ac7e69399fec64d1a0078f7de539a867a3ddd8372af2a7cbd7a31e0a3cc65a",
+        "jsonValid": false,
+        "passed": false
+      },
+      {
+        "id": "950256d8-3ed4-4eff-b476-7672f78f8ed2",
+        "case": "pocket-card",
+        "seed": 53,
+        "arm": "base",
+        "serverTime": "2026-12-06T15:53:04.0846215Z",
+        "servedDigest": "1cf2e96e2bc0ae7f6de93578cfb69bfeb6ca6d20fd32430578ffaa23286a554b",
+        "vramBytes": 0,
+        "predictedTokens": 72,
+        "doneReason": "length",
+        "responseSha256": "b8c7949de4c7d7548c3f7ace063c1a0874802c43d043367dc4e11c4a40533982",
+        "jsonValid": false,
+        "passed": false
+      }
+    ]
+  },
+  "cleanup": {
+    "observedUtc": "2026-12-06T15:56:31.1228985+00:00",
+    "inspectedPorts": [
+      60807,
+      61069
+    ],
+    "listeningPorts": [],
+    "remainingPilotRuntimes": [],
+    "scope": "Both loopback ports and model/training runtime paths in the isolated QA profile"
+  },
+  "productionActivation": false,
+  "cr10Qualified": false
+}
