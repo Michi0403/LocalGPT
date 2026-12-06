@@ -37,6 +37,8 @@ The read-only probes from the RTX host used the version and tags endpoints at th
 
 The [ledger](VALIDATION-20261206-NUTS-QUALIFICATION.md) links the exact revisions and original host reports. Current native runs of the candidate binaries remain outstanding.
 
+A second read-only check on 6 December used the same five configured addresses outside the build sandbox. At 16:13:08 UTC, the RTX loopback service returned Ollama 0.40.21 and 59 model tags. The M1 Max address refused the connection at 16:13:11 UTC. The MacBook Neo, previous RX address and Steam Deck each exceeded the three-second deadline at 16:13:14, 16:13:17 and 16:13:20 UTC respectively. Only the RTX host supplied current provider inventory. The other four hosts’ current native acceptance results remain unknown.
+
 ## Mandatory scenario
 
 | Mission steps | Evidence still needed on the installed candidate |
