@@ -599,9 +599,18 @@ def _missing(key: str, what: str) -> TrainerError:
                         f"Set \"{key}\" in the training config JSON; the trainer has no default for it.", key)
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError("JSON object contains a duplicate field")
+        fields[key] = value
+    return fields
+
+
 def load_config(path: str) -> dict:
     try:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        raw = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
     except FileNotFoundError:
         raise TrainerError(f"Config file not found: {path}", "Pass the path of an existing JSON config file.")
     except (OSError, ValueError) as exc:
@@ -654,11 +663,12 @@ def _sniff_jsonl(path: Path, key: str) -> int:
             if not line.strip():
                 continue
             try:
-                row = json.loads(line)
+                row = json.loads(line, object_pairs_hook=_unique_fields)
             except ValueError:
                 raise TrainerError(f"{path.name} line {number} is not valid JSON.", "Regenerate the dataset as one JSON object per line.", key)
-            if not isinstance(row, dict) or not isinstance(row.get("prompt"), str) or not isinstance(row.get("completion"), str):
-                raise TrainerError(f"{path.name} line {number} needs string fields 'prompt' and 'completion'.",
+            if not isinstance(row, dict) or not all(isinstance(row.get(field), str) and row[field].strip()
+                                                    for field in ("prompt", "completion")):
+                raise TrainerError(f"{path.name} line {number} needs nonempty string fields 'prompt' and 'completion'.",
                                    "Regenerate the dataset in prompt/completion format.", key)
             count += 1
     if count == 0:

@@ -7,6 +7,7 @@ namespace LocalGPT.Services;
 
 public sealed partial class ModelTrainingService
 {
+    private readonly JsonSerializerOptions dxEvidenceJson = new() { AllowDuplicateProperties = false };
     private sealed record DxCaseReceipt(string Label, string Function, JsonElement Arguments, JsonElement? ExpectedResult, string SchemaHash);
     private sealed record DxCaseResult(string Case, string Function, bool ExactFunction, bool ExactArguments,
         string Status, Guid? OperationId, bool EffectVerified);
@@ -73,10 +74,10 @@ public sealed partial class ModelTrainingService
         try
         {
             var fixtures = JsonSerializer.Deserialize<List<DxCaseReceipt>>(
-                await File.ReadAllTextAsync(fixturePath, cancellationToken).ConfigureAwait(false))
+                await File.ReadAllTextAsync(fixturePath, cancellationToken).ConfigureAwait(false), dxEvidenceJson)
                 ?? throw new InvalidOperationException("The prepared job has no DX answer key.");
             var generations = JsonSerializer.Deserialize<Dictionary<string, string?[]>>(
-                await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+                await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), dxEvidenceJson);
             if (generations is null || !generations.TryGetValue("base", out var baseline) || baseline.Length != fixtures.Count
                 || !generations.TryGetValue("adapter", out var adapter) || adapter.Length != fixtures.Count)
                 throw new InvalidOperationException("The trainer did not produce both sets of held-out DX generations.");
@@ -105,7 +106,7 @@ public sealed partial class ModelTrainingService
         JsonElement call;
         try
         {
-            call = JsonSerializer.Deserialize<JsonElement>(generated);
+            call = JsonSerializer.Deserialize<JsonElement>(generated, dxEvidenceJson);
         }
         catch (JsonException)
         {
