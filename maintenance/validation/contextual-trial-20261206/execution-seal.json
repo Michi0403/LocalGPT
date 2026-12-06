@@ -1,0 +1,24 @@
+{
+  "frozenAtUtc": "2026-12-06T16:58:12.171207+00:00",
+  "panel": "085c417f-0fbb-4633-8fe2-6fcc1c438400",
+  "planned": 318,
+  "scheduledRequestsStarted": 0,
+  "consentCount": 53,
+  "setupUtc": "2026-12-06T16:55:18.3900166Z",
+  "sources": {
+    "assessment-freeze.json": "F909212CE74E8EF13BBDCD331C3BF4147D972D6DF567502ACA53FC57A326D456",
+    "public-run-plan.json": "1D72182E031C090773E199FA58ADF580A35FC3678FCED1BBF809BD71198EA305",
+    "blind-packet-v3.json": "DFF1A0422F3E9AEC74A55819C9E5FFBD3690BEFC7D774D3B80F9AA33953F4D3C",
+    "harness/Program.cs": "94C11E5612768D81079CA5B4CCA8BA3F772A6359F89A73C18641F189FC7D41F8",
+    "harness/QaWorksheet.csproj": "F482BD7C15D7ADDAC330E83906F2CE7C4153CAF73F30E43FAAA1FBE08AB9F2D0",
+    "run.ps1": "BBA944E3F131203ED6BDA78123B6C23828CC774A6C0CA9ABD4EA9ACD126083A0",
+    "scheduler.ps1": "FD9DFA26C6147AFFCA97BEE3AE8FD220B948B869FCC0FA62E244CC8554F21F71",
+    "assess.py": "563C635E8F05A6EF36CBB7BFA2AACD505C2DD9EB8D16A6FE80DAEEE73A95CC25",
+    "maintained/Program.cs": "9AC318CC1E97C2146CD8041A49A1BEFFA91BF0DE5BC8A13F7CCA70419B850CCD",
+    "maintained/QaWorksheetScore.csproj": "42B209879701F6A74460016281F8F61AAABC1FBC77EF0AF8D03B1207DA58D533",
+    "evaluated/consents.json": "7F5635E1BF694F478505828185142FE585E00409D841A731EF77A25E320A5651"
+  },
+  "setupRecovery": "The first scoped approval used the default current-session reuse policy. The operator refused the second automatic grant before linking any reference for that family. The single original approval and its exact link were retained. All remaining references received distinct named one-time decisions. No Council was launched during setup.",
+  "operator": "One separately started Kestrel process for each fixed batch, one Council invocation per slot, one role with no previous transcript. Consecutive slots 1-2, 3-52, 53-106, 107-158, 159-212, 213-264, 265-318. Startup and graceful shutdown at each boundary, final independent reopen. A package-readiness-only pause after 52 may be requested before slot 51. The neural window must be released before launching the first model call.",
+  "worksheet": "Independent Python importer reads only the ordinary published journal for the submitted entry. Verifies the pinned plan, exact consent and model request; compares the frozen ordinal string. Every syntactically valid entry is inserted into a separate SQLite worksheet with unique slot, run and importer receipt. The maintained C# evaluation runs in a separate process."
+}
