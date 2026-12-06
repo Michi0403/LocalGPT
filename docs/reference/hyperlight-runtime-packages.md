@@ -32,7 +32,16 @@ The local bundler builds all five packages on macOS and the four Windows and Lin
 
 ## Optional GitHub Actions artifact
 
-The **Prepare LocalGPT release toolchains** workflow builds the five NuGet packages on an arm64 macOS runner and adds the shared BrowserCC and Wasmer SDK archives. Extract the `localgpt-release-toolchains` artifact and pass its directory to `-ToolchainArtifactsDirectory`. A maintainer can enable **Publish to GitHub Packages** on the default branch. Published package versions are immutable.
+The **Prepare LocalGPT release toolchains** workflow builds the five NuGet packages on an arm64 macOS runner and adds the shared BrowserCC and Wasmer SDK archives. With an authenticated GitHub CLI, a maintainer can start the workflow, wait for that run, and download its artifact from the terminal.
+
+```powershell
+./build/Get-GitHubReleaseToolchains.ps1
+./Build-Release.ps1 -ToolchainArtifactsDirectory ./artifacts/localgpt-release-toolchains
+```
+
+The optional command starts the workflow on `main` with package publishing disabled. Use `-Ref` for another branch or tag, or `-RunId` to download an existing run without starting a new one. Use `-OutputDirectory` to save a second artifact alongside the first. The regular release build verifies the downloaded inputs when it restores them.
+
+Maintainers can also extract the artifact directly from GitHub Actions. The workflow offers a separate **Publish to GitHub Packages** option on the default branch. Published package versions are immutable.
 
 To restore the Hyperlight inputs separately, use the workflow artifact as a local feed or provide an authenticated HTTPS NuGet feed. Supply the checksum manifest from the same package build. The browser compiler still provisions automatically.
 
