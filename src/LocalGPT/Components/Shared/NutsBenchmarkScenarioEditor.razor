@@ -44,6 +44,9 @@
                                 <DxFormLayoutItem Caption="Case name" ColSpanMd="12" @key="item.Id">
                                     <DxTextBox @bind-Text="item.Name" BindValueMode="BindValueMode.OnInput" MaxLength="120" ReadOnly="@Disabled" aria-label="Case name" />
                                 </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="Reviewed task family" ColSpanMd="12">
+                                    <DxTextBox @bind-Text="item.Family" BindValueMode="BindValueMode.OnInput" MaxLength="120" ReadOnly="@Disabled" aria-label="Reviewed task family" />
+                                </DxFormLayoutItem>
                                 <DxFormLayoutItem Caption="Council team" ColSpanMd="6">
                                     <DxComboBox TData="LocalGptSelectionOption<string>" TValue="string" Data="@TeamOptions(item.TeamKey)"
                                                 Value="@item.TeamKey" ValueChanged="@((string key) => ChangeTeam(item, key))"

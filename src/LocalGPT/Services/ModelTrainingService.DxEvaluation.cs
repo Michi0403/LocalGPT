@@ -33,6 +33,11 @@ public sealed partial class ModelTrainingService
         var training = new List<string>();
         var evaluation = new List<string>();
         var receipts = new List<DxCaseReceipt>();
+        var families = new List<FamilyRow>();
+        var trainingCases = cases.Where(item => !item.Evaluation).ToArray();
+        if (cases.Where(item => item.Evaluation).Any(test => trainingCases.Any(train =>
+            train.Function == test.Function && JsonElement.DeepEquals(train.Arguments, test.Arguments))))
+            throw new InvalidOperationException("An evaluation case repeats an exact training function and its typed arguments.");
         foreach (var item in cases)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -50,6 +55,7 @@ public sealed partial class ModelTrainingService
 
             var completion = JsonSerializer.Serialize(new { name = descriptor.Name, arguments = item.Arguments });
             var line = JsonSerializer.Serialize(new { prompt = item.Prompt.Trim(), completion });
+            families.Add(FamilyReceipt(item.Family, item.Evaluation, item.Prompt, line, descriptor.Name, preview.SchemaHash));
             if (item.Evaluation)
             {
                 evaluation.Add(line);
@@ -59,12 +65,13 @@ public sealed partial class ModelTrainingService
                 training.Add(line);
         }
 
+        RequireReviewedSplit(families);
         var folder = Path.Combine(ResolveTrainingRoot(), $"{key}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
         var fixturePath = Path.Combine(folder, "dx-evaluation.json");
         await File.WriteAllTextAsync(fixturePath, JsonSerializer.Serialize(receipts), new UTF8Encoding(false), cancellationToken)
             .ConfigureAwait(false);
-        await WritePreparedDatasetAsync(folder, training, evaluation, null, cancellationToken, fixturePath).ConfigureAwait(false);
+        await WritePreparedDatasetAsync(folder, training, evaluation, null, cancellationToken, fixturePath, families).ConfigureAwait(false);
         return (folder, training.Count, evaluation.Count);
     }
 

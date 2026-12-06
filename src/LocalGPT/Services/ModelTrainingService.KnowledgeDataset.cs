@@ -9,7 +9,13 @@ namespace LocalGPT.Services;
 public sealed partial class ModelTrainingService
 {
     private sealed record DatasetReceipt(string Kind, string TrainSha256, string EvaluationSha256, string? KnowledgeRevisionsSha256,
-        string? DxEvaluationSha256 = null);
+        string? DxEvaluationSha256 = null, string? FamiliesSha256 = null)
+    {
+        public string FamilyQualification => FamiliesSha256 == null ? "Unverified" : "OperatorReviewed";
+    }
+
+    private sealed record FamilyRow(string Family, bool Evaluation, string PromptSha256, string RowSha256, string Source, string SourceRevision);
+    private sealed record FamilyManifest(int SchemaVersion, IReadOnlyList<FamilyRow> Rows);
     private sealed record KnowledgeRevision(Guid KnowledgeId, string ContentSha256, bool Evaluation);
     private sealed record CheckpointFileReceipt(string FileName, string Sha256);
 
@@ -31,6 +37,7 @@ public sealed partial class ModelTrainingService
             var train = new List<string>();
             var evaluation = new List<string>();
             var provenance = new List<KnowledgeRevision>();
+            var families = new List<FamilyRow>();
             var seenHashes = new HashSet<string>(StringComparer.Ordinal);
             foreach (var sample in samples)
             {
@@ -44,16 +51,19 @@ public sealed partial class ModelTrainingService
                     throw new InvalidOperationException($"Knowledge entry {sample.KnowledgeId} has changed or duplicates another selected answer.");
 
                 var destination = sample.Evaluation ? evaluation : train;
-                destination.Add(JsonSerializer.Serialize(new { prompt = sample.Prompt, completion = entry.Content }));
+                var line = JsonSerializer.Serialize(new { prompt = sample.Prompt, completion = entry.Content });
+                destination.Add(line);
+                families.Add(FamilyReceipt(sample.Family, sample.Evaluation, sample.Prompt, line, sample.KnowledgeId.ToString("D"), hash));
                 provenance.Add(new(sample.KnowledgeId, hash, sample.Evaluation));
             }
 
+            RequireReviewedSplit(families);
             var folder = Path.Combine(ResolveTrainingRoot(), $"{key}-{Guid.NewGuid():N}");
             Directory.CreateDirectory(folder);
             var encoding = new UTF8Encoding(false);
             var revisionsFile = Path.Combine(folder, "knowledge-revisions.json");
             await File.WriteAllTextAsync(revisionsFile, JsonSerializer.Serialize(provenance), encoding, cancellationToken).ConfigureAwait(false);
-            await WritePreparedDatasetAsync(folder, train, evaluation, revisionsFile, cancellationToken).ConfigureAwait(false);
+            await WritePreparedDatasetAsync(folder, train, evaluation, revisionsFile, cancellationToken, families: families).ConfigureAwait(false);
             return (folder, train.Count, evaluation.Count);
         }
         catch (OperationCanceledException exception)
@@ -77,10 +87,32 @@ public sealed partial class ModelTrainingService
         return key;
     }
 
+    private FamilyRow FamilyReceipt(string? family, bool evaluation, string prompt, string line, string source, string sourceRevision)
+    {
+        if (string.IsNullOrWhiteSpace(family) || family.Length > 120 || string.IsNullOrWhiteSpace(sourceRevision))
+            throw new InvalidOperationException("Every governed example requires a reviewed family of 1–120 characters and a source revision.");
+        return new(new NutsTaskText(family).Normalized, evaluation, new NutsTaskText(prompt).Sha256,
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(line))), source, sourceRevision);
+    }
+
+    private void RequireReviewedSplit(IReadOnlyList<FamilyRow> families)
+    {
+        if (families.GroupBy(x => x.Family).Any(g => g.Select(x => x.Evaluation).Distinct().Count() > 1)
+            || families.DistinctBy(x => x.PromptSha256).Count() != families.Count)
+            throw new InvalidOperationException("Use unique normalized prompts and keep equivalent tasks in the same family and split.");
+    }
+
     private async Task WritePreparedDatasetAsync(string folder, IEnumerable<string> train, IEnumerable<string> evaluation,
-        string? revisionsFile, CancellationToken cancellationToken, string? dxFixtureFile = null)
+        string? revisionsFile, CancellationToken cancellationToken, string? dxFixtureFile = null, List<FamilyRow>? families = null)
     {
         var encoding = new UTF8Encoding(false);
+        string? familiesSha256 = null;
+        if (families != null)
+        {
+            var manifest = JsonSerializer.SerializeToUtf8Bytes(new FamilyManifest(1, families));
+            await File.WriteAllBytesAsync(Path.Combine(folder, "families.json"), manifest, cancellationToken).ConfigureAwait(false);
+            familiesSha256 = Convert.ToHexString(SHA256.HashData(manifest));
+        }
         var trainFile = Path.Combine(folder, runtimePolicy.GetString("ModelTrainingTrainFileName"));
         var evaluationFile = Path.Combine(folder, runtimePolicy.GetString("ModelTrainingEvalFileName"));
         var pendingEvaluationFile = evaluationFile + ".pending";
@@ -90,7 +122,7 @@ public sealed partial class ModelTrainingService
             await HashTrainingFileAsync(trainFile, cancellationToken).ConfigureAwait(false),
             await HashTrainingFileAsync(pendingEvaluationFile, cancellationToken).ConfigureAwait(false),
             revisionsFile is null ? null : await HashTrainingFileAsync(revisionsFile, cancellationToken).ConfigureAwait(false),
-            dxFixtureFile is null ? null : await HashTrainingFileAsync(dxFixtureFile, cancellationToken).ConfigureAwait(false));
+            dxFixtureFile is null ? null : await HashTrainingFileAsync(dxFixtureFile, cancellationToken).ConfigureAwait(false), familiesSha256);
         await File.WriteAllTextAsync(Path.Combine(folder, "dataset.json"), JsonSerializer.Serialize(receipt), encoding, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         File.Move(pendingEvaluationFile, evaluationFile);
@@ -103,14 +135,16 @@ public sealed partial class ModelTrainingService
         var dxFixturePath = Path.Combine(folder, "dx-evaluation.json");
         var hasRevisions = File.Exists(revisionsPath);
         var hasDxFixture = File.Exists(dxFixturePath);
+        var familyPath = Path.Combine(folder, "families.json");
         var actual = new DatasetReceipt(hasDxFixture ? "dx-functions" : hasRevisions ? "reviewed-knowledge" : "identity",
             await HashTrainingFileAsync(trainFile, cancellationToken).ConfigureAwait(false),
             await HashTrainingFileAsync(evaluationFile, cancellationToken).ConfigureAwait(false),
             hasRevisions ? await HashTrainingFileAsync(revisionsPath, cancellationToken).ConfigureAwait(false) : null,
-            hasDxFixture ? await HashTrainingFileAsync(dxFixturePath, cancellationToken).ConfigureAwait(false) : null);
+            hasDxFixture ? await HashTrainingFileAsync(dxFixturePath, cancellationToken).ConfigureAwait(false) : null,
+            File.Exists(familyPath) ? await HashTrainingFileAsync(familyPath, cancellationToken).ConfigureAwait(false) : null);
         if (!File.Exists(receiptPath))
         {
-            if (hasRevisions || hasDxFixture)
+            if (hasRevisions || hasDxFixture || actual.FamiliesSha256 != null)
                 throw new InvalidOperationException("Prepare the dataset again to record its reviewed split before training.");
             return actual with { Kind = "legacy-unverified" };
         }

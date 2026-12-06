@@ -10,6 +10,7 @@ internal static class NativeAssessmentRecovery
 {
     internal static async Task RunAsync()
     {
+        await FamilyAdmissionControls.RunAsync();
         await VerifyLargeSelectionAsync();
         var temp = Path.GetFullPath(Path.GetTempPath());
         var root = Path.Combine(temp, $"native-council-{Guid.NewGuid():N}");

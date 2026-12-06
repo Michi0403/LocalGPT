@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace LocalGPT.BusinessObjects;
 
@@ -27,6 +28,10 @@ public sealed record NutsBenchmarkScenarioIdentity(Guid? ScenarioId, int? Revisi
 /// <summary>One role exercise with an independently supplied answer key.</summary>
 public sealed class NutsBenchmarkCase
 {
+    /// <summary>Reviewed family shared by equivalent exercises in this team and role. Required for reviewer calibration.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Family { get; init; }
+
     /// <summary>A unique label within this scenario.</summary>
     public string Name { get; init; } = string.Empty;
 
@@ -42,6 +47,9 @@ public sealed class NutsBenchmarkCase
     /// <summary>Expected JSON properties and values, kept out of the exercise prompt.</summary>
     public Dictionary<string, JsonElement> Expected { get; init; } = [];
 }
+
+/// <summary>Frozen identity of a reviewer calibration exercise. Names, ordering and answer-key edits do not change prompt identity.</summary>
+public sealed record NutsCalibrationCase(string Team, string Role, string? Family, string PromptSha256);
 
 /// <summary>Observed case results for one model, profile and team role.</summary>
 public sealed record NutsRoleEvidence(

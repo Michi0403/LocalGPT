@@ -49,6 +49,7 @@ public sealed class NutsBenchmarkAssessment(
         {
             if (scenarioCase is null || string.IsNullOrWhiteSpace(scenarioCase.Name)
                 || scenarioCase.Name.Length > 120 || !names.Add(scenarioCase.Name.Trim())
+                || scenarioCase.Family is { } family && (string.IsNullOrWhiteSpace(family) || family.Length > 120)
                 || string.IsNullOrWhiteSpace(scenarioCase.TeamKey) || scenarioCase.TeamKey.Length > 120
                 || string.IsNullOrWhiteSpace(scenarioCase.Role) || scenarioCase.Role.Length > 120
                 || string.IsNullOrWhiteSpace(scenarioCase.Prompt) || scenarioCase.Prompt.Length > 12_000
@@ -80,6 +81,9 @@ public sealed class NutsBenchmarkAssessment(
         var snapshot = JsonSerializer.Deserialize<NutsBenchmarkScenario>(definition, JsonOptions)!;
         report.NutsScenarioName = snapshot.Name.Trim();
         report.NutsScenarioIdentity = new(snapshot.ScenarioId, snapshot.Revision, Convert.ToHexString(SHA256.HashData(definition)));
+        report.NutsCalibrationCases = snapshot.Cases.Select(item => new NutsCalibrationCase(
+            new NutsTaskText(item.TeamKey).Normalized, new NutsTaskText(item.Role).Normalized,
+            item.Family == null ? null : new NutsTaskText(item.Family).Normalized, new NutsTaskText(item.Prompt).Sha256)).ToList();
         if (snapshot.HeldOut)
             report.NutsHeldOutScenarioSha256 = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(snapshot.Cases, JsonOptions)));
         return snapshot;

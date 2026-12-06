@@ -91,11 +91,7 @@ public sealed class NativeNutsAssessmentService(
         var calibration = qualificationRun is Guid calibrationId
             ? await benchmarks.LoadStoredEvidenceAsync(calibrationId, cancellationToken).ConfigureAwait(false)
             : null;
-        var caseHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(scenario.Cases, JsonSerializerOptions.Web)));
-        if (qualificationRun.HasValue && (calibration?.NutsScenarioIdentity == null || string.IsNullOrEmpty(calibration.NutsHeldOutScenarioSha256)
-            || calibration.Disposition != ProviderBenchmarkRunDisposition.Completed || calibration.CompletedAtUtc == default || calibration.NutsHeldOutScenarioSha256 == caseHash
-            || calibration.NutsScenarioIdentity.Sha256 == metadata.NutsScenarioIdentity!.Sha256))
-            throw new ArgumentException("Choose a completed held-out qualification run from a separate scenario.");
+        if (qualificationRun.HasValue) ValidateCalibration(qualificationRun.Value, calibration, metadata);
         var plan = scenario.Cases.Select(item => new CaseRun(item.Name, Guid.NewGuid())).ToList();
         var folder = EvidenceFolder(id);
         Directory.CreateDirectory(folder);
@@ -124,10 +120,24 @@ public sealed class NativeNutsAssessmentService(
             ? route : throw new ArgumentException($"The exact route {key} must be available to resume this assessment.");
         var calibration = manifest.QualificationRun is Guid calibrationId
             ? await benchmarks.LoadStoredEvidenceAsync(calibrationId, token).ConfigureAwait(false) : null;
-        if (manifest.QualificationRun.HasValue && calibration == null)
-            throw new InvalidDataException("The original reviewer qualification run could not be loaded.");
+        if (manifest.QualificationRun.HasValue) ValidateCalibration(manifest.QualificationRun.Value, calibration, metadata);
         return await ExecuteAsync(manifest, manifest.SubjectRoutes.Select(Select).ToList(), manifest.ReviewerRoutes.Select(Select).ToList(),
             calibration, onStart, token).ConfigureAwait(false);
+    }
+
+    private void ValidateCalibration(Guid id, ProviderModelBenchmarkReport? previous, ProviderModelBenchmarkReport current)
+    {
+        if (previous?.RunId != id || previous.NutsScenarioIdentity == null || string.IsNullOrEmpty(previous.NutsHeldOutScenarioSha256)
+            || previous.Disposition != ProviderBenchmarkRunDisposition.Completed || previous.CompletedAtUtc == default
+            || previous.NutsScenarioIdentity.Sha256 == current.NutsScenarioIdentity?.Sha256
+            || previous.NutsCalibrationCases is not { Count: > 0 } calibration || current.NutsCalibrationCases is not { Count: > 0 } tasks
+            || calibration.Concat(tasks).Any(x => x == null || string.IsNullOrWhiteSpace(x.Family) || string.IsNullOrWhiteSpace(x.Team)
+                || string.IsNullOrWhiteSpace(x.Role) || x.PromptSha256 is not { Length: 64 } hash || !hash.All(Uri.IsHexDigit)))
+            throw new ArgumentException("Choose a completed held-out qualification run with reviewed families for both scenarios.");
+        var prompts = calibration.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var families = calibration.Select(x => (x.Team, x.Role, x.Family)).ToHashSet();
+        if (tasks.Any(x => prompts.Contains(x.PromptSha256) || families.Contains((x.Team, x.Role, x.Family))))
+            throw new ArgumentException("A native exercise repeats a calibration prompt or a reviewed family in the same team and role.");
     }
 
     private async Task<Result> ExecuteAsync(Manifest manifest, IReadOnlyList<ProviderModelReference> subjects,
@@ -227,6 +237,9 @@ public sealed class NativeNutsAssessmentService(
     {
         var reviews = new List<Review>();
         if (calibration == null || maximum <= 0) return reviews;
+        var team = new NutsTaskText(item.TeamKey).Normalized;
+        var role = new NutsTaskText(item.Role).Normalized;
+        var roleCases = calibration.NutsCalibrationCases!.Where(x => x.Team == team && x.Role == role).ToArray();
         var used = 0;
         var identity = new ProviderModelIdentity();
         foreach (var reviewer in reviewers.DistinctBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase))
@@ -249,7 +262,8 @@ public sealed class NativeNutsAssessmentService(
                 row.Role.Equals(item.Role.Trim(), StringComparison.OrdinalIgnoreCase) &&
                 row.ModelSelectionKey.Equals(reviewer.SelectionKey, StringComparison.OrdinalIgnoreCase) &&
                 row.ContextTokens > 0 && row.OutputTokens > 0);
-            if (evidence == null)
+            if (evidence == null || evidence.Passed != roleCases.Length || roleCases.Select(x => x.Family).Distinct().Count() < 2 ||
+                roleCases.Select(x => x.PromptSha256).Distinct().Count() != roleCases.Length)
             {
                 reviews.Add(new(reviewer.SelectionKey, "NoMatchingQualification", null));
                 continue;

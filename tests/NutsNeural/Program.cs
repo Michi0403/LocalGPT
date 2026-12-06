@@ -84,6 +84,8 @@ try
     var crossed = rows.ToArray();
     crossed[^1] = crossed[^1] with { Family = crossed[0].Family };
     Check(!(await Act(new { action = "train", scope, recipe, dataset = crossed })).Succeeded, "Family leaked across splits.");
+    crossed[^1] = crossed[^1] with { Family = "ＴＲＡＩＮＩＮＧ-0" };
+    Check(!(await Act(new { action = "train", scope, recipe, dataset = crossed })).Succeeded, "Unicode-equivalent family crossed splits.");
     var resplit = rows.Select(x => x with { Validation = !x.Validation }).ToArray();
     Check(!(await Act(new { action = "train", scope, recipe, dataset = resplit })).Succeeded, "Historical partitions were reversed.");
     var invented = rows.Append(new("unattested", "missing", false)).ToArray();

@@ -158,6 +158,7 @@ public partial class NutsBenchmarkScenarioEditor
             TeamKey = original.TeamKey,
             Role = original.Role,
             Prompt = original.Prompt,
+            Family = original.Family,
             Answers = original.Answers.Select(answer => answer.Copy()).ToList()
         };
         cases = [..cases, item];
@@ -235,6 +236,7 @@ public partial class NutsBenchmarkScenarioEditor
 
     private sealed class CaseDraft
     {
+        public string Family { get; set; } = string.Empty;
         public Guid Id { get; } = Guid.NewGuid();
         public string Name { get; set; } = string.Empty;
         public string DisplayName => string.IsNullOrWhiteSpace(Name) ? "Untitled case" : Name;
@@ -248,6 +250,7 @@ public partial class NutsBenchmarkScenarioEditor
         public CaseDraft(NutsBenchmarkCase item)
         {
             Name = item.Name ?? string.Empty;
+            Family = item.Family ?? string.Empty;
             TeamKey = item.TeamKey ?? string.Empty;
             Role = item.Role ?? string.Empty;
             Prompt = item.Prompt ?? string.Empty;
@@ -263,7 +266,8 @@ public partial class NutsBenchmarkScenarioEditor
                     throw new ArgumentException($"Case “{DisplayName}” needs a unique name for each expected property.");
                 expected.Add(answer.Name, answer.ToValue(DisplayName));
             }
-            return new NutsBenchmarkCase { Name = Name, TeamKey = TeamKey, Role = Role, Prompt = Prompt, Expected = expected };
+            return new NutsBenchmarkCase { Name = Name, TeamKey = TeamKey, Role = Role, Prompt = Prompt, Expected = expected,
+                Family = string.IsNullOrWhiteSpace(Family) ? null : Family.Trim() };
         }
     }
 

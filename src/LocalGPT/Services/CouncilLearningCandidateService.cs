@@ -27,9 +27,7 @@ public sealed partial class CouncilLearningCandidateService(
         (int)(DateTime.MaxValue - DateTime.UtcNow).TotalHours - 1);
 
     /// <summary>Fingerprints equivalent whitespace, Unicode forms and case without retaining the task.</summary>
-    public string ComputePromptSha256(string prompt) =>
-        Hash(string.Join(' ', prompt.Normalize(NormalizationForm.FormKC).Split((char[]?)null,
-            StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant());
+    public string ComputePromptSha256(string prompt) => new NutsTaskText(prompt).Sha256;
 
     private string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 

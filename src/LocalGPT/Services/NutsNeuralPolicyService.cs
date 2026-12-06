@@ -119,9 +119,9 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         foreach (var group in rows.GroupBy(x => x.Validation))
         {
             var otherSplit = priorExamples.Where(x => x.Validation != group.Key).ToArray();
-            var families = otherSplit.Select(x => x.Family).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var families = otherSplit.Select(x => new NutsTaskText(x.Family).Normalized).ToHashSet();
             var prompts = otherSplit.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (group.Any(x => families.Contains(x.Family) || prompts.Contains(x.PromptSha256)))
+            if (group.Any(x => families.Contains(new NutsTaskText(x.Family).Normalized) || prompts.Contains(x.PromptSha256)))
                 throw new InvalidOperationException("Keep the historical training and validation assignments of reused task families.");
         }
         var policy = ranker.Train(scope, rows, command.Recipe, token);
@@ -136,9 +136,9 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
     private void RejectOverlap(IEnumerable<NutsTrainingExample> examples, IEnumerable<NutsTransferFamily> heldOut)
     {
         var families = heldOut.ToArray();
-        var ids = families.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = families.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet();
         var hashes = families.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (examples.Any(x => ids.Contains(x.Family) || hashes.Contains(x.PromptSha256)))
+        if (examples.Any(x => ids.Contains(new NutsTaskText(x.Family).Normalized) || hashes.Contains(x.PromptSha256)))
             throw new InvalidOperationException("A reviewed family or normalized prompt overlaps a reserved held-out family.");
     }
 
@@ -152,7 +152,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             string.IsNullOrWhiteSpace(spec.Runtime) || spec.Families is not { Count: >= 51 and <= 10000 } ||
             spec.Families.Any(x => x == null || string.IsNullOrWhiteSpace(x.Id) || x.Id != x.Id.Trim() ||
                 !ranker.IsDigest(x.PromptSha256) || !ranker.IsDigest(x.ExpectedOutputSha256)) ||
-            spec.Families.DistinctBy(x => x.Id, StringComparer.OrdinalIgnoreCase).Count() != spec.Families.Count ||
+            spec.Families.DistinctBy(x => new NutsTaskText(x.Id).Normalized).Count() != spec.Families.Count ||
             spec.Families.DistinctBy(x => x.PromptSha256, StringComparer.OrdinalIgnoreCase).Count() != spec.Families.Count ||
             spec.Families.Count(x => !x.NegativeControl) < 50 || !spec.Families.Any(x => x.NegativeControl))
             throw new InvalidOperationException("Freeze 50 independent held-out families, a control, exact guest and per-family stdout contracts, settings, gain and repetitions.");
@@ -162,9 +162,9 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var families = spec.Families.Select(x => new NutsTransferFamily(x.Id, x.PromptSha256, x.NegativeControl)).ToArray();
         RejectOverlap(Records<NutsTrainedPolicy>(db, "policy").SelectMany(x => x.Examples), families);
         var priorFamilies = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families).ToArray();
-        var priorIds = priorFamilies.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var priorIds = priorFamilies.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet();
         var priorDigests = priorFamilies.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (families.Any(x => priorIds.Contains(x.Id) || priorDigests.Contains(x.PromptSha256)))
+        if (families.Any(x => priorIds.Contains(new NutsTaskText(x.Id).Normalized) || priorDigests.Contains(x.PromptSha256)))
             throw new InvalidOperationException("A previous experiment already reserved a proposed family or task.");
         var previousTasks = db.CouncilLearningEvidence.AsNoTracking().Select(x => x.PromptSha256).Distinct().ToList()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

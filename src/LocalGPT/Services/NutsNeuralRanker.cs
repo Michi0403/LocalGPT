@@ -23,8 +23,8 @@ public sealed class NutsNeuralRanker
             !IsDigest(x.PromptSha256) || !IsDigest(x.SourceSha256) || string.IsNullOrWhiteSpace(x.EvidenceKind)) ||
             examples.DistinctBy(x => x.EvidenceId).Count() != examples.Length)
             throw new InvalidOperationException("Each example needs unique, attributable, revision-bound objective evidence.");
-        if (examples.GroupBy(x => x.Family, StringComparer.OrdinalIgnoreCase).Any(g => g.Select(x => x.Validation).Distinct().Count() > 1) ||
-            examples.GroupBy(x => x.PromptSha256, StringComparer.OrdinalIgnoreCase).Any(g => g.Select(x => x.Family).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1) ||
+        if (examples.GroupBy(x => new NutsTaskText(x.Family).Normalized).Any(g => g.Select(x => x.Validation).Distinct().Count() > 1) ||
+            examples.GroupBy(x => x.PromptSha256, StringComparer.OrdinalIgnoreCase).Any(g => g.Select(x => new NutsTaskText(x.Family).Normalized).Distinct().Count() > 1) ||
             examples.GroupBy(x => (x.RunId, x.Route)).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Keep each task family and its equivalent wordings in one split, with one outcome per Council run and route.");
         var training = examples.Where(x => !x.Validation).ToArray();

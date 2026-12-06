@@ -11,7 +11,7 @@ public sealed class ModelTrainingDxPrepareFunction(IModelTrainingService trainin
     public DxaichatFunctionInfo Descriptor { get; } = new(
         "localgpt.training.dx.prepare", "POST", "/api/dxai/functions/localgpt.training.dx.prepare/invoke",
         "Prepares reviewed DX call examples for LoRA. Held-out cases score exact function names and typed arguments; approved-result fixtures also check real automatic-safe handler results.",
-        "Supply modelKey and cases. Each case has a unique label and prompt, the exact function name, typed arguments, and an evaluation flag. Held-out cases can specify expectedResult fields for automatic-safe read-only calls.",
+        "Supply modelKey and cases with label, prompt, reviewed family, function, arguments and evaluation. Assign equivalent tasks to one family and split. Evaluation cases can specify expectedResult fields for automatic-safe read-only calls.",
         "Requires Human Collaboration approval and writes a new job folder. Preparation only previews the listed function calls.",
         IsReadOnly: false, AvailableToAi: true, RequiresHumanConfirmation: true, SupportsDirectInvocation: true,
         SupportsAutomaticInvocation: false, SupportsDeferredApprovalRequest: true, ApprovalRequiredBeforeCompletion: true, Source: "DIHandler",
@@ -19,8 +19,9 @@ public sealed class ModelTrainingDxPrepareFunction(IModelTrainingService trainin
           {"type":"object","required":["modelKey","cases"],"additionalProperties":false,"properties":{
             "modelKey":{"type":"string","minLength":1},
             "cases":{"type":"array","minItems":3,"maxItems":256,"items":{"type":"object","additionalProperties":false,
-              "required":["label","prompt","function","arguments","evaluation"],"properties":{
+              "required":["label","prompt","family","function","arguments","evaluation"],"properties":{
                 "label":{"type":"string","minLength":1,"maxLength":120},"prompt":{"type":"string","minLength":1,"maxLength":8000},
+                "family":{"type":"string","minLength":1,"maxLength":120},
                 "function":{"type":"string","minLength":1},"arguments":{"type":"object"},
                 "evaluation":{"type":"boolean"},"expectedResult":{"type":"object","minProperties":1}
               }}}

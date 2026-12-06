@@ -281,6 +281,13 @@ public sealed partial class ModelTrainingService(
             try
             {
                 var dataset = await InspectDatasetAsync(job, trainFile, evalFile, cancellationToken).ConfigureAwait(false);
+                if (dataset.FamiliesSha256 != null)
+                {
+                    var snapshot = Path.Combine(attemptFolder, "families.json");
+                    File.Copy(Path.Combine(job, "families.json"), snapshot);
+                    if (await HashTrainingFileAsync(snapshot, cancellationToken).ConfigureAwait(false) != dataset.FamiliesSha256)
+                        throw new InvalidOperationException("The reviewed task families changed while creating the attempt.");
+                }
                 File.Copy(trainFile, trainSnapshot);
                 File.Copy(evalFile, evalSnapshot);
                 if (dataset.TrainSha256 != await HashTrainingFileAsync(trainSnapshot, cancellationToken).ConfigureAwait(false)

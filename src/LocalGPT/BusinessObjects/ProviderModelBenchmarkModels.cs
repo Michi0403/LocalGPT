@@ -330,6 +330,9 @@ public sealed class ProviderModelBenchmarkReport
     /// <summary>Fingerprint of the held-out case definitions and answer keys.</summary>
     public string NutsHeldOutScenarioSha256 { get; set; } = string.Empty;
 
+    /// <summary>Per-case task and family identities recorded at dispatch. Older archives have no calibration index.</summary>
+    public List<NutsCalibrationCase>? NutsCalibrationCases { get; set; }
+
     /// <summary>Case-level role evidence for each measured provider and profile.</summary>
     public List<NutsRoleEvidence> NutsRoleEvidence { get; set; } = [];
 
