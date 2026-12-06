@@ -41,6 +41,8 @@ A second read-only check on 6 December used the same five configured addresses o
 
 A parallel recheck at 17:50 UTC returned the same results. RTX had 59 tags and 59 revision digests. M1 Max refused the connection. The Neo, last recorded RX address and Deck reached the three-second deadline. A read-only count of the original LocalGPT Human Collaboration database still showed zero Pending requests after the Codex decisions.
 
+At 18:31 UTC, after the latest-main integration, the RTX loopback still returned Ollama 0.40.21 with 59 tags and 59 revision digests. M1 Max refused the connection. The Neo, last recorded RX address and Deck again reached the three-second deadline. The original LocalGPT Human Collaboration database still showed zero Pending requests.
+
 ## Mandatory scenario
 
 | Mission steps | Evidence still needed on the installed candidate |

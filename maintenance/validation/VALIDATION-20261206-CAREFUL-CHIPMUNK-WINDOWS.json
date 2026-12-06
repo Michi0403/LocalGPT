@@ -1,0 +1,98 @@
+{
+  "testedBy": "Codex testing",
+  "dateUtc": "2026-12-06",
+  "localGpt": {
+    "appVersion": "8.3.8",
+    "setupVersion": "5.0.3",
+    "gitHead": "1ffce0b3ac940ee2e8e6f6eb88ae9901882a9a17",
+    "upstreamMain": "fa0552eb5716fcb306ec754e6f8b14529e4f7ddb",
+    "sourceFingerprint": "99e19f04e4af2c360008041cf70fd944ef6bf60c1e90295f57c903efe87d636d",
+    "buildToolchainsActionsRun": 47680669792,
+    "manifestSha256": "6d35a15520dfe648405d8d94b66ed29adc8e28a1809425865a56c1ef382b6171",
+    "verifiedFiles": 22,
+    "verifiedBytes": 3021907828,
+    "standaloneSetupSha256": "1b242177228a95e756af037b451db1eac2f29bbebda6f2fc21d8a4ab49766e56",
+    "pdf": {
+      "sha256": "687a0a7e7a688ac1cdbd7f5c8973cc80cdf10521dc2c4efcfd1aec4e88131af4",
+      "pages": 5287,
+      "visuallyInspectedPages": [1, 25, 100, 3700, 5287]
+    },
+    "windowsArchives": [
+      {
+        "file": "winx64.zip",
+        "sha256": "254121985010be6dd3b3c7d1e08827e058dcff2a9cddb262f71a3726946f94d7",
+        "members": 4179,
+        "peMachine": "0x8664",
+        "memberCrcPassed": true
+      },
+      {
+        "file": "setupwinx64.zip",
+        "sha256": "c5fe9ba0242edc6a1a87fde9fa30666e7843467add14c3b849426c9e0e041ad0",
+        "members": 19,
+        "peMachine": "0x8664",
+        "memberCrcPassed": true
+      },
+      {
+        "file": "winx86.zip",
+        "sha256": "b18f5acbf2e8962e6e8e8813cb1303f123daa1def16e07b966d3537bc05c1954",
+        "members": 4165,
+        "peMachine": "0x014c",
+        "memberCrcPassed": true
+      },
+      {
+        "file": "setupwinx86.zip",
+        "sha256": "44a9d0588c1fe0ada7bfaad141a094a26c0ecc8f3ab3f4092a241de40144d912",
+        "members": 19,
+        "peMachine": "0x014c",
+        "memberCrcPassed": true
+      },
+      {
+        "file": "winarm64.zip",
+        "sha256": "8ccb7aee1871f8c83d127d04c0ac518324f1a39f685fb63bfdd98df95522d300",
+        "members": 4179,
+        "peMachine": "0xaa64",
+        "memberCrcPassed": true
+      },
+      {
+        "file": "setupwinarm64.zip",
+        "sha256": "a71eff7793a8c9a5b24d68e611d4d582a4ce19022b6262d4fbc6c85f7ca762f1",
+        "members": 19,
+        "peMachine": "0xaa64",
+        "memberCrcPassed": true
+      }
+    ],
+    "x64Installed": {
+      "installedAssemblySha256": "d93e4ce605b857c0863678e1194847c19108fe35a10309837215285ecabe22ca",
+      "longInstallPathCharacters": 324,
+      "ctrlCExitCodes": [0, 0, 0],
+      "browserHostLogSha256": "5df8af9764b49c34f8bf204485ad9d6ad00820ba189d678ace7dcfd2b407f0d",
+      "browserHostShutdownWarning": "Database logger final flush failed: disposed IServiceProvider",
+      "browserReadbackReport": "VALIDATION-20261206-NUTS-PACKAGED-REPORT.md"
+    },
+    "x86Wow64": {
+      "archiveOverlayPassed": true,
+      "setupHelpExitCode": 0,
+      "homeHttp": [200, 200],
+      "staticHelpHttp": [200, 200],
+      "docsStatusHttp": [200, 200],
+      "appStatusHttp": [200, 200],
+      "profileMarkerRetained": true,
+      "ctrlCExitCodes": [0, 0]
+    },
+    "arm64ArchiveOverlay": {
+      "passed": true,
+      "nativeExecutionTested": false
+    }
+  },
+  "publisherStudio": {
+    "appVersion": "5.2.9",
+    "gitHead": "23065ce96400aa0f121fe8ddf0f1b245f6f42838",
+    "upstreamMain": "4712bc52e20c4f6f4165a6cc03ff08baddc1b0d9",
+    "sourceFingerprint": "a7b1fe7d21241bfe744c2e62a2c054851420e420311ad99f4d740f03f94f821c",
+    "manifestSha256": "37fafc0af8e4149cc1016f161e2a8a3dc95d0ef8048ae65ba00c002a6776d9b3",
+    "verifiedFiles": 15,
+    "verifiedBytes": 849775811,
+    "upgradeFromVersion": "5.2.7",
+    "upgradeReceiptSha256": "4a42ed76ad6c3623c47cb3e749ae1a1825babe45a8a17ca91eb4448eeae7381d"
+  }
+}
