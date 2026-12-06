@@ -170,6 +170,7 @@ public sealed partial class OllamaThinkingChatClient
                     modelMaximumContext?.ToString() ?? "unknown");
             return (new OllamaChatRequest
             {
+                ProjectContext = contextDelivery,
                 Model = model,
                 Stream = stream,
                 Think = think,

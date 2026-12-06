@@ -289,7 +289,10 @@ public sealed partial class OllamaThinkingChatClient
             {
                 Content = JsonContent.Create(request, options: jsonOptions)
             };
-            return (await http.SendAsync(httpRequest, completionOption, cancellationToken).ConfigureAwait(false), null);
+            var response = request.ProjectContext is { } context
+                ? await context.SendOllamaAsync(http, httpRequest, completionOption, cancellationToken).ConfigureAwait(false)
+                : await http.SendAsync(httpRequest, completionOption, cancellationToken).ConfigureAwait(false);
+            return (response, null);
     
     }
     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

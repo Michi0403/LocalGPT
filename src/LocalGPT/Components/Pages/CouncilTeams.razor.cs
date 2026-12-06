@@ -124,7 +124,8 @@ namespace LocalGPT.Components.Pages
         new(CouncilRoleAiSelectionMode.AllSelected, "All selected council AIs"),
         new(CouncilRoleAiSelectionMode.RandomRange, "Random role members within range"),
         new(CouncilRoleAiSelectionMode.AssignedModels, "All exact models from connected providers"),
-        new(CouncilRoleAiSelectionMode.AssignedModelsRandomRange, "Random count from exact provider pool (repeats allowed)")
+        new(CouncilRoleAiSelectionMode.AssignedModelsRandomRange, "Random count from exact provider pool (repeats allowed)"),
+        new(CouncilRoleAiSelectionMode.NeuralRankedRange, "Qualified NUTS neural ranking (single-member role)")
     ];
     /// <summary>
     /// Stores the in-memory human participation modes collection maintained internally by <see cref="CouncilTeams"/> for its current workflow state.

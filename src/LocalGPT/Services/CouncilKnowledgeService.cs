@@ -32,6 +32,26 @@ namespace LocalGPT.Services
         /// <value>The database path value exposed by <see cref="CouncilKnowledgeService"/>.</value>
         public string DatabasePath => databaseFileHealth.DatabasePath;
 
+        public async Task<CouncilContextDelivery> PrepareCouncilContextAsync(CouncilExecutionIdentity execution, string role, int contextTokens, CancellationToken cancellationToken)
+        {
+            if (!execution.AllowProjectKnowledge || execution.ProjectId == null)
+                return new("Project knowledge disabled or unbound");
+            var delivery = new CouncilContextDelivery("Human-authorized project references");
+            var budget = runtimePolicy.GetJson<OllamaRequestBudgetPolicy>("OllamaRequestBudgetPolicyJson");
+            var remaining = (int)Math.Clamp(contextTokens * Math.Clamp(budget.CharactersPerToken, 1d, 4d) *
+                Math.Clamp(runtimePolicy.GetInt("AiBootstrapReferenceContextPercent"), 0, 50) / 100d, 0, int.MaxValue);
+            await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            var links = db.LocalGptProjectTopicKnowledgeLinks.AsNoTracking().Include(link => link.ProjectTopic).Include(link => link.KnowledgeEntry)
+                .Where(link => link.ProjectTopic!.ProjectId == execution.ProjectId && !link.ProjectTopic.Project!.IsArchived &&
+                    (!execution.ProjectTopicId.HasValue || link.ProjectTopicId == execution.ProjectTopicId))
+                .OrderByDescending(link => link.LinkedAtUtc).ThenBy(link => link.ProjectTopicId).ThenBy(link => link.KnowledgeEntryId);
+            var utc = DateTime.UtcNow;
+            await foreach (var link in links.AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false))
+                delivery.Consider(link, execution, role, utc, ref remaining);
+            return delivery;
+        }
+
         /// <inheritdoc />
         public (string? ContentSha256, string? IneligibleReason) InspectTrainingRevision(CouncilKnowledgeEntry entry, DateTime snapshotUtc)
         {
@@ -69,7 +89,13 @@ namespace LocalGPT.Services
         /// <param name="take">Take value supplied to the council knowledge operation and used when producing its result.</param>
         /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
         /// <returns>The collection produced by the operation.</returns>
-        public async Task<IReadOnlyList<CouncilKnowledgeEntry>> GetEntriesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetEntriesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default) =>
+            ReadEntriesAsync(includeArchived, take, false, cancellationToken);
+
+        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetGlobalReferenceEntriesAsync(int take = 100, CancellationToken cancellationToken = default) =>
+            ReadEntriesAsync(false, take, true, cancellationToken);
+
+        private async Task<IReadOnlyList<CouncilKnowledgeEntry>> ReadEntriesAsync(bool includeArchived, int take, bool globalReferencesOnly, CancellationToken cancellationToken)
         {
             try
             {
@@ -79,6 +105,7 @@ namespace LocalGPT.Services
 
                 var now = DateTime.UtcNow;
                 var query = db.CouncilKnowledgeEntries.AsNoTracking();
+                if (globalReferencesOnly) query = query.Where(entry => !entry.ProjectTopicLinks.Any());
                 if (!includeArchived)
                     query = query.Where(entry =>
                         !entry.IsArchived &&
@@ -264,7 +291,7 @@ namespace LocalGPT.Services
         {
             try
             {
-                var entries = await GetEntriesAsync(includeArchived: false, take, cancellationToken).ConfigureAwait(false);
+                var entries = await ReadEntriesAsync(false, take, true, cancellationToken).ConfigureAwait(false);
                 if (entries.Count == 0)
                     return string.Empty;
 

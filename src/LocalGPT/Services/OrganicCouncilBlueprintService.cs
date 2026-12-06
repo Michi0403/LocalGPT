@@ -69,10 +69,9 @@ public sealed class OrganicCouncilBlueprintService(
     try
     {
             ArgumentNullException.ThrowIfNull(request);
-            var team = await FindTeamAsync(request.CouncilTeamKey, cancellationToken).ConfigureAwait(false)
-                ?? await FindTeamAsync("general", cancellationToken).ConfigureAwait(false)
+            var team = request.NativeAssessmentTeam ?? await FindTeamAsync(request.CouncilTeamKey, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("No enabled council team configuration is available.");
-            var usesBuiltInWorkflow = team.IsSystemSeed && !team.IsUserModified && team.WorkflowSteps.Count > 0 && team.WorkflowSteps.All(step => step.UseBuiltInBehavior);
+            var usesBuiltInWorkflow = request.NativeAssessmentTeam is null && team.IsSystemSeed && !team.IsUserModified && team.WorkflowSteps.Count > 0 && team.WorkflowSteps.All(step => step.UseBuiltInBehavior);
             var builder = new StringBuilder()
                 .AppendLine($"Council team: {team.DisplayName} ({team.Key})")
                 .AppendLine(team.Purpose)

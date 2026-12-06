@@ -1,0 +1,81 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+
+namespace LocalGPT.Services;
+
+/// <summary>Human Collaboration approves exact evidence IDs, family assignments, a frozen experiment, or a specific policy transition.</summary>
+public sealed class NutsNeuralPolicyFunction(NutsNeuralPolicyService policies, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+{
+    public DxaichatFunctionInfo Descriptor { get; } = new("localgpt.nuts.policy", "POST", "/api/dxai/functions/localgpt.nuts.policy/invoke",
+        "Train, freeze, assess, activate or roll back a versioned neural Council role policy.",
+        "scope identifies the exact team, role, project/revision and evaluator. train takes a recipe and reviewed receipt IDs with task families and validation split. freeze takes the candidate SHA, ordinary Council conditions digest, distinct unseen families and expected sandbox stdout digests. assess, activate and rollback take the frozen trialId. Functional effects are read directly from the Council and sandbox.",
+        "Writes versioned learning and approval records to the profile. A frozen trial can select the candidate only for its held-out tasks. Activation requires a qualifying paired comparison.",
+        IsReadOnly: false, AvailableToAi: true, RequiresHumanConfirmation: true, SupportsDirectInvocation: true,
+        SupportsAutomaticInvocation: false, SupportsDeferredApprovalRequest: true, ApprovalRequiredBeforeCompletion: true, Source: "DIHandler",
+        ParameterSchemaJson: """
+        {"type":"object","required":["action","scope"],"additionalProperties":false,"properties":{
+        "action":{"type":"string","enum":["train","freeze","assess","activate","rollback"]},
+        "scope":{"type":"object","required":["teamKey","role","evaluator","evaluatorRevision"],"properties":{"teamKey":{"type":"string"},"role":{"type":"string"},"projectId":{"type":["string","null"]},"projectRevisionId":{"type":["string","null"]},"evaluator":{"type":"string"},"evaluatorRevision":{"type":"string"}}},
+        "recipe":{"type":"object","required":["hiddenUnits","epochs","learningRate","seed"],"properties":{"hiddenUnits":{"type":"integer"},"epochs":{"type":"integer"},"learningRate":{"type":"number"},"seed":{"type":"integer"}}},
+        "dataset":{"type":"array","items":{"type":"object","required":["evidenceId","family","validation"],"properties":{"evidenceId":{"type":"string"},"family":{"type":"string"},"validation":{"type":"boolean"}}}},
+        "policy":{"type":"string"},"trialId":{"type":"string"},
+        "trial":{"type":"object","required":["conditionsSha256","minimumGain","repetitions","sandboxProviderId","languageKey","runtime","families"],"properties":{"conditionsSha256":{"type":"string"},"minimumGain":{"type":"number"},"repetitions":{"type":"integer"},"sandboxProviderId":{"type":"string"},"languageKey":{"type":"string"},"runtime":{"type":"string"},"families":{"type":"array","items":{"type":"object","required":["id","promptSha256","negativeControl","expectedOutputSha256"],"properties":{"id":{"type":"string"},"promptSha256":{"type":"string"},"negativeControl":{"type":"boolean"},"expectedOutputSha256":{"type":"string"}}}}}}}}
+        """);
+
+    public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
+    {
+        if (!request.UserConfirmed || request.OperationId is not Guid operation || operation == Guid.Empty)
+            return json.InvalidParameters("This operation requires an exact Human Collaboration approval.");
+        try
+        {
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+            };
+            var command = request.Parameters.Deserialize<NutsApprovedPolicyCommand>(options)
+                ?? throw new JsonException();
+            return json.Success(await policies.ApplyAsync(operation, command, cancellationToken).ConfigureAwait(false));
+        }
+        catch (JsonException)
+        {
+            return json.InvalidParameters("The policy parameters do not match the typed command schema.");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return json.InvalidParameters(ex.Message);
+        }
+    }
+}
+
+/// <summary>Operator inspection provides admission IDs and revision history without exposing evaluator oracles to Council members.</summary>
+public sealed class NutsNeuralInspectFunction(NutsNeuralPolicyService policies, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+{
+    public DxaichatFunctionInfo Descriptor { get; } = new("localgpt.nuts.inspect", "POST", "/api/dxai/functions/localgpt.nuts.inspect/invoke",
+        "Inspects scoped neural training candidates and policy decisions, 50 receipts and journal records per page.",
+        "Supply scope with teamKey, role, projectId, projectRevisionId, evaluator, evaluatorRevision and a zero-based page. Supply policy for the dataset, recipe and weights, or trialId for the approved family and execution contracts.",
+        "Read-only operator inspection.", IsReadOnly: true, AvailableToAi: false, SupportsDirectInvocation: true,
+        SupportsAutomaticInvocation: false, Source: "DIHandler", ParameterSchemaJson: """
+        {"type":"object","required":["scope"],"additionalProperties":false,"properties":{"scope":{"type":"object","required":["teamKey","role","evaluator","evaluatorRevision"],"properties":{"teamKey":{"type":"string"},"role":{"type":"string"},"projectId":{"type":["string","null"]},"projectRevisionId":{"type":["string","null"]},"evaluator":{"type":"string"},"evaluatorRevision":{"type":"string"}}},"page":{"type":"integer","minimum":0,"maximum":10000},"policy":{"type":"string"},"trialId":{"type":"string"}}}
+        """);
+
+    public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (!request.Parameters.TryGetProperty("scope", out var value)) return json.InvalidParameters("Supply a policy scope.");
+            var scope = value.Deserialize<NutsPolicyScope>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (scope == null || string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role))
+                return json.InvalidParameters("Supply the exact Council team and role.");
+            int page = request.Parameters.TryGetProperty("page", out var item) ? item.GetInt32() : 0;
+            var policy = request.Parameters.TryGetProperty("policy", out var revision) ? revision.GetString() : null;
+            Guid? trial = request.Parameters.TryGetProperty("trialId", out var id) ? id.GetGuid() : null;
+            return json.Success(await policies.InspectAsync(scope, page, cancellationToken, policy, trial).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
+        {
+            return json.InvalidParameters("Supply a valid scope and page with Council learning enabled.");
+        }
+    }
+}

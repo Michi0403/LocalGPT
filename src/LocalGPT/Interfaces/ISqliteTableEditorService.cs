@@ -12,6 +12,8 @@ namespace LocalGPT.Interfaces
         /// </summary>
         /// <value>The database path value exposed by <see cref="ISqliteTableEditorService"/>.</value>
         string DatabasePath { get; }
+        /// <summary>Whether this is an execution journal whose owning service validates its writes.</summary>
+        bool IsLearningJournal(string? tableName);
         /// <summary>
         /// Retrieves tables as part of the sqlite table editor service workflow, applying the service's runtime policy, state management, and diagnostics as required.
         /// </summary>

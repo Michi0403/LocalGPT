@@ -41,6 +41,7 @@
 @inject ICouncilLiveSessionService CouncilLiveSessions
 @inject ICouncilSpoolerService CouncilSpooler
 @inject IProviderModelBenchmarkService BenchmarkHistory
+@inject NativeNutsAssessmentService NativeNutsHistory
 @inject ICouncilRunConfigurationService CouncilRunConfigurations
 @inject ICouncilHardwareRoadConfigurationService CouncilHardwareRoads
 @inject IServiceScopeFactory ServiceScopeFactory
@@ -253,6 +254,7 @@
                 <span class="memory-status">@modelStatus</span>
             }
         </div>
+        <CouncilLearningCandidates />
         <ProviderModelBenchmarkCouncilPanel Models="SelectedCouncilProviderModels"
                                             BenchmarkApplied="OnChatBenchmarkCouncilAppliedAsync"
                                             PerformancePresetSaved="OnBenchmarkPerformancePresetSavedAsync"

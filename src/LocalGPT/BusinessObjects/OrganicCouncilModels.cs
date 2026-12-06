@@ -13,7 +13,9 @@ public enum CouncilRoleAiSelectionMode
     /// <summary>Assigns only the exact provider-qualified models saved on the role.</summary>
     AssignedModels,
     /// <summary>Chooses a deterministic-random count from the exact provider-qualified role pool, cycling the pool fairly when the requested count exceeds the number of distinct saved models.</summary>
-    AssignedModelsRandomRange
+    AssignedModelsRandomRange,
+    /// <summary>Allows a qualified neural policy or frozen comparison to rank exact role-compatible routes.</summary>
+    NeuralRankedRange
 }
 
 /// <summary>Defines how a human participant may join a Council role.</summary>

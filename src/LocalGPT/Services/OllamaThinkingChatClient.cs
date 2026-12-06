@@ -58,6 +58,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// Stores the internal keep alive state used by <see cref="OllamaThinkingChatClient"/> while executing its surrounding workflow.
     /// </summary>
     private readonly string keepAlive;
+    private readonly CouncilContextDelivery? contextDelivery;
     /// <summary>
     /// Stores the internal context length state used by <see cref="OllamaThinkingChatClient"/> while executing its surrounding workflow.
     /// </summary>
@@ -133,6 +134,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// <param name="automaticFunctionAllowList">Optional native-function preference/allow-list. Null or empty advertises all registered automatic-safe functions; a nonempty list advertises the named functions. The Council policy determines whether names are preferences or a strict boundary.</param>
     /// <param name="sessionContext">Optional scoped chat/project identity propagated into provider-native automatic DXFunction calls.</param>
     /// <param name="fitContextToRequest">Whether to use the smallest measured allocation within the selected road for normal inference.</param>
+    /// <param name="contextDelivery">Captures the actual body of each Council HTTP call, including corrective turns.</param>
     /// <param name="councilExecutionIdentity">Run-owned project binding, when this client runs inside a Council phase.</param>
     public OllamaThinkingChatClient(
         OllamaCoreOptions options,
@@ -152,9 +154,10 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
         IReadOnlyCollection<string>? automaticFunctionAllowList = null,
         IChatSessionContext? sessionContext = null,
         bool fitContextToRequest = false,
-        CouncilExecutionIdentity? councilExecutionIdentity = null)
+        CouncilExecutionIdentity? councilExecutionIdentity = null, CouncilContextDelivery? contextDelivery = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        this.contextDelivery = contextDelivery;
         this.fitContextToRequest = fitContextToRequest;
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.councilRuntime = councilRuntime ?? throw new ArgumentNullException(nameof(councilRuntime));

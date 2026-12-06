@@ -598,6 +598,7 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
         VisibleContentHtmlEncoded = source.VisibleContentHtmlEncoded,
         FileWorkInstruction = source.FileWorkInstruction,
         FileWorkReceiptJson = source.FileWorkReceiptJson,
+        ProjectContext = source.ProjectContext,
         VerifiedWorkspaceReadMetadataJson = source.VerifiedWorkspaceReadMetadataJson,
         WorkflowStepKey = source.WorkflowStepKey,
         WorkflowRevision = source.WorkflowRevision,

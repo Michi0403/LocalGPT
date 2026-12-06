@@ -25,6 +25,8 @@ public partial class IsolatedCompilerWorkbench : IDisposable
     private string selectedSandboxLanguage = "hyperlight-python";
     /// <summary>Editable source to review before launching a guest.</summary>
     private string sandboxSource = string.Empty;
+    private bool checkSandboxOutput;
+    private string expectedSandboxOutput = string.Empty;
     /// <summary>Visible feedback for the current generation or execution operation.</summary>
     private string sandboxFeedback = string.Empty;
     /// <summary>Namespace of the staged CodeDOM test type.</summary>
@@ -104,7 +106,7 @@ public partial class IsolatedCompilerWorkbench : IDisposable
                 selectedSandboxLanguage,
                 sandboxSource,
                 sandboxCodeDomDerived && selectedSandboxLanguage == "hyperlight-csharp" ? "CodeDOM-derived" : "Manual",
-                UserConfirmed: true);
+                UserConfirmed: true) { ExpectedStandardOutput = checkSandboxOutput ? expectedSandboxOutput : null };
             var run = SandboxRuns.Start(request);
             sandboxFeedback = $"Isolated {run.Runtime} run queued for session {run.SessionId.ToString("N")[..8]}. The run continues if you leave this page.";
         }

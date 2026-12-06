@@ -14,7 +14,7 @@ public sealed class NutsBenchmarkAssessment(
     internal const int MaximumScenarioCharacters = 262_144;
     internal const int MaximumCases = 256;
     internal const int MaximumAnswerProperties = 32;
-    private readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { AllowDuplicateProperties = false };
     private readonly JsonSerializerOptions EditorJsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     internal string Serialize(NutsBenchmarkScenario scenario) => JsonSerializer.Serialize(scenario, EditorJsonOptions);
@@ -102,7 +102,7 @@ public sealed class NutsBenchmarkAssessment(
                 foreach (var item in role)
                 {
                     var name = item.Name.Trim();
-                    if (!results.TryGetValue(name, out var result) || !string.IsNullOrEmpty(result.Error))
+                    if (!results.TryGetValue(name, out var result) || !string.IsNullOrEmpty(result.Error) || result.NutsAnswerCorrect is null)
                         unmeasured.Add(name);
                     else if (result.NutsAnswerCorrect == true)
                     {
@@ -344,11 +344,9 @@ public sealed class NutsBenchmarkAssessment(
                     return (false, false);
                 normalized = normalized[(firstLine + 1)..^3].Trim();
             }
-            using var document = JsonDocument.Parse(normalized);
+            using var document = JsonDocument.Parse(normalized, new JsonDocumentOptions { AllowDuplicateProperties = false });
             var answer = document.RootElement;
-            var formatValid = answer.ValueKind == JsonValueKind.Object
-                && answer.EnumerateObject().Select(property => property.Name).Distinct(StringComparer.Ordinal).Count()
-                    == answer.EnumerateObject().Count();
+            var formatValid = answer.ValueKind == JsonValueKind.Object;
             return (formatValid, formatValid && expected.All(pair =>
                 answer.TryGetProperty(pair.Key, out var value) && JsonElement.DeepEquals(value, pair.Value)));
         }

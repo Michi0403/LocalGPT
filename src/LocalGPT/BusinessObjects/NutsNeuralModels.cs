@@ -1,0 +1,43 @@
+namespace LocalGPT.BusinessObjects;
+
+/// <summary>Append-only training, trial, inference, and activation records in the application profile.</summary>
+public sealed class NutsNeuralRecord
+{
+    public long Sequence { get; set; }
+    public string Key { get; set; } = "";
+    public string Scope { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Payload { get; set; } = "";
+}
+
+public sealed record NutsPolicyScope(string TeamKey, string Role, Guid? ProjectId, Guid? ProjectRevisionId,
+    string Evaluator, string EvaluatorRevision);
+public sealed record NutsRouteRevision(string RouteKey, string ModelRevision);
+
+/// <summary>The human identifies equivalent task wordings by family. Objective targets and hashes come from the receiver.</summary>
+public sealed record NutsDatasetSelection(string EvidenceId, string Family, bool Validation);
+public sealed record NutsTrainingExample(string EvidenceId, Guid RunId, string Family, bool Validation,
+    NutsRouteRevision Route, string PromptSha256, string SourceSha256, bool Passed, string EvidenceKind);
+public sealed record NutsTrainingRecipe(int HiddenUnits, int Epochs, double LearningRate, int Seed);
+public sealed record NutsRankerWeights(double[][] Input, double[] HiddenBias, double[] Output, double OutputBias);
+public sealed record NutsTrainedPolicy(int SchemaVersion, NutsPolicyScope Scope, string DatasetSha256,
+    NutsTrainingRecipe Recipe, IReadOnlyList<NutsTrainingExample> Examples, IReadOnlyList<NutsRouteRevision> Routes,
+    NutsRankerWeights Weights, double ValidationLogLoss);
+
+/// <summary>Expected functional result fixed by the reviewer before the Council receives the task.</summary>
+public sealed record NutsFunctionalFamily(string Id, string PromptSha256, bool NegativeControl, string ExpectedOutputSha256);
+public sealed record NutsTrialSpecification(string ConditionsSha256, double MinimumGain, int Repetitions,
+    string SandboxProviderId, string LanguageKey, string Runtime, IReadOnlyList<NutsFunctionalFamily> Families);
+internal sealed record NutsPolicyTrial(NutsTransferManifest Manifest, NutsTrialSpecification Specification);
+internal sealed record NutsPolicyDecision(string Policy, string Previous, Guid TrialId, string ConditionsSha256, string Action);
+internal sealed record NutsPolicySelection(Guid RunId, DateTimeOffset StartedUtc, string ConditionsSha256, string PromptSha256,
+    string Revision, IReadOnlyList<NutsRouteRevision> Selected, IReadOnlyList<string> Baseline,
+    IReadOnlyDictionary<string, double> Scores, Guid? TrialId, string? Family, int Repetition, bool Candidate,
+    IReadOnlyList<NutsRouteRevision> Eligible, string Reason);
+internal sealed record NutsSandboxBinding(Guid GuestRunId, Guid CouncilRunId, Guid TrialId, string SourceReceiptId,
+    string SourceSha256, string ExpectedOutputSha256, string InputConditionsSha256);
+internal sealed record NutsSandboxObservation(NutsSandboxBinding Binding, string? ObservedOutputSha256,
+    string EvaluatorRevision, string Status, int? ExitCode, bool? Passed);
+internal sealed record NutsApprovedPolicyCommand(string Action, NutsPolicyScope? Scope = null,
+    NutsTrainingRecipe? Recipe = null, IReadOnlyList<NutsDatasetSelection>? Dataset = null,
+    string? Policy = null, NutsTrialSpecification? Trial = null, Guid? TrialId = null);

@@ -54,7 +54,7 @@ namespace LocalGPT.Services
                 var currentState = "No LocalGPT project was selected. The review targets an isolated generated artifact workspace only.";
                 if (result.ProjectId is Guid projectId)
                 {
-                    var projectBriefing = await projectService.BuildProjectBriefingAsync(projectId, result.ProjectTopicId, cancellationToken).ConfigureAwait(false);
+                    var projectBriefing = await projectService.BuildProjectBriefingAsync(projectId, result.ProjectTopicId, cancellationToken, result.ProjectRevisionId).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(projectBriefing))
                         currentState = projectBriefing;
                 }

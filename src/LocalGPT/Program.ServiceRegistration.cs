@@ -271,6 +271,7 @@ namespace LocalGPT
                 builder.Services.AddScoped<IChatMemoryService, EfChatMemoryService>();
                 builder.Services.AddScoped<IApplicationLogReaderService, ApplicationLogReaderService>();
                 builder.Services.AddScoped<ICouncilKnowledgeService, CouncilKnowledgeService>();
+                builder.Services.AddSingleton<CouncilLearningCandidateService>();
                 builder.Services.AddScoped<ILearningProjectWorkspaceSyncService, LearningProjectWorkspaceSyncService>();
                 builder.Services.AddScoped<IProjectRepositoryLearningService, ProjectRepositoryLearningService>();
                 builder.Services.AddScoped<ILearningRoundService, LearningRoundService>();
@@ -427,7 +428,11 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IProviderModelReviewerPolicyService, ProviderModelReviewerPolicyService>();
                 builder.Services.AddScoped<IProviderModelBenchmarkService, ProviderModelBenchmarkService>();
                 builder.Services.AddScoped<NutsBenchmarkAssessment>();
+                builder.Services.AddScoped<NativeNutsAssessmentService>();
                 builder.Services.AddScoped<ModelAdapterRevisionService>();
+                builder.Services.AddSingleton<NutsNeuralRanker>();
+                builder.Services.AddSingleton<NutsTransferEvaluation>();
+                builder.Services.AddSingleton<NutsNeuralPolicyService>();
                 builder.Services.AddScoped<ICouncilBenchmarkCalibrationService, CouncilBenchmarkCalibrationService>();
                 builder.Services.AddScoped<IGoalRecoveryHelperService, LocalGPT.Services.GoalExecution.GoalRecoveryHelperService>();
                 builder.Services.AddScoped<IMultiModelCouncilService, MultiModelCouncilService>();

@@ -17,6 +17,9 @@
 <label for="sourceFile">Load one local source file (optional)</label><input id="sourceFile" type="file" accept=".c,.cc,.cpp,.cxx,.txt" disabled>
 <label for="source">Source code (not uploaded)</label>
 <textarea id="source" rows="12" spellcheck="false" disabled></textarea>
+<label><input id="checkOutput" type="checkbox" disabled> Check expected stdout on execution</label>
+<div id="expectedOutputFields" hidden><label for="expectedOutput">Expected stdout (line endings and one final newline are normalized)</label>
+<textarea id="expectedOutput" rows="3" spellcheck="false" disabled></textarea></div>
 <div class="actions"><button id="compile" disabled>Compile to WASM</button><button id="run" disabled>Execute compiled module</button><button id="stop" disabled>Stop browser worker</button></div>
 <label for="moduleFile">Or load an existing WASM module for explicit execution</label><input id="moduleFile" type="file" accept=".wasm" disabled>
 <div class="actions"><a id="moduleDownload" hidden download="workshop.wasm">Download WASM</a><a id="receiptDownload" hidden download="browser-execution-receipt.json">Download local receipt</a></div>

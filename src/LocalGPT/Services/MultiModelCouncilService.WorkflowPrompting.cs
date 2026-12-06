@@ -272,7 +272,7 @@ namespace LocalGPT.Services
                 try
                 {
                     using var participantCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, roundSkipToken);
-                    using (ambientContext.PushCouncil(result.RunId, round, phase, executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId)))
+                    using (ambientContext.PushCouncil(result.RunId, round, phase, executionIdentity: result.ExecutionIdentity()))
                     {
                         participantStep = await RunParticipantAsync(
                             baseUri,

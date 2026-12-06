@@ -106,10 +106,9 @@ internal sealed class ProviderBenchmarkAnswerChecks
 
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
             var settings = document.RootElement;
             return settings.ValueKind == JsonValueKind.Object &&
-                settings.EnumerateObject().Select(property => property.Name).Distinct(StringComparer.Ordinal).Count() == settings.EnumerateObject().Count() &&
                 IsPositiveInteger(settings, "contextTokens") && IsPositiveInteger(settings, "outputTokens") &&
                 IsPositiveInteger(settings, "parallelModels") && settings.GetProperty("outputTokens").GetInt32() <= settings.GetProperty("contextTokens").GetInt32() &&
                 settings.TryGetProperty("reason", out var reason) && reason.ValueKind == JsonValueKind.String &&

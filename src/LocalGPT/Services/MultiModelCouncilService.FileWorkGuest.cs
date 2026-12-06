@@ -71,6 +71,12 @@ public sealed partial class MultiModelCouncilService
                             ? null : $"Guest execution did not produce a complete file: {guest.Status}; exit={guest.ExitCode}; truncated={guest.OutputTruncated}; {guest.Diagnostic}";
                         var receipt = await codeGenerationWorkflow.CompleteDraftFileAsync(result.RunId, packet.Assignment,
                             packet.Assignment.ModelName, string.Empty, diagnostic, cancellationToken, guest).ConfigureAwait(false);
+                        await learningCandidates.ObserveAsync(request, result, authored, "GuestRuntime",
+                            diagnostic is null ? "council.guest.clean-exit" : "council.guest.incomplete",
+                            null, cancellationToken, authored.ModelName, guest.SourceSha256).ConfigureAwait(false);
+                        if (diagnostic is null && receipt.GuestRunId == guest.RunId && !string.IsNullOrWhiteSpace(receipt.Sha256))
+                            await learningCandidates.ObserveAsync(request, result, authored, "CommittedSource",
+                                "council.source.commit", null, cancellationToken, authored.ModelName, receipt.Sha256).ConfigureAwait(false);
                         request.ProgressMessage?.Invoke(JsonSerializer.Serialize(new { receipt.RelativePath, receipt.GuestRunId, receipt.Sha256, receipt.Diagnostic }));
                         return;
                     }

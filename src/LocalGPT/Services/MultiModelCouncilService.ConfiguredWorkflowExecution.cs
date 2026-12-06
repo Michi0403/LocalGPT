@@ -852,7 +852,7 @@ namespace LocalGPT.Services
                         selectedModel, OneWireHardwareKind.Auto, -1, "Automatic", $"auto:{selectedModel}",
                         request.ResourceLoadPercent, request.MaxOutputTokens, maxContextTokens, ollamaNumGpu, 1);
                 MultiModelCouncilStep? step;
-                using (ambientContext.PushCouncil(result.RunId, directive.Round, phase, executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId)))
+                using (ambientContext.PushCouncil(result.RunId, directive.Round, phase, executionIdentity: result.ExecutionIdentity()))
                 {
                     step = await RunParticipantAsync(
                         baseUri,

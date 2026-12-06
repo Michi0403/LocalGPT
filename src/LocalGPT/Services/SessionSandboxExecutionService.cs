@@ -21,6 +21,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
     private const int MaximumSavedRuns = 200;
 
     private readonly ILogger<SessionSandboxExecutionService> logger;
+    private readonly NutsNeuralPolicyService? neuralPolicy;
     private readonly Dictionary<string, ISessionSandboxExecutionProvider> providers;
     private readonly ConcurrentDictionary<Guid, RunState> runs = new();
     private readonly CancellationTokenSource shutdown = new();
@@ -41,9 +42,21 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
     public SessionSandboxExecutionService(
         IEnumerable<ISessionSandboxExecutionProvider> availableProviders,
         ILogger<SessionSandboxExecutionService> logger,
-        IPlatformRuntimeService platformRuntime)
+        IPlatformRuntimeService platformRuntime,
+        NutsNeuralPolicyService? neuralPolicy = null)
+        : this(availableProviders, logger, platformRuntime, neuralPolicy, LocalGptApplicationDataPaths.ResolveUserPath("sandbox-sessions"))
+    {
+    }
+
+    internal SessionSandboxExecutionService(
+        IEnumerable<ISessionSandboxExecutionProvider> availableProviders,
+        ILogger<SessionSandboxExecutionService> logger,
+        IPlatformRuntimeService platformRuntime,
+        NutsNeuralPolicyService? neuralPolicy,
+        string sessionDirectory)
     {
         this.logger = logger;
+        this.neuralPolicy = neuralPolicy;
         providers = availableProviders.ToDictionary(item => item.Id, StringComparer.Ordinal);
         var bundleRoot = Path.Combine(AppContext.BaseDirectory, "hyperlight");
         var cli = Path.Combine(bundleRoot, "bin", platformRuntime.GetNativeExecutableName("hluk"));
@@ -60,8 +73,8 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                     missing is null ? "Provisioned. SHA-256 is checked before each run." :
                         $"Missing Hyperlight {missing} from this application bundle.");
             }).ToArray();
-        evidenceDirectory = LocalGptApplicationDataPaths.ResolveUserPath("sandbox-sessions", "runs");
-        temporaryDirectory = LocalGptApplicationDataPaths.ResolveUserPath("sandbox-sessions", "workspace");
+        evidenceDirectory = Path.Combine(sessionDirectory, "runs");
+        temporaryDirectory = Path.Combine(sessionDirectory, "workspace");
         LoadEvidence();
     }
 
@@ -110,6 +123,8 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             throw new ArgumentException("Enter source before requesting execution.", nameof(request));
         if (request.Source.Length > (generated ? 900_000 : MaximumSourceCharacters))
             throw new ArgumentException("The submitted source exceeds the isolated execution size limit.", nameof(request));
+        if (request.ExpectedStandardOutput?.Length > MaximumCapturedCharactersPerStream)
+            throw new ArgumentException("Expected stdout exceeds the sandbox capture limit.", nameof(request));
         var language = Languages.FirstOrDefault(item => item.Key == request.LanguageKey)
             ?? throw new InvalidOperationException("No registered sandbox provider supports the selected language.");
         var provider = providers[language.ProviderId];
@@ -129,13 +144,16 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                 ProviderId = provider.Id, LanguageKey = language.Key, Runtime = language.Runtime,
                 StartedUtc = DateTimeOffset.UtcNow, Status = "Queued",
                 SourceKind = generated || request.SourceKind == "CodeDOM-derived" ? request.SourceKind : "Manual",
-                SourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Source)))
+                SourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Source))),
+                OutputEvaluatorRevision = request.ExpectedStandardOutput is null ? null : SessionSandboxRunSnapshot.StdoutEvaluatorRevision,
+                ExpectedOutputSha256 = request.ExpectedStandardOutput is { } expected ? OutputDigest(expected) : null
             };
             state = new RunState(snapshot);
             runs[snapshot.RunId] = state;
         }
 
         Persist(snapshot);
+        ObserveSandbox(snapshot);
         SignalChanged();
         // The execution lifetime belongs to this singleton; never await it in a UI event handler.
         state.ExecutionTask = Task.Run(() => ExecuteAsync(state, provider, language, request.Source));
@@ -191,6 +209,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             Set(state, item => item with { Status = "Running" });
             var stdout = CaptureStreamAsync(process.StandardOutput, state, isError: false);
             var stderr = CaptureStreamAsync(process.StandardError, state, isError: true);
+            var streamsDrained = true;
             try
             {
                 await process.WaitForExitAsync(linked.Token).ConfigureAwait(false);
@@ -224,12 +243,18 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             {
                 // Draining must not prevent the host shutdown from completing if the provider is stuck.
                 try { await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false); }
-                catch (TimeoutException) { logger.LogWarning("Sandbox output streams did not close within the bounded grace period for {RunId}.", runId); }
+                catch (TimeoutException)
+                {
+                    streamsDrained = false;
+                    logger.LogWarning("Sandbox output streams did not close within the bounded grace period for {RunId}.", runId);
+                }
             }
             Set(state, item => item with
             {
                 Status = process.ExitCode == 0 ? "Completed" : "Failed",
                 ExitCode = process.ExitCode,
+                ObservedOutputSha256 = process.ExitCode == 0 && streamsDrained && !item.OutputTruncated && item.ExpectedOutputSha256 is not null
+                    ? OutputDigest(item.StandardOutput) : null,
                 CompletedUtc = DateTimeOffset.UtcNow,
                 Diagnostic = process.ExitCode == 0 ? "Guest completed successfully." :
                     "Isolated runtime returned a nonzero exit code; inspect the captured stderr."
@@ -295,8 +320,21 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         SessionSandboxRunSnapshot snapshot;
         lock (state.Sync) snapshot = state.Snapshot = update(state.Snapshot);
         Persist(snapshot);
-        if (IsTerminal(snapshot.Status)) PruneCompletedHistory();
+        if (IsTerminal(snapshot.Status))
+        {
+            ObserveSandbox(snapshot);
+            PruneCompletedHistory();
+        }
         SignalChanged();
+    }
+
+    private void ObserveSandbox(SessionSandboxRunSnapshot snapshot)
+    {
+        try { neuralPolicy?.ObserveSandbox(snapshot); }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not record sandbox trial observation for run {RunId}.", snapshot.RunId);
+        }
     }
 
     private void PruneCompletedHistory()
@@ -319,6 +357,13 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                 logger.LogWarning(exception, "Unable to remove expired sandbox evidence {RunId}.", item.RunId);
             }
         }
+    }
+
+    private string OutputDigest(string value)
+    {
+        var normalized = value.Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (normalized.EndsWith('\n')) normalized = normalized[..^1];
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
     }
 
     private void LoadEvidence()

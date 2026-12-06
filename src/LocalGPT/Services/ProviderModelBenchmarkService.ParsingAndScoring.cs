@@ -22,14 +22,6 @@ namespace LocalGPT.Services
         try
         {
             var normalized = value ?? string.Empty;
-            for (var decodePass = 0; decodePass < 2; decodePass++)
-            {
-                var decoded = WebUtility.HtmlDecode(normalized);
-                if (string.Equals(decoded, normalized, StringComparison.Ordinal))
-                    break;
-                normalized = decoded;
-            }
-
             var searchOffset = 0;
             while (searchOffset < normalized.Length)
             {
@@ -55,8 +47,7 @@ namespace LocalGPT.Services
                         candidate,
                         new JsonDocumentOptions
                         {
-                            CommentHandling = JsonCommentHandling.Skip,
-                            AllowTrailingCommas = true
+                            AllowDuplicateProperties = false
                         });
                     return document.RootElement.ValueKind == JsonValueKind.Object;
                 }

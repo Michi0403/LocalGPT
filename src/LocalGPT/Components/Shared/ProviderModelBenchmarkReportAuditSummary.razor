@@ -12,11 +12,17 @@
     <div class="benchmark-audit-summary-grid">
         <span><b>@Coverage.SuccessfulTargetCount/@Coverage.AttemptedTargetCount</b> targets with a successful measured recommendation</span>
         <span><b>@(Coverage.RequestedTargetCount?.ToString() ?? "Unknown")</b> requested routes</span>
+        <span><b>@(Coverage.EligibleTargetCount?.ToString() ?? "Unknown")</b> eligible routes</span>
         <span><b>@(Coverage.BlockedTargetCount?.ToString() ?? "Unknown")</b> routes blocked before dispatch</span>
         <span><b>@(Coverage.PlannedTaskCount?.ToString() ?? "Unknown")</b> planned cases on admitted routes</span>
         <span><b>@Coverage.AttemptedTaskCount</b> cases with a recorded provider attempt</span>
         <span><b>@Coverage.SuccessfulTaskCount</b> cases passing operational checks</span>
+        <span><b>@Coverage.OperationalOnlyTaskCount</b> completed cases with operational evidence only</span>
         <span><b>@Coverage.CorrectTaskCount of @Coverage.MeasurableTaskCount</b> correct among deterministically scored cases</span>
+        <span><b>@Coverage.FirstAttemptPassedCount of @Coverage.FirstAttemptAssessedCount</b> correct among recorded first-attempt verdicts</span>
+        <span><b>@Coverage.IncorrectTaskCount</b> incorrect final answers</span>
+        <span><b>@Coverage.CancelledTaskCount</b> cases cancelled during execution</span>
+        <span><b>@(Coverage.UnmeasuredTaskCount?.ToString() ?? "Unknown")</b> planned cases without a determinable outcome</span>
         <span><b>@Coverage.OperationallyBlockedTaskCount</b> cases blocked by recorded provider or execution failures</span>
         <span><b>@Coverage.ProviderCallCount</b> provider call attempts including retries</span>
         <span><b>@Coverage.UnresolvedTargetCount</b> unresolved provider-qualified targets</span>

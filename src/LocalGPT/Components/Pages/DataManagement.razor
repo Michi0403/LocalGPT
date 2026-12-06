@@ -350,7 +350,7 @@
                                                 <div class="data-management-editor-scroll">
                                                     @if (!CanEditCurrentTable)
                                                     {
-                                                        <p class="alert alert-warning">@T("DataManagement.Protected", "Internal migration metadata is available for inspection, but editing is protected.")</p>
+                                                        <p class="alert alert-warning">@T("DataManagement.InspectionOnly", "This table is available for inspection.")</p>
                                                     }
                                                     @if (SelectedTable.Parents.Count > 0 || SelectedTable.Children.Count > 0)
                                                     {

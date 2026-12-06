@@ -1,0 +1,178 @@
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+using LocalGPT.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+
+internal static class NativeAssessmentRecovery
+{
+    internal static async Task RunAsync()
+    {
+        await VerifyLargeSelectionAsync();
+        var temp = Path.GetFullPath(Path.GetTempPath());
+        var root = Path.Combine(temp, $"native-council-{Guid.NewGuid():N}");
+        var assessmentId = Guid.NewGuid();
+        var folder = Path.Combine(root, assessmentId.ToString("N"));
+        var received = new List<Guid>();
+        var archive = new Dictionary<Guid, CouncilSpoolerSnapshot>();
+        var team = new OrganicCouncilTeamDefinition { Key = "fixture", Roles = [new() { Role = "author" }] };
+        var teams = FixtureProxy.Create<ICouncilTeamConfigurationService>((name, _) => name switch
+        {
+            "GetTeamsAsync" => Task.FromResult<IReadOnlyList<OrganicCouncilTeamDefinition>>([team]),
+            "FindTeamAsync" => Task.FromResult(team),
+            _ => throw new UnexpectedMethodException(name)
+        });
+        var routes = new[] { "http://127.0.0.1:31001", "http://127.0.0.1:31002" }
+            .Select(endpoint => new MultiModelCouncilModelCandidate("fixture", "Ollama", endpoint, true, true, true, null)).ToList();
+        var providers = FixtureProxy.Create<IProviderModelRuntimeService>((name, _) => name == "GetCandidatesAsync"
+            ? Task.FromResult<IReadOnlyList<MultiModelCouncilModelCandidate>>(routes) : throw new UnexpectedMethodException(name));
+        var emptySpooler = FixtureProxy.Create<ICouncilSpoolerService>((name, _) => name == "GetSnapshot" ? null : throw new UnexpectedMethodException(name));
+        var spooler = FixtureProxy.Create<ICouncilSpoolerService>((name, args) => name == "GetSnapshot"
+            ? archive.GetValueOrDefault((Guid)args![0]!) : throw new UnexpectedMethodException(name));
+        using var cancel = new CancellationTokenSource();
+        var subjects = routes.Select(candidate => candidate.ToReference()).ToList();
+        var councils = FixtureProxy.Create<IMultiModelCouncilService>((name, args) =>
+        {
+            if (name != "RunAsync") throw new UnexpectedMethodException(name);
+            var request = (MultiModelCouncilRequest)args![0]!;
+            Check(request.ChatRunId == request.RunId && request.CouncilTeamKey == team.Key && request.UseOrganicCouncilWorkflow == true
+                && request.PreserveSelectedTeam == true && request.ModelSelections.Select(route => route.SelectionKey).SequenceEqual(subjects.Select(route => route.SelectionKey))
+                && request.MaxContextTokens == 4096 && request.MaxOutputTokens == 512 && !request.Prompt.Contains("secret answer"),
+                "native request preserves routes, budgets, team, rejoin identity and withheld key");
+            received.Add(request.RunId);
+            archive.Add(request.RunId, new() { RunId = request.RunId, Status = "Completed", ChatRunId = request.RunId });
+            if (received.Count == 1) cancel.Cancel();
+            return Task.FromResult(new MultiModelCouncilResult
+            {
+                RunId = request.RunId, CouncilTeamKey = team.Key, ModelSelections = request.ModelSelections,
+                Steps = [new() { Role = "author", ModelName = subjects[0].SelectionKey, ProviderName = "Ollama",
+                    ProviderModelName = "fixture", VisibleContent = """{"expected":"secret answer"}""",
+                    EffectiveMaxContextTokens = 4096, EffectiveMaxOutputTokens = 512 }]
+            });
+        });
+        NativeNutsAssessmentService Service(ICouncilSpoolerService live) => new(councils, teams,
+            new NutsBenchmarkAssessment(teams, providers, NullLogger<NutsBenchmarkAssessment>.Instance), null!, providers, live, root);
+        var omitted = new List<ProviderModelReference>();
+        var scenario = new NutsBenchmarkScenario
+        {
+            Name = "Codex testing native recovery", ScenarioId = Guid.NewGuid(), Revision = 1, HeldOut = true,
+            Cases = new[] { "first", "second", "unknown-dispatch" }.Select(name => new NutsBenchmarkCase
+            {
+                Name = name, TeamKey = team.Key, Role = "author", Prompt = "Return the fixture value.",
+                Expected = new() { ["expected"] = JsonSerializer.SerializeToElement("secret answer") }
+            }).ToList()
+        };
+        var run = Method("RunAsync");
+        var callbackType = run.GetParameters()[10].ParameterType;
+        var callback = Expression.Lambda(callbackType, Expression.Constant(Task.CompletedTask, typeof(Task)),
+            Expression.Parameter(callbackType.GenericTypeArguments[0])).Compile();
+        try
+        {
+            try
+            {
+                await Invoke(run, Service(spooler), assessmentId, scenario, subjects, omitted, null, 0, 1, 4096, 512, 30, callback, cancel.Token);
+                throw new InvalidOperationException("Cancellation was lost.");
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            var manifestFile = Path.Combine(folder, "manifest.json");
+            var frozenBytes = File.ReadAllBytes(manifestFile);
+            using var manifest = JsonDocument.Parse(frozenBytes);
+            var plan = manifest.RootElement.GetProperty("Cases").EnumerateArray().Select(c => c.GetProperty("RunId").GetGuid()).ToArray();
+            Check(received.SequenceEqual([plan[0]]), "cancellation leaves undispatched cases untouched");
+            File.WriteAllText(Path.Combine(folder, $"{plan[2]:N}-dispatch.json"), "{}");
+            var resumed = Service(spooler);
+            await Invoke(Method("ResumeAsync"), resumed, assessmentId, callback, CancellationToken.None);
+            await Invoke(Method("ResumeAsync"), Service(emptySpooler), assessmentId, callback, CancellationToken.None);
+            Check(received.SequenceEqual([plan[0], plan[1]]) && File.ReadAllBytes(manifestFile).SequenceEqual(frozenBytes),
+                "restart preserves exact plan and never redispatches completed or uncertain cases");
+            var loaded = await Invoke(Method("LoadAsync"), Service(emptySpooler), assessmentId, CancellationToken.None);
+            var result = JsonSerializer.SerializeToElement(loaded, loaded!.GetType()).GetProperty("Cases");
+            Check(result[0].GetProperty("Outcomes")[0].GetProperty("Status").GetString() == "Correct" &&
+                !result[0].GetProperty("Outcomes")[0].GetProperty("ReviewCountMet").GetBoolean() &&
+                result[0].GetProperty("Outcomes")[1].GetProperty("Status").GetString() == "Unmeasured" &&
+                result[1].GetProperty("ProviderTurns").GetArrayLength() == 1 && result[2].GetProperty("Outcomes").GetArrayLength() == 0,
+                "only observed role answers receive measurement, missing reviewers remain visible");
+            var transcript = (CouncilSpoolerSnapshot?)await Invoke(Method("LoadTranscriptAsync"), Service(emptySpooler), plan[0], CancellationToken.None);
+            Check(transcript?.RunId == plan[0] && transcript.ChatRunId == plan[0], "restart rejoins the persisted native Chat transcript");
+            Console.WriteLine("Passed native assessment cancellation, restart, route fidelity, Chat transcript and missing-evidence controls using a fixture Council.");
+        }
+        finally
+        {
+            if (Directory.Exists(root) && string.Equals(Path.GetDirectoryName(Path.GetFullPath(root)), Path.TrimEndingDirectorySeparator(temp), StringComparison.OrdinalIgnoreCase))
+                Directory.Delete(root, true);
+        }
+    }
+
+    private static async Task VerifyLargeSelectionAsync()
+    {
+        const int count = 96;
+        var maximum = count;
+        var routes = Enumerable.Range(1, count).Select(i =>
+            new MultiModelCouncilModelCandidate("shared-name", "Ollama", $"http://127.0.0.1:{22000 + i}", true, true, true, null)).ToList();
+        var provider = FixtureProxy.Create<IProviderModelRuntimeService>((name, _) => name switch
+        {
+            "GetCandidatesAsync" => Task.FromResult<IReadOnlyList<MultiModelCouncilModelCandidate>>(routes),
+            "Remember" => null,
+            _ => throw new UnexpectedMethodException(name)
+        });
+        var policy = FixtureProxy.Create<ILocalGptRuntimePolicyDataService>((name, args) =>
+            name == "GetInt" && (string?)args![0] == "MaxParticipants" ? maximum : throw new UnexpectedMethodException(name));
+        var catalog = new LocalGptCatalogService(policy, NullLogger<LocalGptCatalogService>.Instance);
+        var type = typeof(MultiModelCouncilService);
+        // Only the three collaborators of this private selector are needed by the fixture.
+        var selector = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        type.GetField("logger", flags)!.SetValue(selector, NullLogger<MultiModelCouncilService>.Instance);
+        type.GetField("catalog", flags)!.SetValue(selector, catalog);
+        type.GetField("providerModels", flags)!.SetValue(selector, provider);
+        Task<List<string>> Select(MultiModelCouncilRequest request) =>
+            (Task<List<string>>)type.GetMethod("SelectParticipantsAsync", flags)!.Invoke(selector, [request, "", CancellationToken.None])!;
+        MultiModelCouncilRequest Request() => new() { ModelSelections = routes.Select(candidate => candidate.ToReference()).ToList() };
+        var accepted = Request();
+        accepted.CouncilLeaderModelName = routes[^1].SelectionKey;
+        var result = await Select(accepted);
+        Check(result.SequenceEqual(routes.Select(route => route.SelectionKey)) && accepted.CouncilLeaderModelName == routes[^1].SelectionKey,
+            "96 same-name models on distinct endpoints keep exact order and last selected leader");
+        maximum = count - 1;
+        try { await Select(Request()); throw new InvalidOperationException("Selector truncated an explicit request."); }
+        catch (InvalidOperationException failure) when (failure.GetType().Name == "CouncilModelSelectionException") { }
+        maximum = count;
+        var ambiguous = Request();
+        ambiguous.CouncilLeaderModelName = "shared-name";
+        try { await Select(ambiguous); throw new InvalidOperationException("Selector guessed an ambiguous leader."); }
+        catch (InvalidOperationException failure) when (failure.GetType().Name == "CouncilModelSelectionException") { }
+        Console.WriteLine("Passed native participant selection for 96 same-name routes, explicit capacity rejection and ambiguous leader rejection.");
+    }
+
+    private static MethodInfo Method(string name) => typeof(NativeNutsAssessmentService).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    private static async Task<object?> Invoke(MethodInfo method, NativeNutsAssessmentService service, params object?[] args)
+    {
+        var task = (Task)method.Invoke(service, args)!;
+        await task;
+        return task.GetType().GetProperty("Result")?.GetValue(task);
+    }
+
+    private static void Check(bool success, string label)
+    {
+        if (!success) throw new InvalidOperationException(label);
+    }
+}
+
+public class FixtureProxy : DispatchProxy
+{
+    private Func<string, object?[]?, object?> handler = null!;
+
+    public static T Create<T>(Func<string, object?[]?, object?> handler) where T : class
+    {
+        var proxy = Create<T, FixtureProxy>();
+        ((FixtureProxy)(object)proxy).handler = handler;
+        return proxy;
+    }
+
+    protected override object? Invoke(MethodInfo? method, object?[]? args) => handler(method!.Name, args);
+}
+
+internal sealed class UnexpectedMethodException(string name) : Exception(name);

@@ -316,6 +316,12 @@
                             Link reason
                             <DxTextBox @bind-Text="ProjectKnowledgeLinkReason" />
                         </label>
+                        <DxCheckBox @bind-Checked="allowCouncilContext">Allow Council participants on this project to receive this verified note</DxCheckBox>
+                        @if (allowCouncilContext)
+                        {
+                            <label>Limit to Council role (leave empty for all roles)<DxTextBox @bind-Text="contextRole" /></label>
+                            <DxCheckBox @bind-Checked="bindContextRevision">Limit to the current project revision</DxCheckBox>
+                        }
                         <div class="run-row">
                             <DxButton Text="Link to project topic"
                                       RenderStyle="ButtonRenderStyle.Primary"
@@ -332,6 +338,7 @@
                                     <article class="relationship-card">
                                         <div>
                                             <strong>@link.DisplayName</strong>
+                                            <small>@(link.CouncilContextConsentJson is null ? "Council delivery disabled" : "Council consent recorded for this link")</small>
                                             @if (!string.IsNullOrWhiteSpace(link.LinkReason))
                                             {
                                                 <small>@link.LinkReason</small>
@@ -422,7 +429,7 @@
             <DxButton Text="New Row"
                       RenderStyle="ButtonRenderStyle.Primary"
                       RenderStyleMode="ButtonRenderStyleMode.Outline"
-                      Enabled="@(!isBusy && CurrentTable is not null)"
+                      Enabled="@(!isBusy && CurrentTable is not null && !TableEditor.IsLearningJournal(CurrentTable.TableName))"
                       Click="NewSqliteRow" />
         </div>
 
@@ -475,7 +482,7 @@
                     {
                         var value = GetEditValue(column.Name);
                         var editorKind = GetEditorKind(column, value);
-                        var readOnly = column.IsPrimaryKey && SelectedRow is not null;
+                        var readOnly = TableEditor.IsLearningJournal(CurrentTable.TableName) || column.IsPrimaryKey && SelectedRow is not null;
                         <div class="sqlite-field-editor" title="@GridPresentation.BuildColumnTitle(column, Logger)">
                             <div class="sqlite-field-heading">
                                 <label>@column.Name <small>@column.Type@if (column.IsPrimaryKey) { <text> primary key</text> }</small></label>
@@ -521,12 +528,12 @@
                         <DxButton Text="Save Row"
                                   RenderStyle="ButtonRenderStyle.Primary"
                                   RenderStyleMode="ButtonRenderStyleMode.Contained"
-                                  Enabled="@(!isBusy && CurrentTable is not null)"
+                                  Enabled="@(!isBusy && CurrentTable is not null && !TableEditor.IsLearningJournal(CurrentTable.TableName))"
                                   Click="SaveSqliteRowAsync" />
                         <DxButton Text="Delete Row"
                                   RenderStyle="ButtonRenderStyle.Danger"
                                   RenderStyleMode="ButtonRenderStyleMode.Outline"
-                                  Enabled="@(!isBusy && SelectedRow is not null)"
+                                  Enabled="@(!isBusy && CurrentTable is not null && SelectedRow is not null && !TableEditor.IsLearningJournal(CurrentTable.TableName))"
                                   Click="DeleteSqliteRowAsync" />
                     </div>
                 </div>

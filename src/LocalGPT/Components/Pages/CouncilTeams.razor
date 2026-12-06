@@ -341,11 +341,11 @@
                             @if (UsesRandomParticipantCount(role) && role.HumanParticipationMode != HumanParticipationMode.HumanOnly)
                             {
                                 <label>
-                                    <span>@(role.AiSelectionMode == CouncilRoleAiSelectionMode.AssignedModelsRandomRange ? "Minimum pool invocations" : "Minimum random AI participants")</span>
+                                    <span>@(role.AiSelectionMode == CouncilRoleAiSelectionMode.AssignedModelsRandomRange ? "Minimum pool invocations" : "Minimum AI participants")</span>
                                     <DxSpinEdit @bind-Value="role.MinimumAiParticipants" CssClass="localgpt-editor" MinValue="1" />
                                 </label>
                                 <label>
-                                    <span>@(role.AiSelectionMode == CouncilRoleAiSelectionMode.AssignedModelsRandomRange ? "Maximum pool invocations" : "Maximum random AI participants")</span>
+                                    <span>@(role.AiSelectionMode == CouncilRoleAiSelectionMode.AssignedModelsRandomRange ? "Maximum pool invocations" : "Maximum AI participants")</span>
                                     <DxSpinEdit @bind-Value="role.MaximumAiParticipants" CssClass="localgpt-editor" MinValue="1" />
                                 </label>
                             }

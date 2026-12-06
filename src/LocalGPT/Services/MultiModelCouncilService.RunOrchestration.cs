@@ -32,9 +32,8 @@ namespace LocalGPT.Services
                     throw new InvalidOperationException("The council needs a prompt.");
 
                 publisherMediaDelivery.TrackRun(request.OneWireCorrelationId, request.ChatRunId ?? request.RunId, request.RunId);
-                var organicTeam = await organicCouncilBlueprints.FindTeamAsync(request.CouncilTeamKey, cancellationToken).ConfigureAwait(false)
-                    ?? await organicCouncilBlueprints.FindTeamAsync("general", cancellationToken).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("No enabled organic council team is available.");
+                var organicTeam = request.NativeAssessmentTeam ?? await organicCouncilBlueprints.FindTeamAsync(request.CouncilTeamKey, cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"The requested Council team '{request.CouncilTeamKey}' is unavailable. Select an enabled team.");
                 var callerModelKeys = request.ModelSelections.Select(model => model.SelectionKey)
                     .Concat(request.ModelNames)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -43,6 +42,8 @@ namespace LocalGPT.Services
                     .Where(key => !callerModelKeys.Contains(key))
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var baseUri = councilText.MultiModelCouncilServiceNormalizeEndpoint(request.BaseUri ?? optionsRoot.CurrentValue.AICore?.OllamaCore?.Uri ?? catalog.DefaultOllamaUri, logger);
+                if (request.NativeAssessmentTeam is not null && teamAddedKeys.Count != 0)
+                    throw new CouncilModelSelectionException("The selected team binds additional routes. Select each required route explicitly before starting a native assessment.");
                 var selectedParticipants = await SelectParticipantsAsync(request, baseUri, cancellationToken).ConfigureAwait(false);
                 await providerModels.InspectSelectedModelCapabilitiesAsync(request.ModelSelections, cancellationToken).ConfigureAwait(false);
                 var specialists = request.ModelSelections.Where(model => !model.CanParticipateInChat).ToList();
@@ -145,6 +146,7 @@ namespace LocalGPT.Services
                 councilSpooler.Begin(result);
                 request.StreamUpdate?.Invoke($"\n<!-- localgpt-council-evidence:{result.RunId:N} -->\n\n");
 
+                var requestedNewProject = request.ProjectId is null || request.CreateProjectForRun;
                 var provisioning = organicTeam.ProjectProvisioningMode;
                 var gameProjectRequired = provisioning == CouncilProjectProvisioningMode.EnsureGameProject;
                 var createConfiguredProject = request.ProjectId is null &&
@@ -176,12 +178,14 @@ namespace LocalGPT.Services
                     {
                         if (gameProjectRequired)
                             throw new InvalidOperationException($"The selected Game project {requestedProjectId} is missing or archived. Select an active Game project or clear the selection to create a new one before the Council starts.");
-                        result.Warnings.Add($"The selected project {requestedProjectId} was not found or is archived. The council run will continue without project context.");
+                        throw new InvalidOperationException($"The selected project {requestedProjectId} is missing or archived.");
                     }
                     else
                     {
                         if (gameProjectRequired && !project.Project.IsGameProject)
                             throw new InvalidOperationException($"The selected project {requestedProjectId} is not a Game project. Select a Game project or clear the selection to create one.");
+                        if (request.ProjectRevisionId is Guid revision && !project.Revisions.Any(item => item.Id == revision))
+                            throw new InvalidOperationException("The selected revision does not belong to this Council project.");
                         result.ProjectId = requestedProjectId;
                         result.ProjectRevisionId = request.ProjectRevisionId ?? project.Revisions.FirstOrDefault(item => item.IsCurrent)?.Id;
                         if (request.ProjectTopicId is Guid requestedTopicId)
@@ -189,11 +193,15 @@ namespace LocalGPT.Services
                             if (project.Topics.Any(topic => topic.Id == requestedTopicId && topic.IsUserApproved))
                                 result.ProjectTopicId = requestedTopicId;
                             else
-                                result.Warnings.Add($"The selected project topic {requestedTopicId} was not found or is not user-approved. It will not be linked.");
+                                throw new InvalidOperationException($"The selected project topic {requestedTopicId} is unavailable for this project.");
                         }
                     }
                 }
+                request.ProjectId = result.ProjectId;
+                request.ProjectTopicId = result.ProjectTopicId;
+                request.ProjectRevisionId = result.ProjectRevisionId;
                 councilSpooler.UpdateIdentity(result);
+                await learningCandidates.RememberRunAsync(request, result, cancellationToken).ConfigureAwait(false);
                 if (participants.Count < 2)
                     result.Warnings.Add("Only one council model is selected. Add another provider-qualified model on Install or Chat for real cross-model negotiation.");
                 var participatingAiHostCount = participants
@@ -243,10 +251,11 @@ namespace LocalGPT.Services
                 // user request, selected continuation, policy and missing requirements; use targeted reads.
                 var compactSourcePreparation = sourceWorkPolicy.Enabled &&
                     string.Equals(organicTeam.Key, sourceWorkPolicy.TeamKey, StringComparison.OrdinalIgnoreCase) &&
-                    (request.ProjectId is null || request.CreateProjectForRun) && request.AttachedWorkspaceNames.Count == 0 &&
+                    requestedNewProject && request.AttachedWorkspaceNames.Count == 0 &&
                     organicTeam.WorkflowSteps.Any(step => step.IsEnabled && step.Key == sourceWorkPolicy.PlanStepKey) &&
                     organicTeam.WorkflowSteps.Any(step => step.IsEnabled && step.Key == sourceWorkPolicy.GenerationStepKey) &&
                     organicTeam.WorkflowSteps.Any(step => step.IsEnabled && step.Key == sourceWorkPolicy.VerificationStepKey);
+                result.AllowProjectKnowledge = request.IncludeMemory && !roleIsolatedContext && !compactSourcePreparation && !request.GoalRecoveryCompactContext;
                 var sharedContextTokens = modelRoutes.Values.Select(route => route.EffectiveMaxContextTokens)
                     .DefaultIfEmpty(maxContextTokens).Min();
                 var compactSharedContext = sharedContextTokens <= 8192;
@@ -260,7 +269,7 @@ namespace LocalGPT.Services
                       "Use only advertised capabilities and request exact action approval where required. Pending approvals are not completed work. " +
                       "Continue independent work where possible, report actual outcomes, and provide a visible answer."
                     : await bootstrapService.BuildBootstrapPromptAsync(cancellationToken, sharedContextTokens,
-                        request.IncludeMemory && !request.GoalRecoveryCompactContext && !compactSourcePreparation).ConfigureAwait(false);
+                        request.IncludeMemory && !result.ProjectId.HasValue && !request.GoalRecoveryCompactContext && !compactSourcePreparation).ConfigureAwait(false);
 
                 void AppendSharedReference(string heading, string content, bool preferExcerpt = false)
                 {
@@ -340,7 +349,7 @@ namespace LocalGPT.Services
                 if (!roleIsolatedContext && !compactSourcePreparation && result.ProjectId is Guid projectId)
                 {
                     var projectBriefing = await projectService
-                        .BuildProjectBriefingAsync(projectId, result.ProjectTopicId, cancellationToken)
+                        .BuildProjectBriefingAsync(projectId, result.ProjectTopicId, cancellationToken, result.ProjectRevisionId)
                         .ConfigureAwait(false);
                     AppendSharedReference("User-selected project", projectBriefing, preferExcerpt: true);
                     var architectureBriefing = await projectArchitecture
@@ -356,7 +365,7 @@ namespace LocalGPT.Services
                 }
 
                 string baseBootstrap;
-                if (UsesBuiltInCouncilWorkflow(organicTeam))
+                if (request.NativeAssessmentTeam is null && UsesBuiltInCouncilWorkflow(organicTeam))
                 {
                 var readinessTranscript = string.Empty;
                 var includeReadinessInWorkflowContext = false;
@@ -431,7 +440,7 @@ namespace LocalGPT.Services
                 }
                 var preparationBootstrap = await PrepareHumanHeartbeatAsync(result, request, 0, "Expert preparation", bootstrap, cancellationToken).ConfigureAwait(false);
                 MultiModelCouncilStep? preparationStep;
-                using (ambientContext.PushCouncil(result.RunId, 0, "Expert preparation", executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId)))
+                using (ambientContext.PushCouncil(result.RunId, 0, "Expert preparation", executionIdentity: result.ExecutionIdentity()))
                 {
                     preparationStep = await RunParticipantAsync(
                         baseUri, leaderModel, participants, 0, "Expert preparation", "RegEx, database, language, science and domain preparation expert",
@@ -461,7 +470,7 @@ namespace LocalGPT.Services
 
                 var leaderBootstrap = await PrepareHumanHeartbeatAsync(result, request, 0, "Leader synthesis", bootstrap, cancellationToken).ConfigureAwait(false);
                 MultiModelCouncilStep? leaderStep;
-                using (ambientContext.PushCouncil(result.RunId, 0, "Leader synthesis", executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId)))
+                using (ambientContext.PushCouncil(result.RunId, 0, "Leader synthesis", executionIdentity: result.ExecutionIdentity()))
                 {
                     leaderStep = await RunParticipantAsync(
                         baseUri, leaderModel, participants, 0, "Leader synthesis", "Council leader, scheduler and UML work-order synthesizer",
@@ -582,6 +591,11 @@ namespace LocalGPT.Services
                         modelRoutes,
                         request.AllowParallelHardwareRoads,
                         cancellationToken).ConfigureAwait(false);
+                    if (participants.Count > 1)
+                        foreach (var review in result.Steps.Where(item => item.Round == phaseRound && item.Phase == phaseName &&
+                            string.IsNullOrWhiteSpace(item.Error) && !string.IsNullOrWhiteSpace(item.VisibleContent)))
+                            await learningCandidates.ObserveAsync(request, result, review, "PeerReview", "council.legacy-peer-review",
+                                null, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (critiqueRounds == 0 && participants.Count == 1)
@@ -627,7 +641,7 @@ namespace LocalGPT.Services
                     MultiModelCouncilStep? consensusStep;
                     try
                     {
-                        using (ambientContext.PushCouncil(result.RunId, consensusRound, "Consensus", executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId)))
+                        using (ambientContext.PushCouncil(result.RunId, consensusRound, "Consensus", executionIdentity: result.ExecutionIdentity()))
                         {
                             consensusStep = await RunParticipantAsync(
                                 baseUri,
@@ -687,7 +701,7 @@ namespace LocalGPT.Services
                             result,
                             participants.Where(model => !string.Equals(model, consensusModel, StringComparison.OrdinalIgnoreCase)).ToList());
                         MultiModelCouncilStep? verificationStep;
-                        using (ambientContext.PushCouncil(result.RunId, verificationRound, "Verification", executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId)))
+                        using (ambientContext.PushCouncil(result.RunId, verificationRound, "Verification", executionIdentity: result.ExecutionIdentity()))
                         {
                             verificationStep = await RunParticipantAsync(
                                 baseUri,
@@ -720,6 +734,8 @@ namespace LocalGPT.Services
                         }
                         else
                         {
+                            await learningCandidates.ObserveAsync(request, result, verificationStep, "IndependentReview",
+                                "council.consensus-verification", null, cancellationToken, consensusStep.ModelName).ConfigureAwait(false);
                             result.FinalAnswer = $"{consensusContent}{Environment.NewLine}{Environment.NewLine}## Peer verification{Environment.NewLine}{verificationStep.VisibleContent.Trim()}{verificationEvidence}".Trim();
                         }
                     }
@@ -764,7 +780,7 @@ namespace LocalGPT.Services
                     var integrationVerificationPrompt = await promptConfig.GetPromptAsync("CouncilLegacyVerification", cancellationToken: cancellationToken).ConfigureAwait(false);
                     var integrationModel = SelectHealthyParticipant(result, participants);
                     MultiModelCouncilStep? humanIntegrationStep;
-                    using (ambientContext.PushCouncil(result.RunId, finalHumanRound, "Human follow-up integration", executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId)))
+                    using (ambientContext.PushCouncil(result.RunId, finalHumanRound, "Human follow-up integration", executionIdentity: result.ExecutionIdentity()))
                     {
                         humanIntegrationStep = await RunParticipantAsync(
                             baseUri,
@@ -877,7 +893,7 @@ namespace LocalGPT.Services
                         step.WorkflowStepKey == synthesis.Key && string.IsNullOrEmpty(step.Error) &&
                         participants.Contains(step.ModelName, StringComparer.OrdinalIgnoreCase));
                     if (!artifactPlan.Found && synthesis is not null && author is not null &&
-                        (request.ProjectId is null || request.CreateProjectForRun) && request.AttachedWorkspaceNames.Count == 0)
+                        requestedNewProject && request.AttachedWorkspaceNames.Count == 0)
                     {
                         var prompts = await LoadWorkflowPromptsAsync(cancellationToken).ConfigureAwait(false);
                         if (prompts.TryGetValue("CouncilWorkflowArtifactPlanRecovery", out var artifactInstruction))
@@ -893,6 +909,9 @@ namespace LocalGPT.Services
                                 try
                                 {
                                     var payload = ReadFileWorkJson<CodeGenerationReviewPayload>(ReadFileWorkAnswer(reply));
+                                    await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
+                                        "council.artifact-source-plan.schema", payload.Files is { Count: > 0 } && payload.Outputs is { Count: > 0 },
+                                        cancellationToken).ConfigureAwait(false);
                                     if (payload.Files is { Count: > 0 } && payload.Outputs is { Count: > 0 })
                                     {
                                         payload.CodeDomTypes ??= [];
@@ -904,7 +923,8 @@ namespace LocalGPT.Services
                                 }
                                 catch (System.Text.Json.JsonException)
                                 {
-                                    // The exact-response parser already recorded the malformed response without its contents.
+                                    await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
+                                        "council.artifact-source-plan.schema", false, cancellationToken).ConfigureAwait(false);
                                 }
                             }
                         }
@@ -970,7 +990,10 @@ namespace LocalGPT.Services
                 await WriteMissingFeatureReportAsync(result, CancellationToken.None).ConfigureAwait(false);
 
                 if (request.SaveToMemory)
+                {
+                    await learningCandidates.CompleteRunAsync(request, result, cancellationToken).ConfigureAwait(false);
                     result.MemoryConversationId = await SaveToMemoryAsync(request, result, continuedConversation, CancellationToken.None).ConfigureAwait(false);
+                }
 
                 councilSpooler.Complete(result);
 
@@ -1023,7 +1046,10 @@ namespace LocalGPT.Services
                 failedResult.LogPath = await WriteLogAsync(failedResult, CancellationToken.None, logger).ConfigureAwait(false);
                 await WriteMissingFeatureReportAsync(failedResult, CancellationToken.None).ConfigureAwait(false);
                 if (request is { SaveToMemory: true } failedRequest)
+                {
+                    await learningCandidates.CompleteRunAsync(failedRequest, failedResult, cancellationToken).ConfigureAwait(false);
                     failedResult.MemoryConversationId = await SaveToMemoryAsync(failedRequest, failedResult, null, CancellationToken.None).ConfigureAwait(false);
+                }
                 councilSpooler.Complete(failedResult, failed: true);
                 return failedResult;
             }

@@ -1,0 +1,107 @@
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+
+if (args is ["--interrupt-fixture", var root, var run])
+{
+    await new BenchmarkFaultQualification(root).RunCaseAsync("interrupt", Guid.Parse(run));
+    return;
+}
+
+var model = new ProviderModelReference { ModelName = "case-fixture" };
+var small = new ProviderBenchmarkPlannedProfile(model.SelectionKey, "same name", 512, 64, null);
+var large = small with { ContextTokens = 1024 };
+var report = new ProviderModelBenchmarkReport
+{
+    RequestedTargets = [model.SelectionKey, "unavailable"],
+    EffectiveTargets = [model.SelectionKey],
+    BlockedTargets = ["unavailable"],
+    PlannedTasksPerProfile = ["retry", "wrong", "text", "offline"],
+    PlannedProfiles = [small, large],
+    Targets = [new()
+    {
+        Model = model, Profiles = [new()
+        {
+            ProfileName = small.ProfileName, ContextTokens = small.ContextTokens, OutputTokens = small.OutputTokens,
+            Tasks = [
+                new() { TaskName = "retry", AttemptCount = 2, ResponseCompleted = true, AnswerCorrect = true, Succeeded = true,
+                    Attempts = [new(1, DateTimeOffset.UnixEpoch, 1, ProviderBenchmarkTaskFailure.WrongAnswer, false),
+                        new(2, DateTimeOffset.UnixEpoch, 1, null, true)] },
+                new() { TaskName = "wrong", AttemptCount = 1, AnswerCorrect = false },
+                new() { TaskName = "text", AttemptCount = 1, Succeeded = true, ResponseCompleted = true },
+                new() { TaskName = "offline", AttemptCount = 1, Failure = ProviderBenchmarkTaskFailure.ProviderConnectionFailure }
+            ]
+        }]
+    }],
+    UnlinkedTasks = [
+        new(model.SelectionKey, large.ProfileName, 1, new() { TaskName = "retry", PlannedProfile = large, AttemptCount = 1, Failure = ProviderBenchmarkTaskFailure.Cancelled }),
+        new(model.SelectionKey, small.ProfileName, 1, new() { TaskName = "retry", PlannedProfile = small, AttemptCount = 2, AnswerCorrect = true }),
+        new(model.SelectionKey, large.ProfileName, 2, new() { TaskName = "wrong", AttemptCount = 1, AnswerCorrect = true }),
+        new("foreign-route", large.ProfileName, 2, new() { TaskName = "wrong", PlannedProfile = large, AttemptCount = 1, AnswerCorrect = true })
+    ]
+};
+var recovered = JsonSerializer.Deserialize<ProviderModelBenchmarkReport>(JsonSerializer.Serialize(report))!;
+var coverage = new ProviderModelBenchmarkCoverageSnapshot(recovered);
+Require(coverage.RequestedTargetCount == 2 && coverage.EligibleTargetCount == 1 && coverage.BlockedTargetCount == 1, "Route denominators");
+Require(coverage.PlannedTaskCount == 8 && coverage.AttemptedTaskCount == 5 && coverage.ProviderCallCount == 6, "Case and call denominators");
+Require(coverage.FirstAttemptPassedCount == 0 && coverage.FirstAttemptAssessedCount == 1, "First-attempt verdict");
+Require(coverage.CorrectTaskCount == 1 && coverage.IncorrectTaskCount == 1 && coverage.MeasurableTaskCount == 2, "Final answer verdicts");
+Require(coverage.OperationalOnlyTaskCount == 1 && coverage.OperationallyBlockedTaskCount == 1 && coverage.CancelledTaskCount == 1, "Non-answer dispositions");
+Require(coverage.UnmatchedTaskReceiptCount == 3 && coverage.UnmeasuredTaskCount == 3, "Duplicate, ambiguous and foreign receipts");
+Require(coverage.PlannedCases!.Select(row => row.Disposition).SequenceEqual([
+    ProviderBenchmarkCaseDisposition.Passed, ProviderBenchmarkCaseDisposition.Failed, ProviderBenchmarkCaseDisposition.Operational,
+    ProviderBenchmarkCaseDisposition.Blocked, ProviderBenchmarkCaseDisposition.Cancelled, ProviderBenchmarkCaseDisposition.Unmeasured,
+    ProviderBenchmarkCaseDisposition.Unmeasured, ProviderBenchmarkCaseDisposition.Unmeasured]), "One disposition in plan order");
+Require(new ProviderModelBenchmarkCoverageSnapshot(new()).PlannedCases is null, "Unknown historical plan");
+Console.WriteLine("Passed 8 planned cases, 6 calls, 3 rejected receipts and legacy unknown-plan controls.");
+
+var faultCases = new[]
+{
+    ProviderBenchmarkTaskFailure.TimedOut, ProviderBenchmarkTaskFailure.RepetitionStopped,
+    ProviderBenchmarkTaskFailure.ProviderHttpFailure, ProviderBenchmarkTaskFailure.ProviderConnectionFailure,
+    ProviderBenchmarkTaskFailure.NoAnswer, ProviderBenchmarkTaskFailure.ProviderFailure
+};
+var faultReport = new ProviderModelBenchmarkReport
+{
+    PlannedTasksPerProfile = [.. faultCases.Select(fault => fault.ToString()), "interrupted"], PlannedProfiles = [small],
+    UnlinkedTasks = faultCases.Select((fault, index) => new ProviderBenchmarkUnlinkedTask(model.SelectionKey, small.ProfileName,
+        index + 1, new() { TaskName = fault.ToString(), PlannedProfile = small, Failure = fault,
+            AttemptCount = fault == ProviderBenchmarkTaskFailure.ProviderFailure ? 0 : 1 })).ToList()
+};
+faultReport.UnlinkedTasks.Add(new(model.SelectionKey, small.ProfileName, faultCases.Length + 1,
+    new() { TaskName = "interrupted", PlannedProfile = small, AttemptCount = 1, ResponseCompleted = false,
+        Attempts = [new(1, DateTimeOffset.UnixEpoch, 0, null, null, Completed: false)] }));
+var interrupted = JsonSerializer.Deserialize<ProviderModelBenchmarkReport>(JsonSerializer.Serialize(faultReport))!;
+var faults = new ProviderModelBenchmarkCoverageSnapshot(interrupted);
+Require(faults.OperationallyBlockedTaskCount == 6 && faults.UnmeasuredTaskCount == 1 && faults.AttemptedTaskCount == 6 &&
+    faults.ProviderCallCount == 6 && faults.FirstAttemptAssessedCount == 0 && faults.MeasurableTaskCount == 0 &&
+    interrupted.UnlinkedTasks![^1].Task.Attempts![0].Completed == false, "Retained interrupted call and qualified fault counts");
+Console.WriteLine("Passed 6 typed operational fault projections and an in-flight call recovery control.");
+
+var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("15"u8));
+var sandbox = new SessionSandboxRunSnapshot
+{
+    SessionId = Guid.NewGuid(), RunId = Guid.NewGuid(), ProviderId = "fixture", LanguageKey = "fixture", Runtime = "fixture",
+    Status = "Completed", ExitCode = 0, StartedUtc = DateTimeOffset.UnixEpoch, CompletedUtc = DateTimeOffset.UnixEpoch,
+    OutputEvaluatorRevision = SessionSandboxRunSnapshot.StdoutEvaluatorRevision, ExpectedOutputSha256 = digest, ObservedOutputSha256 = digest
+};
+Require(sandbox.OutputMatchesExpected == true, "Matching complete stdout");
+Require((sandbox with { ObservedOutputSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("10"u8)) }).OutputMatchesExpected == false, "Wrong zero-exit output");
+foreach (var incomplete in new[] { sandbox with { OutputTruncated = true }, sandbox with { ExpectedOutputSha256 = null },
+    sandbox with { ObservedOutputSha256 = null }, sandbox with { Status = "Interrupted" }, sandbox with { ExitCode = 1 },
+    sandbox with { CompletedUtc = null }, sandbox with { OutputEvaluatorRevision = null } })
+    Require(incomplete.OutputMatchesExpected is null, "Incomplete output evidence");
+Console.WriteLine("Passed correct, incorrect and 7 unmeasured stdout receipt controls.");
+
+if (args is ["--guest-fixtures", var directory])
+    await new GuestQualification().RunAsync(Path.GetFullPath(directory));
+else if (args.Length == 0)
+{
+    var faultDirectory = Directory.CreateTempSubdirectory("nuts-stream-faults-");
+    try { await new BenchmarkFaultQualification(faultDirectory.FullName).VerifyAsync(); }
+    finally { faultDirectory.Delete(recursive: true); }
+}
+
+void Require(bool condition, string check)
+{
+    if (!condition) throw new InvalidOperationException(check);
+}

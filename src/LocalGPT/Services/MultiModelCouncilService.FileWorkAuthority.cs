@@ -39,9 +39,10 @@ public sealed partial class MultiModelCouncilService
                     MatchingValidatedSdk = sdkInventory.Any(item => item.IsEnabled && item.LastValidationSucceeded && item.MatchesRequestedChannel),
                     InvalidDefault = sdkInventory.Any(item => item.IsEnabled && item.IsDefaultForLanguage && !item.LastValidationSucceeded) });
 
-                var entries = await knowledgeService.GetEntriesAsync(includeArchived: false,
+                var entries = request.IncludeMemory && result.ProjectId == null && !request.GoalRecoveryCompactContext
+                    ? await knowledgeService.GetGlobalReferenceEntriesAsync(
                     take: runtimePolicy.GetJson<ServiceQueryRuntimeParameters>("ServiceQueryRuntimeParametersJson").KnowledgeMaximum,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    cancellationToken: cancellationToken).ConfigureAwait(false) : [];
                 var references = entries.Where(entry => entry.IsUserApproved && entry.ReviewStatus == "Current" &&
                         entry.VerificationStatus == "SourceBacked" && string.IsNullOrWhiteSpace(entry.StalenessReason) &&
                         (entry.Topic.Contains(".NET", StringComparison.OrdinalIgnoreCase) || entry.Topic.Contains("Blazor", StringComparison.OrdinalIgnoreCase)))

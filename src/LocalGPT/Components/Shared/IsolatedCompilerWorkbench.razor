@@ -56,6 +56,13 @@
             <label class="session-sandbox-source-label">Source to debug or test in the selected runtime
                 <DxMemo @bind-Text="@sandboxSource" BindValueMode="BindValueMode.OnInput" Rows="7" NullText="Paste code to run inside a Hyperlight micro-VM" />
             </label>
+            <DxCheckBox @bind-Checked="checkSandboxOutput">Check expected stdout</DxCheckBox>
+            @if (checkSandboxOutput)
+            {
+                <label>Expected stdout (line endings and one final newline are normalized)
+                    <DxMemo @bind-Text="@expectedSandboxOutput" BindValueMode="BindValueMode.OnInput" Rows="3" />
+                </label>
+            }
             <div class="session-sandbox-buttons">
                 <DxButton Text="Run inside sandbox" RenderStyle="ButtonRenderStyle.Primary" Click="StartSandboxExecutionAsync" />
                 <DxButton Text="Refresh sandboxes" Click="RefreshSandboxExecutionAsync" />
@@ -78,6 +85,10 @@
                     </div>
                     <small>@sandbox.Permissions</small>
                     <small>Source: @sandbox.SourceKind · SHA-256 @(sandbox.SourceSha256.Length >= 12 ? sandbox.SourceSha256[..12] : "legacy receipt")</small>
+                    @if (sandbox.ExpectedOutputSha256 is not null)
+                    {
+                        <small>Expected stdout check · @(sandbox.OutputMatchesExpected switch { true => "Passed", false => "Failed", null => "Unmeasured" })</small>
+                    }
                     @if (sandbox.ExitCode is int sandboxExitCode)
                     {
                         <p class="memory-status">Exit code: @sandboxExitCode</p>

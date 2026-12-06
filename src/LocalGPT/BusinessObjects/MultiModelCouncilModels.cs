@@ -7,6 +7,8 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilRequest
     {
+        internal OrganicCouncilTeamDefinition? NativeAssessmentTeam { get; set; }
+
         /// <summary>
         /// Gets or sets the stable run identifier used to identify or correlate this multi model council instance with related application state.
         /// </summary>
@@ -475,6 +477,15 @@ namespace LocalGPT.BusinessObjects
         /// </summary>
         /// <value>The project revision identifier value exposed by <see cref="MultiModelCouncilResult"/>.</value>
         public Guid? ProjectRevisionId { get; set; }
+        internal bool AllowProjectKnowledge { get; set; }
+        internal HashSet<string> RouteNeutralRoles { get; } = new(StringComparer.Ordinal);
+        internal CouncilExecutionIdentity ExecutionIdentity() => new(ChatRunId ?? RunId, ProjectId, ProjectRevisionId)
+        {
+            ProjectTopicId = ProjectTopicId,
+            AllowProjectKnowledge = AllowProjectKnowledge,
+            RouteNeutralRoles = RouteNeutralRoles
+        };
+
 
         /// <summary>
         /// Gets or sets the log path used by this multi model council instance to locate the associated file-system resource.
@@ -651,6 +662,7 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilStep
     {
+        public CouncilContextReceipt? ProjectContext { get; set; }
         internal const string ChatUnsupportedDiagnostic = "CouncilModelChatUnsupported;";
 
         /// <summary>Whether the harness reported a context-budget failure rather than a model capability result.</summary>

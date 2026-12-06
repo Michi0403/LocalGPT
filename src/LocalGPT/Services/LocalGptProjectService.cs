@@ -389,10 +389,23 @@ public sealed class LocalGptProjectService(
             var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
             await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
 
-            if (!await db.LocalGptProjectTopics.AnyAsync(topic => topic.Id == projectTopicId, cancellationToken).ConfigureAwait(false))
-                throw new KeyNotFoundException($"Project topic {projectTopicId} was not found.");
-            if (!await db.CouncilKnowledgeEntries.AnyAsync(entry => entry.Id == request.KnowledgeEntryId, cancellationToken).ConfigureAwait(false))
-                throw new KeyNotFoundException($"Knowledge entry {request.KnowledgeEntryId} was not found.");
+            var topic = await db.LocalGptProjectTopics.AsNoTracking().SingleOrDefaultAsync(item => item.Id == projectTopicId, cancellationToken).ConfigureAwait(false)
+                ?? throw new KeyNotFoundException($"Project topic {projectTopicId} was not found.");
+            var knowledge = await db.CouncilKnowledgeEntries.AsNoTracking().SingleOrDefaultAsync(item => item.Id == request.KnowledgeEntryId, cancellationToken).ConfigureAwait(false)
+                ?? throw new KeyNotFoundException($"Knowledge entry {request.KnowledgeEntryId} was not found.");
+            string? consent = null;
+            if (request.AllowCouncilContext)
+            {
+                if (!topic.IsUserApproved || !knowledge.IsCurrentForCouncil(DateTime.UtcNow))
+                    throw new InvalidOperationException("Approve the topic and verify the current knowledge entry before allowing Council use.");
+                Guid? revision = null;
+                if (request.BindCurrentRevision)
+                    revision = await db.LocalGptProjectRevisions.Where(item => item.ProjectId == topic.ProjectId && item.IsCurrent)
+                        .Select(item => (Guid?)item.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+                        ?? throw new InvalidOperationException("The selected project needs a current revision.");
+                consent = System.Text.Json.JsonSerializer.Serialize(new CouncilContextConsent(1, knowledge.CouncilConsentFingerprint(),
+                    revision, request.CouncilRole?.Trim()));
+            }
 
             var existing = await db.LocalGptProjectTopicKnowledgeLinks
                 .SingleOrDefaultAsync(
@@ -408,7 +421,8 @@ public sealed class LocalGptProjectService(
                     KnowledgeEntryId = request.KnowledgeEntryId,
                     LinkedAtUtc = DateTime.UtcNow,
                     LinkReason = Trim(request.LinkReason, 500),
-                    LinkedByHuman = true
+                    LinkedByHuman = true,
+                    CouncilContextConsentJson = consent
                 });
             }
             else
@@ -416,6 +430,7 @@ public sealed class LocalGptProjectService(
                 existing.LinkReason = Trim(request.LinkReason, 500);
                 existing.LinkedAtUtc = DateTime.UtcNow;
                 existing.LinkedByHuman = true;
+                existing.CouncilContextConsentJson = consent;
             }
 
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -470,7 +485,7 @@ public sealed class LocalGptProjectService(
                         topic.Name,
                         link.LinkReason,
                         link.LinkedAtUtc,
-                        link.LinkedByHuman))
+                        link.LinkedByHuman) { CouncilContextConsentJson = link.CouncilContextConsentJson })
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -537,12 +552,13 @@ public sealed class LocalGptProjectService(
     /// </summary>
     /// <param name="projectId">Identifier of the project to use for this operation.</param>
     /// <param name="projectTopicId">Identifier of the project topic to use for this operation.</param>
+    /// <param name="revisionId">The bound revision, or the current revision when omitted.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The string produced by the operation.</returns>
     public async Task<string> BuildProjectBriefingAsync(
         Guid? projectId,
         Guid? projectTopicId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Guid? revisionId = null)
     {
     try
     {
@@ -585,14 +601,14 @@ public sealed class LocalGptProjectService(
                     .AppendLine($"Topic description: {selectedTopic.Description}");
             }
 
-            var currentRevision = details.Revisions.FirstOrDefault(item => item.IsCurrent);
+            var currentRevision = details.Revisions.FirstOrDefault(item => revisionId.HasValue ? item.Id == revisionId : item.IsCurrent);
             if (currentRevision is not null)
             {
-                builder.AppendLine($"Current database revision: {currentRevision.BranchName}/{currentRevision.RevisionName}.");
+                builder.AppendLine($"Bound database revision: {currentRevision.BranchName}/{currentRevision.RevisionName}.");
                 if (!string.IsNullOrWhiteSpace(currentRevision.SourceSnapshotHash))
-                    builder.AppendLine($"Current source snapshot SHA-256: {currentRevision.SourceSnapshotHash}.");
+                    builder.AppendLine($"Bound source snapshot SHA-256: {currentRevision.SourceSnapshotHash}.");
                 if (!string.IsNullOrWhiteSpace(currentRevision.SourceRootPath))
-                    builder.AppendLine($"Current source-backed workspace root: {currentRevision.SourceRootPath}.");
+                    builder.AppendLine($"Bound source-backed workspace root: {currentRevision.SourceRootPath}.");
                 if (!string.IsNullOrWhiteSpace(currentRevision.ProjectStructureJson))
                     builder.AppendLine($"Source-backed project structure metadata: {currentRevision.ProjectStructureJson}");
             }

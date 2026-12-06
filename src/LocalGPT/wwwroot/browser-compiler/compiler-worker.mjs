@@ -70,6 +70,7 @@ async function compile(source, languageKey, standard) {
     clang.FS.writeFile(name, sourceBytes);
     self.postMessage({progress: `Compiling ${standard} for WASI…`});
     receipt.exitCode = clang.callMain(invocation.compilerArgs);
+    receipt.compileExitCode = receipt.exitCode;
     if (receipt.exitCode !== 0) return {receipt};
     const objectCode = clang.FS.readFile(invocation.compilerArtifact);
     self.postMessage({progress: 'Linking the WASI module…'});
@@ -77,6 +78,7 @@ async function compile(source, languageKey, standard) {
     setUpSysroot(linker, sysroot);
     linker.FS.writeFile(invocation.compilerArtifact, objectCode);
     receipt.exitCode = linker.callMain(invocation.linkerArgs);
+    receipt.linkExitCode = receipt.exitCode;
     if (receipt.exitCode !== 0) return {receipt};
     const bytes = linker.FS.readFile('workshop.wasm');
     requireWasm(bytes, policy.maximumModuleBytes);
@@ -84,9 +86,17 @@ async function compile(source, languageKey, standard) {
     receipt.ok = true;
     return {bytes, receipt};
 }
-async function execute(bytes) {
+function digestOutput(value) {
+    let normalized = value.replaceAll('\r\n', '\n');
+    if (normalized.endsWith('\n')) normalized = normalized.slice(0, -1);
+    return sha256(new TextEncoder().encode(normalized));
+}
+async function execute(bytes, expectedOutput) {
     const policy = await loadPolicy();
     requireWasm(bytes, policy.maximumModuleBytes);
+    if (expectedOutput != null && (typeof expectedOutput !== 'string' || expectedOutput.length > policy.maximumOutputCharacters))
+        throw new Error('Expected stdout exceeds the browser capture limit or has the wrong type.');
+    const expectedOutputSha256 = expectedOutput == null ? null : await digestOutput(expectedOutput);
     const sdk = await import(sdkUrl.href);
     await sdk.init();
     const program = await sdk.Wasmer.fromFile(bytes);
@@ -94,11 +104,20 @@ async function execute(bytes) {
     self.postMessage({progress: 'Executing module inside browser WASIX…'});
     const instance = await program.entrypoint.run({stdin: ''});
     const result = await instance.wait();
-    return {receipt: {providerId: policy.providerId, executionLocation: policy.executionLocation, verifiedByServer: false, operation: 'execute', artifactSha256: await sha256(bytes), sdkVersion: policy.sdkVersion, exitCode: result.code, ok: result.ok && result.code === 0, stdout: bound(result.stdout, policy.maximumOutputCharacters), stderr: bound(result.stderr, policy.maximumOutputCharacters)}};
+    const ok = result.ok && result.code === 0;
+    const streamsComplete = typeof result.stdout === 'string' && typeof result.stderr === 'string';
+    const outputTruncated = streamsComplete && (result.stdout.length > policy.maximumOutputCharacters || result.stderr.length > policy.maximumOutputCharacters);
+    const observedOutputSha256 = expectedOutputSha256 && ok && streamsComplete && !outputTruncated ? await digestOutput(result.stdout) : null;
+    return {receipt: {providerId: policy.providerId, executionLocation: policy.executionLocation, verifiedByServer: false,
+        operation: 'execute', artifactSha256: await sha256(bytes), sdkVersion: policy.sdkVersion, exitCode: result.code, ok,
+        stdout: bound(result.stdout, policy.maximumOutputCharacters), stderr: bound(result.stderr, policy.maximumOutputCharacters),
+        outputTruncated, outputEvaluatorRevision: expectedOutputSha256 ? 'stdout-sha256-v1' : null,
+        expectedOutputSha256, observedOutputSha256,
+        outputMatchesExpected: observedOutputSha256 === null ? null : observedOutputSha256 === expectedOutputSha256}};
 }
 self.onmessage = async ({data}) => {
     try {
-        const result = data.operation === 'compile' ? await compile(data.source, data.language, data.standard) : data.operation === 'execute' ? await execute(data.bytes) : (() => { throw new Error('Unknown browser operation.'); })();
+        const result = data.operation === 'compile' ? await compile(data.source, data.language, data.standard) : data.operation === 'execute' ? await execute(data.bytes, data.expectedOutput) : (() => { throw new Error('Unknown browser operation.'); })();
         self.postMessage({result}, result.bytes ? [result.bytes.buffer] : []);
     } catch (error) {
         self.postMessage({error: String(error?.message ?? error).slice(0, 65536)});

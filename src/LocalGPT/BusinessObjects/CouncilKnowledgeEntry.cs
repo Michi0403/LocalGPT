@@ -9,6 +9,16 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public class CouncilKnowledgeEntry
     {
+        internal string CouncilConsentFingerprint() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { Id, Source, SourceHash, SourceDateUtc, Topic, Content })));
+
+        internal bool IsCurrentForCouncil(DateTime utc) =>
+            IsUserApproved && !IsArchived && ReviewStatus == "Current" &&
+            VerificationStatus is "UserVerified" or "SourceBacked" && SupersededByKnowledgeId is null &&
+            StalenessDetectedAtUtc is null && string.IsNullOrWhiteSpace(StalenessReason) &&
+            (ExpiresAtUtc is null || ExpiresAtUtc > utc) &&
+            !string.IsNullOrWhiteSpace(Source) && !string.IsNullOrWhiteSpace(Content);
+
         /// <summary>
         /// Gets or sets the stable identifier used to identify or correlate this council knowledge instance with related application state.
         /// </summary>

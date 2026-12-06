@@ -48,6 +48,9 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
     /// <summary>Requested provider routes excluded before dispatch, when known.</summary>
     public int? BlockedTargetCount { get; }
 
+    /// <summary>Routes admitted after capability filtering, when the original plan records them.</summary>
+    public int? EligibleTargetCount { get; }
+
     /// <summary>Cases scheduled on admitted profiles before stop rules apply, when known.</summary>
     public long? PlannedTaskCount { get; }
 
@@ -56,6 +59,9 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
 
     /// <summary>Cases that passed their operational checks, including legacy heuristic checks.</summary>
     public int SuccessfulTaskCount { get; }
+
+    /// <summary>Completed cases with only operational evidence and no measured correctness verdict.</summary>
+    public int OperationalOnlyTaskCount { get; }
 
     /// <summary>Cases for which a deterministic answer verdict was available.</summary>
     public int MeasurableTaskCount { get; }
@@ -68,6 +74,27 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
 
     /// <summary>Provider requests recorded across cases, including retries.</summary>
     public int ProviderCallCount { get; }
+
+    /// <summary>One outcome per original planned case, or null if the plan did not survive.</summary>
+    public IReadOnlyList<ProviderBenchmarkCaseOutcome>? PlannedCases { get; }
+
+    /// <summary>Recorded, deterministic negative verdicts.</summary>
+    public int IncorrectTaskCount => MeasurableTaskCount - CorrectTaskCount;
+
+    /// <summary>Cases stopped by a recorded cancellation.</summary>
+    public int CancelledTaskCount { get; }
+
+    /// <summary>Planned cases with no determinable outcome.</summary>
+    public int? UnmeasuredTaskCount => PlannedCases?.Count(item => item.Disposition == ProviderBenchmarkCaseDisposition.Unmeasured);
+
+    /// <summary>Cases with a measured first-attempt answer, excluding historical unknowns.</summary>
+    public int FirstAttemptAssessedCount { get; }
+
+    /// <summary>Cases with a correct first-attempt answer.</summary>
+    public int FirstAttemptPassedCount { get; }
+
+    /// <summary>Receipts outside the surviving plan or with ambiguous case identity.</summary>
+    public int? UnmatchedTaskReceiptCount { get; }
 
     /// <summary>
     /// Initializes a deterministic coverage snapshot from benchmark results without consulting Council reviewer text.
@@ -101,10 +128,62 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
         SuccessfulTargetCount = SuccessfulSelectionKeys.Count;
         RequestedTargetCount = report.RequestedTargets?.Count;
         BlockedTargetCount = report.BlockedTargets?.Count;
+        EligibleTargetCount = report.EffectiveTargets?.Count;
         PlannedTaskCount = (long?)report.PlannedTasksPerProfile?.Count * report.PlannedProfiles?.Count;
 
-        var tasks = targets.SelectMany(target => target.Profiles).SelectMany(profile => profile.Tasks)
+        IEnumerable<ProviderModelBenchmarkTaskResult> tasks = targets.SelectMany(target => target.Profiles).SelectMany(profile => profile.Tasks)
             .Concat(report.UnlinkedTasks?.Select(item => item.Task) ?? []);
+        if (report.PlannedProfiles is { } profiles && report.PlannedTasksPerProfile is { } names)
+        {
+            var receipts = new Dictionary<(ProviderBenchmarkPlannedProfile Profile, int Ordinal), ProviderModelBenchmarkTaskResult>();
+            var unmatched = 0;
+            var planned = profiles.ToHashSet();
+            var byName = profiles.ToLookup(profile => (profile.TargetSelectionKey, profile.ProfileName));
+            void Match(ProviderBenchmarkPlannedProfile? profile, int ordinal, ProviderModelBenchmarkTaskResult receipt)
+            {
+                if (profile is null || !planned.Contains(profile) || (receipt.PlannedProfile is { } recorded && recorded != profile) ||
+                    ordinal < 1 || ordinal > names.Count ||
+                    !string.Equals(names[ordinal - 1], receipt.TaskName, StringComparison.Ordinal) ||
+                    !receipts.TryAdd((profile, ordinal), receipt))
+                    unmatched++;
+            }
+
+            foreach (var target in targets)
+            foreach (var profile in target.Profiles)
+            {
+                var identity = new ProviderBenchmarkPlannedProfile(target.Model.SelectionKey, profile.ProfileName,
+                    profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu);
+                for (var index = 0; index < profile.Tasks.Count; index++)
+                    Match(identity, index + 1, profile.Tasks[index]);
+            }
+            foreach (var orphan in report.UnlinkedTasks ?? [])
+            {
+                var identity = orphan.Task.PlannedProfile;
+                if (identity is not null && (identity.TargetSelectionKey != orphan.TargetSelectionKey || identity.ProfileName != orphan.ProfileName))
+                {
+                    unmatched++;
+                    continue;
+                }
+                if (identity is null)
+                {
+                    // Pre-v4 task files only identify the profile by its display name.
+                    var candidates = byName[(orphan.TargetSelectionKey, orphan.ProfileName)];
+                    if (candidates.Count() == 1)
+                        identity = candidates.First();
+                }
+                Match(identity, orphan.TaskOrdinal, orphan.Task);
+            }
+            UnmatchedTaskReceiptCount = unmatched;
+            var outcomes = new List<ProviderBenchmarkCaseOutcome>();
+            foreach (var profile in profiles)
+            for (var index = 0; index < names.Count; index++)
+            {
+                receipts.TryGetValue((profile, index + 1), out var receipt);
+                outcomes.Add(new(profile, index + 1, names[index], Disposition(receipt), receipt?.EvidenceArtifactId));
+            }
+            PlannedCases = outcomes;
+            tasks = receipts.Values;
+        }
         foreach (var task in tasks)
         {
             ProviderCallCount += task.AttemptCount;
@@ -112,20 +191,45 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
                 AttemptedTaskCount++;
             if (task.Succeeded)
                 SuccessfulTaskCount++;
-            var verdict = task.NutsAnswerCorrect ?? task.AnswerCorrect;
-            if (verdict.HasValue)
+            if (task.Attempts?.FirstOrDefault() is { Ordinal: 1, Completed: true, AnswerCorrect: bool first })
+            {
+                FirstAttemptAssessedCount++;
+                if (first) FirstAttemptPassedCount++;
+            }
+            var disposition = Disposition(task);
+            if (disposition is ProviderBenchmarkCaseDisposition.Passed or ProviderBenchmarkCaseDisposition.Failed)
             {
                 MeasurableTaskCount++;
-                if (verdict.Value)
+                if (disposition == ProviderBenchmarkCaseDisposition.Passed)
                     CorrectTaskCount++;
             }
-            else if (task.Failure is ProviderBenchmarkTaskFailure.Cancelled or ProviderBenchmarkTaskFailure.TimedOut
-                or ProviderBenchmarkTaskFailure.RepetitionStopped or ProviderBenchmarkTaskFailure.ProviderHttpFailure
-                or ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.ProviderFailure)
+            else if (disposition == ProviderBenchmarkCaseDisposition.Blocked)
             {
                 OperationallyBlockedTaskCount++;
             }
+            else if (disposition == ProviderBenchmarkCaseDisposition.Cancelled)
+                CancelledTaskCount++;
+            else if (disposition == ProviderBenchmarkCaseDisposition.Operational)
+                OperationalOnlyTaskCount++;
         }
+    }
+
+    private ProviderBenchmarkCaseDisposition Disposition(ProviderModelBenchmarkTaskResult? task)
+    {
+        return task?.Failure switch
+        {
+            ProviderBenchmarkTaskFailure.Cancelled => ProviderBenchmarkCaseDisposition.Cancelled,
+            ProviderBenchmarkTaskFailure.TimedOut or ProviderBenchmarkTaskFailure.RepetitionStopped
+                or ProviderBenchmarkTaskFailure.ProviderHttpFailure or ProviderBenchmarkTaskFailure.ProviderConnectionFailure
+                or ProviderBenchmarkTaskFailure.ProviderFailure or ProviderBenchmarkTaskFailure.NoAnswer => ProviderBenchmarkCaseDisposition.Blocked,
+            _ => (task?.NutsAnswerCorrect ?? task?.AnswerCorrect) switch
+            {
+                true => ProviderBenchmarkCaseDisposition.Passed,
+                false => ProviderBenchmarkCaseDisposition.Failed,
+                null when task?.ResponseCompleted == true || task?.Succeeded == true => ProviderBenchmarkCaseDisposition.Operational,
+                _ => ProviderBenchmarkCaseDisposition.Unmeasured
+            }
+        };
     }
 
     /// <summary>
@@ -139,3 +243,10 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
             && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName);
     }
 }
+
+/// <summary>Single disposition projected from an original plan slot and the receipt for that slot.</summary>
+public sealed record ProviderBenchmarkCaseOutcome(ProviderBenchmarkPlannedProfile Profile, int TaskOrdinal, string TaskName,
+    ProviderBenchmarkCaseDisposition Disposition, string? EvidenceArtifactId);
+
+/// <summary>Operational cases returned an answer without a deterministic correctness verdict.</summary>
+public enum ProviderBenchmarkCaseDisposition { Passed, Failed, Operational, Blocked, Cancelled, Unmeasured }

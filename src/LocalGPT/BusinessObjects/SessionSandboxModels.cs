@@ -26,7 +26,11 @@ public sealed record SessionSandboxRunRequest(
     string LanguageKey,
     string Source,
     string SourceKind = "Manual",
-    bool UserConfirmed = false);
+    bool UserConfirmed = false)
+{
+    /// <summary>Optional stdout oracle supplied by the operator before running the submitted source.</summary>
+    public string? ExpectedStandardOutput { get; init; }
+}
 
 /// <summary>Backend-owned, UI-independent execution evidence. Source text is intentionally not persisted.</summary>
 public sealed record SessionSandboxRunSnapshot
@@ -63,6 +67,20 @@ public sealed record SessionSandboxRunSnapshot
     public bool OutputTruncated { get; init; }
     /// <summary>SHA-256 of the submitted code, without persisting executable source.</summary>
     public string SourceSha256 { get; init; } = string.Empty;
+    /// <summary>Version of the stdout comparison frozen when the request was queued.</summary>
+    public string? OutputEvaluatorRevision { get; init; }
+    /// <summary>Digest of the operator's predeclared stdout, normalized by OutputDigest version 1.</summary>
+    public string? ExpectedOutputSha256 { get; init; }
+    /// <summary>Digest of the complete observed stdout when a check could be performed.</summary>
+    public string? ObservedOutputSha256 { get; init; }
+    /// <summary>Whether this completed zero-exit run met its output contract. Null when unmeasured.</summary>
+    public bool? OutputMatchesExpected => OutputEvaluatorRevision != StdoutEvaluatorRevision || Status != "Completed" ||
+        CompletedUtc is null || ExitCode != 0 || OutputTruncated || ExpectedOutputSha256 is null || ObservedOutputSha256 is null ? null :
+        string.Equals(ExpectedOutputSha256, ObservedOutputSha256, StringComparison.Ordinal);
+
+    /// <summary>Exact UTF-8 stdout, with CRLF normalized to LF and one optional terminal LF removed.</summary>
+    public const string StdoutEvaluatorRevision = "stdout-sha256-v1";
+
     /// <summary>Source origin retained for reproducible debugging and review.</summary>
     public string SourceKind { get; init; } = "Manual";
     /// <summary>Describes the guest permissions.</summary>

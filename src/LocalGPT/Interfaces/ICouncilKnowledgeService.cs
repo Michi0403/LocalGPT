@@ -7,6 +7,8 @@ namespace LocalGPT.Interfaces
     /// </summary>
     public interface ICouncilKnowledgeService
     {
+        Task<CouncilContextDelivery> PrepareCouncilContextAsync(CouncilExecutionIdentity execution, string role, int contextTokens, CancellationToken cancellationToken);
+
         /// <summary>
         /// Gets the database path used by this council knowledge instance to locate the associated file-system resource.
         /// </summary>
@@ -31,6 +33,8 @@ namespace LocalGPT.Interfaces
         /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
         /// <returns>The collection produced by the operation.</returns>
         Task<IReadOnlyList<CouncilKnowledgeEntry>> GetEntriesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default);
+
+        Task<IReadOnlyList<CouncilKnowledgeEntry>> GetGlobalReferenceEntriesAsync(int take = 100, CancellationToken cancellationToken = default);
         /// <summary>Retrieves one persisted knowledge entry by its stable identifier.</summary>
         /// <param name="id">Identifier of the resource to use for this operation.</param>
         /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>

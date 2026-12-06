@@ -31,6 +31,8 @@ namespace LocalGPT.BusinessObjects.EFCore
         /// </summary>
         /// <value>The council knowledge entries value exposed by <see cref="LocalGptMemoryDbContext"/>.</value>
         public DbSet<CouncilKnowledgeEntry> CouncilKnowledgeEntries => Set<CouncilKnowledgeEntry>();
+        public DbSet<CouncilLearningEvidence> CouncilLearningEvidence => Set<CouncilLearningEvidence>();
+        public DbSet<CouncilLearningDecision> CouncilLearningDecisions => Set<CouncilLearningDecision>();
         /// <summary>
         /// Gets the native command logs value that forms part of the LocalGPT memory database context state consumed or produced by the surrounding workflow.
         /// </summary>
@@ -212,6 +214,7 @@ namespace LocalGPT.BusinessObjects.EFCore
         public DbSet<CouncilRoleIndex> CouncilRoleIndexes => Set<CouncilRoleIndex>();
         public DbSet<CouncilRoleModelBinding> CouncilRoleModelBindings => Set<CouncilRoleModelBinding>();
         public DbSet<ModelAdapterRevision> ModelAdapterRevisions => Set<ModelAdapterRevision>();
+        public DbSet<NutsNeuralRecord> NutsNeuralRecords => Set<NutsNeuralRecord>();
         /// <summary>
         /// Gets the council runtime class configurations value that forms part of the LocalGPT memory database context state consumed or produced by the surrounding workflow.
         /// </summary>
@@ -798,6 +801,17 @@ namespace LocalGPT.BusinessObjects.EFCore
                     .HasForeignKey(item => new { item.TeamKey, item.RoleName })
                     .OnDelete(DeleteBehavior.Cascade);
             });
+            modelBuilder.Entity<CouncilLearningEvidence>().HasIndex(item => item.CandidateId);
+            modelBuilder.Entity<CouncilLearningEvidence>().HasIndex(item => item.RunId);
+            modelBuilder.Entity<CouncilLearningDecision>().HasIndex(item => item.CandidateId);
+            modelBuilder.Entity<NutsNeuralRecord>(entity =>
+            {
+                entity.ToTable("NutsNeuralRecords");
+                entity.HasKey(x => x.Sequence);
+                entity.HasIndex(x => x.Key).IsUnique();
+                entity.HasIndex(x => new { x.Scope, x.Kind, x.Sequence });
+            });
+
             modelBuilder.Entity<ModelAdapterRevision>(entity =>
             {
                 entity.ToTable("ModelAdapterRevisions");

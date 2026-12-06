@@ -1,0 +1,179 @@
+using LocalGPT.BusinessObjects;
+using LocalGPT.BusinessObjects.EFCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace LocalGPT.Services;
+
+public sealed partial class NutsNeuralPolicyService
+{
+    internal (IReadOnlyList<string> Models, string Reason) Select(MultiModelCouncilRequest request,
+        MultiModelCouncilResult result, OrganicCouncilTeamDefinition team, string role,
+        IReadOnlyList<string> pool, IReadOnlyList<string> baseline)
+    {
+        if (!learning.Enabled || !request.IncludeMemory || !request.SaveToMemory || request.GoalRecoveryCompactContext ||
+            team.PreferredCapabilities.Contains(CouncilContextCapabilities.RoleIsolated, StringComparer.OrdinalIgnoreCase))
+            return (baseline, $"NUTS {role}: deterministic selection under the current memory policy.");
+        if (baseline.Count != 1)
+            return (baseline, $"NUTS {role}: the qualified selection scope requires one role member.");
+        var catalog = request.ModelSelections.Where(x => x.IsReachable && !string.IsNullOrWhiteSpace(x.RevisionDigest))
+            .ToDictionary(x => x.SelectionKey, StringComparer.Ordinal);
+        if (pool.Any(x => !catalog.ContainsKey(x)) || catalog.Count != request.ModelSelections.Count)
+            return (baseline, $"NUTS {role}: deterministic selection because a route has no current revision.");
+        var routes = pool.Order(StringComparer.Ordinal).Select(x => new NutsRouteRevision(x, catalog[x].RevisionDigest)).ToArray();
+        var conditions = ranker.Hash(new
+        {
+            Schema = 1, Application = typeof(NutsNeuralPolicyService).Module.ModuleVersionId, Team = team, Role = role,
+            Routes = routes, Participants = request.ModelSelections.Select(x => new NutsRouteRevision(x.SelectionKey, x.RevisionDigest)),
+            request.MaxRounds, request.MaxOutputTokens, request.MaxParallelModels, request.MaxContextTokens,
+            request.ModelTimeoutSeconds, request.ResourceLoadPercent, request.AllowParallelHardwareRoads,
+            request.ModelRoutes, request.OllamaKeepAlive, request.OllamaNumGpu, request.UseChangeReviewWorkflow,
+            request.ProjectId, request.ProjectRevisionId, request.ProjectTopicId, request.UseOrganicCouncilWorkflow,
+            request.ModelPresetId, request.HardwarePerformancePresetId, request.CouncilLeaderModelName,
+            request.RequestedOrganicCapabilities, request.ExternalProjectContextJson, request.AttachedWorkspaceNames,
+            request.FollowOnTeamLineage, request.PrecomputedGoalPlan, request.KeyaccountReviewEnabled,
+            request.KeyaccountContinuationLimit, request.KeyaccountExpectedArtifacts, request.GenerateImplementationArtifact
+        });
+        var prompt = learning.ComputePromptSha256(string.IsNullOrWhiteSpace(request.GoalText) ? request.Prompt : request.GoalText);
+        if (!string.IsNullOrWhiteSpace(request.Prompt) && !EqualDigest(prompt, learning.ComputePromptSha256(request.Prompt)))
+            return (baseline, $"NUTS {role}: the prompt and goal name different tasks.");
+        var scope = ScopeKey(team.Key, role, request.ProjectId, request.ProjectRevisionId);
+        var selectionKey = $"selection:{result.RunId}:{scope}";
+        using var db = database.CreateDbContext();
+        using var transaction = db.Database.BeginTransaction();
+        var existing = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Key == selectionKey);
+        if (existing != null)
+        {
+            var replay = Read<NutsPolicySelection>(existing);
+            if (replay.ConditionsSha256 != conditions || !EqualDigest(replay.PromptSha256, prompt) ||
+                !replay.Baseline.SequenceEqual(baseline))
+                throw new InvalidOperationException("The same Council run attempted to change its frozen role choice.");
+            result.RouteNeutralRoles.Add(role);
+            return Describe(role, replay);
+        }
+
+        var selected = baseline;
+        var revision = Baseline;
+        Guid? trialId = null;
+        string? family = null;
+        var reason = "No active trial or qualified policy";
+        var candidate = false;
+        int repetition = 0;
+        IReadOnlyDictionary<string, double> scores = new Dictionary<string, double>();
+        var record = Latest(db, scope, "decision");
+        if (record != null)
+        {
+            var state = Read<NutsPolicyDecision>(record);
+            reason = state.Action == "rollback" ? "Rolled back" : "Changed execution conditions";
+            if (EqualDigest(state.ConditionsSha256, conditions) && state.Action != "rollback")
+            {
+                var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + state.TrialId));
+                var policy = LoadPolicy(db, trial.Manifest.CandidateRevision);
+                reason = "Training source or eligible route revisions changed";
+                if (routes.Length == policy.Routes.Count && routes.ToHashSet().SetEquals(policy.Routes) && CurrentProvenance(db, policy))
+                {
+                    if (state.Action == "activate")
+                    {
+                        revision = state.Policy;
+                        reason = "Qualified policy active";
+                    }
+                    else
+                    {
+                        reason = "Task outside the open trial or repetitions complete";
+                        var frozen = trial.Manifest.Families.SingleOrDefault(x => EqualDigest(x.PromptSha256, prompt));
+                        if (frozen != null)
+                        {
+                            var allocated = Records<NutsPolicySelection>(db, "selection", scope)
+                                .Count(x => x.TrialId == state.TrialId && x.Family == frozen.Id);
+                            if (allocated < 2 * trial.Manifest.Repetitions)
+                            {
+                                trialId = state.TrialId;
+                                family = frozen.Id;
+                                repetition = allocated / 2 + 1;
+                                var firstCandidate = Convert.ToInt32(ranker.Hash(new { state.TrialId, frozen.Id, repetition })[..2], 16) % 2 == 0;
+                                candidate = allocated % 2 == 0 ? firstCandidate : !firstCandidate;
+                                if (candidate) revision = trial.Manifest.CandidateRevision;
+                                reason = candidate ? "Assigned candidate arm" : "Assigned baseline arm";
+                            }
+                        }
+                    }
+                    if (revision != Baseline)
+                    {
+                        scores = ranker.Score(policy, routes);
+                        selected = scores.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal)
+                            .Take(baseline.Count).Select(x => x.Key).ToArray();
+                    }
+                }
+            }
+        }
+        var choice = new NutsPolicySelection(result.RunId, DateTimeOffset.UtcNow, conditions, prompt, revision,
+            selected.Select(x => new NutsRouteRevision(x, catalog[x].RevisionDigest)).ToArray(), baseline, scores,
+            trialId, family, repetition, candidate, routes, reason);
+        Append(db, selectionKey, scope, "selection", choice);
+        db.SaveChanges();
+        transaction.Commit();
+        result.RouteNeutralRoles.Add(role);
+        return Describe(role, choice);
+    }
+
+    private (IReadOnlyList<string> Models, string Reason) Describe(string role, NutsPolicySelection choice)
+    {
+        var scores = string.Join(", ", choice.Scores.Select(x => $"{x.Key}={x.Value:G5}"));
+        var trial = choice.TrialId.HasValue ? $", trial {choice.TrialId}, family {choice.Family}, repetition {choice.Repetition}" : "";
+        var prediction = scores.Length > 0 ? $", predicted pass probabilities {scores}" : "";
+        return (choice.Selected.Select(x => x.RouteKey).ToArray(),
+            $"NUTS {role}: {choice.Reason}, {choice.Revision}, conditions {choice.ConditionsSha256}{trial}{prediction}.");
+    }
+
+    /// <summary>Called only by the live sandbox issuer on queue and terminal transitions, never from imported history or a DX payload.</summary>
+    internal void ObserveSandbox(SessionSandboxRunSnapshot guest)
+    {
+        if (!learning.Enabled || guest.OutputEvaluatorRevision != SessionSandboxRunSnapshot.StdoutEvaluatorRevision ||
+            !ranker.IsDigest(guest.ExpectedOutputSha256) || !ranker.IsDigest(guest.SourceSha256)) return;
+        using var db = database.CreateDbContext();
+        using var transaction = db.Database.BeginTransaction();
+        if (guest.Status == "Queued")
+        {
+            var prefix = $"selection:{guest.SessionId}:";
+            var selections = db.NutsNeuralRecords.AsNoTracking().Where(x => x.Kind == "selection" && x.Key.StartsWith(prefix))
+                .ToArray().Select(x => (x.Scope, Choice: Read<NutsPolicySelection>(x))).Where(x => x.Choice.TrialId != null).ToArray();
+            if (selections.Length != 1) return;
+            var (scope, selection) = selections[0];
+            var current = Latest(db, scope, "decision");
+            if (current == null || Read<NutsPolicyDecision>(current) is not { Action: "freeze" } decision ||
+                decision.TrialId != selection.TrialId) return;
+            var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + decision.TrialId));
+            var policy = LoadPolicy(db, trial.Manifest.CandidateRevision);
+            var family = trial.Specification.Families.Single(x => x.Id == selection.Family);
+            var route = selection.Selected.Single();
+            if (guest.ProjectId != policy.Scope.ProjectId || guest.StartedUtc <= selection.StartedUtc ||
+                guest.ProviderId != trial.Specification.SandboxProviderId || guest.Runtime != trial.Specification.Runtime ||
+                guest.LanguageKey != trial.Specification.LanguageKey || !EqualDigest(family.ExpectedOutputSha256, guest.ExpectedOutputSha256)) return;
+            var commits = db.CouncilLearningEvidence.AsNoTracking().Where(x => x.RunId == selection.RunId &&
+                x.EvidenceKind == "CommittedSource" && x.Evaluator == "council.source.commit" && x.EvaluatorRevision == "1" &&
+                x.TeamKey == policy.Scope.TeamKey && x.Role == policy.Scope.Role && x.ProjectId == policy.Scope.ProjectId &&
+                x.ProjectRevisionId == policy.Scope.ProjectRevisionId && x.RouteKey == route.RouteKey && x.RelatedRouteKey == route.RouteKey &&
+                x.ModelRevision == route.ModelRevision).ToList();
+            // Version one qualifies single-source work. A reviewer cannot pick the best of several files or executions.
+            if (commits.Count != 1 || !EqualDigest(commits[0].PromptSha256, selection.PromptSha256) ||
+                !ranker.IsDigest(commits[0].ExecutionConditionsSha256) ||
+                !EqualDigest(commits[0].RelatedSourceSha256, guest.SourceSha256) || commits[0].ObservedUtc > guest.StartedUtc.UtcDateTime) return;
+            var key = "claim:" + selection.RunId;
+            if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
+            Append(db, key, scope, "claim", new NutsSandboxBinding(guest.RunId, selection.RunId, decision.TrialId,
+                commits[0].Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commits[0].ExecutionConditionsSha256!));
+        }
+        else
+        {
+            var claim = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Key == "claim:" + guest.SessionId);
+            if (claim == null || !guest.CompletedUtc.HasValue) return;
+            var binding = Read<NutsSandboxBinding>(claim);
+            if (binding.GuestRunId != guest.RunId || !EqualDigest(binding.SourceSha256, guest.SourceSha256) ||
+                !EqualDigest(binding.ExpectedOutputSha256, guest.ExpectedOutputSha256) ||
+                db.NutsNeuralRecords.Any(x => x.Key == "effect:" + guest.RunId)) return;
+            Append(db, "effect:" + guest.RunId, claim.Scope, "effect", new NutsSandboxObservation(binding,
+                guest.ObservedOutputSha256, guest.OutputEvaluatorRevision!, guest.Status, guest.ExitCode, guest.OutputMatchesExpected));
+        }
+        db.SaveChanges();
+        transaction.Commit();
+    }
+}
