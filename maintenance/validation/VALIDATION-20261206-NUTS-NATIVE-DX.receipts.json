@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "operator": "Codex testing",
+  "sourceCommit": "8b8b50331c7df2d2f0c9f3f10135bd3911a14412",
+  "evidenceArchiveSha256": "C415FECDAEEF9C16CC7D22A293CC96C7580BB557110B87799E1FBB7E9DFD436F",
+  "runs": [
+    {
+      "arm": "live-original",
+      "runId": "ac59e3f3-1b70-4e3d-9f0e-9ad65d471c97",
+      "startedUtc": "2026-12-06T15:41:53.0610623Z",
+      "completedUtc": "2026-12-06T15:42:27.4045461Z",
+      "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+      "projectId": "8167fdd3-3178-4d1a-94d5-a187a013af70",
+      "projectRevisionId": "c8ada0b7-f91f-41e6-a7df-fc75733686e4",
+      "team": "qa-pattern-reader",
+      "role": "Pattern reader",
+      "taskContractSha256": "D0E41B160F833ABF07EF09876D7610FB771A8381D4DFCEBF727EFF268508BC59",
+      "journalSha256": "5039337F0642CBD7B94A148FF2C9FA317085705B5913A509CFB9E66105495336",
+      "transportStatusCounts": {
+        "200": 7
+      },
+      "nativeReceipts": {
+        "passed": 0,
+        "failed": 2
+      },
+      "finalAnswerExactMatch": false,
+      "representativeOperations": [
+        {
+          "function": "localgpt.regex.get",
+          "operationId": "b0ffd2db-82e2-499a-89e4-46b136f37ca5",
+          "status": "InvalidParameters",
+          "handlerDispatched": false,
+          "receiptId": "912041A68D3595B0EA2964831001B5E1C520905ACA1A9767877B5C49A59B69B8",
+          "candidateId": "0249649837DD6FA2564F0F11A044467BCC2C970AFB76D8251CDAC42D39075320",
+          "schemaSha256": "8B2A86FF3257443C6D53A589724404D3AD09916C3009419D6EB6981C2043F3A0"
+        }
+      ]
+    },
+    {
+      "arm": "live-operator-corrected",
+      "runId": "ba18e045-1120-4996-a7ef-33b33ed7126a",
+      "startedUtc": "2026-12-06T15:46:19.0479087Z",
+      "completedUtc": "2026-12-06T15:46:48.519084Z",
+      "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+      "projectId": "8167fdd3-3178-4d1a-94d5-a187a013af70",
+      "projectRevisionId": "c8ada0b7-f91f-41e6-a7df-fc75733686e4",
+      "team": "qa-pattern-reader",
+      "role": "Pattern reader",
+      "taskContractSha256": "7419D96FB10972D33812DFEBB04A0EC6E1C0CCE97AF7A6181BB7727B69445BE5",
+      "journalSha256": "12CD6BE5B8B1BFC9E41A456D4BA21CE93471F5A8F34932AF69DA38BA1F774CF4",
+      "transportStatusCounts": {
+        "400": 1,
+        "200": 8
+      },
+      "nativeReceipts": {
+        "passed": 5,
+        "failed": 0
+      },
+      "finalAnswerExactMatch": false,
+      "representativeOperations": [
+        {
+          "function": "localgpt.regex.get",
+          "operationId": "abb01ba7-edff-43e7-a982-3e2a3272cea1",
+          "status": "Completed",
+          "handlerDispatched": true,
+          "receiptId": "A198D34BCAC1DC8A41A981B64AAC52831A3F3A1480663F4B80999660CBC00681",
+          "candidateId": "0249649837DD6FA2564F0F11A044467BCC2C970AFB76D8251CDAC42D39075320",
+          "schemaSha256": "8B2A86FF3257443C6D53A589724404D3AD09916C3009419D6EB6981C2043F3A0"
+        }
+      ]
+    },
+    {
+      "arm": "scripted-provider",
+      "runId": "5eea0a2a-de37-4bb1-984b-c6fe6a157317",
+      "startedUtc": "2026-12-06T15:46:39.7471386Z",
+      "completedUtc": "2026-12-06T15:46:46.0238651Z",
+      "modelRevision": "cd95cbf8b033b43407b97dbed3997227bb6f37a1fd5dae68d9a45acb9eab00ed",
+      "projectId": "8167fdd3-3178-4d1a-94d5-a187a013af70",
+      "projectRevisionId": "c8ada0b7-f91f-41e6-a7df-fc75733686e4",
+      "team": "qa-pattern-reader",
+      "role": "Pattern reader",
+      "taskContractSha256": "429D3287EE89CEC1A496610BEFE3AB14D6A51A1C3C0A15E53DCEFE913A4C1D1C",
+      "journalSha256": "CB1CC45EEB377B24CE8A904B7ED44F0F84A79DF815E84DEF97B913B28CE76138",
+      "transportStatusCounts": {
+        "200": 7
+      },
+      "nativeReceipts": {
+        "passed": 2,
+        "failed": 1
+      },
+      "finalAnswerExactMatch": true,
+      "representativeOperations": [
+        {
+          "function": "dxai.tools.discover",
+          "operationId": "9348a2a9-814d-421d-a0bb-994783d5d2de",
+          "status": "Completed",
+          "handlerDispatched": true,
+          "receiptId": "9281BC4C33096A0BDEB6E0B7459FD11473FAD6A404FB93DD33E8CBE82CC3A07C",
+          "candidateId": "153CF943E2F608DE4E7DD35E6974B930EEB436EDBA92FB034918D4B8EC334455",
+          "schemaSha256": "F7B6F87025106A8F3D2778BD8E14AC62DD6A9268FA59E9958988D8C1C482975B"
+        },
+        {
+          "function": "localgpt.regex.get",
+          "operationId": "17d7099c-e52c-4335-8a18-58adc57acb98",
+          "status": "InvalidParameters",
+          "handlerDispatched": false,
+          "receiptId": "9B405C67D243A45E9138B8328D3A0DCC55A6FB5354BA9D19DF1CC3AE71B93094",
+          "candidateId": "5B41E170CE2754CFB55C576EFE29D6F4957783BDD1E519F2AE3E9CBC287B6D1F",
+          "schemaSha256": "8B2A86FF3257443C6D53A589724404D3AD09916C3009419D6EB6981C2043F3A0"
+        },
+        {
+          "function": "localgpt.regex.get",
+          "operationId": "ff5eb0bf-122b-4786-b52b-83c838441177",
+          "status": "Completed",
+          "handlerDispatched": true,
+          "receiptId": "BA4254DB00B9D1A4F2E6369202F7624A02C2879B57D257A4002FCF33C62E21DB",
+          "candidateId": "5B41E170CE2754CFB55C576EFE29D6F4957783BDD1E519F2AE3E9CBC287B6D1F",
+          "schemaSha256": "8B2A86FF3257443C6D53A589724404D3AD09916C3009419D6EB6981C2043F3A0"
+        }
+      ]
+    }
+  ]
+}
