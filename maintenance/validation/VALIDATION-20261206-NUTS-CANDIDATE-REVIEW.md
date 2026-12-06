@@ -17,3 +17,7 @@ The test stopped Kestrel process `11680` and launched process `9772` on the same
 ## Scope
 
 This run covers ordinary Council ingestion, configurable summary display and persisted triage in a source-built app. Both native registry failures came from a real model and the subsequent successful reads used operator-supplied parameter guidance. No training, activation, improvement or new reminder-expiry event was measured. The reviewed build labelled the operation UUID digest **Response SHA-256**. For native parameter evidence the field stores SHA-256 of the operation UUID. The separate schema digest binds the registered parameter schema. [Run and operation receipts, configuration, process identities and journal checks](VALIDATION-20261206-NUTS-CANDIDATE-REVIEW.receipts.json)
+
+## Corrected receipt labels
+
+The source correction in `6ea614c3` labels native evidence **Operation ID SHA-256** and **Parameter schema SHA-256**. The Release build completed with four existing nullable warnings and zero errors. The CouncilLearning regression rendered the compiled component with native and structured-response receipts and checked the labels and values in both the primary and related history views. The corrected assembly (SHA-256 `E5643DFAF50C5C26A9A3F6A6DB48DC9BF68DEE39D1707DE1A46C46393CF9880E`) reopened the same profile. A read-only check at `2026-12-06 17:18:28 UTC` reproduced the seven-receipt projection digest and the stored snooze decision.
