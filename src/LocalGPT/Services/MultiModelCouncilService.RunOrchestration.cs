@@ -1037,6 +1037,8 @@ namespace LocalGPT.Services
                     ModelNames = request?.ModelNames?.ToList() ?? [],
                     StartedAtUtc = DateTime.UtcNow
                 };
+                failedResult.FailureCode = result is null && ex is CouncilModelSelectionException
+                    ? MultiModelCouncilResult.ParticipantSelectionFailed : ex.GetType().Name;
                 failedResult.CompletedAtUtc = DateTime.UtcNow;
                 if (string.IsNullOrWhiteSpace(failedResult.FinalAnswer))
                     failedResult.FinalAnswer = ex is InsufficientCouncilModelsException or CouncilModelSelectionException

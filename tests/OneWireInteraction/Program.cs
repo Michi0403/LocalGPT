@@ -78,6 +78,7 @@ foreach (var (human, automatic, expected) in new[]
     throw new InvalidOperationException("The receiver accepted a changed approval field.");
 }
 Console.WriteLine("Passed four signed interaction modes. Changed approval rejected for every mode.");
+await CouncilResultDisposition.VerifyAsync(app.Services);
 return 0;
 
 static bool UnderProfile(string root, string path)

@@ -366,6 +366,26 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilResult
     {
+        /// <summary>Native preflight rejected the requested participant roster before model execution.</summary>
+        public const string ParticipantSelectionFailed = "CouncilParticipantSelectionFailed";
+
+        /// <summary>Machine-readable terminal failure reported by the Council engine. Older results omit this field.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? FailureCode { get; set; }
+
+        /// <summary>Classifies this Council result for a goal receipt before retry and delivery decisions.</summary>
+        public GoalExecutionState GetGoalReceiptState(bool requiresDevelopmentArtifact, bool verifiedDevelopmentArtifact, bool requiresVerification)
+        {
+            if (FailureCode is not null)
+                return GoalExecutionState.Failed;
+            if (verifiedDevelopmentArtifact)
+                return GoalExecutionState.Completed;
+            if (requiresDevelopmentArtifact || string.IsNullOrWhiteSpace(FinalAnswer) ||
+                Steps.Any(step => !string.IsNullOrWhiteSpace(step.Error)))
+                return GoalExecutionState.Failed;
+            return requiresVerification ? GoalExecutionState.NeedsVerification : GoalExecutionState.Completed;
+        }
+
         /// <summary>Root chat identity shared by the original Council and its delegated Council runs.</summary>
         /// <value>The originating chat run identifier, or null for a standalone result.</value>
         public Guid? ChatRunId { get; set; }

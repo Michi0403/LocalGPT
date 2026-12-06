@@ -82,7 +82,7 @@ namespace LocalGPT.Services
 
                 if (staleSelections.Count > 0)
                 {
-                    throw new KeyNotFoundException(
+                    throw new CouncilModelSelectionException(
                         $"The following provider-qualified Council route(s) are no longer configured or discoverable: {string.Join("; ", staleSelections)}. Refresh provider models and reselect those exact hosts; LocalGPT will not substitute a same-name model from another provider.");
                 }
 
