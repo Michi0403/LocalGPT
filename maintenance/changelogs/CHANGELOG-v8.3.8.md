@@ -15,5 +15,6 @@ Draft for owner review. This intermediate Undersuperiority Series candidate buil
 - Windows Hyperlight guests can now start under long profile paths. Their receipts retain the evaluated source identity and distinguish an incorrect answer from a failed guest process.
 - LocalGPT signs the effective 1-Wire interaction kind before transmitting an approval-sensitive request. PublisherStudio can verify an ordinary request whose caller left the kind unspecified.
 - A remote Council that fails before its first model turn now carries that failure into the durable goal result.
+- Remote Councils honor the sender's choices about reading and saving memory. A run with saving disabled can still rejoin Chat after restart.
 
 The historical base and candidate revisions both returned HTTP 500 on the RTX 3060 host on 6 December. The release claim of measured learning transfer remains open. See the [qualification ledger](../validation/VALIDATION-20261206-NUTS-QUALIFICATION.md) for per-requirement results and [8.3.7 changes since the prior public release](CHANGELOG-v8.3.7.md) for earlier source changes.
