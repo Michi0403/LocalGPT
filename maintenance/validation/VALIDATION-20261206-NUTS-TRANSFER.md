@@ -9,6 +9,7 @@ The current candidate has zero qualifying installed Council comparisons. None of
 | Persistent neural policy | Ordinary Council failures in a disposable RTX profile led to an approved trained policy. Chat displayed its exact revision and approved held-out trial. The source regression also covered restart and rollback. | The functional evidence from the frozen trial governs qualification. |
 | Historical all57 LoRA | Both exact routes returned 500. Reconstruction recovered the original base in every merged tensor. | Zero assessable pairs. Exclude from activation. [Installed diagnostic](VALIDATION-20261206-NUTS-INSTALLED.md) |
 | Separate SmolLM2 JSON LoRA | Both endpoints served. The base passed 0/9 and the adapter passed 0/9. | Zero observed gain in this pilot. Both failed the negative control on all three seeds. |
+| Fresh managed SmolLM2 CPU LoRA | A separately trained checkpoint changed 210/272 merged tensors. The exact base and treatment each passed 0/4 DX cases and 0/2 abstention controls in a prospectively frozen panel. | All 12 direct serving calls returned. Neither arm produced valid whole-response JSON. The treatment remains inactive. [Training, conversion and paired serving](VALIDATION-20261206-NUTS-SOURCE-LORA.md) |
 | Combined intervention | No admitted installed comparison with verified task effects. | Gain unestimated. |
 
 ## Approved contextual guidance in ordinary Chat
