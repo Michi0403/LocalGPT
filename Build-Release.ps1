@@ -51,6 +51,9 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'build/RepositoryBuildLock.Common.ps1')
 $repositoryBuildLock = Enter-LocalGptRepositoryBuildLock -RepositoryRoot $root -Operation 'the release build'
 $restoredToolchains = $null
+$downloadedBrowserInputs = $null
+$previousBrowserSdk = $env:LOCALGPT_BROWSER_COMPILER_SDK
+$previousBrowserClang = $env:LOCALGPT_BROWSER_COMPILER_CLANG
 $previousPreparedHyperlightRoot = $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES
 try {
 $buildStorageScript = Join-Path $root 'build/RepositoryBuildStorage.Common.ps1'
@@ -66,6 +69,17 @@ if ($ToolchainArtifactsDirectory) {
     & (Join-Path $root 'build/Restore-ReleaseToolchainArtifacts.ps1') -ArtifactDirectory $ToolchainArtifactsDirectory -OutputDirectory $restoredToolchains
     $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES = Join-Path $restoredToolchains 'hyperlight-bundles'
 }
+$browserInputs = @{
+    ArchiveDirectory = Join-Path $buildStorage.Root 'browser-compiler/archives'
+    TemporaryDirectory = $buildStorage.Temp
+}
+if ($restoredToolchains) { $browserInputs.PreparedDirectory = Join-Path $restoredToolchains 'browser-compiler' }
+$resolvedBrowserInputs = & (Join-Path $root 'build/Resolve-BrowserCompilerBuildInputs.ps1') @browserInputs
+$downloadedBrowserInputs = $resolvedBrowserInputs.TemporaryDirectory
+$browserCompilerSdk = $resolvedBrowserInputs.Sdk
+$browserCompilerClang = $resolvedBrowserInputs.Clang
+$env:LOCALGPT_BROWSER_COMPILER_SDK = $browserCompilerSdk
+$env:LOCALGPT_BROWSER_COMPILER_CLANG = $browserCompilerClang
 if ($CompileOnly) {
     $compileTargets = if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
         'src/LocalGPTWebviewWrapper.sln'
@@ -77,20 +91,6 @@ if ($CompileOnly) {
     & (Join-Path $root 'build/Invoke-ReleaseCompileValidation.ps1') -Target $compileTargets -Configuration $Configuration -DotNetWorkloads $DotNetWorkloads
     return
 }
-if ($restoredToolchains) {
-    $browserCompilerSdk = Join-Path $restoredToolchains 'browser-compiler/wasmer-sdk'
-    $browserCompilerClang = Join-Path $restoredToolchains 'browser-compiler/browsercc'
-} else {
-    foreach ($browserInput in @('LOCALGPT_BROWSER_COMPILER_SDK', 'LOCALGPT_BROWSER_COMPILER_CLANG')) {
-        if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($browserInput))) {
-            throw "Release packaging requires $browserInput. Supply the reviewed offline browser compiler inputs documented in docs/reference/browser-wasix-compiler.md."
-        }
-    }
-    $browserCompilerSdk = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_SDK).Path
-    $browserCompilerClang = (Resolve-Path -LiteralPath $env:LOCALGPT_BROWSER_COMPILER_CLANG).Path
-}
-& (Join-Path $root 'build/Provision-BrowserCompilerToolchain.ps1') -ValidateOnly `
-    -SdkPackageDirectory $browserCompilerSdk -ClangPackageDirectory $browserCompilerClang
 & (Join-Path $root 'build/Assert-ThirdPartyNotices.ps1') -RepositoryRoot $root
 $nodeRuntimeCommonScript = Join-Path $root 'build/NodeRuntime.Common.ps1'
 if (-not (Test-Path -LiteralPath $nodeRuntimeCommonScript -PathType Leaf)) { throw "Documentation runtime helper is missing: $nodeRuntimeCommonScript" }
@@ -345,6 +345,7 @@ function Prepare-LocalGptDocumentation {
         "-p:RuntimeIdentifiers=",
         "-p:BuildLocalGptDocumentation=false",
         "-p:EnableLocalGptHyperlightGuestProvisioning=false",
+        "-p:EnableLocalGptBrowserCompilerProvisioning=false",
         "-p:SeedLocalGptGitHubPagesSnapshotOnBuild=false",
         "-p:CopyLocalLockFileAssemblies=true"
     )
@@ -754,7 +755,7 @@ function Install-ReleaseBrowserCompiler {
     param([Parameter(Mandatory)][string]$PayloadDirectory)
 
     & (Join-Path $root 'build/Provision-BrowserCompilerToolchain.ps1') -OutputDirectory $PayloadDirectory `
-        -SdkPackageDirectory $browserCompilerSdk -ClangPackageDirectory $browserCompilerClang
+        -SdkPackageDirectory $browserCompilerSdk -ClangPackageDirectory $browserCompilerClang -RefreshBuildOutput
 }
 
 function Publish-UnixRuntime {
@@ -1313,6 +1314,11 @@ Write-Host "Release-packaging package cache: $(Join-Path $artifacts $releasePack
 }
 finally {
     try {
+        $env:LOCALGPT_BROWSER_COMPILER_SDK = $previousBrowserSdk
+        $env:LOCALGPT_BROWSER_COMPILER_CLANG = $previousBrowserClang
+        if ($downloadedBrowserInputs -and (Test-Path -LiteralPath $downloadedBrowserInputs)) {
+            Remove-Item -LiteralPath $downloadedBrowserInputs -Recurse -Force -ErrorAction SilentlyContinue
+        }
         if ($restoredToolchains) {
             $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES = $previousPreparedHyperlightRoot
             if (Test-Path -LiteralPath $restoredToolchains) {

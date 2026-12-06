@@ -136,3 +136,7 @@ src/LocalGPT/wwwroot/help-docs/
 !/maintenance/validation/VALIDATION-*.md
 !/maintenance/ONEWIRE-EDGE-TESTS.md
 src/LocalGPT/Runtime/Python/__pycache__/
+
+# Generated output beneath the allow-listed build source tree.
+/build/HyperlightRuntimePackages/bin/
+/build/HyperlightRuntimePackages/obj/

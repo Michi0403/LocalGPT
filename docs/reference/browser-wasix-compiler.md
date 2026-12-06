@@ -4,30 +4,13 @@ LocalGPT places **Browser WASIX / Clang** and **Hyperlight micro-VM** side by si
 
 ## Build and package the toolchain
 
-The source archive contains no Wasmer or Clang binaries. Full Windows, Linux, and macOS release packaging installs the reviewed offline toolchain into each application payload. The browser serves those assets locally. The `runtime.json` descriptor pins the SDK and Clang archive hashes, allowed language standards, and operation limits. Both tools execute in the browser, so all application CPU targets use the same assets.
-
-For CI-prepared inputs, extract the **Prepare LocalGPT release toolchains** artifact and run `./Build-Release.ps1 -ToolchainArtifactsDirectory /path/to/localgpt-release-toolchains`. The release script verifies and restores the browser assets and the Hyperlight packages together. [Workflow and platform coverage](hyperlight-runtime-packages.md)
-
-1. Obtain and verify the [Wasmer SDK 0.8.0 package](https://www.npmjs.com/package/@wasmer/sdk/v/0.8.0) against its [npm integrity metadata](https://registry.npmjs.org/@wasmer%2fsdk/0.8.0), then extract the npm package. Preserve the package license.
-2. Obtain and verify [BrowserCC 0.1.1](https://www.npmjs.com/package/browsercc/v/0.1.1), then extract the npm package. The release descriptor pins the archive digest and each required Clang, LLD and WASI sysroot file.
-3. Set these environment variables before executing `Build-Release.ps1`. The WSL release bridge forwards the inputs from Windows with translated paths.
+The standard LocalGPT build commands download and verify the Wasmer SDK and BrowserCC Clang from the public npm registry. The same assets are used for Windows, Linux, and macOS. The build reuses the cached archives and stages the compiler, SDK, licenses, and verification manifest in `wwwroot/browser-compiler/toolchain` inside the build output.
 
 ```powershell
-$env:LOCALGPT_BROWSER_COMPILER_SDK = '/path/to/reviewed/npm/package'
-$env:LOCALGPT_BROWSER_COMPILER_CLANG = '/path/to/reviewed/browsercc/package'
-./Build-Release.ps1
+pwsh ./Build-Release.ps1
 ```
 
-For a development output or a running installation that already contains the workbench, provision the bundle explicitly. Use the actual application root for the build or runtime identifier.
-
-```powershell
-./build/Provision-BrowserCompilerToolchain.ps1 `
-  -OutputDirectory /path/to/LocalGPT/application `
-  -SdkPackageDirectory /path/to/reviewed/npm/package `
-  -ClangPackageDirectory /path/to/reviewed/browsercc/package
-```
-
-The installer stages the SDK distribution, pinned compiler assets, licenses and a manifest in `wwwroot/browser-compiler/toolchain`. The manifest inventories SDK and compiler asset hashes. The installer refuses to overwrite an existing bundle. Use a fresh output directory when switching from the Clang WebC release. Compile-only validation works without these binary inputs.
+For an offline build, reuse the build cache or supply the complete artifact through `-ToolchainArtifactsDirectory`. A reviewed pair of extracted inputs can also be selected with `LOCALGPT_BROWSER_COMPILER_SDK` and `LOCALGPT_BROWSER_COMPILER_CLANG`. [Local NuGet and runner options](hyperlight-runtime-packages.md)
 
 ## Use both runtimes
 

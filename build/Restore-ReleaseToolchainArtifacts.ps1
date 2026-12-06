@@ -1,4 +1,3 @@
-#requires -Version 7.4
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ArtifactDirectory,
@@ -15,9 +14,23 @@ $null = [IO.Directory]::CreateDirectory($parent)
 $stage = Join-Path $parent ('.release-toolchains-' + [guid]::NewGuid().ToString('N'))
 
 try {
-    & (Join-Path $PSScriptRoot 'Restore-BrowserCompilerReleaseInputs.ps1') -ArchiveDirectory (Join-Path $artifacts 'browser-compiler') -OutputDirectory (Join-Path $stage 'browser-compiler')
+    $browserArchives = Join-Path $artifacts 'browser-compiler'
+    if (Test-Path -LiteralPath $browserArchives -PathType Container) {
+        & (Join-Path $PSScriptRoot 'Restore-BrowserCompilerReleaseInputs.ps1') -ArchiveDirectory $browserArchives -OutputDirectory (Join-Path $stage 'browser-compiler')
+    }
     $packageVersion = (Get-Content -LiteralPath (Join-Path $artifacts 'PACKAGE-VERSION.txt') -Raw).Trim()
-    & (Join-Path $PSScriptRoot 'Restore-HyperlightRuntimePackages.ps1') -Source $artifacts -PackageVersion $packageVersion -ChecksumManifest (Join-Path $artifacts 'SHA256SUMS.txt') -OutputDirectory (Join-Path $stage 'hyperlight-bundles')
+    $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'HyperlightRuntimePackages/inputs.json') -Raw | ConvertFrom-Json
+    $manifest = Join-Path $artifacts 'SHA256SUMS.txt'
+    $inventory = Get-Content -LiteralPath $manifest -Raw
+    $rids = @($catalog.drivers.PSObject.Properties.Name | Where-Object {
+        $file = "LocalGPT.Hyperlight.$_.$packageVersion.nupkg"
+        $listed = $inventory -match ('(?im)^[a-f0-9]{64}\s+\*?' + [regex]::Escape($file) + '\s*$')
+        $present = Test-Path -LiteralPath (Join-Path $artifacts $file) -PathType Leaf
+        if ($listed -ne $present) { throw "Package inventory and feed disagree about $file." }
+        $listed
+    })
+    if (!$rids) { throw 'The supplied artifact directory contains no supported Hyperlight runtime packages.' }
+    & (Join-Path $PSScriptRoot 'Restore-HyperlightRuntimePackages.ps1') -Source $artifacts -PackageVersion $packageVersion -ChecksumManifest $manifest -OutputDirectory (Join-Path $stage 'hyperlight-bundles') -RuntimeIdentifier $rids
     [IO.Directory]::Move($stage, $output)
 } finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }

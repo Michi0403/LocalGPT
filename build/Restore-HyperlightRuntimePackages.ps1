@@ -1,4 +1,3 @@
-#requires -Version 7.4
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Source,
@@ -11,12 +10,12 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$inputs = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'HyperlightRuntimePackages/inputs.json') -Raw | ConvertFrom-Json -AsHashtable
-$available = [string[]]@($inputs.drivers.Keys)
+$inputs = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'HyperlightRuntimePackages/inputs.json') -Raw | ConvertFrom-Json
+$available = [string[]]@($inputs.drivers.PSObject.Properties.Name)
 if (!$RuntimeIdentifier) { $RuntimeIdentifier = $available }
 $RuntimeIdentifier = @($RuntimeIdentifier | Select-Object -Unique)
 foreach ($rid in $RuntimeIdentifier) {
-    if ($inputs.unsupported.Contains($rid)) { throw "$rid is unsupported. $($inputs.unsupported[$rid])" }
+    if ($null -ne $inputs.unsupported.PSObject.Properties[$rid]) { throw "$rid is unsupported. $($inputs.unsupported.$rid)" }
     if ($rid -cnotin $available) { throw "Unknown Hyperlight target runtime identifier: $rid" }
 }
 if (!$PackageVersion) { $PackageVersion = $inputs.protocolVersion.TrimStart('v') }
@@ -58,7 +57,7 @@ try {
 $($references -join "`n")
   </ItemGroup>
 </Project>
-"@ | Set-Content -LiteralPath $project -Encoding utf8NoBOM
+"@ | Set-Content -LiteralPath $project -Encoding UTF8
     & dotnet restore $project --source $Source --packages $packages --no-http-cache '-p:NuGetAudit=false'
     if ($LASTEXITCODE -ne 0) { throw 'Hyperlight NuGet restore failed.' }
     foreach ($rid in $RuntimeIdentifier) {
@@ -73,7 +72,7 @@ $($references -join "`n")
         $executableName = if ($rid.StartsWith('win-')) { 'hluk.exe' } else { 'hluk' }
         $license = 'hyperlight/licenses/Hyperlight-Unikraft-LICENSE.txt'
         $paths = @("hyperlight/bin/$executableName", 'hyperlight/runtimes/manifest.json', 'hyperlight/wabt/wabt.js', 'hyperlight/wabt/LICENSE', $license)
-        $paths += @($inputs.guests.Keys | ForEach-Object { "hyperlight/runtimes/$_.cpio" })
+        $paths += @($inputs.guests.PSObject.Properties.Name | ForEach-Object { "hyperlight/runtimes/$_.cpio" })
         foreach ($path in $paths) {
             $sourceFile = Get-Item -LiteralPath (Join-Path $restored "tools/$path")
             if ($sourceFile.PSIsContainer -or ($sourceFile.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
@@ -86,7 +85,7 @@ $($references -join "`n")
         if ((Get-FileHash -LiteralPath (Join-Path $bundle $license) -Algorithm SHA256).Hash -ne $inputs.upstreamLicenseSha256) {
             throw "Hyperlight license verification failed for $rid."
         }
-        if (![OperatingSystem]::IsWindows() -and !$rid.StartsWith('win-')) {
+        if (![Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows) -and !$rid.StartsWith('win-')) {
             & chmod 755 (Join-Path $bundle "hyperlight/bin/$executableName")
             if ($LASTEXITCODE -ne 0) { throw "Could not set the executable mode for $rid." }
         }

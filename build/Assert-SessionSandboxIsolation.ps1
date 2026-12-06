@@ -46,7 +46,7 @@ if (-not [regex]::IsMatch($unixSource, 'GetNativeExecutableName\(string baseName
 }
 Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForBuild' 'first build provisions guests'
 Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForPublish' 'native publish requires bundled guests'
-Assert-SourceContains 'build/Provision-HyperlightGuestRuntimes.ps1' 'SHA256SUMS' 'upstream executable SHA256 verification'
+Assert-SourceContains 'build/New-HyperlightRuntimeBundles.ps1' 'Get-PinnedBuildDownload[^\r\n]+\$driver\.sha256' 'pinned upstream executable SHA256 verification'
 Assert-SourceContains 'build/Provision-HyperlightGuestRuntimes.ps1' "runtimeIds = @\('python', 'dotnet-jit', 'powershell', 'node', 'quickjs', 'php', 'java', 'bash'\)" 'all eight bundled guest images'
 Assert-SourceContains 'Build-Release.ps1' 'Provision-HyperlightGuestRuntimes.ps1[^\r\n]+\$publishFolder[^\r\n]+-VerifyOnly' 'Unix release rejects an incomplete Hyperlight payload'
 Assert-SourceContains 'Build-Release.ps1' 'Provision-HyperlightGuestRuntimes.ps1[^\r\n]+\$appFolder[^\r\n]+-VerifyOnly' 'Windows release rejects an incomplete Hyperlight payload'

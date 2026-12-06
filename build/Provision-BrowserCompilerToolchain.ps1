@@ -4,13 +4,14 @@ Installs an administrator-reviewed offline Wasmer browser SDK and BrowserCC Clan
 .DESCRIPTION
 The SDK package must already be extracted from an independently verified @wasmer/sdk npm archive.
 The BrowserCC package must already be extracted. Its copied files are checked against the release descriptor.
-This command does not download, execute, extract, or modify third-party code and never replaces an existing installation.
+This command stages verified build inputs and can refresh generated build output.
 #>
 param(
     [string]$OutputDirectory,
     [Parameter(Mandatory = $true)][string]$SdkPackageDirectory,
     [Parameter(Mandatory = $true)][string]$ClangPackageDirectory,
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [switch]$RefreshBuildOutput
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -74,7 +75,7 @@ while ($pending.Count -gt 0) {
 # Keep build assets with the selected application output, never in a global cache.
 $parent = Join-Path $output 'wwwroot/browser-compiler'
 $target = Join-Path $parent 'toolchain'
-if (Test-Path -LiteralPath $target) { throw 'A browser toolchain is already installed. Retain its receipt; explicitly move the old directory before installing a different reviewed bundle.' }
+if (!$RefreshBuildOutput -and (Test-Path -LiteralPath $target)) { throw 'A browser toolchain is already installed. Retain its receipt; explicitly move the old directory before installing a different reviewed bundle.' }
 $null = New-Item -ItemType Directory -Path $parent -Force
 $stage = Join-Path $output ('.browser-toolchain-stage-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path (Join-Path $stage 'sdk') -Force
@@ -110,8 +111,15 @@ try {
         sdkFiles = @($hashes.ToArray())
         installedAtUtc = [DateTime]::UtcNow.ToString('o')
     }
-    $receipt | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stage 'manifest.json') -Encoding UTF8
-    Move-Item -LiteralPath $stage -Destination $target
+    [IO.File]::WriteAllText((Join-Path $stage 'manifest.json'), ($receipt | ConvertTo-Json -Depth 6))
+    $previous = "$stage.previous"
+    if (Test-Path -LiteralPath $target) { [IO.Directory]::Move($target, $previous) }
+    try { [IO.Directory]::Move($stage, $target) }
+    catch {
+        if (Test-Path -LiteralPath $previous) { [IO.Directory]::Move($previous, $target) }
+        throw
+    }
+    if (Test-Path -LiteralPath $previous) { Remove-Item -LiteralPath $previous -Recurse -Force }
     Write-Host ('Installed offline browser compiler bundle: {0}' -f $target)
     Write-Host 'The manifest records installed asset hashes. Open the browser workbench to test real compilation and execution.'
 } finally {

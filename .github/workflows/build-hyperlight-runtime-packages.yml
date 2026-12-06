@@ -62,3 +62,56 @@ jobs:
             dotnet nuget push $_.FullName --source $source --api-key $env:PACKAGES_TOKEN
             if ($LASTEXITCODE -ne 0) { throw "GitHub Packages rejected $($_.Name)." }
           }
+
+  native-provisioning:
+    name: Verify native toolchain provisioning (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            rid: win-x64
+            shell: powershell
+          - os: windows-11-arm
+            rid: win-arm64
+            shell: powershell
+          - os: ubuntu-24.04
+            rid: linux-x64
+            shell: pwsh
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+            shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Verify the native defaults and local NuGet feed
+        shell: ${{ matrix.shell }}
+        env:
+          TEST_RID: ${{ matrix.rid }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:FUTURE2_BUILD_STORAGE_ROOT = Join-Path $env:RUNNER_TEMP 'native-build-storage'
+          $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE = Join-Path $env:FUTURE2_BUILD_STORAGE_ROOT 'hyperlight-build-cache'
+          $payload = Join-Path $env:RUNNER_TEMP 'native-build-payload'
+          $null = [IO.Directory]::CreateDirectory($payload)
+          New-Item -ItemType File -Path (Join-Path $payload 'LocalGPT.dll') | Out-Null
+          ./build/Install-BrowserCompilerForBuild.ps1 -OutputDirectory $payload
+          if (!(Test-Path -LiteralPath (Join-Path $payload 'wwwroot/browser-compiler/toolchain/manifest.json'))) { throw 'Browser compiler verification receipt is missing.' }
+          ./build/Provision-HyperlightGuestRuntimes.ps1 -OutputDirectory $payload -Mode Release
+          ./build/Provision-HyperlightGuestRuntimes.ps1 -OutputDirectory $payload -Mode Release -VerifyOnly
+          $feed = Join-Path $env:RUNNER_TEMP 'native-local-feed'
+          $restored = Join-Path $env:RUNNER_TEMP 'native-restored-feed'
+          ./build/New-HyperlightRuntimePackages.ps1 -OutputDirectory $feed -CacheDirectory (Join-Path $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE 'downloads') -RuntimeIdentifier $env:TEST_RID
+          ./build/Restore-ReleaseToolchainArtifacts.ps1 -ArtifactDirectory $feed -OutputDirectory $restored
+          $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES = Join-Path $restored 'hyperlight-bundles'
+          $fromFeed = Join-Path $env:RUNNER_TEMP 'native-feed-payload'
+          ./build/Provision-HyperlightGuestRuntimes.ps1 -OutputDirectory $fromFeed -Mode Release
+          ./build/Provision-HyperlightGuestRuntimes.ps1 -OutputDirectory $fromFeed -Mode Release -VerifyOnly

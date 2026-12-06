@@ -1415,4 +1415,18 @@
     <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(HyperlightGuestProvisionScript)&quot; -OutputDirectory &quot;$(PublishDir).&quot; -TargetRuntimeIdentifier &quot;$(RuntimeIdentifier)&quot; -Mode Release"
           WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="High" StandardErrorImportance="High" />
   </Target>
+  <PropertyGroup>
+    <EnableLocalGptBrowserCompilerProvisioning Condition="'$(EnableLocalGptBrowserCompilerProvisioning)' == ''">true</EnableLocalGptBrowserCompilerProvisioning>
+    <BrowserCompilerBuildScript>$(MSBuildProjectDirectory)/../../build/Install-BrowserCompilerForBuild.ps1</BrowserCompilerBuildScript>
+  </PropertyGroup>
+  <Target Name="ProvisionLocalGptBrowserCompilerForBuild" AfterTargets="Build"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(EnableLocalGptBrowserCompilerProvisioning)' == 'true'">
+    <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(BrowserCompilerBuildScript)&quot; -OutputDirectory &quot;$(TargetDir).&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="High" StandardErrorImportance="High" />
+  </Target>
+  <Target Name="ProvisionLocalGptBrowserCompilerForPublish" AfterTargets="Publish"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(EnableLocalGptBrowserCompilerProvisioning)' == 'true'">
+    <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(BrowserCompilerBuildScript)&quot; -OutputDirectory &quot;$(PublishDir).&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="High" StandardErrorImportance="High" />
+  </Target>
 </Project>

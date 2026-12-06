@@ -17,7 +17,7 @@ The global ASCII terminal, Hyperlight guests and browser C/C++ compiler are avai
 
 ## Installation and release tooling
 
-- Use verified per-target Hyperlight NuGet inputs for Windows x64 and arm64, Linux x64 and arm64, and Apple silicon macOS. A single runner artifact carries these bundles and the shared browser compiler inputs. A normal release build can consume it with `-ToolchainArtifactsDirectory`, including Windows-to-Linux WSL builds.
+- Use verified per-target Hyperlight NuGet inputs for Windows x64 and arm64, Linux x64 and arm64, and Apple silicon macOS. Normal builds provision these bundles and the shared browser compiler automatically. Use `-ToolchainArtifactsDirectory` to supply a local NuGet feed or an optional runner artifact, including Windows-to-Linux WSL builds.
 - Use polling for configuration changes in the macOS launcher to avoid the filesystem-watcher startup stall observed on some Macs.
 - Preserve the portable Help PDF ornaments and isolate documentation staging between release builds.
 - Use the independently versioned LocalGPT release-packaging helper 1.1.3, which includes the original PDFsharp license in its package.
