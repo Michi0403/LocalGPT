@@ -1,0 +1,320 @@
+{
+  "date": "2026-12-06",
+  "sourceCommit": "05de8d81",
+  "localGptAssemblySha256": "60DB446B7D9A45B51AAD33CA1C0043E54B8F908510C7113C7A4D64F7184D7FB9",
+  "cases": [
+    {
+      "correlation": "94dbf0d2-3ad7-45a9-a1d9-07fbecf5ae29",
+      "oneUseApproval": "952f4ef8-7fb8-423f-8fad-b644a950eaf8",
+      "goal": "0181ffb5-a012-433f-a143-7620cf240a42",
+      "reportedWorkId": "43a88993-29e6-4826-a93a-d9201b1aad24",
+      "sourceRoute": "qwen2.5-coder:3b",
+      "includeMemory": false,
+      "saveToMemory": true,
+      "peerPreferencesCaptured": true,
+      "resultHasMemoryConversationId": true,
+      "signedGoalState": "NeedsVerification",
+      "returnedCouncilRun": "5a2ab496-9a49-4de5-b74b-3b5b9eab6edd",
+      "scopeSha256": "31C8FEE1A9A0347A093D13C56D15097DEBAC8E18D79F79DDCB3EDC786FE21D3F",
+      "runs": [
+        {
+          "id": "0181ffb5-a012-433f-a143-7620cf240a42",
+          "team": "spreadsheet-team",
+          "startedUtc": "2026-12-06T16:11:51.6529853Z",
+          "completedUtc": "2026-12-06T16:13:00.7852411Z",
+          "steps": 6,
+          "providerAnswers": 6,
+          "providerErrors": 0,
+          "spoolStatus": "Completed",
+          "deferredCount": 0,
+          "effectCount": 0,
+          "evidence": [
+            {
+              "id": "427B01D117CC518C6E2795B78B508EDCB4083C11FA8684C0E3C2683540637A25",
+              "kind": "RunConsent",
+              "evaluator": "council.ordinary-run"
+            }
+          ]
+        },
+        {
+          "id": "5a2ab496-9a49-4de5-b74b-3b5b9eab6edd",
+          "team": "spreadsheet-team",
+          "startedUtc": "2026-12-06T16:13:11.6336607Z",
+          "completedUtc": "2026-12-06T16:14:52.9882414Z",
+          "steps": 6,
+          "providerAnswers": 6,
+          "providerErrors": 0,
+          "spoolStatus": "Completed",
+          "deferredCount": 0,
+          "effectCount": 0,
+          "evidence": [
+            {
+              "id": "2763C9485BF7D0187CE91C75BCF1C5E5DBE894C31FC0BCBB9539097048B4ADD1",
+              "kind": "RunConsent",
+              "evaluator": "council.ordinary-run"
+            }
+          ]
+        }
+      ],
+      "signedExchange": [
+        {
+          "Sequence": 45,
+          "TimestampUtc": "2026-12-06T16:11:02.470484Z",
+          "MessageType": "CouncilRequest",
+          "MessageId": "1ece8f6d-7c69-4273-834a-c3f5e4d18e5a",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Delivered"
+        },
+        {
+          "Sequence": 46,
+          "TimestampUtc": "2026-12-06T16:11:02.5190683Z",
+          "MessageType": "ApprovalRequired",
+          "MessageId": "b5c278f5-9982-4b4e-9f90-b0ebff3bed7b",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        },
+        {
+          "Sequence": 49,
+          "TimestampUtc": "2026-12-06T16:11:42.5676385Z",
+          "MessageType": "WorkAccepted",
+          "MessageId": "1ae926ab-ae1e-4322-8aca-ffc0a8509eac",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        },
+        {
+          "Sequence": 53,
+          "TimestampUtc": "2026-12-06T16:15:05.7891608Z",
+          "MessageType": "WorkResult",
+          "MessageId": "3fa1109f-a78d-4f89-846e-ef57c2c0eb35",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        }
+      ]
+    },
+    {
+      "correlation": "69a2a887-ee99-44ef-b913-2ae2f52f85d1",
+      "oneUseApproval": "493cfb65-d4f5-464a-85d6-80e8931c9abb",
+      "goal": "9e8a1929-8cff-498a-bce5-e9ba939845b3",
+      "reportedWorkId": "e561af88-12f1-4864-a6f1-74b050a86293",
+      "sourceRoute": "18 installed serial routes",
+      "includeMemory": false,
+      "saveToMemory": false,
+      "peerPreferencesCaptured": true,
+      "resultHasMemoryConversationId": false,
+      "signedGoalState": "NeedsApproval",
+      "returnedCouncilRun": "9e8a1929-8cff-498a-bce5-e9ba939845b3",
+      "scopeSha256": null,
+      "runs": [
+        {
+          "id": "9e8a1929-8cff-498a-bce5-e9ba939845b3",
+          "team": "codex-testing-a61e-serial",
+          "startedUtc": "2026-12-06T16:15:15.3636468Z",
+          "completedUtc": "2026-12-06T16:19:12.3267892Z",
+          "steps": 18,
+          "providerAnswers": 14,
+          "providerErrors": 4,
+          "spoolStatus": "Completed",
+          "deferredCount": 0,
+          "effectCount": 0,
+          "evidence": []
+        }
+      ],
+      "signedExchange": [
+        {
+          "Sequence": 47,
+          "TimestampUtc": "2026-12-06T16:11:16.9039998Z",
+          "MessageType": "CouncilRequest",
+          "MessageId": "73f9a9f3-58e2-4f5b-bc60-b23e4b9aae02",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Delivered"
+        },
+        {
+          "Sequence": 48,
+          "TimestampUtc": "2026-12-06T16:11:16.9454531Z",
+          "MessageType": "ApprovalRequired",
+          "MessageId": "cc9a767f-bb3b-4ceb-884b-12be5147547e",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        },
+        {
+          "Sequence": 50,
+          "TimestampUtc": "2026-12-06T16:11:53.6115846Z",
+          "MessageType": "WorkAccepted",
+          "MessageId": "92d5e9ca-fbdc-4d42-a4dc-825d0d970836",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        },
+        {
+          "Sequence": 88,
+          "TimestampUtc": "2026-12-06T16:19:15.7082509Z",
+          "MessageType": "WorkResult",
+          "MessageId": "d5ebf052-265b-4d80-b2d3-e8267f2eb089",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        }
+      ]
+    },
+    {
+      "correlation": "a8b3fd76-33d4-4074-af7a-7866a80beca1",
+      "oneUseApproval": "429d5d64-01d3-4fa1-ad57-32e697e8a45f",
+      "goal": "f1fd6ea4-2cfb-4bba-959c-7e2399569b7d",
+      "reportedWorkId": "5602d735-904c-4043-b667-74b0361bcd7b",
+      "sourceRoute": "qwen2.5:1.5b",
+      "includeMemory": false,
+      "saveToMemory": true,
+      "peerPreferencesCaptured": true,
+      "resultHasMemoryConversationId": true,
+      "signedGoalState": "NeedsApproval",
+      "returnedCouncilRun": "f1fd6ea4-2cfb-4bba-959c-7e2399569b7d",
+      "scopeSha256": "43BD08042C542F08CA87314A9E9109955B1E0BF72EC35AB256DFF01E498516A6",
+      "runs": [
+        {
+          "id": "f1fd6ea4-2cfb-4bba-959c-7e2399569b7d",
+          "team": "codex-testing-publisher-receipt",
+          "startedUtc": "2026-12-06T16:19:34.1145266Z",
+          "completedUtc": "2026-12-06T16:19:43.5558084Z",
+          "steps": 1,
+          "providerAnswers": 0,
+          "providerErrors": 1,
+          "spoolStatus": "Completed",
+          "deferredCount": 0,
+          "effectCount": 0,
+          "evidence": [
+            {
+              "id": "E93800E00E0506C31A8DB02E6D96630FFA87DC60948A8D381FED3E10D99E7F82",
+              "kind": "RunConsent",
+              "evaluator": "council.ordinary-run"
+            },
+            {
+              "id": "A306C602CB27113F5F1983B3802737FEA3A26D589F29FB44B1219D63BB529AB6",
+              "kind": "ExecutionAttempt",
+              "evaluator": "council.participant-incomplete"
+            }
+          ]
+        }
+      ],
+      "signedExchange": [
+        {
+          "Sequence": 56,
+          "TimestampUtc": "2026-12-06T16:16:35.9895101Z",
+          "MessageType": "CouncilRequest",
+          "MessageId": "345540be-861c-455e-811b-8268e3d16ed6",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Delivered"
+        },
+        {
+          "Sequence": 57,
+          "TimestampUtc": "2026-12-06T16:16:36.0605407Z",
+          "MessageType": "ApprovalRequired",
+          "MessageId": "3ed4921c-1e26-46c5-b40e-036822eb6650",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        },
+        {
+          "Sequence": 63,
+          "TimestampUtc": "2026-12-06T16:16:58.5675699Z",
+          "MessageType": "WorkAccepted",
+          "MessageId": "b9f3b68e-819c-482b-be99-4237e34f44f8",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        },
+        {
+          "Sequence": 91,
+          "TimestampUtc": "2026-12-06T16:19:46.4910035Z",
+          "MessageType": "WorkResult",
+          "MessageId": "413ac519-58b7-4bbf-99b7-634e548a2fdd",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        }
+      ]
+    },
+    {
+      "correlation": "4b8f8fe7-36c5-4314-b493-6621a201994f",
+      "oneUseApproval": "83900bf1-8010-4c4c-ba3f-5f66ae5ece6f",
+      "goal": "cdfe1739-837a-4ca5-bef9-58cb2d6ee733",
+      "reportedWorkId": "79495863-048a-40c3-941b-680103844acb",
+      "sourceRoute": "qwen2.5-coder:1.5b",
+      "includeMemory": false,
+      "saveToMemory": true,
+      "peerPreferencesCaptured": true,
+      "resultHasMemoryConversationId": true,
+      "signedGoalState": "NeedsVerification",
+      "returnedCouncilRun": "4db4617a-b955-4b03-a5d5-a7ce134d1929",
+      "scopeSha256": "A9587931FD982E9C9C6DD73B7ED1D8A2DD94DBCC28CF664F6BF683FBAFD87A8D",
+      "runs": [
+        {
+          "id": "cdfe1739-837a-4ca5-bef9-58cb2d6ee733",
+          "team": "codex-testing-publisher-receipt",
+          "startedUtc": "2026-12-06T16:24:14.6016847Z",
+          "completedUtc": "2026-12-06T16:24:28.9846437Z",
+          "steps": 1,
+          "providerAnswers": 1,
+          "providerErrors": 0,
+          "spoolStatus": "Completed",
+          "deferredCount": 0,
+          "effectCount": 0,
+          "evidence": [
+            {
+              "id": "7B729C03C4F391E7022114C032C2F0DE37B9FC1081833918659DDE3320EDD41E",
+              "kind": "RunConsent",
+              "evaluator": "council.ordinary-run"
+            }
+          ]
+        },
+        {
+          "id": "4db4617a-b955-4b03-a5d5-a7ce134d1929",
+          "team": "codex-testing-publisher-receipt",
+          "startedUtc": "2026-12-06T16:24:34.3356545Z",
+          "completedUtc": "2026-12-06T16:24:38.4957095Z",
+          "steps": 1,
+          "providerAnswers": 1,
+          "providerErrors": 0,
+          "spoolStatus": "Completed",
+          "deferredCount": 0,
+          "effectCount": 0,
+          "evidence": [
+            {
+              "id": "10F80BF689E35068F1079A2F359461EFC4D4A8917474CD4D93E4DA15B4FAAE28",
+              "kind": "RunConsent",
+              "evaluator": "council.ordinary-run"
+            }
+          ]
+        }
+      ],
+      "signedExchange": [
+        {
+          "Sequence": 95,
+          "TimestampUtc": "2026-12-06T16:22:18.2653157Z",
+          "MessageType": "CouncilRequest",
+          "MessageId": "719b7777-e381-411d-9a64-93a9888598f3",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Delivered"
+        },
+        {
+          "Sequence": 96,
+          "TimestampUtc": "2026-12-06T16:22:18.2982087Z",
+          "MessageType": "ApprovalRequired",
+          "MessageId": "6ec6382e-c925-4440-9f9b-a3cd6ae3c23d",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        },
+        {
+          "Sequence": 97,
+          "TimestampUtc": "2026-12-06T16:22:47.5735238Z",
+          "MessageType": "WorkAccepted",
+          "MessageId": "b05008b4-6b42-498f-9e93-25fae6e518db",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        },
+        {
+          "Sequence": 99,
+          "TimestampUtc": "2026-12-06T16:24:49.3024588Z",
+          "MessageType": "WorkResult",
+          "MessageId": "bc0850f5-a5bb-454c-b68a-ae8144e6183a",
+          "SecurityMode": "EncryptedAndSigned",
+          "Outcome": "Accepted"
+        }
+      ]
+    }
+  ]
+}
