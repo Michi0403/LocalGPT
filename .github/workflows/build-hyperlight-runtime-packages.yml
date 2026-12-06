@@ -1,0 +1,61 @@
+name: Build Hyperlight runtime packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_version:
+        description: NuGet version override for a new immutable package revision
+        type: string
+        required: false
+      publish_packages:
+        description: Publish verified packages to GitHub Packages from the default branch
+        type: boolean
+        default: false
+
+jobs:
+  bundle:
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          architecture: arm64
+      - name: Build and verify packages
+        shell: pwsh
+        env:
+          HYPERLIGHT_PACKAGE_VERSION: ${{ inputs.package_version }}
+        run: |
+          $feed = Join-Path $env:RUNNER_TEMP 'hyperlight-feed'
+          $cache = Join-Path $env:RUNNER_TEMP 'hyperlight-downloads'
+          $prepared = Join-Path $env:RUNNER_TEMP 'hyperlight-prepared'
+          $version = @{}
+          if ($env:HYPERLIGHT_PACKAGE_VERSION) { $version.PackageVersion = $env:HYPERLIGHT_PACKAGE_VERSION }
+          ./build/New-HyperlightRuntimePackages.ps1 -OutputDirectory $feed -CacheDirectory $cache @version
+          ./build/Restore-HyperlightRuntimePackages.ps1 -Source $feed -ChecksumManifest (Join-Path $feed 'SHA256SUMS.txt') -OutputDirectory $prepared @version
+          'Built and restored win-x64, win-arm64, linux-arm64, linux-x64 and osx-arm64.' >> $env:GITHUB_STEP_SUMMARY
+          'Intel macOS remains unsupported by upstream Hyperlight 0.19.1.' >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hyperlight-runtime-packages
+          path: ${{ runner.temp }}/hyperlight-feed
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - name: Publish to GitHub Packages
+        if: inputs.publish_packages && github.ref_name == github.event.repository.default_branch
+        shell: pwsh
+        env:
+          PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $source = "https://nuget.pkg.github.com/$($env:GITHUB_REPOSITORY_OWNER)/index.json"
+          Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'hyperlight-feed') -Filter '*.nupkg' | ForEach-Object {
+            dotnet nuget push $_.FullName --source $source --api-key $env:PACKAGES_TOKEN
+            if ($LASTEXITCODE -ne 0) { throw "GitHub Packages rejected $($_.Name)." }
+          }

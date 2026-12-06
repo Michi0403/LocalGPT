@@ -1,0 +1,92 @@
+{
+  "protocolVersion": "v0.19.1",
+  "drivers": {
+    "win-x64": {
+      "file": "hluk-v0.19.1-x86_64-pc-windows-msvc.zip",
+      "sha256": "867a4dc40f2d746c80435420e37b30f228545c62af026725573764f29abe0f38"
+    },
+    "win-arm64": {
+      "file": "hluk-v0.19.1-aarch64-pc-windows-msvc.zip",
+      "sha256": "e406e6c13995435e0787d33e765b48c52de3bf6ed9031ad306d6f02581e2b5f6"
+    },
+    "linux-x64": {
+      "file": "hluk-v0.19.1-x86_64-unknown-linux-musl.tar.gz",
+      "sha256": "57b6889d670481b6b5d44d15305c7819d946d681b7180f5acc5312f81cf06ba4"
+    },
+    "linux-arm64": {
+      "file": "hluk-v0.19.1-aarch64-unknown-linux-musl.tar.gz",
+      "sha256": "9293654d695b21f1a8d46f12ff5bdfa6f767cf7e7fe34da0f5d1b6111350f1a8"
+    },
+    "osx-arm64": {
+      "file": "hluk-v0.19.1-aarch64-apple-darwin.tar.gz",
+      "sha256": "3358f2541a34c34afeeec848875486a9f89d4e65c950fcee6f04a2f378e43cd1"
+    }
+  },
+  "guests": {
+    "python": {
+      "indexDigest": "sha256:0939799fd5579f2e7f25ea76e292e34c7029de4d639f21c76dab908d1ab1d6ac",
+      "layers": {
+        "amd64": "sha256:a80df0ce71d875349999c5b01009bd0415bc376cc86a8a7bf83ce1cd0099b49c",
+        "arm64": "sha256:e1c34922bc8833867ba59db8e61e9e81ea6079dce5b62ce41818577deef3c396"
+      }
+    },
+    "dotnet-jit": {
+      "indexDigest": "sha256:c4a5917065a629ea77bbfedaefbb7ded0c4b24b155cad2c79c695a88c299569b",
+      "layers": {
+        "amd64": "sha256:5f165d7887efade143bb2cb00c117841eaa51449d84a7aa0f3ca9e2d130cdc53",
+        "arm64": "sha256:8ac2019480dcf7e57cd78d686dbe2c79a2e12795ba8e82d687f166faf1379fa6"
+      }
+    },
+    "powershell": {
+      "indexDigest": "sha256:cc0039ede06f98ab9c3eb2df41261ca08d1a25c475004f96995a5077f78d6b7b",
+      "layers": {
+        "amd64": "sha256:caab66319252cbe7bba5d0f209dd27628ed5c25600f1e703b7c4ce501c2b29e7",
+        "arm64": "sha256:b6a39e97b524ef624e91ad3c6c0d54b2910cb3fa8046781cba367940adf860c9"
+      }
+    },
+    "node": {
+      "indexDigest": "sha256:8d1d607c2d8006f0ac7daf9d0e9577751d20cacaa5d42e6d360c4e0bef172723",
+      "layers": {
+        "amd64": "sha256:4ee7acbf92ded8532d40030ea0a040897eda8fe7c8e0c8bcfec043d9ccd33cf3",
+        "arm64": "sha256:8d3e3325904b2d49c9429f9bcd648d3cc7e191ff92d222e69654d5ef26d07c52"
+      }
+    },
+    "quickjs": {
+      "indexDigest": "sha256:49047a10dd9043b411e3c94297555a5eab4cbe7d1f195190587ec576e7589d98",
+      "layers": {
+        "amd64": "sha256:744bb00058493d92a3bedaf2e5bb958bca4a6db7334e056d66d5378337245202",
+        "arm64": "sha256:72203acf36571a27f40fb18bb52ee1449875b128194405a69a943f674d7dc4b3"
+      }
+    },
+    "php": {
+      "indexDigest": "sha256:6f374b66b3813ddbbb3c2dcd879a1dbbf0b79cdae39d3033891a6d8cfefcf152",
+      "layers": {
+        "amd64": "sha256:f949dab6971cf0c15b407885f8d272b07a7eeef8eeb2c67a1ab4a516ede5ebca",
+        "arm64": "sha256:01bb49228b53084fddec38dd554d49bdc2d142baac488b0f226cd54973169ff3"
+      }
+    },
+    "java": {
+      "indexDigest": "sha256:1cc1d4916769b2559be5f02bbd3c0ede3a150448fdf617bfbe604049b799ec15",
+      "layers": {
+        "amd64": "sha256:d76d5cf03ec567328f9f4417a6c204d13f77082a9e5111c3e785eef23b51c7c2",
+        "arm64": "sha256:994d178f31406b13e8ac42cd5f11d764d11d4b4732a0da23f69df42f380180ec"
+      }
+    },
+    "bash": {
+      "indexDigest": "sha256:b2919879c1bae0b3c0d9adfe3ef415ef4903cde188ddd4a5d037f5697286b3bb",
+      "layers": {
+        "amd64": "sha256:c376bf9654b53970ecb1e1739be05034250704299f3b8f1aca04c499b1204e51",
+        "arm64": "sha256:2f4b85ef8ec7f67af23e47204e969cb6dd7f21b518bd35f9f75583fd3868d1f9"
+      }
+    }
+  },
+  "wabt": {
+    "file": "wabt-1.0.39.tgz",
+    "archiveIntegrity": "ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg==",
+    "compilerSha256": "cecf06ab5c65c3b7c05bafe601bbba61a45e4939889c5c51351e8817ac06f48d"
+  },
+  "upstreamLicenseSha256": "6cc469e233c5ceba2c8a3021b5f3cafc43b2ac5143a25adc331fa0bdd618d0b0",
+  "unsupported": {
+    "osx-x64": "Hyperlight 0.19.1 supports macOS on Apple silicon only."
+  }
+}
