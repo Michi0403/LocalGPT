@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "host": "Windows x64, RTX 3060",
+  "testedApplicationVersions": [
+    "LocalGPT 8.3.8",
+    "PublisherStudio 5.2.9"
+  ],
+  "suiteLevel": "Script-level supporting regressions",
+  "scripts": [
+    {
+      "test": "LG-documentation-recovery",
+      "testSource": "08470189B57EBA3EFD036801AA64C6FEC7435936D8F9CC369F00090CF22F89AC",
+      "start": "2026-12-06T17:22:40.5938672+01:00",
+      "end": "2026-12-06T17:22:41.7671118+01:00",
+      "exit": 0,
+      "logSha256": "929D121A9F5AF887D736599BE5ACC5FF675C0AB7B4B8CD8F9FDDFF2DB2D30444"
+    },
+    {
+      "test": "PS-documentation-recovery",
+      "testSource": "08470189B57EBA3EFD036801AA64C6FEC7435936D8F9CC369F00090CF22F89AC",
+      "start": "2026-12-06T17:22:41.7836573+01:00",
+      "end": "2026-12-06T17:22:42.6234194+01:00",
+      "exit": 0,
+      "logSha256": "929D121A9F5AF887D736599BE5ACC5FF675C0AB7B4B8CD8F9FDDFF2DB2D30444"
+    },
+    {
+      "test": "LG-notarization-order-fixture",
+      "testSource": "DB14145AB5DD64FFB745DA14B409E4C4CA3972410D1270088A86683F5173D35B",
+      "start": "2026-12-06T17:22:42.626658+01:00",
+      "end": "2026-12-06T17:22:45.547772+01:00",
+      "exit": 0,
+      "logSha256": "46110F2C3FF1B3A5E022EF00A96A974A01CCAE3659589C294CA21E4DB32F179E"
+    },
+    {
+      "test": "PS-notarization-order-fixture",
+      "testSource": "09E4B367BF2A39C4739B995E8B6F1BD481EB88EE81EECD22FA4687FF88E11AE2",
+      "start": "2026-12-06T17:22:45.5601654+01:00",
+      "end": "2026-12-06T17:22:47.737612+01:00",
+      "exit": 0,
+      "logSha256": "4C355BAE3CEFF33307918D1421ABB99660F31D1BE511BFD9984D04FB3BE686F0"
+    },
+    {
+      "test": "LG-trainer-inputs",
+      "testSource": "3239B41B1C097A97BFDF969564A7577066F21D37DDFB40A75DEC16DD36FE0E63",
+      "start": "2026-12-06T17:22:47.7513429+01:00",
+      "end": "2026-12-06T17:22:49.640731+01:00",
+      "exit": 1,
+      "logSha256": "F2F4C2BC325AD6186C049547F388B277DC16A56165D2AAA63C83846DFC6A3F06"
+    },
+    {
+      "test": "LG-frozen-manifest",
+      "testSource": "BAD377CED2BBCC87A105B496C9DF6994EB4A66CD27EA8BCE30F76B556EA0DC2F",
+      "start": "2026-12-06T17:22:49.6589004+01:00",
+      "end": "2026-12-06T17:22:50.6437244+01:00",
+      "exit": 0,
+      "logSha256": "A41BB63117C3D759DCDAFD9B6833B7AF1365A3C78EA6409A6D35258927FD9AB9"
+    },
+    {
+      "test": "LG-package-notices",
+      "testSource": "C92E19E113FF61747A6CA9071F08BA586D542EB6FA257BD92013203B788A0C4D",
+      "start": "2026-12-06T17:22:50.6538423+01:00",
+      "end": "2026-12-06T17:22:51.7543873+01:00",
+      "exit": 0,
+      "logSha256": "74FE08F6FA0BD33E2021237CB67E1541AF679060FB632D14E1FEF2393A531BFA"
+    }
+  ],
+  "trainerRerun": {
+    "test": "LG-trainer-inputs",
+    "runtime": "CPU training environment used in the governed LoRA trial",
+    "exit": 0,
+    "logSha256": "9D36D4209A43241CB2873AD2BA2C79659BC0BFE75AC30FDAAE832893A8DAD25E",
+    "coverage": "Seven dataset checks, one recipe check and three tokenizer admission checks",
+    "firstAttempt": "The default Python interpreter lacked tokenizers"
+  },
+  "notarizationScope": "Simulated native helper invocation ordering and failure/retry cases. Platform device qualification remains separate."
+}
