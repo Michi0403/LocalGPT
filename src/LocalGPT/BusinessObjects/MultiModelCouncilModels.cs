@@ -478,11 +478,13 @@ namespace LocalGPT.BusinessObjects
         /// <value>The project revision identifier value exposed by <see cref="MultiModelCouncilResult"/>.</value>
         public Guid? ProjectRevisionId { get; set; }
         internal bool AllowProjectKnowledge { get; set; }
+        internal bool CaptureNativeLearning { get; set; }
         internal HashSet<string> RouteNeutralRoles { get; } = new(StringComparer.Ordinal);
         internal CouncilExecutionIdentity ExecutionIdentity() => new(ChatRunId ?? RunId, ProjectId, ProjectRevisionId)
         {
             ProjectTopicId = ProjectTopicId,
             AllowProjectKnowledge = AllowProjectKnowledge,
+            CaptureNativeLearning = CaptureNativeLearning,
             RouteNeutralRoles = RouteNeutralRoles
         };
 

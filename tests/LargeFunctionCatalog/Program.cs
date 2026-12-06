@@ -56,6 +56,7 @@ internal static class LargeFunctionCatalog
         services.AddSingleton(ambient);
         services.AddSingleton(plugins);
         services.AddSingleton<IUserDxAiFunctionService, UserDxAiFunctionService>();
+        services.AddSingleton<CouncilLearningCandidateService>();
         services.AddSingleton<IDxAiFunctionInvocationAuditService, DxAiFunctionInvocationAuditService>();
         services.AddSingleton<DxAiFunctionHandlerMapService>();
         services.AddSingleton<DxAiFunctionHandlerResolver>();

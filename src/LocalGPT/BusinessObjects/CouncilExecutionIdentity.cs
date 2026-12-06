@@ -8,5 +8,6 @@ public sealed record CouncilExecutionIdentity(Guid ChatRunId, Guid? ProjectId, G
 {
     public Guid? ProjectTopicId { get; init; }
     public bool AllowProjectKnowledge { get; init; }
+    internal bool CaptureNativeLearning { get; init; }
     internal IReadOnlySet<string>? RouteNeutralRoles { get; init; }
 }

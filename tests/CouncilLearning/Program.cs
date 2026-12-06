@@ -157,7 +157,8 @@ try
     await Observe(null, "council.source.commit");
     Require((await service.GetEvidenceAsync()).Count(item => item.Evaluator == "council.source.commit" &&
         item.ExecutionConditionsSha256 == null) == 1, "An ambiguous author transmission qualified.");
-    Console.WriteLine("PASS Codex testing: SQLite journal ownership, attribution, restart/deduplication, triage/reminders, consent-bound reconciliation, receiver readback and input-fingerprint admission.");
+    await NativeToolReceipts.VerifyAsync(factory, service, controls, result, route);
+    Console.WriteLine("PASS Codex testing: SQLite journal ownership, attribution, restart/deduplication, triage/reminders, consent-bound reconciliation, receiver readback, input-fingerprint admission and native DX schema recovery.");
 }
 finally
 {

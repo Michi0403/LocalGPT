@@ -55,7 +55,8 @@ public sealed partial class CouncilLearningCandidateService
     /// <summary>Remembers permission to correlate server-side outcomes. Historical transcripts carry no such proof.</summary>
     internal async Task RememberRunAsync(MultiModelCouncilRequest request, MultiModelCouncilResult result, CancellationToken token)
     {
-        if (!Enabled || !request.SaveToMemory || result.RunId == Guid.Empty) return;
+        result.CaptureNativeLearning = request.SaveToMemory && Enabled && result.RunId != Guid.Empty;
+        if (!result.CaptureNativeLearning) return;
         var id = Hash($"CouncilLearningRun/1/{result.RunId:D}");
         var receipt = new CouncilLearningEvidence
         {

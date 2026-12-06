@@ -16,6 +16,7 @@ public sealed record CouncilContextReceipt(string Policy, List<CouncilContextDec
 /// <summary>Participant-local request preparation. Only the redacted receipt is persisted.</summary>
 public sealed class CouncilContextDelivery(string policy)
 {
+    internal CouncilNativeToolParticipant? NativeToolParticipant { get; set; }
     internal Dictionary<Guid, string> References { get; } = [];
     public CouncilContextReceipt Receipt { get; } = new(policy, [], []);
 

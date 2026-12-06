@@ -205,7 +205,12 @@ namespace LocalGPT.Services
                     using var participantCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, roundSkipToken);
                     participantCts.CancelAfter(TimeSpan.FromSeconds(modelTimeoutSeconds));
                     if (ambientContext.Current.ExecutionIdentity is { } execution)
+                    {
                         projectContext = await knowledgeService.PrepareCouncilContextAsync(execution, role, maxContextTokens, participantCts.Token).ConfigureAwait(false);
+                        if (execution.CaptureNativeLearning && councilRunId is Guid activeCouncil)
+                            projectContext.NativeToolParticipant = new(activeCouncil, role, providerModel.SelectionKey,
+                                providerModel.IsReachable ? providerModel.RevisionDigest : string.Empty);
+                    }
                     using var client = providerModels.CreateChatClient(
                         providerModel,
                         keepAlive,

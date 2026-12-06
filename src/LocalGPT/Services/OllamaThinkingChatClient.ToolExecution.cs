@@ -97,6 +97,7 @@ public sealed partial class OllamaThinkingChatClient
                         new DxAiFunctionInvocationRequest
                         {
                             Parameters = arguments,
+                            NativeCouncilParticipant = contextDelivery?.NativeToolParticipant,
                             AutomaticInvocation = true,
                             UserConfirmed = false,
                             RequestedBy = $"Ollama:{model} @ {http.BaseAddress?.Authority}",

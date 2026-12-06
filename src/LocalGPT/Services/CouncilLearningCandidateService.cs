@@ -187,7 +187,7 @@ public sealed partial class CouncilLearningCandidateService(
         NotifyChanged();
     }
 
-    private void NotifyChanged()
+    internal void NotifyChanged()
     {
         foreach (Action observer in Changed?.GetInvocationList() ?? [])
         {

@@ -10,11 +10,13 @@ namespace LocalGPT.Services;
 /// <param name="databaseInitialization">Database initialization service dependency used by the DevExpress AI function invocation audit workflow to provide the corresponding application capability.</param>
 /// <param name="dbContextFactory">Local gpt memory database context dependency used by the DevExpress AI function invocation audit workflow to provide the corresponding application capability.</param>
 /// <param name="vocabulary">Configured approval and deferred invocation statuses.</param>
+/// <param name="learning">Consent-bound recording of native Council parameter outcomes.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed class DxAiFunctionInvocationAuditService(
     IDatabaseInitializationService databaseInitialization,
     IDbContextFactory<LocalGptMemoryDbContext> dbContextFactory,
     ILocalGptVocabularyService vocabulary,
+    CouncilLearningCandidateService learning,
     ILogger<DxAiFunctionInvocationAuditService> logger) : IDxAiFunctionInvocationAuditService
 {
     /// <summary>
@@ -114,7 +116,10 @@ public sealed class DxAiFunctionInvocationAuditService(
             var old = await db.SystemVariables.Where(item => item.DataType == AuditDataType)
                 .OrderByDescending(item => item.LastUpdated).Skip(250).ToListAsync(cancellationToken).ConfigureAwait(false);
             db.SystemVariables.RemoveRange(old);
+            var captured = context.ExecutionIdentity?.CaptureNativeLearning == true && request.NativeCouncilParticipant is { } participant &&
+                await learning.StageNativeOperationAsync(db, audit, participant, cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            if (captured) learning.NotifyChanged();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
