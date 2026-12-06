@@ -74,9 +74,10 @@ public sealed partial class MultiModelCouncilService
             if (targets.Count == 1)
             {
                 var receipt = JsonSerializer.Serialize(snapshot);
+                var presentation = councilText.FileWorkAuthorityForModel(receipt, result.RouteNeutralRoles.Count != 0);
                 var step = new MultiModelCouncilStep { ModelName = "LocalGPT: technical evidence gate", Round = round,
                     Phase = phase, Role = "Technical evidence", CouncilMembers = result.ModelNames.ToList(),
-                    Content = receipt, VisibleContent = receipt, FileWorkReceiptJson = receipt,
+                    Content = presentation, VisibleContent = presentation, FileWorkReceiptJson = receipt,
                     StartedAtUtc = snapshot.CapturedAtUtc, CompletedAtUtc = DateTime.UtcNow };
                 MultiModelCouncilServiceAddOrderedStep(result, step, logger);
                 request.StepCompleted?.Invoke(step);

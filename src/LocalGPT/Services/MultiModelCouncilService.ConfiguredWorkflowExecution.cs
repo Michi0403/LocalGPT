@@ -121,7 +121,8 @@ namespace LocalGPT.Services
                     bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap,
                         runtimePolicy.GetString("CouncilFileWorkIdentityHeading"),
                         runtimePolicy.GetString("CouncilFileWorkSourceRouteInstruction") + "\n" + routeReceipt + "\n" +
-                        System.Text.Json.JsonSerializer.Serialize(technicalAuthority), logger);
+                        councilText.FileWorkAuthorityForModel(System.Text.Json.JsonSerializer.Serialize(technicalAuthority),
+                            result.RouteNeutralRoles.Count != 0), logger);
                 }
 
                 var requestedLeader = participants.FirstOrDefault(model => string.Equals(model, request.CouncilLeaderModelName, StringComparison.OrdinalIgnoreCase));

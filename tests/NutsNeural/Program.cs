@@ -49,6 +49,26 @@ try
         Check(Introduction(routes[0], true) == Introduction(routes[1], true) &&
             Introduction(routes[0], false) != Introduction(routes[1], false), "Role blinding changed the ordinary introduction or revealed the trial route.");
     }
+    var modelProjection = typeof(CouncilTextService).GetMethod("FileWorkAuthorityForModel", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    string ForModel(string source, bool governed, bool wrapper = false) => (string)modelProjection.Invoke(prompts, [source, governed, wrapper])!;
+    string Authority(string collection, string observation) => JsonSerializer.Serialize(new
+    {
+        Kind = "CoordinatorTechnicalEvidence", CapturedAtUtc = collection, Observations = new[] { new { CapturedAtUtc = observation } }
+    });
+    string Contract(string authority, string architecture) => JsonSerializer.Serialize(new
+    {
+        TechnicalAuthority = JsonDocument.Parse(authority).RootElement, HumanDecisions = new[] { "preserve" }, Architecture = architecture
+    });
+    var firstAuthority = Authority("clock one", "external source time");
+    var nextAuthority = Authority("clock two", "external source time");
+    var firstContract = Contract(firstAuthority, "independent architect decision");
+    Check(ForModel(firstAuthority, false) == firstAuthority && firstContract.Contains("clock one") &&
+        ForModel(firstAuthority, true) == ForModel(nextAuthority, true) &&
+        ForModel(firstAuthority, true) != ForModel(Authority("clock two", "changed external time"), true) &&
+        ForModel(firstContract, true, true) == ForModel(Contract(nextAuthority, "independent architect decision"), true, true) &&
+        ForModel(firstContract, true, true) != ForModel(Contract(nextAuthority, "changed work decision"), true, true) &&
+        ForModel(firstContract, false, true) == firstContract && ForModel("plain contract", true, true) == "plain contract",
+        "Governed prompt projection lost evidence or leaked the coordinator audit clock.");
     Task<DxAiFunctionInvocationResult> Act(object command, Guid? id = null, bool confirmed = true) =>
         new NutsNeuralPolicyFunction(policies, json).InvokeAsync(new()
         {

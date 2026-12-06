@@ -97,6 +97,9 @@ public sealed partial class MultiModelCouncilService
             var progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
             if (progress is null)
             {
+                var planAuthority = result.RouteNeutralRoles.Contains(planStep.Role)
+                    ? JsonSerializer.Deserialize<JsonElement>(councilText.FileWorkAuthorityForModel(JsonSerializer.Serialize(technicalAuthority), true))
+                    : technicalAuthority;
                 var planDiagnostic = string.Empty;
                 var previousCandidate = string.Empty;
                 var attemptedArchitects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -143,7 +146,7 @@ public sealed partial class MultiModelCouncilService
                         runtimePolicy.GetString("CouncilFileWorkPlanPacketInstruction") + "\n" + JsonSerializer.Serialize(new
                         {
                             Goal = goal, RequiredDotNetTargets = requiredTargets, ExcludeDevExpress = excludeDevExpress,
-                            TechnicalAuthority = technicalAuthority, HumanDecisions = sourceDecisions,
+                            TechnicalAuthority = planAuthority, HumanDecisions = sourceDecisions,
                             BoundProjectId = result.ProjectId, BoundProjectRevisionId = result.ProjectRevisionId,
                             ExistingSourceAvailable = existingSourceAvailable,
                             SourceRouteInstruction = runtimePolicy.GetString("CouncilFileWorkSourceRouteInstruction"),
@@ -305,6 +308,8 @@ public sealed partial class MultiModelCouncilService
                                 round++, phase, model =>
                                 {
                                     var packet = byModel[model];
+                                    packet = packet with { SharedContract = councilText.FileWorkAuthorityForModel(packet.SharedContract,
+                                        result.RouteNeutralRoles.Contains(generateStep.Role), sharedContract: true) };
                                     var guest = progress.WorkspaceMode == "HyperlightSourceDraft";
                                     var evidence = guest
                                         ? JsonSerializer.Serialize(new { progress.WorkspaceMode, progress.GuestLanguageKey, RecoveryGuidance = recoveryGuidance, Packet = packet })
@@ -356,7 +361,8 @@ public sealed partial class MultiModelCouncilService
                                     .FirstOrDefault();
                                 if (reviewer is not null)
                                 {
-                                    reviewPackets.Add(reviewer, inspection);
+                                    reviewPackets.Add(reviewer, inspection with { SharedContract = councilText.FileWorkAuthorityForModel(
+                                        inspection.SharedContract, result.RouteNeutralRoles.Contains(curateStep.Role), sharedContract: true) });
                                     attemptedInspections.Add((inspection.DraftId, inspection.Path, inspection.Sha256, JsonSerializer.Serialize(inspection.DependencyHashes.OrderBy(pair => pair.Key)), reviewer));
                                 }
                             }
