@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
-if (-not $IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or
+    [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
     throw 'This installer regression requires a Windows x64 host.'
 }
 $installerPath = (Resolve-Path -LiteralPath $Installer).Path
@@ -30,8 +31,9 @@ try {
     $resolvedLocal = & pwsh -NoLogo -NoProfile -Command '[Environment]::GetFolderPath("LocalApplicationData")'
     if ($LASTEXITCODE -ne 0 -or -not $resolvedLocal) { throw 'Unable to resolve the child Windows profile.' }
     $resolvedLocal = [IO.Path]::GetFullPath(($resolvedLocal | Select-Object -Last 1))
-    $relative = [IO.Path]::GetRelativePath($local, $resolvedLocal)
-    if ([IO.Path]::IsPathFullyQualified($relative) -or $relative -eq '..' -or $relative.StartsWith('..\')) {
+    $localRoot = [IO.Path]::GetFullPath($local).TrimEnd('\')
+    if (-not $resolvedLocal.Equals($localRoot, [StringComparison]::OrdinalIgnoreCase) -and
+        -not $resolvedLocal.StartsWith($localRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
         throw "The child installation would escape its dedicated test profile: $resolvedLocal"
     }
     $target = Join-Path $resolvedLocal 'LocalGPT/setupwinx64/LocalGPTInstallerConsole.exe'
