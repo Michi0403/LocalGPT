@@ -41,6 +41,7 @@ public sealed partial class GoalExecutionService
             OllamaNumGpu = councilRequest.OllamaNumGpu,
             IncludeMemory = councilRequest.IncludeMemory,
             SaveToMemory = councilRequest.SaveToMemory,
+            PeerMemoryPreferencesCaptured = !string.IsNullOrWhiteSpace(request.RequestingPeerId),
             UseChangeReviewWorkflow = councilRequest.UseChangeReviewWorkflow,
             ProjectTopicId = councilRequest.ProjectTopicId,
             ProjectRevisionId = councilRequest.ProjectRevisionId,

@@ -34,7 +34,7 @@ public sealed class OneWireOperationExecutor(
             await using var configuredScopeAsyncDisposal = scope.ConfigureAwait(false);
             if (item.RequestType == OneWireMessageType.CouncilRequest || string.Equals(item.CapabilityKey, "council.run", StringComparison.OrdinalIgnoreCase))
             {
-                var wireRequest = ReadPayload<OneWireCouncilRequest>(item.Request, "CouncilRequest");
+                var wireRequest = ReadCouncilRequest(item.Request);
                 var goalService = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
                 var mediaDelivery = scope.ServiceProvider.GetRequiredService<PublisherMediaDeliveryService>();
                 var request = new MultiModelCouncilRequest
@@ -79,10 +79,8 @@ public sealed class OneWireOperationExecutor(
                     ResourceLoadPercent = Math.Clamp(wireRequest.ResourceLoadPercent, 0, 100),
                     AllowParallelHardwareRoads = wireRequest.AllowParallelHardwareRoads,
                     IncludeMemory = wireRequest.IncludeMemory,
-                    // 1-Wire Council runs are user-visible LocalGPT sessions. Persist them even when
-                    // the remote caller only waits for the correlated result, so PublisherStudio-started
-                    // runs retain reasoning, function traces and partial/final Council output in /chat.
-                    SaveToMemory = true,
+                    // Chat can rejoin through the Council spool without copying the run into memory.
+                    SaveToMemory = wireRequest.SaveToMemory,
                     GenerateImplementationArtifact = wireRequest.GenerateImplementationArtifact,
                     UserConfirmedArtifactBuild = wireRequest.UserConfirmedArtifactBuild
                 };
@@ -336,17 +334,22 @@ public sealed class OneWireOperationExecutor(
 }
 
     /// <summary>
-    /// Reads payload for <see cref="OneWireOperationExecutor"/>, keeping the operation consistent with the state and invariants of the surrounding one wire operation executor workflow.
+    /// Reads the authenticated Council payload. Older senders may omit the two independent memory choices.
     /// </summary>
-    /// <typeparam name="T">Type used for t values handled by <see cref="OneWireOperationExecutor"/>.</typeparam>
-    /// <param name="envelope">Envelope value supplied to the one wire operation executor operation and used when producing its result.</param>
-    /// <param name="propertyName">Property name value supplied to the one wire operation executor operation and used when producing its result.</param>
-    /// <returns>The t produced by the operation.</returns>
-    private T ReadPayload<T>(OneWireEnvelope envelope, string propertyName)
+    /// <param name="envelope">Decrypted envelope accepted by the wire dispatcher.</param>
+    /// <returns>Request with only the memory permissions explicitly present on the wire.</returns>
+    private OneWireCouncilRequest ReadCouncilRequest(OneWireEnvelope envelope)
     {
-        if (envelope.Properties is null || !envelope.Properties.TryGetValue(propertyName, out var element))
-            throw new InvalidDataException($"The 1-Wire message is missing {propertyName}.");
-        return element.Deserialize<T>(codec.JsonOptions) ?? throw new InvalidDataException($"The 1-Wire {propertyName} payload is empty.");
+        if (envelope.Properties is null || !envelope.Properties.TryGetValue("CouncilRequest", out var element))
+            throw new InvalidDataException("The 1-Wire message is missing CouncilRequest.");
+        var request = element.Deserialize<OneWireCouncilRequest>(codec.JsonOptions)
+            ?? throw new InvalidDataException("The 1-Wire CouncilRequest payload is empty.");
+        bool ExplicitlyEnabled(string name) => element.EnumerateObject()
+            .Where(field => string.Equals(field.Name, name, StringComparison.OrdinalIgnoreCase))
+            .Select(field => field.Value.ValueKind).SequenceEqual([JsonValueKind.True]);
+        request.IncludeMemory = ExplicitlyEnabled(nameof(request.IncludeMemory));
+        request.SaveToMemory = ExplicitlyEnabled(nameof(request.SaveToMemory));
+        return request;
     }
 }
 

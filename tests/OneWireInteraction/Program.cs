@@ -79,6 +79,7 @@ foreach (var (human, automatic, expected) in new[]
 }
 Console.WriteLine("Passed four signed interaction modes. Changed approval rejected for every mode.");
 await CouncilResultDisposition.VerifyAsync(app.Services);
+await new CouncilMemoryPreferences().VerifyAsync(app.Services, ticket.PeerId);
 return 0;
 
 static bool UnderProfile(string root, string path)

@@ -248,7 +248,7 @@ public sealed partial class GoalExecutionService
                 };
                 var outcomeKind = reviewableProposal ? StoryProposalOutcome : StoryDraftOutcome;
                 var succeeded = IsVerifiedStoryDelivery(native.Status, reviewableProposal);
-                if (native.IsTerminal && observed.Any(item => item.Kind == DispatchedDeliveryRequest &&
+                if (checkpoint.SaveToMemory && native.IsTerminal && observed.Any(item => item.Kind == DispatchedDeliveryRequest &&
                     item.DeliveryDispatch == result.Dispatch && item.CapabilityKey == PublisherStoryDeliveryStore.Capability))
                     await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
                         $"publisher.story.{native.Status.ToString().ToLowerInvariant()}", native.StoryId.ToString("D"),
@@ -290,7 +290,7 @@ public sealed partial class GoalExecutionService
             {
                 if (result.Native is not { } native)
                     continue;
-                if (observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
+                if (checkpoint.SaveToMemory && observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
                     item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
                     await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
                         "publisher.document.created", $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}",

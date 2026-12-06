@@ -241,6 +241,8 @@ public sealed class GoalExecutionCheckpoint
     public bool IncludeMemory { get; set; } = true;
     /// <summary>Whether original user settings allow saving chat memory.</summary><value>Original save policy.</value>
     public bool SaveToMemory { get; set; } = true;
+    /// <summary>True when the wire receiver read both memory permissions from the originating envelope.</summary>
+    public bool PeerMemoryPreferencesCaptured { get; set; }
     /// <summary>Whether original user settings enable change-review workflow.</summary><value>Original review policy.</value>
     public bool UseChangeReviewWorkflow { get; set; } = true;
     /// <summary>Existing project topic identity.</summary><value>Topic ID.</value>

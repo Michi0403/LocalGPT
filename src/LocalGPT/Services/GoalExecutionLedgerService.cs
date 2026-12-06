@@ -81,6 +81,13 @@ public sealed class GoalExecutionLedgerService(ILogger<GoalExecutionLedgerServic
             var state = await JsonSerializer.DeserializeAsync<GoalExecutionCheckpoint>(stream, JsonOptions, cancellationToken)
                 .ConfigureAwait(false);
             if (state is null || state.GoalId != goalId) throw new InvalidDataException("Checkpoint identity mismatch.");
+            // Older remote checkpoints forced saving and cannot establish the sender's memory choices.
+            if (!state.PeerMemoryPreferencesCaptured &&
+                (!string.IsNullOrWhiteSpace(state.RequestingPeerId) || !string.IsNullOrWhiteSpace(state.OneWireCorrelationId)))
+            {
+                state.IncludeMemory = false;
+                state.SaveToMemory = false;
+            }
             // Do not persist this projection as the normal in-process caller may still own the active lease.
             if (state.State == GoalExecutionState.Running &&
                 (!liveProcessGoals.ContainsKey(goalId) ||

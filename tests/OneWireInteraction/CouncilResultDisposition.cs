@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
+using LocalGPT.Services.Council;
 using Microsoft.Extensions.DependencyInjection;
 
 internal static class CouncilResultDisposition
@@ -24,6 +25,16 @@ internal static class CouncilResultDisposition
             received.Steps.Count != 0 || !received.FinalAnswer.Contains("fixture-missing", StringComparison.Ordinal))
             throw new InvalidOperationException("The native failure did not survive the result payload.");
         Expect(received, GoalExecutionState.Failed);
+        var spool = scope.ServiceProvider.GetRequiredService<ICouncilSpoolerService>();
+        if (result.MemoryConversationId.HasValue || spool.GetSnapshot(result.RunId) is null)
+            throw new InvalidOperationException("Chat could not rejoin a memory-off Council from its spool.");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (true)
+        {
+            using var reopened = ActivatorUtilities.CreateInstance<CouncilSpoolerService>(scope.ServiceProvider);
+            if (reopened.GetSnapshot(result.RunId) is not null) break;
+            await Task.Delay(150, deadline.Token);
+        }
         Expect(received, GoalExecutionState.Failed, verifiedArtifact: true);
 
         var legacy = JsonSerializer.Deserialize<MultiModelCouncilResult>("""{"FinalAnswer":"QA answer"}""")!;
