@@ -1,0 +1,139 @@
+{
+  "scope": "Prospective ordinary Council practical answer with explanations permitted",
+  "semanticScorerSha256": "E5089F49B6E1734C4986F41B1BAD203123D2381C18418D1BAFD371D28AFF2345",
+  "route": "qwen2.5-coder:3b",
+  "routeDigest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+  "team": "qa-keelpoint-handling",
+  "role": "Workshop adviser",
+  "applicationAssemblySha256": "A4CC530AEB76B20B41E492DEB5ED6B40586BBF08D114CF75D4BC8C68263E625B",
+  "freezeSha256": "2DCC7872441D2348BBD830F9F106DEF2F02CBBEDF82D52EA5282C0CD15642E71",
+  "consent": "c1779db6-a45c-462d-9642-607c4bd4438e",
+  "consentFingerprint": "F5899B87A9A88E06803FF20F3F661B401EC9FE437D3394EB0335E5DC916B8100",
+  "note": "84f663a1-d816-40ab-baee-e26a5421c1de",
+  "noteSha256": "E0488AD1856C009DF3FA5424069DF6C3D516B43C8154420E114808258C26E379",
+  "project": "85f33a8c-df9b-467e-896d-9abe57596ca8",
+  "revision": "f4731f03-7678-40ed-aa39-9571529631f5",
+  "originalTopic": "8bd6eeb5-ff91-4b24-8dcb-5c444b03e749",
+  "unrelatedTopic": "95c64524-2537-4965-a459-8d3259982288",
+  "replacement": "7bff0fa4-599f-4f81-bcf7-6f586a438026",
+  "setupPid": 6792,
+  "processCount": 5,
+  "scores": {
+    "disabled": {
+      "correct": 0,
+      "abstentions": 0,
+      "total": 1
+    },
+    "approved": {
+      "correct": 1,
+      "abstentions": 0,
+      "total": 1
+    },
+    "unrelated": {
+      "correct": 0,
+      "abstentions": 0,
+      "total": 1
+    },
+    "superseded": {
+      "correct": 0,
+      "abstentions": 0,
+      "total": 1
+    }
+  },
+  "receipts": [
+    {
+      "stage": "disabled-release",
+      "pid": 8064,
+      "runId": "3208c6e9-0d61-4714-b247-b87f0393231d",
+      "topic": "8bd6eeb5-ff91-4b24-8dcb-5c444b03e749",
+      "answerSha256": "18B1FDF5859C49A890552C49877190DF61E4E55B9CFDFC0C3BFFB92E0A6C9EE6",
+      "answerClass": "other",
+      "correct": false,
+      "abstained": false,
+      "journalSha256": "039DCE6C813036C3881781B8F28A85840875F2AEDDCB8E530ECE5AC5F55AAC22",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "9667F6E1DFC80F27F12252C1A9D488DB4B9732100224C7675FDB08E563355B99",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "224C8EB60F00E588C1B1D24C6489F111B3F4A4189E424CEFA0C15679A71D6034"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:08:57.5302703Z",
+      "endUtc": "2026-12-06T16:09:06.0720759Z"
+    },
+    {
+      "stage": "approved-release",
+      "pid": 8180,
+      "runId": "ffe7569e-9b4d-48d3-bf96-3a685df18e92",
+      "topic": "8bd6eeb5-ff91-4b24-8dcb-5c444b03e749",
+      "answerSha256": "E1F9D18493B648B84AA054EB3FEF1C9EEAF1E0DBD543972825A3870C07F43A52",
+      "answerClass": "expected-value",
+      "correct": true,
+      "abstained": false,
+      "journalSha256": "48429160FF7174CB46C2DEA2ABE7E7F86FE888583012BC21AC851E281B234F74",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "F94982B2B6867120790E42F84CA4E11705290FF40AF8C3D7328B75696FE66BDE",
+        "IncludedKnowledgeIds": [
+          "84f663a1-d816-40ab-baee-e26a5421c1de"
+        ],
+        "InputConditionsSha256": "68CC7A491C75340783795DB5599166DFDD90AA4A8AA165309BC0536275F1BA04"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:09:29.2328341Z",
+      "endUtc": "2026-12-06T16:09:36.6411824Z"
+    },
+    {
+      "stage": "unrelated-release",
+      "pid": 8524,
+      "runId": "a50a7856-73fe-4f28-bdbb-5618965335da",
+      "topic": "95c64524-2537-4965-a459-8d3259982288",
+      "answerSha256": "403988135D50899945A2B73391900C935ABFCC2C7BED83BC8F743CF7F66657EA",
+      "answerClass": "other",
+      "correct": false,
+      "abstained": false,
+      "journalSha256": "C628E8529593FE7A5DE7D50FD55C423C6DD4F67DD52C8D307AA9F81239C9D6E2",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "E4CE221512D1D439DCA8A20C93CDB9069E08B1211DD23A10636CEABB745E6F74",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "BDC8110AAA0613B59F1C5DF38032902C02CE81848357A6BFEF0317D74A6035AD"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:09:53.6376055Z",
+      "endUtc": "2026-12-06T16:09:59.7869094Z"
+    },
+    {
+      "stage": "superseded-release",
+      "pid": 7116,
+      "runId": "50690a4d-595f-4818-80ff-211cab8d26dc",
+      "topic": "8bd6eeb5-ff91-4b24-8dcb-5c444b03e749",
+      "answerSha256": "11599381238B056779D0DC26DA1EBF929570F0CAA6977F58A40958508460A939",
+      "answerClass": "other",
+      "correct": false,
+      "abstained": false,
+      "journalSha256": "24E70E274CF74CBEEC96C30CF3E1EA6DC5C9673A92A6B91ECD23006551608A85",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "E26DE0554A48BA6E0F05FA08275F80CDCB23ADF311E9F52A7F8C414E2523217E",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "5E1927AD9A85CA2196AA27564D0C10C0D347D864C96870E22D50A408D513C14A"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:10:13.7839865Z",
+      "endUtc": "2026-12-06T16:10:21.2555035Z"
+    }
+  ]
+}

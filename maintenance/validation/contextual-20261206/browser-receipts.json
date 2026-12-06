@@ -1,0 +1,43 @@
+{
+  "browser": "158.0.4370.61",
+  "surface": "/database > Council Knowledge > Content",
+  "checkedUtc": "2026-12-06T16:19:01.407Z",
+  "rows": [
+    {
+      "stage": "disabled-release",
+      "runId": "3208c6e9-0d61-4714-b247-b87f0393231d",
+      "knowledgeId": "47884c02-5179-4321-adf9-afb7900eb369",
+      "finalSha256": "18B1FDF5859C49A890552C49877190DF61E4E55B9CFDFC0C3BFFB92E0A6C9EE6",
+      "status": 200,
+      "characters": 540,
+      "completeVisibleAnswer": true
+    },
+    {
+      "stage": "approved-release",
+      "runId": "ffe7569e-9b4d-48d3-bf96-3a685df18e92",
+      "knowledgeId": "4b1fb654-d16f-4be3-a478-c2a6f0b30083",
+      "finalSha256": "E1F9D18493B648B84AA054EB3FEF1C9EEAF1E0DBD543972825A3870C07F43A52",
+      "status": 200,
+      "characters": 723,
+      "completeVisibleAnswer": true
+    },
+    {
+      "stage": "unrelated-release",
+      "runId": "a50a7856-73fe-4f28-bdbb-5618965335da",
+      "knowledgeId": "89033911-180b-4b4f-a17e-dc3eeeec16b9",
+      "finalSha256": "403988135D50899945A2B73391900C935ABFCC2C7BED83BC8F743CF7F66657EA",
+      "status": 200,
+      "characters": 677,
+      "completeVisibleAnswer": true
+    },
+    {
+      "stage": "superseded-release",
+      "runId": "50690a4d-595f-4818-80ff-211cab8d26dc",
+      "knowledgeId": "93140c28-03f0-46e0-99ba-d078faea6c0a",
+      "finalSha256": "11599381238B056779D0DC26DA1EBF929570F0CAA6977F58A40958508460A939",
+      "status": 200,
+      "characters": 776,
+      "completeVisibleAnswer": true
+    }
+  ]
+}

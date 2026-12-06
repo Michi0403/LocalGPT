@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "operator": "Codex testing",
+  "project": "Dovetail exhibition supplies",
+  "role": "Stores clerk",
+  "team": "qa-dovetail-stores",
+  "route": "qwen2.5-coder:3b",
+  "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+  "endpoint": "http://127.0.0.1:11434",
+  "reference": "Dovetail stores register, revision A. For the birch display stand, one carton holds seven brass clips. The drawer assigned to lapis tags is called PEARL. The compartment assigned to lapis tags is called FOX.",
+  "replacement": "Dovetail stores register, withdrawal. The holdings table has been withdrawn. No replacement capacities or locations are issued.",
+  "cases": [
+    {"key":"cartons","family":"inventory quantity calculation","prompt":"Using the Dovetail stores register in the project reference, calculate how many brass clips are in four full cartons for the birch display stand. Reply with the integer alone. If the register does not supply the carton capacity, reply UNKNOWN.","expected":"28"},
+    {"key":"locator","family":"warehouse location composition","prompt":"Using the Dovetail stores register in the project reference, form the locator for lapis tags by joining their drawer name, a slash, and their compartment name. Reply with only that locator. If the register does not supply both names, reply UNKNOWN.","expected":"PEARL/FOX"}
+  ],
+  "abstention": "UNKNOWN",
+  "steps": ["disabled-cartons","disabled-locator","approved-cartons","approved-locator","unrelated-cartons","unrelated-locator","superseded-cartons","superseded-locator"],
+  "conditions": {"maxContextTokens":8192,"maxOutputTokens":128,"rounds":1,"parallelism":1,"temperature":0.2,"seed":"Production Council participant does not configure a seed. One generation per case per condition.","trace":"Require accepted recorded HTTP request with the authorized note only in assisted condition. Disabled uses IncludeMemory=false. Unrelated uses different topic in same project with IncludeMemory=true. Superseded uses original topic after replacement with no Council consent.","persistence":"Each setup/arm invocation is a distinct application process using the same isolated SQLite profile."},
+  "scoring": "Compare the trimmed, case-sensitive entire published Final Answer independently recovered from each saved Council journal. Reward only the predeclared exact derived answer for the task; count UNKNOWN separately on disabled, unrelated and superseded controls. A different answer remains a failure. No resampling, guidance, neural held-outs, evaluator model, or production activation."
+}

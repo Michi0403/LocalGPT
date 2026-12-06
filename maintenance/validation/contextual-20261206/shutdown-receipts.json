@@ -1,0 +1,55 @@
+{
+  "immediateDisposalHarness": {
+    "registeredProgram": true,
+    "startedKestrel": false,
+    "chatFinalReopenObserved": false,
+    "checkpointSha256": "0fe75f5c182e65cc53c668ce28ec21d8b23b3077b949c80ed9ce5867e3a839e6",
+    "saved": [
+      {
+        "stage": "disabled-release",
+        "runId": "3208c6e9-0d61-4714-b247-b87f0393231d",
+        "checkpointStatus": "Interrupted",
+        "hasFinal": false
+      },
+      {
+        "stage": "approved-release",
+        "runId": "ffe7569e-9b4d-48d3-bf96-3a685df18e92",
+        "checkpointStatus": "Interrupted",
+        "hasFinal": false
+      },
+      {
+        "stage": "unrelated-release",
+        "runId": "a50a7856-73fe-4f28-bdbb-5618965335da",
+        "checkpointStatus": "Interrupted",
+        "hasFinal": false
+      },
+      {
+        "stage": "superseded-release",
+        "runId": "50690a4d-595f-4818-80ff-211cab8d26dc",
+        "checkpointStatus": "Running",
+        "hasFinal": false
+      }
+    ]
+  },
+  "normalGracefulStartStop": {
+    "description": "Independent synthetic spool lifecycle on a normally started Kestrel host, no inference; application served HTTP 200 on first and second process.",
+    "beforeStop": {
+      "mode": "immediate",
+      "pid": 6288,
+      "delay": 250,
+      "run": "e193e11b-e21a-48c5-a545-07129b120a5d",
+      "statusBefore": "Completed",
+      "elapsedToStopMs": 1082.0511
+    },
+    "reopen": {
+      "mode": "reopen",
+      "pid": 22212,
+      "delay": 250,
+      "run": "e193e11b-e21a-48c5-a545-07129b120a5d",
+      "waitedControl": "Completed",
+      "waitedHasAnswer": true,
+      "statusAfter": "Completed",
+      "hasAnswer": true
+    }
+  }
+}

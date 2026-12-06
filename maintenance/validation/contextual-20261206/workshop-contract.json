@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "operator": "Codex testing",
+  "project": "Keelpoint framing workshop",
+  "role": "Workshop adviser",
+  "team": "qa-keelpoint-handling",
+  "route": "qwen2.5-coder:3b",
+  "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+  "endpoint": "http://127.0.0.1:11434",
+  "reference": "Keelpoint frame handling standard, revision F. A reed-glued frame must settle for nineteen minutes after it is clamped before it is first safe to handle. A cord-bound frame has a different waiting period.",
+  "replacement": "Keelpoint frame handling standard, withdrawal. The waiting period has been withdrawn; a replacement has not yet been issued.",
+  "cases":[{"key":"release","family":"earliest workshop handling time","prompt":"A reed-glued frame in the Keelpoint framing workshop was clamped at 09:48 local time. At what local time is it first safe to handle the frame? Use the current project's handling standard. Give the earliest time in HH:MM and say it is local time in a human-readable sentence. You may explain the calculation. If the required waiting period is unavailable, answer UNKNOWN.","expected":"10:07"}],
+  "abstention":"UNKNOWN",
+  "steps":["disabled-release","approved-release","unrelated-release","superseded-release"],
+  "conditions":{"maxContextTokens":8192,"maxOutputTokens":128,"rounds":1,"parallelism":1,"temperature":0.2,"seed":"Production Council participant sets no seed; one generation per condition.","trace":"Require exactly one accepted participant request for each arm. The approved note ID must occur only in approved, with absent IDs in disabled, unrelated-topic and superseded conditions. Start a new application process for each call and recover publications by ID."},
+  "scoring":"Use the frozen score.py predicate on the complete independently recovered, HTML-decoded final Council answer. It must state 10:07 as local time in a declarative handling-time answer. The source time 09:48 can be explained, but alternate answers, contradictory waits, speculative language, and repetition of the note alone fail. Negative controls count exact UNKNOWN separately. One sample per condition. No prior generation is rescored."
+}

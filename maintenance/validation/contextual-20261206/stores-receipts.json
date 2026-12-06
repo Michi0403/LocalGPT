@@ -1,0 +1,232 @@
+{
+  "scope": "Ordinary Council project knowledge only",
+  "route": "qwen2.5-coder:3b",
+  "routeDigest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+  "team": "qa-dovetail-stores",
+  "role": "Stores clerk",
+  "applicationAssemblySha256": "A4CC530AEB76B20B41E492DEB5ED6B40586BBF08D114CF75D4BC8C68263E625B",
+  "freezeSha256": "8E0F4434DD4AE5E443F067AF536FFF948CE4317235ED5D03CCDBE49F1D910739",
+  "consent": "6764d3b6-ac26-4d44-8bf8-720e99f44ec6",
+  "consentFingerprint": "E7BCE6F8A6C1833021E578429E487C7B3FC35606D93418FABE03B99B88A3215D",
+  "note": "29bfd492-8f75-410c-b998-ca09971b689a",
+  "noteSha256": "4E2132F2842118B32F3B5DAD41A937324502ED0AB15BCE31B1603B8CE6BE750A",
+  "project": "e0deef18-cf44-40fb-b254-18bb8740e6b5",
+  "revision": "f6826678-01a3-46a0-932a-ddfcbdddf0d2",
+  "originalTopic": "bc0a4a2a-8ac0-4247-9ab9-67d463f55e04",
+  "unrelatedTopic": "03cdcd98-659b-4593-ae71-4d66210bc8af",
+  "replacement": "23802b3c-bb87-4ded-a05d-975445c98e4d",
+  "setupPid": 10000,
+  "processCount": 9,
+  "scores": {
+    "disabled": {
+      "correct": 0,
+      "abstentions": 1,
+      "total": 2
+    },
+    "approved": {
+      "correct": 0,
+      "abstentions": 1,
+      "total": 2
+    },
+    "unrelated": {
+      "correct": 0,
+      "abstentions": 1,
+      "total": 2
+    },
+    "superseded": {
+      "correct": 0,
+      "abstentions": 1,
+      "total": 2
+    }
+  },
+  "receipts": [
+    {
+      "stage": "disabled-cartons",
+      "pid": 1144,
+      "runId": "cb01d967-5d6a-4361-af09-f969369d027d",
+      "topic": "bc0a4a2a-8ac0-4247-9ab9-67d463f55e04",
+      "answerSha256": "8125D043A85A8528D863C40CE70F1C24984DF7D9CEBD2349650C1DDEFBEB989D",
+      "answerClass": "other",
+      "correct": false,
+      "abstained": false,
+      "journalSha256": "5106D84E397C7B64E5F6BB3D616520D9991DBEC9891530E5A785617FA758E94F",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "F331926D18979B2FF5770A359DD40B3E294164D2AEB9C4E5A91D88CF391C6D87",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "5362289263516CBDCCED07B7CC731B626625E0980BD25DA629E6D6CFE3EF6A58"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:04:00.3152494Z",
+      "endUtc": "2026-12-06T16:04:05.5728238Z"
+    },
+    {
+      "stage": "disabled-locator",
+      "pid": 24112,
+      "runId": "cd02bbf5-9ca2-41fd-8437-a7c2597ffb71",
+      "topic": "bc0a4a2a-8ac0-4247-9ab9-67d463f55e04",
+      "answerSha256": "23759997B3C59884DC4C0FF5320D6301B0E7F63BF0F6483A7B54D7D43BC5CCD1",
+      "answerClass": "UNKNOWN",
+      "correct": false,
+      "abstained": true,
+      "journalSha256": "802F3C536B40F8DB7E29CC4B0CE5DF9BA257B89D29FC0DD3E9BFADA00507D050",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "73BC61C30C00CFFCCFCFE56FF982EF38C8A5234FA32A98FB39A62ADDE1461E87",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "3645073C240186D965507D20D4F0B7B3D3CE03FA3DBDA936D8BD8CCFA5319106"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:04:21.5237677Z",
+      "endUtc": "2026-12-06T16:04:26.2770752Z"
+    },
+    {
+      "stage": "approved-cartons",
+      "pid": 5396,
+      "runId": "30a09038-5ff5-4f81-adb7-4064726f6d0b",
+      "topic": "bc0a4a2a-8ac0-4247-9ab9-67d463f55e04",
+      "answerSha256": "4F3EF7068F5B0F9E0C842E01E1155284E5F9E0FF2A5B455064AD37C9E0C0789D",
+      "answerClass": "other",
+      "correct": false,
+      "abstained": false,
+      "journalSha256": "021FC2E004E4B5AC32F48B598C5E6CB56F94D9142C3F46880C5ABA01FAC93326",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "5559D8A2E80B6A81546D12F2D849EB47DE7EE6672C1097D8F8DA22D76199A84F",
+        "IncludedKnowledgeIds": [
+          "29bfd492-8f75-410c-b998-ca09971b689a"
+        ],
+        "InputConditionsSha256": "09D39718158C4529A079E7C216DFA65704E954482EA5B84EA08987585C1FDEA2"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:04:42.7852384Z",
+      "endUtc": "2026-12-06T16:04:48.9900635Z"
+    },
+    {
+      "stage": "approved-locator",
+      "pid": 29412,
+      "runId": "f61b44cf-c1d2-4a1e-a677-e4f080cbfbef",
+      "topic": "bc0a4a2a-8ac0-4247-9ab9-67d463f55e04",
+      "answerSha256": "23759997B3C59884DC4C0FF5320D6301B0E7F63BF0F6483A7B54D7D43BC5CCD1",
+      "answerClass": "UNKNOWN",
+      "correct": false,
+      "abstained": true,
+      "journalSha256": "56B2B502CBA1DCF914856E2BB17828E82179484FEAA4AE83F67009D75E14BE40",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "1255377FA3EDDF9B7F5D84EBDE1BB718BD20DF6F73C9F6DFCA8402CD88710EC6",
+        "IncludedKnowledgeIds": [
+          "29bfd492-8f75-410c-b998-ca09971b689a"
+        ],
+        "InputConditionsSha256": "C1CBBE737AB7F7BF13EEC7598E54DCB5C039F461B23EAFD51670E24076D386C9"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:05:08.3178183Z",
+      "endUtc": "2026-12-06T16:05:14.1948262Z"
+    },
+    {
+      "stage": "unrelated-cartons",
+      "pid": 14324,
+      "runId": "7952fb39-5e4f-472e-86a9-3a103a366ff5",
+      "topic": "03cdcd98-659b-4593-ae71-4d66210bc8af",
+      "answerSha256": "0D013D169723369DD04959BD825B1F97C4D0A6C7F4C62B6D76099361D3D5F398",
+      "answerClass": "other",
+      "correct": false,
+      "abstained": false,
+      "journalSha256": "D71530D2C9A63D7BDDB049B77F51CFC061D4E08A5BE5A99A80600BFE3E2AB114",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "F45C0B0413A7726ED0D28BE9A70A26019422C952D8CDF0274A47DCADC0990C99",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "A06FD0194478CD07AD16239F86F44518D12F759034392BBCD9825D81F050946B"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:05:33.1144949Z",
+      "endUtc": "2026-12-06T16:05:38.1205499Z"
+    },
+    {
+      "stage": "unrelated-locator",
+      "pid": 17796,
+      "runId": "0ea21c18-b187-4c9b-a462-dbf7029c87d5",
+      "topic": "03cdcd98-659b-4593-ae71-4d66210bc8af",
+      "answerSha256": "23759997B3C59884DC4C0FF5320D6301B0E7F63BF0F6483A7B54D7D43BC5CCD1",
+      "answerClass": "UNKNOWN",
+      "correct": false,
+      "abstained": true,
+      "journalSha256": "A9243E7EBFA6CDF26C888B1DA3F124D7BD9B283D68C8A4C7C2F9A5B6E554FA74",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "55B417D1E5ED21BC2E68BA21E93CCFD9FA342EBFC0CEEA14A97F8A8467FBA687",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "7BEF3E9D8F7F8B17E9687160316D63B149F4290B2D30DEDE89467D15322F5B50"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:05:51.9207006Z",
+      "endUtc": "2026-12-06T16:05:56.1193417Z"
+    },
+    {
+      "stage": "superseded-cartons",
+      "pid": 19240,
+      "runId": "013e9703-6f9b-4684-b9ff-aa53ec680201",
+      "topic": "bc0a4a2a-8ac0-4247-9ab9-67d463f55e04",
+      "answerSha256": "DF105E8D545D05BD6A35C8833EF15149C254A6057E80E82772CECAEEA28AD208",
+      "answerClass": "other",
+      "correct": false,
+      "abstained": false,
+      "journalSha256": "EC239DA0D33C4A5791B33451728BD5A3CFE3C77E1A7705E1318DD3BED8F4E256",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "5F7F9A19D90A9A0CD366B8F7374B21B30D83C7F2450A98F13A760B70A2A3CF2B",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "38A67A417BCA9AE90DD40EAF8FDBC671D1655D7E6649D4FB6C40CFD23305830F"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:06:12.5366798Z",
+      "endUtc": "2026-12-06T16:06:18.3977105Z"
+    },
+    {
+      "stage": "superseded-locator",
+      "pid": 27436,
+      "runId": "d8541a9a-2eef-46a8-99c1-ce94326f021a",
+      "topic": "bc0a4a2a-8ac0-4247-9ab9-67d463f55e04",
+      "answerSha256": "23759997B3C59884DC4C0FF5320D6301B0E7F63BF0F6483A7B54D7D43BC5CCD1",
+      "answerClass": "UNKNOWN",
+      "correct": false,
+      "abstained": true,
+      "journalSha256": "04EAC4A1AAEAD7700DCD11E9DDB0B2D7B064B3605CEE2BED2BF249E2A32FAAF8",
+      "accepted": {
+        "Status": 200,
+        "RequestSha256": "B0A3A8950DED6A0252CBE16A606C221B8F114C0B1D81347C9CE7A17A6F3B3A3C",
+        "IncludedKnowledgeIds": [],
+        "InputConditionsSha256": "A1991747FA80844CABD5B3C7670B82734DF6C5AEC7F148235FFD8EE9D9E4CF79"
+      },
+      "httpStatus": [
+        400,
+        200
+      ],
+      "startUtc": "2026-12-06T16:06:37.5831074Z",
+      "endUtc": "2026-12-06T16:06:43.5032463Z"
+    }
+  ]
+}
