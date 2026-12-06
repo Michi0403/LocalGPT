@@ -244,8 +244,8 @@ function Assert-LocalGptDocumentationPayload {
     if ([string]$status.pdfMode -notin @($browserBackedPdfModes + "docfx-pdf-plugin")) { throw "Published LocalGPT documentation does not contain the complete HTML-backed documentation PDF." }
     $acceptedPdfAccessibilityModes = if ([string]$status.pdfMode -eq "html-browser-print" -and [string]$status.pdfCompressionMode -eq "browser-native") {
         @("tagged-pdf-required")
-    } elseif ([string]$status.pdfMode -eq "html-browser-print" -and [string]$status.pdfCompressionMode -eq "cached-validated-pdf") {
-        # The durable cache preserves the validated PDF/accessibility result but intentionally records cache reuse
+    } elseif ([string]$status.pdfMode -eq "html-browser-print" -and [string]$status.pdfCompressionMode -in @("cached-validated-pdf", "published-validated-pdf")) {
+        # Reuse preserves the validated PDF and accessibility result but records its source
         # rather than the original compression mode. A cached browser-native tagged PDF and a cached post-processed
         # HTML-fallback PDF are therefore both valid, while unknown/unavailable accessibility states remain rejected.
         @("tagged-pdf-required", "html-accessibility-fallback")

@@ -175,14 +175,30 @@ print("SANDBOX_DIAGNOSTIC <strong>literal text</strong>", file=sys.stderr)
     Write-Host 'Hyperlight C#/.NET JIT guest smoke passed.'
 
     $powershellFile = Join-Path $workspace 'Hello.ps1'
-    # The minimal guest runs PowerShell via the .NET host and does not ship Write-Output.
-    # Require a full output line so a diagnostic quoting the script cannot satisfy the smoke test.
-    [IO.File]::WriteAllText($powershellFile, '[System.Console]::WriteLine("SANDBOX_POWERSHELL_OK")', $utf8)
-    $powershellOutput = (& $hluk run --initrd (Join-Path $images 'powershell.cpio') --scratch-mb 1024 $powershellFile 2>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $powershellOutput -notmatch '(?m)^SANDBOX_POWERSHELL_OK\r?$') {
-        throw "PowerShell did not execute successfully in a guest micro-VM: $powershellOutput"
+    $powershellBootstrap = [IO.File]::ReadAllText((Join-Path $root 'src/LocalGPT/Services/HyperlightPowerShellBootstrap.ps1'))
+    $powershellSource = @'
+#requires -Version 7.0
+param([string]$Marker = 'SANDBOX_POWERSHELL_OK')
+$ErrorActionPreference = 'Stop'
+if ((Join-Path $PSScriptRoot 'child') -ne '/tmp/child') { throw 'Unexpected script-relative path.' }
+@{ marker = $Marker } | ConvertTo-Json -Compress
+Write-Output $Marker
+'@
+    $powershellPayload = [Convert]::ToBase64String($utf8.GetBytes($powershellSource))
+    [IO.File]::WriteAllText($powershellFile, $powershellBootstrap.Replace('__LOCALGPT_SCRIPT__', $powershellPayload), $utf8)
+    $powershellErrorPath = Join-Path $workspace 'powershell.stderr'
+    $powershellOutput = (& $hluk run --initrd (Join-Path $images 'powershell.cpio') --scratch-mb 1024 $powershellFile 2>$powershellErrorPath | Out-String)
+    $powershellExit = $LASTEXITCODE
+    $powershellError = [IO.File]::ReadAllText($powershellErrorPath)
+    if ($powershellExit -ne 0 -or $powershellError -or $powershellOutput -notmatch '(?m)^SANDBOX_POWERSHELL_OK\r?$' -or
+        $powershellOutput -notmatch '(?m)^\{"marker":"SANDBOX_POWERSHELL_OK"\}\r?$') {
+        throw "PowerShell standard cmdlets failed in the guest micro-VM: $powershellOutput $powershellError"
     }
-    Write-Host 'Hyperlight PowerShell guest smoke passed.'
+    $powershellPayload = [Convert]::ToBase64String($utf8.GetBytes('exit 7'))
+    [IO.File]::WriteAllText($powershellFile, $powershellBootstrap.Replace('__LOCALGPT_SCRIPT__', $powershellPayload), $utf8)
+    & $hluk run --initrd (Join-Path $images 'powershell.cpio') --scratch-mb 1024 $powershellFile
+    if ($LASTEXITCODE -ne 7) { throw 'The PowerShell guest lost the submitted script exit code.' }
+    Write-Host 'Hyperlight PowerShell standard cmdlets, script parameters and exit code passed.'
 
     $runtimeSmoke = @(
         @{ Id = 'node'; File = 'smoke.js'; Scratch = 512; Marker = 'SANDBOX_NODE_OK'; Source = 'console.log("SANDBOX_NODE_OK")' },

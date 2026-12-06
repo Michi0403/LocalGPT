@@ -72,7 +72,9 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeSer
             "node" => "512",
             _ => "256"
         });
-        start.ArgumentList.Add(submittedSourcePath);
+        start.ArgumentList.Add(language.Runtime == "powershell"
+            ? StagePowerShellBootstrap(submittedSourcePath, workingDirectory)
+            : submittedSourcePath);
 
         // Avoid forwarding LocalGPT secrets/API tokens through the environment to a subprocess.
         // These variables are required to locate the trusted executable and per-user runtime image cache.
@@ -90,6 +92,20 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeSer
         }
         return start;
     }
+
+    private string StagePowerShellBootstrap(string sourcePath, string workingDirectory)
+    {
+        using var resource = typeof(HyperlightUnikraftSessionSandboxProvider).Assembly
+            .GetManifestResourceStream("LocalGPT.HyperlightPowerShellBootstrap.ps1")
+            ?? throw new InvalidOperationException("The PowerShell guest bootstrap is missing.");
+        using var reader = new StreamReader(resource);
+        var sourcePayload = Convert.ToBase64String(File.ReadAllBytes(sourcePath));
+        var bootstrap = reader.ReadToEnd().Replace("__LOCALGPT_SCRIPT__", sourcePayload, StringComparison.Ordinal);
+        var bootstrapPath = Path.Combine(workingDirectory, "hyperlight-powershell.ps1");
+        File.WriteAllText(bootstrapPath, bootstrap);
+        return bootstrapPath;
+    }
+
     /// <summary>Refuses modified guest rootfs or bundled CLI artifacts before launching untrusted code.</summary>
     private void VerifyBundledRuntime(SessionSandboxLanguage language, string guestImage,
         string bundledExecutable, bool verifyBundledExecutable)

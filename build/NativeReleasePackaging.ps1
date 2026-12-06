@@ -113,13 +113,13 @@ function Resolve-HomebrewFormulaExecutable([string]$Name,[string]$Formula) {
 }
 function Resolve-RpmBuildPath {
     $rpmbuild = Resolve-HomebrewFormulaExecutable 'rpmbuild' 'rpm'
-    if ($rpmbuild -or -not $isMacHost) { return $rpmbuild }
+    if ($rpmbuild -or -not $isMacHost -or -not $ProvisionHomebrewTools) { return $rpmbuild }
     $brew = Get-ExternalCommandPath 'brew'
     if (-not $brew) {
-        Write-Warning "Homebrew is not installed, so macOS cannot provision rpmbuild automatically. Install Homebrew/rpm or use a Linux builder."
+        Write-Warning "Automatic RPM tool provisioning was requested, but Homebrew is unavailable. Use an installed rpmbuild or a Linux builder."
         return $null
     }
-    Write-Host "rpmbuild is missing on macOS; provisioning the supported Homebrew rpm formula automatically..." -ForegroundColor Cyan
+    Write-Host "Provisioning the Homebrew rpm formula as requested..." -ForegroundColor Cyan
     & $brew install rpm | Out-Host
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "Homebrew could not install rpm. Linux TAR.GZ and DEB outputs remain available."
@@ -1937,9 +1937,7 @@ function New-Rpm([string]$Source,[string]$Destination,[string]$Architecture) {
 
     if (-not $rpmbuild -and -not $engine) {
         if ($isMacHost) {
-            $brew = Get-ExternalCommandPath 'brew'
-            $hint = if ($brew) { " The build normally provisions it with 'brew install rpm'; inspect the Homebrew error above if provisioning failed." } else { ' Install Homebrew and then install the rpm formula, or use a Linux builder.' }
-            Complete-OptionalPackageFailure 'RPM' "rpmbuild is unavailable on macOS.$hint"
+            Complete-OptionalPackageFailure 'RPM' 'rpmbuild is unavailable on macOS. Use an installed rpmbuild, request Homebrew provisioning with -ProvisionNativePackagingTools, or use a Linux builder.'
             return $false
         }
         Complete-OptionalPackageFailure 'RPM' "rpmbuild is unavailable. Install rpm-build/rpm tooling on Linux or opt into an already-installed Docker/Podman engine with -UseContainerFallback."

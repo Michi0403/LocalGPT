@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <Version>8.3.6</Version>
+    <Version>8.3.7</Version>
     <Product>LocalGPT</Product>
     <ApplicationIcon>wwwroot\favicon.ico</ApplicationIcon>
 	  <TargetFramework>net10.0</TargetFramework>
@@ -34,6 +34,7 @@
   <ItemGroup>
     <Content Update="wwwroot/browser-compiler/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="GameTemplates/GodotSceneRuntime.cs.txt" />
+    <EmbeddedResource Include="Services/HyperlightPowerShellBootstrap.ps1" LogicalName="LocalGPT.HyperlightPowerShellBootstrap.ps1" />
     <!-- System games are database content: these documents seed their game projects and rule rows. -->
     <Content Remove="GameTemplates/Seeds/*.json" />
     <None Remove="GameTemplates/Seeds/*.json" />

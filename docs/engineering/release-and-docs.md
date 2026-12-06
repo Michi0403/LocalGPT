@@ -33,6 +33,8 @@ GitHub's official Pages and artifact actions may emit Node or dependency depreca
 
 The preferred PDF route prints generated HTML with an installed Edge/Chrome/Chromium-family browser in durable parts sized by host memory and merges them with the repository-owned `LocalGPT.ReleasePackaging` build helper. Windows discovery covers normal machine/user installs and App Paths; macOS application-bundle discovery remains supported. A secondary DocFX PDF route may require Node, but chunked/low-memory builds refuse an unsafe monolithic fallback unless the existing explicit operator override is set. Every accepted route must produce a real, sufficiently sized document; a one-page fallback shell is rejected.
 
+The managed merger compresses eligible PDF streams and verifies the merged page count. The documentation build checks the finished PDF with `pdf-verify` and preserves the renderer's output and accessibility mode.
+
 ## Stop conditions
 
 Stop and report clearly when:
