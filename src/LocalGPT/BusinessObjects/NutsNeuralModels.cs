@@ -34,8 +34,10 @@ internal sealed record NutsPolicySelection(Guid RunId, DateTimeOffset StartedUtc
     string Revision, IReadOnlyList<NutsRouteRevision> Selected, IReadOnlyList<string> Baseline,
     IReadOnlyDictionary<string, double> Scores, Guid? TrialId, string? Family, int Repetition, bool Candidate,
     IReadOnlyList<NutsRouteRevision> Eligible, string Reason);
+internal sealed record NutsDraftProjectBinding(Guid CouncilRunId, Guid TrialId, Guid? OriginProjectId,
+    Guid? OriginRevisionId, Guid OutputProjectId, Guid OutputRevisionId);
 internal sealed record NutsSandboxBinding(Guid GuestRunId, Guid CouncilRunId, Guid TrialId, string SourceReceiptId,
-    string SourceSha256, string ExpectedOutputSha256, string InputConditionsSha256);
+    string SourceSha256, string ExpectedOutputSha256, string InputConditionsSha256, NutsDraftProjectBinding? DraftProject = null);
 internal sealed record NutsSandboxObservation(NutsSandboxBinding Binding, string? ObservedOutputSha256,
     string EvaluatorRevision, string Status, int? ExitCode, bool? Passed);
 internal sealed record NutsApprovedPolicyCommand(string Action, NutsPolicyScope? Scope = null,

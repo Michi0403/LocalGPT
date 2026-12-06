@@ -94,11 +94,14 @@ try
         ModelSelections = models, IncludeMemory = true, SaveToMemory = true };
     var selectionMethod = typeof(NutsNeuralPolicyService).GetMethod("Select", BindingFlags.Instance | BindingFlags.NonPublic)!;
     var sandboxMethod = typeof(NutsNeuralPolicyService).GetMethod("ObserveSandbox", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var draftMethod = typeof(NutsNeuralPolicyService).GetMethod("ObserveDraftProject", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var lastResult = new MultiModelCouncilResult();
     (IReadOnlyList<string> Models, string Reason) Select(Guid id, string task)
     {
         request.Prompt = task;
+        lastResult = new MultiModelCouncilResult { RunId = id, ProjectId = request.ProjectId, ProjectRevisionId = request.ProjectRevisionId };
         return ((IReadOnlyList<string>, string))selectionMethod.Invoke(policies, [request,
-            new MultiModelCouncilResult { RunId = id }, team, scope.Role, routes, new[] { routes[1] }])!;
+            lastResult, team, scope.Role, routes, new[] { routes[1] }])!;
     }
     void Issue(SessionSandboxRunSnapshot packet) => sandboxMethod.Invoke(policies, [packet]);
     var probe = Guid.NewGuid();
@@ -115,6 +118,22 @@ try
     Check(Value(await Act(freeze, trialId)).GetProperty("PlannedRuns").GetInt32() == 306, "Incomplete plan.");
     Check((await Inspect(new { scope, trialId, page = 1 })).GetProperty("Families").GetArrayLength() == 1, "Frozen trial contracts were not inspectable.");
     Check(!Value(await Act(new { action = "activate", scope, trialId })).GetProperty("Activated").GetBoolean(), "Missing trial activated.");
+    var linkedMethod = typeof(NutsNeuralPolicyService).GetMethod("GetCandidateInterventionsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    async Task<JsonElement> CandidateHistory(string receiptId)
+    {
+        using var db = factory.CreateDbContext();
+        var item = db.CouncilLearningEvidence.Single(x => x.Id == receiptId);
+        var record = new CouncilLearningCandidate("test", "version", "Reviewed", null, [item]);
+        var pending = (Task)linkedMethod.Invoke(policies, [record, CancellationToken.None])!;
+        await pending;
+        return JsonSerializer.SerializeToElement(pending.GetType().GetProperty("Result")!.GetValue(pending));
+    }
+    var linked = (await CandidateHistory(rows[0].EvidenceId))[0];
+    Check(linked.GetProperty("DatasetSha256").GetString() == manifest.GetProperty("DatasetSha256").GetString() &&
+        linked.GetProperty("TrainingExamples").GetInt32() == 10 && linked.GetProperty("ValidationExamples").GetInt32() == 2 &&
+        linked.GetProperty("Routes").GetInt32() == 2 && linked.GetProperty("PlannedRuns").GetInt64() == 306 &&
+        linked.GetProperty("LastAssessment").GetProperty("AssessedRuns").GetInt32() == 0 &&
+        !linked.GetRawText().Contains(families[0].ExpectedOutputSha256), "Operator summary lost provenance or exposed a frozen oracle.");
     var optOut = Guid.NewGuid();
     request.IncludeMemory = false;
     Check(Select(optOut, "task 0").Models.Single() == routes[1], "Opt-out used learned ranking.");
@@ -137,14 +156,59 @@ try
             commit.RelatedRouteKey = routes[index];
             commit.RelatedSourceSha256 = Digest("file " + run);
             commit.ExecutionConditionsSha256 = Digest("wire " + family);
+            var greenfield = family == 0 && slot == 1;
+            CodeGenerationDraftProgress? output = null;
+            if (greenfield)
+            {
+                commit.ProjectId = Guid.NewGuid();
+                commit.ProjectRevisionId = Guid.NewGuid();
+                output = new(run, commit.ProjectId, commit.ProjectRevisionId, "Draft", "", "", "", "", [],
+                    new Dictionary<string, string>(), true, "ReviewedSourceDraft", "");
+                using var db = factory.CreateDbContext();
+                db.CodeGenerationChangeReviews.Add(new() { Id = run, CouncilRunId = run, ProjectId = commit.ProjectId,
+                    ProjectRevisionId = commit.ProjectRevisionId });
+                db.SaveChanges();
+            }
             Persist(commit);
             var queue = new SessionSandboxRunSnapshot
             {
-                RunId = Guid.NewGuid(), SessionId = run, ProjectId = scope.ProjectId,
+                RunId = Guid.NewGuid(), SessionId = run, ProjectId = commit.ProjectId,
                 ProviderId = trial.SandboxProviderId, LanguageKey = trial.LanguageKey, Runtime = trial.Runtime, Status = "Queued",
                 StartedUtc = DateTimeOffset.UtcNow, SourceSha256 = commit.RelatedSourceSha256,
                 ExpectedOutputSha256 = families[family].ExpectedOutputSha256, OutputEvaluatorRevision = SessionSandboxRunSnapshot.StdoutEvaluatorRevision
             };
+            if (output != null)
+            {
+                void Bind(CodeGenerationDraftProgress target) => draftMethod.Invoke(policies, [request, lastResult, team.Key, target]);
+                bool Has(string key)
+                {
+                    using var db = factory.CreateDbContext();
+                    return db.NutsNeuralRecords.Any(x => x.Key == key + run);
+                }
+                Issue(queue);
+                Check(!Has("claim:"), "An existing draft was backfilled without a live binding.");
+                Bind(output with { ReviewId = Guid.NewGuid() });
+                Bind(output with { ProjectRevisionId = Guid.NewGuid() });
+                request.SaveToMemory = false;
+                Bind(output);
+                request.SaveToMemory = true;
+                request.ProjectId = Guid.NewGuid();
+                Bind(output);
+                request.ProjectId = scope.ProjectId;
+                Check(!Has("draft-project:"), "A different run, revision, or origin, or an opted-out request, issued a binding.");
+                Bind(output);
+                Bind(output);
+                Bind(output with { ProjectId = Guid.NewGuid() });
+                Check(Has("draft-project:"), "The live coordinator target was lost.");
+                Issue(queue with { RunId = Guid.NewGuid(), ProjectId = scope.ProjectId });
+                var differentRevision = Guid.NewGuid();
+                using (var db = factory.CreateDbContext())
+                    db.CouncilLearningEvidence.Where(x => x.Id == commit.Id).ExecuteUpdate(set => set.SetProperty(x => x.ProjectRevisionId, differentRevision));
+                Issue(queue);
+                Check(!Has("claim:"), "Wrong output project or source revision was admitted.");
+                using (var db = factory.CreateDbContext())
+                    db.CouncilLearningEvidence.Where(x => x.Id == commit.Id).ExecuteUpdate(set => set.SetProperty(x => x.ProjectRevisionId, commit.ProjectRevisionId));
+            }
             if (family == 0 && slot == 0)
             {
                 Issue(queue with { RunId = Guid.NewGuid(), SourceSha256 = Digest("unrelated") });
@@ -157,6 +221,16 @@ try
                 ObservedOutputSha256 = index == 0 || families[family].NegativeControl ? queue.ExpectedOutputSha256 : Digest("incorrect") };
             Issue(terminal);
             Issue(terminal);
+            if (greenfield)
+            {
+                using var db = factory.CreateDbContext();
+                var effect = JsonDocument.Parse(db.NutsNeuralRecords.Single(x => x.Key == "effect:" + queue.RunId).Payload).RootElement;
+                var target = effect.GetProperty("Binding").GetProperty("DraftProject");
+                Check(target.GetProperty("CouncilRunId").GetGuid() == run && target.GetProperty("TrialId").GetGuid() == trialId &&
+                    target.GetProperty("OriginProjectId").GetGuid() == scope.ProjectId && target.GetProperty("OriginRevisionId").GetGuid() == scope.ProjectRevisionId &&
+                    target.GetProperty("OutputProjectId").GetGuid() == commit.ProjectId && target.GetProperty("OutputRevisionId").GetGuid() == commit.ProjectRevisionId,
+                    "The effect did not retain both authoritative scopes.");
+            }
             if (family == 15 && slot == 0) policies = Open();
         }
     }

@@ -269,6 +269,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             x.Sequence, x.Key, x.Kind, Detail = x.Kind switch
             {
                 "selection" => (object)Read<NutsPolicySelection>(x),
+                "draft-project" => Read<NutsDraftProjectBinding>(x),
                 "claim" => Read<NutsSandboxBinding>(x),
                 "effect" => Read<NutsSandboxObservation>(x),
                 "decision" => Read<NutsPolicyDecision>(x),

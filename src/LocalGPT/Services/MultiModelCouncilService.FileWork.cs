@@ -234,7 +234,11 @@ public sealed partial class MultiModelCouncilService
                             continue;
                         }
                         progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
-                        if (progress is not null) break;
+                        if (progress is not null)
+                        {
+                            neuralPolicies.ObserveDraftProject(request, result, team.Key, progress);
+                            break;
+                        }
                         uncertainBegin = true; // Success without persisted state is not a safe replay signal.
                         break;
                     }

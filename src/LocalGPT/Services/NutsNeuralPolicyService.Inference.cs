@@ -145,13 +145,19 @@ public sealed partial class NutsNeuralPolicyService
             var policy = LoadPolicy(db, trial.Manifest.CandidateRevision);
             var family = trial.Specification.Families.Single(x => x.Id == selection.Family);
             var route = selection.Selected.Single();
-            if (guest.ProjectId != policy.Scope.ProjectId || guest.StartedUtc <= selection.StartedUtc ||
+            var draftRecord = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Scope == scope && x.Key == "draft-project:" + selection.RunId);
+            var draft = draftRecord == null ? null : Read<NutsDraftProjectBinding>(draftRecord);
+            if (draft != null && (draft.TrialId != decision.TrialId || draft.CouncilRunId != selection.RunId ||
+                draft.OriginProjectId != policy.Scope.ProjectId || draft.OriginRevisionId != policy.Scope.ProjectRevisionId)) return;
+            var outputProject = draft?.OutputProjectId ?? policy.Scope.ProjectId;
+            var outputRevision = draft?.OutputRevisionId ?? policy.Scope.ProjectRevisionId;
+            if (guest.ProjectId != outputProject || guest.StartedUtc <= selection.StartedUtc ||
                 guest.ProviderId != trial.Specification.SandboxProviderId || guest.Runtime != trial.Specification.Runtime ||
                 guest.LanguageKey != trial.Specification.LanguageKey || !EqualDigest(family.ExpectedOutputSha256, guest.ExpectedOutputSha256)) return;
             var commits = db.CouncilLearningEvidence.AsNoTracking().Where(x => x.RunId == selection.RunId &&
                 x.EvidenceKind == "CommittedSource" && x.Evaluator == "council.source.commit" && x.EvaluatorRevision == "1" &&
-                x.TeamKey == policy.Scope.TeamKey && x.Role == policy.Scope.Role && x.ProjectId == policy.Scope.ProjectId &&
-                x.ProjectRevisionId == policy.Scope.ProjectRevisionId && x.RouteKey == route.RouteKey && x.RelatedRouteKey == route.RouteKey &&
+                x.TeamKey == policy.Scope.TeamKey && x.Role == policy.Scope.Role && x.ProjectId == outputProject &&
+                x.ProjectRevisionId == outputRevision && x.RouteKey == route.RouteKey && x.RelatedRouteKey == route.RouteKey &&
                 x.ModelRevision == route.ModelRevision).ToList();
             // Version one qualifies single-source work. A reviewer cannot pick the best of several files or executions.
             if (commits.Count != 1 || !EqualDigest(commits[0].PromptSha256, selection.PromptSha256) ||
@@ -160,7 +166,7 @@ public sealed partial class NutsNeuralPolicyService
             var key = "claim:" + selection.RunId;
             if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
             Append(db, key, scope, "claim", new NutsSandboxBinding(guest.RunId, selection.RunId, decision.TrialId,
-                commits[0].Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commits[0].ExecutionConditionsSha256!));
+                commits[0].Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commits[0].ExecutionConditionsSha256!, draft));
         }
         else
         {

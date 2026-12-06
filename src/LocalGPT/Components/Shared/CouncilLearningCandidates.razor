@@ -49,6 +49,23 @@
                                             <p>@T(entry.Status) · <code>@entry.Revision</code>
                                                 @if (entry.TrialId.HasValue) { <span> · @T("Trial") <code>@entry.TrialId</code></span> }
                                             </p>
+                                            <dl>
+                                                <dt>@T("Training dataset SHA-256")</dt><dd><code>@entry.DatasetSha256</code></dd>
+                                                <dt>@T("Training examples")</dt><dd>@entry.TrainingExamples</dd>
+                                                <dt>@T("Validation examples")</dt><dd>@entry.ValidationExamples</dd>
+                                                <dt>@T("Model routes")</dt><dd>@entry.Routes</dd>
+                                                <dt>@T("Validation log loss")</dt><dd>@entry.ValidationLogLoss.ToString("G5")</dd>
+                                                @if (entry.PlannedRuns.HasValue)
+                                                {
+                                                    <dt>@T("Planned ordinary runs")</dt><dd>@entry.PlannedRuns</dd>
+                                                    <dt>@T("Latest approved assessment")</dt>
+                                                    @if (entry.LastAssessment is { } assessment)
+                                                    {
+                                                        <dd>@T(assessment.Reason) · @assessment.ObservedRuns @T("observed") · @assessment.AssessedRuns @T("measured")</dd>
+                                                    }
+                                                    else { <dd>@T("Awaiting assessment")</dd> }
+                                                }
+                                            </dl>
                                         }
                                     }
                                 </dd>
