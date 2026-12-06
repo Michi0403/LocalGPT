@@ -55,8 +55,10 @@ internal sealed class TrainingQualification
             throw new InvalidOperationException(method.Name));
         var monitor = FaultProxy.For<IOptionsMonitor<ConfigurationRoot>>((_, _) => new ConfigurationRoot());
         using var services = new ServiceCollection().BuildServiceProvider();
-        PythonTaskOrchestrationService Jobs() => new(null!, monitor, services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<PythonTaskOrchestrationService>.Instance);
+        TrainingAttemptMonitor History(ILocalGptApplicationPathService roots) => new(roots, policy, new WindowsPlatformRuntimeService(),
+            NullLogger<TrainingAttemptMonitor>.Instance);
+        PythonTaskOrchestrationService Jobs(TrainingAttemptMonitor? history = null) => new(null!, monitor, services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<PythonTaskOrchestrationService>.Instance, history ?? History(paths));
         ModelTrainingService Training(IPythonJobOrchestrationService jobs) => new(policy, paths, runtime, jobs,
             new WindowsPlatformRuntimeService(), host, null!, null!, null!, null!, null!, null!, null!,
             NullLogger<ModelTrainingService>.Instance);
@@ -65,6 +67,7 @@ internal sealed class TrainingQualification
         FileInfo[] Attempts() => Directory.Exists(Path.Combine(job, "attempts"))
             ? new DirectoryInfo(Path.Combine(job, "attempts")).EnumerateFiles("attempt.json", SearchOption.AllDirectories).ToArray() : [];
         async Task<JsonObject> ReadAttempt(FileInfo file) => JsonNode.Parse(await File.ReadAllTextAsync(file.FullName))!.AsObject();
+        async Task<bool> HasBytes(string path, byte[] expected) => (await File.ReadAllBytesAsync(path)).SequenceEqual(expected);
         void Require(bool good, string description)
         {
             if (!good) throw new InvalidDataException(description);
@@ -82,11 +85,12 @@ internal sealed class TrainingQualification
             await occupied.Task;
             var queuedRun = training.TrainAsync(job, new ModelTrainingBaseSelection(localCheckpoint, null, null, null));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            while (!queuedRun.IsCompleted && jobs.ListJobs().All(item => item.Status != "Queued")) await Task.Delay(20, timeout.Token);
+            while (!queuedRun.IsCompleted && jobs.ListJobs().All(item => item.Status != "Queued" || !item.CanCancel)) await Task.Delay(20, timeout.Token);
             if (queuedRun.IsCompleted) { await queuedRun; throw new InvalidDataException("Interrupted training fixture completed unexpectedly."); }
             var file = Attempts().Single();
             var queued = await ReadAttempt(file);
-            Require(queued["status"]?.GetValue<string>() == "queued", "Job and disk did not both record the queued attempt.");
+            Require(queued["status"]?.GetValue<string>() == "queued" && jobs.ListJobs().Single(item => item.Status == "Queued").JobId ==
+                queued["attemptId"]?.GetValue<Guid>(), "Job and disk did not both record the queued attempt.");
             await File.WriteAllTextAsync(Path.Combine(fixtureParent, "fixture-ready"), file.FullName);
             await queuedRun;
             return;
@@ -161,13 +165,18 @@ internal sealed class TrainingQualification
         var cancelled = await ReadAttempt(cancelledFile);
         Require(cancelled["status"]?.GetValue<string>() == "cancelled" && jobs.ListJobs().Single(item => item.JobId == active.JobId).Status == "Cancelled" &&
             !File.Exists(Path.Combine(cancelledFile.DirectoryName!, "provenance.json")), "Disk and monitor disagreed about cancellation.");
-        using var reopened = Jobs();
+        var terminalHistory = History(paths);
+        terminalHistory.Reconcile(CancellationToken.None);
+        using var reopened = Jobs(terminalHistory);
         var savedTrain = await File.ReadAllBytesAsync(trainFile);
         var savedEval = await File.ReadAllBytesAsync(evalFile);
-        Require(reopened.ListJobs().Count == 0 && (await ReadAttempt(cancelledFile))["attemptId"]?.ToString() == cancelled["attemptId"]?.ToString() &&
+        var savedJobs = reopened.ListJobs();
+        Require(savedJobs.Count == 5 && savedJobs.Count(row => row.Status == "Failed") == 4 &&
+            savedJobs.Single(row => row.JobId == active.JobId) is { Status: "Cancelled", CanCancel: false } &&
+            active.JobId == cancelled["attemptId"]?.GetValue<Guid>() &&
             Attempts().Length == 5 && originalTrain.SequenceEqual(savedTrain) && originalEval.SequenceEqual(savedEval),
             "Restart changed the attempt count, receipt or source splits.");
-        Console.WriteLine($"Cancelled in {active.TrainingProgress!.Phase}: {cancelled["attemptId"]}, monitor {active.JobId}. Recreated coordinator reported zero memory-resident jobs; five terminal attempts persisted under {Path.GetFileName(fixture)}.");
+        Console.WriteLine($"Cancelled in {active.TrainingProgress!.Phase}: {active.JobId}. The reopened monitor restored all five terminal attempts under {Path.GetFileName(fixture)}.");
 
         var crash = Directory.CreateDirectory(Path.Combine(fixture, "queue-interruption")).FullName;
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
@@ -175,6 +184,9 @@ internal sealed class TrainingQualification
             start.ArgumentList.Add(argument);
         using var child = Process.Start(start) ?? throw new InvalidOperationException("Queue fixture failed to launch.");
         var marker = Path.Combine(crash, "fixture-ready");
+        TrainingAttemptMonitor? interruptedHistory = null;
+        FileInfo? stateFile = null;
+        byte[]? whileQueued = null;
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -183,17 +195,46 @@ internal sealed class TrainingQualification
                 if (child.HasExited) throw new InvalidDataException("Queue fixture exited before reaching an actual queued attempt.");
                 await Task.Delay(25, timeout.Token);
             }
+            stateFile = new FileInfo(await File.ReadAllTextAsync(marker));
+            var childFixture = stateFile.Directory!.Parent!.Parent!.Parent!.Parent!.FullName;
+            var childPaths = FaultProxy.For<ILocalGptApplicationPathService>((method, _) => method.Name == "GetLayout" ?
+                new LocalGptApplicationPathLayout { UserDataRoot = childFixture } : throw new InvalidOperationException(method.Name));
+            interruptedHistory = History(childPaths);
+            whileQueued = await File.ReadAllBytesAsync(stateFile.FullName);
+            interruptedHistory.Reconcile(CancellationToken.None);
+            using var observer = Jobs(interruptedHistory);
+            var live = observer.ListJobs().Single();
+            Require(live is { Status: "Queued", CanCancel: false, CompletedAtUtc: null } && !observer.CancelJob(live.JobId) &&
+                await HasBytes(stateFile.FullName, whileQueued), "Startup modified or claimed a live owner's queued job.");
         }
         finally
         {
             if (!child.HasExited) child.Kill();
             await child.WaitForExitAsync();
         }
-        var interrupted = await ReadAttempt(new FileInfo(await File.ReadAllTextAsync(marker)));
-        using var recoveredJobs = Jobs();
-        _ = Training(recoveredJobs);
-        Console.WriteLine($"After loss of queued owner: attempt {interrupted["attemptId"]}, persisted status {interrupted["status"]}, " +
-            $"reopened monitor rows {recoveredJobs.ListJobs().Count}. No worker was released by the test occupancy gate.");
+        var legacyId = Guid.NewGuid();
+        var legacyFile = Path.Combine(Directory.CreateDirectory(Path.Combine(stateFile!.Directory!.Parent!.FullName, legacyId.ToString("N"))).FullName, "attempt.json");
+        var legacy = JsonNode.Parse(whileQueued!)!.AsObject();
+        legacy.Remove("ownerId");
+        legacy["attemptId"] = legacyId;
+        await File.WriteAllTextAsync(legacyFile, legacy.ToJsonString());
+        var legacyBytes = await File.ReadAllBytesAsync(legacyFile);
+        using var recoveredJobs = Jobs(interruptedHistory);
+        Require(recoveredJobs.ListJobs().Count(item => item.Status == "Owner unavailable") == 1 &&
+            await HasBytes(stateFile.FullName, whileQueued!), "Read-only listing rewrote the abandoned attempt.");
+        interruptedHistory!.Reconcile(CancellationToken.None);
+        var interrupted = await ReadAttempt(stateFile);
+        var recovered = recoveredJobs.ListJobs();
+        var item = recovered.Single(row => row.Status == "Interrupted");
+        Require(item.JobId == interrupted["attemptId"]?.GetValue<Guid>() && item.CompletedAtUtc.HasValue && !item.Succeeded && !item.CanCancel &&
+            !recoveredJobs.CancelJob(item.JobId) && interrupted["lastOwnedStatus"]?.GetValue<string>() == "queued" &&
+            interrupted["status"]?.GetValue<string>() == "interrupted" && recovered.Single(row => row.JobId == legacyId) is { Status: "Owner unverified", CanCancel: false } &&
+            !File.Exists(Path.Combine(stateFile.DirectoryName!, "provenance.json")), "Durable startup recovery or legacy classification failed.");
+        var recoveredBytes = await File.ReadAllBytesAsync(stateFile.FullName);
+        interruptedHistory.Reconcile(CancellationToken.None);
+        Require(await HasBytes(legacyFile, legacyBytes) && await HasBytes(stateFile.FullName, recoveredBytes) &&
+            recoveredJobs.ListJobs().Count == 2, "Repeated startup changed terminal or historical state.");
+        Console.WriteLine($"Live owner preserved, dead queued owner recovered: {item.JobId}. Repeated startup preserved identical receipts; legacy {legacyId} remained unverified.");
     }
 
     private sealed class ImmediateProgress(Action<string> observe) : IProgress<string>

@@ -436,6 +436,7 @@ public sealed partial class DatabaseInitializationService : IDatabaseInitializat
 /// <param name="catalog">Provides the maintained mandatory regex, prompt, variable and Knowledge seed keys.</param>
 /// <param name="runtimePolicySeed">Provides the stable core project identity.</param>
 /// <param name="applicationPaths">Provides the current user's safe runtime report directory.</param>
+/// <param name="trainingAttempts">Reconciles packaged training attempts after loading the user's training root.</param>
 /// <param name="logger">Records initialization and repair diagnostics.</param>
 public sealed class DatabaseInitializationHostedService(
     IDatabaseInitializationService initializer,
@@ -445,6 +446,7 @@ public sealed class DatabaseInitializationHostedService(
     IInitialDataCatalog catalog,
     ILocalGptRuntimePolicySeedDataService runtimePolicySeed,
     ILocalGptApplicationPathService applicationPaths,
+    TrainingAttemptMonitor trainingAttempts,
     ILogger<DatabaseInitializationHostedService> logger) : BackgroundService
 {
     /// <summary>Starts core and supplemental seed reconciliation after the host starts.</summary>
@@ -461,8 +463,9 @@ public sealed class DatabaseInitializationHostedService(
             {
                 runtimePolicy.Reload();
                 logger.LogInformation("Reloaded persisted LocalGPT runtime policy after database initialization.");
+                trainingAttempts.Reconcile(stoppingToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Runtime policy already has its valid built-in defaults; this optional
                 // reload must not suppress the other mandatory seed repairs.

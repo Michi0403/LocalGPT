@@ -3,6 +3,9 @@ namespace LocalGPT.BusinessObjects;
 /// <summary>Content-free, bounded monitoring projection for an embedded or process-isolated Python task.</summary>
 public sealed class PythonJobSnapshot
 {
+    /// <summary>Whether this coordinator owns a live cancellation handle for the job.</summary>
+    public bool CanCancel { get; set; }
+
     /// <summary>Latest recognized training phase and optional step count.</summary>
     public PythonTrainingProgress? TrainingProgress { get; set; }
 

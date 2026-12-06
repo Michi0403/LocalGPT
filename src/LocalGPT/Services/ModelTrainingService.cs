@@ -266,13 +266,17 @@ public sealed partial class ModelTrainingService(
             var configFile = Path.Combine(attemptFolder, runtimePolicy.GetString("ModelTrainingConfigFileName"));
             var submittedAtUtc = DateTime.UtcNow;
             var statePath = Path.Combine(attemptFolder, "attempt.json");
+            var ownerId = Guid.NewGuid();
+            using var ownerLease = new FileStream(Path.Combine(attemptFolder, $"owner-{ownerId:N}.lock"),
+                FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+            DateTime? startedAtUtc = null;
             int? trainerExitCode = null;
             async Task WriteStateAsync(string status)
             {
                 var temporary = statePath + ".tmp";
                 await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(new
                 {
-                    attemptId, status, submittedAtUtc, updatedAtUtc = DateTime.UtcNow, trainerExitCode
+                    attemptId, ownerId, status, submittedAtUtc, startedAtUtc, updatedAtUtc = DateTime.UtcNow, trainerExitCode
                 }), CancellationToken.None).ConfigureAwait(false);
                 File.Move(temporary, statePath, overwrite: true);
             }
@@ -303,6 +307,7 @@ public sealed partial class ModelTrainingService(
                 await File.WriteAllTextAsync(configFile, config.ToJsonString(), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
                 var result = await pythonJobs.RunPackagedTrainingAsync(async (report, token) =>
                 {
+                    startedAtUtc = DateTime.UtcNow;
                     await WriteStateAsync("running").ConfigureAwait(false);
                     var trainerScript = ResolveTrainerScript();
                     var trainerSha256 = await HashTrainingFileAsync(trainerScript, token).ConfigureAwait(false);
@@ -379,7 +384,7 @@ public sealed partial class ModelTrainingService(
                     response["base_source"] = JsonSerializer.SerializeToNode(source);
                     await WriteStateAsync("completed").ConfigureAwait(false);
                     return response.ToJsonString();
-                }, cancellationToken).ConfigureAwait(false);
+                }, cancellationToken, attemptId).ConfigureAwait(false);
                 return result;
             }
             catch (Exception exception)

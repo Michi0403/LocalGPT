@@ -1579,7 +1579,7 @@
                                 <DxGridDataColumn FieldName="CancellationRequested" Caption="Cancel requested" />
                                 <DxGridDataColumn Caption="Action" Width="110px">
                                     <CellDisplayTemplate Context="pythonJobCell">
-                                        @if (pythonJobCell.DataItem is PythonJobSnapshot row && row.CompletedAtUtc is null)
+                                        @if (pythonJobCell.DataItem is PythonJobSnapshot { CanCancel: true } row)
                                         {
                                             <DxButton Text="Cancel" RenderStyle="ButtonRenderStyle.Danger" Click="@(() => CancelPythonTaskAsync(row.JobId))" />
                                         }

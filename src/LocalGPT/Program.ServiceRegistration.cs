@@ -239,6 +239,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IInitialDataCatalog, InitialDataCatalog>();
                 builder.Services.AddSingleton<IDatabaseInitializationService, DatabaseInitializationService>();
                 builder.Services.AddHostedService<DatabaseInitializationHostedService>();
+                builder.Services.AddSingleton<TrainingAttemptMonitor>();
                 builder.Services.AddSingleton<IDxAiFunctionJsonService, DxAiFunctionJsonService>();
                 builder.Services.AddScoped<IDxAiFunctionCallRecoveryService, DxAiFunctionCallRecoveryService>();
                 builder.Services.AddSingleton<ILocalPathExplorerService, LocalPathExplorerService>();
