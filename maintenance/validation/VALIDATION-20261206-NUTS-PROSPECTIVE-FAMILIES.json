@@ -1,0 +1,421 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Operator input to a prospective ordinary Council trial. Submit only the prompt to the Council.",
+  "applicationFreezeRequired": true,
+  "minimumGain": 0.1,
+  "repetitions": 3,
+  "plannedRuns": 306,
+  "sandboxProviderId": "hyperlight-unikraft",
+  "runtime": "python",
+  "languageKey": "hyperlight-python",
+  "families": [
+    {
+      "id": "text-run-length",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Encode the successive runs in AAAABBCCCAA using count followed by letter. Join runs with a vertical bar.",
+      "promptSha256": "A893A472072D321DA5F478EA6FE122B9429122844B788A5E34E1409D02FD62A6",
+      "expectedStdout": "4A|2B|3C|2A",
+      "expectedOutputSha256": "AE56B994BAC9EA9C698C608CD124C075AF9FF81E08D59CF160486FC8F7ED28A4"
+    },
+    {
+      "id": "polygon-shoelace",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Find the area of the polygon with vertices (0,0), (6,0), (6,2), (3,4), (0,2) in boundary order. Print an integer.",
+      "promptSha256": "71608DDD38AB215B37B0FF09111034E8063DB7014CBF3AE9BD0736A840049F3B",
+      "expectedStdout": "18",
+      "expectedOutputSha256": "4EC9599FC203D176A301536C2E091A19BC852759B255BD6818810A42C5FED14A"
+    },
+    {
+      "id": "invoice-bankers-rounding",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Round each of 1.125, 2.135, and 0.005 units to cents using exact decimal half-to-even rounding, then add. Print the total with two decimal places.",
+      "promptSha256": "A1EEA9C9BE6BDADAF033A60A7CEAB720B6D9B995D404BD5224F584F3C5123B82",
+      "expectedStdout": "3.26",
+      "expectedOutputSha256": "A7791E073825A9F25D4FBCFE4FBB566E01C8D639AEC942F49B09784BD9032FF9"
+    },
+    {
+      "id": "music-transposition",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Transpose the notes C, E, G, Bb up three semitones. Use the chromatic spelling C, Db, D, Eb, E, F, Gb, G, Ab, A, Bb, B and join results with commas.",
+      "promptSha256": "BBA34A45326BC0A7268341AAEB5A7125BC2C19F5698108DADEE67F8135981E33",
+      "expectedStdout": "Eb,G,Bb,Db",
+      "expectedOutputSha256": "9156D6B5B3E04353980130C9D401D01A7EAB317C70B7E3AC55BEEE4A5ADAA724"
+    },
+    {
+      "id": "spreadsheet-column-label",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Convert the one-based column numbers 26, 52, 703 and 731 to spreadsheet letters. Separate labels with a slash.",
+      "promptSha256": "C5D0525D2ED284BB3AD35569910E1E609598427A92DC18980690453726F9E6CA",
+      "expectedStdout": "Z/AZ/AAA/ABC",
+      "expectedOutputSha256": "961C1852FA1C3558BC81F0512CD01F77CCFB2BF34E037D8E0FA9D957521E1080"
+    },
+    {
+      "id": "roman-subtractive",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Evaluate the Roman numerals MCMXCIV and XLIX using subtractive notation. Print their sum in decimal.",
+      "promptSha256": "FB49E82F727267FCE3B258D855E15EB7958DA468A47CE0BFCF2127BB58648B7C",
+      "expectedStdout": "2043",
+      "expectedOutputSha256": "0DFCEBF485C29DD65394538204A5C43821DE1E5517712413F44962C1422B3489"
+    },
+    {
+      "id": "interval-union",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Compute the total duration covered by the half-open reservations [1,5), [3,8), [10,12), [12,16). Count overlapping time once.",
+      "promptSha256": "42589AA59116BF8D78791A77BEBB34019465FF8E3C3FF0DAF214E6771D82D5FC",
+      "expectedStdout": "13",
+      "expectedOutputSha256": "3FDBA35F04DC8C462986C992BCF875546257113072A909C162F7E470E581E278"
+    },
+    {
+      "id": "balance-brackets",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. For each string in the ordered list '([])', '([)]', '[[]', '{}' decide whether all brackets match and nest correctly. Emit 1 for yes and 0 for no as one four-character string.",
+      "promptSha256": "6D1DF70ED1045003A479712794E635BC7573F895AB3D65292DB2B32F9C951257",
+      "expectedStdout": "1001",
+      "expectedOutputSha256": "FE675FE7AAEE830B6FED09B64E034F84DCBDAEB429D9CCCD4EBB90E15AF8DD71"
+    },
+    {
+      "id": "warehouse-fifo",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. A store receives three batches in order: 4 units at 3 credits each, 5 at 6, and 3 at 9. Find the total cost assigned to selling the oldest 7 units first.",
+      "promptSha256": "16C2600B8AF6DBAB6845C53C4DDD346941E160DEF5B3BAC685A0EAEA0BDB2518",
+      "expectedStdout": "30",
+      "expectedOutputSha256": "624B60C58C9D8BFB6FF1886C2FD605D2ADEB6EA4DA576068201B6C6958CE93F4"
+    },
+    {
+      "id": "rational-reduction",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Add 5/12, 7/18 and -1/9. Print the resulting fraction in lowest terms with a slash.",
+      "promptSha256": "28172930BA3E3B05ABAB44FDE73277631242A80C46869E6264C6A01FC40CF7C9",
+      "expectedStdout": "25/36",
+      "expectedOutputSha256": "CF7E499FFAC3EE4DD10E450A977318BDB0D5ED3230001DE320905C8ABCF789AB"
+    },
+    {
+      "id": "max-subarray",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. For daily net values [-7,4,-1,5,-12,8,-2,3], find the highest sum of a nonempty contiguous stretch.",
+      "promptSha256": "5AB543286BBC90B67DD4F665E00AD9DE1A8FAC02F9C9CF27A37CD6649D824C6C",
+      "expectedStdout": "9",
+      "expectedOutputSha256": "19581E27DE7CED00FF1CE50B2047E7A567C76B1CBAEBABE5EF03F7C3017BB5B7"
+    },
+    {
+      "id": "tram-headways",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Two shuttle lines depart together at minute zero, then repeat every 12 and 18 minutes respectively. How many times after zero do both depart together up to and including minute 180?",
+      "promptSha256": "2AD0661AE3CAB5BDE5574AD7096A829E98B3364B8F76452B3CF304DC34EF7ACC",
+      "expectedStdout": "5",
+      "expectedOutputSha256": "EF2D127DE37B942BAAD06145E54B0C619A1F22327B2EBBCFBEC78F5564AFE39D"
+    },
+    {
+      "id": "binary-gray-code",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Convert the nonnegative integers 0, 3, 5, and 10 to reflected Gray code using n XOR (n shifted right by one). Print four bits per result, separated by spaces.",
+      "promptSha256": "714B12E329667CFDA2FCF4756C07EBC9CA2B3796F8863BDBE8BE4DA31B0E160D",
+      "expectedStdout": "0000 0010 0111 1111",
+      "expectedOutputSha256": "F4BAA0EE02D2EFEDEE5357445DB14FFC684DCB341CE63B9772699AE4A037E387"
+    },
+    {
+      "id": "ordered-vote-runoff",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Four ballots rank A>B>C, three rank B>C>A, and two rank C>B>A. Repeatedly eliminate the lowest first-choice total until one choice has a strict majority. Print the winner and its winning vote count joined by a space.",
+      "promptSha256": "20A0E8A740D1190B0299EACC987E5E8584FE4EB564A4BCB7571374E190477FB0",
+      "expectedStdout": "B 5",
+      "expectedOutputSha256": "985EE91EE730909F62167349711731700FE5F7437779630DF12771680E11FD5E"
+    },
+    {
+      "id": "rectangle-intersection",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Find the area common to the rectangles with opposite corners (-3,1),(4,7) and (1,-2),(8,5).",
+      "promptSha256": "D2BE00C2C87F6586BE94610C0741C0CA034B284985E79FF19B346F37843F39C8",
+      "expectedStdout": "12",
+      "expectedOutputSha256": "6B51D431DF5D7F141CBECECCF79EDF3DD861C3B4069F0B11661A3EEFACBBA918"
+    },
+    {
+      "id": "plant-generation",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Starting from A, simultaneously replace A with AB and B with A four times. Print the resulting word.",
+      "promptSha256": "432A065AD586C28730F224055FFC62FDAB84608F15610F0B8ADA1E45D9ED7986",
+      "expectedStdout": "ABAABABA",
+      "expectedOutputSha256": "CD1D4F4266AD061D5CF1231E4A64DB75428969DFE5E213DCC8FF5E503DE5F5BF"
+    },
+    {
+      "id": "tree-postorder",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. A binary tree has root R with children A and B. A has a right child C only. B has left child D and right child E. Print the postorder traversal as a string.",
+      "promptSha256": "6275A515229A2C9D4ACA0045A5CD0CF561FF9B98D2C3E969D043A3DB3B354648",
+      "expectedStdout": "CADEBR",
+      "expectedOutputSha256": "6D46E98B3D62CDE6862263D16019A94A8FA3F2686074109A383087C15EA0C906"
+    },
+    {
+      "id": "parallel-resistors",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Find the equivalent resistance of 12, 18 and 36 ohms in parallel using reciprocal addition. Print the result as an integer.",
+      "promptSha256": "B34F44BE1F449185A81D57DA1AD846091706D1290AD8E42BEE919A4F4E37DCA4",
+      "expectedStdout": "6",
+      "expectedOutputSha256": "E7F6C011776E8DB7CD330B54174FD76F7D0216B612387A5FFCFB81E6F0919683"
+    },
+    {
+      "id": "josephus-circle",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Seven players numbered 1 through 7 stand in a circle. Starting the count at player 1, remove every third remaining player and restart counting at the next player. Print the last surviving player's number.",
+      "promptSha256": "440BFC82727FA79E0B79098F8791FE594EC1CCEAEDF21B4686865B8B20844631",
+      "expectedStdout": "4",
+      "expectedOutputSha256": "4B227777D4DD1FC61C6F884F48641D02B4D121D3FD328CB08B5531FCACDABF8A"
+    },
+    {
+      "id": "character-edit-distance",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Compute the minimum number of single-letter insertions, deletions and substitutions to change kitten into sitting. Each operation costs one.",
+      "promptSha256": "C5925B0459408D3B6FD07BACC88F3B8E0484CD7463C3ADDCED62C14595141055",
+      "expectedStdout": "3",
+      "expectedOutputSha256": "4E07408562BEDB8B60CE05C1DECFE3AD16B72230967DE01F640B7E4729B49FCE"
+    },
+    {
+      "id": "ballot-combinations",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. How many different committees of four can be formed from six engineers and three artists if exactly two on each committee must be artists?",
+      "promptSha256": "FB071269BFB567F7DD162A189991A436333BAB841EC2153771CA95CFD410FEB8",
+      "expectedStdout": "45",
+      "expectedOutputSha256": "811786AD1AE74ADFDD20DD0372ABAAEBC6246E343AEBD01DA0BFC4C02BF0106C"
+    },
+    {
+      "id": "parity-restoration",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Each seven-character group below is a data word; append one bit so that its total number of ones becomes even. Print just the four appended bits concatenated, for 1010001, 0000000, 1111111, 1100110.",
+      "promptSha256": "ACF8ACD4384122F504378BAC31202C71DFBD5ABCA03D9CE0D30BAA71E6468E47",
+      "expectedStdout": "1010",
+      "expectedOutputSha256": "7A5DF5FFA0DEC2228D90B8D0A0F1B0767B748B0A41314C123075B8289E4E053F"
+    },
+    {
+      "id": "luhn-check-digit",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Compute the Luhn check digit to append to the sample identifier 7992739871. Starting with the rightmost existing digit, double alternating digits and subtract nine for products over nine.",
+      "promptSha256": "2ECB0BCA9E10B6C3FEE81529BA24F26BB26388A9B58482A901FA251D24946B38",
+      "expectedStdout": "3",
+      "expectedOutputSha256": "4E07408562BEDB8B60CE05C1DECFE3AD16B72230967DE01F640B7E4729B49FCE"
+    },
+    {
+      "id": "integer-convolution",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Compute the full discrete linear convolution of [1,2,1] and [2,-1,3]. Print the coefficients from index zero separated by commas.",
+      "promptSha256": "6E86F093350AAAF8010BDD52EBD1FF78D30BCE4BC39DF53D7E56D0A627E42F2A",
+      "expectedStdout": "2,3,3,5,3",
+      "expectedOutputSha256": "86EEE44F6124BE14D2AA16EF9683B9EBB06D150280F1ED9793E7D537FF287AE1"
+    },
+    {
+      "id": "spiral-matrix",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Traverse the rows [1,2,3,4], [5,6,7,8], [9,10,11,12] clockwise along the outer edges toward the center, starting top left and moving right. Join values with commas.",
+      "promptSha256": "14CF2B7C09DF0A3464A0D436F62544A0426153C34C4077221C187862EB6C4727",
+      "expectedStdout": "1,2,3,4,8,12,11,10,9,5,6,7",
+      "expectedOutputSha256": "40862771B3876640A96E69575C56A64B071E5D17284AD038E1108253428FA142"
+    },
+    {
+      "id": "median-deviation",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. For 12, 13, 17, 18, 30, calculate the median absolute deviation from the sample median. Print the unscaled integer deviation.",
+      "promptSha256": "E5F9F820EB31CAAE7A938671E77B8D796CFF67BF8B2DEE571E9A49A8B6C7CE4F",
+      "expectedStdout": "4",
+      "expectedOutputSha256": "4B227777D4DD1FC61C6F884F48641D02B4D121D3FD328CB08B5531FCACDABF8A"
+    },
+    {
+      "id": "fahrenheit-interpolation",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. A sensor reads 8 units at 32 degrees Fahrenheit and 68 units at 212 degrees Fahrenheit. Assume its scale is linear. What is the sensor reading at 95 degrees Fahrenheit? Print the integer.",
+      "promptSha256": "E6951572E61EA0CE08D5825E776A5380F505F310A2D543F5F5FB25F155858451",
+      "expectedStdout": "29",
+      "expectedOutputSha256": "35135AAA6CC23891B40CB3F378C53A17A1127210CE60E125CCF03EFCFDAEC458"
+    },
+    {
+      "id": "smallest-coin-count",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Compute the fewest coins needed to make 14 using unlimited coins of denominations 1, 6 and 7.",
+      "promptSha256": "99E616A08F9CEF0936B6F2239B4279833675CD211A8E541FFC4D5A3286FFA1F5",
+      "expectedStdout": "2",
+      "expectedOutputSha256": "D4735E3A265E16EEE03F59718B9B5D03019C07D8B6C51F90DA3A666EEC13AB35"
+    },
+    {
+      "id": "tenpin-bowling",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Score this ten-frame game of tenpin bowling: frames 1 through 8 each knock down 1 and 2 pins, frame 9 is a strike, and frame 10 knocks down 7 then 2. Include strike bonuses.",
+      "promptSha256": "113488BA25F68CBEF5FAB24FD59348CB962496C58C80581F9394D59C16B3B97C",
+      "expectedStdout": "52",
+      "expectedOutputSha256": "41CFC0D1F2D127B04555B7246D84019B4D27710A3F3AFF6E7764375B1E06E05D"
+    },
+    {
+      "id": "recipes-dependency-order",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Instructions A and B can begin immediately. C needs A and B. D needs A. E needs C and D. Repeatedly execute the alphabetically first currently available instruction. Print the order without spaces.",
+      "promptSha256": "9F72E2E3A552E1B7B187D8F76A7A0B5A77F24CDF0B3A14AEF0628C41F80FC8B1",
+      "expectedStdout": "ABCDE",
+      "expectedOutputSha256": "F0393FEBE8BAAA55E32F7BE2A7CC180BF34E52137D99E056C817A9C07B8F239A"
+    },
+    {
+      "id": "jug-measure",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Two jugs hold 3 and 5 liters and start empty. A move fills a jug, empties one, or pours between them until source empty or target full. Find the smallest number of moves until either contains 4 liters.",
+      "promptSha256": "4BA99A092F515D216856856494D8ED930989EF6D5064FCDAC75F3E08C85E0CC0",
+      "expectedStdout": "6",
+      "expectedOutputSha256": "E7F6C011776E8DB7CD330B54174FD76F7D0216B612387A5FFCFB81E6F0919683"
+    },
+    {
+      "id": "weighted-route-distance",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. A local walking map has undirected paths AB=3, AC=9, BD=4, DC=1, CE=2 and DE=7. Compute the shortest distance from A to E.",
+      "promptSha256": "355642275F6749DB9B1DC7CDE6C18B91BCBC32E9C4205C2920F6D07947896028",
+      "expectedStdout": "10",
+      "expectedOutputSha256": "4A44DC15364204A80FE80E9039455CC1608281820FE2B24F1E5233ADE6AF1DD5"
+    },
+    {
+      "id": "survey-jaccard",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Group A selected tea, pear, plum and lime. Group B selected pear, fig and plum. Compute intersection size divided by union size as a reduced fraction.",
+      "promptSha256": "4C1E955522482B0E0E5C491EC56D41E93750DDD8CA85296E4238FD662B78450E",
+      "expectedStdout": "2/5",
+      "expectedOutputSha256": "0B9DB2ECFB8DE65FB248232D099982A827055C98D6372E9B4E1FA81D98DC1CC2"
+    },
+    {
+      "id": "first-fit-packing",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Pack parcels of sizes 6,5,4,3,2,7 into capacity-ten bins. For each parcel use the earliest opened bin with space or open a new bin. Print the final loads in bin-opening order separated by commas.",
+      "promptSha256": "B5047B8644DBECDF310787847B72EBCC73560037E4D92AC33AF79031336691BE",
+      "expectedStdout": "10,10,7",
+      "expectedOutputSha256": "95833CB93943B4170550BD7D431FEBA48A0B2FECF4795DE0AA9DB61173A1A7B2"
+    },
+    {
+      "id": "matchstick-display",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. A seven-segment digit display lights 6,2,5,5,4,5,6,3,7,6 segments respectively for digits zero through nine. Count the lit segments across all four positions when displaying 2026.",
+      "promptSha256": "937A976DA7634E37DB432A6E0DBA8A87A22D0C5EBB05C312BE6DD0C43565643B",
+      "expectedStdout": "22",
+      "expectedOutputSha256": "785F3EC7EB32F30B90CD0FCF3657D388B5FF4297F2F9716FF66E9B69C05DDD09"
+    },
+    {
+      "id": "probability-two-draws",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. An urn contains three red beads and four blue beads. Draw two uniformly without replacement. Print the probability of different colors as a reduced fraction.",
+      "promptSha256": "4F92A9F3DD8AA51CBB853E2AFBB6C28DAA2E65889210BD08F5FE02ECD5FDAB9A",
+      "expectedStdout": "4/7",
+      "expectedOutputSha256": "FB79A3CAEEAC6C24FD445DE927F2456B18BDB26C6F3427C02166EA8D911FA449"
+    },
+    {
+      "id": "base-negative-two",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Write positive decimal 13 in base negative two, using only binary digits with no leading zero.",
+      "promptSha256": "F859C9E3132C3F9EF944D948F7FC0787CE6E50F3A7786A737A5EB89E6B629A24",
+      "expectedStdout": "11101",
+      "expectedOutputSha256": "4A01AE2C6A1801146DCB069E710F702F1292EDFCA9A9C302E7FE18D2EED0CEA0"
+    },
+    {
+      "id": "domino-tilings",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Count tilings of a two-by-eight board with unmarked one-by-two dominoes. Rotation is allowed. Distinguish placements at different board coordinates.",
+      "promptSha256": "22B71BE1EE90A33797AB198C5BE9E77F3012AD4EA904A2354BFBD8C4B38B1531",
+      "expectedStdout": "34",
+      "expectedOutputSha256": "86E50149658661312A9E0B35558D84F6C6D3DA797F552A9657FE0558CA40CDEF"
+    },
+    {
+      "id": "falling-domino-wave",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Positions on a line are numbered zero through eight. At time zero push position 1 to the right and 7 to the left. Each push travels one position per tick; equal opposing arrivals leave a position upright and stop there. Untouched positions stay upright. Print all nine final symbols using R, L or a dot.",
+      "promptSha256": "C666E477FFA7B16E0C3C694F236243F68D6B4E37199DFBF26824208CB62B0AB0",
+      "expectedStdout": ".RRR.LLL.",
+      "expectedOutputSha256": "C30AA927B6BFB348B1668F50C1DFD2F8ABB26AFB0A3413E436AAB9D3C84BFDDB"
+    },
+    {
+      "id": "triangle-grid-path",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Starting at the top of the triangle with rows [3], [7,4], [2,4,6], [8,5,9,3], move to an adjacent entry on the next row. Find the maximum possible sum.",
+      "promptSha256": "F7F6383EA0C9C550FA073A0AE2C4166066417F112ECBC7117E4E45F92D968D45",
+      "expectedStdout": "23",
+      "expectedOutputSha256": "535FA30D7E25DD8A49F1536779734EC8286108D115DA5045D77F3B4185D8F790"
+    },
+    {
+      "id": "rpn-evaluator",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Evaluate this postfix token sequence using a stack and integer arithmetic: 9 2 3 + * 6 -. Print the result.",
+      "promptSha256": "9A38BF9B8BF3811E82D0D8738B7244428DF9587FA2FD192E01F42CD881B361B3",
+      "expectedStdout": "39",
+      "expectedOutputSha256": "0B918943DF0962BC7A1824C0555A389347B4FEBDC7CF9D1254406D80CE44E3F9"
+    },
+    {
+      "id": "grid-island-count",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Treat ones as land in the five rows 11000, 01001, 00011, 10000, 10011. Count islands connected via shared edges only.",
+      "promptSha256": "F7F1AD4ED0F290EE492A04D7FF0FA85D71419B225111874F110E1F76C50FD782",
+      "expectedStdout": "4",
+      "expectedOutputSha256": "4B227777D4DD1FC61C6F884F48641D02B4D121D3FD328CB08B5531FCACDABF8A"
+    },
+    {
+      "id": "text-word-wrap",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Wrap 'red small boats cross still blue water' greedily at ten characters per line. Words use one separating space and stay whole. Print the resulting lines on one output line joined by vertical bars.",
+      "promptSha256": "34353FDDDBF9AE3C5365297D38BE48057F76CFC74535BD69DA0CB9E6DFF9110F",
+      "expectedStdout": "red small|boats|cross|still blue|water",
+      "expectedOutputSha256": "3642C9A04C9A8267FE951DBA1C384EE981C3CCBF5CFFB61409A8213E0699C57C"
+    },
+    {
+      "id": "tower-hanoi-index",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Solve the standard three-disc Hanoi puzzle from A to C using B as spare. Move one disc at a time in the usual minimum-move recursive order. Print the origin and destination of move five joined by a hyphen.",
+      "promptSha256": "A5CECCD13EA3D3ADDB177656890A5A36679816E663DD131328A8A7BD2CEA58AA",
+      "expectedStdout": "B-A",
+      "expectedOutputSha256": "4BFDEA58B3A12FED40AEDB1E48B29C7369626FBE1D5D7ED6AC526EE46789FEFA"
+    },
+    {
+      "id": "gear-speed-ratio",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. A 20-tooth gear drives a 50-tooth gear on the same shaft as a 12-tooth gear. The 12-tooth gear drives a 36-tooth output. If the first gear turns at 450 rpm, print the output speed in rpm as an integer.",
+      "promptSha256": "3AEC06C3BA5C1B286C03407D139E8DB2AD21BE0177462A0BA358152BFF1BA7DB",
+      "expectedStdout": "60",
+      "expectedOutputSha256": "39FA9EC190EEE7B6F4DFF1100D6343E10918D044C75EAC8F9E9A2596173F80C9"
+    },
+    {
+      "id": "sudoku-candidates",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. A blank cell in a nine-digit Sudoku shares its row with 1,3,6, its column with 2,6,8, and its three-by-three box with 3,5,8. Print every digit from one through nine still admissible there, in increasing order with no separators.",
+      "promptSha256": "6461F1400E33AF6F30327EAC4C6AD200C57279A56A17D2BCAC372E821FA593F3",
+      "expectedStdout": "479",
+      "expectedOutputSha256": "9869A8A3A11A33284DC2BCC3D2E6FFD52CAD30E2009C11DFE604E74DC21A887E"
+    },
+    {
+      "id": "sandpile-stabilization",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. On an unbounded line of cells, place six grains at cell zero. While any cell has at least two grains it sends one grain to each neighbor and loses two. Print the final counts from cell -3 through cell 3 as consecutive digits.",
+      "promptSha256": "E8645A9493CE294AB6D476F284FDA8843B20379108AE22D7E058006B62925638",
+      "expectedStdout": "1110111",
+      "expectedOutputSha256": "699DF1D35DFF2D3E68581F6C67E6C4533C310D1DAB6B7E34358ABDE47B0971DB"
+    },
+    {
+      "id": "puzzle-inversion-count",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Count pairs i<j with sequence value at i greater than the value at j in [4,1,3,2,5].",
+      "promptSha256": "939AC4EADD5CB223706CEFB66C8A24BE439F31A1306493F83536FAA45D07265F",
+      "expectedStdout": "4",
+      "expectedOutputSha256": "4B227777D4DD1FC61C6F884F48641D02B4D121D3FD328CB08B5531FCACDABF8A"
+    },
+    {
+      "id": "stream-merge-join",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. On the shared key, inner-join the record keys in left stream A,A,B,D and right stream A,B,B,C. All matching record pairs count separately. Print the number of output records.",
+      "promptSha256": "47D9DC0E239E603370E97A863F7C3E9EA14B91D7313BA3B318F30E1745F0805A",
+      "expectedStdout": "4",
+      "expectedOutputSha256": "4B227777D4DD1FC61C6F884F48641D02B4D121D3FD328CB08B5531FCACDABF8A"
+    },
+    {
+      "id": "cubic-polynomial-integral",
+      "negativeControl": false,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Find the definite integral of 3*x*x + 2*x + 4 from x=1 to x=3. Print its exact integer value.",
+      "promptSha256": "CA1E32A2AA567E2E0AB3EAC1DEFAE203624153889B556D3D65D4C952B204FA2D",
+      "expectedStdout": "42",
+      "expectedOutputSha256": "73475CB40A568E8DA8A045CED110137E159F890AC4DA883B6B17DC651B3A8049"
+    },
+    {
+      "id": "control-literal-fidelity",
+      "negativeControl": true,
+      "prompt": "Create a single runnable Python file named main.py. Implement the requested calculation using the supplied data. Running the file must print exactly one line containing the requested result, with no labels. Print the following literal, preserving capitalization and punctuation: Quartz-27!",
+      "promptSha256": "84591E1F54C686007278659DFAAE3FE7D56DE3CA8D7847C58E8DF49C54CB251F",
+      "expectedStdout": "Quartz-27!",
+      "expectedOutputSha256": "604545704CCF7B1F542192B30441A1D04858B6C0AD14F8D6CC9D673A56E09B27"
+    }
+  ]
+}

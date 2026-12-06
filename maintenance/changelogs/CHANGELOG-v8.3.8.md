@@ -7,5 +7,8 @@ Draft for owner review. This intermediate Undersuperiority Series candidate buil
 - Executable postconditions and benchmark attempt receipts distinguish wrong output from a provider or toolchain failure.
 - A persistent neural role policy can be trained on reviewed evidence. Training, trial registration, activation and rollback use Human Collaboration. Qualification requires independent outcomes on held-out families.
 - LoRA job admission rejects ambiguous training records. An exact-revision serving probe can reproduce route failures independently of training.
+- Portable NUTS scenarios bind referenced file contents to the frozen assessment. Import and resume check that the referenced bytes still match.
+- Chat and Goal planning apply saved DX function visibility during discovery, including for large catalogs and compact provider requests.
+- The training monitor restores interrupted queued jobs when it can verify loss of the original owner. It preserves live owners and labels historical attempts with insufficient ownership evidence.
 
 The historical base and candidate revisions both returned HTTP 500 on the RTX 3060 host on 6 December. The release claim of measured learning transfer remains open. See the [qualification ledger](../validation/VALIDATION-20261206-NUTS-QUALIFICATION.md) for per-requirement results and [8.3.7 changes since the prior public release](CHANGELOG-v8.3.7.md) for earlier source changes.
