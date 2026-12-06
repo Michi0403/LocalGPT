@@ -1,0 +1,826 @@
+{
+  "schemaVersion": 1,
+  "kind": "LocalGPT.NUTS.ProspectiveCoderRouteDevelopment",
+  "operator": "Codex testing",
+  "development": {
+    "schemaVersion": 1,
+    "kind": "LocalGPT.NUTS.CoderDevelopmentAdmission",
+    "operator": "Codex testing",
+    "planSha256": "E8608CB3CE69DEE83B97DFAA17BB0CB025AA1385C29F75CEFCF8D0F58677A2F8",
+    "plan": {
+      "schemaVersion": 1,
+      "purpose": "Measure whether two existing coder routes can produce attributable native output, under a ranker trained on both routes, with comparable source-author requests in a prespecified task.",
+      "classification": "Prospective single-family feasibility, six fixed held-out Council runs, three paired observations if governed development criteria are met. No activation or generalization estimate.",
+      "plannedUtc": "2026-12-06T16:44:43.792403+00:00",
+      "operator": "Codex testing",
+      "initialDbSha256": "7BF1E2B2CDBB54C034671F6C297F96937BD137531CB976A6E033D8AA260D05C8",
+      "originalIndependentManifestSha256": "94C9BDA558746F4732513ACA6ACDADC289225479BA7913748D6FA62AE7E7EA36",
+      "appSha256": "F0CCACB8F42A20789504DAC2C22C85EF04FEE35FD1863FDCD029EB6942189628",
+      "mvid": "9f71167f-f809-42b6-a6fe-0a701e4d97a8",
+      "dataset": [
+        {
+          "fixture": "library-returns-1p5",
+          "requestTemplate": "library-returns-1p5",
+          "templateSha256": "C49246185522F44B864B3078243F8996FC71A0A42AF3F0EFAF64BAB0CD5CF34D",
+          "family": "library-returns",
+          "validation": false,
+          "runId": "b92ed973-082e-4874-9e5f-7c2a67a62b87",
+          "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "developmentExpectedOutputSha256": "4B227777D4DD1FC61C6F884F48641D02B4D121D3FD328CB08B5531FCACDABF8A",
+          "developmentPromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF"
+        },
+        {
+          "fixture": "library-returns-3",
+          "requestTemplate": "library-returns-3",
+          "templateSha256": "5FA2D69DE21F21F2A41BE6EB405A33F406848F4C06A53FE30BF077BE1BE76CEF",
+          "family": "library-returns",
+          "validation": false,
+          "runId": "710c79e3-3040-47c8-a2c8-058eecc1aef8",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "developmentExpectedOutputSha256": "4B227777D4DD1FC61C6F884F48641D02B4D121D3FD328CB08B5531FCACDABF8A",
+          "developmentPromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF"
+        },
+        {
+          "fixture": "station-sort-1p5",
+          "requestTemplate": "station-sort-1p5",
+          "templateSha256": "BED57D2F385F22853B5A880A566E5DEFBFB75BC9E6798C15F94C4B089F29F718",
+          "family": "station-sort",
+          "validation": false,
+          "runId": "c421248e-a502-47c3-b8c4-0f20df461982",
+          "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "developmentExpectedOutputSha256": "752F3DD9D016A5D5238820444798005822EC16639D65060F566703967099CFC8",
+          "developmentPromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77"
+        },
+        {
+          "fixture": "station-sort-3",
+          "requestTemplate": "station-sort-3",
+          "templateSha256": "B192149239BFB230B69BA76A803EB315C90F10F2E4EFC35D0B0A75B23B01EBD4",
+          "family": "station-sort",
+          "validation": false,
+          "runId": "48be8cba-cc57-4314-be7c-20fe5ef4a130",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "developmentExpectedOutputSha256": "752F3DD9D016A5D5238820444798005822EC16639D65060F566703967099CFC8",
+          "developmentPromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77"
+        },
+        {
+          "fixture": "morse-alphabet-1p5",
+          "requestTemplate": "morse-alphabet-1p5",
+          "templateSha256": "62821FEFBB428538789D050B39E500266A140C93F0B516DF539E6809C486116D",
+          "family": "morse-alphabet",
+          "validation": false,
+          "runId": "2bce83ab-605a-4015-8e33-fc97edbe488b",
+          "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "developmentExpectedOutputSha256": "132A10F65E887823F7E78AD2D291C7ADF49BC2D4E1A2FAB2B0B4D05E91BFE80A",
+          "developmentPromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7"
+        },
+        {
+          "fixture": "morse-alphabet-3",
+          "requestTemplate": "morse-alphabet-3",
+          "templateSha256": "D8A8A9CD25570D30282E36C739D31874568201BBC9A3878D0987DC43CFD3BF03",
+          "family": "morse-alphabet",
+          "validation": false,
+          "runId": "b1763ff1-d64b-40f2-b804-b88eaf6df6c1",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "developmentExpectedOutputSha256": "132A10F65E887823F7E78AD2D291C7ADF49BC2D4E1A2FAB2B0B4D05E91BFE80A",
+          "developmentPromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7"
+        },
+        {
+          "fixture": "gregorian-calendar-1p5",
+          "requestTemplate": "gregorian-calendar-1p5",
+          "templateSha256": "E7CD5AD48CBD4C70381B56A46FAAF102BD8DA24403B23412922B72C7B5AD113B",
+          "family": "gregorian-calendar",
+          "validation": true,
+          "runId": "1de26188-24e6-440e-91e9-fde3479d90a0",
+          "modelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "developmentExpectedOutputSha256": "92A5DC04BD6F9FB8F29F8066FED8A5C1E81BC59AD48A11283B63736867E4F2A8",
+          "developmentPromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2"
+        },
+        {
+          "fixture": "gregorian-calendar-3",
+          "requestTemplate": "gregorian-calendar-3",
+          "templateSha256": "735485FB760889EFBE13E48B4727781A87A6FAC401B2352560AC202B8EDBF722",
+          "family": "gregorian-calendar",
+          "validation": true,
+          "runId": "5222d270-6092-41b1-a8ca-59d0cfd6de6c",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "developmentExpectedOutputSha256": "92A5DC04BD6F9FB8F29F8066FED8A5C1E81BC59AD48A11283B63736867E4F2A8",
+          "developmentPromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2"
+        }
+      ],
+      "recipe": {
+        "hiddenUnits": 4,
+        "epochs": 40,
+        "learningRate": 0.1,
+        "seed": 17
+      },
+      "admission": "Use the first typed source-manifest receipt per predeclared Council by observation time then receipt ID. Include all eight cases exactly. Each route has three training and one separate validation family. Require observed pass and failure in training, exact revisions, an ordinary learning candidate related to the data, and a persisted approved policy naming both routes.",
+      "scope": "A fresh, operator-created, isolated QA project with the new profile. Use its maintained current revision if available.",
+      "probeTemplateSha256": "BAF9D8ECCCE0831913DA15719FE23236B84704A41515ACC6EEFF78B0F9C68151",
+      "probeRun": "30b9bdbf-e2f1-4a71-93d2-649a0adea6f7",
+      "pairFamily": "transit-turnstile-tour",
+      "pairPromptSha256": "B621B7BBAE871DB545104301F5123F3FE7D377B83434A0EE78A584CB28592DC6",
+      "pairExpectedStdoutSha256": "6AFFDAE3B3C1AA6AA7689E9B6A7B3225A636AA1AC0025F490CCA1285CEAF1487",
+      "pairRuns": [
+        "8c2e8de7-ee2d-4eb5-b4d7-9772e5b0ded1",
+        "2a2e3835-fba9-4dac-a5b8-17edc4a03e1f",
+        "1a7e9f38-bfe3-4761-bf5f-221bcd9163d4",
+        "05c78fc7-6b03-4c7e-8dd7-657753b583ad",
+        "4b41b291-f761-4ec4-a22f-d09a767ef2cf",
+        "3893c174-fd6b-4fac-b458-78167d433db0"
+      ],
+      "decision": "Stop at the first missing admission or development measurability prerequisite with the actual dispositions. Otherwise run the six preassigned IDs once, retain all rows, and assess. The remaining 50 reserved families are unexecuted in this fixture.",
+      "provider": "hyperlight-unikraft",
+      "runtime": "python",
+      "language": "hyperlight-python",
+      "guest": "v0.19.1",
+      "externalRetriesPerCouncil": 0,
+      "maxNativeGuestAttemptsPerCommittedCouncil": 1,
+      "execution": "Fresh production Council runs. Commit and resolve exactly one matching authored .py file. Queue one normal isolated guest per eligible Council and inspect the server-owned queue and terminal receipts.",
+      "priorFrozenTrialsInFixture": 0,
+      "priorPolicyRowsInFixture": 0,
+      "priorCouncilEvidenceInFixture": 0,
+      "previousFrozenDesignSha256": "011070753F2E225DD8DCC63FB2CD9EDF6C0B97B559277FDE8E1388BCCEC69F39",
+      "requestedWorkOrderSha256": "74A3A812CCD8832B230F371F0757BB9C9C4B28953C668B920D39E35D1DD18C3B",
+      "taskValidatedAgainstPriorFamilies": 56,
+      "expectedFilename": "src/main.py",
+      "oracleVerification": {
+        "algorithm": "Literal stepwise recursive carry and independent quotient/remainder calculation agree."
+      },
+      "workOrderCheck": "Exact UTF-8 work order and src/main.py filename in each persisted real model-authored manifest before the actual source request.",
+      "developmentGuestCriterion": {
+        "fixtures": [
+          "library-returns-1p5",
+          "station-sort-3"
+        ],
+        "require": "Each fixed case must produce one uniquely attributable Python source and a first native guest with a defined complete stdout comparison. Publish the exact pass or mismatch; either establishes operational measurability.",
+        "maximumAttempts": 1
+      },
+      "structuralEndpoint": "Per run, require a typed accepted manifest on the selected role/revision plus exactly one source commit corroborated by the authored Python review file digest. Retain rejected/missing manifests and missing files as distinct dispositions. Report actual chosen revisions and pairs with identical author wire digests.",
+      "primaryFunctionalEndpoint": "Use the ordinary frozen native stdout evaluator on the actual authored source. Retain complete equality, mismatch and unmeasured separately. Compare discordant revisions only descriptively and keep concordant pairs. The governance assessment uses all allocated arms.",
+      "treatmentAssignment": "Fresh random Council IDs are fixed once before any inference. Production assigns the arm order and deterministic baseline; do not filter IDs, force routes, reissue inconclusive slots or consult results to select a comparator."
+    },
+    "approvedOrigin": {
+      "project": "147c8ade-e1e1-4e19-93f3-9764fc6b500a",
+      "revision": "0e1c6a75-ccb2-4275-b352-c204f816768b"
+    },
+    "teamApproval": {
+      "Id": "f2de0d96-f8ff-4bdc-bd2f-778fb96c4be0",
+      "Status": "Approved",
+      "DecisionReason": "Codex testing. Reviewed the exact QA-only team clone and its single Program architect route selection."
+    },
+    "rows": [
+      {
+        "fixture": "library-returns-1p5",
+        "family": "library-returns",
+        "validation": false,
+        "runId": "b92ed973-082e-4874-9e5f-7c2a67a62b87",
+        "routeRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+        "typedReceipts": [
+          {
+            "Id": "0EBE81A03F80A36DD1A66598AAA99AE48E299BA2EC40946059D8F8B8BF8AC41E",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "35E7FB870D923EF2E044C52E5A80E30FBBA2FDC42D7B44F4B79362674EC3D2AA",
+            "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:00:41.3157208"
+          },
+          {
+            "Id": "978D18E22238D1CE10217D3E0D33DC7EE7F842787F9246FCAB206C48626ECFD1",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "47B6AF66516F05E9EE99C70CC17D49305D7F7A6AAD11F7E89CA2C2A3AFA1334F",
+            "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:00:43.0268065"
+          },
+          {
+            "Id": "DBC0442E68637589A8306421951EB44D5E7BD4CF65305F08F85707ED17C252AE",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "9C9BD613C875F275BB0137FC12409FD737F751239C646E14BFCD20B979DC75EB",
+            "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+            "Passed": 0,
+            "ObservedUtc": "2026-12-06 17:00:45.5594814"
+          }
+        ],
+        "firstObservedReceipt": {
+          "Id": "0EBE81A03F80A36DD1A66598AAA99AE48E299BA2EC40946059D8F8B8BF8AC41E",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+          "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "35E7FB870D923EF2E044C52E5A80E30FBBA2FDC42D7B44F4B79362674EC3D2AA",
+          "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:00:41.3157208"
+        },
+        "selectedFirstReceipt": {
+          "Id": "0EBE81A03F80A36DD1A66598AAA99AE48E299BA2EC40946059D8F8B8BF8AC41E",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+          "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "35E7FB870D923EF2E044C52E5A80E30FBBA2FDC42D7B44F4B79362674EC3D2AA",
+          "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:00:41.3157208"
+        },
+        "committedSources": [],
+        "receiptQuerySha256": "786AB7C1BFDFDD8D4D3B54FFBAECF3CFC99A22F27BF1B25D94430977F24D06FE",
+        "nativeMeasurable": false,
+        "routeAudit": {
+          "councilReportSha256": "816718C474E01926BEDA362FE3B11BA77935264FFF529EB2EDC0A9E14951D4DD",
+          "configured": false,
+          "discoveryReachable": true,
+          "deterministicBecauseNoCurrentRevision": false
+        }
+      },
+      {
+        "fixture": "library-returns-3",
+        "family": "library-returns",
+        "validation": false,
+        "runId": "710c79e3-3040-47c8-a2c8-058eecc1aef8",
+        "routeRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+        "typedReceipts": [
+          {
+            "Id": "28D3D3292084F42A82A77A67C3CFF1798FFCA30B887A99DB84E41F39911F1F7D",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "241B19AEB15799145177D6C32BC24C042DA9AD9CDD270C5C067D982FD2E0FAB5",
+            "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:00:58.7230574"
+          }
+        ],
+        "firstObservedReceipt": {
+          "Id": "28D3D3292084F42A82A77A67C3CFF1798FFCA30B887A99DB84E41F39911F1F7D",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "241B19AEB15799145177D6C32BC24C042DA9AD9CDD270C5C067D982FD2E0FAB5",
+          "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:00:58.7230574"
+        },
+        "selectedFirstReceipt": {
+          "Id": "28D3D3292084F42A82A77A67C3CFF1798FFCA30B887A99DB84E41F39911F1F7D",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "241B19AEB15799145177D6C32BC24C042DA9AD9CDD270C5C067D982FD2E0FAB5",
+          "PromptSha256": "8BBB8D7C96A9AA6C10101782779DBF50A28B9B9612DCB0DB6EE9446C307A9BEF",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:00:58.7230574"
+        },
+        "committedSources": [
+          {
+            "Id": "DE5AA187C0EB3BAF344EA4C9EB1E530C49355E0E4E185E5EDCECD953EC944674",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "RelatedSourceSha256": "6101AF3978DAB2D8A5CCFBAF15E99C6F8685A68B2A82E5C474FF30D8483B59E3",
+            "ExecutionConditionsSha256": "4232ADA6800E326CE5B4D7BAE3560379F1C0B5B77C49198F268DA318AB027AC8",
+            "ProjectId": "678274D7-5115-429B-A9AC-68FEA5ADBEBD",
+            "ProjectRevisionId": "08A736E5-E3C3-4147-835C-3CA095A553C3"
+          }
+        ],
+        "receiptQuerySha256": "D36EA6E0D952886954EC6299FE20346F6FC1707AD438F812C24D052E00D548A5",
+        "routeAudit": {
+          "councilReportSha256": "178749982512561215CF63857B7FCE560BE560089379B120A3EBA25BF31D6006",
+          "configured": false,
+          "discoveryReachable": true,
+          "deterministicBecauseNoCurrentRevision": false
+        }
+      },
+      {
+        "fixture": "station-sort-1p5",
+        "family": "station-sort",
+        "validation": false,
+        "runId": "c421248e-a502-47c3-b8c4-0f20df461982",
+        "routeRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+        "typedReceipts": [
+          {
+            "Id": "C30BAECC40C2C5C551139AB69D5C1EECF084A5A449B9EA07D0AC930918055E5A",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "8AF0AA5C77AF43F72E59609D726BE2365409E79A29E7119FA0B5FDE31DDCA990",
+            "PromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77",
+            "Passed": 0,
+            "ObservedUtc": "2026-12-06 17:01:21.930981"
+          },
+          {
+            "Id": "59E104D0737E73D7FC366716B69319D5D675C7F1D007193D06BD29E53099FA10",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "347CC9208011898101B3928548C56B11EFD765BD232E20CDD10C3EC617169D75",
+            "PromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:01:24.2767566"
+          },
+          {
+            "Id": "CA4F769330358194D27A675F0434157DE0D42F0C9CA716670F263855AC0DD7F3",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "89BFCB5FE5D2DA5C30BC6821FDE25BB1919265707BCF066AA663A6D83F607D0F",
+            "PromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:01:25.9073638"
+          }
+        ],
+        "firstObservedReceipt": {
+          "Id": "C30BAECC40C2C5C551139AB69D5C1EECF084A5A449B9EA07D0AC930918055E5A",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+          "ModelRevision": "",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "8AF0AA5C77AF43F72E59609D726BE2365409E79A29E7119FA0B5FDE31DDCA990",
+          "PromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77",
+          "Passed": 0,
+          "ObservedUtc": "2026-12-06 17:01:21.930981"
+        },
+        "selectedFirstReceipt": null,
+        "committedSources": [],
+        "receiptQuerySha256": "54934C1EF0273C2F154DC0ECB25FDD9947FFA10A215332ED309072CD97CEE651",
+        "routeAudit": {
+          "councilReportSha256": "A2986875F75812D94D4D605C42F1CD6C54D0EFEDD4B204D8F26183D4B1A8CA22",
+          "configured": true,
+          "discoveryReachable": false,
+          "deterministicBecauseNoCurrentRevision": true
+        }
+      },
+      {
+        "fixture": "station-sort-3",
+        "family": "station-sort",
+        "validation": false,
+        "runId": "48be8cba-cc57-4314-be7c-20fe5ef4a130",
+        "routeRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+        "typedReceipts": [
+          {
+            "Id": "88103C14D25F22E1816FDBF6AA8641A8E5A304773AF0CBA3CF5C33EB6354AD36",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "AF225AE8490F353D850366302ABCD203AB033A1F2643A7D0B85634170D61C62D",
+            "PromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:01:35.4447839"
+          }
+        ],
+        "firstObservedReceipt": {
+          "Id": "88103C14D25F22E1816FDBF6AA8641A8E5A304773AF0CBA3CF5C33EB6354AD36",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "AF225AE8490F353D850366302ABCD203AB033A1F2643A7D0B85634170D61C62D",
+          "PromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:01:35.4447839"
+        },
+        "selectedFirstReceipt": {
+          "Id": "88103C14D25F22E1816FDBF6AA8641A8E5A304773AF0CBA3CF5C33EB6354AD36",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "AF225AE8490F353D850366302ABCD203AB033A1F2643A7D0B85634170D61C62D",
+          "PromptSha256": "816CBD9C74B968222B8032695670F373C8AB06341D7227648892B72D4DFF9F77",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:01:35.4447839"
+        },
+        "committedSources": [
+          {
+            "Id": "C8C65BC7DCE7F7AD73D206F9409AD450B593BFF3E7D7490E8702F1FAADDAF551",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "RelatedSourceSha256": "19EFDEF5714B63F39E6FAE93B99674ACDFD5E383305F7145C08D856E62CAAAB9",
+            "ExecutionConditionsSha256": "CD06B20CFA5DC711179EAA14CDBA54F03DEFAA1F0C40367771E98FD63E38ADA3",
+            "ProjectId": "35C5D48A-26E3-4CC3-8D96-A3CEC8C6A11C",
+            "ProjectRevisionId": "3619AB96-C49E-4413-83B6-74872C279102"
+          }
+        ],
+        "receiptQuerySha256": "F286EC6BE01D670C7CE5596F5708B0CBC4DA4EDBEA6968BAA9BA0259BBA77EDC",
+        "nativeMeasurable": true,
+        "nativeGuest": {
+          "RunId": "b01289cd-e58b-45c5-8bdb-8b7bfa75efcb",
+          "SessionId": "48be8cba-cc57-4314-be7c-20fe5ef4a130",
+          "ProjectId": "35c5d48a-26e3-4cc3-8d96-a3cec8c6a11c",
+          "SourceSha256": "19EFDEF5714B63F39E6FAE93B99674ACDFD5E383305F7145C08D856E62CAAAB9",
+          "ExpectedOutputSha256": "752F3DD9D016A5D5238820444798005822EC16639D65060F566703967099CFC8",
+          "ObservedOutputSha256": "752F3DD9D016A5D5238820444798005822EC16639D65060F566703967099CFC8",
+          "OutputEvaluatorRevision": "stdout-sha256-v1",
+          "OutputMatchesExpected": true,
+          "ExitCode": 0,
+          "Status": "Completed",
+          "StartedUtc": "2026-12-06T17:04:26.0903794+00:00",
+          "CompletedUtc": "2026-12-06T17:04:27.3022943+00:00",
+          "ProviderId": "hyperlight-unikraft",
+          "Runtime": "python",
+          "LanguageKey": "hyperlight-python"
+        },
+        "nativeArchiveSha256": "4561BBAB2FE27C921784AE054E20ADCEA8EA808968650154CFCFDDE8260AD7C7",
+        "routeAudit": {
+          "councilReportSha256": "F86AAF2C975BB7877733A49D28DA191608A3BE4053E4AE251BFC0020F1EAEB9D",
+          "configured": false,
+          "discoveryReachable": true,
+          "deterministicBecauseNoCurrentRevision": false
+        }
+      },
+      {
+        "fixture": "morse-alphabet-1p5",
+        "family": "morse-alphabet",
+        "validation": false,
+        "runId": "2bce83ab-605a-4015-8e33-fc97edbe488b",
+        "routeRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+        "typedReceipts": [
+          {
+            "Id": "C2C512FD18F8FE785A489C8F924862B6461F7CAE7576828D828EB0E88AEDDB16",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "5AE7CBCBE355145C0FC8B3B3A4CB766BF59A88138A5A93E58DB9115EFDE82012",
+            "PromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:01:47.4867013"
+          },
+          {
+            "Id": "03CC06BA2FCE787B240A0CC0DDA1C3D7D4FD067364879BCC2B7B407DEE32D5EF",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "5AE7CBCBE355145C0FC8B3B3A4CB766BF59A88138A5A93E58DB9115EFDE82012",
+            "PromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:01:49.3309223"
+          },
+          {
+            "Id": "63978B7FF116B98B534294AF3A8BC2397B433DFE8BCC0F63363585E32D5C9C0A",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "F514E9003A73CD3D62DEEA4ABA59D2DD64D78E9AFB8CB7497BE343700C6CA476",
+            "PromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:01:51.6431125"
+          }
+        ],
+        "firstObservedReceipt": {
+          "Id": "C2C512FD18F8FE785A489C8F924862B6461F7CAE7576828D828EB0E88AEDDB16",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+          "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "5AE7CBCBE355145C0FC8B3B3A4CB766BF59A88138A5A93E58DB9115EFDE82012",
+          "PromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:01:47.4867013"
+        },
+        "selectedFirstReceipt": {
+          "Id": "C2C512FD18F8FE785A489C8F924862B6461F7CAE7576828D828EB0E88AEDDB16",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+          "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "5AE7CBCBE355145C0FC8B3B3A4CB766BF59A88138A5A93E58DB9115EFDE82012",
+          "PromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:01:47.4867013"
+        },
+        "committedSources": [],
+        "receiptQuerySha256": "086F7189A7119CADB05156B035A95513439BE63EB55F702D147763398424EDDC",
+        "routeAudit": {
+          "councilReportSha256": "5ABA29CD08B381A36B85AD35528DECF185FC1F96319768F5EFCE2011C0DDD80C",
+          "configured": false,
+          "discoveryReachable": true,
+          "deterministicBecauseNoCurrentRevision": false
+        }
+      },
+      {
+        "fixture": "morse-alphabet-3",
+        "family": "morse-alphabet",
+        "validation": false,
+        "runId": "b1763ff1-d64b-40f2-b804-b88eaf6df6c1",
+        "routeRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+        "typedReceipts": [
+          {
+            "Id": "7823F50BCA2A879E453C07585BC37C7097C14AE202D42260C91EF71CAD34FD1E",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "3CFA69FE9DB22BBB0CB747399A868CE68210A3BE617D08517388C0C64852CC0D",
+            "PromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:02:00.6501914"
+          }
+        ],
+        "firstObservedReceipt": {
+          "Id": "7823F50BCA2A879E453C07585BC37C7097C14AE202D42260C91EF71CAD34FD1E",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "3CFA69FE9DB22BBB0CB747399A868CE68210A3BE617D08517388C0C64852CC0D",
+          "PromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:02:00.6501914"
+        },
+        "selectedFirstReceipt": {
+          "Id": "7823F50BCA2A879E453C07585BC37C7097C14AE202D42260C91EF71CAD34FD1E",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "3CFA69FE9DB22BBB0CB747399A868CE68210A3BE617D08517388C0C64852CC0D",
+          "PromptSha256": "3F78F7A322EBED25E9A5DC6D64EF9F5A077DE88CDB014C98101483B70C15C2F7",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:02:00.6501914"
+        },
+        "committedSources": [
+          {
+            "Id": "62F409AA0FB877B94F02D486BB7561F12A25C3C0DF223303AFBFAFD9AC53B7DC",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "RelatedSourceSha256": "5D73FD0832D299BCF52DA59C305F006462373657657DF591F09FBC18DE49F975",
+            "ExecutionConditionsSha256": "029CD3FC9E253DA40EA31D40F16CD583CC6533DEAC86A54BF3773299331A5D7B",
+            "ProjectId": "C28CD517-9A9B-4DE0-8DE0-F6B57888AF93",
+            "ProjectRevisionId": "56E82337-FB07-4EF9-93EC-A65180BC8FE6"
+          }
+        ],
+        "receiptQuerySha256": "DF9B4592BA97EB4C7E82A092717191AE6D6484ECC0AE3275F7293B1CB616636A",
+        "routeAudit": {
+          "councilReportSha256": "3E0EC313175370256C85F342BFFB3D022D902CCD82DFA7CFE18B84D9B2CDC732",
+          "configured": false,
+          "discoveryReachable": true,
+          "deterministicBecauseNoCurrentRevision": false
+        }
+      },
+      {
+        "fixture": "gregorian-calendar-1p5",
+        "family": "gregorian-calendar",
+        "validation": true,
+        "runId": "1de26188-24e6-440e-91e9-fde3479d90a0",
+        "routeRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+        "typedReceipts": [
+          {
+            "Id": "9A0CFC456E0F966F9347EA08BA8D6FC438058097012D3EF2A93FE1DEFEBB30AA",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "E9AB93F1F2D9DC6C754D8AFEAD7975A888AF0071F2FF76E2BC22E72983FDD014",
+            "PromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:02:13.1406034"
+          },
+          {
+            "Id": "D9C5897DB4CEFAF274E655C7BED6DCA6387CD497A38EFF130B247223D824A720",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "C369BB2640D91F9C7BBC6E3DAACEBF1D7789159CEF55C7A0C1BE80CDB00C4533",
+            "PromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:02:15.4381388"
+          },
+          {
+            "Id": "AC5EC31A70306BCAF35218476C3FC3BEAC694627F9BDC6789BD94DA2FFA6DC0B",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+            "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "36DF04FF8A7F22E9635156A70D2866E47902F6BE0B058FD229B0B0EA8F1A1C01",
+            "PromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:02:18.7342624"
+          }
+        ],
+        "firstObservedReceipt": {
+          "Id": "9A0CFC456E0F966F9347EA08BA8D6FC438058097012D3EF2A93FE1DEFEBB30AA",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+          "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "E9AB93F1F2D9DC6C754D8AFEAD7975A888AF0071F2FF76E2BC22E72983FDD014",
+          "PromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:02:13.1406034"
+        },
+        "selectedFirstReceipt": {
+          "Id": "9A0CFC456E0F966F9347EA08BA8D6FC438058097012D3EF2A93FE1DEFEBB30AA",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+          "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "E9AB93F1F2D9DC6C754D8AFEAD7975A888AF0071F2FF76E2BC22E72983FDD014",
+          "PromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:02:13.1406034"
+        },
+        "committedSources": [],
+        "receiptQuerySha256": "60EC0D84DBCE64FCD0865296D1D7F42C2B3BAA1A1E624B30C61440ABD215F38C",
+        "routeAudit": {
+          "councilReportSha256": "0720C14ECA3DB6C9A7690C51E0E2E7FB187BA0683EFB7B715A16FCA819561C0E",
+          "configured": false,
+          "discoveryReachable": true,
+          "deterministicBecauseNoCurrentRevision": false
+        }
+      },
+      {
+        "fixture": "gregorian-calendar-3",
+        "family": "gregorian-calendar",
+        "validation": true,
+        "runId": "5222d270-6092-41b1-a8ca-59d0cfd6de6c",
+        "routeRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+        "typedReceipts": [
+          {
+            "Id": "427FABB61C88B8F9632B0FBE18F434D369C6BCA4BF0A621CB1ACF3F9C696B868",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "",
+            "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+            "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+            "SourceSha256": "C563267E5332884F659F1EC8CB9F31BE9D6B0B13B2B4A58B78EB1D8E748A43F8",
+            "PromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2",
+            "Passed": 1,
+            "ObservedUtc": "2026-12-06 17:02:38.91432"
+          }
+        ],
+        "firstObservedReceipt": {
+          "Id": "427FABB61C88B8F9632B0FBE18F434D369C6BCA4BF0A621CB1ACF3F9C696B868",
+          "Role": "Program architect",
+          "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+          "ModelRevision": "",
+          "ProjectId": "147C8ADE-E1E1-4E19-93F3-9764FC6B500A",
+          "ProjectRevisionId": "0E1C6A75-CCB2-4275-B352-C204F816768B",
+          "SourceSha256": "C563267E5332884F659F1EC8CB9F31BE9D6B0B13B2B4A58B78EB1D8E748A43F8",
+          "PromptSha256": "62B8774B96B8554F144D9932CC65606D702ED0E16C327EF5F049A6F5B4C0E3D2",
+          "Passed": 1,
+          "ObservedUtc": "2026-12-06 17:02:38.91432"
+        },
+        "selectedFirstReceipt": null,
+        "committedSources": [
+          {
+            "Id": "94EBF609B14ACC3D4F2EEE7D4D21CF34E657C28B4B03C8D505428B1F5FE43025",
+            "Role": "Program architect",
+            "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+            "ModelRevision": "",
+            "RelatedSourceSha256": "D4FDB885C77CD33C521806AA96E0BBA19DA67DB8546778D68740801413BF9C0C",
+            "ExecutionConditionsSha256": "F950D8CDEF69313DAD148FA37CAF204F27DA23811086AFFA2187D873CA53C75E",
+            "ProjectId": "1C74F6C3-E2BD-46F1-9F38-319E8B03F1B1",
+            "ProjectRevisionId": "B729898C-02EF-45D1-80B1-7F140AEE118A"
+          }
+        ],
+        "receiptQuerySha256": "282880D09274492D70EB870234CA8C3D2DE3355E025F9F0AE2A4B109061DDF5E",
+        "routeAudit": {
+          "councilReportSha256": "EAC35C8AF86EB214535CFE411FF05B047E3FD4728BA5B8916BB00DD09E7B4A21",
+          "configured": true,
+          "discoveryReachable": false,
+          "deterministicBecauseNoCurrentRevision": true
+        }
+      }
+    ],
+    "linkedDurableCandidateIds": [
+      "1597EF94754933913D856BD8621F9394430CAAB499B63D8319ECE130FC49BB58"
+    ],
+    "missingPrerequisites": [
+      "The first source-manifest observation for station-sort-1p5 has no verified model revision.",
+      "The first source-manifest observation for gregorian-calendar-3 has no verified model revision.",
+      "The prespecified first training receipts do not contain both pass and failure.",
+      "A prespecified route did not yield a defined development guest outcome."
+    ],
+    "admittedForGovernedTraining": false,
+    "ordinaryCandidates": [
+      {
+        "Id": "1597EF94754933913D856BD8621F9394430CAAB499B63D8319ECE130FC49BB58",
+        "State": "Open",
+        "EvidenceVersion": "4DC6AC6ACE0BB8DF0DCAB865E4172E96DDB07152F0E3F7A5C807CE37B5FAC3E0",
+        "SourceIds": [
+          "A552FB6A84CEB6E53F9654B0F70FA76E02A3D0CE185333468C5F4E9B2051FC38",
+          "E29A29DBB1B40B56989BDDD7F5A6CF8D6FD956F2596270165E5FA10811F5F6F1",
+          "2BDA570DD0C6E3344F1AA24E2FED1F105C23BB5609BC5C2840F965FC75F80C9B",
+          "AC5EC31A70306BCAF35218476C3FC3BEAC694627F9BDC6789BD94DA2FFA6DC0B",
+          "D9C5897DB4CEFAF274E655C7BED6DCA6387CD497A38EFF130B247223D824A720",
+          "9A0CFC456E0F966F9347EA08BA8D6FC438058097012D3EF2A93FE1DEFEBB30AA",
+          "63978B7FF116B98B534294AF3A8BC2397B433DFE8BCC0F63363585E32D5C9C0A",
+          "03CC06BA2FCE787B240A0CC0DDA1C3D7D4FD067364879BCC2B7B407DEE32D5EF",
+          "C2C512FD18F8FE785A489C8F924862B6461F7CAE7576828D828EB0E88AEDDB16",
+          "DBC0442E68637589A8306421951EB44D5E7BD4CF65305F08F85707ED17C252AE",
+          "978D18E22238D1CE10217D3E0D33DC7EE7F842787F9246FCAB206C48626ECFD1",
+          "0EBE81A03F80A36DD1A66598AAA99AE48E299BA2EC40946059D8F8B8BF8AC41E"
+        ]
+      },
+      {
+        "Id": "9151AD85EEF41659F34F14996F698ED5C6E466200D553EA32573A52C1D31823E",
+        "State": "Open",
+        "EvidenceVersion": "828716CE2608DBB9FC4EB703F02A76FB290EE04C98A312A61D963F9BEA0B07DB",
+        "SourceIds": [
+          "CA4F769330358194D27A675F0434157DE0D42F0C9CA716670F263855AC0DD7F3",
+          "59E104D0737E73D7FC366716B69319D5D675C7F1D007193D06BD29E53099FA10",
+          "C30BAECC40C2C5C551139AB69D5C1EECF084A5A449B9EA07D0AC930918055E5A"
+        ]
+      }
+    ]
+  },
+  "probe": {
+    "RunId": "30b9bdbf-e2f1-4a71-93d2-649a0adea6f7",
+    "StartedUtc": "2026-12-06T17:02:45.2134902+00:00",
+    "ConditionsSha256": "d7bed3cb8c31528d54713fa92fb54c42ee912a02cee0508130078022b094551a",
+    "PromptSha256": "168269E2EC6180BC43A434B58264690D029FE7D4FA256B18D3DC6417CEA28284",
+    "Revision": "deterministic-configured-role-v1",
+    "Selected": [
+      {
+        "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+        "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
+      }
+    ],
+    "Baseline": [
+      "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434"
+    ],
+    "Scores": {},
+    "TrialId": null,
+    "Family": null,
+    "Repetition": 0,
+    "Candidate": false,
+    "Eligible": [
+      {
+        "RouteKey": "Ollama — qwen2.5-coder:1.5b @ http://127.0.0.1:11434",
+        "ModelRevision": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"
+      },
+      {
+        "RouteKey": "Ollama — qwen2.5-coder:3b @ http://127.0.0.1:11434",
+        "ModelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225"
+      }
+    ],
+    "Reason": "No active trial or qualified policy"
+  },
+  "governedHeldOutTrial": null,
+  "planSha256": "E8608CB3CE69DEE83B97DFAA17BB0CB025AA1385C29F75CEFCF8D0F58677A2F8",
+  "approvedOperatorRequests": [
+    {
+      "Id": "F2DE0D96-F8FF-4BDC-BD2F-778FB96C4BE0",
+      "OperationKey": "council.team.save",
+      "Source": "CouncilTeamsController.LocalGPT.Controller.CouncilTeamsController.SaveAsync (LocalGPT)",
+      "Status": "Consumed",
+      "DecisionBy": "Human User",
+      "DecidedAtUtc": "2026-12-06 17:00:25.8980739",
+      "ConsumedAtUtc": "2026-12-06 17:00:26.0616476",
+      "codexTestingMarker": true
+    }
+  ],
+  "recordsByKind": {
+    "selection": 7
+  }
+}
