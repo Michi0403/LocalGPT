@@ -1,0 +1,889 @@
+{
+  "applicationSha256": "A5D0288F2ADC1E21037E77C557B861A2DCF29B4EDE2335C581A2DB309A17AE98",
+  "localGptCouncilRevision": "3507e7fd82bbf8bd4d69973f13ee5538367cb026",
+  "publisherStudioBuildRevision": "2611284b",
+  "localGptBuildRevision": "ac0dc779",
+  "latestMain": {
+    "LocalGPT": "aae06d1a798acb5e9bf73dbe679ae9b7072516fb",
+    "PublisherStudio": "55b82ab80ee77bf31317197cddcf6b447b57d6d2"
+  },
+  "assessment": {
+    "status": "development only",
+    "newProductFrozenTrial": false
+  },
+  "panels": {
+    "routing-paired-screen": {
+      "planSha256": "E4254919B46337FFA061D0D6FFDC9458EA8AB3C9D4CFF345584C88C3AE5AF187",
+      "maximumContext": 12000,
+      "deadlineSeconds": 330,
+      "maximumParallelModels": 1,
+      "runs": [
+        {
+          "slot": 100,
+          "family": "timber-receipt-rollup",
+          "runId": "307246a9-b42c-4485-adfd-74c0405fa03f",
+          "route": "RTX 3060 qwen2.5-coder:3b",
+          "selectedModel": "qwen2.5-coder:3b",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "158aa2453ebfb8c4161ba902793d1673631cf6e13abf53d65f58902c43742b9d",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": false,
+          "guestExit": 0,
+          "guestRunId": "6453526a-135f-458b-81aa-1aba8566cad6",
+          "selectedHost": "RTX 3060",
+          "conditionsSha256": "6df5f4f524eddfe922731c17e92dc1ec2b5d69bd5970c5db581e5c3d303d3e49",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Completed",
+            "SourceSha256": "E41032FC94F1FD22EBBF9CF6992A1CE6F3B20775735789D18AF0B2F0DC6F8944",
+            "ExpectedOutputSha256": "CC4DCDAB65F571A8900F5BEB21E6DE3D2159C65F8A40817724BF0D1B7D9D9D37",
+            "ObservedOutputSha256": "476C7493F4F7AE9C3039B34179E9365A9C4811279ACA134F8E6EB7B903ADC62E"
+          }
+        },
+        {
+          "slot": 101,
+          "family": "timber-receipt-rollup",
+          "runId": "e95a1aeb-c6c9-48d1-9634-ed8a9a4e040e",
+          "route": "M1 Max qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "f6049b7a5411b2d8ff106fa4e0c47d9bb208a06e170dccdecd96898bc70ad7e8",
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "M1 Max",
+          "conditionsSha256": "c16760be898d2edbb5ca54b69101e938faf15dd33492c54882197a0c2cb5d80b",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 105,
+          "family": "timber-receipt-rollup",
+          "runId": "6ca7bade-d701-48ac-b73d-cf7c2f1385e9",
+          "route": "configured",
+          "selectedModel": "qwen3-coder:30b",
+          "modelRevision": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+          "planAdmitted": null,
+          "fromMatchingAdmission": false,
+          "learningEvidenceId": null,
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 0,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "cee3610d71eb5d2110e91550b6a4ebbf6b2c25e97f2937264fc018e7bc5faa88",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 106,
+          "family": "signed-inventory-prefix",
+          "runId": "e1bd34ab-637a-488b-b3f3-a8b3874d4331",
+          "route": "RTX 3060 qwen2.5-coder:3b",
+          "selectedModel": "qwen2.5-coder:3b",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "fff98f706fed33577e75e0fb82d7923e7fe6cd8fe2bbf4bf92a68f60d9b80535",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": 1,
+          "guestRunId": "8b7f76d2-fecc-4d6a-b6a1-973781b8eb49",
+          "selectedHost": "RTX 3060",
+          "conditionsSha256": "6df5f4f524eddfe922731c17e92dc1ec2b5d69bd5970c5db581e5c3d303d3e49",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Failed",
+            "SourceSha256": "BE815BEEECAC87DB4C6C3AA08AD11BBC05594B7D6A86807520C51B5DFDD45C74",
+            "ExpectedOutputSha256": "7F8476352904255AE67279AF3A7C511EC70813D85260ABBD5AF18878CACD33FE",
+            "ObservedOutputSha256": null
+          }
+        },
+        {
+          "slot": 107,
+          "family": "signed-inventory-prefix",
+          "runId": "6d068568-1646-4a32-a024-da620ff451e7",
+          "route": "M1 Max qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "48e614a4d2a6d72c8cb47b93b134957d2ec2ba20ddedbccee95d17d1632763fa",
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "M1 Max",
+          "conditionsSha256": "c16760be898d2edbb5ca54b69101e938faf15dd33492c54882197a0c2cb5d80b",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 111,
+          "family": "signed-inventory-prefix",
+          "runId": "d26caa8e-a845-4970-ab9f-d3a23cac9b52",
+          "route": "configured",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": null,
+          "fromMatchingAdmission": false,
+          "learningEvidenceId": null,
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 0,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "M1 Max",
+          "conditionsSha256": "cee3610d71eb5d2110e91550b6a4ebbf6b2c25e97f2937264fc018e7bc5faa88",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 112,
+          "family": "timber-receipt-rollup",
+          "runId": "113087a7-a3cd-4f92-808c-802ff12934bc",
+          "route": "RX 7900 XTX qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": null,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "ba5aad0bffff82b2d498dee688eec4d0b4670e38b49901aba15c8faa79143993",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": true,
+          "guestExit": 0,
+          "guestRunId": "5c248cf9-3950-407d-be61-4a1af922f471",
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "5df08a4e3a4e043dd4dca8347d972f654b828e27efd036532977969ff33e505e",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Completed",
+            "SourceSha256": "4B9807865EAFF7DCB2EEC05CD1DC69E7B42A9A091FA47915D0C06C9BB4FB1551",
+            "ExpectedOutputSha256": "CC4DCDAB65F571A8900F5BEB21E6DE3D2159C65F8A40817724BF0D1B7D9D9D37",
+            "ObservedOutputSha256": "CC4DCDAB65F571A8900F5BEB21E6DE3D2159C65F8A40817724BF0D1B7D9D9D37"
+          }
+        },
+        {
+          "slot": 113,
+          "family": "timber-receipt-rollup",
+          "runId": "2c9f0af3-6451-427e-b33a-0a5f474acdf9",
+          "route": "RX 7900 XTX qwen3-coder:30b",
+          "selectedModel": "qwen3-coder:30b",
+          "modelRevision": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "001584b6371d34e7d11845349776eaf37755d9b9bd885f9bfebf4a1acf6ba573",
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "d09686d191a96080d2b91082d644a7514a0f807f38c2c2ab0e4ffe34dd29d2a0",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 114,
+          "family": "timber-receipt-rollup",
+          "runId": "9fc39d11-25c5-44a2-9b47-e6ecaafc2cf9",
+          "route": "Steam Deck qwen2.5-coder:7B",
+          "selectedModel": "qwen2.5-coder:7B",
+          "modelRevision": "dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "3324bf2db2194e7f74545f244c8e8ca0f35b81101f6837fe4bba9081e653797f",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": false,
+          "guestExit": 0,
+          "guestRunId": "4ad6f5b2-844d-4080-bd7d-fcf871803b05",
+          "selectedHost": "Steam Deck",
+          "conditionsSha256": "e5f2255961c69bff6c663bbdbb5723634b470ad1676a6dc51ee34bce882f9709",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Completed",
+            "SourceSha256": "DB90082A09379DEE466710C582DB38B19527BDAE043C3D1E3513B75C5DF59BED",
+            "ExpectedOutputSha256": "CC4DCDAB65F571A8900F5BEB21E6DE3D2159C65F8A40817724BF0D1B7D9D9D37",
+            "ObservedOutputSha256": "476C7493F4F7AE9C3039B34179E9365A9C4811279ACA134F8E6EB7B903ADC62E"
+          }
+        },
+        {
+          "slot": 115,
+          "family": "signed-inventory-prefix",
+          "runId": "1bbe73ad-cb8f-4d33-a5eb-ba211b253954",
+          "route": "RX 7900 XTX qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "5872cbef08b1599ba5b2f9fd3c98f90a5e895d2b03f296a5b42a84c272d13acf",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": true,
+          "guestExit": 0,
+          "guestRunId": "0643460a-a327-4d40-9eae-a87da7a3c58f",
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "5df08a4e3a4e043dd4dca8347d972f654b828e27efd036532977969ff33e505e",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Completed",
+            "SourceSha256": "8B3E20D8515BEFCE03856BF65973C0DEE48F561F71A48AD86629584278CA8942",
+            "ExpectedOutputSha256": "7F8476352904255AE67279AF3A7C511EC70813D85260ABBD5AF18878CACD33FE",
+            "ObservedOutputSha256": "7F8476352904255AE67279AF3A7C511EC70813D85260ABBD5AF18878CACD33FE"
+          }
+        },
+        {
+          "slot": 116,
+          "family": "signed-inventory-prefix",
+          "runId": "4fb806cc-58b2-4b60-86f9-53125a6d2904",
+          "route": "RX 7900 XTX qwen3-coder:30b",
+          "selectedModel": "qwen3-coder:30b",
+          "modelRevision": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "c065be9c9557017029d810ddd7e93d299d792a46d85ca4370b97438365701fa7",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": true,
+          "guestExit": 0,
+          "guestRunId": "a1ed00d2-fad3-4865-94b2-4a4f7d770287",
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "d09686d191a96080d2b91082d644a7514a0f807f38c2c2ab0e4ffe34dd29d2a0",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Completed",
+            "SourceSha256": "9FA026AAD510089CBC1249C02CEBB2CB8918DFD83C3EB9EE7717EAEC9C7474C2",
+            "ExpectedOutputSha256": "7F8476352904255AE67279AF3A7C511EC70813D85260ABBD5AF18878CACD33FE",
+            "ObservedOutputSha256": "7F8476352904255AE67279AF3A7C511EC70813D85260ABBD5AF18878CACD33FE"
+          }
+        },
+        {
+          "slot": 117,
+          "family": "signed-inventory-prefix",
+          "runId": "523829b7-2d96-4592-bcdd-a80e4d20b08c",
+          "route": "Steam Deck qwen2.5-coder:7B",
+          "selectedModel": "qwen2.5-coder:7B",
+          "modelRevision": "dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "d55dbe07472b7801f9b42107bf01437e3cdaf5faf91cf630f387f785f4b0324b",
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 0,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "Steam Deck",
+          "conditionsSha256": "e5f2255961c69bff6c663bbdbb5723634b470ad1676a6dc51ee34bce882f9709",
+          "conditionHasTrial": false
+        }
+      ],
+      "codexTestingDecisions": [
+        {
+          "id": "aa81d147-e764-41c4-9787-af15dee304e8",
+          "runId": "307246a9-b42c-4485-adfd-74c0405fa03f",
+          "status": "Declined"
+        },
+        {
+          "id": "da52fec5-f4f5-44d7-8352-6d830f86f3db",
+          "runId": "1bbe73ad-cb8f-4d33-a5eb-ba211b253954",
+          "status": "Declined"
+        },
+        {
+          "id": "bebcad39-cc55-43a6-ae51-b26a9e56882f",
+          "runId": "e95a1aeb-c6c9-48d1-9634-ed8a9a4e040e",
+          "status": "Declined"
+        },
+        {
+          "id": "90b91d55-800d-4f2b-9a16-b7e2309dad07",
+          "runId": "e1bd34ab-637a-488b-b3f3-a8b3874d4331",
+          "status": "Declined"
+        },
+        {
+          "id": "6a52fad2-5cfa-4795-a2d0-078a895aba42",
+          "runId": "2c9f0af3-6451-427e-b33a-0a5f474acdf9",
+          "status": "Declined"
+        },
+        {
+          "id": "e5583bf5-463d-4601-9eb4-299a92b82bf2",
+          "runId": "6d068568-1646-4a32-a024-da620ff451e7",
+          "status": "Declined"
+        },
+        {
+          "id": "f50eabcb-ec4c-41f4-afa9-e79e727f44dd",
+          "runId": "4fb806cc-58b2-4b60-86f9-53125a6d2904",
+          "status": "Declined"
+        }
+      ],
+      "pendingApprovals": 0,
+      "activationDecisions": 0
+    },
+    "routing-paired-context-screen": {
+      "planSha256": "028842218BE0999AB04FD6CF285B96A70101D81D4AFE4F8A2B735D6B25A023DB",
+      "maximumContext": 24000,
+      "deadlineSeconds": 330,
+      "maximumParallelModels": 1,
+      "runs": [
+        {
+          "slot": 200,
+          "family": "chronological-overlap",
+          "runId": "0d3630e6-8388-43c6-ac09-42c4190e17bc",
+          "route": "RTX 3060 qwen2.5-coder:3b",
+          "selectedModel": "qwen2.5-coder:3b",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "cd3383840a401c3cf5ee2704b43bc8c1651892a9c9c0548ba77c5b3a49e48abd",
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "RTX 3060",
+          "conditionsSha256": "8f0baddd7a5c6cffa8c976af634f743f9734d3bd8b828c9ffe5e28ff3fc62cf2",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 201,
+          "family": "chronological-overlap",
+          "runId": "71cfeddf-9c51-443a-9de1-8ccee8306974",
+          "route": "M1 Max qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": null,
+          "fromMatchingAdmission": false,
+          "learningEvidenceId": null,
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 0,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "M1 Max",
+          "conditionsSha256": "cda658762d2c55fe9d457f46e26ea45052ba3cc3c04c50fa3b8e26afdeeb57b6",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 202,
+          "family": "chronological-overlap",
+          "runId": "f8d6b686-5d8c-4655-b97f-1d01ce12988c",
+          "route": "RX 7900 XTX qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "f3ca62bab2617c6eca5f06086976a9be80d4dbf01d812d0530aa065be2e39c62",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": 1,
+          "guestRunId": "41708adb-0d66-4368-8b1a-02b6dfef7dcb",
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "a98ae435d0b985366ec32fd52a0b2f1b7bf71437dc1ae7ffc73aa456f611ffa0",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Failed",
+            "SourceSha256": "9F0221370C0D5C934C4F933EA1F302CDBC77318B40AEC2E27DE07833BEBCA6FF",
+            "ExpectedOutputSha256": "334F410304383FD4A4068D67EBFD987C8D9A3DE805A21190E159E6B2C2F11250",
+            "ObservedOutputSha256": null
+          }
+        },
+        {
+          "slot": 203,
+          "family": "chronological-overlap",
+          "runId": "cd215e8f-0d3f-4f10-9380-80dbd20b51e0",
+          "route": "configured",
+          "selectedModel": "qwen2.5-coder:3b",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "planAdmitted": null,
+          "fromMatchingAdmission": false,
+          "learningEvidenceId": null,
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 0,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "RTX 3060",
+          "conditionsSha256": "efa900b0bf55dca974cbc1af888346d045e831058631baeaeac1c2ed4e8e8245",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 204,
+          "family": "minimal-checkout-coins",
+          "runId": "2604f946-09f5-4cab-97c4-2da9fc61ad16",
+          "route": "RTX 3060 qwen2.5-coder:3b",
+          "selectedModel": "qwen2.5-coder:3b",
+          "modelRevision": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "9aa227d3c5183253d66bdc6a250ca644e956c40aa7d4c12d3e78cadd4f78421e",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": 1,
+          "guestRunId": "37106e15-a7a1-4f7c-a73b-69a1598c5eca",
+          "selectedHost": "RTX 3060",
+          "conditionsSha256": "8f0baddd7a5c6cffa8c976af634f743f9734d3bd8b828c9ffe5e28ff3fc62cf2",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Failed",
+            "SourceSha256": "3CD85C8B4601ECF24C2C60E5B21CCA904065E4C037726BC980FE9817DA36D480",
+            "ExpectedOutputSha256": "D332DBE7DEC12CAA11392135AE747A963A1DE57749D91C17A250F6697E966B3A",
+            "ObservedOutputSha256": null
+          }
+        },
+        {
+          "slot": 205,
+          "family": "minimal-checkout-coins",
+          "runId": "2d587e24-9228-4e24-8e56-b192cadd8ac7",
+          "route": "M1 Max qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "e378348176186cf5e64be78b8a874f16d5b259b9b2df8dc8cd1726cdb946c4a2",
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "M1 Max",
+          "conditionsSha256": "cda658762d2c55fe9d457f46e26ea45052ba3cc3c04c50fa3b8e26afdeeb57b6",
+          "conditionHasTrial": false
+        },
+        {
+          "slot": 206,
+          "family": "minimal-checkout-coins",
+          "runId": "cfdf6cba-6e95-4a6f-8ecc-d722d3458a2f",
+          "route": "RX 7900 XTX qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "1f794be0eee4ce0a4b16b6c0311463cf11f5702d244d7373ceff559e181ef44d",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": true,
+          "guestExit": 0,
+          "guestRunId": "50c336c5-9f10-4cce-86ce-70bfdc6fb579",
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "a98ae435d0b985366ec32fd52a0b2f1b7bf71437dc1ae7ffc73aa456f611ffa0",
+          "conditionHasTrial": false,
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Completed",
+            "SourceSha256": "A855F99CF708F8E9953F55E5BC495106B422A7763A7843D98A89772B76F56E38",
+            "ExpectedOutputSha256": "D332DBE7DEC12CAA11392135AE747A963A1DE57749D91C17A250F6697E966B3A",
+            "ObservedOutputSha256": "D332DBE7DEC12CAA11392135AE747A963A1DE57749D91C17A250F6697E966B3A"
+          }
+        },
+        {
+          "slot": 207,
+          "family": "minimal-checkout-coins",
+          "runId": "37459098-dfbc-4aba-b0c8-30a113678201",
+          "route": "configured",
+          "selectedModel": "qwen3-coder:30b",
+          "modelRevision": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+          "planAdmitted": null,
+          "fromMatchingAdmission": false,
+          "learningEvidenceId": null,
+          "terminal": true,
+          "timedOut": true,
+          "sourceCount": 0,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "efa900b0bf55dca974cbc1af888346d045e831058631baeaeac1c2ed4e8e8245",
+          "conditionHasTrial": false
+        }
+      ],
+      "codexTestingDecisions": [
+        {
+          "id": "9e7354da-2017-4dfc-a947-cbfd7c54e470",
+          "runId": "0d3630e6-8388-43c6-ac09-42c4190e17bc",
+          "status": "Declined"
+        },
+        {
+          "id": "ae88f901-83ac-41a1-92dc-e1a5ea3adf6c",
+          "runId": "cfdf6cba-6e95-4a6f-8ecc-d722d3458a2f",
+          "status": "Declined"
+        },
+        {
+          "id": "8f7aeda0-33e2-4b42-bd65-7b5efa1f8b52",
+          "runId": "2d587e24-9228-4e24-8e56-b192cadd8ac7",
+          "status": "Declined"
+        }
+      ],
+      "pendingApprovals": 0,
+      "activationDecisions": 0
+    },
+    "routing-paired-capacity-screen": {
+      "planSha256": "73436A21930B5E33B7CDBCC49CA64B7BB03C1ACD15639EFE8FF923EC42374406",
+      "maximumContext": 24000,
+      "deadlineSeconds": 540,
+      "maximumParallelModels": 4,
+      "runs": [
+        {
+          "slot": 300,
+          "family": "reservation-peak-occupancy",
+          "runId": "2ac0b065-cf1a-431a-8335-0ccc09361db1",
+          "route": "configured",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "45fb68ef386308efa0c785396622baa0f741123cb9c45dc9ac772833ec2dbaa0",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": null,
+          "guestExit": null,
+          "guestRunId": null,
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "d3a3c9868457c927d1ed6dcde00eab1dfff3f14d6689f7a4abf587f0930c7981",
+          "conditionHasTrial": false,
+          "draft": {
+            "storedFiles": 0,
+            "authorAttempts": 6,
+            "negativeInspections": 2,
+            "distinctNegativeReviewers": 2
+          }
+        },
+        {
+          "slot": 301,
+          "family": "reservation-peak-occupancy",
+          "runId": "495fc9a1-a510-4903-8868-55e03d5dc1bc",
+          "route": "RX 7900 XTX qwen2.5-coder:14b",
+          "selectedModel": "qwen2.5-coder:14b",
+          "modelRevision": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+          "planAdmitted": true,
+          "fromMatchingAdmission": true,
+          "learningEvidenceId": "581a44d30f50715d31588fd4e3d0022df6f656a64d75b9ec4523b7ddd8017971",
+          "terminal": true,
+          "timedOut": false,
+          "sourceCount": 1,
+          "guestExact": false,
+          "guestExit": 0,
+          "guestRunId": "7e420f8a-889d-4e77-a006-a926c0361062",
+          "selectedHost": "RX 7900 XTX",
+          "conditionsSha256": "b20e98000e3ce596f1ea07e0355e6c2fc11aed20a1e088ecac48b3f863a833f9",
+          "conditionHasTrial": false,
+          "draft": {
+            "storedFiles": 1,
+            "authorAttempts": 1,
+            "negativeInspections": 0,
+            "distinctNegativeReviewers": 0
+          },
+          "guest": {
+            "ProviderId": "hyperlight-unikraft",
+            "Status": "Completed",
+            "SourceSha256": "036356D74A0294F4E9E41BC96E7FB359395E920A8A87167E0220609A6F39997C",
+            "ExpectedOutputSha256": "B5D665E8F8FCA8715797BCCBBD1E55D854484F1B855545B2A76E03120045893B",
+            "ObservedOutputSha256": "FBF44BB15CCE696B6AC3298B69979DF4A4FCB8042932D27F66FF50AD0F97F3A0"
+          }
+        }
+      ],
+      "codexTestingDecisions": [
+        {
+          "id": "5d9ae075-00ed-4eb9-b8d3-80951159d284",
+          "runId": "495fc9a1-a510-4903-8868-55e03d5dc1bc",
+          "status": "Declined"
+        },
+        {
+          "id": "be66ae03-5e00-4f03-9ec4-c7cf92fbb791",
+          "runId": null,
+          "status": "Answered"
+        }
+      ],
+      "pendingApprovals": 0,
+      "activationDecisions": 0
+    }
+  },
+  "restart": {
+    "routing-paired-screen": [
+      {
+        "stage": "before",
+        "serverPid": 5240,
+        "health": 200,
+        "home": 200,
+        "guestReaderPid": 11608,
+        "guestCount": 6,
+        "guestSha256": "3F09F8C9B8F32B508396519D2A432113ACC9C8B1D1FD245ECE6A5AFE23BDABC4",
+        "databaseEvidenceSha256": "0E49BC43DBA7A7CDFB0E63BEB4173718263175A6536E8475F0BD1A8A53E23362"
+      },
+      {
+        "stage": "after",
+        "serverPid": 312,
+        "health": 200,
+        "home": 200,
+        "guestReaderPid": 30068,
+        "guestCount": 6,
+        "guestSha256": "3F09F8C9B8F32B508396519D2A432113ACC9C8B1D1FD245ECE6A5AFE23BDABC4",
+        "databaseEvidenceSha256": "0E49BC43DBA7A7CDFB0E63BEB4173718263175A6536E8475F0BD1A8A53E23362"
+      }
+    ],
+    "routing-paired-context-screen": [
+      {
+        "stage": "before",
+        "serverPid": 5992,
+        "health": 200,
+        "home": 200,
+        "guestReaderPid": 28528,
+        "guestCount": 3,
+        "guestSha256": "4EF9BA5DFDB2251A1CC1C2B931615DAC1F9095B10807A618C06D354CF3D71AEC",
+        "databaseEvidenceSha256": "395A5C1B6BD02EEA815B1F67EDC8ECE1BBD770F21AA026D2C1370D3525A0B018"
+      },
+      {
+        "stage": "after",
+        "serverPid": 29736,
+        "health": 200,
+        "home": 200,
+        "guestReaderPid": 29804,
+        "guestCount": 3,
+        "guestSha256": "4EF9BA5DFDB2251A1CC1C2B931615DAC1F9095B10807A618C06D354CF3D71AEC",
+        "databaseEvidenceSha256": "395A5C1B6BD02EEA815B1F67EDC8ECE1BBD770F21AA026D2C1370D3525A0B018"
+      }
+    ],
+    "routing-paired-capacity-screen": [
+      {
+        "stage": "before",
+        "serverPid": 24420,
+        "health": 200,
+        "home": 200,
+        "guestReaderPid": 16344,
+        "guestCount": 1,
+        "guestSha256": "892AEC2EA9D4215CE03B50F049C4A8B19A06ACAC2685DCB08004ADFD41B984B7",
+        "databaseEvidenceSha256": "DAF3B04A41F6144522B158E51C0CBFC93B11F1CAA66C70F98C6E4F73944CFA97"
+      },
+      {
+        "stage": "after",
+        "serverPid": 27352,
+        "health": 200,
+        "home": 200,
+        "guestReaderPid": 22816,
+        "guestCount": 1,
+        "guestSha256": "892AEC2EA9D4215CE03B50F049C4A8B19A06ACAC2685DCB08004ADFD41B984B7",
+        "databaseEvidenceSha256": "DAF3B04A41F6144522B158E51C0CBFC93B11F1CAA66C70F98C6E4F73944CFA97"
+      }
+    ]
+  },
+  "toolchainWorkflow": {
+    "runId": 47680669792,
+    "headSha": "fa0552eb5716fcb306ec754e6f8b14529e4f7ddb"
+  },
+  "windowsPackages": {
+    "LocalGPT": {
+      "product": "LocalGPT",
+      "version": "8.3.8",
+      "sourceSha256": "af9fca422d5e74132b084be6be57acf6fdf4460bc0c10bde6cad2c1d4315f734",
+      "sealedFiles": {
+        "favicon.ico": "3a930cbfde94d1fc21a6328e35919270d26c9e9d6afc37f3e6067ea84d7cbea1",
+        "inputs.json": "51a7e09c8790908ae23074005ffe5ca54b24bcb1a7c7685bb7f9249968aae39a",
+        "LICENSE.MD": "0e728a05c4de4faf93ea29f005a864c5ed1fc40b315e21d3f390231ae45fc324",
+        "LocalGPT-8.3.8.pdf": "403d2bd6162a4e09533a78fd719811c4f569348f66ef161f7a688a7cd153082a",
+        "LocalGPT.Hyperlight.linux-arm64.0.19.1.nupkg": "4631289e4d99d07912aa5c665227c7649dadec8c4764200f56e8afa99c7357e1",
+        "LocalGPT.Hyperlight.linux-x64.0.19.1.nupkg": "b142d23c26536d0b4f188f13e7b2630713bd908292297163fa5bc6bb44645e1f",
+        "LocalGPT.Hyperlight.osx-arm64.0.19.1.nupkg": "7f75b20124b6865e00e60bc525d906b1f7b9dfb5c89e224766531407b0a08f2c",
+        "LocalGPT.Hyperlight.win-arm64.0.19.1.nupkg": "5546e045f57ae53ba9995d7a8bfae8a65a61930d25756f5b555f26000d47e8d9",
+        "LocalGPT.Hyperlight.win-x64.0.19.1.nupkg": "c6767d6f91a5cc24cf8a140a7d35c436e39052e8bc86c3a2dfce6f94c0b36b39",
+        "LocalGPT.ReleasePackaging.1.1.3.nupkg": "f140bdaf3adc224911631c9a43fdf8edceea90dc73ec5f600c46b219d5e5db23",
+        "LocalGPT.WireProtocolVersion.2.1.1.nupkg": "f27763497e8313242adb160c8534bcb6d5d94de6fcf624c95844417f5d1fffa8",
+        "LocalGPTInstallerConsole.exe": "097d52c4d2d5d05c62b237da99abce601606238f7252e66133985270bc1b8f52",
+        "PACKAGE-VERSION.txt": "1e2014bb4df1afe535af98f048e6e3772508e5273c142f83b9fc747b40f9cf4d",
+        "README.md": "88d195206112addaf61697a899ad5a45c219e5a89a41dd4781c9e9594937220f",
+        "setupwinx64.zip": "bff133866c6472f1f6c527bb0f61c1e569693d6fbfb84311e88877ff2adf52a1",
+        "SOURCE-SHA256.txt": "d6ff9cdb315906751d01047e3c670af4708572137f38a00749e35ecfc9c1d14b",
+        "THIRD-PARTY-NOTICES.txt": "ae0cd295b8dc74a37e99aa730098490b819fbf323e45e63cfbb5e22c18e89573",
+        "winx64.zip": "2e990110fca7f1182da14f1236f25f3fd485ba0c0945dcd46735b582e41f7044"
+      },
+      "archives": {
+        "winx64.zip": {
+          "filesAndDirectories": 4180,
+          "crcVerified": true,
+          "safeRelativePaths": true
+        },
+        "setupwinx64.zip": {
+          "filesAndDirectories": 19,
+          "crcVerified": true,
+          "safeRelativePaths": true
+        }
+      }
+    },
+    "PublisherStudio": {
+      "product": "PublisherStudio",
+      "version": "5.2.9",
+      "sourceSha256": "0b7232869027e158d609c71a12095811dfe0b776bf16e3630a8e9e826ac8048d",
+      "sealedFiles": {
+        "LICENSE.MD": "8a6378765aa2e4debc9fad6f563791891f47204b7dd0acef1ece75bdef9b01d2",
+        "LocalGPT.ReleasePackaging.1.1.3.nupkg": "f9a445fc07e4d1b6fafddbf48f9b507868923ba9131394b9914615a15d5984e0",
+        "LocalGPT.WireProtocolVersion.2.1.1.nupkg": "8c065cf8d73239ecab34f330a95a7746cc14c34c2efdda050e94d0de7991661d",
+        "PublisherStudio-5.2.9.pdf": "8cbcc37dc5ef3fc20010a3ddda34a6b8015a22f47aad3388a6267139717a9512",
+        "PublisherStudio.ico": "2457422c030bf167e27bf6b3c5dacd62583bc40f9cb1b0d94b2a8d1b9dd30c8b",
+        "PublisherStudio.Setup.exe": "c1ac24b534c8852eace6edf07dd229353793434b3574e84b8cde0775448fb8a5",
+        "README.md": "df751c6289e5fb6c2f987d451646e0f63b274e6ba0bfc172e0801ebd2fef43b3",
+        "setupwinx64.zip": "a2e48ab9f2a509f7cb575933ab504b162997a405f13be76d84e571eb60218b3f",
+        "SOURCE-SHA256.txt": "a69d87b836c19fd183c60a6a700c4323c02814652a2d932be23b9dec3ebe9bf1",
+        "THIRD-PARTY-NOTICES.md": "42aff295beca8ea44517bcf7e1ca5c50ef26bfe8a0450beceac654bc7e95b8df",
+        "winx64.zip": "0b5687df1a6ca6d3997f2046c664d8ccb6ebc19eaa21498a6d05b0f5c7628133"
+      },
+      "archives": {
+        "winx64.zip": {
+          "filesAndDirectories": 2123,
+          "crcVerified": true,
+          "safeRelativePaths": true
+        },
+        "setupwinx64.zip": {
+          "filesAndDirectories": 9,
+          "crcVerified": true,
+          "safeRelativePaths": true
+        }
+      }
+    }
+  },
+  "packagedWindowsSmoke": {
+    "LocalGPT": {
+      "product": "LocalGPT",
+      "version": "8.3.8",
+      "health": 200,
+      "home": 200,
+      "helpDocs": 200,
+      "processId": 9428,
+      "archiveSha256": "2e990110fca7f1182da14f1236f25f3fd485ba0c0945dcd46735b582e41f7044",
+      "sourceSha256": "af9fca422d5e74132b084be6be57acf6fdf4460bc0c10bde6cad2c1d4315f734"
+    },
+    "PublisherStudio": {
+      "product": "PublisherStudio",
+      "version": "5.2.9",
+      "health": 200,
+      "home": 200,
+      "helpDocs": 200,
+      "processId": 15852,
+      "archiveSha256": "0b5687df1a6ca6d3997f2046c664d8ccb6ebc19eaa21498a6d05b0f5c7628133",
+      "sourceSha256": "0b7232869027e158d609c71a12095811dfe0b776bf16e3630a8e9e826ac8048d"
+    }
+  },
+  "windowsSmoke": {
+    "LocalGPT": {
+      "health": 200,
+      "home": 200,
+      "processId": 12512,
+      "assembly": "8.3.8.0"
+    },
+    "PublisherStudio": {
+      "health": 200,
+      "home": 200,
+      "processId": 14648,
+      "assembly": "5.2.9.0"
+    }
+  },
+  "crossPublish": {
+    "localgpt/linux-x64": {
+      "host": "LocalGPT",
+      "machine": 62,
+      "sha256": "04bd0453b9965354e59158e945233a3aee2da5e5f4adc5457a2733f39fe3fe08"
+    },
+    "localgpt/linux-arm64": {
+      "host": "LocalGPT",
+      "machine": 183,
+      "sha256": "7bd6f6c11a2811a5cda547002fe43855e13ae1e9b5f9fa3765e0d0489a0e251c"
+    },
+    "localgpt/osx-arm64": {
+      "host": "LocalGPT",
+      "machine": 16777228,
+      "sha256": "6ef7dfb4d4e2f8371020a4ec8426072375eee47b92870ad447849d5b3477c3b8"
+    },
+    "localgpt/win-arm64": {
+      "host": "LocalGPT.exe",
+      "machine": 43620,
+      "sha256": "4553341361c2f4c4d615c09c6e4a0f0256b0d0bdc4be4131ac81cb3a7d7b1fd0"
+    },
+    "publisher/linux-x64": {
+      "host": "PublisherStudio.Web",
+      "machine": 62,
+      "sha256": "5b47fafab34a46f21c0ec0493aa0f6b59cf82c9131941bbcb97dfef9f151812e"
+    },
+    "publisher/linux-arm64": {
+      "host": "PublisherStudio.Web",
+      "machine": 183,
+      "sha256": "848a9aefc40c22511e454487b8cb3b4759fe27d9dd98057c24025ca32ce19083"
+    },
+    "publisher/osx-arm64": {
+      "host": "PublisherStudio.Web",
+      "machine": 16777228,
+      "sha256": "5d349f55c10c824370aba5ed2f6cb40412772273b2ffc38177a3e10811e4fa6c"
+    },
+    "publisher/win-arm64": {
+      "host": "PublisherStudio.Web.exe",
+      "machine": 43620,
+      "sha256": "8ca036fc2394fb6442148120a0928b0f22503082c57166fa67690c9b9e962f97"
+    }
+  },
+  "integration": {
+    "LocalGPT": {
+      "revision": "4330561a1c4fa74f6ec086721dea250f03d33ea2",
+      "originMain": "aae06d1a798acb5e9bf73dbe679ae9b7072516fb",
+      "buildRevision": "ac0dc7798aacb072eae07b092cdee6a7123317fe",
+      "packagingDelta": [
+        ".github/pages/localgpt-kawaii-docs.zip"
+      ],
+      "pagesVersion": "8.3.8",
+      "pagesSha256": "CCC7E63148EAF43F8F91C000BC257FBF3D1A3647229F15093BF6A34C0B87B466",
+      "passedGates": [
+        "Assert-PowerShellCompatibility.ps1",
+        "Assert-ReleaseSourceFingerprint.ps1",
+        "Assert-RepositoryPowerShellBoundary.ps1",
+        "Clean-Build.ps1 -WhatIf"
+      ]
+    },
+    "PublisherStudio": {
+      "revision": "77bacb8ec03ee383476582cadb2c3f2e66b4ee49",
+      "originMain": "55b82ab80ee77bf31317197cddcf6b447b57d6d2",
+      "buildRevision": "2611284b",
+      "packagingDelta": [],
+      "passedGates": [
+        "Assert-PowerShellCompatibility.ps1",
+        "Assert-ReleaseSourceFingerprint.ps1"
+      ]
+    }
+  },
+  "localGptArchiveOverlay": {
+    "appVersion": "8.3.8",
+    "setupVersion": "5.0.3",
+    "runtime": "winx64",
+    "preservedUnrelatedData": true,
+    "appArchiveSha256": "2e990110fca7f1182da14f1236f25f3fd485ba0c0945dcd46735b582e41f7044",
+    "setupArchiveSha256": "bff133866c6472f1f6c527bb0f61c1e569693d6fbfb84311e88877ff2adf52a1"
+  }
+}
