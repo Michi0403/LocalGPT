@@ -18,8 +18,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
-var stage = args.Length == 0 ? Directory.CreateTempSubdirectory("LocalGPT-F07-").FullName
-    : Directory.CreateDirectory(Path.Combine(Path.GetFullPath(args[0]), "LocalGPT-F07-" + Guid.NewGuid().ToString("N"))).FullName;
+var portableScenario = args.Length >= 2 && args[1] == "--portable-scenario";
+var prefix = portableScenario ? "LocalGPT-F00-" : "LocalGPT-F07-";
+var stage = args.Length == 0 ? Directory.CreateTempSubdirectory(prefix).FullName
+    : Directory.CreateDirectory(Path.Combine(Path.GetFullPath(args[0]), prefix + Guid.NewGuid().ToString("N"))).FullName;
 Console.WriteLine("Fixture directory " + stage);
 var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ??
     (OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe") : "dotnet");
@@ -85,6 +87,11 @@ var uploads = services.GetRequiredService<ChatUploadWorkspaceService>();
 // The product root is getter-only. Redirect this fixture instance before the first upload.
 typeof(ChatUploadWorkspaceService).GetField("<WorkspaceRoot>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)!
     .SetValue(uploads, Path.Combine(stage, "uploads"));
+if (portableScenario)
+{
+    await PortableScenario.RunAsync(stage, uploads, args.Length > 2 ? args[2] : null);
+    return;
+}
 var evidence = new List<object>();
 foreach (var broken in new[] { false, true })
 {
