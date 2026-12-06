@@ -107,7 +107,14 @@ public sealed partial class NutsNeuralPolicyService
         }
         var choice = new NutsPolicySelection(result.RunId, DateTimeOffset.UtcNow, conditions, prompt, revision,
             selected.Select(x => new NutsRouteRevision(x, catalog[x].RevisionDigest)).ToArray(), baseline, scores,
-            trialId, family, repetition, candidate, routes, reason);
+            trialId, family, repetition, candidate, routes, reason)
+        {
+            TrainingPlanId = trialId is null && revision == Baseline
+                ? Records<NutsGuestTrainingPlan>(db, "guest-training-plan", scope).SingleOrDefault(plan =>
+                    EqualDigest(plan.Specification.ConditionsSha256, conditions) &&
+                    plan.Specification.Families.Any(item => EqualDigest(item.PromptSha256, prompt)))?.Id
+                : null
+        };
         Append(db, selectionKey, scope, "selection", choice);
         db.SaveChanges();
         transaction.Commit();
@@ -160,28 +167,26 @@ public sealed partial class NutsNeuralPolicyService
         {
             var prefix = $"selection:{guest.SessionId}:";
             var selections = db.NutsNeuralRecords.AsNoTracking().Where(x => x.Kind == "selection" && x.Key.StartsWith(prefix))
-                .ToArray().Select(x => (x.Scope, Choice: Read<NutsPolicySelection>(x))).Where(x => x.Choice.TrialId != null).ToArray();
+                .ToArray().Select(x => (x.Scope, Choice: Read<NutsPolicySelection>(x))).Where(x => x.Choice.GuestExperimentId != null).ToArray();
             if (selections.Length != 1) return;
             var (scope, selection) = selections[0];
-            var current = Latest(db, scope, "decision");
-            if (current == null || Read<NutsPolicyDecision>(current) is not { Action: "freeze" } decision ||
-                decision.TrialId != selection.TrialId) return;
-            var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + decision.TrialId));
-            var policy = LoadPolicy(db, trial.Manifest.CandidateRevision);
-            var family = trial.Specification.Families.Single(x => x.Id == selection.Family);
+            var contract = ResolveGuestContract(db, scope, selection);
+            if (contract is null || guest.StartedUtc <= selection.StartedUtc ||
+                guest.ProviderId != contract.ProviderId || guest.Runtime != contract.Runtime ||
+                guest.LanguageKey != contract.LanguageKey || !EqualDigest(contract.ExpectedSha256, guest.ExpectedOutputSha256)) return;
             var route = selection.Selected.Single();
+            var origin = contract.Scope;
+            var experiment = selection.GuestExperimentId!.Value;
             var draftRecord = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Scope == scope && x.Key == "draft-project:" + selection.RunId);
             var draft = draftRecord == null ? null : Read<NutsDraftProjectBinding>(draftRecord);
-            if (draft != null && (draft.TrialId != decision.TrialId || draft.CouncilRunId != selection.RunId ||
-                draft.OriginProjectId != policy.Scope.ProjectId || draft.OriginRevisionId != policy.Scope.ProjectRevisionId)) return;
-            var outputProject = draft?.OutputProjectId ?? policy.Scope.ProjectId;
-            var outputRevision = draft?.OutputRevisionId ?? policy.Scope.ProjectRevisionId;
-            if (guest.ProjectId != outputProject || guest.StartedUtc <= selection.StartedUtc ||
-                guest.ProviderId != trial.Specification.SandboxProviderId || guest.Runtime != trial.Specification.Runtime ||
-                guest.LanguageKey != trial.Specification.LanguageKey || !EqualDigest(family.ExpectedOutputSha256, guest.ExpectedOutputSha256)) return;
+            if (draft != null && (draft.ExperimentId != experiment || draft.CouncilRunId != selection.RunId ||
+                draft.OriginProjectId != origin.ProjectId || draft.OriginRevisionId != origin.ProjectRevisionId)) return;
+            var outputProject = draft?.OutputProjectId ?? origin.ProjectId;
+            var outputRevision = draft?.OutputRevisionId ?? origin.ProjectRevisionId;
+            if (guest.ProjectId != outputProject) return;
             var commits = db.CouncilLearningEvidence.AsNoTracking().Where(x => x.RunId == selection.RunId &&
                 x.EvidenceKind == "CommittedSource" && x.Evaluator == "council.source.commit" && x.EvaluatorRevision == "1" &&
-                x.TeamKey == policy.Scope.TeamKey && x.Role == policy.Scope.Role && x.ProjectId == outputProject &&
+                x.TeamKey == origin.TeamKey && x.Role == origin.Role && x.ProjectId == outputProject &&
                 x.ProjectRevisionId == outputRevision && x.RouteKey == route.RouteKey && x.RelatedRouteKey == route.RouteKey &&
                 x.ModelRevision == route.ModelRevision).ToList();
             // Version one qualifies single-source work. A reviewer cannot pick the best of several files or executions.
@@ -190,7 +195,7 @@ public sealed partial class NutsNeuralPolicyService
                 !EqualDigest(commits[0].RelatedSourceSha256, guest.SourceSha256) || commits[0].ObservedUtc > guest.StartedUtc.UtcDateTime) return;
             var key = "claim:" + selection.RunId;
             if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
-            Append(db, key, scope, "claim", new NutsSandboxBinding(guest.RunId, selection.RunId, decision.TrialId,
+            Append(db, key, scope, "claim", new NutsSandboxBinding(guest.RunId, selection.RunId, experiment,
                 commits[0].Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commits[0].ExecutionConditionsSha256!, draft));
         }
         else
@@ -201,10 +206,38 @@ public sealed partial class NutsNeuralPolicyService
             if (binding.GuestRunId != guest.RunId || !EqualDigest(binding.SourceSha256, guest.SourceSha256) ||
                 !EqualDigest(binding.ExpectedOutputSha256, guest.ExpectedOutputSha256) ||
                 db.NutsNeuralRecords.Any(x => x.Key == "effect:" + guest.RunId)) return;
-            Append(db, "effect:" + guest.RunId, claim.Scope, "effect", new NutsSandboxObservation(binding,
+            var plan = FindGuestTrainingPlan(db, binding.ExperimentId);
+            Append(db, "effect:" + guest.RunId, claim.Scope, plan == null ? "effect" : "guest-training-effect", new NutsSandboxObservation(binding,
                 guest.ObservedOutputSha256, guest.OutputEvaluatorRevision!, guest.Status, guest.ExitCode, guest.OutputMatchesExpected));
+            if (plan != null && guest.OutputMatchesExpected is bool passed)
+                AddGuestVerdict(db, plan, binding, guest.CompletedUtc.Value, passed);
         }
         db.SaveChanges();
         transaction.Commit();
+        if (guest.OutputMatchesExpected.HasValue) learning.NotifyChanged();
+    }
+
+    private sealed record GuestContract(NutsPolicyScope Scope, string ProviderId, string Runtime, string LanguageKey, string ExpectedSha256);
+
+    private GuestContract? ResolveGuestContract(LocalGptMemoryDbContext db, string scope, NutsPolicySelection selection)
+    {
+        if (selection.TrainingPlanId is Guid planId)
+        {
+            var plan = FindGuestTrainingPlan(db, planId);
+            if (plan is null || selection.StartedUtc < plan.RegisteredUtc ||
+                !EqualDigest(selection.ConditionsSha256, plan.Specification.ConditionsSha256)) return null;
+            var spec = plan.Specification;
+            var family = spec.Families.Single(x => EqualDigest(x.PromptSha256, selection.PromptSha256));
+            return new(plan.Scope, spec.SandboxProviderId, spec.Runtime, spec.LanguageKey, family.ExpectedOutputSha256);
+        }
+
+        var current = Latest(db, scope, "decision");
+        if (current == null || Read<NutsPolicyDecision>(current) is not { Action: "freeze" } decision ||
+            decision.TrialId != selection.TrialId) return null;
+        var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + decision.TrialId));
+        var policy = LoadPolicy(db, trial.Manifest.CandidateRevision);
+        var frozen = trial.Specification.Families.Single(x => x.Id == selection.Family);
+        return new(policy.Scope, trial.Specification.SandboxProviderId, trial.Specification.Runtime,
+            trial.Specification.LanguageKey, frozen.ExpectedOutputSha256);
     }
 }

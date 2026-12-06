@@ -47,7 +47,9 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             x.EvidenceKind == item.EvidenceKind && x.Passed == item.Passed && EqualDigest(x.SourceSha256, item.SourceSha256) &&
             EqualDigest(x.PromptSha256, item.PromptSha256) && policy.Scope.Role == item.Role && policy.Scope.TeamKey == item.TeamKey &&
             policy.Scope.ProjectId == item.ProjectId && policy.Scope.ProjectRevisionId == item.ProjectRevisionId &&
-            policy.Scope.Evaluator == item.Evaluator && policy.Scope.EvaluatorRevision == item.EvaluatorRevision);
+            policy.Scope.Evaluator == item.Evaluator && policy.Scope.EvaluatorRevision == item.EvaluatorRevision &&
+            (policy.Scope.Evaluator != GuestEvaluator || GuestTrainingFamily(db, policy.Scope, item) is { } family &&
+                family.Id == x.Family && family.Validation == x.Validation));
     }
 
     private IReadOnlyList<T> Records<T>(LocalGptMemoryDbContext db, string kind, string? scope = null) where T : class =>
@@ -73,14 +75,17 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             return replay.Result;
         }
         var scope = command.Scope ?? throw new InvalidOperationException("Supply the exact policy scope.");
-        if (string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) ||
-            scope.EvaluatorRevision != "1" || scope.Evaluator is not ("council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
+        var supportedEvaluator = scope.Evaluator == GuestEvaluator
+            ? scope.EvaluatorRevision == SessionSandboxRunSnapshot.StdoutEvaluatorRevision
+            : scope.EvaluatorRevision == "1" && scope.Evaluator is ("council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
                 or "council.dx-call.schema" or "council.artifact-source-plan.schema" or "council.source-repair.schema"
-                or "council.source-file.schema"))
+                or "council.source-file.schema");
+        if (string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) || !supportedEvaluator)
             throw new InvalidOperationException("Select a versioned Council evaluator and exact team and role.");
         var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
         object outcome = command.Action switch
         {
+            "register-guest-training" => RegisterGuestTraining(db, key, scope, command, operation),
             "train" => Train(db, key, scope, command, token),
             "freeze" => Freeze(db, key, scope, command, operation),
             "assess" or "activate" => Assess(db, key, scope, command, operation),
@@ -107,10 +112,13 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         {
             token.ThrowIfCancellationRequested();
             if (!sources.TryGetValue(selection.EvidenceId, out var item) || item.Passed is not bool passed ||
-                item.EvidenceKind != "StructuredResponse" || item.TeamKey != scope.TeamKey || item.Role != scope.Role ||
+                item.EvidenceKind != TrainingEvidenceKind(scope) || item.TeamKey != scope.TeamKey || item.Role != scope.Role ||
                 item.ProjectId != scope.ProjectId || item.ProjectRevisionId != scope.ProjectRevisionId ||
                 item.Evaluator != scope.Evaluator || item.EvaluatorRevision != scope.EvaluatorRevision)
                 throw new InvalidOperationException("A selected receipt lacks an objective result in this exact scope and evaluator revision.");
+            if (scope.Evaluator == GuestEvaluator && (GuestTrainingFamily(db, scope, item) is not { } frozen ||
+                selection.Family != frozen.Id || selection.Validation != frozen.Validation))
+                throw new InvalidOperationException("Use the live guest verdict with its preregistered family and split.");
             rows.Add(new(item.Id, item.RunId, selection.Family, selection.Validation, new(item.RouteKey, item.ModelRevision),
                 item.PromptSha256, item.SourceSha256, passed, item.EvidenceKind));
         }
@@ -168,6 +176,11 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var priorDigests = priorFamilies.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (families.Any(x => priorIds.Contains(new NutsTaskText(x.Id).Normalized) || priorDigests.Contains(x.PromptSha256)))
             throw new InvalidOperationException("A previous experiment already reserved a proposed family or task.");
+        var trainingFamilies = Records<NutsGuestTrainingPlan>(db, "guest-training-plan").SelectMany(x => x.Specification.Families).ToArray();
+        var trainingIds = trainingFamilies.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet();
+        var trainingPrompts = trainingFamilies.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (families.Any(x => trainingIds.Contains(new NutsTaskText(x.Id).Normalized) || trainingPrompts.Contains(x.PromptSha256)))
+            throw new InvalidOperationException("A proposed held-out family was registered for guest training.");
         var previousTasks = db.CouncilLearningEvidence.AsNoTracking().Select(x => x.PromptSha256).Distinct().ToList()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         previousTasks.UnionWith(Records<NutsPolicySelection>(db, "selection").Select(x => x.PromptSha256));
@@ -201,7 +214,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + decision.TrialId));
         var trained = LoadPolicy(db, trial.Manifest.CandidateRevision);
         if (trained.Scope != scope || !CurrentProvenance(db, trained)) throw new InvalidOperationException("The candidate scope or source evidence changed.");
-        var receipts = Records<NutsSandboxObservation>(db, "effect", key).Where(x => x.Binding.TrialId == decision.TrialId)
+        var receipts = Records<NutsSandboxObservation>(db, "effect", key).Where(x => x.Binding.ExperimentId == decision.TrialId)
             .ToDictionary(x => x.Binding.CouncilRunId);
         var choices = Records<NutsPolicySelection>(db, "selection", key).Where(x => x.TrialId == decision.TrialId).ToArray();
         var plannerComparison = trial.Specification.Comparison == PlannerComparison;
@@ -276,7 +289,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             {
                 Revision = revision, policy.SchemaVersion, policy.Scope, policy.DatasetSha256, policy.Recipe, policy.ValidationLogLoss,
                 Feature = "One-hot index of exact provider route and discovered model revision",
-                Target = "Probability of passing the reviewed versioned structured-response evaluator",
+                Target = scope.Evaluator == GuestEvaluator ? "Probability of matching the predeclared isolated guest stdout"
+                    : "Probability of passing the reviewed versioned structured-response evaluator",
                 ProvenanceCurrent = CurrentProvenance(db, policy), Page = page, ExampleCount = policy.Examples.Count,
                 Examples = policy.Examples.Skip(page * 50).Take(50), RouteCount = policy.Routes.Count,
                 Routes = policy.Routes.Select((route, i) => new { Route = route, InputWeights = policy.Weights.Input[i] }).Skip(page * 50).Take(50),
@@ -299,15 +313,20 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                 FamilyCount = trial.Specification.Families.Count, Families = trial.Specification.Families.Skip(page * 50).Take(50)
             };
         }
+        var kind = TrainingEvidenceKind(scope);
         var evidence = await db.CouncilLearningEvidence.AsNoTracking().Where(x => x.TeamKey == scope.TeamKey && x.Role == scope.Role &&
                 x.ProjectId == scope.ProjectId && x.ProjectRevisionId == scope.ProjectRevisionId && x.Evaluator == scope.Evaluator &&
-                x.EvaluatorRevision == scope.EvaluatorRevision && x.EvidenceKind == "StructuredResponse" && x.Passed != null && x.ModelRevision != "")
+                x.EvaluatorRevision == scope.EvaluatorRevision && x.EvidenceKind == kind && x.Passed != null && x.ModelRevision != "")
             .OrderBy(x => x.Id).Skip(page * 50).Take(50)
-            .Select(x => new { x.Id, x.RunId, x.RouteKey, x.ModelRevision, x.PromptSha256, x.SourceSha256, x.Passed, x.ObservedUtc })
             .ToListAsync(token).ConfigureAwait(false);
         var journal = await db.NutsNeuralRecords.AsNoTracking().Where(x => x.Scope == key)
             .OrderByDescending(x => x.Sequence).Skip(page * 50).Take(50).ToListAsync(token).ConfigureAwait(false);
-        return new { Scope = scope, Page = page, AdmissionCandidates = evidence, History = journal.Select(x => new
+        return new { Scope = scope, Page = page, AdmissionCandidates = evidence.Select(x =>
+        {
+            var family = scope.Evaluator == GuestEvaluator ? GuestTrainingFamily(db, scope, x) : null;
+            return new { x.Id, x.RunId, x.RouteKey, x.ModelRevision, x.PromptSha256, x.SourceSha256, x.Passed, x.ObservedUtc,
+                Family = family?.Id, Validation = family?.Validation };
+        }).ToArray(), History = journal.Select(x => new
         {
             x.Sequence, x.Key, x.Kind, Detail = x.Kind switch
             {

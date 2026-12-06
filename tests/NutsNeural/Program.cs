@@ -120,12 +120,12 @@ try
     var assignments = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string),
         planningMethod.GetParameters()[5].ParameterType.GetGenericArguments()[1]))!;
     var lastResult = new MultiModelCouncilResult();
-    (IReadOnlyList<string> Models, string Reason) Select(Guid id, string task)
+    (IReadOnlyList<string> Models, string Reason) Select(Guid id, string task, int baselineRoute = 1)
     {
         request.Prompt = task;
         lastResult = new MultiModelCouncilResult { RunId = id, ProjectId = request.ProjectId, ProjectRevisionId = request.ProjectRevisionId };
         return ((IReadOnlyList<string>, string))selectionMethod.Invoke(policies, [request,
-            lastResult, team, scope.Role, routes, new[] { routes[1] }])!;
+            lastResult, team, scope.Role, routes, new[] { routes[baselineRoute] }])!;
     }
     void Issue(SessionSandboxRunSnapshot packet) => sandboxMethod.Invoke(policies, [packet]);
     var probe = Guid.NewGuid();
@@ -328,8 +328,69 @@ try
     Check(first.GetRawText() == Value(await Act(rollback, rollbackId)).GetRawText(), "Rollback replay changed history.");
     policies = Open();
     Check(Select(Guid.NewGuid(), "After rollback").Models.Single() == routes[1], "Rollback did not persist.");
+
+    var guestScope = scope with { Evaluator = "council.guest.stdout", EvaluatorRevision = SessionSandboxRunSnapshot.StdoutEvaluatorRevision };
+    var guestFamilies = Enumerable.Range(0, 4).Select(i => new NutsGuestTrainingFamily("guest-dev-" + i,
+        Digest("Guest development prompt " + i), i == 2, Digest("Guest oracle " + i))).ToArray();
+    var trainingPlan = new NutsGuestTrainingSpecification(conditions, "fixture-issuer", "fixture-language", "fixture-runtime", guestFamilies);
+    var registration = new { action = "register-guest-training", scope = guestScope, guestTraining = trainingPlan };
+    var registrationId = Guid.NewGuid();
+    Check(!(await Act(registration, confirmed: false)).Succeeded, "Guest training was registered without approval.");
+    Check(Value(await Act(registration, registrationId)).GetProperty("GuestTrainingPlanId").GetGuid() == registrationId &&
+        !(await Act(registration)).Succeeded, "Frozen guest-training families could be registered again.");
+    for (var index = 0; index < guestFamilies.Length; index++)
+    {
+        var family = guestFamilies[index];
+        var run = Guid.NewGuid();
+        var route = index % 2;
+        Select(run, "Guest development prompt " + index, route);
+        var commit = Source("guest-commit-" + index, run, route, null, "Guest development prompt " + index);
+        commit.Evaluator = "council.source.commit";
+        commit.EvidenceKind = "CommittedSource";
+        commit.ExecutionConditionsSha256 = Digest("provider inputs " + index);
+        commit.RelatedSourceSha256 = Digest("actual committed source " + index);
+        commit.RelatedRouteKey = routes[route];
+        Persist(commit);
+        var queued = new SessionSandboxRunSnapshot { RunId = Guid.NewGuid(), SessionId = run, ProjectId = scope.ProjectId,
+            ProviderId = trainingPlan.SandboxProviderId, LanguageKey = trainingPlan.LanguageKey, Runtime = trainingPlan.Runtime,
+            StartedUtc = DateTimeOffset.UtcNow, Status = "Queued", OutputEvaluatorRevision = guestScope.EvaluatorRevision,
+            ExpectedOutputSha256 = family.ExpectedOutputSha256, SourceSha256 = commit.RelatedSourceSha256 };
+        var complete = queued with { CompletedUtc = DateTimeOffset.UtcNow, Status = "Completed", ExitCode = index == 3 ? 1 : 0,
+            ObservedOutputSha256 = index == 3 ? null : index == 1 ? Digest("wrong stdout") : family.ExpectedOutputSha256 };
+        if (index == 0)
+        {
+            Issue(complete);
+            Issue(queued with { ExpectedOutputSha256 = Digest("wrong oracle") });
+            Issue(queued with { SourceSha256 = Digest("wrong source") });
+            using var db = factory.CreateDbContext();
+            Check(!db.NutsNeuralRecords.Any(x => x.Key == "claim:" + run), "A guest was admitted without the frozen oracle and source.");
+        }
+        Issue(queued);
+        policies = Open();
+        Issue(queued with { RunId = Guid.NewGuid() });
+        Issue(complete);
+        Issue(complete);
+    }
+    var admitted = (await Inspect(new { scope = guestScope })).GetProperty("AdmissionCandidates");
+    Check(admitted.GetArrayLength() == 3 && admitted.EnumerateArray().Count(x => x.GetProperty("Passed").GetBoolean()) == 2,
+        "Expected exact and wrong guest stdout, with no exception label or duplicate.");
+    var guestDataset = admitted.EnumerateArray().Select(x => new NutsDatasetSelection(x.GetProperty("Id").GetString()!,
+        x.GetProperty("Family").GetString()!, x.GetProperty("Validation").GetBoolean())).ToArray();
+    var relabelled = guestDataset.Select(x => x with { Validation = !x.Validation }).ToArray();
+    Check(!(await Act(new { action = "train", scope = guestScope, recipe, dataset = relabelled })).Succeeded,
+        "Training accepted a split that differed from the preregistration.");
+    var guestRevision = Value(await Act(new { action = "train", scope = guestScope, recipe, dataset = guestDataset }))
+        .GetProperty("Revision").GetString();
+    policies = Open();
+    Check((await Inspect(new { scope = guestScope, policy = guestRevision })).GetProperty("ProvenanceCurrent").GetBoolean(),
+        "Guest training provenance did not survive reloading.");
+    var overlap = trial with { Families = families.Select((x, i) => i == 0
+        ? x with { Id = guestFamilies[3].Id, PromptSha256 = guestFamilies[3].PromptSha256 } : x with
+        { Id = "fresh-" + i, PromptSha256 = Digest("fresh held-out " + i) }).ToArray() };
+    Check(!(await Act(new { action = "freeze", scope = guestScope, policy = guestRevision, trial = overlap })).Succeeded,
+        "A training family with no usable guest verdict leaked into the holdout.");
     var comparison = plannerComparison ? "planner input" : "legacy author input";
-    Console.WriteLine($"PASS Codex testing ({comparison}): SQLite trained weights, exact admission, held-out leakage, idempotency, opt-out, frozen trial, source/guest binding, activation, restart, invalidation and rollback. Fixture events only.");
+    Console.WriteLine($"PASS Codex testing ({comparison}): SQLite trained weights, guest verdict training, exact admission, held-out leakage, idempotency, opt-out, frozen trial, source/guest binding, activation, restart, invalidation and rollback. Fixture events only.");
 }
 finally
 {
