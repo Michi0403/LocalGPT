@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
@@ -34,6 +35,7 @@ internal static class NativeAssessmentRecovery
             ? archive.GetValueOrDefault((Guid)args![0]!) : throw new UnexpectedMethodException(name));
         using var cancel = new CancellationTokenSource();
         var subjects = routes.Select(candidate => candidate.ToReference()).ToList();
+        const string order = """{"order":"F00","units":12}""";
         var councils = FixtureProxy.Create<IMultiModelCouncilService>((name, args) =>
         {
             if (name != "RunAsync") throw new UnexpectedMethodException(name);
@@ -42,6 +44,14 @@ internal static class NativeAssessmentRecovery
                 && request.PreserveSelectedTeam == true && request.ModelSelections.Select(route => route.SelectionKey).SequenceEqual(subjects.Select(route => route.SelectionKey))
                 && request.MaxContextTokens == 4096 && request.MaxOutputTokens == 512 && !request.Prompt.Contains("secret answer"),
                 "native request preserves routes, budgets, team, rejoin identity and withheld key");
+            var start = request.Prompt.IndexOf("\n[", StringComparison.Ordinal) + 1;
+            var end = request.Prompt.IndexOf("\n\nThe author", start, StringComparison.Ordinal);
+            Check(start > 0 && end > start, "verified reference data reached the native subject");
+            using var references = JsonDocument.Parse(request.Prompt[start..end]);
+            Check(references.RootElement[0].GetProperty("path").GetString() == "order.json" &&
+                references.RootElement[0].GetProperty("text").GetString() == order, "native subject received exact UTF-8 order text");
+            using var purchase = JsonDocument.Parse(references.RootElement[0].GetProperty("text").GetString()!);
+            var answer = JsonSerializer.Serialize(new { expected = "secret answer", units = purchase.RootElement.GetProperty("units").GetInt32() });
             received.Add(request.RunId);
             archive.Add(request.RunId, new() { RunId = request.RunId, Status = "Completed", ChatRunId = request.RunId });
             if (received.Count == 1) cancel.Cancel();
@@ -49,7 +59,7 @@ internal static class NativeAssessmentRecovery
             {
                 RunId = request.RunId, CouncilTeamKey = team.Key, ModelSelections = request.ModelSelections,
                 Steps = [new() { Role = "author", ModelName = subjects[0].SelectionKey, ProviderName = "Ollama",
-                    ProviderModelName = "fixture", VisibleContent = """{"expected":"secret answer"}""",
+                    ProviderModelName = "fixture", VisibleContent = answer,
                     EffectiveMaxContextTokens = 4096, EffectiveMaxOutputTokens = 512 }]
             });
         });
@@ -59,10 +69,11 @@ internal static class NativeAssessmentRecovery
         var scenario = new NutsBenchmarkScenario
         {
             Name = "Codex testing native recovery", ScenarioId = Guid.NewGuid(), Revision = 1, HeldOut = true,
+            Attachments = [new("order.json", "04B4E2F5302D9200A2C50F279B136A7A49FE51C5729BDA2C5689EB5F4A469977", order)],
             Cases = new[] { "first", "second", "unknown-dispatch" }.Select(name => new NutsBenchmarkCase
             {
                 Name = name, TeamKey = team.Key, Role = "author", Prompt = "Return the fixture value.",
-                Expected = new() { ["expected"] = JsonSerializer.SerializeToElement("secret answer") }
+                Expected = new() { ["expected"] = JsonSerializer.SerializeToElement("secret answer"), ["units"] = JsonSerializer.SerializeToElement(12) }
             }).ToList()
         };
         var run = Method("RunAsync");
@@ -97,6 +108,17 @@ internal static class NativeAssessmentRecovery
                 "only observed role answers receive measurement, missing reviewers remain visible");
             var transcript = (CouncilSpoolerSnapshot?)await Invoke(Method("LoadTranscriptAsync"), Service(emptySpooler), plan[0], CancellationToken.None);
             Check(transcript?.RunId == plan[0] && transcript.ChatRunId == plan[0], "restart rejoins the persisted native Chat transcript");
+            var tampered = JsonNode.Parse(frozenBytes)!;
+            tampered["Scenario"]!["Attachments"]![0]!["Text"] = "altered order";
+            File.WriteAllText(manifestFile, tampered.ToJsonString());
+            try
+            {
+                await Invoke(Method("ResumeAsync"), resumed, assessmentId, callback, CancellationToken.None);
+                throw new InvalidOperationException("Accepted changed attachment in native assessment restart.");
+            }
+            catch (ArgumentException failure) when (failure.Message.Contains("SHA-256", StringComparison.Ordinal)) { }
+            Check(received.Count == 2, "changed attachment fails before another provider dispatch");
+            Console.WriteLine("Passed native attachment delivery on initial and resumed Council cases and rejection of changed frozen attachment bytes.");
             Console.WriteLine("Passed native assessment cancellation, restart, route fidelity, Chat transcript and missing-evidence controls using a fixture Council.");
         }
         finally

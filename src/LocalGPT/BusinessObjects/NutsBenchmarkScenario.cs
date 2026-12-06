@@ -20,7 +20,17 @@ public sealed class NutsBenchmarkScenario
 
     /// <summary>Ordered cases used for every selected model and profile.</summary>
     public List<NutsBenchmarkCase> Cases { get; init; } = [];
+
+    /// <summary>Verified UTF-8 reference files shared with every case and its reviewers.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<NutsScenarioAttachment>? Attachments { get; set; }
 }
+
+/// <summary>A portable reference file. A ZIP manifest can supply its text in a sibling entry.</summary>
+/// <param name="Path">Exact relative path in the portable package.</param>
+/// <param name="Sha256">SHA-256 of the UTF-8 bytes, including any byte order mark.</param>
+/// <param name="Text">Verified content retained with the frozen scenario and its JSON export.</param>
+public sealed record NutsScenarioAttachment(string Path, string Sha256, string? Text = null);
 
 /// <summary>Identity of the scenario definition frozen before a benchmark dispatches any provider calls.</summary>
 public sealed record NutsBenchmarkScenarioIdentity(Guid? ScenarioId, int? Revision, string Sha256);
