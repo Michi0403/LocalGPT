@@ -216,7 +216,9 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
         stream.ReadExactly(bytes);
         if (bundle.ManifestSha256 is { } expected && !Matches(SHA256.HashData(bytes), expected))
             throw new InvalidDataException("The recovered Hyperlight manifest failed SHA-256 verification.");
-        var document = JsonDocument.Parse(bytes);
+        // Windows PowerShell may emit a UTF-8 BOM. Hash the original manifest before skipping it for JSON parsing.
+        var jsonOffset = bytes.AsSpan().StartsWith("\uFEFF"u8) ? 3 : 0;
+        var document = JsonDocument.Parse(bytes.AsMemory(jsonOffset));
         var root = document.RootElement;
         if (root.ValueKind == JsonValueKind.Object &&
             root.TryGetProperty("Version", out var version) && version.ValueKind == JsonValueKind.String &&
