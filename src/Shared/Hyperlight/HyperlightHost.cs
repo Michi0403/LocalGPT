@@ -20,8 +20,8 @@ public sealed class HyperlightHost
             try
             {
                 using var kvm = File.OpenHandle("/dev/kvm", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-                // KVM_GET_API_VERSION takes no argument. KVM's supported userspace ABI is 12.
-                if (Ioctl(kvm.DangerousGetHandle().ToInt32(), 0xAE00) == 12)
+                // The Linux KVM driver requires a zero argument for KVM_GET_API_VERSION.
+                if (Ioctl(kvm.DangerousGetHandle().ToInt32(), 0xAE00, IntPtr.Zero) == 12)
                     return null;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
@@ -58,7 +58,7 @@ public sealed class HyperlightHost
     private static extern int WindowsHypervisorCapability(int code, out int capability, uint size, out uint written);
 
     [DllImport("libc", EntryPoint = "ioctl", ExactSpelling = true)]
-    private static extern int Ioctl(int fileDescriptor, nuint request);
+    private static extern int Ioctl(int fileDescriptor, nuint request, IntPtr argument);
 
     [DllImport("libSystem.B.dylib", EntryPoint = "sysctlbyname", ExactSpelling = true)]
     private static extern int SysctlByName(string name, out int previous, ref nuint previousSize, IntPtr next, nuint nextSize);
