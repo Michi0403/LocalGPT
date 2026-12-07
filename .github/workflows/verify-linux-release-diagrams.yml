@@ -1,0 +1,33 @@
+name: Compare browser choices for Linux package builds
+on:
+  push:
+    branches: [codex/hyperlight-runtime-8.3.9-validation]
+    paths: ['.github/workflows/verify-linux-release-diagrams.yml']
+permissions:
+  contents: read
+jobs:
+  diagram:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [microsoft-edge, google-chrome]
+    name: Diagram gate with ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run the unchanged diagram gate with default build storage
+        shell: pwsh
+        env:
+          RELEASE_BROWSER: ${{ matrix.browser }}
+        run: |
+          $site = Join-Path $env:RUNNER_TEMP 'shipped-pages'
+          & ./build/Assert-PagesArtifact.ps1 -Archive '.github/pages/localgpt-kawaii-docs.zip' -Output $site -ExpectedVersion '8.3.9'
+          $browser = (Get-Command $env:RELEASE_BROWSER -ErrorAction Stop).Source
+          & $browser --version
+          . ./build/RepositoryBuildStorage.Common.ps1
+          $storage = Initialize-Future2RepositoryBuildStorage -RepositoryRoot $PWD.Path
+          $rendered = & ./build/Assert-MermaidLayout.ps1 -SiteRoot $site -BrowserPath $browser -ScratchRoot $storage.Documentation -CollectPrintDiagrams
+          Write-Host "Validated $($rendered.Count) diagram pages with release storage settings."
