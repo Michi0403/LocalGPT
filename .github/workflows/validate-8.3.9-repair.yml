@@ -39,4 +39,8 @@ jobs:
         run: |
           test -c /dev/kvm
           sudo usermod -aG kvm "$(id -un)"
-          sg kvm -c 'dotnet .github/validation/HyperlightRepair/bin/Release/net10.0/RepairHarness.dll "$RUNNER_TEMP/localgpt-hyperlight-repair" boot'
+          stat -c '%A %U %G %n' /dev/kvm
+          if ! sg kvm -c 'test -r /dev/kvm && test -w /dev/kvm'; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          sg kvm -c 'id; python3 -c "import fcntl; device = open(\"/dev/kvm\", \"r+b\", buffering=0); print(\"KVM API version\", fcntl.ioctl(device, 0xAE00))" && dotnet .github/validation/HyperlightRepair/bin/Release/net10.0/RepairHarness.dll "$RUNNER_TEMP/localgpt-hyperlight-repair" boot'

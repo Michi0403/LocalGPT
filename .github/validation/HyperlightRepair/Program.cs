@@ -24,7 +24,7 @@ Require(bundle.TryVerifyAll(timeout.Token), "All eight guests, launcher and WABT
 Require(File.Exists(bundle.ResolveCompiler()), "WABT resolves from the restored bundle");
 var launch = bundle.ResolveGuest("python", null);
 var expectedLauncher = Path.Combine(store, "0.19.1", rid, "bin", launcherName);
-Require(launch.Executable == expectedLauncher, "Python resolved the managed launcher for " + rid);
+Require(Path.GetFullPath(launch.Executable) == expectedLauncher, "Python resolved the managed launcher for " + rid);
 if (OperatingSystem.IsMacOS())
 {
     var verify = new ProcessStartInfo("/usr/bin/codesign") { UseShellExecute = false };
@@ -36,7 +36,13 @@ if (OperatingSystem.IsMacOS())
 }
 if (args[1] == "boot")
 {
-    Require(new HyperlightHost().GetBlocker() is null, "The runner account passes LocalGPT's KVM probe");
+    if (new HyperlightHost().GetBlocker() is { } blocker)
+    {
+        using var device = File.OpenHandle("/dev/kvm", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        var api = DiagnosticNative.Ioctl(device.DangerousGetHandle().ToInt32(), 0xAE00, IntPtr.Zero);
+        throw new InvalidOperationException($"{blocker} ioctl returned {api}, errno {Marshal.GetLastPInvokeError()}.");
+    }
+    Console.WriteLine("Codex testing. The runner account passes LocalGPT's KVM probe.");
     var script = Path.Combine(root, "codex-hyperlight-smoke.py");
     await File.WriteAllTextAsync(script, "print('LocalGPT Hyperlight OK')", timeout.Token);
     var start = new ProcessStartInfo(launch.Executable) { UseShellExecute = false, RedirectStandardOutput = true };
@@ -59,4 +65,10 @@ sealed class DenyHttp : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         => throw new InvalidOperationException("A healthy restarted profile tried to download another package.");
+}
+
+static class DiagnosticNative
+{
+    [DllImport("libc", EntryPoint = "ioctl", ExactSpelling = true, SetLastError = true)]
+    internal static extern int Ioctl(int fileDescriptor, nuint request, IntPtr argument);
 }
