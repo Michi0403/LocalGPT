@@ -1,0 +1,43 @@
+name: Validate LocalGPT 8.3.9 on additional hosts
+on:
+  push:
+    branches: [codex/hyperlight-runtime-8.3.9-validation]
+    paths:
+      - '.github/workflows/validate-8.3.9-hosts.yml'
+permissions:
+  contents: read
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-11-arm]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Run the maintained release compile gate
+        shell: pwsh
+        run: ./Build-Release.ps1 -CompileOnly
+      - name: Boot the maintained guest smoke suite when the runner exposes virtualization
+        if: runner.os == 'Linux' || runner.os == 'macOS'
+        shell: pwsh
+        run: |
+          if ($IsLinux) {
+              try {
+                  $device = [IO.File]::Open('/dev/kvm', [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::ReadWrite)
+                  $device.Dispose()
+              } catch {
+                  Write-Host 'Native guest tests skipped because KVM is unavailable to this runner.'
+                  return
+              }
+          } elseif ((& sysctl -n kern.hv_support 2>$null) -ne '1') {
+              Write-Host 'Native guest tests skipped because the Apple hypervisor is unavailable to this runner.'
+              return
+          }
+          & ./build/Assert-SessionSandboxIsolation.ps1 -RunGuestSmoke -RuntimeOutputDirectory ./src/LocalGPT/bin/Release/net10.0
