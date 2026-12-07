@@ -2912,11 +2912,13 @@ if ($documentationSerializeHeavyStages) {
 }
 New-Item -ItemType Directory -Path $documentationWorkRoot -Force | Out-Null
 
-@($manifestPath, $configPath, $PSCommandPath) | ForEach-Object {
-    if (Test-Path -LiteralPath $_) { Unblock-File -LiteralPath $_ -ErrorAction SilentlyContinue }
-}
-Get-ChildItem -LiteralPath $docsRoot -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
-    Unblock-File -LiteralPath $_.FullName -ErrorAction SilentlyContinue
+if ($documentationWindowsHost) {
+    @($manifestPath, $configPath, $PSCommandPath) | ForEach-Object {
+        if (Test-Path -LiteralPath $_) { Unblock-File -LiteralPath $_ -ErrorAction SilentlyContinue }
+    }
+    Get-ChildItem -LiteralPath $docsRoot -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+        Unblock-File -LiteralPath $_.FullName -ErrorAction SilentlyContinue
+    }
 }
 
 $publishRoots = [System.Collections.Generic.List[string]]::new()
