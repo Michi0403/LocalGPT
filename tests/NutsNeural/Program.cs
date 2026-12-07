@@ -406,9 +406,10 @@ try
         Select(run, task, route);
         const string relativePath = "app.py";
         const string terminalBytes = "print('terminal revision')";
+        const string previousBytes = "print('superseded revision')";
         var archived = index == 1;
         var previous = new CodeGenerationDraftAssignment
-            { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 1, Sha256 = Digest("superseded bytes") };
+            { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 1, Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(previousBytes))) };
         var terminal = new CodeGenerationDraftAssignment
             { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 2, Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(terminalBytes))) };
         foreach (var assignment in new[] { previous, terminal })
@@ -431,7 +432,17 @@ try
             DraftManifest = new() { [relativePath] = "one source file" },
             DraftAssignments = [previous, terminal],
         };
-        if (archived) draft.DraftRepairSources[relativePath] = terminalBytes;
+        if (archived)
+        {
+            draft.DraftRepairSources[relativePath] = previousBytes;
+            draft.DraftAssignments.Add(new()
+            {
+                DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 3,
+                Diagnostic = "The repair returned no complete source file.",
+            });
+            draft.DraftAssignments.Add(new()
+                { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 4 });
+        }
         else draft.Files.Add(new() { RelativePath = relativePath, Content = terminalBytes });
         using (var db = factory.CreateDbContext())
         {
@@ -450,6 +461,17 @@ try
             ExpectedOutputSha256 = family.ExpectedOutputSha256, SourceSha256 = terminal.Sha256,
         };
         Issue(queued);
+        if (archived)
+        {
+            seal.Invoke(policies, [request, lastResult, team.Key]);
+            using var db = factory.CreateDbContext();
+            Check(!db.NutsNeuralRecords.Any(x => x.Key == "terminal-source:" + run),
+                "A superseded source was sealed after an incomplete repair.");
+            draft.DraftRepairSources[relativePath] = terminalBytes;
+            db.CodeGenerationChangeReviews.Single(x => x.Id == run).PayloadJson =
+                JsonSerializer.Serialize(draft, JsonSerializerOptions.Web);
+            db.SaveChanges();
+        }
         seal.Invoke(policies, [request, lastResult, team.Key]);
         seal.Invoke(policies, [request, lastResult, team.Key]);
         policies = Open();

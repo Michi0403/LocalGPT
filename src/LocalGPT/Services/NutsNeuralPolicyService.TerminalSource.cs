@@ -72,7 +72,9 @@ public sealed partial class NutsNeuralPolicyService
         var plan = JsonSerializer.Deserialize<CreateCodeGenerationReviewRequest>(review.PayloadJson, JsonSerializerOptions.Web);
         if (plan?.DraftWorkspaceMode != "ReviewedSourceDraft" || plan.DraftManifest is not { Count: 1 }) return null;
         var path = plan.DraftManifest.Keys.Single();
-        var assignment = plan.DraftAssignments.LastOrDefault(x => string.Equals(x.RelativePath, path, StringComparison.OrdinalIgnoreCase));
+        // An unsuccessful repair leaves the last committed source in the archive and has no source digest.
+        var assignment = plan.DraftAssignments.LastOrDefault(x => !string.IsNullOrEmpty(x.Sha256) &&
+            string.Equals(x.RelativePath, path, StringComparison.OrdinalIgnoreCase));
         if (assignment is null || assignment.DraftId != review.Id || !ranker.IsDigest(assignment.Sha256)) return null;
 
         var retained = plan.Files.SingleOrDefault(x => string.Equals(x.RelativePath, path, StringComparison.OrdinalIgnoreCase));
