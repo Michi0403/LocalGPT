@@ -46,6 +46,8 @@ jobs:
           test -c /dev/kvm
           sudo usermod -aG kvm "$(id -un)"
           sg kvm -c 'test -r /dev/kvm && test -w /dev/kvm && timeout 90s "$RUNNER_TEMP/hyperlight-unikraft/target/debug/examples/localgpt_guest_status" "$CR10_PYTHON_IMAGE" "$RUNNER_TEMP/cr10-status-cases"'
+          test "$(sg kvm -c 'timeout 90s "$RUNNER_TEMP/hyperlight-unikraft/target/debug/examples/localgpt_guest_status" "$CR10_PYTHON_IMAGE" --observe "$RUNNER_TEMP/cr10-status-cases/exact.py"')" = 'Completed'
+          test "$(sg kvm -c 'timeout 90s "$RUNNER_TEMP/hyperlight-unikraft/target/debug/examples/localgpt_guest_status" "$CR10_PYTHON_IMAGE" --observe "$RUNNER_TEMP/cr10-status-cases/guest-text.py"')" = 'GuestFailed(1)'
       - name: Stage the Windows host probe for native testing
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v6

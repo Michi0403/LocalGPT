@@ -12,6 +12,7 @@ fn execute(image: &Path, source: PathBuf, max_output: usize) -> (Outcome, String
     let vm = SandboxBuilder::from_initrd(image)
         .scratch_mb(256)
         .output_limit(max_output)
+        .echo_output(false)
         .boot();
     let Ok(mut vm) = vm else {
         return (Outcome::InfrastructureFailed, String::new(), 0);
@@ -28,8 +29,22 @@ fn execute(image: &Path, source: PathBuf, max_output: usize) -> (Outcome, String
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let image = PathBuf::from(std::env::args_os().nth(1).ok_or("expected Python image")?);
-    let fixtures = PathBuf::from(std::env::args_os().nth(2).ok_or("expected fixture directory")?);
+    let mut args = std::env::args_os().skip(1);
+    let image = PathBuf::from(args.next().ok_or("expected Python image")?);
+    let mode = args.next().ok_or("expected fixture directory or --observe")?;
+    if mode == "--observe" {
+        let source = PathBuf::from(args.next().ok_or("expected Python source file")?);
+        if args.next().is_some() || !source.is_file() || !image.is_file() {
+            return Err("expected one source file and an installed guest image".into());
+        }
+        let (outcome, _, _) = execute(&image, source, 4096);
+        println!("{outcome:?}");
+        return Ok(());
+    }
+    if args.next().is_some() {
+        return Err("expected one fixture directory".into());
+    }
+    let fixtures = PathBuf::from(mode);
     std::fs::create_dir_all(&fixtures)?;
     let cases = [
         ("exact", "print(42)\n", Outcome::Completed),
