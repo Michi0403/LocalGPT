@@ -1175,7 +1175,15 @@ function Find-LocalGptDocumentationBrowser {
         }
     }
 
-    foreach ($commandName in @("msedge", "microsoft-edge", "microsoft-edge-stable", "chrome", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "brave", "brave-browser")) {
+    $edgeCommands = @("msedge", "microsoft-edge", "microsoft-edge-stable")
+    $chromeCommands = @("chrome", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+    # Prefer the same browser family as the hosted Linux documentation gate.
+    $browserCommands = if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Linux)) {
+        $chromeCommands + $edgeCommands
+    } else {
+        $edgeCommands + $chromeCommands
+    }
+    foreach ($commandName in ($browserCommands + @("brave", "brave-browser"))) {
         $command = Get-Command $commandName -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($null -ne $command) {
             $commandPath = if (-not [string]::IsNullOrWhiteSpace([string]$command.Source)) { [string]$command.Source } else { [string]$command.Path }
