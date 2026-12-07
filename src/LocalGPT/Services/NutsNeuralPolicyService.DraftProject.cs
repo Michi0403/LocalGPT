@@ -26,14 +26,13 @@ public sealed partial class NutsNeuralPolicyService
         var scopes = result.RouteNeutralRoles.Select(role => ScopeKey(teamKey, role, request.ProjectId, request.ProjectRevisionId));
         var keys = scopes.Select(scope => $"selection:{result.RunId}:{scope}").ToArray();
         var selections = db.NutsNeuralRecords.AsNoTracking().Where(x => keys.Contains(x.Key)).ToList()
-            .Select(x => (x.Scope, Choice: Read<NutsPolicySelection>(x))).Where(x => x.Choice.TrialId.HasValue).ToArray();
+            .Select(x => (x.Scope, Choice: Read<NutsPolicySelection>(x))).Where(x => x.Choice.GuestExperimentId.HasValue).ToArray();
         if (selections.Length != 1) return;
         var (scope, choice) = selections[0];
-        var current = Latest(db, scope, "decision");
-        if (choice.RunId != result.RunId || choice.StartedUtc.UtcDateTime > draft.CreatedAtUtc || current == null ||
-            Read<NutsPolicyDecision>(current) is not { Action: "freeze" } decision || decision.TrialId != choice.TrialId) return;
+        if (choice.RunId != result.RunId || choice.StartedUtc.UtcDateTime > draft.CreatedAtUtc ||
+            ResolveGuestContract(db, scope, choice) is null) return;
 
-        Append(db, bindingKey, scope, "draft-project", new NutsDraftProjectBinding(choice.RunId, decision.TrialId,
+        Append(db, bindingKey, scope, "draft-project", new NutsDraftProjectBinding(choice.RunId, choice.GuestExperimentId!.Value,
             request.ProjectId, request.ProjectRevisionId, project, revision));
         db.SaveChanges();
         transaction.Commit();
