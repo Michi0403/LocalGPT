@@ -1,0 +1,55 @@
+name: Verify typed Hyperlight guest outcomes for CR10
+on:
+  push:
+    branches: [codex/cr10-hyperlight-status-qa]
+permissions:
+  contents: read
+jobs:
+  typed-guest-status:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the pinned upstream tree
+        shell: pwsh
+        run: |
+          $upstream = Join-Path $env:RUNNER_TEMP 'hyperlight-unikraft'
+          git clone --quiet --depth 1 --branch v0.19.1 https://github.com/hyperlight-dev/hyperlight-unikraft.git $upstream
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((git -C $upstream rev-parse HEAD).Trim() -cne '5f14d1e73039f2cfb4928766586cfe75a87301ad') {
+            throw 'Unexpected Hyperlight release commit.'
+          }
+          Copy-Item '.github/validation/HyperlightGuestStatus/localgpt_guest_status.rs' "$upstream/examples/"
+      - name: Build the host outcome check with the pinned runtime and lockfile
+        shell: pwsh
+        run: |
+          Set-Location (Join-Path $env:RUNNER_TEMP 'hyperlight-unikraft')
+          cargo build --locked --example localgpt_guest_status
+          exit $LASTEXITCODE
+      - name: Stage the published Linux Hyperlight inputs
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: |
+          $payload = Join-Path $env:RUNNER_TEMP 'localgpt-sandbox'
+          ./build/Provision-HyperlightGuestRuntimes.ps1 -OutputDirectory $payload -Mode Release
+          Get-ChildItem $payload -Filter python.cpio -File -Recurse | ForEach-Object { "CR10_PYTHON_IMAGE=$($_.FullName)" >> $env:GITHUB_ENV }
+      - name: Check typed results from real Python guests under KVM
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo usermod -aG kvm "$(id -un)"
+          sg kvm -c 'test -r /dev/kvm && test -w /dev/kvm && timeout 90s "$RUNNER_TEMP/hyperlight-unikraft/target/debug/examples/localgpt_guest_status" "$CR10_PYTHON_IMAGE" "$RUNNER_TEMP/cr10-status-cases"'
+      - name: Stage the Windows host probe for native testing
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v6
+        with:
+          name: cr10-guest-status-win-x64
+          path: ${{ runner.temp }}/hyperlight-unikraft/target/debug/examples/localgpt_guest_status.exe
+          if-no-files-found: error
