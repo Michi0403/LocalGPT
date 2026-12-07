@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
+using LocalGPT.Hyperlight;
 using LocalGPT.Services;
 
 namespace LocalGPT.Runtime.Plugins;
@@ -9,12 +10,13 @@ namespace LocalGPT.Runtime.Plugins;
 /// <summary>Compiles and runs WASI Preview 1 plugins through the provisioned Hyperlight Node guest.</summary>
 /// <param name="sandbox">Backend-owned MicroVM executor.</param>
 /// <param name="definitionSupport">Validates supplied module bytes.</param>
-public sealed class HyperlightWebAssemblyPluginHost(SessionSandboxExecutionService sandbox, RuntimePluginDefinitionSupport definitionSupport)
+/// <param name="hyperlight">Resolves the verified compiler in the installed Hyperlight bundle.</param>
+public sealed class HyperlightWebAssemblyPluginHost(SessionSandboxExecutionService sandbox, RuntimePluginDefinitionSupport definitionSupport,
+    HyperlightRuntimeBundle hyperlight)
 {
     internal const int MaximumModuleBytes = 40 * 1024;
     internal const int MaximumTextBytes = 64 * 1024;
     private const int MaximumArgumentBytes = 16 * 1024;
-    private const string CompilerSha256 = "CECF06AB5C65C3B7C05BAFE601BBBA61A45E4939889C5C51351E8817AC06F48D";
 
     internal const string StarterSource = """
         (module
@@ -127,11 +129,9 @@ public sealed class HyperlightWebAssemblyPluginHost(SessionSandboxExecutionServi
 
     private async Task<string> ReadVerifiedCompilerAsync(CancellationToken cancellationToken)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "hyperlight", "wabt", "wabt.js");
-        if (!File.Exists(path) || new FileInfo(path).Length != 690_700)
-            throw new InvalidOperationException("The Hyperlight WAT compiler is missing or incomplete. Provision the guest toolchain.");
+        var path = hyperlight.ResolveCompiler();
         var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), CompilerSha256, StringComparison.Ordinal))
+        if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), HyperlightRuntimeBundle.CompilerSha256, StringComparison.Ordinal))
             throw new InvalidOperationException("The Hyperlight WAT compiler failed SHA-256 verification.");
         return Encoding.UTF8.GetString(bytes);
     }

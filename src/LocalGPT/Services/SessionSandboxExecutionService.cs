@@ -58,21 +58,6 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         this.logger = logger;
         this.neuralPolicy = neuralPolicy;
         providers = availableProviders.ToDictionary(item => item.Id, StringComparer.Ordinal);
-        var bundleRoot = Path.Combine(AppContext.BaseDirectory, "hyperlight");
-        var cli = Path.Combine(bundleRoot, "bin", platformRuntime.GetNativeExecutableName("hluk"));
-        var manifest = Path.Combine(bundleRoot, "runtimes", "manifest.json");
-        var launcherPresent = File.Exists(cli);
-        var manifestPresent = File.Exists(manifest);
-        RuntimeReadiness = providers.Values.SelectMany(provider => provider.Languages)
-            .Select(language =>
-            {
-                var image = Path.Combine(bundleRoot, "runtimes", language.Runtime + ".cpio");
-                var missing = !launcherPresent ? "launcher" : !manifestPresent ? "verification manifest" :
-                    !File.Exists(image) ? $"{language.Runtime} guest image" : null;
-                return new SessionSandboxRuntimeReadiness(language.DisplayName, language.Runtime, missing is null,
-                    missing is null ? "Provisioned. SHA-256 is checked before each run." :
-                        $"Missing Hyperlight {missing} from this application bundle.");
-            }).ToArray();
         evidenceDirectory = Path.Combine(sessionDirectory, "runs");
         temporaryDirectory = Path.Combine(sessionDirectory, "workspace");
         LoadEvidence();
@@ -87,8 +72,10 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         .OrderBy(language => language.DisplayName, StringComparer.Ordinal)
         .ToArray();
 
-    /// <summary>Returns the guest provisioning state prepared at service startup without UI-side filesystem access.</summary>
-    public IReadOnlyList<SessionSandboxRuntimeReadiness> RuntimeReadiness { get; }
+    /// <summary>Reads current host and guest readiness, including runtime repairs made after startup.</summary>
+    public IReadOnlyList<SessionSandboxRuntimeReadiness> RuntimeReadiness => providers.Values
+        .OfType<HyperlightUnikraftSessionSandboxProvider>()
+        .SelectMany(provider => provider.GetRuntimeReadiness()).ToArray();
 
     /// <summary>Retrieves runs optionally filtered by their owning session.</summary>
     public IReadOnlyList<SessionSandboxRunSnapshot> ListRuns(Guid? sessionId = null) => runs.Values
@@ -278,7 +265,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             {
                 Status = "Failed", CompletedUtc = DateTimeOffset.UtcNow,
                 Diagnostic = exception is System.ComponentModel.Win32Exception
-                    ? "The Hyperlight Unikraft 'hluk' executable was not found or could not launch. Install and configure it; host execution was not attempted."
+                    ? "The verified Hyperlight launcher could not start. Check the hypervisor and run Install or repair Hyperlight in LocalGPT."
                     : $"Isolated execution provider failed: {exception.Message}"
             });
         }

@@ -44,6 +44,8 @@ To run the **actual isolated guest acceptance smoke tests** on a supported machi
 
 This checks the full bundle, runs a separate program in each of the eight guests, and checks guest network denial and literal Python stderr. Run it on each target host to validate its hypervisor and execution path.
 
+Download repair and host diagnostics are available from the LocalGPT Install workbench. Its **Test Hyperlight** action checks a real Python guest. See [Hyperlight setup and repair](hyperlight-runtime-packages.md#install-and-test-hyperlight) for platform prerequisites and offline repair.
+
 ## Target compatibility
 
 - Windows x64 and ARM64: Windows Hypervisor Platform (WHP) is required to run the guests.

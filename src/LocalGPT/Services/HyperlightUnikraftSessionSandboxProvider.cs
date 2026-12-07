@@ -1,6 +1,5 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text.Json;
+using LocalGPT.Hyperlight;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 
@@ -10,8 +9,30 @@ namespace LocalGPT.Services;
 /// Hyperlight Unikraft (`hluk`) provider. The guest has no network or host mounts by default.
 /// The CLI receives only one temporary source file; it never launches Python, dotnet, or a shell on the host.
 /// </summary>
-public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeService platformRuntime) : ISessionSandboxExecutionProvider
+public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeService platformRuntime,
+    HyperlightRuntimeBundle? runtimeBundle = null, HyperlightHost? hypervisor = null) : ISessionSandboxExecutionProvider
 {
+    private readonly HyperlightRuntimeBundle bundle = runtimeBundle ?? new(AppContext.BaseDirectory,
+        LocalGptApplicationDataPaths.ResolveUserPath("hyperlight-packages"), platformRuntime.GetNativeExecutableName("hluk"));
+    private readonly HyperlightHost host = hypervisor ?? new();
+
+    internal IEnumerable<SessionSandboxRuntimeReadiness> GetRuntimeReadiness()
+    {
+        var blocker = bundle.Supported ? host.GetBlocker() : bundle.UnsupportedMessage;
+        var configuredPath = Environment.GetEnvironmentVariable("LOCALGPT_HLUK_PATH");
+        var customLauncher = !string.IsNullOrWhiteSpace(configuredPath);
+        if (blocker is null && customLauncher && (!Path.IsPathFullyQualified(configuredPath!) || !File.Exists(configuredPath)))
+            blocker = "LOCALGPT_HLUK_PATH must point to an existing absolute hluk executable path.";
+        foreach (var language in Languages)
+        {
+            var reason = blocker;
+            if (reason is null && !bundle.IsPresent(language.Runtime, customLauncher))
+                reason = "Hyperlight files are missing. Use Install or repair Hyperlight.";
+            yield return new(language.DisplayName, language.Runtime, reason is null,
+                reason ?? "Files present and hypervisor available. SHA-256 is checked before each run.");
+        }
+    }
+
     /// <summary>Stable Hyperlight Unikraft provider ID.</summary>
     public string Id => "hyperlight-unikraft";
 
@@ -34,21 +55,15 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeSer
         if (!Languages.Contains(language))
             throw new InvalidOperationException("The selected language is not supplied by this isolated execution provider.");
 
-        // Build/publish provision version-matched executable and guest rootfs artifacts.
-        // An explicit administrator override remains possible for supported custom deployments.
+        if (!bundle.Supported)
+            throw new InvalidOperationException(bundle.UnsupportedMessage);
+        if (host.GetBlocker() is { } blocker)
+            throw new InvalidOperationException(blocker);
         var configuredPath = Environment.GetEnvironmentVariable("LOCALGPT_HLUK_PATH");
         if (!string.IsNullOrWhiteSpace(configuredPath) && (!Path.IsPathFullyQualified(configuredPath) || !File.Exists(configuredPath)))
             throw new InvalidOperationException("LOCALGPT_HLUK_PATH must point to an existing absolute hluk executable path.");
-        var bundledExecutable = Path.Combine(AppContext.BaseDirectory, "hyperlight", "bin",
-            platformRuntime.GetNativeExecutableName("hluk"));
-        var guestImage = Path.Combine(AppContext.BaseDirectory, "hyperlight", "runtimes", language.Runtime + ".cpio");
-        if (!File.Exists(guestImage))
-            throw new InvalidOperationException($"Hyperlight {language.Runtime} guest image was not provisioned for this installation. Run the repository PowerShell provisioning/build step; no host interpreter will run the submitted code.");
-        var executable = !string.IsNullOrWhiteSpace(configuredPath) ? configuredPath : bundledExecutable;
-        if (!File.Exists(executable))
-            throw new InvalidOperationException("The bundled Hyperlight Unikraft executable is missing. Rebuild with guest provisioning enabled or set LOCALGPT_HLUK_PATH to a verified executable.");
-        VerifyBundledRuntime(language, guestImage, bundledExecutable,
-            verifyBundledExecutable: string.IsNullOrWhiteSpace(configuredPath));
+        var (executable, guestImage) = bundle.ResolveGuest(language.Runtime,
+            string.IsNullOrWhiteSpace(configuredPath) ? null : configuredPath);
         var start = new ProcessStartInfo
         {
             FileName = executable,
@@ -108,33 +123,4 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeSer
         File.WriteAllText(bootstrapPath, bootstrap);
         return bootstrapPath;
     }
-
-    /// <summary>Refuses modified guest rootfs or bundled CLI artifacts before launching untrusted code.</summary>
-    private void VerifyBundledRuntime(SessionSandboxLanguage language, string guestImage,
-        string bundledExecutable, bool verifyBundledExecutable)
-    {
-        var manifestPath = Path.Combine(AppContext.BaseDirectory, "hyperlight", "runtimes", "manifest.json");
-        if (!File.Exists(manifestPath))
-            throw new InvalidOperationException("Hyperlight runtime image verification manifest is missing; rebuild or publish with guest provisioning enabled.");
-        using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
-        var root = document.RootElement;
-        if (root.GetProperty("Version").GetString() != "v0.19.1")
-            throw new InvalidOperationException("The bundled Hyperlight driver protocol is not the version supported by this LocalGPT build.");
-        var expectedImage = root.GetProperty("Images").GetProperty(language.Runtime).GetString();
-        if (string.IsNullOrWhiteSpace(expectedImage) || !HashFile(guestImage).Equals(expectedImage, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Hyperlight guest image SHA-256 did not match the build-time verification receipt.");
-        if (verifyBundledExecutable)
-        {
-            var expectedBinary = root.GetProperty("BinarySha256").GetString();
-            if (string.IsNullOrWhiteSpace(expectedBinary) || !HashFile(bundledExecutable).Equals(expectedBinary, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Bundled Hyperlight CLI SHA-256 did not match the build-time verification receipt.");
-        }
-    }
-
-    private string HashFile(string path)
-    {
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(stream));
-    }
-
 }

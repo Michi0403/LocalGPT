@@ -19,6 +19,21 @@ On Windows, `Build-Release.cmd` is also supported. The same provisioning runs fo
 
 Hyperlight 0.19.1 supplies a macOS launcher for Apple silicon. The existing Intel macOS application package can still be built. Adding Hyperlight there requires a supported Intel launcher, signing and a native guest acceptance run. The bundler rejects an explicit `osx-x64` request.
 
+## Install and test Hyperlight
+
+The Full application includes the launcher, all eight guest images and the WASI compiler for supported hosts. Open **Install** and go to **Hyperlight micro-VM** to see whether LocalGPT can access the host hypervisor. Select **Test Hyperlight** to boot a Python guest and check its stdout. The resulting receipt records the exit code and whether the output matched.
+
+Select **Install or repair Hyperlight** to restore missing or damaged files for the current user. Setup also verifies the installed bundle and restores it when needed. The official recovery package is pinned by SHA-256 and selected for the host architecture. LocalGPT picks up repaired files immediately. For an offline repair, download the matching package from [LocalGPT 8.3.7](https://github.com/Michi0403/LocalGPT/releases/tag/v8.3.7) and use the Setup executable for your platform.
+
+```text
+LocalGPTInstallerConsole --hyperlight-package /path/to/LocalGPT.Hyperlight.<rid>.0.19.1.nupkg
+```
+
+- **Windows x64 and ARM64.** Enable **Windows Hypervisor Platform** in Windows Features or run `LocalGPTInstallerConsole.exe --enable-hyperlight` and approve the Windows prompt. Restart if prompted. Enable CPU virtualization in UEFI if it is disabled.
+- **Linux x64 and ARM64.** Enable hardware virtualization and give the account running LocalGPT read and write access to `/dev/kvm`. Sign out and back in after a group membership change, or restart the account's service.
+- **macOS on Apple silicon.** The Hyperlight launcher ships with the Apple hypervisor entitlement. Hypervisor.framework must be available to the OS.
+- **32-bit Windows and Intel Mac.** The app and its browser C/C++ workbench are available. Hyperlight 0.19.1 has no compatible native launcher.
+
 ## Download packages from a release
 
 The upload-ready `artifacts/release/<app-version>` directory contains the existing installer assets, `LocalGPT.WireProtocolVersion.*.nupkg`, `LocalGPT.ReleasePackaging.*.nupkg`, and the Hyperlight NuGet packages for the supported targets in the build. A full macOS-coordinated build exports all five Hyperlight packages. A targeted build exports its supported target and any verified packages supplied with `-ToolchainArtifactsDirectory`.
@@ -63,6 +78,6 @@ $env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES = '/path/to/hyperlight-prepared'
 ./Build-Release.ps1
 ```
 
-Use `-RuntimeIdentifier` to build or restore a subset and `-PackageVersion` to select the same nondefault NuGet revision in both commands. Private feeds use the normal NuGet credentials. The Full application carries its verified bundle and can run guests offline on supported hosts. The package workflow covers build-time distribution. A post-install updater needs a separate authenticated package catalog and a versioned per-user runtime store.
+Use `-RuntimeIdentifier` to build or restore a subset and `-PackageVersion` to select the same nondefault NuGet revision in both commands. Private feeds use the normal NuGet credentials. The Full application carries its verified bundle and can run guests offline on supported hosts. The build-time workflow can consume packages from this feed. LocalGPT's post-install recovery uses the pinned public release package for the host.
 
 Native guest execution still needs acceptance on each claimed target with KVM, Windows Hypervisor Platform or Apple Hypervisor.framework enabled as applicable.

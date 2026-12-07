@@ -1,4 +1,6 @@
 @inject ISessionSandboxExecutionService SandboxRuns
+@inject LocalGPT.Hyperlight.HyperlightRuntimeBundle Hyperlight
+@inject IHttpClientFactory HttpClients
 @inject ICodeDomSourceService CodeDomSources
 @inject ISupervisedTaskRunner TaskRunner
 @inject ILogger<IsolatedCompilerWorkbench> Logger
@@ -21,12 +23,35 @@
         <div class="session-sandbox-provider" role="region" aria-label="Hyperlight micro-VM">
             <h4>Hyperlight micro-VM</h4>
             <p class="memory-status">Backend-owned runs continue when the browser disconnects. The guest has no network or project mounts. Only the submitted source enters the micro-VM.</p>
-            <div class="session-sandbox-runtime-readiness" aria-label="Hyperlight guest runtimes available with this build">
-                @foreach (var readiness in SandboxRuns.RuntimeReadiness)
+            @{
+                var readiness = SandboxRuns.RuntimeReadiness;
+                var blocker = readiness.FirstOrDefault(runtime => !runtime.Provisioned)?.Explanation;
+            }
+            @if (blocker is not null)
+            {
+                <p class="memory-status" role="status">@blocker</p>
+            }
+            <div class="session-sandbox-runtime-readiness" aria-label="Hyperlight guest runtimes">
+                @foreach (var runtime in readiness)
                 {
-                    <div><small>@readiness.DisplayName · @(readiness.Provisioned ? "Provisioned" : "Not provisioned") — @readiness.Explanation</small></div>
+                    <div><small>@runtime.DisplayName · @(runtime.Provisioned ? "Available" : "Action needed")</small></div>
                 }
             </div>
+            @if (Hyperlight.Supported)
+            {
+                <div class="session-sandbox-buttons">
+                    @if (EnableHyperlightRepair)
+                    {
+                        <DxButton Text="Install or repair Hyperlight" Enabled="@(!repairingHyperlight)" Click="RestoreHyperlightAsync" />
+                    }
+                    else
+                    {
+                        <a href="install#hyperlight-runtime">Hyperlight setup and repair</a>
+                    }
+                    <DxButton Text="Test Hyperlight" Enabled="@(readiness.Any(runtime => runtime.Runtime == "python" && runtime.Provisioned))"
+                              Click="TestHyperlightAsync" />
+                </div>
+            }
             <div class="session-sandbox-controls">
                 <label>Session
                     <DxComboBox Data="@SandboxSessionOptions"

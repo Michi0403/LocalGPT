@@ -174,7 +174,7 @@ foreach ($contract in @(
 foreach ($contract in @(
     [pscustomobject]@{ File = 'src/LocalGPT/Interfaces/IPlatformRuntimeService.cs'; Text = 'string GetNativeExecutableName(string baseName);' },
     [pscustomobject]@{ File = 'src/LocalGPT/Services/HyperlightUnikraftSessionSandboxProvider.cs'; Text = 'platformRuntime.GetNativeExecutableName("hluk")' },
-    [pscustomobject]@{ File = 'src/LocalGPT/Services/SessionSandboxExecutionService.cs'; Text = 'platformRuntime.GetNativeExecutableName("hluk")' }
+    [pscustomobject]@{ File = 'src/LocalGPT/Program.ServiceRegistration.cs'; Text = 'provider.GetRequiredService<IPlatformRuntimeService>().GetNativeExecutableName("hluk")' }
 )) {
     Assert-SourceContains -RelativePath $contract.File -Expected $contract.Text
 }

@@ -1,5 +1,6 @@
 
 using LocalGPT.Helper;
+using LocalGPT.Hyperlight;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ProjectConsoleIdentity.Extensions;
@@ -377,6 +378,15 @@ internal static class Program
                     logger.LogError(ex, "Error in InstallLocalGptWin. Skipping shortcuts and application startup.");
                     return 1;
                 }
+                if (options.RepairHyperlight && !options.InstallLocalGptWin)
+                {
+                    var appDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "LocalGPT", GetReleaseRuntimeFolderName());
+                    await ConfigureHyperlightAsync(appDirectory, options, logger).ConfigureAwait(false);
+                }
+                if (options.EnableHyperlight)
+                    await EnableWindowsHypervisorAsync(logger).ConfigureAwait(false);
+
                 SetupOperatorConsole.ThrowIfCancellationRequested();
                 try
                 {
@@ -762,6 +772,7 @@ internal static class Program
 
             logger.LogInformation("Verified LocalGPT {Version} installed under {ApplicationDirectory}, setup {SetupVersion} under {SetupDirectory}.",
                 releaseVersion, installedAppRoot, setupBuildVersion, installedSetupRoot);
+            await ConfigureHyperlightAsync(installedAppRoot, options, logger).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -772,6 +783,76 @@ internal static class Program
             logger.LogError(exception, "LocalGPT installation/update failed; the updated installation was not verified.");
             throw;
         }
+    }
+
+    private static async Task ConfigureHyperlightAsync(string appDirectory, CliOptions options, ILogger logger)
+    {
+        var userData = OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable("XDG_DATA_HOME") : null;
+        if (string.IsNullOrWhiteSpace(userData))
+            userData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+        if (string.IsNullOrWhiteSpace(userData))
+            throw new InvalidOperationException("Setup could not resolve the Hyperlight per-user application data folder.");
+        var bundle = new HyperlightRuntimeBundle(appDirectory, Path.Combine(userData, "LocalGPT", "hyperlight-packages"),
+            OperatingSystem.IsWindows() ? "hluk.exe" : "hluk");
+        if (!bundle.Supported)
+        {
+            if (options.RepairHyperlight)
+                throw new PlatformNotSupportedException(bundle.UnsupportedMessage);
+            logger.LogInformation("{HyperlightStatus}", bundle.UnsupportedMessage);
+            return;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(SetupOperatorConsole.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(15));
+        try
+        {
+            if (options.RepairHyperlight || !bundle.TryVerifyAll(timeout.Token))
+            {
+                logger.LogInformation("Restoring the verified Hyperlight package {PackageName}.", bundle.PackageName);
+                using var client = new HttpClient();
+                await bundle.RestoreAsync(client, options.HyperlightPackagePath, timeout.Token).ConfigureAwait(false);
+            }
+            logger.LogInformation("Verified the Hyperlight launcher, all eight guest images and the WASI compiler.");
+        }
+        catch (Exception exception) when (!options.RepairHyperlight && !SetupOperatorConsole.CancellationToken.IsCancellationRequested &&
+            exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            logger.LogWarning(exception, "Hyperlight needs repair. Run Setup with --repair-hyperlight or use Install or repair Hyperlight in LocalGPT.");
+            return;
+        }
+
+        if (new HyperlightHost().GetBlocker() is { } blocker)
+            logger.LogWarning("{HyperlightStatus}", blocker);
+        else
+            logger.LogInformation("Hyperlight can reach the host hypervisor. Select Test Hyperlight in LocalGPT to verify a guest boot.");
+    }
+
+    private static async Task EnableWindowsHypervisorAsync(ILogger logger)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("--enable-hyperlight enables Windows Hypervisor Platform. Use the host prerequisites documented for Linux or macOS.");
+        if (new HyperlightHost().GetBlocker() is null)
+        {
+            logger.LogInformation("Windows Hypervisor Platform is already available.");
+            return;
+        }
+
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "dism.exe"))
+        {
+            UseShellExecute = true,
+            Verb = "runas"
+        };
+        foreach (var argument in new[] { "/Online", "/Enable-Feature", "/FeatureName:HypervisorPlatform", "/All", "/NoRestart" })
+            start.ArgumentList.Add(argument);
+        logger.LogInformation("Requesting administrator approval to enable Windows Hypervisor Platform. Setup will leave restart to you.");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Windows feature setup.");
+        await process.WaitForExitAsync(SetupOperatorConsole.CancellationToken).ConfigureAwait(false);
+        if (process.ExitCode is not (0 or 3010))
+            throw new InvalidOperationException($"Windows Hypervisor Platform could not be enabled (DISM exit {process.ExitCode}).");
+        if (process.ExitCode == 3010 || new HyperlightHost().GetBlocker() is not null)
+            logger.LogInformation("Restart Windows, then use Test Hyperlight in LocalGPT. Check CPU virtualization in UEFI if it remains unavailable.");
+        else
+            logger.LogInformation("Windows Hypervisor Platform is available. Use Test Hyperlight in LocalGPT.");
     }
 
     /// <summary>Obtains the exact platform-specific release asset, matching PublisherStudio's explicit-path/direct-download/API-fallback flow.</summary>
@@ -2957,6 +3038,9 @@ internal sealed class CliOptions
     /// </summary>
     /// <value>The install LocalGPT win value exposed by <see cref="CliOptions"/>.</value>
     public bool InstallLocalGptWin { get; private set; }
+    public bool RepairHyperlight { get; private set; }
+    public bool EnableHyperlight { get; private set; }
+    public string? HyperlightPackagePath { get; private set; }
     /// <summary>
     /// Gets or sets a value indicating whether setup learning base applies to the CLI state.
     /// </summary>
@@ -3089,6 +3173,18 @@ internal sealed class CliOptions
                 case "--install-localgpt":
                 case "--update-localgpt":
                     options.InstallLocalGptWin = true;
+                    break;
+                case "--repair-hyperlight":
+                    options.RepairHyperlight = true;
+                    break;
+                case "--hyperlight-package":
+                    if (i + 1 >= argsList.Count || argsList[i + 1].StartsWith("--", StringComparison.Ordinal))
+                        throw new ArgumentException("--hyperlight-package requires the path to the published .nupkg.");
+                    options.HyperlightPackagePath = argsList[++i];
+                    options.RepairHyperlight = true;
+                    break;
+                case "--enable-hyperlight":
+                    options.EnableHyperlight = true;
                     break;
                 case "--setup-learning-base":
                     options.SetupLearningBase = true;
@@ -3243,6 +3339,9 @@ Options:
   --range <Slim|RTX3060|Full> Model set for explicit --pull-models only. Default: Slim.
   --install-localgpt         Install/update the latest platform-matched LocalGPT application and setup release.
   --update-localgpt          Alias for --install-localgpt; preserves installed user data.
+  --repair-hyperlight        Restore the verified Hyperlight package for this host.
+  --hyperlight-package <path> Restore from the pinned public Hyperlight .nupkg without downloading it.
+  --enable-hyperlight        Enable Windows Hypervisor Platform with administrator approval. No automatic reboot.
   --all                      Run the combined setup without downloading models; select models in /install.
   --setup-learning-base      Prepare/import repositories into the learning base path.
   --import-recommended       Import the hardcoded recommended repository list.

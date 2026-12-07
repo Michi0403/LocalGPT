@@ -23,7 +23,7 @@ Assert-Source 'src/LocalGPT/Services/SessionSandboxDxAiFunctions.cs' @(
     'RequiresHumanConfirmation: true', 'SupportsAutomaticInvocation: false',
     'session\.sandbox\.runs', 'session\.sandbox\.run', 'sandboxes\.Start\(',
     'request\.UserConfirmed', 'sandboxes\.ListRuns')
-Assert-Source 'src/LocalGPT/Services/HyperlightUnikraftSessionSandboxProvider.cs' @('start\.Environment\.Clear', '--initrd', 'VerifyBundledRuntime')
+Assert-Source 'src/LocalGPT/Services/HyperlightUnikraftSessionSandboxProvider.cs' @('start\.Environment\.Clear', '--initrd', 'bundle\.ResolveGuest')
 Assert-Source 'src/LocalGPT/Services/OneWire/OneWireTrafficJournal.cs' @(
     'WriteFile\(entry, traffic\)', 'JsonSerializer\.Serialize\(entry\)',
     'File\.AppendAllText', 'File\.Move\(path, path \+ "\.previous", overwrite: true\)', 'fileSync')

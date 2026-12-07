@@ -24,10 +24,14 @@ Assert-SourceContains $provider 'UseShellExecute\s*=\s*false' 'shell-disabled pr
 Assert-SourceContains $provider 'start\.ArgumentList\.Add\("--initrd"\)' 'explicit bundled guest image isolation'
 Assert-SourceContains $provider 'start\.ArgumentList\.Add\("--scratch-mb"\)' 'bounded runtime-specific guest scratch budget'
 Assert-SourceContains $provider 'hyperlight-powershell' 'PowerShell as isolated guest, not host fallback'
-Assert-SourceContains $provider 'File.Exists\(guestImage\)' 'guest image required before launch'
-Assert-SourceContains $provider 'VerifyBundledRuntime' 'guest and bundled executable integrity checked before execution'
+Assert-SourceContains $provider 'bundle\.ResolveGuest' 'guest and bundled executable integrity checked before execution'
+$runtimeBundle = 'src/Shared/Hyperlight/HyperlightRuntimeBundle.cs'
+Assert-SourceContains $runtimeBundle 'VerifyFile\(bundle, image' 'guest image integrity checked before launch'
+Assert-SourceContains $runtimeBundle 'VerifyLauncher\(bundle, manifest\.RootElement\)' 'bundled or repaired launcher integrity checked before launch'
+Assert-SourceContains $runtimeBundle 'bundle\.ManifestSha256[\s\S]+?Matches\(SHA256\.HashData\(bytes\), expected\)' 'repaired manifest authenticated at use'
+Assert-SourceContains $provider 'host\.GetBlocker\(\)' 'hypervisor checked before launch'
 Assert-SourceContains $provider 'platformRuntime\.GetNativeExecutableName\("hluk"\)' 'platform-native CLI in provider launch'
-Assert-SourceContains $backend 'platformRuntime\.GetNativeExecutableName\("hluk"\)' 'platform-native CLI in runtime readiness'
+Assert-SourceContains $backend 'provider\.GetRuntimeReadiness\(\)' 'runtime readiness refreshes after repair'
 # Check each platform implementation separately. A matching method in the wrong
 # class must never satisfy the Windows or Unix sandbox contract.
 $platformSource = [IO.File]::ReadAllText((Join-Path $root 'src/LocalGPT/Services/PlatformRuntimeServices.cs'))

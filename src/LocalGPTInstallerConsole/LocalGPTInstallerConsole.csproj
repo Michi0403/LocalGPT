@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>5.0.3</Version>
+    <Version>5.0.4</Version>
     <Product>LocalGPT Setup</Product>
     <ApplicationIcon>..\LocalGPT\wwwroot\favicon.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
@@ -56,6 +56,7 @@
 
 
   <ItemGroup>
+    <Compile Include="../Shared/Hyperlight/*.cs" Link="Hyperlight/%(Filename)%(Extension)" />
     <Compile Include="..\Shared\BusinessObjects\ConsoleProductIdentity.cs" Link="BusinessObjects\ConsoleProductIdentity.cs" />
     <Compile Include="..\Shared\Extensions\StringExtensions.cs" Link="Extensions\ProjectConsoleIdentityStringExtensions.cs" />
     <Compile Include="..\Shared\Extensions\ConsoleProductIdentityExtensions.cs" Link="Extensions\ConsoleProductIdentityExtensions.cs" />

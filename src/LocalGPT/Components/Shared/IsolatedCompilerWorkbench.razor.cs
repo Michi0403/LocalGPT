@@ -16,6 +16,11 @@ public partial class IsolatedCompilerWorkbench : IDisposable
     /// <summary>The active Council run available in the guest session selector.</summary>
     [Parameter] public Guid? CouncilRunId { get; set; }
 
+    /// <summary>Shows the download control on the Install workbench.</summary>
+    [Parameter] public bool EnableHyperlightRepair { get; set; }
+
+    private readonly CancellationTokenSource repairLifetime = new();
+    private bool repairingHyperlight;
     private bool isDisposed;
     /// <summary>Temporary identifier for an unsaved Chat execution session.</summary>
     private readonly Guid scratchSandboxSessionId = Guid.NewGuid();
@@ -95,6 +100,53 @@ public partial class IsolatedCompilerWorkbench : IDisposable
         }
     }
 
+    private async Task RestoreHyperlightAsync()
+    {
+        if (repairingHyperlight)
+            return;
+
+        repairingHyperlight = true;
+        sandboxFeedback = "Checking the Hyperlight installation. Missing or damaged files will be downloaded.";
+        try
+        {
+            using var client = HttpClients.CreateClient("LocalGPTHyperlight");
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(repairLifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(15));
+            await Task.Run(() => Hyperlight.RestoreAsync(client, packagePath: null, timeout.Token), timeout.Token);
+            sandboxFeedback = "Hyperlight files are verified. Select Test Hyperlight to confirm guest execution on this host.";
+        }
+        catch (OperationCanceledException) when (isDisposed) { }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or
+            InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            sandboxFeedback = "Hyperlight repair could not finish. Check your connection and free disk space, then retry. Setup can also use a downloaded package.";
+            Logger.LogWarning(exception, "Hyperlight package repair did not complete.");
+        }
+        finally
+        {
+            repairingHyperlight = false;
+        }
+    }
+
+    private Task TestHyperlightAsync()
+    {
+        try
+        {
+            var run = SandboxRuns.Start(new(EffectiveSandboxSessionId, ConversationId, ProjectId,
+                "hyperlight-python", "print('LocalGPT Hyperlight OK')", "Hyperlight setup test", UserConfirmed: true)
+            {
+                ExpectedStandardOutput = "LocalGPT Hyperlight OK"
+            });
+            sandboxFeedback = $"Hyperlight test queued. Its receipt starts with {run.RunId.ToString("N")[..8]}.";
+        }
+        catch (Exception exception)
+        {
+            sandboxFeedback = exception.Message;
+            Logger.LogWarning(exception, "The Hyperlight setup test could not be queued.");
+        }
+        return Task.CompletedTask;
+    }
+
     private Task StartSandboxExecutionAsync()
     {
         try
@@ -139,6 +191,8 @@ public partial class IsolatedCompilerWorkbench : IDisposable
     public void Dispose()
     {
         isDisposed = true;
+        repairLifetime.Cancel();
+        repairLifetime.Dispose();
         SandboxRuns.Changed -= OnSandboxExecutionChanged;
     }
 
