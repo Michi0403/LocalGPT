@@ -1,0 +1,48 @@
+name: Validate LocalGPT 8.3.9 package builds
+on:
+  push:
+    branches: [codex/hyperlight-runtime-8.3.9-validation]
+    paths:
+      - '.github/workflows/validate-8.3.9-packages.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: ubuntu-24.04
+            rid: linux-x64
+          - host: macos-15
+            rid: osx-arm64
+          - host: windows-2025
+            rid: win-x64
+    name: Package ${{ matrix.rid }}
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Run the maintained package build
+        shell: pwsh
+        env:
+          RELEASE_RID: ${{ matrix.rid }}
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
+          $options = @{
+            Runtime = $env:RELEASE_RID
+            AllowMissingDevExpressLicense = $true
+            AllowUnsignedMacPackages = [bool]$IsMacOS
+            WslLinux = 'Off'
+            ReleaseOutputRoot = $release
+          }
+          & ./Build-Release.ps1 @options
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $manifest = Join-Path $release '8.3.9/SHA256SUMS.txt'
+          if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'The verified package checksum list is missing.' }
+          Get-Content -LiteralPath $manifest
