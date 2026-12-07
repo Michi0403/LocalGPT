@@ -32,3 +32,19 @@ jobs:
           RUST_LOG: hyperlight_host=debug
         run: |
           sg kvm -c 'id; stat -c "%A %U %G %n" /dev/kvm; pwsh -NoLogo -NoProfile -File ./build/Assert-SessionSandboxIsolation.ps1 -RunGuestSmoke -RuntimeOutputDirectory "$RUNNER_TEMP/localgpt-sandbox"'
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Recover the public bundle and boot through the LocalGPT readiness check
+        shell: pwsh
+        run: |
+          $project = '.github/validation/HyperlightRepair/RepairHarness.csproj'
+          $cache = Join-Path $env:RUNNER_TEMP 'native-hyperlight'
+          dotnet build $project -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project $project -c Release --no-build -- $cache restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project $project -c Release --no-build -- $cache reopen
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          sg kvm -c 'dotnet .github/validation/HyperlightRepair/bin/Release/net10.0/RepairHarness.dll "$RUNNER_TEMP/native-hyperlight" boot'
+          exit $LASTEXITCODE
