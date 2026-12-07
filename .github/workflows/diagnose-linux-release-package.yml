@@ -1,0 +1,44 @@
+name: Diagnose Linux x64 package build
+on:
+  push:
+    branches: [codex/hyperlight-runtime-8.3.9-validation]
+    paths: ['.github/workflows/diagnose-linux-release-package.yml']
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Verify the shipped diagrams with release settings
+        shell: pwsh
+        run: |
+          $site = Join-Path $env:RUNNER_TEMP 'shipped-pages'
+          & ./build/Assert-PagesArtifact.ps1 -Archive '.github/pages/localgpt-kawaii-docs.zip' -Output $site -ExpectedVersion '8.3.9'
+          $browser = (Get-Command google-chrome -ErrorAction Stop).Source
+          & $browser --version
+          . ./build/RepositoryBuildStorage.Common.ps1
+          $storage = Initialize-Future2RepositoryBuildStorage -RepositoryRoot $PWD.Path
+          try {
+            $rendered = & ./build/Assert-MermaidLayout.ps1 -SiteRoot $site -BrowserPath $browser -ScratchRoot $storage.Documentation -CollectPrintDiagrams
+            Write-Host "Validated $($rendered.Count) diagram pages with release storage settings."
+          } catch {
+            Write-Warning "The shipped pages failed with release storage settings. $($_.Exception.Message)"
+          }
+      - name: Build with a short repository cache path and the known Chrome browser
+        shell: pwsh
+        run: |
+          $env:FUTURE2_BUILD_STORAGE_ROOT = "/tmp/localgpt-$env:GITHUB_RUN_ID"
+          $env:LOCALGPT_DOCUMENTATION_BROWSER = (Get-Command google-chrome -ErrorAction Stop).Source
+          $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
+          & ./Build-Release.ps1 -Runtime linux-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $manifest = Join-Path $release '8.3.9/SHA256SUMS.txt'
+          if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'The verified package checksum list is missing.' }
+          Get-Content -LiteralPath $manifest
