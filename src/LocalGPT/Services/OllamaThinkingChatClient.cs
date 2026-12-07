@@ -58,6 +58,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// Stores the internal keep alive state used by <see cref="OllamaThinkingChatClient"/> while executing its surrounding workflow.
     /// </summary>
     private readonly string keepAlive;
+    private readonly CouncilContextDelivery? contextDelivery;
     /// <summary>
     /// Stores the internal context length state used by <see cref="OllamaThinkingChatClient"/> while executing its surrounding workflow.
     /// </summary>
@@ -90,6 +91,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// Stores the DevExpress AI function registry dependency used by <see cref="OllamaThinkingChatClient"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
     private readonly IDxAiFunctionRegistry? functionRegistry;
+    private readonly IDxAiFunctionCatalogService? functionCatalog;
     /// <summary>
     /// Stores the DevExpress AI function call recovery service dependency used by <see cref="OllamaThinkingChatClient"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
@@ -126,6 +128,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// <param name="formatterFactory">Chat response formatter factory dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="protocolResolver">Chat protocol resolver dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="promptConfigService">Prompt config service dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
+    /// <param name="functionCatalog">Persisted AI exposure policy for advertised and recovered tools.</param>
     /// <param name="functionRegistry">Devexpress ai function registry dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="functionCallRecovery">Devexpress ai function call recovery service dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="enableAutomaticTools">Value indicating whether enable automatic tools should apply to this operation.</param>
@@ -133,6 +136,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// <param name="automaticFunctionAllowList">Optional native-function preference/allow-list. Null or empty advertises all registered automatic-safe functions; a nonempty list advertises the named functions. The Council policy determines whether names are preferences or a strict boundary.</param>
     /// <param name="sessionContext">Optional scoped chat/project identity propagated into provider-native automatic DXFunction calls.</param>
     /// <param name="fitContextToRequest">Whether to use the smallest measured allocation within the selected road for normal inference.</param>
+    /// <param name="contextDelivery">Captures the actual body of each Council HTTP call, including corrective turns.</param>
     /// <param name="councilExecutionIdentity">Run-owned project binding, when this client runs inside a Council phase.</param>
     public OllamaThinkingChatClient(
         OllamaCoreOptions options,
@@ -152,9 +156,12 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
         IReadOnlyCollection<string>? automaticFunctionAllowList = null,
         IChatSessionContext? sessionContext = null,
         bool fitContextToRequest = false,
-        CouncilExecutionIdentity? councilExecutionIdentity = null)
+        CouncilExecutionIdentity? councilExecutionIdentity = null, CouncilContextDelivery? contextDelivery = null,
+        IDxAiFunctionCatalogService? functionCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        this.contextDelivery = contextDelivery;
+        this.functionCatalog = functionCatalog;
         this.fitContextToRequest = fitContextToRequest;
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.councilRuntime = councilRuntime ?? throw new ArgumentNullException(nameof(councilRuntime));
@@ -599,9 +606,10 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                     ToolCalls = toolCalls
                 });
 
+                var eligibleFunctions = await GetAutomaticFunctionsAsync(cancellationToken, includeUnlisted: true).ConfigureAwait(false);
                 foreach (var call in toolCalls)
                 {
-                    var registryName = ResolveRegistryFunctionName(call.Function.Name);
+                    var registryName = ResolveRegistryFunctionName(call.Function.Name, eligibleFunctions);
                     var toolUpdate = councilRuntime.OllamaThinkingChatClientCreateStreamingStatusUpdate(
                         registryName is null
                             ? $"Ollama requested unknown function {call.Function.Name}; LocalGPT will return a denied tool result."

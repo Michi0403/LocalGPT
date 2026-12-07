@@ -313,6 +313,9 @@ public sealed class LocalGptProjectVersion
 /// </summary>
 public sealed class LocalGptProjectTopicKnowledgeLink
 {
+    /// <summary>Human authorization pinned to a knowledge version and optional role and project revision.</summary>
+    public string? CouncilContextConsentJson { get; set; }
+
     /// <summary>
     /// Gets or sets the stable project topic identifier used to identify or correlate this LocalGPT project topic knowledge link instance with related application state.
     /// </summary>
@@ -377,6 +380,8 @@ public sealed record KnowledgeProjectTopicLinkSummary(
     DateTime LinkedAtUtc,
     bool LinkedByHuman)
 {
+    public string? CouncilContextConsentJson { get; init; }
+
     /// <summary>Combines the owning project and topic names into the stable human-readable label used by relationship selectors.</summary>
     /// <value>The project name and topic name joined into one human-readable label.</value>
     public string DisplayName => $"{ProjectName} · {TopicName}";
@@ -649,6 +654,10 @@ public sealed class AddLocalGptProjectVersionRequest
 /// </summary>
 public sealed class LinkProjectTopicKnowledgeRequest
 {
+    public bool AllowCouncilContext { get; set; }
+    public string? CouncilRole { get; set; }
+    public bool BindCurrentRevision { get; set; }
+
     /// <summary>
     /// Gets or sets the stable knowledge entry identifier used to identify or correlate this link project topic knowledge instance with related application state.
     /// </summary>

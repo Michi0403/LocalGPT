@@ -17,7 +17,13 @@ function Initialize-Future2RepositoryBuildStorage {
 
     $tempRoot = Join-Path $storageRoot 'tmp'
     $dotnetHome = Join-Path $storageRoot 'dotnet-home'
-    $nugetPackages = Join-Path $storageRoot 'nuget/packages'
+    # The WinUI XAML compiler rejects dependency paths at the Win32 path limit.
+    $nugetPackages = if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
+        Join-Path $storageRoot 'nuget/p'
+    }
+    else {
+        Join-Path $storageRoot 'nuget/packages'
+    }
     $nugetHttpCache = Join-Path $storageRoot 'nuget/http-cache'
     $nugetPluginCache = Join-Path $storageRoot 'nuget/plugins-cache'
     $nugetScratch = Join-Path $storageRoot 'nuget/scratch'

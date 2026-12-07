@@ -13,4 +13,4 @@ public sealed record ModelTrainingBaseSelection(string? Folder, string? Installa
 
 /// <summary>One reviewed example of an exact DX invocation and its optional expected result fields.</summary>
 public sealed record ModelTrainingDxCase(string Label, string Prompt, string Function, JsonElement Arguments, bool Evaluation,
-    JsonElement? ExpectedResult);
+    JsonElement? ExpectedResult, string? Family = null);

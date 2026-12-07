@@ -27,6 +27,7 @@ namespace LocalGPT.Services
     /// <param name="asciiExperience">Circuit-scoped ASCII chat presentation state used to tell providers whether the shared terminal is open and whether optional ASCII fun is enabled.</param>
     /// <param name="variableStoreService">Variable store service dependency used by the chat client workflow to provide the corresponding application capability.</param>
     /// <param name="systemVariables">System variable definition service dependency used by the chat client workflow to provide the corresponding application capability.</param>
+    /// <param name="functionCatalog">Persisted AI exposure policy supplied to native tool providers.</param>
     /// <param name="functionRegistry">Devexpress ai function registry dependency used by the chat client workflow to provide the corresponding application capability.</param>
     /// <param name="functionCallRecovery">Devexpress ai function call recovery service dependency used by the chat client workflow to provide the corresponding application capability.</param>
     /// <param name="formatterFactory">Chat response formatter factory dependency used by the chat client workflow to provide the corresponding application capability.</param>
@@ -48,6 +49,7 @@ namespace LocalGPT.Services
           IVariableStoreService variableStoreService,
           ISystemVariableDefinitionService systemVariables,
           IDxAiFunctionRegistry functionRegistry,
+          IDxAiFunctionCatalogService functionCatalog,
           IDxAiFunctionCallRecoveryService functionCallRecovery,
           IChatResponseFormatterFactory formatterFactory,
           IChatProtocolResolver protocolResolver
@@ -95,6 +97,7 @@ namespace LocalGPT.Services
                         protocolResolver: protocolResolver,
                         promptConfigService: promptConfigService,
                         functionRegistry: functionRegistry,
+                        functionCatalog: functionCatalog,
                         functionCallRecovery: functionCallRecovery,
                         sessionContext: sessionContext);
 

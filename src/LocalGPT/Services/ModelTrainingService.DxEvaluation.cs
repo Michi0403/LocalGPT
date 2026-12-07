@@ -7,6 +7,7 @@ namespace LocalGPT.Services;
 
 public sealed partial class ModelTrainingService
 {
+    private readonly JsonSerializerOptions dxEvidenceJson = new() { AllowDuplicateProperties = false };
     private sealed record DxCaseReceipt(string Label, string Function, JsonElement Arguments, JsonElement? ExpectedResult, string SchemaHash);
     private sealed record DxCaseResult(string Case, string Function, bool ExactFunction, bool ExactArguments,
         string Status, Guid? OperationId, bool EffectVerified);
@@ -32,6 +33,11 @@ public sealed partial class ModelTrainingService
         var training = new List<string>();
         var evaluation = new List<string>();
         var receipts = new List<DxCaseReceipt>();
+        var families = new List<FamilyRow>();
+        var trainingCases = cases.Where(item => !item.Evaluation).ToArray();
+        if (cases.Where(item => item.Evaluation).Any(test => trainingCases.Any(train =>
+            train.Function == test.Function && JsonElement.DeepEquals(train.Arguments, test.Arguments))))
+            throw new InvalidOperationException("An evaluation case repeats an exact training function and its typed arguments.");
         foreach (var item in cases)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -49,6 +55,7 @@ public sealed partial class ModelTrainingService
 
             var completion = JsonSerializer.Serialize(new { name = descriptor.Name, arguments = item.Arguments });
             var line = JsonSerializer.Serialize(new { prompt = item.Prompt.Trim(), completion });
+            families.Add(FamilyReceipt(item.Family, item.Evaluation, item.Prompt, line, descriptor.Name, preview.SchemaHash));
             if (item.Evaluation)
             {
                 evaluation.Add(line);
@@ -58,12 +65,13 @@ public sealed partial class ModelTrainingService
                 training.Add(line);
         }
 
+        RequireReviewedSplit(families);
         var folder = Path.Combine(ResolveTrainingRoot(), $"{key}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
         var fixturePath = Path.Combine(folder, "dx-evaluation.json");
         await File.WriteAllTextAsync(fixturePath, JsonSerializer.Serialize(receipts), new UTF8Encoding(false), cancellationToken)
             .ConfigureAwait(false);
-        await WritePreparedDatasetAsync(folder, training, evaluation, null, cancellationToken, fixturePath).ConfigureAwait(false);
+        await WritePreparedDatasetAsync(folder, training, evaluation, null, cancellationToken, fixturePath, families).ConfigureAwait(false);
         return (folder, training.Count, evaluation.Count);
     }
 
@@ -73,10 +81,10 @@ public sealed partial class ModelTrainingService
         try
         {
             var fixtures = JsonSerializer.Deserialize<List<DxCaseReceipt>>(
-                await File.ReadAllTextAsync(fixturePath, cancellationToken).ConfigureAwait(false))
+                await File.ReadAllTextAsync(fixturePath, cancellationToken).ConfigureAwait(false), dxEvidenceJson)
                 ?? throw new InvalidOperationException("The prepared job has no DX answer key.");
             var generations = JsonSerializer.Deserialize<Dictionary<string, string?[]>>(
-                await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+                await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), dxEvidenceJson);
             if (generations is null || !generations.TryGetValue("base", out var baseline) || baseline.Length != fixtures.Count
                 || !generations.TryGetValue("adapter", out var adapter) || adapter.Length != fixtures.Count)
                 throw new InvalidOperationException("The trainer did not produce both sets of held-out DX generations.");
@@ -105,7 +113,7 @@ public sealed partial class ModelTrainingService
         JsonElement call;
         try
         {
-            call = JsonSerializer.Deserialize<JsonElement>(generated);
+            call = JsonSerializer.Deserialize<JsonElement>(generated, dxEvidenceJson);
         }
         catch (JsonException)
         {

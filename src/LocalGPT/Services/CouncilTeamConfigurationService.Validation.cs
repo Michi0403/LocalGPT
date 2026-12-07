@@ -85,7 +85,7 @@ namespace LocalGPT.Services
 
                 role.MinimumAiParticipants = Math.Max(1, role.MinimumAiParticipants);
                 role.MaximumAiParticipants = Math.Max(1, role.MaximumAiParticipants);
-                if ((role.AiSelectionMode is CouncilRoleAiSelectionMode.RandomRange or CouncilRoleAiSelectionMode.AssignedModelsRandomRange) &&
+                if ((role.AiSelectionMode is CouncilRoleAiSelectionMode.RandomRange or CouncilRoleAiSelectionMode.AssignedModelsRandomRange or CouncilRoleAiSelectionMode.NeuralRankedRange) &&
                     role.MinimumAiParticipants > role.MaximumAiParticipants)
                 {
                     throw new InvalidOperationException(
@@ -228,7 +228,7 @@ namespace LocalGPT.Services
                     {
                         if (stepRole.HumanParticipationMode == HumanParticipationMode.HumanOnly)
                             throw new InvalidOperationException($"Workflow step '{step.DisplayName}' cannot use AssignedModelSingle because role '{step.Role}' is human-only.");
-                        if (stepRole.AiSelectionMode is CouncilRoleAiSelectionMode.RandomRange or CouncilRoleAiSelectionMode.AssignedModelsRandomRange)
+                        if (stepRole.AiSelectionMode is CouncilRoleAiSelectionMode.RandomRange or CouncilRoleAiSelectionMode.AssignedModelsRandomRange or CouncilRoleAiSelectionMode.NeuralRankedRange)
                         {
                             throw new InvalidOperationException(
                                 $"Workflow step '{step.DisplayName}' uses AssignedModelSingle, but role '{step.Role}' selects a random subset. Use AllSelected or the all-exact-model provider assignment so the exact assigned model is guaranteed to belong to the role.");

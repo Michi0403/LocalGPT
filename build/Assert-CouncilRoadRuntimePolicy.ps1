@@ -106,8 +106,8 @@ Assert-SourceContract 'src/LocalGPT/Services/CouncilRuntimeService.OllamaRequest
     'configuredContextTokens\s*=\s*Math\.Min\(|current\s*=\s*Math\.Min\(current,\s*modelLimit' `
     'Base budget calculations preserve operator-selected num_ctx and output; model_info context is advisory'
 Assert-SourceContract 'src/LocalGPT/Services/CouncilRuntimeService.OllamaRequestBudget.cs' `
-    '(?s)FitOllamaRequestOutput\(.*?budget\.NumCtx\.GetValueOrDefault\(\) - budget\.EstimatedPromptTokens - margin.*?fittedOutput - visible.*?NumPredict = visible \+ thinking' '' `
-    'Output fitting must reserve prompt and margin and assign visible tokens before thinking'
+    '(?s)FitOllamaRequestOutput\(.*?budget\.NumCtx\.GetValueOrDefault\(\) - budget\.EstimatedPromptTokens - margin.*?policy\.MinimumFittedOutputTokens.*?Math\.Clamp\(availableOutput, minimumVisible, budget\.NumPredict\).*?fittedOutput - visible.*?NumPredict = visible \+ thinking' '' `
+    'Output fitting must honor the configured visible floor within the requested answer budget before assigning thinking tokens'
 Assert-SourceContract 'src/LocalGPT/Services/OllamaThinkingChatClient.Conversation.cs' `
     '(?s)fitContextToRequest && budget\.PromptExceedsMaximum.*?FitOllamaRequestOutput.*?ContextCeiling = budget\.NumCtx' '' `
     'Inference may fit output inside its existing context ceiling while exact benchmark profiles retain their requested allocation'

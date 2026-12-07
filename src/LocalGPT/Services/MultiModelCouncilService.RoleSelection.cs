@@ -382,6 +382,8 @@ namespace LocalGPT.Services
                     return "human only; no AI model";
                 if (role.AiSelectionMode == CouncilRoleAiSelectionMode.AllSelected)
                     return "all selected council AIs";
+                if (role.AiSelectionMode == CouncilRoleAiSelectionMode.NeuralRankedRange)
+                    return "qualified NUTS neural ranking with deterministic fallback";
                 if (role.AiSelectionMode == CouncilRoleAiSelectionMode.AssignedModels)
                     return $"{role.AssignedModelKeys.Count} exact provider-bound AI model(s)";
                 if (role.AiSelectionMode == CouncilRoleAiSelectionMode.AssignedModelsRandomRange)

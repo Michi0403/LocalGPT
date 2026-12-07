@@ -121,8 +121,10 @@ namespace LocalGPT.Services
             var policy = ReadOllamaRequestBudgetPolicy(logger);
             var margin = Math.Max(0, policy.ContextSafetyMarginTokens);
             var availableOutput = (long)budget.NumCtx.GetValueOrDefault() - budget.EstimatedPromptTokens - margin;
-            var fittedOutput = (int)Math.Clamp(availableOutput, 64L, budget.NumPredict);
-            var visible = Math.Clamp(requestedOutput, 64, fittedOutput);
+            var visibleLimit = Math.Clamp(requestedOutput, 64, budget.NumPredict);
+            var minimumVisible = Math.Clamp(policy.MinimumFittedOutputTokens, 64, visibleLimit);
+            var fittedOutput = (int)Math.Clamp(availableOutput, minimumVisible, budget.NumPredict);
+            var visible = Math.Min(visibleLimit, fittedOutput);
             var thinking = thinkingRequested ? fittedOutput - visible : 0;
             var required = budget.EstimatedPromptTokens + visible + thinking + margin;
             logger.LogInformation(

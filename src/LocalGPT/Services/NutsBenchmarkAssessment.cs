@@ -6,7 +6,7 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Validates NUTS scenarios and scores model answers independently of model reviewers.</summary>
-public sealed class NutsBenchmarkAssessment(
+public sealed partial class NutsBenchmarkAssessment(
     ICouncilTeamConfigurationService teams,
     IProviderModelRuntimeService providerModels,
     ILogger<NutsBenchmarkAssessment> logger)
@@ -14,7 +14,7 @@ public sealed class NutsBenchmarkAssessment(
     internal const int MaximumScenarioCharacters = 262_144;
     internal const int MaximumCases = 256;
     internal const int MaximumAnswerProperties = 32;
-    private readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { AllowDuplicateProperties = false };
     private readonly JsonSerializerOptions EditorJsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     internal string Serialize(NutsBenchmarkScenario scenario) => JsonSerializer.Serialize(scenario, EditorJsonOptions);
@@ -43,12 +43,14 @@ public sealed class NutsBenchmarkAssessment(
         if (string.IsNullOrWhiteSpace(scenario.Name) || scenario.Name.Length > 120 || scenario.Cases is not { Count: > 0 and <= MaximumCases })
             throw new ArgumentException($"Provide a scenario name and between 1 and {MaximumCases} cases.");
 
+        ValidateAttachments(scenario.Attachments);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var size = 0;
         foreach (var scenarioCase in scenario.Cases)
         {
             if (scenarioCase is null || string.IsNullOrWhiteSpace(scenarioCase.Name)
                 || scenarioCase.Name.Length > 120 || !names.Add(scenarioCase.Name.Trim())
+                || scenarioCase.Family is { } family && (string.IsNullOrWhiteSpace(family) || family.Length > 120)
                 || string.IsNullOrWhiteSpace(scenarioCase.TeamKey) || scenarioCase.TeamKey.Length > 120
                 || string.IsNullOrWhiteSpace(scenarioCase.Role) || scenarioCase.Role.Length > 120
                 || string.IsNullOrWhiteSpace(scenarioCase.Prompt) || scenarioCase.Prompt.Length > 12_000
@@ -57,7 +59,10 @@ public sealed class NutsBenchmarkAssessment(
                     || pair.Key.Length > 120 || pair.Value.ValueKind == JsonValueKind.Undefined))
                 throw new ArgumentException($"Every case needs a unique name, Council team key, role, prompt and 1–{MaximumAnswerProperties} expected JSON properties.");
 
-            size += scenarioCase.Prompt.Length + scenarioCase.Expected.Sum(pair => pair.Key.Length + pair.Value.GetRawText().Length);
+            var prompt = Exercise(scenarioCase, scenario.Attachments);
+            if (prompt.Length > 12_000)
+                throw new ArgumentException("The case and its attached reference data exceed the 12,000-character exercise limit.");
+            size += prompt.Length + scenarioCase.Expected.Sum(pair => pair.Key.Length + pair.Value.GetRawText().Length);
             if (size > MaximumScenarioCharacters)
                 throw new ArgumentException("The combined case prompts and answer keys exceed the scenario size limit.");
         }
@@ -67,7 +72,7 @@ public sealed class NutsBenchmarkAssessment(
         scenario.Cases.Select(scenarioCase => new ProviderModelBenchmarkTaskDefinition
         {
             Name = scenarioCase.Name.Trim(),
-            Prompt = $"{scenarioCase.Prompt.Trim()}\n\nReturn one JSON object without Markdown or surrounding prose.",
+            Prompt = $"{Exercise(scenarioCase, scenario.Attachments).Trim()}\n\nReturn one JSON object without Markdown or surrounding prose.",
             ExpectJson = true,
             ExpectedJson = scenarioCase.Expected
         }).ToList();
@@ -78,10 +83,19 @@ public sealed class NutsBenchmarkAssessment(
         var definition = JsonSerializer.SerializeToUtf8Bytes(scenario, JsonOptions);
         // Keep scoring, revision attribution and held-out evidence bound to the definition that was dispatched.
         var snapshot = JsonSerializer.Deserialize<NutsBenchmarkScenario>(definition, JsonOptions)!;
+        ValidateDefinition(snapshot);
         report.NutsScenarioName = snapshot.Name.Trim();
         report.NutsScenarioIdentity = new(snapshot.ScenarioId, snapshot.Revision, Convert.ToHexString(SHA256.HashData(definition)));
+        report.NutsCalibrationCases = snapshot.Cases.Select(item => new NutsCalibrationCase(
+            new NutsTaskText(item.TeamKey).Normalized, new NutsTaskText(item.Role).Normalized,
+            item.Family == null ? null : new NutsTaskText(item.Family).Normalized, new NutsTaskText(item.Prompt).Sha256)).ToList();
         if (snapshot.HeldOut)
-            report.NutsHeldOutScenarioSha256 = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(snapshot.Cases, JsonOptions)));
+        {
+            var caseData = snapshot.Attachments is { Count: > 0 }
+                ? JsonSerializer.SerializeToUtf8Bytes(new { snapshot.Cases, snapshot.Attachments }, JsonOptions)
+                : JsonSerializer.SerializeToUtf8Bytes(snapshot.Cases, JsonOptions);
+            report.NutsHeldOutScenarioSha256 = Convert.ToHexString(SHA256.HashData(caseData));
+        }
         return snapshot;
     }
 
@@ -102,7 +116,7 @@ public sealed class NutsBenchmarkAssessment(
                 foreach (var item in role)
                 {
                     var name = item.Name.Trim();
-                    if (!results.TryGetValue(name, out var result) || !string.IsNullOrEmpty(result.Error))
+                    if (!results.TryGetValue(name, out var result) || !string.IsNullOrEmpty(result.Error) || result.NutsAnswerCorrect is null)
                         unmeasured.Add(name);
                     else if (result.NutsAnswerCorrect == true)
                     {
@@ -344,11 +358,9 @@ public sealed class NutsBenchmarkAssessment(
                     return (false, false);
                 normalized = normalized[(firstLine + 1)..^3].Trim();
             }
-            using var document = JsonDocument.Parse(normalized);
+            using var document = JsonDocument.Parse(normalized, new JsonDocumentOptions { AllowDuplicateProperties = false });
             var answer = document.RootElement;
-            var formatValid = answer.ValueKind == JsonValueKind.Object
-                && answer.EnumerateObject().Select(property => property.Name).Distinct(StringComparer.Ordinal).Count()
-                    == answer.EnumerateObject().Count();
+            var formatValid = answer.ValueKind == JsonValueKind.Object;
             return (formatValid, formatValid && expected.All(pair =>
                 answer.TryGetProperty(pair.Key, out var value) && JsonElement.DeepEquals(value, pair.Value)));
         }

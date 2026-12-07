@@ -218,6 +218,7 @@ namespace LocalGPT.Components.Pages
                         protocolResolver: ChatProtocolResolver,
                         promptConfigService: PromptConfigService,
                         functionRegistry: DxAiFunctionRegistry,
+                        functionCatalog: DxAiFunctionCatalog,
                         sessionContext: SessionContext),
                 $"{Catalog.DetectedOllamaSessionPrefix}{DiagnosticRequestedSessionName} @ {CouncilText.TrimEndpoint(endpoint, Logger)}", "Ollama", DiagnosticRequestedSessionName, endpoint);
 

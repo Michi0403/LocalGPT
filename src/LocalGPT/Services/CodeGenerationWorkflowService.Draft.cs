@@ -26,6 +26,7 @@ public sealed partial class CodeGenerationWorkflowService
             var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
             await using var database = db.ConfigureAwait(false);
             var draft = await FindCouncilDraftAsync(db, runId, cancellationToken).ConfigureAwait(false);
+            var createdDraft = false;
             if (operation == "repair")
             {
                 var repaired = await BeginRepairDraftAsync(db, runId, draft, request, cancellationToken).ConfigureAwait(false);
@@ -36,6 +37,7 @@ public sealed partial class CodeGenerationWorkflowService
                 if (operation != "begin")
                     throw new ArgumentException("Begin the Council source draft before taking a file.");
                 draft = await BeginDraftAsync(db, runId, request, cancellationToken).ConfigureAwait(false);
+                createdDraft = true;
             }
 
             if (operation == "amend")
@@ -113,8 +115,11 @@ public sealed partial class CodeGenerationWorkflowService
                     CompletedFiles = plan.Files.Count, FileCount = manifest.Count, ReadyToSubmit = plan.Files.Count == manifest.Count }, null);
             }
 
-            return (new { ReviewId = draft.Id, draft.ProjectId, draft.ProjectRevisionId, RelativePath = nextFile.Key, WorkOrder = nextFile.Value,
-                CompletedFiles = plan.Files.Count, FileCount = manifest.Count, ReadyToSubmit = plan.Files.Count == manifest.Count }, null);
+            return (new CodeGenerationDraftWorkStatus(draft.Id, draft.ProjectId, draft.ProjectRevisionId, nextFile.Key,
+                nextFile.Value, plan.Files.Count, manifest.Count, plan.Files.Count == manifest.Count)
+            {
+                CreatedManifestSha256 = createdDraft ? ComputeDraftManifestHash(manifest) : null
+            }, null);
         }
         catch (OperationCanceledException exception)
         {

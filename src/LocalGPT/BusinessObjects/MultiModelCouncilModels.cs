@@ -7,6 +7,8 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilRequest
     {
+        internal OrganicCouncilTeamDefinition? NativeAssessmentTeam { get; set; }
+
         /// <summary>
         /// Gets or sets the stable run identifier used to identify or correlate this multi model council instance with related application state.
         /// </summary>
@@ -364,6 +366,26 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilResult
     {
+        /// <summary>Native preflight rejected the requested participant roster before model execution.</summary>
+        public const string ParticipantSelectionFailed = "CouncilParticipantSelectionFailed";
+
+        /// <summary>Machine-readable terminal failure reported by the Council engine. Older results omit this field.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? FailureCode { get; set; }
+
+        /// <summary>Classifies this Council result for a goal receipt before retry and delivery decisions.</summary>
+        public GoalExecutionState GetGoalReceiptState(bool requiresDevelopmentArtifact, bool verifiedDevelopmentArtifact, bool requiresVerification)
+        {
+            if (FailureCode is not null)
+                return GoalExecutionState.Failed;
+            if (verifiedDevelopmentArtifact)
+                return GoalExecutionState.Completed;
+            if (requiresDevelopmentArtifact || string.IsNullOrWhiteSpace(FinalAnswer) ||
+                Steps.Any(step => !string.IsNullOrWhiteSpace(step.Error)))
+                return GoalExecutionState.Failed;
+            return requiresVerification ? GoalExecutionState.NeedsVerification : GoalExecutionState.Completed;
+        }
+
         /// <summary>Root chat identity shared by the original Council and its delegated Council runs.</summary>
         /// <value>The originating chat run identifier, or null for a standalone result.</value>
         public Guid? ChatRunId { get; set; }
@@ -475,6 +497,17 @@ namespace LocalGPT.BusinessObjects
         /// </summary>
         /// <value>The project revision identifier value exposed by <see cref="MultiModelCouncilResult"/>.</value>
         public Guid? ProjectRevisionId { get; set; }
+        internal bool AllowProjectKnowledge { get; set; }
+        internal bool CaptureNativeLearning { get; set; }
+        internal HashSet<string> RouteNeutralRoles { get; } = new(StringComparer.Ordinal);
+        internal CouncilExecutionIdentity ExecutionIdentity() => new(ChatRunId ?? RunId, ProjectId, ProjectRevisionId)
+        {
+            ProjectTopicId = ProjectTopicId,
+            AllowProjectKnowledge = AllowProjectKnowledge,
+            CaptureNativeLearning = CaptureNativeLearning,
+            RouteNeutralRoles = RouteNeutralRoles
+        };
+
 
         /// <summary>
         /// Gets or sets the log path used by this multi model council instance to locate the associated file-system resource.
@@ -651,6 +684,8 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilStep
     {
+        public CouncilContextReceipt? ProjectContext { get; set; }
+        internal NutsRouteRevision? ExecutionRoute { get; init; }
         internal const string ChatUnsupportedDiagnostic = "CouncilModelChatUnsupported;";
 
         /// <summary>Whether the harness reported a context-budget failure rather than a model capability result.</summary>
@@ -798,6 +833,9 @@ namespace LocalGPT.BusinessObjects
 
         /// <summary>Service-origin file assignment or inspection receipt, kept separately from model prose.</summary>
         public string FileWorkReceiptJson { get; set; } = string.Empty;
+
+        // Set by the live source coordinator after committing this exact assignment.
+        internal Guid? CommittedFileAssignmentId { get; set; }
 
         /// <summary>
         /// Gets or sets the thinking value that forms part of the multi model council step state consumed or produced by the surrounding workflow.

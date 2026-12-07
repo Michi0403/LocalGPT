@@ -245,6 +245,7 @@ public sealed partial class CodeGenerationWorkflowService
             var source = string.IsNullOrWhiteSpace(error)
                 ? guestReceipt is null ? ExtractAssignedFileSource(visibleContent) : ExtractGuestFileSource(assignment, guestReceipt)
                 : null;
+            bool? fencedResponseValid = guestReceipt is null && string.IsNullOrWhiteSpace(error) ? source is not null : null;
             var diagnostic = error ?? string.Empty;
             if (source is null && string.IsNullOrWhiteSpace(diagnostic))
                 diagnostic = "The author did not return exactly one complete fenced source file.";
@@ -320,6 +321,8 @@ public sealed partial class CodeGenerationWorkflowService
                 }
                 if (await SaveDraftPlanAsync(db, row, plan, cancellationToken).ConfigureAwait(false))
                 {
+                    // Replayed assignments return above. Only the response that won the commit owns this verdict.
+                    current.FencedResponseValid = fencedResponseValid;
                     logger.LogInformation("Council {RunId} source assignment {AssignmentId} committed; accepted={Accepted}.",
                         runId, current.Id, source is not null);
                     return current;

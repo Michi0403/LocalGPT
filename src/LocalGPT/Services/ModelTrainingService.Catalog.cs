@@ -161,7 +161,7 @@ public sealed partial class ModelTrainingService
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         if (!string.Equals(digest, servedDigest.Replace("sha256:", "", StringComparison.OrdinalIgnoreCase), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The manifest digest does not match the served model revision.");
-        using var document = JsonDocument.Parse(bytes);
+        using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
         var layers = document.RootElement.GetProperty("layers").EnumerateArray().ToArray();
         var models = layers.Where(layer => layer.GetProperty("mediaType").GetString() == "application/vnd.ollama.image.model").ToArray();
         if (models.Length != 1 || layers.Any(layer => layer.GetProperty("mediaType").GetString()

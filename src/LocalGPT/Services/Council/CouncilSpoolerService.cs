@@ -27,7 +27,9 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
     /// <summary>
     /// Stores the synchronization primitive that protects concurrent access to persistence gate state owned by <see cref="CouncilSpoolerService"/>.
     /// </summary>
-    private readonly SemaphoreSlim persistenceGate = new(1, 1);
+    private readonly object persistenceGate = new();
+    private long checkpointVersion;
+    private long persistedVersion;
     /// <summary>
     /// Stores the logger used by <see cref="CouncilSpoolerService"/> to record operational diagnostics without coupling callers to logging details.
     /// </summary>
@@ -459,12 +461,19 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
     {
     try
     {
-            if (disposed) return;
-            var next = new CancellationTokenSource();
-            var previous = Interlocked.Exchange(ref pendingPersist, next);
+            CancellationTokenSource? previous;
+            CancellationToken token;
+            lock (mutationGate)
+            {
+                if (disposed) return;
+                previous = pendingPersist;
+                pendingPersist = new CancellationTokenSource();
+                token = pendingPersist.Token;
+                Interlocked.Increment(ref checkpointVersion);
+            }
             previous?.Cancel();
             previous?.Dispose();
-            taskRunner.Run(nameof(CouncilSpoolerService), nameof(PersistAfterDelayAsync), cancellationToken => PersistAfterDelayAsync(cancellationToken), next.Token);
+            taskRunner.Run(nameof(CouncilSpoolerService), nameof(PersistAfterDelayAsync), PersistAfterDelayAsync, token);
     
     }
     catch (Exception __serviceMethodException)
@@ -487,21 +496,28 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
         try
         {
             await Task.Delay(TimingParameters.CouncilSpoolerPersistenceDelayMilliseconds, cancellationToken).ConfigureAwait(false);
-            await persistenceGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                var snapshots = GetSnapshots(includeCompleted: true, take: QueryParameters.CouncilSpoolerCheckpointCount);
-                Directory.CreateDirectory(Path.GetDirectoryName(CheckpointPath)!);
-                var temporary = CheckpointPath + ".tmp";
-                var stream = File.Create(temporary);
-                await using (stream.ConfigureAwait(false))
-                    await JsonSerializer.SerializeAsync(stream, snapshots, JsonOptions, cancellationToken).ConfigureAwait(false);
-                File.Move(temporary, CheckpointPath, overwrite: true);
-            }
-            finally { persistenceGate.Release(); }
+            PersistCheckpoint(cancellationToken);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { logger.LogWarning(ex, "Could not persist the bounded Council spooler checkpoint."); }
+    }
+
+    private void PersistCheckpoint(CancellationToken cancellationToken)
+    {
+        lock (persistenceGate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var version = Interlocked.Read(ref checkpointVersion);
+            if (version == persistedVersion) return;
+            var snapshots = GetSnapshots(includeCompleted: true, take: QueryParameters.CouncilSpoolerCheckpointCount);
+            Directory.CreateDirectory(Path.GetDirectoryName(CheckpointPath)!);
+            var temporary = CheckpointPath + ".tmp";
+            using (var stream = File.Create(temporary))
+                JsonSerializer.Serialize(stream, snapshots, JsonOptions);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, CheckpointPath, overwrite: true);
+            persistedVersion = version;
+        }
     }
 
     /// <summary>
@@ -598,6 +614,7 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
         VisibleContentHtmlEncoded = source.VisibleContentHtmlEncoded,
         FileWorkInstruction = source.FileWorkInstruction,
         FileWorkReceiptJson = source.FileWorkReceiptJson,
+        ProjectContext = source.ProjectContext,
         VerifiedWorkspaceReadMetadataJson = source.VerifiedWorkspaceReadMetadataJson,
         WorkflowStepKey = source.WorkflowStepKey,
         WorkflowRevision = source.WorkflowRevision,
@@ -629,11 +646,19 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
     {
     try
     {
-            disposed = true;
-            var pending = Interlocked.Exchange(ref pendingPersist, null);
+            CancellationTokenSource? pending;
+            lock (mutationGate)
+            {
+                if (disposed) return;
+                disposed = true;
+                pending = pendingPersist;
+                pendingPersist = null;
+            }
             pending?.Cancel();
             pending?.Dispose();
-            persistenceGate.Dispose();
+            // A completed Council may still have a delayed write when the host stops.
+            try { PersistCheckpoint(CancellationToken.None); }
+            catch (Exception ex) { logger.LogWarning(ex, "Could not flush the bounded Council spooler checkpoint on shutdown."); }
     
     }
     catch (Exception __serviceMethodException)

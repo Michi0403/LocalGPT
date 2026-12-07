@@ -248,6 +248,11 @@ public sealed partial class GoalExecutionService
                 };
                 var outcomeKind = reviewableProposal ? StoryProposalOutcome : StoryDraftOutcome;
                 var succeeded = IsVerifiedStoryDelivery(native.Status, reviewableProposal);
+                if (checkpoint.SaveToMemory && native.IsTerminal && observed.Any(item => item.Kind == DispatchedDeliveryRequest &&
+                    item.DeliveryDispatch == result.Dispatch && item.CapabilityKey == PublisherStoryDeliveryStore.Capability))
+                    await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
+                        $"publisher.story.{native.Status.ToString().ToLowerInvariant()}", native.StoryId.ToString("D"),
+                        native.UpdatedUtc.UtcDateTime, cancellationToken).ConfigureAwait(false);
                 var existingOutcome = receipt.Evidence.Find(item => item.Kind == outcomeKind
                     && item.DeliveryDispatch == result.Dispatch);
                 if (existingOutcome is not null && existingOutcome.Source == source && existingOutcome.Succeeded == succeeded)
@@ -283,10 +288,15 @@ public sealed partial class GoalExecutionService
 
             foreach (var result in documents)
             {
-                if (result.Native is not { } native || receipt.Evidence.Any(item => item.Kind == DocumentCreationOutcome &&
-                        item.DeliveryDispatch == result.Dispatch))
+                if (result.Native is not { } native)
                     continue;
-
+                if (checkpoint.SaveToMemory && observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
+                    item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
+                    await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
+                        "publisher.document.created", $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}",
+                        DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
+                if (receipt.Evidence.Any(item => item.Kind == DocumentCreationOutcome && item.DeliveryDispatch == result.Dispatch))
+                    continue;
                 receipt.Evidence.Add(new GoalExecutionEvidence
                 {
                     Kind = DocumentCreationOutcome,

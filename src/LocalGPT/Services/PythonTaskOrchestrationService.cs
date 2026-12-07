@@ -42,6 +42,7 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
     /// Stores the service scope factory dependency used by <see cref="PythonTaskOrchestrationService"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
     private readonly IServiceScopeFactory serviceScopes;
+    private readonly TrainingAttemptMonitor trainingHistory;
     /// <summary>
     /// Keeps the configured fallback limit when the persisted toolchain policy cannot be read.
     /// </summary>
@@ -64,11 +65,13 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
     /// <param name="options">Live runtime options that supply the bounded default maximum number of subprocesses.</param>
     /// <param name="serviceScopes">Service scope factory dependency used by the python task orchestration workflow to provide the corresponding application capability.</param>
     /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
-    public PythonTaskOrchestrationService(PythonNetRuntimeCoordinator embedded, IOptionsMonitor<LocalGPT.BusinessObjects.ConfigurationRoot> options, IServiceScopeFactory serviceScopes, ILogger<PythonTaskOrchestrationService> logger)
+    /// <param name="trainingHistory">Reads durable packaged training attempts for the task monitor.</param>
+    public PythonTaskOrchestrationService(PythonNetRuntimeCoordinator embedded, IOptionsMonitor<LocalGPT.BusinessObjects.ConfigurationRoot> options, IServiceScopeFactory serviceScopes, ILogger<PythonTaskOrchestrationService> logger, TrainingAttemptMonitor trainingHistory)
     {
         this.embedded = embedded;
         this.logger = logger;
         this.serviceScopes = serviceScopes;
+        this.trainingHistory = trainingHistory;
         defaultProcessCapacity = Math.Clamp(options.CurrentValue.PythonCore?.MaxParallelProcessJobs ?? 2, 1, 16);
     }
 
@@ -97,9 +100,12 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
     {
         try
         {
+            var limit = Math.Clamp(maximum, 1, MaximumHistory);
+            var saved = trainingHistory.ReadJobs(limit);
             lock (gate)
-                return jobs.Values.OrderByDescending(item => item.Snapshot.CreatedAtUtc)
-                    .Take(Math.Clamp(maximum, 1, 256)).Select(item => Copy(item.Snapshot)).ToArray();
+                return jobs.Values.Select(item => Copy(item.Snapshot)).Concat(saved).DistinctBy(item => item.JobId)
+                    .OrderByDescending(item => item.CreatedAtUtc).ThenBy(item => item.JobId)
+                    .Take(limit).ToArray();
         }
         catch (Exception ex)
         {
@@ -210,18 +216,18 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
 
     /// <inheritdoc />
     public Task<string> RunPackagedTrainingAsync(Func<Action<PythonTrainingProgress>, CancellationToken, Task<string>> train,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Guid? attemptId = null)
         => RunAdmittedProcessAsync("model-training.lora", ResourceLane(null), (job, token) => train(progress =>
         {
             lock (gate)
                 job.Snapshot.TrainingProgress = progress;
-        }, token), _ => true, cancellationToken, exclusive: true);
+        }, token), _ => true, cancellationToken, exclusive: true, attemptId);
 
     private async Task<TResult> RunAdmittedProcessAsync<TResult>(string operation, string lane,
         Func<JobState, CancellationToken, Task<TResult>> launch, Func<TResult, bool> succeeded,
-        CancellationToken cancellationToken, bool exclusive = false)
+        CancellationToken cancellationToken, bool exclusive = false, Guid? attemptId = null)
     {
-            var job = Register(operation, lane, cancellationToken);
+            var job = Register(operation, lane, cancellationToken, attemptId);
             SemaphoreSlim device;
             lock (gate)
             {
@@ -505,18 +511,19 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
     /// <param name="operation">Non-sensitive operation identifier used for UI and diagnostics.</param>
     /// <param name="lane">Device resource lane reserved by an isolated subprocess or embedded runtime identifier.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
+    /// <param name="attemptId">Durable identifier of a packaged training attempt, when supplied.</param>
     /// <returns>The new linked cancellation source and scheduler-owned monitoring record.</returns>
-    private JobState Register(string operation, string lane, CancellationToken cancellationToken)
+    private JobState Register(string operation, string lane, CancellationToken cancellationToken, Guid? attemptId = null)
     {
         try
         {
         var state = new JobState(new PythonJobSnapshot
         {
-            JobId = Guid.NewGuid(), Operation = operation, Lane = lane, Status = "Queued", CreatedAtUtc = DateTime.UtcNow
+            JobId = attemptId ?? Guid.NewGuid(), Operation = operation, Lane = lane, Status = "Queued", CreatedAtUtc = DateTime.UtcNow
         }, CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
         lock (gate)
         {
-            jobs[state.Snapshot.JobId] = state;
+            jobs.Add(state.Snapshot.JobId, state);
             foreach (var obsolete in jobs.Values.Where(item => item.Snapshot.CompletedAtUtc is not null)
                          .OrderByDescending(item => item.Snapshot.CreatedAtUtc).Skip(MaximumHistory).ToArray())
                 jobs.Remove(obsolete.Snapshot.JobId);
@@ -596,6 +603,7 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
                 JobId = source.JobId, Operation = source.Operation, Lane = source.Lane, Status = source.Status,
                 CreatedAtUtc = source.CreatedAtUtc, StartedAtUtc = source.StartedAtUtc, CompletedAtUtc = source.CompletedAtUtc,
                 CancellationRequested = source.CancellationRequested, Succeeded = source.Succeeded,
+                CanCancel = source.CompletedAtUtc is null && !source.CancellationRequested,
                 TrainingProgress = source.TrainingProgress
             };
         }

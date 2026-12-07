@@ -1,0 +1,352 @@
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.BusinessObjects.EFCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace LocalGPT.Services;
+
+/// <summary>Owns the append-only policy journal. Only the ordinary Council and live sandbox can issue observations.</summary>
+public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMemoryDbContext> database,
+    CouncilLearningCandidateService learning, NutsNeuralRanker ranker, NutsTransferEvaluation transfer)
+{
+    private const string Baseline = "deterministic-configured-role-v1";
+    private const string PlannerComparison = "source-planning-input-v1";
+
+    private string ScopeKey(string team, string role, Guid? project, Guid? revision) =>
+        ranker.Hash(new { Team = team, Role = role, Project = project, Revision = revision });
+
+    private T Read<T>(NutsNeuralRecord record) where T : class =>
+        JsonSerializer.Deserialize<T>(record.Payload) ?? throw new InvalidDataException("A policy journal entry is unreadable.");
+
+    private NutsNeuralRecord? Latest(LocalGptMemoryDbContext db, string scope, string kind) =>
+        db.NutsNeuralRecords.AsNoTracking().Where(x => x.Scope == scope && x.Kind == kind)
+            .OrderByDescending(x => x.Sequence).FirstOrDefault();
+
+    private void Append<T>(LocalGptMemoryDbContext db, string key, string scope, string kind, T payload) =>
+        db.NutsNeuralRecords.Add(new() { Key = key, Scope = scope, Kind = kind, Payload = JsonSerializer.Serialize(payload) });
+
+    private NutsTrainedPolicy LoadPolicy(LocalGptMemoryDbContext db, string? revision)
+    {
+        if (!ranker.IsDigest(revision)) throw new InvalidOperationException("Supply the saved policy SHA-256.");
+        var record = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Key == "policy:" + revision)
+            ?? throw new InvalidOperationException("The selected neural policy does not exist.");
+        var policy = Read<NutsTrainedPolicy>(record);
+        if (ranker.Hash(policy) != revision) throw new InvalidDataException("The policy content differs from its stored revision.");
+        return policy;
+    }
+
+    private bool EqualDigest(string? first, string? second) => !string.IsNullOrEmpty(first) &&
+        string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+
+    private bool CurrentProvenance(LocalGptMemoryDbContext db, NutsTrainedPolicy policy)
+    {
+        var ids = policy.Examples.Select(x => x.EvidenceId).ToArray();
+        var originals = db.CouncilLearningEvidence.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionary(x => x.Id);
+        return policy.Examples.All(x => originals.TryGetValue(x.EvidenceId, out var item) &&
+            x.RunId == item.RunId && x.Route.RouteKey == item.RouteKey && x.Route.ModelRevision == item.ModelRevision &&
+            x.EvidenceKind == item.EvidenceKind && x.Passed == item.Passed && EqualDigest(x.SourceSha256, item.SourceSha256) &&
+            EqualDigest(x.PromptSha256, item.PromptSha256) && policy.Scope.Role == item.Role && policy.Scope.TeamKey == item.TeamKey &&
+            policy.Scope.ProjectId == item.ProjectId && policy.Scope.ProjectRevisionId == item.ProjectRevisionId &&
+            policy.Scope.Evaluator == item.Evaluator && policy.Scope.EvaluatorRevision == item.EvaluatorRevision &&
+            (policy.Scope.Evaluator != GuestEvaluator || GuestTrainingFamily(db, policy.Scope, item) is { } family &&
+                family.Family.Id == x.Family && family.Family.Validation == x.Validation && family.SourceSelection == policy.SourceSelection));
+    }
+
+    private IReadOnlyList<T> Records<T>(LocalGptMemoryDbContext db, string kind, string? scope = null) where T : class =>
+        db.NutsNeuralRecords.AsNoTracking().Where(x => x.Kind == kind && (scope == null || x.Scope == scope))
+            .OrderBy(x => x.Sequence).AsEnumerable().Select(Read<T>).ToArray();
+
+    private sealed record ApprovedOperation(string InputDigest, JsonElement Result);
+
+    internal async Task<JsonElement> ApplyAsync(Guid operation, NutsApprovedPolicyCommand command, CancellationToken token)
+    {
+        if (!learning.Enabled || operation == Guid.Empty)
+            throw new InvalidOperationException("Enable Council learning and approve an exact operation in Human Collaboration.");
+        await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
+        // SQLite's immediate writer transaction serializes allocation, replay and activation with ordinary role resolution.
+        await using var transaction = await db.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        var inputDigest = ranker.Hash(command);
+        var operationKey = "operation:" + operation;
+        var prior = await db.NutsNeuralRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Key == operationKey, token).ConfigureAwait(false);
+        if (prior != null)
+        {
+            var replay = Read<ApprovedOperation>(prior);
+            if (replay.InputDigest != inputDigest) throw new InvalidOperationException("This approval already identifies another action.");
+            return replay.Result;
+        }
+        var scope = command.Scope ?? throw new InvalidOperationException("Supply the exact policy scope.");
+        var supportedEvaluator = scope.Evaluator == GuestEvaluator
+            ? scope.EvaluatorRevision == SessionSandboxRunSnapshot.StdoutEvaluatorRevision
+            : scope.EvaluatorRevision == "1" && scope.Evaluator is ("council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
+                or "council.dx-call.schema" or "council.artifact-source-plan.schema" or "council.source-repair.schema"
+                or "council.source-file.schema");
+        if (string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) || !supportedEvaluator)
+            throw new InvalidOperationException("Select a versioned Council evaluator and exact team and role.");
+        var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
+        object outcome = command.Action switch
+        {
+            "register-guest-training" => RegisterGuestTraining(db, key, scope, command, operation),
+            "train" => Train(db, key, scope, command, token),
+            "freeze" => Freeze(db, key, scope, command, operation),
+            "assess" or "activate" => Assess(db, key, scope, command, operation),
+            "rollback" => Rollback(db, key, command, operation),
+            _ => throw new InvalidOperationException("Unknown policy operation.")
+        };
+        var result = JsonSerializer.SerializeToElement(outcome);
+        Append(db, operationKey, key, "approval", new ApprovedOperation(inputDigest, result));
+        await db.SaveChangesAsync(token).ConfigureAwait(false);
+        await transaction.CommitAsync(token).ConfigureAwait(false);
+        return result;
+    }
+
+    private object Train(LocalGptMemoryDbContext db, string key, NutsPolicyScope scope, NutsApprovedPolicyCommand command,
+        CancellationToken token)
+    {
+        if (command.Dataset is not { Count: >= 3 and <= 20000 } dataset || command.Recipe is null ||
+            dataset.Any(x => x == null || string.IsNullOrWhiteSpace(x.Family) || x.Family != x.Family.Trim()))
+            throw new InvalidOperationException("Supply a bounded dataset with a reviewed family and split for every source receipt.");
+        var ids = dataset.Select(x => x.EvidenceId).ToArray();
+        var sources = db.CouncilLearningEvidence.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionary(x => x.Id);
+        var rows = new List<NutsTrainingExample>();
+        var sourceSelections = new HashSet<string?>();
+        foreach (var selection in dataset)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!sources.TryGetValue(selection.EvidenceId, out var item) || item.Passed is not bool passed ||
+                item.EvidenceKind != TrainingEvidenceKind(scope) || item.TeamKey != scope.TeamKey || item.Role != scope.Role ||
+                item.ProjectId != scope.ProjectId || item.ProjectRevisionId != scope.ProjectRevisionId ||
+                item.Evaluator != scope.Evaluator || item.EvaluatorRevision != scope.EvaluatorRevision)
+                throw new InvalidOperationException("A selected receipt lacks an objective result in this exact scope and evaluator revision.");
+            if (scope.Evaluator == GuestEvaluator)
+            {
+                if (GuestTrainingFamily(db, scope, item) is not { } frozen || selection.Family != frozen.Family.Id ||
+                    selection.Validation != frozen.Family.Validation)
+                    throw new InvalidOperationException("Use the live guest verdict with its preregistered family and split.");
+                sourceSelections.Add(frozen.SourceSelection);
+            }
+            rows.Add(new(item.Id, item.RunId, selection.Family, selection.Validation, new(item.RouteKey, item.ModelRevision),
+                item.PromptSha256, item.SourceSha256, passed, item.EvidenceKind));
+        }
+        var reserved = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families);
+        RejectOverlap(rows, reserved);
+        var priorExamples = Records<NutsTrainedPolicy>(db, "policy").SelectMany(x => x.Examples).ToArray();
+        foreach (var group in rows.GroupBy(x => x.Validation))
+        {
+            var otherSplit = priorExamples.Where(x => x.Validation != group.Key).ToArray();
+            var families = otherSplit.Select(x => new NutsTaskText(x.Family).Normalized).ToHashSet();
+            var prompts = otherSplit.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (group.Any(x => families.Contains(new NutsTaskText(x.Family).Normalized) || prompts.Contains(x.PromptSha256)))
+                throw new InvalidOperationException("Keep the historical training and validation assignments of reused task families.");
+        }
+        if (sourceSelections.Count > 1)
+            throw new InvalidOperationException("Use one preregistered source selection contract for the whole candidate.");
+        var policy = ranker.Train(scope, rows, command.Recipe, token) with { SourceSelection = sourceSelections.SingleOrDefault() };
+        var revision = ranker.Hash(policy);
+        if (!db.NutsNeuralRecords.Any(x => x.Key == "policy:" + revision))
+            Append(db, "policy:" + revision, key, "policy", policy);
+        return new { Revision = revision, policy.DatasetSha256, policy.ValidationLogLoss,
+            TrainingExamples = rows.Count(x => !x.Validation), ValidationExamples = rows.Count(x => x.Validation),
+            Status = "Trained candidate" };
+    }
+
+    private void RejectOverlap(IEnumerable<NutsTrainingExample> examples, IEnumerable<NutsTransferFamily> heldOut)
+    {
+        var families = heldOut.ToArray();
+        var ids = families.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet();
+        var hashes = families.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (examples.Any(x => ids.Contains(new NutsTaskText(x.Family).Normalized) || hashes.Contains(x.PromptSha256)))
+            throw new InvalidOperationException("A reviewed family or normalized prompt overlaps a reserved held-out family.");
+    }
+
+    private object Freeze(LocalGptMemoryDbContext db, string key, NutsPolicyScope scope, NutsApprovedPolicyCommand command, Guid operation)
+    {
+        var policy = LoadPolicy(db, command.Policy);
+        var spec = command.Trial ?? throw new InvalidOperationException("Supply the frozen functional trial specification.");
+        if (scope != policy.Scope || !CurrentProvenance(db, policy) || !ranker.IsDigest(spec.ConditionsSha256) || !double.IsFinite(spec.MinimumGain) ||
+            spec.Comparison is not (null or PlannerComparison) || spec.SourceSelection != policy.SourceSelection ||
+            spec.MinimumGain is <= 0 or > 1 || spec.Repetitions is < 3 or > 100 ||
+            string.IsNullOrWhiteSpace(spec.SandboxProviderId) || string.IsNullOrWhiteSpace(spec.LanguageKey) ||
+            string.IsNullOrWhiteSpace(spec.Runtime) || spec.Families is not { Count: >= 51 and <= 10000 } ||
+            spec.Families.Any(x => x == null || string.IsNullOrWhiteSpace(x.Id) || x.Id != x.Id.Trim() ||
+                !ranker.IsDigest(x.PromptSha256) || !ranker.IsDigest(x.ExpectedOutputSha256)) ||
+            spec.Families.DistinctBy(x => new NutsTaskText(x.Id).Normalized).Count() != spec.Families.Count ||
+            spec.Families.DistinctBy(x => x.PromptSha256, StringComparer.OrdinalIgnoreCase).Count() != spec.Families.Count ||
+            spec.Families.Count(x => !x.NegativeControl) < 50 || !spec.Families.Any(x => x.NegativeControl))
+            throw new InvalidOperationException("Freeze 50 independent held-out families, a control, exact guest and per-family stdout contracts, settings, gain and repetitions.");
+        var decision = Latest(db, key, "decision");
+        if (decision != null && Read<NutsPolicyDecision>(decision).Action != "rollback")
+            throw new InvalidOperationException("Close the current trial or active policy before freezing a new comparison.");
+        var families = spec.Families.Select(x => new NutsTransferFamily(x.Id, x.PromptSha256, x.NegativeControl)).ToArray();
+        RejectOverlap(Records<NutsTrainedPolicy>(db, "policy").SelectMany(x => x.Examples), families);
+        var priorFamilies = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families).ToArray();
+        var priorIds = priorFamilies.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet();
+        var priorDigests = priorFamilies.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (families.Any(x => priorIds.Contains(new NutsTaskText(x.Id).Normalized) || priorDigests.Contains(x.PromptSha256)))
+            throw new InvalidOperationException("A previous experiment already reserved a proposed family or task.");
+        var trainingFamilies = Records<NutsGuestTrainingPlan>(db, "guest-training-plan").SelectMany(x => x.Specification.Families).ToArray();
+        var trainingIds = trainingFamilies.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet();
+        var trainingPrompts = trainingFamilies.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (families.Any(x => trainingIds.Contains(new NutsTaskText(x.Id).Normalized) || trainingPrompts.Contains(x.PromptSha256)))
+            throw new InvalidOperationException("A proposed held-out family was registered for guest training.");
+        var previousTasks = db.CouncilLearningEvidence.AsNoTracking().Select(x => x.PromptSha256).Distinct().ToList()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        previousTasks.UnionWith(Records<NutsPolicySelection>(db, "selection").Select(x => x.PromptSha256));
+        if (families.Any(x => previousTasks.Contains(x.PromptSha256)))
+            throw new InvalidOperationException("A proposed held-out task already appeared in an ordinary Council.");
+        if (!Records<NutsPolicySelection>(db, "selection", key).Any(x => x.TrialId == null && x.Revision == Baseline &&
+            x.Eligible != null && x.Eligible.ToHashSet().SetEquals(policy.Routes) && EqualDigest(x.ConditionsSha256, spec.ConditionsSha256)))
+            throw new InvalidOperationException("Use the conditions from an observed ordinary single-member Council with the candidate's exact eligible routes.");
+        var manifest = new NutsTransferManifest(1, operation, DateTimeOffset.UtcNow, Baseline, command.Policy!,
+            spec.ConditionsSha256, spec.MinimumGain, spec.Repetitions, families);
+        Append(db, "trial:" + operation, key, "trial", new NutsPolicyTrial(manifest, spec));
+        Append(db, "decision:" + operation, key, "decision", new NutsPolicyDecision(Baseline, Baseline, operation, spec.ConditionsSha256, "freeze"));
+        return new { TrialId = operation, Candidate = command.Policy, PlannedRuns = 2L * families.Length * spec.Repetitions };
+    }
+
+    private object Rollback(LocalGptMemoryDbContext db, string key, NutsApprovedPolicyCommand command, Guid operation)
+    {
+        var record = Latest(db, key, "decision") ?? throw new InvalidOperationException("No policy or trial exists in this role.");
+        var prior = Read<NutsPolicyDecision>(record);
+        if (command.TrialId != prior.TrialId) throw new InvalidOperationException("The approved trial is no longer current.");
+        if (prior.Action != "rollback")
+            Append(db, "decision:" + operation, key, "decision", new NutsPolicyDecision(Baseline, prior.Policy, prior.TrialId, prior.ConditionsSha256, "rollback"));
+        return new { Active = Baseline, RolledBack = prior.Policy, prior.TrialId };
+    }
+
+    private object Assess(LocalGptMemoryDbContext db, string key, NutsPolicyScope scope, NutsApprovedPolicyCommand command, Guid operation)
+    {
+        var decision = Read<NutsPolicyDecision>(Latest(db, key, "decision") ?? throw new InvalidOperationException("No trial exists."));
+        if (command.TrialId != decision.TrialId || decision.Action == "rollback")
+            throw new InvalidOperationException("This trial has been closed or replaced.");
+        var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + decision.TrialId));
+        var trained = LoadPolicy(db, trial.Manifest.CandidateRevision);
+        if (trained.Scope != scope || !CurrentProvenance(db, trained)) throw new InvalidOperationException("The candidate scope or source evidence changed.");
+        var receipts = Records<NutsSandboxObservation>(db, "effect", key).Where(x => x.Binding.ExperimentId == decision.TrialId)
+            .ToDictionary(x => x.Binding.CouncilRunId);
+        var choices = Records<NutsPolicySelection>(db, "selection", key).Where(x => x.TrialId == decision.TrialId).ToArray();
+        var plannerComparison = trial.Specification.Comparison == PlannerComparison;
+        var differingInputs = plannerComparison ? [] : choices.Where(x => receipts.ContainsKey(x.RunId)).GroupBy(x => x.Family!)
+            .Where(group => group.Select(x => receipts[x.RunId].Binding.InputConditionsSha256)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        var comparableRuns = new HashSet<Guid>();
+        var sameModelRuns = new HashSet<Guid>();
+        var comparablePairs = 0;
+        var changedModelPairs = 0;
+        var pairsMissingPlanningInput = 0;
+        if (plannerComparison)
+        {
+            var planningInputs = Records<NutsPlanningInput>(db, "planning-input", key)
+                .Where(x => x.TrialId == decision.TrialId).ToDictionary(x => x.CouncilRunId);
+            foreach (var pair in choices.GroupBy(x => (x.Family, x.Repetition)))
+            {
+                if (pair.ToArray() is not [var first, var second] || first.Candidate == second.Candidate) continue;
+                if (!planningInputs.TryGetValue(first.RunId, out var firstInput) || !planningInputs.TryGetValue(second.RunId, out var secondInput))
+                {
+                    pairsMissingPlanningInput++;
+                    continue;
+                }
+                if (!EqualDigest(firstInput.InputSha256, secondInput.InputSha256) ||
+                    !EqualDigest(firstInput.OtherRolesSha256, secondInput.OtherRolesSha256))
+                {
+                    differingInputs.Add(first.Family!);
+                    continue;
+                }
+                comparablePairs++;
+                comparableRuns.Add(first.RunId);
+                comparableRuns.Add(second.RunId);
+                if (EqualDigest(first.Selected.Single().ModelRevision, second.Selected.Single().ModelRevision))
+                {
+                    sameModelRuns.Add(first.RunId);
+                    sameModelRuns.Add(second.RunId);
+                }
+                else changedModelPairs++;
+            }
+        }
+        var outcomes = choices.Select(x =>
+        {
+            receipts.TryGetValue(x.RunId, out var receipt);
+            var comparable = plannerComparison ? comparableRuns.Contains(x.RunId) : !differingInputs.Contains(x.Family!);
+            return new NutsTransferOutcome(x.Family!, x.Repetition, x.Candidate, x.RunId,
+                receipt?.Binding.GuestRunId.ToString() ?? "unmeasured:" + x.RunId, x.StartedUtc,
+                x.Revision, x.ConditionsSha256, x.PromptSha256, comparable ? receipt?.Passed : null)
+                { SameModelRevisionInBothArms = sameModelRuns.Contains(x.RunId) };
+        }).ToArray();
+        var report = transfer.Evaluate(trial.Manifest, outcomes);
+        if (command.Action == "activate" && report.Qualified && decision.Action != "activate")
+            Append(db, "decision:" + operation, key, "decision", new NutsPolicyDecision(trial.Manifest.CandidateRevision,
+                Baseline, decision.TrialId, decision.ConditionsSha256, "activate"));
+        return new { decision.TrialId, Evaluation = report, FamiliesWithInputDrift = differingInputs.Count,
+            Comparison = trial.Specification.Comparison, ComparablePairs = plannerComparison ? (int?)comparablePairs : null,
+            PairsChangingModel = plannerComparison ? (int?)changedModelPairs : null,
+            PairsMissingPlanningInput = plannerComparison ? (int?)pairsMissingPlanningInput : null,
+            Activated = decision.Action == "activate" || command.Action == "activate" && report.Qualified };
+    }
+
+    internal async Task<object> InspectAsync(NutsPolicyScope scope, int page, CancellationToken token, string? revision = null, Guid? trialId = null)
+    {
+        if (!learning.Enabled || page is < 0 or > 10000) throw new InvalidOperationException("Enable Council learning and choose a valid page.");
+        await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
+        var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
+        if (revision != null && trialId.HasValue) throw new InvalidOperationException("Select one policy revision or frozen trial.");
+        if (revision != null)
+        {
+            var policy = LoadPolicy(db, revision);
+            if (policy.Scope != scope) throw new InvalidOperationException("The selected revision belongs to another scope.");
+            return new
+            {
+                Revision = revision, policy.SchemaVersion, policy.Scope, policy.DatasetSha256, policy.Recipe, policy.ValidationLogLoss,
+                policy.SourceSelection, Feature = "One-hot index of exact provider route and discovered model revision",
+                Target = scope.Evaluator == GuestEvaluator ? "Probability of matching the predeclared isolated guest stdout"
+                    : "Probability of passing the reviewed versioned structured-response evaluator",
+                ProvenanceCurrent = CurrentProvenance(db, policy), Page = page, ExampleCount = policy.Examples.Count,
+                Examples = policy.Examples.Skip(page * 50).Take(50), RouteCount = policy.Routes.Count,
+                Routes = policy.Routes.Select((route, i) => new { Route = route, InputWeights = policy.Weights.Input[i] }).Skip(page * 50).Take(50),
+                policy.Weights.HiddenBias, OutputWeights = policy.Weights.Output, policy.Weights.OutputBias
+            };
+        }
+        if (trialId.HasValue)
+        {
+            var trialRecord = await db.NutsNeuralRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Scope == key &&
+                x.Key == "trial:" + trialId.Value, token).ConfigureAwait(false);
+            if (trialRecord == null) throw new InvalidOperationException("The selected trial does not exist in this scope.");
+            var trial = Read<NutsPolicyTrial>(trialRecord);
+            if (LoadPolicy(db, trial.Manifest.CandidateRevision).Scope != scope) throw new InvalidOperationException("The trial evaluator scope differs.");
+            return new
+            {
+                trial.Manifest.Id, trial.Manifest.SchemaVersion, trial.Manifest.FrozenAtUtc, trial.Manifest.BaselineRevision,
+                trial.Manifest.CandidateRevision, trial.Manifest.ConditionsSha256, trial.Manifest.MinimumGain, trial.Manifest.Repetitions,
+                trial.Specification.SandboxProviderId, trial.Specification.LanguageKey, trial.Specification.Runtime,
+                trial.Specification.Comparison, trial.Specification.SourceSelection, Page = page,
+                FamilyCount = trial.Specification.Families.Count, Families = trial.Specification.Families.Skip(page * 50).Take(50)
+            };
+        }
+        var kind = TrainingEvidenceKind(scope);
+        var evidence = await db.CouncilLearningEvidence.AsNoTracking().Where(x => x.TeamKey == scope.TeamKey && x.Role == scope.Role &&
+                x.ProjectId == scope.ProjectId && x.ProjectRevisionId == scope.ProjectRevisionId && x.Evaluator == scope.Evaluator &&
+                x.EvaluatorRevision == scope.EvaluatorRevision && x.EvidenceKind == kind && x.Passed != null && x.ModelRevision != "")
+            .OrderBy(x => x.Id).Skip(page * 50).Take(50)
+            .ToListAsync(token).ConfigureAwait(false);
+        var journal = await db.NutsNeuralRecords.AsNoTracking().Where(x => x.Scope == key)
+            .OrderByDescending(x => x.Sequence).Skip(page * 50).Take(50).ToListAsync(token).ConfigureAwait(false);
+        return new { Scope = scope, Page = page, AdmissionCandidates = evidence.Select(x =>
+        {
+            var family = scope.Evaluator == GuestEvaluator ? GuestTrainingFamily(db, scope, x) : null;
+            return new { x.Id, x.RunId, x.RouteKey, x.ModelRevision, x.PromptSha256, x.SourceSha256, x.Passed, x.ObservedUtc,
+                Family = family?.Family.Id, Validation = family?.Family.Validation, SourceSelection = family?.SourceSelection };
+        }).ToArray(), History = journal.Select(x => new
+        {
+            x.Sequence, x.Key, x.Kind, Detail = x.Kind switch
+            {
+                "selection" => (object)Read<NutsPolicySelection>(x),
+                "draft-project" => Read<NutsDraftProjectBinding>(x),
+                "terminal-source" => Read<NutsTerminalSource>(x),
+                "planning-input" => Read<NutsPlanningInput>(x),
+                "claim" => Read<NutsSandboxBinding>(x),
+                "effect" => Read<NutsSandboxObservation>(x),
+                "decision" => Read<NutsPolicyDecision>(x),
+                "approval" => Read<ApprovedOperation>(x).Result,
+                _ => null
+            }
+        }) };
+    }
+}

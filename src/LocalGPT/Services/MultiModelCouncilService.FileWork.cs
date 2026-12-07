@@ -97,6 +97,9 @@ public sealed partial class MultiModelCouncilService
             var progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
             if (progress is null)
             {
+                var planAuthority = result.RouteNeutralRoles.Contains(planStep.Role)
+                    ? JsonSerializer.Deserialize<JsonElement>(councilText.FileWorkAuthorityForModel(JsonSerializer.Serialize(technicalAuthority), true))
+                    : technicalAuthority;
                 var planDiagnostic = string.Empty;
                 var previousCandidate = string.Empty;
                 var attemptedArchitects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -115,7 +118,7 @@ public sealed partial class MultiModelCouncilService
                         if (!ordinaryRoute || alternativeRouteObserved || uncertainBegin ||
                             (await deferredDxAiInvocations.GetForRunAsync(result.RunId, cancellationToken).ConfigureAwait(false)).Count != 0)
                             break;
-                        var decision = await aiHelpEscalator.ReportAttemptAsync(new AiHelpAttemptReport
+                        var decision = await ReportCouncilHelpAsync(result, round, planStep.Phase, new AiHelpAttemptReport
                         {
                             TaskId = $"council:{result.RunId:N}:source-manifest", AttemptId = Guid.NewGuid(),
                             CouncilRunId = result.RunId, Task = goal[..Math.Min(goal.Length, 2000)],
@@ -143,7 +146,7 @@ public sealed partial class MultiModelCouncilService
                         runtimePolicy.GetString("CouncilFileWorkPlanPacketInstruction") + "\n" + JsonSerializer.Serialize(new
                         {
                             Goal = goal, RequiredDotNetTargets = requiredTargets, ExcludeDevExpress = excludeDevExpress,
-                            TechnicalAuthority = technicalAuthority, HumanDecisions = sourceDecisions,
+                            TechnicalAuthority = planAuthority, HumanDecisions = sourceDecisions,
                             BoundProjectId = result.ProjectId, BoundProjectRevisionId = result.ProjectRevisionId,
                             ExistingSourceAvailable = existingSourceAvailable,
                             SourceRouteInstruction = runtimePolicy.GetString("CouncilFileWorkSourceRouteInstruction"),
@@ -157,15 +160,24 @@ public sealed partial class MultiModelCouncilService
                     var replies = await RunFileWorkPhaseAsync(result, request, planStep, baseUri, routes, [architect],
                         round++, planStep.Phase, _ => prompt, modelRoutes, maxParallelModels, keepAlive, ollamaNumGpu,
                         maxContextTokens, modelTimeoutSeconds, null, cancellationToken).ConfigureAwait(false);
+                    if (attempt == 0 && planStep.Role == generateStep.Role && replies is [var firstPlan])
+                        neuralPolicies.ObservePlanningInput(request, result, team.Key, planStep.Role, firstPlan, roleAssignments);
                     var reply = replies.LastOrDefault(item => string.IsNullOrWhiteSpace(item.Error));
                     if (reply is null)
                     {
                         planDiagnostic = replies.LastOrDefault()?.Error ?? runtimePolicy.GetString("CouncilFileWorkNoPlanNotice");
                         continue;
                     }
+                    var parsedManifestObject = false;
+                    var validatingProposal = true;
                     try
                     {
                         var explicitPlan = new Dictionary<string, JsonElement>(ReadFileWorkJson<Dictionary<string, JsonElement>>(ReadFileWorkAnswer(reply)), StringComparer.OrdinalIgnoreCase);
+                        parsedManifestObject = true;
+                        validatingProposal = false;
+                        await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
+                            "council.source-manifest.json", true, cancellationToken).ConfigureAwait(false);
+                        validatingProposal = true;
                         if (!explicitPlan.TryGetValue("draftWorkspaceMode", out var workspaceMode) || workspaceMode.ValueKind != JsonValueKind.String)
                             throw new ArgumentException("Choose one explicit workspace mode.");
                         if (workspaceMode.GetString() == "ExistingRepository" && !existingSourceAvailable)
@@ -177,12 +189,15 @@ public sealed partial class MultiModelCouncilService
                             return null; // Existing staged-repository approval workflow remains authoritative.
                         if (plan.DraftWorkspaceMode == "HyperlightProject")
                             return runtimePolicy.GetString("CouncilFileWorkGuestProjectUnsupportedNotice");
+                        // Provisioning and role permissions are properties of the host, not the architect's proposal.
+                        validatingProposal = false;
                         if (plan.DraftWorkspaceMode == "HyperlightSourceDraft" && generationPolicy.IsStrict &&
                             generationPolicy.AutomaticFunctionAllowList is { } guestAllowed && !guestAllowed.Contains("session.sandbox.run"))
                             throw new ArgumentException("The configured strict generation role does not permit isolated script execution.");
                         if (plan.DraftWorkspaceMode == "HyperlightSourceDraft" && !fileWorkSandboxes.Languages.Any(language => language.Key == plan.DraftGuestLanguageKey &&
                             fileWorkSandboxes.RuntimeReadiness.Any(runtime => runtime.Runtime == language.Runtime && runtime.Provisioned)))
                             throw new ArgumentException("The selected isolated guest runtime is not provisioned.");
+                        validatingProposal = true;
                         if (plan.DraftWorkspaceMode is not ("ReviewedSourceDraft" or "HyperlightSourceDraft"))
                             throw new ArgumentException("Unknown workspace mode.");
                         plan.Goal = goal;
@@ -202,17 +217,19 @@ public sealed partial class MultiModelCouncilService
                             draftSharedContract = plan.DraftSharedContract, draftDependencies = plan.DraftDependencies ?? new Dictionary<string, List<string>>(),
                             outputs = plan.Outputs };
                         var candidate = JsonSerializer.Serialize(beginParameters);
+                        validatingProposal = false;
                         if (!attemptedManifests.Add(candidate))
                             throw new ArgumentException(runtimePolicy.GetString("CouncilFileWorkRepeatedManifestNotice"));
                         beginAttempted = true;
                         uncertainBegin = true;
                         var created = await InvokeFileWorkFunctionAsync(result, request, round - 1, planStep.Phase,
                             "codegen.review.create", beginParameters, cancellationToken).ConfigureAwait(false);
+                        // A rejected or interrupted gateway may already have persisted a draft.
+                        progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
+                        await learningCandidates.ObserveManifestAdmissionAsync(request, result, reply, created, progress, cancellationToken).ConfigureAwait(false);
                         if (!created.Succeeded)
                         {
                             planDiagnostic = created.Error ?? created.Status;
-                            // A rejected or interrupted gateway may already have persisted a draft.
-                            progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
                             if (progress is not null) break;
                             var retryNotice = runtimePolicy.GetString("CouncilFileWorkManifestRetryNotice") + " " + planDiagnostic;
                             result.Warnings.Add(retryNotice);
@@ -229,13 +246,22 @@ public sealed partial class MultiModelCouncilService
                                 previousCandidate = rejectedProposal;
                             continue;
                         }
-                        progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
-                        if (progress is not null) break;
+                        if (progress is not null)
+                        {
+                            neuralPolicies.ObserveDraftProject(request, result, team.Key, progress);
+                            break;
+                        }
                         uncertainBegin = true; // Success without persisted state is not a safe replay signal.
                         break;
                     }
                     catch (Exception exception) when (exception is JsonException or ArgumentException)
                     {
+                        if (validatingProposal)
+                            await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
+                                CouncilLearningCandidateService.ManifestAdmissionEvaluator, false, cancellationToken).ConfigureAwait(false);
+                        if (!parsedManifestObject)
+                            await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
+                                "council.source-manifest.json", false, cancellationToken).ConfigureAwait(false);
                         planDiagnostic = exception is JsonException jsonError
                             ? $"Invalid JSON field: {jsonError.Path ?? "root"}." : exception.Message;
                         logger.LogInformation("Council {RunId} architect returned an invalid source manifest; diagnostic category {Category}.", result.RunId, exception.GetType().Name);
@@ -294,6 +320,8 @@ public sealed partial class MultiModelCouncilService
                                 round++, phase, model =>
                                 {
                                     var packet = byModel[model];
+                                    packet = packet with { SharedContract = councilText.FileWorkAuthorityForModel(packet.SharedContract,
+                                        result.RouteNeutralRoles.Contains(generateStep.Role), sharedContract: true) };
                                     var guest = progress.WorkspaceMode == "HyperlightSourceDraft";
                                     var evidence = guest
                                         ? JsonSerializer.Serialize(new { progress.WorkspaceMode, progress.GuestLanguageKey, RecoveryGuidance = recoveryGuidance, Packet = packet })
@@ -307,6 +335,15 @@ public sealed partial class MultiModelCouncilService
                                     var packet = byModel[step.ModelName];
                                     var receipt = await codeGenerationWorkflow.CompleteDraftFileAsync(result.RunId, packet.Assignment,
                                         step.ModelName, ReadFileWorkAnswer(step), step.Error, cancellationToken).ConfigureAwait(false);
+                                    if (receipt.FencedResponseValid is bool valid)
+                                        await learningCandidates.ObserveAsync(request, result, step, "StructuredResponse",
+                                            "council.source-file.schema", valid, cancellationToken).ConfigureAwait(false);
+                                    if (receipt.FencedResponseValid == true && !string.IsNullOrWhiteSpace(receipt.Sha256))
+                                    {
+                                        await learningCandidates.ObserveAsync(request, result, step, "CommittedSource",
+                                            "council.source.commit", null, cancellationToken, step.ModelName, receipt.Sha256).ConfigureAwait(false);
+                                        step.CommittedFileAssignmentId = receipt.Id;
+                                    }
                                     step.FileWorkReceiptJson = JsonSerializer.Serialize(new { receipt.RelativePath, receipt.Id, receipt.Sha256, receipt.Diagnostic });
                                     step.VisibleContent += "\n\n" + System.Net.WebUtility.HtmlEncode(step.FileWorkReceiptJson);
                                     if (string.IsNullOrWhiteSpace(receipt.Sha256) && string.IsNullOrWhiteSpace(step.Error))
@@ -339,7 +376,8 @@ public sealed partial class MultiModelCouncilService
                                     .FirstOrDefault();
                                 if (reviewer is not null)
                                 {
-                                    reviewPackets.Add(reviewer, inspection);
+                                    reviewPackets.Add(reviewer, inspection with { SharedContract = councilText.FileWorkAuthorityForModel(
+                                        inspection.SharedContract, result.RouteNeutralRoles.Contains(curateStep.Role), sharedContract: true) });
                                     attemptedInspections.Add((inspection.DraftId, inspection.Path, inspection.Sha256, JsonSerializer.Serialize(inspection.DependencyHashes.OrderBy(pair => pair.Key)), reviewer));
                                 }
                             }
@@ -351,6 +389,7 @@ public sealed partial class MultiModelCouncilService
                                     async step =>
                                     {
                                         var inspection = reviewPackets[step.ModelName];
+                                        var validatedEnvelope = false;
                                         try
                                         {
                                             if (!string.IsNullOrWhiteSpace(step.Error)) return;
@@ -364,13 +403,22 @@ public sealed partial class MultiModelCouncilService
                                             if (decision.Sha256 != inspection.Sha256 || (decision.Accepted == false && string.IsNullOrWhiteSpace(decision.Diagnostic)))
                                                 throw new ArgumentException("The inspection did not bind a valid decision to the exact candidate.");
                                             decision.Reviewer = step.ModelName;
+                                            validatedEnvelope = true;
+                                            await learningCandidates.ObserveAsync(request, result, step, "StructuredResponse",
+                                                "council.source-inspection.schema", true, cancellationToken, inspection.Author, inspection.Sha256).ConfigureAwait(false);
                                             var independentCount = curatorRoutes.Count(model => !string.Equals(model, inspection.Author, StringComparison.OrdinalIgnoreCase));
                                             await codeGenerationWorkflow.RecordDraftInspectionAsync(result.RunId, reviewPackets[step.ModelName],
                                                 decision, Math.Max(1, Math.Min(policy.RequiredNegativeInspections, independentCount)), cancellationToken).ConfigureAwait(false);
                                             step.FileWorkReceiptJson = JsonSerializer.Serialize(new { inspection.Path, inspection.DraftId, decision.Sha256, decision.Accepted, decision.Diagnostic, decision.Reviewer });
+                                            await learningCandidates.ObserveAsync(request, result, step, "IndependentReview",
+                                                decision.Accepted == true ? "council.source-inspection.accepted" : "council.source-inspection.criticized",
+                                                null, cancellationToken, inspection.Author, inspection.Sha256).ConfigureAwait(false);
                                         }
                                         catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidOperationException)
                                         {
+                                            if (!validatedEnvelope && exception is (ArgumentException or JsonException))
+                                                await learningCandidates.ObserveAsync(request, result, step, "StructuredResponse",
+                                                    "council.source-inspection.schema", false, cancellationToken, inspection.Author, inspection.Sha256).ConfigureAwait(false);
                                             logger.LogWarning("Council inspection of {Path} returned no valid decision ({Category}); the source candidate remains unchanged.", inspection.Path, exception.GetType().Name);
                                             step.FileWorkReceiptJson = JsonSerializer.Serialize(new { inspection.Path, inspection.DraftId, inspection.Sha256, Accepted = (bool?)null, Error = exception.GetType().Name, Diagnostic = exception.Message });
                                         }
@@ -392,7 +440,7 @@ public sealed partial class MultiModelCouncilService
                         if (draftRecoveryPass < Math.Max(0, policy.MaximumDraftRecoveryPasses) && progress.IsDraft &&
                             progress.WorkspaceMode == "ReviewedSourceDraft" && progress.MissingPaths.Count > 0)
                         {
-                            var recovery = await aiHelpEscalator.ReportAttemptAsync(new AiHelpAttemptReport
+                            var recovery = await ReportCouncilHelpAsync(result, round, generateStep.Phase, new AiHelpAttemptReport
                             {
                                 TaskId = $"council:{result.RunId:N}:draft:{progress.ReviewId:N}", AttemptId = Guid.NewGuid(),
                                 CouncilRunId = result.RunId, Task = string.Join("; ", progress.MissingPaths).Length > 2000
@@ -551,6 +599,8 @@ public sealed partial class MultiModelCouncilService
                 {
                     // An unusable repair answer ends the repair attempts like an empty one; the persisted draft,
                     // approvals and build evidence stay authoritative instead of aborting the whole file work.
+                    await learningCandidates.ObserveAsync(request, result, repairReply, "StructuredResponse",
+                        "council.source-repair.schema", false, cancellationToken).ConfigureAwait(false);
                     logger.LogWarning(exception, "Council {RunId} build repair answer was not a path-to-work-order JSON object.", result.RunId);
                     var notice = runtimePolicy.GetString("CouncilFileWorkIncompleteNotice") + "\n" + exception.Message;
                     result.Warnings.Add(notice);
@@ -558,7 +608,10 @@ public sealed partial class MultiModelCouncilService
                     request.StreamUpdate?.Invoke("\n\n> " + System.Net.WebUtility.HtmlEncode(notice) + "\n\n");
                     break;
                 }
-                if (repair.Count == 0 || repair.Values.Any(string.IsNullOrWhiteSpace) ||
+                var repairSchemaValid = repair.Count > 0 && repair.Values.All(value => !string.IsNullOrWhiteSpace(value));
+                await learningCandidates.ObserveAsync(request, result, repairReply, "StructuredResponse",
+                    "council.source-repair.schema", repairSchemaValid, cancellationToken).ConfigureAwait(false);
+                if (!repairSchemaValid ||
                     progress.CompletedFiles.Count + repair.Keys.Count(path => !progress.CompletedFiles.ContainsKey(path)) > Math.Max(1, policy.MaximumManifestFiles)) break;
                 var reopened = await InvokeFileWorkFunctionAsync(result, request, round, generateStep.Phase, "codegen.review.create",
                     new { draftOperation = "repair", draftRepairReviewId = progress.ReviewId,
@@ -653,7 +706,7 @@ public sealed partial class MultiModelCouncilService
         try
         {
             var value = answer.Trim();
-            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { AllowDuplicateProperties = false };
             if (value.StartsWith('{') && value.EndsWith('}'))
                 return JsonSerializer.Deserialize<T>(value, options) ?? throw new JsonException("Missing structured work response.");
             var lines = value.Split('\n');
@@ -683,7 +736,7 @@ public sealed partial class MultiModelCouncilService
     {
         try
         {
-            using var scope = ambientContext.PushCouncil(result.RunId, round, phase, executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId));
+            using var scope = ambientContext.PushCouncil(result.RunId, round, phase, executionIdentity: result.ExecutionIdentity());
             var startedAt = DateTime.UtcNow;
             var outcome = await fileWorkFunctions.InvokeAsync(functionName, new DxAiFunctionInvocationRequest
             {

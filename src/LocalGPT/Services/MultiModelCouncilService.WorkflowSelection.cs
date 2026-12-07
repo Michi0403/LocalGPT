@@ -555,6 +555,13 @@ namespace LocalGPT.Services
                             normalizedRole,
                             pool,
                             selectedCount);
+                        if (definition.AiSelectionMode == CouncilRoleAiSelectionMode.NeuralRankedRange)
+                        {
+                            var choice = neuralPolicies.Select(request, result, team, normalizedRole, pool, selectedAiParticipants);
+                            selectedAiParticipants = choice.Models;
+                            if (!result.ModelSelectionReasons.Contains(choice.Reason))
+                                result.ModelSelectionReasons.Add(choice.Reason);
+                        }
                     }
 
                     var assignment = new CouncilRoleRuntimeAssignment(normalizedRole, definition, selectedAiParticipants);

@@ -28,4 +28,18 @@ public sealed class RuntimeCapabilityDirectorySnapshot
     /// </summary>
     /// <value>The warnings value exposed by <see cref="RuntimeCapabilityDirectorySnapshot"/>.</value>
     public List<string> Warnings { get; set; } = [];
+
+    /// <summary>Pairs runtime descriptors with the persisted DX policies that allow their names and descriptions to reach a model.</summary>
+    /// <returns>Descriptors visible to AI clients before workflow-specific eligibility and ranking.</returns>
+    public IReadOnlyList<(DxaichatFunctionInfo Function, DxAiFunctionCatalogEntry Policy)> GetAiExposedFunctions()
+    {
+        var enabled = CatalogEntries
+            .Where(entry => entry.CatalogKey.StartsWith("dx:", StringComparison.OrdinalIgnoreCase) &&
+                            entry.IsAvailable && entry.IsEnabled && entry.ExposeToAiChat)
+            .ToDictionary(entry => entry.FunctionName, StringComparer.OrdinalIgnoreCase);
+        return Functions
+            .Where(function => function.AvailableToAi && enabled.ContainsKey(function.Name))
+            .Select(function => (function, enabled[function.Name]))
+            .ToList();
+    }
 }

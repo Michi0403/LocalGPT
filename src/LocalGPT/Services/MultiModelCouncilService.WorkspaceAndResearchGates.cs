@@ -128,16 +128,19 @@ namespace LocalGPT.Services
         }
 
         /// <summary>Reads actual persisted Council Knowledge and runtime-regex inventory before the research judge requests outside sources.</summary>
+        /// <param name="includeGlobalKnowledge">Allows references that have no project link.</param>
         /// <param name="cancellationToken">Cancellation token for database-backed local evidence retrieval.</param>
         /// <returns>Local evidence receipt; missing stores are explicitly reported as unverified.</returns>
-        private async Task<string> BuildLocalResearchEvidenceReceiptAsync(CancellationToken cancellationToken)
+        private async Task<string> BuildLocalResearchEvidenceReceiptAsync(bool includeGlobalKnowledge, CancellationToken cancellationToken)
         {
             try
             {
                 var briefing = new System.Text.StringBuilder();
                 briefing.AppendLine("## Mandatory local research preflight (service-observed, not a model assertion)");
-                var entries = await knowledgeService.GetEntriesAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                briefing.AppendLine($"Council Knowledge database queried: {entries.Count:n0} recently available entry/entries. These are learned records, NOT automatic compiler/source authority.");
+                var entries = includeGlobalKnowledge ? await knowledgeService.GetGlobalReferenceEntriesAsync(cancellationToken: cancellationToken).ConfigureAwait(false) : [];
+                briefing.AppendLine(includeGlobalKnowledge
+                    ? $"Council Knowledge database queried: {entries.Count:n0} recently available entries."
+                    : "Global Council Knowledge excluded by the request context policy.");
                 var maximumDisplayed = runtimePolicy.GetJson<ChatUploadWorkspaceRuntimeParameters>("ChatUploadWorkspaceRuntimeParametersJson").DefaultWorkspaceListCount;
                 foreach (var entry in entries.Take(Math.Max(1, maximumDisplayed)))
                 {
@@ -347,7 +350,7 @@ namespace LocalGPT.Services
                     return string.Empty;
 
                 var pendingFunction = definition.WaitForDeferredApprovalsBeforeNextStep ? null : "council.x.revisit";
-                using var councilScope = ambientContext.PushCouncil(result.RunId, round, phase, executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId));
+                using var councilScope = ambientContext.PushCouncil(result.RunId, round, phase, executionIdentity: result.ExecutionIdentity());
                 var outcomes = new List<DeferredDxAiExecutionOutcome>();
                 var waitingStepAdded = false;
                 while (true)

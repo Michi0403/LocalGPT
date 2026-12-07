@@ -1,0 +1,251 @@
+@implements IDisposable
+@inject CouncilLearningCandidateService Candidates
+@inject NutsNeuralPolicyService NeuralPolicies
+@inject ISupervisedTaskRunner TaskRunner
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+@inject ILogger<CouncilLearningCandidates> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+@if (Candidates.Enabled)
+{
+    <DxFormLayout CssClass="razor-component-layout-owner">
+        <DxFormLayoutGroup Caption='@T("Council learning candidates")' ColSpanMd="12">
+            <DxFormLayoutItem Caption='@T("Search model, role, team or evaluator")' ColSpanMd="7">
+                <DxTextBox @bind-Text="filter" BindValueMode="BindValueMode.OnInput" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption='@T("Review state")' ColSpanMd="5">
+                <DxComboBox Data="@states" @bind-Value="state" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanMd="12">
+                <Template>
+                    <div aria-live="polite">
+                        @if (error) { <p role="alert">@T("Candidate data could not be loaded or saved.")</p> }
+                        @if (visible.Count == 0) { <p>@T("No candidates match this view.")</p> }
+                    </div>
+                    @foreach (var candidate in visible)
+                    {
+                        var latest = candidate.Evidence[0];
+                        var nativeParameters = latest.EvidenceKind == "NativeParameterValidation";
+                        <details @key="candidate.Id">
+                            <summary>@latest.Role · @latest.RouteKey · @T(candidate.State) · @latest.Evaluator</summary>
+                            <dl>
+                                <dt>@T("Council team")</dt><dd>@latest.TeamKey</dd>
+                                <dt>@T("Model revision")</dt><dd>@(string.IsNullOrEmpty(latest.ModelRevision) ? T("Unavailable") : latest.ModelRevision)</dd>
+                                <dt>@T("Reason")</dt><dd>@T(nativeParameters
+                                    ? "The registry rejected tool arguments before dispatch."
+                                    : "The coordinator rejected a structured response.") @latest.Evaluator (@latest.EvaluatorRevision)</dd>
+                                <dt>@T("Observed history")</dt>
+                                <dd>@candidate.Evidence.Count(item => item.Passed == false) @T("failed") · @candidate.Evidence.Count(item => item.Passed == true) @T("passed")</dd>
+                                <dt>@T("Proposed intervention")</dt><dd>@T(nativeParameters
+                                    ? "Compare the tool arguments with the registered parameter schema and prepare role-specific guidance."
+                                    : "Review a failed response against the required schema and prepare role-specific guidance.")</dd>
+                                <dt>@T("Expected benefit")</dt><dd>@T(nativeParameters
+                                    ? "Fewer calls rejected for invalid arguments."
+                                    : "Fewer invalid responses for this evaluator.")</dd>
+                                <dt>@T("Evaluation required")</dt><dd>@T("Compare the current and proposed guidance on independent held-out tasks using this route and evaluator revision.")</dd>
+                                <dt>@T("Policy approval history")</dt>
+                                <dd>
+                                    <DxButton Text='@T("Check linked policy decisions")' Click="@(() => LoadInterventionsAsync(candidate))" />
+                                    @if (interventions.TryGetValue(candidate.Id, out var linked))
+                                    {
+                                        @if (linked.Count == 0) { <span>@T("No approved training uses these receipts.")</span> }
+                                        @foreach (var entry in linked)
+                                        {
+                                            <p>@T(entry.Status) · <code>@entry.Revision</code>
+                                                @if (entry.TrialId.HasValue) { <span> · @T("Trial") <code>@entry.TrialId</code></span> }
+                                            </p>
+                                            <dl>
+                                                <dt>@T("Training dataset SHA-256")</dt><dd><code>@entry.DatasetSha256</code></dd>
+                                                <dt>@T("Training examples")</dt><dd>@entry.TrainingExamples</dd>
+                                                <dt>@T("Validation examples")</dt><dd>@entry.ValidationExamples</dd>
+                                                <dt>@T("Model routes")</dt><dd>@entry.Routes</dd>
+                                                <dt>@T("Validation log loss")</dt><dd>@entry.ValidationLogLoss.ToString("G5")</dd>
+                                                @if (entry.PlannedRuns.HasValue)
+                                                {
+                                                    <dt>@T("Planned ordinary runs")</dt><dd>@entry.PlannedRuns</dd>
+                                                    <dt>@T("Latest approved assessment")</dt>
+                                                    @if (entry.LastAssessment is { } assessment)
+                                                    {
+                                                        <dd>@T(assessment.Reason) · @assessment.ObservedRuns @T("observed") · @assessment.AssessedRuns @T("measured")</dd>
+                                                    }
+                                                    else { <dd>@T("Awaiting assessment")</dd> }
+                                                }
+                                            </dl>
+                                        }
+                                    }
+                                </dd>
+                                @if (candidate.State == "Snoozed" && candidate.RemindUtc is DateTime reminder)
+                                {
+                                    <dt>@T("Reminder (UTC)")</dt><dd>@reminder.ToString("u")</dd>
+                                }
+                            </dl>
+                            <a href="/database">@T("Review guidance and project permissions in Council Knowledge")</a>
+                            <p><a href="/dx-functions">@T("Inspect evidence and request a policy intervention")</a>
+                                · <code>localgpt.nuts.inspect</code> · <code>localgpt.nuts.policy</code></p>
+                            <ul>
+                                @foreach (var receipt in candidate.Evidence.Take(history.Contains(candidate.Id) ? int.MaxValue : Candidates.SummaryEvidenceCount))
+                                {
+                                    <li><a href="@($"/Chat?rejoinCouncilRunId={receipt.RunId:D}")">@receipt.ObservedUtc.ToString("u") · @receipt.Phase · @T(receipt.Passed == true ? "Passed" : "Failed")</a>
+                                        <br />@T("Receipt ID") <code>@receipt.Id</code>
+                                        @ReceiptDigests(receipt, false)</li>
+                                }
+                            </ul>
+                            @if (candidate.Evidence.Count > Candidates.SummaryEvidenceCount && !history.Contains(candidate.Id))
+                            {
+                                <DxButton Text='@T("Show full response history")' Click="@(() => { history.Add(candidate.Id); })" />
+                            }
+                            <DxButton Text='@T("Load other observations from these runs")' Click="@(() => LoadRelatedAsync(candidate))" />
+                            @if (related.TryGetValue(candidate.Id, out var observations))
+                            {
+                                @if (observations.Count == 0) { <p>@T("No other observations recorded.")</p> }
+                                <ul>
+                                    @foreach (var observation in observations)
+                                    {
+                                        <li><a href="@($"/Chat?rejoinCouncilRunId={observation.RunId:D}")">@observation.ObservedUtc.ToString("u") · @observation.Evaluator</a>
+                                            · @(string.IsNullOrEmpty(observation.RouteKey) ? T("Council team") : observation.RouteKey) @observation.Role
+                                            <br />@T("Receipt ID") <code>@observation.Id</code>
+                                            @ReceiptDigests(observation, true)
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @foreach (var action in actions.Where(choice => choice.State != candidate.State))
+                            {
+                                <DxButton Text="@T(action.Label)" Enabled="@(!saving)" Click="@(() => DecideAsync(candidate, action.State))" />
+                            }
+                        </details>
+                    }
+                    <DxButton Text='@T("Refresh candidates")' Click="RefreshAsync" />
+                    <DxButton Text='@T("Reconcile stored Council evidence")' Click="ReconcileAsync" />
+                    @if (reconciled.HasValue) { <span role="status">@reconciled @T("new observations recovered")</span> }
+                </Template>
+            </DxFormLayoutItem>
+        </DxFormLayoutGroup>
+    </DxFormLayout>
+}
+</div>
+
+@code {
+    private readonly string[] states = ["Open", "All", "Reviewed", "Dismissed", "Snoozed"];
+    private readonly (string State, string Label)[] actions =
+        [("Reviewed", "Mark reviewed"), ("Dismissed", "Dismiss"), ("Snoozed", "Remind me later"), ("Open", "Reopen")];
+    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? reminderTimer;
+    private IReadOnlyList<CouncilLearningCandidate> candidates = [];
+    private readonly HashSet<string> history = [];
+    private readonly Dictionary<string, IReadOnlyList<CouncilLearningEvidence>> related = [];
+    private readonly Dictionary<string, IReadOnlyList<NutsNeuralPolicyService.CandidateIntervention>> interventions = [];
+    private string filter = string.Empty;
+    private string state = "Open";
+    private bool error;
+    private bool saving;
+    private long refreshVersion;
+    private int? reconciled;
+    private IReadOnlyList<CouncilLearningCandidate> visible => Candidates.Filter(candidates, state, filter);
+
+    private string T(string source) => Localization.GetText(source);
+
+    private RenderFragment ReceiptDigests(CouncilLearningEvidence receipt, bool relatedObservation) => @<text>
+        @if (receipt.EvidenceKind == "NativeParameterValidation")
+        {
+            <br />@T("Operation ID SHA-256") <code>@receipt.SourceSha256</code>
+            <br />@T("Parameter schema SHA-256") <code>@receipt.RelatedSourceSha256</code>
+        }
+        else
+        {
+            <br />@T(relatedObservation ? "Source SHA-256" : "Response SHA-256") <code>@receipt.SourceSha256</code>
+            @if (relatedObservation && !string.IsNullOrEmpty(receipt.RelatedSourceSha256))
+            {
+                <br />@T("Related source SHA-256") <code>@receipt.RelatedSourceSha256</code>
+            }
+        }
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Candidates.Changed += OnEvidenceChanged;
+        await ReconcileAsync();
+    }
+
+    private void OnEvidenceChanged()
+    {
+        if (!lifetime.IsCancellationRequested)
+            TaskRunner.Run(nameof(CouncilLearningCandidates), nameof(OnEvidenceChanged),
+                _ => InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); }), lifetime.Token);
+    }
+
+    private async Task RefreshAsync()
+    {
+        var version = ++refreshVersion;
+        try
+        {
+            var result = await Candidates.GetCandidatesAsync(lifetime.Token);
+            if (version != refreshVersion || lifetime.IsCancellationRequested) return;
+            candidates = result;
+            error = false;
+            reminderTimer?.Cancel();
+            reminderTimer?.Dispose();
+            reminderTimer = null;
+            var due = candidates.Where(item => item.State == "Snoozed").Min(item => item.RemindUtc);
+            if (due.HasValue)
+            {
+                reminderTimer = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                var delay = TimeSpan.FromTicks(Math.Clamp((due.Value - DateTime.UtcNow).Ticks, 1, TimeSpan.FromDays(1).Ticks));
+                TaskRunner.Run(nameof(CouncilLearningCandidates), "Reminder", async token =>
+                {
+                    await Task.Delay(delay, token);
+                    await InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+                }, reminderTimer.Token);
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { Logger.LogError(ex, "Loading Council learning candidates failed."); error = true; }
+    }
+
+    private async Task DecideAsync(CouncilLearningCandidate candidate, string next)
+    {
+        saving = true;
+        try { await Candidates.DecideAsync(candidate, next, lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { Logger.LogError(ex, "Saving a Council candidate decision failed."); error = true; }
+        finally { saving = false; }
+    }
+
+    private async Task ReconcileAsync()
+    {
+        var failed = false;
+        try
+        {
+            var count = await Candidates.BackfillAsync(null, lifetime.Token);
+            reconciled = count == 0 ? null : count;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
+        catch (Exception ex) { Logger.LogError(ex, "Recovering Council learning records failed."); failed = true; }
+        await RefreshAsync();
+        error |= failed;
+    }
+
+    private async Task LoadRelatedAsync(CouncilLearningCandidate candidate)
+    {
+        try { related[candidate.Id] = await Candidates.GetRelatedEvidenceAsync(candidate, lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { Logger.LogError(ex, "Loading related Council observations failed."); error = true; }
+    }
+
+    private async Task LoadInterventionsAsync(CouncilLearningCandidate candidate)
+    {
+        try { interventions[candidate.Id] = await NeuralPolicies.GetCandidateInterventionsAsync(candidate, lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { Logger.LogError(ex, "Loading Council candidate policy decisions failed."); error = true; }
+    }
+
+    public void Dispose()
+    {
+        Candidates.Changed -= OnEvidenceChanged;
+        lifetime.Cancel();
+        reminderTimer?.Dispose();
+        lifetime.Dispose();
+    }
+}

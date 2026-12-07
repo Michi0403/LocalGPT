@@ -30,6 +30,18 @@ namespace LocalGPT.Services
         /// <value>The database path value exposed by <see cref="SqliteTableEditorService"/>.</value>
         public string DatabasePath => databaseOptions.DatabasePath;
 
+        /// <inheritdoc />
+        public bool IsLearningJournal(string? tableName) =>
+            string.Equals(tableName, "CouncilLearningEvidence", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(tableName, "CouncilLearningDecisions", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(tableName, "NutsNeuralRecords", StringComparison.OrdinalIgnoreCase);
+
+        private void RequireEditableTable(string tableName)
+        {
+            if (IsLearningJournal(tableName))
+                throw new InvalidOperationException("Learning receipts and decisions are written through Council and Human Collaboration.");
+        }
+
         /// <summary>
         /// Retrieves tables as part of the sqlite table editor service workflow, applying the service's runtime policy, state management, and diagnostics as required.
         /// </summary>
@@ -274,6 +286,7 @@ namespace LocalGPT.Services
         {
             try
             {
+                RequireEditableTable(tableName);
                 if (updates.Count == 0)
                     return;
 
@@ -344,6 +357,7 @@ namespace LocalGPT.Services
         {
             try
             {
+                RequireEditableTable(tableName);
                 await EnsureDatabaseFileAsync(cancellationToken).ConfigureAwait(false);
                 var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
                 await using var configuredConnectionAsyncDisposal = connection.ConfigureAwait(false);
@@ -412,6 +426,7 @@ namespace LocalGPT.Services
         {
             try
             {
+                RequireEditableTable(tableName);
                 await EnsureDatabaseFileAsync(cancellationToken).ConfigureAwait(false);
                 var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
                 await using var configuredConnectionAsyncDisposal = connection.ConfigureAwait(false);

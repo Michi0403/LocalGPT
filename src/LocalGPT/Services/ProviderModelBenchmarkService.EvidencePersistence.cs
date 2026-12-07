@@ -15,7 +15,7 @@ public sealed partial class ProviderModelBenchmarkService
     /// <summary>
     /// Defines the benchmark evidence schema version constant used by <see cref="ProviderModelBenchmarkService"/> so callers and internal logic share the same stable value.
     /// </summary>
-    private const int BenchmarkEvidenceSchemaVersion = 3;
+    private const int BenchmarkEvidenceSchemaVersion = 4;
     /// <summary>
     /// Defines the benchmark evidence report file name constant used by <see cref="ProviderModelBenchmarkService"/> so callers and internal logic share the same stable value.
     /// </summary>
@@ -318,6 +318,8 @@ public sealed partial class ProviderModelBenchmarkService
                     new ProviderModelBenchmarkTaskResult
                     {
                         TaskName = task.TaskName,
+                        PlannedProfile = task.PlannedProfile,
+                        Attempts = task.Attempts,
                         EvidenceArtifactId = artifactId,
                         AttemptCount = task.AttemptCount,
                         Succeeded = task.Succeeded,
@@ -414,7 +416,10 @@ public sealed partial class ProviderModelBenchmarkService
         {
             var runDirectory = GetRunEvidenceDirectory(runId);
             Directory.CreateDirectory(runDirectory);
-            var profileHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profileName ?? string.Empty)))[..12].ToLowerInvariant();
+            var profileIdentity = taskResult.PlannedProfile is { } planned
+                ? JsonSerializer.SerializeToUtf8Bytes(planned)
+                : Encoding.UTF8.GetBytes(profileName ?? string.Empty);
+            var profileHash = Convert.ToHexStringLower(SHA256.HashData(profileIdentity));
             var fileName = $"task-{model.StableId}-{profileHash}-{Math.Max(1, taskOrdinal):00}.json";
             var finalPath = Path.Combine(runDirectory, fileName);
             var tempPath = finalPath + $".{Guid.NewGuid():N}.tmp";
@@ -428,6 +433,8 @@ public sealed partial class ProviderModelBenchmarkService
                 ProfileName = profileName ?? string.Empty,
                 TaskOrdinal = Math.Max(1, taskOrdinal),
                 TaskName = taskResult.TaskName,
+                PlannedProfile = taskResult.PlannedProfile,
+                Attempts = taskResult.Attempts,
                 TaskPrompt = taskPrompt ?? string.Empty,
                 ProviderTrace = providerTrace ?? string.Empty,
                 ResponseText = responseText ?? string.Empty,

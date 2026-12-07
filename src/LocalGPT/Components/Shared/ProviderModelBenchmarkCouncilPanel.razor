@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject IProviderModelBenchmarkService BenchmarkService
 @inject IServiceScopeFactory ScopeFactory
+@inject IJSRuntime JavaScript
 @inject LocalGptCatalogService Catalog
 @inject CouncilTextService CouncilText
 @inject ILogger<ProviderModelBenchmarkCouncilPanel> Logger
@@ -26,7 +27,7 @@
     <header>
         <div>
             <strong id="@HeadingId">Benchmark Council</strong>
-            <small>Selected provider-qualified models answer the benchmark directly. Selected peers can independently review the recommendations.</small>
+            <small>Benchmark selected provider routes directly or run a NUTS scenario through its configured Council teams.</small>
         </div>
         <span class="benchmark-count">@Models.Count selected</span>
     </header>
@@ -38,6 +39,30 @@
         </DxCheckBox>
         <NutsBenchmarkScenarioEditor @ref="scenarioEditor" InitialJson="@nutsScenarioJson" Disabled="@isBusy"
                                      SaveDefault="@SaveDefaultNutsScenarioAsync" SaveStatus="@scenarioSaveStatus" />
+        <label>Held-out reviewer qualification run ID (optional)
+            <DxTextBox @bind-Text="nativeQualificationId" />
+        </label>
+        <DxButton Enabled="@(!isBusy && Models.Count > 0)" Click="RunNativeAsync">Run scenario through native Council</DxButton>
+        <label>Stored native assessment ID
+            <DxTextBox @bind-Text="nativeLookupId" />
+        </label>
+        <DxButton Enabled="@(!isBusy && Guid.TryParse(nativeLookupId, out _))" Click="LoadNativeAsync">Open native assessment</DxButton>
+        <DxButton Enabled="@(!isBusy && Guid.TryParse(nativeLookupId, out _))" Click="ResumeNativeAsync">Run remaining undispatched cases</DxButton>
+        <DxButton Enabled="@(!isBusy && Guid.TryParse(nativeLookupId, out _))" Click="ExportNativeAsync">Export native assessment summary JSON</DxButton>
+        @if (nativeCases.Count > 0)
+        {
+            <ul>
+                @foreach (var entry in nativeCases)
+                {
+                    <li><a href="@($"/Chat?rejoinCouncilRunId={entry.RunId:D}")" target="_blank" rel="noopener">@entry.Case</a> · @entry.Status
+                        @foreach (var outcome in entry.Outcomes)
+                        {
+                            <div>@outcome.Subject · @outcome.Status · independent reviews @outcome.Reviews.Count(review => review.SupportsAnswer.HasValue) · required review count met: @outcome.ReviewCountMet</div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
     </details>
 
     <div class="benchmark-council-config">
@@ -102,7 +127,7 @@
     </details>
 
     <div class="benchmark-council-actions">
-        <DxButton CssClass="btn btn-primary" Enabled="@(!isBusy && Models.Any(model => model.SupportsBenchmark))" Click="RunAsync">Benchmark all selected models</DxButton>
+        <DxButton CssClass="btn btn-primary" Enabled="@(!isBusy && Models.Any(model => model.SupportsBenchmark))" Click="RunAsync">Benchmark selected models directly</DxButton>
         @if (profileMode == ProviderModelBenchmarkProfileMode.EvenlySpaced && maxProfiles == 1)
         {
             <small>Single profile at @maximumContext.ToString("N0") context and @maximumOutput.ToString("N0") output.</small>

@@ -52,8 +52,7 @@ public sealed class CouncilPreflightService(
             var directory = await capabilityDirectory.SynchronizeAsync(cancellationToken).ConfigureAwait(false);
             var functionDirectory = directory.Functions;
             var skillDirectory = directory.Skills;
-            var team = await teams.FindTeamAsync(request.CouncilTeamKey, cancellationToken).ConfigureAwait(false)
-                ?? await teams.FindTeamAsync("general", cancellationToken).ConfigureAwait(false);
+            var team = request.NativeAssessmentTeam ?? await teams.FindTeamAsync(request.CouncilTeamKey, cancellationToken).ConfigureAwait(false);
 
             var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
             await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
@@ -64,7 +63,7 @@ public sealed class CouncilPreflightService(
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
             var projectNames = await db.LocalGptProjects.AsNoTracking()
-                .Where(project => !project.IsArchived)
+                .Where(project => !project.IsArchived && request.ProjectId == project.Id)
                 .OrderBy(project => project.Name)
                 .Select(project => project.Name)
                 .ToListAsync(cancellationToken)
@@ -79,7 +78,7 @@ public sealed class CouncilPreflightService(
             {
                 RegexPatternCount = await db.RegexPatterns.CountAsync(cancellationToken).ConfigureAwait(false),
                 KnowledgeEntryCount = await db.CouncilKnowledgeEntries.CountAsync(cancellationToken).ConfigureAwait(false),
-                ProjectCount = projectNames.Count,
+                ProjectCount = await db.LocalGptProjects.CountAsync(project => !project.IsArchived, cancellationToken).ConfigureAwait(false),
                 DxFunctionCount = functionDirectory.Count,
                 OrganicSkillCount = skillDirectory.Count,
                 TeamKey = team?.Key ?? "general",

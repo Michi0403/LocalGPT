@@ -10,8 +10,8 @@ if (fixedLanguage) {
     element('language').hidden = true;
     element('workbenchTitle').textContent = fixedLanguage === 'cpp' ? 'C++ · Browser WASIX compiler' : 'C · Browser WASIX compiler';
 }
-const controls = ['language', 'standard', 'sourceFile', 'source', 'moduleFile'];
-let policy, artifact, receipt, activeWorker, timeout, moduleUrl, receiptUrl, guestUrl;
+const controls = ['language', 'standard', 'sourceFile', 'source', 'moduleFile', 'checkOutput', 'expectedOutput'];
+let policy, artifact, compilation, receipt, activeWorker, timeout, moduleUrl, receiptUrl, guestUrl;
 let ready = false;
 const status = text => { element('status').textContent = text; };
 const output = text => { element('output').textContent = text; };
@@ -31,8 +31,9 @@ function clearReceipt() {
     receiptUrl = undefined;
     element('receiptDownload').removeAttribute('href');
 }
-function setArtifact(bytes) {
+function setArtifact(bytes, compileReceipt) {
     artifact = bytes;
+    compilation = compileReceipt;
     if (guestUrl) URL.revokeObjectURL(guestUrl);
     guestUrl = undefined;
     element('guestDownload').removeAttribute('href');
@@ -48,10 +49,13 @@ function setArtifact(bytes) {
 function showReceipt(value) {
     clearReceipt();
     receipt = {...value, receivedAtUtc: new Date().toISOString()};
+    if (receipt.operation === 'execute' && compilation && compilation.artifactSha256 === receipt.artifactSha256)
+        receipt.compilation = compilation;
     receiptUrl = URL.createObjectURL(new Blob([JSON.stringify(receipt, null, 2)], {type: 'application/json'}));
     element('receiptDownload').href = receiptUrl;
     output([receipt.diagnostics, receipt.stdout, receipt.stderr, `Exit code: ${receipt.exitCode}`, receipt.artifactSha256 ? `WASM SHA-256: ${receipt.artifactSha256}` : ''].filter(Boolean).join('\n'));
-    status(receipt.ok ? `${receipt.operation} succeeded in the browser.` : `${receipt.operation} failed in the browser.`);
+    const executionStatus = receipt.ok ? `${receipt.operation} succeeded in the browser.` : `${receipt.operation} failed in the browser.`;
+    status(receipt.expectedOutputSha256 ? `${executionStatus} Expected stdout check: ${receipt.outputMatchesExpected === null ? 'unmeasured' : receipt.outputMatchesExpected ? 'passed' : 'failed'}.` : executionStatus);
     update();
 }
 function stopWorker(message) {
@@ -77,7 +81,7 @@ function launch(request) {
         stopWorker();
         if (data.error) { status('Browser operation failed.'); output(data.error); return; }
         if (!data.result?.receipt) { status('Browser operation returned no receipt.'); return; }
-        if (data.result.bytes) setArtifact(data.result.bytes);
+        if (data.result.bytes) setArtifact(data.result.bytes, data.result.receipt);
         showReceipt(data.result.receipt);
     };
     worker.onerror = event => {
@@ -121,7 +125,11 @@ element('moduleFile').onchange = async () => {
     } catch (error) { status(String(error)); }
 };
 element('compile').onclick = () => launch({operation: 'compile', source: element('source').value, language: element('language').value, standard: element('standard').value});
-element('run').onclick = () => { if (artifact) launch({operation: 'execute', bytes: artifact}); };
+element('checkOutput').onchange = () => { element('expectedOutputFields').hidden = !element('checkOutput').checked; };
+element('run').onclick = () => {
+    if (artifact) launch({operation: 'execute', bytes: artifact,
+        expectedOutput: element('checkOutput').checked ? element('expectedOutput').value : null});
+};
 element('stop').onclick = () => stopWorker('Browser operation cancelled. No success receipt.');
 element('guestExport').onclick = async () => {
     if (!artifact || activeWorker) return;

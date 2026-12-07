@@ -41,10 +41,15 @@ namespace LocalGPT.Services
                 foreach (var requestedReference in request.ModelSelections
                     .Where(model => model is not null && !string.IsNullOrWhiteSpace(model.ModelName))
                     .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
-                    .Select(group => group.First())
-                    .Take(catalog.MaxParticipants))
+                    .Select(group => group.First()))
                 {
-                    if (currentBySelectionKey.TryGetValue(requestedReference.SelectionKey, out var currentCandidate))
+                    currentBySelectionKey.TryGetValue(requestedReference.SelectionKey, out var currentCandidate);
+                    if (request.NativeAssessmentTeam is not null && (currentCandidate is null ||
+                        (!string.IsNullOrWhiteSpace(requestedReference.RevisionDigest) &&
+                         !string.Equals(requestedReference.RevisionDigest, currentCandidate.RevisionDigest, StringComparison.OrdinalIgnoreCase))))
+                        throw new CouncilModelSelectionException($"The exact route and frozen revision for '{requestedReference.SelectionKey}' are unavailable for this native assessment.");
+
+                    if (currentCandidate is not null)
                     {
                         references.Add(currentCandidate.ToReference());
                         continue;
@@ -83,7 +88,7 @@ namespace LocalGPT.Services
 
                 if (staleSelections.Count > 0)
                 {
-                    throw new KeyNotFoundException(
+                    throw new CouncilModelSelectionException(
                         $"The following provider-qualified Council route(s) are no longer configured or discoverable: {string.Join("; ", staleSelections)}. Refresh provider models and reselect those exact hosts; LocalGPT will not substitute a same-name model from another provider.");
                 }
 
@@ -92,8 +97,6 @@ namespace LocalGPT.Services
                     .Select(model => model.Trim())
                     .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
-                    if (references.Count >= catalog.MaxParticipants)
-                        break;
                     if (references.Any(model => model.SelectionKey.Equals(requested, StringComparison.OrdinalIgnoreCase)))
                         continue;
                     if (!new ProviderModelIdentity().LooksProviderQualified(requested)
@@ -171,6 +174,9 @@ namespace LocalGPT.Services
                         references.Add(resolved);
                 }
 
+                if (references.Count > catalog.MaxParticipants)
+                    throw new CouncilModelSelectionException($"The {references.Count} requested Council routes exceed the configured limit of {catalog.MaxParticipants}. Adjust the selection or the Council limit.");
+
                 if (references.Count == 0)
                 {
                     var candidates = await providerModels.GetCandidatesAsync(cancellationToken).ConfigureAwait(false);
@@ -205,16 +211,10 @@ namespace LocalGPT.Services
                             .Where(model => model.ModelName.Equals(request.CouncilLeaderModelName, StringComparison.OrdinalIgnoreCase))
                             .ToList();
                         leader = bareLeaderMatches.Count == 1 ? bareLeaderMatches[0] : null;
-                        if (bareLeaderMatches.Count > 1)
-                        {
-                            logger.LogWarning(
-                                "Council leader model name {LeaderModelName} is ambiguous across selected providers. The run will use its normal deterministic leader selection instead of guessing an endpoint.",
-                                request.CouncilLeaderModelName);
-                            request.CouncilLeaderModelName = string.Empty;
-                        }
+                        if (leader is null)
+                            throw new CouncilModelSelectionException("Select the leader by its exact provider and host from the participating Council routes.");
                     }
-                    if (leader is not null)
-                        request.CouncilLeaderModelName = leader.SelectionKey;
+                    request.CouncilLeaderModelName = leader.SelectionKey;
                 }
                 return request.ModelNames;
             }

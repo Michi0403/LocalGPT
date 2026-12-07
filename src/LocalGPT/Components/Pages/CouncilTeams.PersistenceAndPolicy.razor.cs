@@ -558,7 +558,7 @@ namespace LocalGPT.Components.Pages
     {
         try
         {
-            return role.AiSelectionMode is CouncilRoleAiSelectionMode.RandomRange or CouncilRoleAiSelectionMode.AssignedModelsRandomRange;
+            return role.AiSelectionMode is CouncilRoleAiSelectionMode.RandomRange or CouncilRoleAiSelectionMode.AssignedModelsRandomRange or CouncilRoleAiSelectionMode.NeuralRankedRange;
         }
         catch (Exception __componentMethodException)
         {
@@ -738,6 +738,8 @@ namespace LocalGPT.Components.Pages
                 : $"{role.MinimumAiParticipants}–{role.MaximumAiParticipants}";
             return $"Random {countText} invocation(s) from {role.AssignedModelKeys.Count} provider-bound sage/model(s)";
         }
+        if (role.AiSelectionMode == CouncilRoleAiSelectionMode.NeuralRankedRange)
+            return "Qualified NUTS ranking with deterministic fallback";
         return role.MinimumAiParticipants == role.MaximumAiParticipants
             ? $"Random {role.MinimumAiParticipants} AI" + (role.MinimumAiParticipants == 1 ? string.Empty : "s")
             : $"Random {role.MinimumAiParticipants}–{role.MaximumAiParticipants} AIs";

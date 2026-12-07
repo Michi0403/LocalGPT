@@ -3,6 +3,7 @@ using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 
 namespace LocalGPT.Components.Shared;
 
@@ -33,11 +34,13 @@ public partial class NutsBenchmarkScenarioEditor
     private string scenarioId = string.Empty;
     private int? revision;
     private bool heldOut;
+    private List<NutsScenarioAttachment>? attachments;
     private bool loadingTeams = true;
     private string teamError = string.Empty;
     private string editorMessage = string.Empty;
     private string jsonText = string.Empty;
     private bool jsonPending;
+    private bool loadingPackage;
 
     private int CurrentIndex => cases.FindIndex(item => item.Id == selectedCaseId);
     private CaseDraft? CurrentCase => cases.Find(item => item.Id == selectedCaseId);
@@ -75,8 +78,8 @@ public partial class NutsBenchmarkScenarioEditor
 
     internal NutsBenchmarkScenario GetScenario()
     {
-        if (jsonPending)
-            throw new ArgumentException("Apply or discard the pending JSON edits before running or saving the scenario.");
+        if (loadingPackage || jsonPending)
+            throw new ArgumentException("Complete or discard the pending import before running or saving the scenario.");
 
         Guid? identity = null;
         if (!string.IsNullOrWhiteSpace(scenarioId))
@@ -92,6 +95,7 @@ public partial class NutsBenchmarkScenarioEditor
             ScenarioId = identity,
             Revision = revision,
             HeldOut = heldOut,
+            Attachments = attachments?.ToList(),
             Cases = cases.Select(item => item.ToDefinition()).ToList()
         };
         Assessment.ValidateDefinition(scenario);
@@ -106,6 +110,7 @@ public partial class NutsBenchmarkScenarioEditor
         scenarioId = scenario.ScenarioId?.ToString() ?? string.Empty;
         revision = scenario.Revision;
         heldOut = scenario.HeldOut;
+        attachments = scenario.Attachments?.ToList();
         cases = scenario.Cases?.Where(item => item is not null).Select(item => new CaseDraft(item)).ToList() ?? [];
         selectedCaseId = cases.FirstOrDefault()?.Id ?? Guid.Empty;
     }
@@ -158,6 +163,7 @@ public partial class NutsBenchmarkScenarioEditor
             TeamKey = original.TeamKey,
             Role = original.Role,
             Prompt = original.Prompt,
+            Family = original.Family,
             Answers = original.Answers.Select(answer => answer.Copy()).ToList()
         };
         cases = [..cases, item];
@@ -213,6 +219,29 @@ public partial class NutsBenchmarkScenarioEditor
         }
     }
 
+    private async Task ImportPackageAsync(InputFileChangeEventArgs selection)
+    {
+        if (Disabled || loadingPackage) return;
+        loadingPackage = true;
+        try
+        {
+            await using var input = selection.File.OpenReadStream(NutsBenchmarkAssessment.MaximumScenarioCharacters);
+            using var buffer = new MemoryStream();
+            await input.CopyToAsync(buffer);
+            buffer.Position = 0;
+            LoadDefinition(Assessment.ImportPackage(buffer));
+            jsonPending = false;
+            jsonText = string.Empty;
+            editorMessage = "Scenario ZIP and its verified reference files loaded.";
+        }
+        catch (Exception exception) when (exception is IOException or ArgumentException or InvalidDataException or InvalidOperationException or NotSupportedException)
+        {
+            jsonPending = true;
+            editorMessage = exception.Message + " Correct the import or discard it to use the previous form.";
+        }
+        finally { loadingPackage = false; }
+    }
+
     private void ExportJson()
     {
         try
@@ -230,11 +259,12 @@ public partial class NutsBenchmarkScenarioEditor
     {
         jsonPending = false;
         jsonText = string.Empty;
-        editorMessage = "JSON edits discarded. Your form values are still available.";
+        editorMessage = "Pending import discarded. Your form values are available.";
     }
 
     private sealed class CaseDraft
     {
+        public string Family { get; set; } = string.Empty;
         public Guid Id { get; } = Guid.NewGuid();
         public string Name { get; set; } = string.Empty;
         public string DisplayName => string.IsNullOrWhiteSpace(Name) ? "Untitled case" : Name;
@@ -248,6 +278,7 @@ public partial class NutsBenchmarkScenarioEditor
         public CaseDraft(NutsBenchmarkCase item)
         {
             Name = item.Name ?? string.Empty;
+            Family = item.Family ?? string.Empty;
             TeamKey = item.TeamKey ?? string.Empty;
             Role = item.Role ?? string.Empty;
             Prompt = item.Prompt ?? string.Empty;
@@ -263,7 +294,8 @@ public partial class NutsBenchmarkScenarioEditor
                     throw new ArgumentException($"Case “{DisplayName}” needs a unique name for each expected property.");
                 expected.Add(answer.Name, answer.ToValue(DisplayName));
             }
-            return new NutsBenchmarkCase { Name = Name, TeamKey = TeamKey, Role = Role, Prompt = Prompt, Expected = expected };
+            return new NutsBenchmarkCase { Name = Name, TeamKey = TeamKey, Role = Role, Prompt = Prompt, Expected = expected,
+                Family = string.IsNullOrWhiteSpace(Family) ? null : Family.Trim() };
         }
     }
 

@@ -71,6 +71,7 @@ namespace LocalGPT.Services
             int finalAnswerRecoveryMaxOutputTokens = 8192,
             int? requestOutputCeiling = null)
         {
+            CouncilContextDelivery? projectContext = null;
             try
             {
                 var started = DateTime.UtcNow;
@@ -201,6 +202,15 @@ namespace LocalGPT.Services
                     started = DateTime.UtcNow;
                     stopwatch.Restart();
                     participantRequestStarted = true;
+                    using var participantCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, roundSkipToken);
+                    participantCts.CancelAfter(TimeSpan.FromSeconds(modelTimeoutSeconds));
+                    if (ambientContext.Current.ExecutionIdentity is { } execution)
+                    {
+                        projectContext = await knowledgeService.PrepareCouncilContextAsync(execution, role, maxContextTokens, participantCts.Token).ConfigureAwait(false);
+                        if (execution.CaptureNativeLearning && councilRunId is Guid activeCouncil)
+                            projectContext.NativeToolParticipant = new(activeCouncil, role, providerModel.SelectionKey,
+                                providerModel.IsReachable ? providerModel.RevisionDigest : string.Empty);
+                    }
                     using var client = providerModels.CreateChatClient(
                         providerModel,
                         keepAlive,
@@ -211,10 +221,8 @@ namespace LocalGPT.Services
                             : null,
                         enableAutomaticTools: enableAutomaticTools,
                         automaticFunctionAllowList: automaticFunctionAllowList,
-                        fitContextToRequest: true);
+                        fitContextToRequest: true, contextDelivery: projectContext);
 
-                    using var participantCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, roundSkipToken);
-                    participantCts.CancelAfter(TimeSpan.FromSeconds(modelTimeoutSeconds));
                     if (councilRunId.HasValue && providerModel.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase))
                     {
                         startupWaitSeconds = Math.Clamp(
@@ -257,8 +265,12 @@ namespace LocalGPT.Services
                         messages.Add(new ChatMessage(ChatRole.System, asciiGuidance));
                     var compactOllamaPrompt = maxContextTokens <= 8192 &&
                         providerModel.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase);
-                    var systemPrompt = councilText.MultiModelCouncilServiceCreateCouncilSystemPrompt(modelName, councilMembers, logger, compactOllamaPrompt);
+                    var neutralIdentity = ambientContext.Current.ExecutionIdentity?.RouteNeutralRoles?.Contains(role) == true;
+                    var systemPrompt = councilText.MultiModelCouncilServiceCreateCouncilSystemPrompt(modelName, councilMembers, logger, compactOllamaPrompt, neutralIdentity);
                     messages.Add(new ChatMessage(ChatRole.System, systemPrompt));
+                    if (projectContext != null)
+                        foreach (var reference in projectContext.References.Values)
+                            messages.Add(new ChatMessage(ChatRole.User, reference));
                     messages.Add(new ChatMessage(ChatRole.User, prompt));
                     logger.LogInformation("Council request assembly for {Model} in {Phase}: bootstrap {BootstrapChars}, participant policy {PolicyChars}, task {TaskChars}, context {ContextTokens}, compact {Compact}.",
                         modelName, phase, participantBootstrap?.Length ?? 0, systemPrompt.Length, prompt.Length, maxContextTokens, compactOllamaPrompt);
@@ -630,6 +642,9 @@ namespace LocalGPT.Services
                     stopwatch.Stop();
                     var completedStep = new MultiModelCouncilStep
                     {
+                        ProjectContext = projectContext?.Receipt,
+                        ExecutionRoute = providerModel.IsReachable
+                            ? new(providerModel.SelectionKey, providerModel.RevisionDigest) : null,
                         Round = round,
                         Phase = phase,
                         ModelName = modelName,
@@ -692,6 +707,7 @@ namespace LocalGPT.Services
                     }
                     var timeoutStep = new MultiModelCouncilStep
                     {
+                        ProjectContext = projectContext?.Receipt,
                         Round = round,
                         Phase = phase,
                         ModelName = modelName,
@@ -746,6 +762,7 @@ namespace LocalGPT.Services
                     }
                     var failedStep = new MultiModelCouncilStep
                     {
+                        ProjectContext = projectContext?.Receipt,
                         Round = round,
                         Phase = phase,
                         ModelName = modelName,
@@ -789,6 +806,7 @@ namespace LocalGPT.Services
                 logger.LogError(ex, "Council participant failed for model {ModelName}, round {Round}, phase {Phase}, role {Role}, max output {MaxOutputTokens}, max context {MaxContextTokens}, timeout {TimeoutSeconds}s.", modelName, round, phase, role, maxOutputTokens, maxContextTokens, modelTimeoutSeconds);
                 var failedStep = new MultiModelCouncilStep
                 {
+                    ProjectContext = projectContext?.Receipt,
                     Round = round,
                     Phase = phase,
                     ModelName = modelName,

@@ -102,10 +102,11 @@ public interface ILocalGptProjectService
     /// </summary>
     /// <param name="projectId">Identifier of the project to use for this operation.</param>
     /// <param name="projectTopicId">Identifier of the project topic to use for this operation.</param>
+    /// <param name="revisionId">The bound revision, or the current revision when omitted.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The string produced by the operation.</returns>
     Task<string> BuildProjectBriefingAsync(
         Guid? projectId,
         Guid? projectTopicId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, Guid? revisionId = null);
 }

@@ -52,7 +52,10 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeSer
         var start = new ProcessStartInfo
         {
             FileName = executable,
-            WorkingDirectory = workingDirectory,
+            // CreateProcessW reserves space for a trailing separator and NUL in its MAX_PATH
+            // current directory. The guest image and staged source can still use long absolute paths.
+            WorkingDirectory = platformRuntime.ToolchainPlatform == ToolchainPlatformKind.Windows && workingDirectory.Length >= 259
+                ? Environment.SystemDirectory : workingDirectory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

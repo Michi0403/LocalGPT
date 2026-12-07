@@ -39,9 +39,10 @@ public sealed partial class MultiModelCouncilService
                     MatchingValidatedSdk = sdkInventory.Any(item => item.IsEnabled && item.LastValidationSucceeded && item.MatchesRequestedChannel),
                     InvalidDefault = sdkInventory.Any(item => item.IsEnabled && item.IsDefaultForLanguage && !item.LastValidationSucceeded) });
 
-                var entries = await knowledgeService.GetEntriesAsync(includeArchived: false,
+                var entries = request.IncludeMemory && result.ProjectId == null && !request.GoalRecoveryCompactContext
+                    ? await knowledgeService.GetGlobalReferenceEntriesAsync(
                     take: runtimePolicy.GetJson<ServiceQueryRuntimeParameters>("ServiceQueryRuntimeParametersJson").KnowledgeMaximum,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    cancellationToken: cancellationToken).ConfigureAwait(false) : [];
                 var references = entries.Where(entry => entry.IsUserApproved && entry.ReviewStatus == "Current" &&
                         entry.VerificationStatus == "SourceBacked" && string.IsNullOrWhiteSpace(entry.StalenessReason) &&
                         (entry.Topic.Contains(".NET", StringComparison.OrdinalIgnoreCase) || entry.Topic.Contains("Blazor", StringComparison.OrdinalIgnoreCase)))
@@ -73,9 +74,10 @@ public sealed partial class MultiModelCouncilService
             if (targets.Count == 1)
             {
                 var receipt = JsonSerializer.Serialize(snapshot);
+                var presentation = councilText.FileWorkAuthorityForModel(receipt, result.RouteNeutralRoles.Count != 0);
                 var step = new MultiModelCouncilStep { ModelName = "LocalGPT: technical evidence gate", Round = round,
                     Phase = phase, Role = "Technical evidence", CouncilMembers = result.ModelNames.ToList(),
-                    Content = receipt, VisibleContent = receipt, FileWorkReceiptJson = receipt,
+                    Content = presentation, VisibleContent = presentation, FileWorkReceiptJson = receipt,
                     StartedAtUtc = snapshot.CapturedAtUtc, CompletedAtUtc = DateTime.UtcNow };
                 MultiModelCouncilServiceAddOrderedStep(result, step, logger);
                 request.StepCompleted?.Invoke(step);

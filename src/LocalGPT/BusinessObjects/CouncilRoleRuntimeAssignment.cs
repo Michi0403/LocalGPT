@@ -31,6 +31,8 @@ internal sealed record CouncilRoleRuntimeAssignment(
             ? $"all {AiParticipants.Count} selected AI member(s)"
             : Definition.AiSelectionMode == CouncilRoleAiSelectionMode.AssignedModels
                 ? $"{AiParticipants.Count} provider-bound AI member(s)"
+                : Definition.AiSelectionMode == CouncilRoleAiSelectionMode.NeuralRankedRange
+                    ? $"{AiParticipants.Count} NUTS-policy role member(s), see selection evidence"
                 : Definition.AiSelectionMode == CouncilRoleAiSelectionMode.AssignedModelsRandomRange
                     ? $"{AiParticipants.Count} deterministic-random provider-bound AI invocation(s)"
                     : $"{AiParticipants.Count} deterministic-random AI member(s)";

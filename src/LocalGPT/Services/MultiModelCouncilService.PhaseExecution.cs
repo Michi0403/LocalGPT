@@ -92,7 +92,7 @@ namespace LocalGPT.Services
         {
             try
             {
-                using var councilScope = ambientContext.PushCouncil(result.RunId, round, phase, executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId));
+                using var councilScope = ambientContext.PushCouncil(result.RunId, round, phase, executionIdentity: result.ExecutionIdentity());
                 var runConfiguration = runConfigurations.Get(result.RunId);
                 if (runConfiguration is { IsRunning: true })
                 {
@@ -347,7 +347,7 @@ namespace LocalGPT.Services
                                                     {
                                                         using var takeoverCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, roundSkipToken);
                                                         takeoverCancellation.Token.ThrowIfCancellationRequested();
-                                                        using var takeoverScope = ambientContext.PushCouncil(result.RunId, round, takeoverPhase, executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId));
+                                                        using var takeoverScope = ambientContext.PushCouncil(result.RunId, round, takeoverPhase, executionIdentity: result.ExecutionIdentity());
                                                         liveCouncilSessions.BeginParticipantActivity(chatRunId, replacementActivityKey, replacementModel, takeoverPhase, role, $"{hostKeys[replacementModel]} · {replacementPlan.LaneKey}");
                                                         liveCouncilSessions.SetParticipantActivityStatus(chatRunId, replacementActivityKey, notice, admitted: true);
                                                         progressMessage?.Invoke(notice);

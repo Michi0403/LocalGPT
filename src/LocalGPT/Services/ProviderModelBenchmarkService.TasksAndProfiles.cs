@@ -150,6 +150,19 @@ namespace LocalGPT.Services
             if (string.IsNullOrWhiteSpace(response) || LooksLikeGenericCapabilityRefusal(response))
                 return 0d;
 
+            if (task.ExpectJson)
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(response, new JsonDocumentOptions { AllowDuplicateProperties = false });
+                    if (document.RootElement.ValueKind != JsonValueKind.Object)
+                        return 0d;
+                }
+                catch (JsonException)
+                {
+                    return 0d;
+                }
+            }
             var matches = task.ExpectedTokens.Count(token => response.Contains(token, StringComparison.OrdinalIgnoreCase));
             if (task.ExpectedTokens.Count > 0 && matches == 0)
                 return 0d;
@@ -167,19 +180,7 @@ namespace LocalGPT.Services
                 return Math.Clamp(0.10d + (0.40d * tokenScore) + (0.30d * sectionScore) + (0.20d * jsonScore), 0d, 1d);
             }
 
-            var score = 0.2d;
-            score += task.ExpectedTokens.Count == 0 ? 0.6d : 0.6d * matches / task.ExpectedTokens.Count;
-            if (task.ExpectJson)
-            {
-                if (!TryParseFirstJsonObject(response, out var document))
-                    return 0d;
-                document?.Dispose();
-                score += 0.2d;
-            }
-            else
-            {
-                score += 0.2d;
-            }
+            var score = 0.4d + (task.ExpectedTokens.Count == 0 ? 0.6d : 0.6d * matches / task.ExpectedTokens.Count);
             return Math.Clamp(score, 0d, 1d);
         }
         catch (Exception exception)

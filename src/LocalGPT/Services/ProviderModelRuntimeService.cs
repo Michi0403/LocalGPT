@@ -25,6 +25,7 @@ namespace LocalGPT.Services;
 /// <param name="formatterFactory">Chat response formatter factory dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
 /// <param name="protocolResolver">Chat protocol resolver dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
 /// <param name="promptConfigService">Prompt config service dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
+/// <param name="functionCatalog">Persisted AI exposure policy supplied to native tool providers.</param>
 /// <param name="functionRegistry">Devexpress ai function registry dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
 /// <param name="functionCallRecovery">Devexpress ai function call recovery service dependency used by the provider model runtime workflow to provide the corresponding application capability.</param>
 /// <param name="sessionContext">Scoped chat/project identity propagated into provider-native automatic functions.</param>
@@ -40,6 +41,7 @@ public sealed class ProviderModelRuntimeService(
     IChatProtocolResolver protocolResolver,
     IPromptConfigService promptConfigService,
     IDxAiFunctionRegistry functionRegistry,
+    IDxAiFunctionCatalogService functionCatalog,
     IDxAiFunctionCallRecoveryService functionCallRecovery,
     IChatSessionContext sessionContext,
     IAmbientLocalGptContext ambientContext,
@@ -544,6 +546,7 @@ public sealed class ProviderModelRuntimeService(
     /// <param name="enableAutomaticTools">Value indicating whether enable automatic tools should apply to this operation.</param>
     /// <param name="throwOnFailure">Value indicating whether throw on failure should apply to this operation.</param>
     /// <param name="automaticFunctionAllowList">Optional exact registered-function allow-list for provider-native automatic tools.</param>
+    /// <param name="contextDelivery">Participant-local transport receipt for this Council call and its provider retries.</param>
     /// <param name="fitContextToRequest">Whether to allocate only the measured context needed by ordinary inference, rather than the full benchmark road.</param>
     /// <returns>The i chat client produced by the operation.</returns>
     public IChatClient CreateChatClient(
@@ -555,7 +558,7 @@ public sealed class ProviderModelRuntimeService(
         bool enableAutomaticTools = true,
         bool throwOnFailure = false,
         IReadOnlyCollection<string>? automaticFunctionAllowList = null,
-        bool fitContextToRequest = false)
+        bool fitContextToRequest = false, CouncilContextDelivery? contextDelivery = null)
     {
     try
     {
@@ -583,7 +586,7 @@ public sealed class ProviderModelRuntimeService(
                         automaticFunctionAllowList,
                         sessionContext,
                         fitContextToRequest,
-                        ambientContext.Current.ExecutionIdentity),
+                        ambientContext.Current.ExecutionIdentity, contextDelivery, functionCatalog),
                     loggerFactory.CreateLogger($"AI.Ollama.{model.StableId}"));
             }
 

@@ -330,6 +330,9 @@ public sealed class ProviderModelBenchmarkReport
     /// <summary>Fingerprint of the held-out case definitions and answer keys.</summary>
     public string NutsHeldOutScenarioSha256 { get; set; } = string.Empty;
 
+    /// <summary>Per-case task and family identities recorded at dispatch. Older archives have no calibration index.</summary>
+    public List<NutsCalibrationCase>? NutsCalibrationCases { get; set; }
+
     /// <summary>Case-level role evidence for each measured provider and profile.</summary>
     public List<NutsRoleEvidence> NutsRoleEvidence { get; set; } = [];
 
@@ -477,6 +480,12 @@ public sealed class ProviderModelBenchmarkProfileResult
 /// </summary>
 public sealed class ProviderModelBenchmarkTaskResult
 {
+    /// <summary>Frozen route and settings of this task, when recorded by the execution owner.</summary>
+    public ProviderBenchmarkPlannedProfile? PlannedProfile { get; set; }
+
+    /// <summary>Individual subject sends in dispatch order. Historical totals do not imply individual receipts.</summary>
+    public List<ProviderBenchmarkAttempt>? Attempts { get; set; }
+
     /// <summary>Whether the provider returned a completed stream. Null in legacy evidence.</summary>
     public bool? ResponseCompleted { get; set; }
 
@@ -573,6 +582,10 @@ public enum ProviderBenchmarkTaskFailure
     ProviderFailure
 }
 
+/// <summary>One actual subject request and its observed outcome before any same-case retry.</summary>
+public sealed record ProviderBenchmarkAttempt(int Ordinal, DateTimeOffset StartedUtc, long ElapsedMilliseconds,
+    ProviderBenchmarkTaskFailure? Failure, bool? AnswerCorrect, bool Completed = true);
+
 /// <summary>
 /// Describes one durable benchmark report stored under the LocalGPT user-data directory.
 /// </summary>
@@ -619,6 +632,11 @@ public sealed class ProviderModelBenchmarkEvidenceArchive
 /// </summary>
 public sealed class ProviderModelBenchmarkTaskEvidenceArchive
 {
+    /// <inheritdoc cref="ProviderModelBenchmarkTaskResult.PlannedProfile"/>
+    public ProviderBenchmarkPlannedProfile? PlannedProfile { get; set; }
+
+    /// <inheritdoc cref="ProviderModelBenchmarkTaskResult.Attempts"/>
+    public List<ProviderBenchmarkAttempt>? Attempts { get; set; }
     /// <inheritdoc cref="ProviderModelBenchmarkTaskResult.ResponseCompleted"/>
     public bool? ResponseCompleted { get; set; }
 

@@ -62,7 +62,7 @@ namespace LocalGPT.Services
                     .AppendLine(runtimePolicy.GetString("HelpEscalatorGlobalInstruction"))
                     .AppendLine();
 
-                var runtimeIdentity = await BuildRuntimeIdentityBriefingAsync(cancellationToken).ConfigureAwait(false);
+                var runtimeIdentity = await BuildRuntimeIdentityBriefingAsync(includeReferenceContext, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(runtimeIdentity))
                 {
                     builder.AppendLine("Current LocalGPT runtime and artifact workspace facts:")
@@ -155,9 +155,10 @@ namespace LocalGPT.Services
         /// <summary>
         /// Builds runtime identity briefing as part of the AI context bootstrap service workflow, applying the service's runtime policy, state management, and diagnostics as required.
         /// </summary>
+        /// <param name="includeRecentWorkspaces">Allows recent unscoped workspace references for an unbound request.</param>
         /// <param name="cancellationToken">Cancellation token for loading the workspace prompts.</param>
         /// <returns>The string produced by the operation.</returns>
-        private async Task<string> BuildRuntimeIdentityBriefingAsync(CancellationToken cancellationToken)
+        private async Task<string> BuildRuntimeIdentityBriefingAsync(bool includeRecentWorkspaces, CancellationToken cancellationToken)
         {
             try
             {
@@ -179,7 +180,7 @@ namespace LocalGPT.Services
                     .AppendLine(councilArtifacts.ArtifactRoot)
                     .AppendLine(await prompts.GetPromptAsync("AiBootstrapArtifactWorkspace", cancellationToken: cancellationToken).ConfigureAwait(false));
 
-                var latestWorkspace = FindLatestArtifactWorkspace();
+                var latestWorkspace = includeRecentWorkspaces ? FindLatestArtifactWorkspace() : null;
                 if (latestWorkspace is not null)
                 {
                     builder
@@ -194,7 +195,7 @@ namespace LocalGPT.Services
                     .AppendLine(chatUploadWorkspaces.WorkspaceRoot)
                     .AppendLine(await prompts.GetPromptAsync("AiBootstrapChatUploads", cancellationToken: cancellationToken).ConfigureAwait(false));
 
-                var latestUploadWorkspace = chatUploadWorkspaces.GetLatestWorkspace(TimeSpan.FromMinutes(catalog.GetRuntimeParameters<ServiceTimingRuntimeParameters>("ServiceTimingRuntimeParametersJson").UploadContextFreshnessMinutes));
+                var latestUploadWorkspace = includeRecentWorkspaces ? chatUploadWorkspaces.GetLatestWorkspace(TimeSpan.FromMinutes(catalog.GetRuntimeParameters<ServiceTimingRuntimeParameters>("ServiceTimingRuntimeParametersJson").UploadContextFreshnessMinutes)) : null;
                 if (latestUploadWorkspace is not null)
                 {
                     builder

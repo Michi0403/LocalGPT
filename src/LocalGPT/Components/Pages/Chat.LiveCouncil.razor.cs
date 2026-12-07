@@ -121,7 +121,8 @@ namespace LocalGPT.Components.Pages
             return receipt;
         try
         {
-            return await BenchmarkHistory.LoadStoredTranscriptAsync(runId, componentLifetimeToken).ConfigureAwait(false);
+            return await NativeNutsHistory.LoadTranscriptAsync(runId, componentLifetimeToken).ConfigureAwait(false)
+                ?? await BenchmarkHistory.LoadStoredTranscriptAsync(runId, componentLifetimeToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (componentLifetimeToken.IsCancellationRequested)
         {

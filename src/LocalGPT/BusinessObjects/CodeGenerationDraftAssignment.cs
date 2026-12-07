@@ -15,6 +15,9 @@ public sealed class CodeGenerationDraftAssignment
     public int Attempt { get; set; }
     /// <summary>Hash of accepted source bytes; empty until completion is committed.</summary>
     public string Sha256 { get; set; } = string.Empty;
+    /// <summary>Single-file response parser verdict for the author who just completed this assignment.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? FencedResponseValid { get; set; }
     /// <summary>Failure or cancellation evidence, not a model-wide competence score.</summary>
     public string Diagnostic { get; set; } = string.Empty;
     /// <summary>Actual isolated execution receipt used to import this candidate, when guest authoring was selected.</summary>

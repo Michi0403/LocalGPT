@@ -41,6 +41,7 @@ public sealed partial class GoalExecutionService
             OllamaNumGpu = councilRequest.OllamaNumGpu,
             IncludeMemory = councilRequest.IncludeMemory,
             SaveToMemory = councilRequest.SaveToMemory,
+            PeerMemoryPreferencesCaptured = !string.IsNullOrWhiteSpace(request.RequestingPeerId),
             UseChangeReviewWorkflow = councilRequest.UseChangeReviewWorkflow,
             ProjectTopicId = councilRequest.ProjectTopicId,
             ProjectRevisionId = councilRequest.ProjectRevisionId,
@@ -319,6 +320,19 @@ public sealed partial class GoalExecutionService
                 var approvalGatedDelivery = IsApprovalGatedDeliveryGoal(checkpoint);
                 if (approvalGatedDelivery)
                     receipt.Evidence.AddRange(await ObserveApprovalGatedRequestsAsync(checkpoint, councilResult.RunId, cancellationToken).ConfigureAwait(false));
+                var nativeOutcome = councilResult.GetGoalReceiptState(requiresDevelopmentArtifact, verifiedDevelopmentArtifact,
+                    councilResult.Artifacts.Count > 0 || checkpoint.RequiredFunctions.Count > 0 || checkpoint.RequiredCapabilities.Count > 0);
+                receipt.FailureSummary = councilResult.FailureCode ?? councilResult.Steps.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Error))?.Error
+                    ?? (string.IsNullOrWhiteSpace(councilResult.FinalAnswer) ? "EmptyCouncilResult" : string.Empty);
+                if (councilResult.FailureCode == MultiModelCouncilResult.ParticipantSelectionFailed)
+                {
+                    // This rejection occurs before participant execution. Preserve the exact roster for the caller.
+                    checkpoint.State = receipt.State = nativeOutcome;
+                    receipt.UpdatedAtUtc = DateTime.UtcNow;
+                    outcome.CouncilResult = councilResult;
+                    outcome.MissingRequirements.Add(MultiModelCouncilResult.ParticipantSelectionFailed);
+                    break;
+                }
                 // Council's public result does not expose a complete invocation-by-invocation
                 // write receipt. Without that proof, an enabled consequential function is a
                 // possible side effect even when no artifact was returned.
@@ -336,8 +350,6 @@ public sealed partial class GoalExecutionService
                      directorySnapshot.Functions.Any(function => function.AvailableToAi && !function.IsCoordinationOnly &&
                          !function.IsReadOnly && (function.SupportsAutomaticInvocation || function.SupportsDirectInvocation)) ||
                      receipt.Evidence.Any(evidence => evidence.Kind == "VerifiedWorkspaceRead"));
-                receipt.FailureSummary = councilResult.Steps.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Error))?.Error
-                    ?? (string.IsNullOrWhiteSpace(councilResult.FinalAnswer) ? "EmptyCouncilResult" : string.Empty);
                 // The Keyaccount Manager checks every Council subrun, regardless of its saved team workflow.
                 // This is a read-only reviewer, not a replacement for tool or user approval receipts.
                 GoalKeyaccountReview? keyaccountReview = null;
@@ -361,13 +373,7 @@ public sealed partial class GoalExecutionService
                     checkpoint.KeyaccountPendingObjective = keyaccountReview.Complete
                         ? string.Empty : keyaccountReview.NextObjective;
                 }
-                receipt.State = verifiedDevelopmentArtifact ? GoalExecutionState.Completed :
-                    (requiresDevelopmentArtifact || string.IsNullOrWhiteSpace(councilResult.FinalAnswer) ||
-                    councilResult.Steps.Any(item => !string.IsNullOrWhiteSpace(item.Error)))
-                    ? GoalExecutionState.Failed
-                    : councilResult.Artifacts.Count > 0 || checkpoint.RequiredFunctions.Count > 0 ||
-                      checkpoint.RequiredCapabilities.Count > 0
-                        ? GoalExecutionState.NeedsVerification : GoalExecutionState.Completed;
+                receipt.State = nativeOutcome;
                 receipt.UpdatedAtUtc = DateTime.UtcNow;
                 await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false); // completion commit before next step
                 outcome.CouncilResult = councilResult;
@@ -632,7 +638,7 @@ public sealed partial class GoalExecutionService
                 .Select(receipt => receipt.StepKey)
         });
         var proposal = await TrySemanticPlanAsync(checkpoint.GoalText, request, configured,
-            snapshot.Functions.Where(item => item.AvailableToAi && !item.IsCoordinationOnly).ToArray(),
+            snapshot.GetAiExposedFunctions().Select(row => row.Function).Where(item => !item.IsCoordinationOnly).ToArray(),
             snapshot.Skills.Where(item => item.IsEnabled && item.IsOnline).ToArray(), models,
             cancellationToken, recoveryContext: cause).ConfigureAwait(false);
         var availableSlots = Math.Max(1, runtimePolicy.GetInt("GoalMaximumPlanSteps")) - failedIndex;

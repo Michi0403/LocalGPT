@@ -212,7 +212,7 @@ namespace LocalGPT.Services
                     }
                     if (definition.IncludeLocalResearchEvidence)
                     {
-                        var localResearchEvidence = await BuildLocalResearchEvidenceReceiptAsync(cancellationToken).ConfigureAwait(false);
+                        var localResearchEvidence = await BuildLocalResearchEvidenceReceiptAsync(request.IncludeMemory && result.ProjectId == null && !request.GoalRecoveryCompactContext, cancellationToken).ConfigureAwait(false);
                         gatedBootstrap = MultiModelCouncilServiceAppendPromptSection(
                             gatedBootstrap,
                             "Local Knowledge/regex source inspection receipt — inspect exact matching version before online research",
@@ -703,6 +703,9 @@ namespace LocalGPT.Services
                             reviewStep.WorkflowStepKey = definition.Key;
                             reviewStep.WorkflowRevision = Math.Max(1, workflowRevision);
                             reviewStep.XRoundCause = xRoundCause ?? string.Empty;
+                            if (string.IsNullOrWhiteSpace(reviewStep.Error) && !string.IsNullOrWhiteSpace(reviewStep.VisibleContent))
+                                await learningCandidates.ObserveAsync(request, result, reviewStep, "PeerReview",
+                                    "council.role-peer-review", null, cancellationToken).ConfigureAwait(false);
                         }
                     }
 

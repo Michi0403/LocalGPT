@@ -63,6 +63,7 @@ $targets = @(
     'artifacts/.build-storage/documentation'
     'artifacts/.build-storage/tmp'
     'artifacts/.build-storage/nuget/packages'
+    'artifacts/.build-storage/nuget/p'
     'artifacts/.build-storage/nuget/http-cache'
     'artifacts/.build-storage/nuget/plugins-cache'
     'artifacts/.build-storage/nuget/scratch'

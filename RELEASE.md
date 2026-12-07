@@ -1,3 +1,5 @@
-# LocalGPT 8.3.7 · Portable Pika
+# LocalGPT 8.3.8 · Careful Chipmunk
 
-[GitHub release notes covering changes since 8.2.9](maintenance/changelogs/CHANGELOG-v8.3.7.md) · [Prepare the release toolchains](docs/reference/hyperlight-runtime-packages.md)
+Intermediate Undersuperiority Series version. NUTS guest learning and persistence were verified. Routing transfer qualification remains open.
+
+[Release notes](maintenance/changelogs/CHANGELOG-v8.3.8.md) · [Prepare the release toolchains](docs/reference/hyperlight-runtime-packages.md)

@@ -7,6 +7,11 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface IDxAiFunctionCatalogService
 {
+    /// <summary>Returns callable runtime descriptors with their current, persisted AI exposure policies.</summary>
+    /// <param name="cancellationToken">Cancels the catalog read.</param>
+    /// <returns>All eligible functions before search, pagination or a request-specific allow-list.</returns>
+    Task<IReadOnlyList<(DxaichatFunctionInfo Function, DxAiFunctionCatalogEntry Policy)>> GetAiFunctionsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Searches callable, policy-allowed AI functions with optional expanded schemas.</summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>

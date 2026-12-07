@@ -71,6 +71,8 @@ packages/*.download
 !build/**
 !tests/
 !tests/**
+tests/**/bin/
+tests/**/obj/
 tests/__pycache__/
 !src/LocalGPT/Localization/
 !src/LocalGPT/Localization/**

@@ -15,6 +15,7 @@ namespace LocalGPT.Services;
 /// <param name="policies">Council devexpress function policy data service dependency used by the council DevExpress function orchestrator workflow to provide the corresponding application capability.</param>
 /// <param name="catalog">Devexpress ai function catalog service dependency used by the council DevExpress function orchestrator workflow to provide the corresponding application capability.</param>
 /// <param name="functionClient">Devexpress ai function service client dependency used by the council DevExpress function orchestrator workflow to provide the corresponding application capability.</param>
+/// <param name="learningCandidates">Records attributable coordinator observations from the current Council run.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed class CouncilDxFunctionOrchestrator(ILocalGptVocabularyService vocabulary,
     
@@ -22,6 +23,7 @@ public sealed class CouncilDxFunctionOrchestrator(ILocalGptVocabularyService voc
     ICouncilDxFunctionPolicyDataService policies,
     IDxAiFunctionCatalogService catalog,
     IDxAiFunctionServiceClient functionClient,
+    CouncilLearningCandidateService learningCandidates,
     ILogger<CouncilDxFunctionOrchestrator> logger) : ICouncilDxFunctionOrchestrator
 {
     /// <summary>
@@ -111,11 +113,14 @@ public sealed class CouncilDxFunctionOrchestrator(ILocalGptVocabularyService voc
 
                 if (validationError is not null)
                 {
+                    if (rawJson.Length <= policy.MaximumParameterCharacters)
+                        await learningCandidates.ObserveToolAsync(result, sourceStep, "council.dx-call.schema", rawJson, false, cancellationToken).ConfigureAwait(false);
                     output.Add(CreateGatewayStep(sourceStep, "Function request rejected", validationError));
                     continue;
                 }
 
                 var functionName = call!.FunctionName.Trim();
+                await learningCandidates.ObserveToolAsync(result, sourceStep, "council.dx-call.schema", rawJson, true, cancellationToken).ConfigureAwait(false);
                 var parameterJson = call.Parameters.ValueKind == JsonValueKind.Undefined
                     ? "{}"
                     : call.Parameters.GetRawText();
@@ -143,6 +148,7 @@ public sealed class CouncilDxFunctionOrchestrator(ILocalGptVocabularyService voc
                     !entry.IsEnabled ||
                     !entry.ExposeToAiChat)
                 {
+                    await learningCandidates.ObserveToolAsync(result, sourceStep, "council.dx-capability-unavailable", rawJson, null, cancellationToken).ConfigureAwait(false);
                     output.Add(CreateGatewayStep(
                         sourceStep,
                         "Function unavailable",
@@ -208,6 +214,8 @@ public sealed class CouncilDxFunctionOrchestrator(ILocalGptVocabularyService voc
                         : $"{invocation.Status}: {invocation.Error}";
                     visibleResult = Truncate(visibleResult, policy.MaximumResultCharacters);
                     var completed = DateTime.UtcNow;
+                    await learningCandidates.ObserveToolAsync(result, sourceStep, invocation.Succeeded
+                        ? "council.dx-call-completed" : "council.dx-call-incomplete", rawJson, null, cancellationToken).ConfigureAwait(false);
 
                     output.Add(new MultiModelCouncilStep
                     {

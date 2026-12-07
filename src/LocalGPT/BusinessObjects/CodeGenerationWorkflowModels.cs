@@ -758,6 +758,9 @@ public sealed class CodeGenerationExecutionResult
 /// </summary>
 public sealed class DxAiFunctionInvocationRequest
 {
+    // Assigned by the native Council transport only. API and model arguments cannot supply attribution.
+    internal CouncilNativeToolParticipant? NativeCouncilParticipant { get; init; }
+
     /// <summary>
     /// Gets or sets the stable operation identifier used to identify or correlate this DevExpress AI function invocation instance with related application state.
     /// </summary>

@@ -40,6 +40,8 @@ namespace LocalGPT.Services
         /// Stores the council knowledge service dependency used by <see cref="MultiModelCouncilService"/> to delegate that application responsibility to its owning collaborator.
         /// </summary>
         private readonly ICouncilKnowledgeService knowledgeService;
+        private readonly CouncilLearningCandidateService learningCandidates;
+        private readonly NutsNeuralPolicyService neuralPolicies;
         /// <summary>Reads the persisted local toolchain inventory without changing the configured default.</summary>
         private readonly IProjectMaintenanceService projectMaintenance;
         /// <summary>
@@ -178,6 +180,8 @@ namespace LocalGPT.Services
         /// <param name="chatMemory">Injected dependency used by the service.</param>
         /// <param name="artifactService">Injected dependency used by the service.</param>
         /// <param name="knowledgeService">Injected dependency used by the service.</param>
+        /// <param name="learningCandidates">Persists coordinator-observed Council evidence.</param>
+        /// <param name="neuralPolicies">Resolves approved neural policies and records role selection.</param>
         /// <param name="projectMaintenance">Existing local compiler inventory service.</param>
         /// <param name="projectService">Injected dependency used by the service.</param>
         /// <param name="projectArchitecture">Injected dependency used by the service.</param>
@@ -224,6 +228,8 @@ namespace LocalGPT.Services
             IChatMemoryService chatMemory,
             ICouncilArtifactService artifactService,
             ICouncilKnowledgeService knowledgeService,
+            CouncilLearningCandidateService learningCandidates,
+            NutsNeuralPolicyService neuralPolicies,
             IProjectMaintenanceService projectMaintenance,
             ILocalGptProjectService projectService,
             IProjectArchitectureService projectArchitecture,
@@ -269,6 +275,8 @@ namespace LocalGPT.Services
             this.chatMemory = chatMemory;
             this.artifactService = artifactService;
             this.knowledgeService = knowledgeService;
+            this.learningCandidates = learningCandidates;
+            this.neuralPolicies = neuralPolicies;
             this.projectMaintenance = projectMaintenance;
             this.projectService = projectService;
             this.projectArchitecture = projectArchitecture;
@@ -423,7 +431,7 @@ namespace LocalGPT.Services
                     .SelectMany(role => role.AssignedModelKeys)
                     .Concat(team.Roles
                         .Where(role => role.HumanParticipationMode != HumanParticipationMode.HumanOnly &&
-                            role.AiSelectionMode is CouncilRoleAiSelectionMode.AllSelected or CouncilRoleAiSelectionMode.RandomRange)
+                            role.AiSelectionMode is CouncilRoleAiSelectionMode.AllSelected or CouncilRoleAiSelectionMode.RandomRange or CouncilRoleAiSelectionMode.NeuralRankedRange)
                         .SelectMany(role => role.AssignedModelKeys)
                         .Intersect(candidates.Where(model => model.IsInstalled).Select(model => model.SelectionKey),
                             StringComparer.OrdinalIgnoreCase))

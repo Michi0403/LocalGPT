@@ -18,8 +18,9 @@ public sealed partial class OllamaThinkingChatClient
     /// <summary>
     /// Builds automatic tools for <see cref="OllamaThinkingChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding Ollama thinking chat workflow.
     /// </summary>
+    /// <param name="cancellationToken">Cancels the policy read.</param>
     /// <returns>The collection produced by the operation.</returns>
-    private List<OllamaToolDefinition>? BuildAutomaticTools()
+    private async Task<List<OllamaToolDefinition>?> BuildAutomaticToolsAsync(CancellationToken cancellationToken)
     {
     try
     {
@@ -32,7 +33,7 @@ public sealed partial class OllamaThinkingChatClient
                 return null;
             }
 
-            var functions = GetAutomaticFunctions();
+            var functions = await GetAutomaticFunctionsAsync(cancellationToken).ConfigureAwait(false);
             if (functions.Count == 0)
             {
                 logger.LogWarning("Ollama model {Model} has no policy-approved automatic DXFunctions to attach.", model);
@@ -60,9 +61,9 @@ public sealed partial class OllamaThinkingChatClient
     catch (Exception __serviceMethodException)
     {
         if (__serviceMethodException is OperationCanceledException)
-            logger.LogDebug(__serviceMethodException, $"Service method {nameof(OllamaThinkingChatClient)}.{nameof(BuildAutomaticTools)} was canceled.");
+            logger.LogDebug(__serviceMethodException, $"Service method {nameof(OllamaThinkingChatClient)}.{nameof(BuildAutomaticToolsAsync)} was canceled.");
         else
-            logger.LogError(__serviceMethodException, $"Service method {nameof(OllamaThinkingChatClient)}.{nameof(BuildAutomaticTools)} failed.");
+            logger.LogError(__serviceMethodException, $"Service method {nameof(OllamaThinkingChatClient)}.{nameof(BuildAutomaticToolsAsync)} failed.");
         throw;
     }
 }
@@ -98,31 +99,32 @@ public sealed partial class OllamaThinkingChatClient
     /// <summary>
     /// Retrieves automatic functions for <see cref="OllamaThinkingChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding Ollama thinking chat workflow.
     /// </summary>
+    /// <param name="cancellationToken">Cancels the policy read.</param>
+    /// <param name="includeUnlisted">Include catalog-eligible functions outside this request's preferences for broker-enabled resolution.</param>
     /// <returns>The collection produced by the operation.</returns>
-    private IReadOnlyList<DxaichatFunctionInfo> GetAutomaticFunctions() {
+    private async Task<IReadOnlyList<DxaichatFunctionInfo>> GetAutomaticFunctionsAsync(CancellationToken cancellationToken, bool includeUnlisted = false) {
     try
     {
         // Offer approval-gated DXFunctions to models as callable requests, too.
         // The registry still validates exact parameters and queues consequential
         // invocations for a local human decision; advertising != authorization.
         // Strict Council allow-lists remain honored by the resolver below.
-        var available = functionRegistry?.GetFunctions() ?? [];
-        return available
-            .Where(function => function.AvailableToAi &&
-                function.SupportsDirectInvocation &&
-                (function.SupportsAutomaticInvocation || function.RequiresHumanConfirmation ||
+        if (functionCatalog is null || functionRegistry is null)
+            return [];
+        var available = await functionCatalog.GetAiFunctionsAsync(cancellationToken).ConfigureAwait(false);
+        return available.Select(row => row.Function)
+            .Where(function => function.AvailableToAi && (function.SupportsAutomaticInvocation || function.RequiresHumanConfirmation ||
                  function.SupportsDeferredApprovalRequest) &&
-                (automaticFunctionAllowList is null || automaticFunctionAllowList.Contains(function.Name)))
+                (includeUnlisted || automaticFunctionAllowList is null || automaticFunctionAllowList.Contains(function.Name)))
             .OrderBy(function => function.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
     catch (Exception __serviceMethodException)
     {
         if (__serviceMethodException is OperationCanceledException)
-            logger.LogDebug(__serviceMethodException, $"Service method {nameof(OllamaThinkingChatClient)}.{nameof(GetAutomaticFunctions)} was canceled.");
-        else
-            logger.LogError(__serviceMethodException, $"Service method {nameof(OllamaThinkingChatClient)}.{nameof(GetAutomaticFunctions)} failed.");
-        throw;
+            throw;
+        logger.LogWarning(__serviceMethodException, "Omitting Ollama tool metadata because the AI function catalog could not be read.");
+        return [];
     }
 }
 

@@ -1,0 +1,549 @@
+using System.Reflection;
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.Interfaces;
+using LocalGPT.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+// Test-only event fixtures exercise the application service/EF journal. They measure no Council or guest capability.
+var plannerComparison = args.Contains("--planner-comparison", StringComparer.Ordinal);
+var path = Path.Combine(Path.GetTempPath(), $"codex-testing-nuts-{Guid.NewGuid():N}.sqlite");
+try
+{
+    var factory = new TestFactory(path);
+    using (var creation = factory.CreateDbContext()) creation.Database.EnsureCreated();
+    var runtime = DispatchProxy.Create<ILocalGptRuntimePolicyDataService, TestRuntime>();
+    var evidence = new CouncilLearningCandidateService(factory, runtime, NullLogger<CouncilLearningCandidateService>.Instance);
+    NutsNeuralPolicyService Open() => new(factory, evidence, new NutsNeuralRanker(), new NutsTransferEvaluation());
+    var policies = Open();
+    var json = DispatchProxy.Create<IDxAiFunctionJsonService, TestJson>();
+    var scope = new NutsPolicyScope("Codex testing", "Author", Guid.NewGuid(), Guid.NewGuid(), "council.source-manifest.json", "1");
+    var team = new OrganicCouncilTeamDefinition { Key = scope.TeamKey };
+    var models = new[] { "A", "B" }.Select(name => new ProviderModelReference
+    {
+        ModelName = name, ProviderName = "Codex testing", Endpoint = "http://localhost:55102",
+        IsReachable = true, RevisionDigest = "fixture-" + name
+    }).ToList();
+    var routes = models.Select(x => x.SelectionKey).ToArray();
+    string Digest(string value) => evidence.ComputePromptSha256(value);
+    CouncilLearningEvidence Source(string id, Guid run, int route, bool? passed, string task) => new()
+    {
+        Id = id, RunId = run, CandidateId = "test", TeamKey = scope.TeamKey, Role = scope.Role, RouteKey = routes[route],
+        ModelRevision = models[route].RevisionDigest, ProjectId = scope.ProjectId, ProjectRevisionId = scope.ProjectRevisionId,
+        Evaluator = scope.Evaluator, EvaluatorRevision = "1", EvidenceKind = "StructuredResponse", Passed = passed,
+        PromptSha256 = Digest(task), SourceSha256 = Digest(id), ObservedUtc = DateTime.UtcNow
+    };
+    void Persist(CouncilLearningEvidence receipt)
+    {
+        using var db = factory.CreateDbContext();
+        db.CouncilLearningEvidence.Add(receipt);
+        db.SaveChanges();
+    }
+    void Check(bool success, string reason) { if (!success) throw new InvalidOperationException(reason); }
+    var prompts = new CouncilTextService(null!, null!, runtime, NullLogger<CouncilTextService>.Instance);
+    foreach (var compact in new[] { false, true })
+    {
+        string Introduction(string member, bool governed) => prompts.MultiModelCouncilServiceCreateCouncilSystemPrompt(
+            member, [member], NullLogger.Instance, compact, governed);
+        Check(Introduction(routes[0], true) == Introduction(routes[1], true) &&
+            Introduction(routes[0], false) != Introduction(routes[1], false), "Role blinding changed the ordinary introduction or revealed the trial route.");
+    }
+    var modelProjection = typeof(CouncilTextService).GetMethod("FileWorkAuthorityForModel", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    string ForModel(string source, bool governed, bool wrapper = false) => (string)modelProjection.Invoke(prompts, [source, governed, wrapper])!;
+    string Authority(string collection, string observation) => JsonSerializer.Serialize(new
+    {
+        Kind = "CoordinatorTechnicalEvidence", CapturedAtUtc = collection, Observations = new[] { new { CapturedAtUtc = observation } }
+    });
+    string Contract(string authority, string architecture) => JsonSerializer.Serialize(new
+    {
+        TechnicalAuthority = JsonDocument.Parse(authority).RootElement, HumanDecisions = new[] { "preserve" }, Architecture = architecture
+    });
+    var firstAuthority = Authority("clock one", "external source time");
+    var nextAuthority = Authority("clock two", "external source time");
+    var firstContract = Contract(firstAuthority, "independent architect decision");
+    Check(ForModel(firstAuthority, false) == firstAuthority && firstContract.Contains("clock one") &&
+        ForModel(firstAuthority, true) == ForModel(nextAuthority, true) &&
+        ForModel(firstAuthority, true) != ForModel(Authority("clock two", "changed external time"), true) &&
+        ForModel(firstContract, true, true) == ForModel(Contract(nextAuthority, "independent architect decision"), true, true) &&
+        ForModel(firstContract, true, true) != ForModel(Contract(nextAuthority, "changed work decision"), true, true) &&
+        ForModel(firstContract, false, true) == firstContract && ForModel("plain contract", true, true) == "plain contract",
+        "Governed prompt projection lost evidence or leaked the coordinator audit clock.");
+    Task<DxAiFunctionInvocationResult> Act(object command, Guid? id = null, bool confirmed = true) =>
+        new NutsNeuralPolicyFunction(policies, json).InvokeAsync(new()
+        {
+            Parameters = JsonSerializer.SerializeToElement(command, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            OperationId = id ?? Guid.NewGuid(), UserConfirmed = confirmed, RequestedBy = "Codex testing"
+        });
+    JsonElement Value(DxAiFunctionInvocationResult result) => result.Succeeded ? (JsonElement)result.Value! : throw new Exception(result.Error);
+    async Task<JsonElement> Inspect(object query)
+    {
+        var result = await new NutsNeuralInspectFunction(policies, json).InvokeAsync(new()
+        {
+            Parameters = JsonSerializer.SerializeToElement(query, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+        });
+        return result.Succeeded ? JsonSerializer.SerializeToElement(result.Value) : throw new InvalidOperationException(result.Error);
+    }
+    var rows = new List<NutsDatasetSelection>();
+    for (int i = 0; i < 12; i++)
+    {
+        var id = "source-" + i;
+        Persist(Source(id, Guid.NewGuid(), i % 2, i % 2 == 0, "Training task " + i));
+        rows.Add(new(id, "training-" + i, i >= 10));
+    }
+    var recipe = new NutsTrainingRecipe(6, 50, .08, 94);
+    var train = new { action = "train", scope, recipe, dataset = rows };
+    Check(!(await Act(train, confirmed:false)).Succeeded, "Training proceeded without the approved request.");
+    var approval = Guid.NewGuid();
+    var candidate = Value(await Act(train, approval)).GetProperty("Revision").GetString()!;
+    var manifest = await Inspect(new { scope, policy = candidate });
+    Check(manifest.GetProperty("Examples").GetArrayLength() == rows.Count && manifest.GetProperty("Routes").GetArrayLength() == 2 &&
+        manifest.GetProperty("OutputWeights").GetArrayLength() == recipe.HiddenUnits, "Operator could not inspect training provenance and persisted weights.");
+    Check(Value(await Act(train, approval)).GetProperty("Revision").GetString() == candidate &&
+        Value(await Act(train)).GetProperty("Revision").GetString() == candidate, "Training or replay was nondeterministic.");
+    var crossed = rows.ToArray();
+    crossed[^1] = crossed[^1] with { Family = crossed[0].Family };
+    Check(!(await Act(new { action = "train", scope, recipe, dataset = crossed })).Succeeded, "Family leaked across splits.");
+    crossed[^1] = crossed[^1] with { Family = "ＴＲＡＩＮＩＮＧ-0" };
+    Check(!(await Act(new { action = "train", scope, recipe, dataset = crossed })).Succeeded, "Unicode-equivalent family crossed splits.");
+    var resplit = rows.Select(x => x with { Validation = !x.Validation }).ToArray();
+    Check(!(await Act(new { action = "train", scope, recipe, dataset = resplit })).Succeeded, "Historical partitions were reversed.");
+    var invented = rows.Append(new("unattested", "missing", false)).ToArray();
+    Check(!(await Act(new { action = "train", scope, recipe, dataset = invented })).Succeeded, "Invented receipt was accepted.");
+    var request = new MultiModelCouncilRequest { ProjectId = scope.ProjectId, ProjectRevisionId = scope.ProjectRevisionId,
+        ModelSelections = models, IncludeMemory = true, SaveToMemory = true };
+    var selectionMethod = typeof(NutsNeuralPolicyService).GetMethod("Select", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var sandboxMethod = typeof(NutsNeuralPolicyService).GetMethod("ObserveSandbox", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var draftMethod = typeof(NutsNeuralPolicyService).GetMethod("ObserveDraftProject", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var planningMethod = typeof(NutsNeuralPolicyService).GetMethod("ObservePlanningInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var assignments = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string),
+        planningMethod.GetParameters()[5].ParameterType.GetGenericArguments()[1]))!;
+    var lastResult = new MultiModelCouncilResult();
+    (IReadOnlyList<string> Models, string Reason) Select(Guid id, string task, int baselineRoute = 1)
+    {
+        request.Prompt = task;
+        lastResult = new MultiModelCouncilResult { RunId = id, ProjectId = request.ProjectId, ProjectRevisionId = request.ProjectRevisionId };
+        return ((IReadOnlyList<string>, string))selectionMethod.Invoke(policies, [request,
+            lastResult, team, scope.Role, routes, new[] { routes[baselineRoute] }])!;
+    }
+    void Issue(SessionSandboxRunSnapshot packet) => sandboxMethod.Invoke(policies, [packet]);
+    var probe = Guid.NewGuid();
+    Select(probe, "Settings only");
+    string conditions;
+    using (var db = factory.CreateDbContext())
+        conditions = JsonDocument.Parse(db.NutsNeuralRecords.Single(x => x.Kind == "selection").Payload).RootElement
+            .GetProperty("ConditionsSha256").GetString()!;
+    var families = Enumerable.Range(0,51).Select(i => new NutsFunctionalFamily("held-" + i, Digest("task " + i),
+        i == 50, Digest("expected " + i))).ToArray();
+    var trial = new NutsTrialSpecification(conditions, .25, 3, "fixture-issuer", "fixture-language", "fixture-runtime", families)
+        { Comparison = plannerComparison ? "source-planning-input-v1" : null };
+    var trialId = Guid.NewGuid();
+    var freeze = new { action = "freeze", scope, policy = candidate, trial };
+    Check(Value(await Act(freeze, trialId)).GetProperty("PlannedRuns").GetInt32() == 306, "Incomplete plan.");
+    Check((await Inspect(new { scope, trialId, page = 1 })).GetProperty("Families").GetArrayLength() == 1, "Frozen trial contracts were not inspectable.");
+    Check(!Value(await Act(new { action = "activate", scope, trialId })).GetProperty("Activated").GetBoolean(), "Missing trial activated.");
+    var linkedMethod = typeof(NutsNeuralPolicyService).GetMethod("GetCandidateInterventionsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    async Task<JsonElement> CandidateHistory(string receiptId)
+    {
+        using var db = factory.CreateDbContext();
+        var item = db.CouncilLearningEvidence.Single(x => x.Id == receiptId);
+        var record = new CouncilLearningCandidate("test", "version", "Reviewed", null, [item]);
+        var pending = (Task)linkedMethod.Invoke(policies, [record, CancellationToken.None])!;
+        await pending;
+        return JsonSerializer.SerializeToElement(pending.GetType().GetProperty("Result")!.GetValue(pending));
+    }
+    var linked = (await CandidateHistory(rows[0].EvidenceId))[0];
+    Check(linked.GetProperty("DatasetSha256").GetString() == manifest.GetProperty("DatasetSha256").GetString() &&
+        linked.GetProperty("TrainingExamples").GetInt32() == 10 && linked.GetProperty("ValidationExamples").GetInt32() == 2 &&
+        linked.GetProperty("Routes").GetInt32() == 2 && linked.GetProperty("PlannedRuns").GetInt64() == 306 &&
+        linked.GetProperty("LastAssessment").GetProperty("AssessedRuns").GetInt32() == 0 &&
+        !linked.GetRawText().Contains(families[0].ExpectedOutputSha256), "Operator summary lost provenance or exposed a frozen oracle.");
+    var optOut = Guid.NewGuid();
+    request.IncludeMemory = false;
+    Check(Select(optOut, "task 0").Models.Single() == routes[1], "Opt-out used learned ranking.");
+    request.IncludeMemory = true;
+    using (var db = factory.CreateDbContext())
+        Check(db.NutsNeuralRecords.Count(x => x.Kind == "selection") == 1, "Opt-out was journaled.");
+
+    for (int family = 0; family < families.Length; family++)
+    {
+        for (int slot = 0; slot < 6; slot++)
+        {
+            var run = Guid.NewGuid();
+            var task = "task " + family;
+            var selected = Select(run, task);
+            Check(Select(run, task).Reason == selected.Reason, "Replay allocated another slot.");
+            var index = Array.IndexOf(routes, selected.Models.Single());
+            if (plannerComparison)
+            {
+                var step = new MultiModelCouncilStep
+                {
+                    ProjectContext = new("test", [], [new(200, Digest("wire request " + run), [])
+                        { InputConditionsSha256 = Digest($"planner input {family}/{slot / 2}") }])
+                };
+                var route = typeof(MultiModelCouncilStep).GetProperty("ExecutionRoute", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                route.SetValue(step, new NutsRouteRevision(routes[index], "stale"));
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
+                using (var db = factory.CreateDbContext())
+                    Check(!db.NutsNeuralRecords.Any(x => x.Key == "planning-input:" + run),
+                        "A planning request from a different model revision was admitted.");
+                route.SetValue(step, new NutsRouteRevision(routes[index], models[index].RevisionDigest));
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
+            }
+            var commit = Source("commit-" + run, run, index, null, task);
+            commit.EvidenceKind = "CommittedSource";
+            commit.Evaluator = "council.source.commit";
+            commit.RelatedRouteKey = routes[index];
+            commit.RelatedSourceSha256 = Digest("file " + run);
+            commit.ExecutionConditionsSha256 = Digest("wire " + (plannerComparison ? run.ToString() : family.ToString()));
+            var greenfield = family == 0 && slot == 1;
+            CodeGenerationDraftProgress? output = null;
+            if (greenfield)
+            {
+                commit.ProjectId = Guid.NewGuid();
+                commit.ProjectRevisionId = Guid.NewGuid();
+                output = new(run, commit.ProjectId, commit.ProjectRevisionId, "Draft", "", "", "", "", [],
+                    new Dictionary<string, string>(), true, "ReviewedSourceDraft", "");
+                using var db = factory.CreateDbContext();
+                db.CodeGenerationChangeReviews.Add(new() { Id = run, CouncilRunId = run, ProjectId = commit.ProjectId,
+                    ProjectRevisionId = commit.ProjectRevisionId });
+                db.SaveChanges();
+            }
+            Persist(commit);
+            var queue = new SessionSandboxRunSnapshot
+            {
+                RunId = Guid.NewGuid(), SessionId = run, ProjectId = commit.ProjectId,
+                ProviderId = trial.SandboxProviderId, LanguageKey = trial.LanguageKey, Runtime = trial.Runtime, Status = "Queued",
+                StartedUtc = DateTimeOffset.UtcNow, SourceSha256 = commit.RelatedSourceSha256,
+                ExpectedOutputSha256 = families[family].ExpectedOutputSha256, OutputEvaluatorRevision = SessionSandboxRunSnapshot.StdoutEvaluatorRevision
+            };
+            if (output != null)
+            {
+                void Bind(CodeGenerationDraftProgress target) => draftMethod.Invoke(policies, [request, lastResult, team.Key, target]);
+                bool Has(string key)
+                {
+                    using var db = factory.CreateDbContext();
+                    return db.NutsNeuralRecords.Any(x => x.Key == key + run);
+                }
+                Issue(queue);
+                Check(!Has("claim:"), "An existing draft was backfilled without a live binding.");
+                Bind(output with { ReviewId = Guid.NewGuid() });
+                Bind(output with { ProjectRevisionId = Guid.NewGuid() });
+                request.SaveToMemory = false;
+                Bind(output);
+                request.SaveToMemory = true;
+                request.ProjectId = Guid.NewGuid();
+                Bind(output);
+                request.ProjectId = scope.ProjectId;
+                Check(!Has("draft-project:"), "A different run, revision, or origin, or an opted-out request, issued a binding.");
+                Bind(output);
+                Bind(output);
+                Bind(output with { ProjectId = Guid.NewGuid() });
+                Check(Has("draft-project:"), "The live coordinator target was lost.");
+                Issue(queue with { RunId = Guid.NewGuid(), ProjectId = scope.ProjectId });
+                var differentRevision = Guid.NewGuid();
+                using (var db = factory.CreateDbContext())
+                    db.CouncilLearningEvidence.Where(x => x.Id == commit.Id).ExecuteUpdate(set => set.SetProperty(x => x.ProjectRevisionId, differentRevision));
+                Issue(queue);
+                Check(!Has("claim:"), "Wrong output project or source revision was admitted.");
+                using (var db = factory.CreateDbContext())
+                    db.CouncilLearningEvidence.Where(x => x.Id == commit.Id).ExecuteUpdate(set => set.SetProperty(x => x.ProjectRevisionId, commit.ProjectRevisionId));
+            }
+            if (family == 0 && slot == 0)
+            {
+                Issue(queue with { RunId = Guid.NewGuid(), SourceSha256 = Digest("unrelated") });
+                Issue(queue with { RunId = Guid.NewGuid(), ExpectedOutputSha256 = Digest("oracle chosen after generation") });
+                using var db = factory.CreateDbContext();
+                Check(!db.NutsNeuralRecords.Any(x => x.Kind == "claim"), "A different source was admitted to a trial.");
+            }
+            Issue(queue);
+            var terminal = queue with { Status = "Completed", CompletedUtc = DateTimeOffset.UtcNow, ExitCode = 0,
+                ObservedOutputSha256 = index == 0 || families[family].NegativeControl ? queue.ExpectedOutputSha256 : Digest("incorrect") };
+            Issue(terminal);
+            Issue(terminal);
+            if (greenfield)
+            {
+                using var db = factory.CreateDbContext();
+                var effect = JsonDocument.Parse(db.NutsNeuralRecords.Single(x => x.Key == "effect:" + queue.RunId).Payload).RootElement;
+                var target = effect.GetProperty("Binding").GetProperty("DraftProject");
+                Check(target.GetProperty("CouncilRunId").GetGuid() == run && target.GetProperty("TrialId").GetGuid() == trialId &&
+                    target.GetProperty("OriginProjectId").GetGuid() == scope.ProjectId && target.GetProperty("OriginRevisionId").GetGuid() == scope.ProjectRevisionId &&
+                    target.GetProperty("OutputProjectId").GetGuid() == commit.ProjectId && target.GetProperty("OutputRevisionId").GetGuid() == commit.ProjectRevisionId,
+                    "The effect did not retain both authoritative scopes.");
+            }
+            if (family == 15 && slot == 0) policies = Open();
+        }
+    }
+    // Introduce wire-input drift on one synthetic arm, then restore the unchanged positive control fixture.
+    using (var db = factory.CreateDbContext())
+    {
+        var fixture = db.NutsNeuralRecords.First(x => x.Kind == (plannerComparison ? "planning-input" : "effect"));
+        var original = fixture.Payload;
+        var changed = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        if (plannerComparison)
+            changed["OtherRolesSha256"] = Digest("changed comparison assignments");
+        else
+            changed["Binding"]!["InputConditionsSha256"] = Digest("changed provider inputs");
+        fixture.Payload = changed.ToJsonString();
+        await db.SaveChangesAsync();
+        var drift = Value(await Act(new { action = "activate", scope, trialId }));
+        Check(!drift.GetProperty("Activated").GetBoolean() && drift.GetProperty("FamiliesWithInputDrift").GetInt32() == 1,
+            "The gate accepted different comparison inputs.");
+        if (plannerComparison)
+            Check(drift.GetProperty("ComparablePairs").GetInt32() == 152 &&
+                drift.GetProperty("Evaluation").GetProperty("AssessedRuns").GetInt32() == 304,
+                "A changed pair also invalidated unrelated repetitions.");
+        if (plannerComparison)
+        {
+            db.NutsNeuralRecords.Remove(fixture);
+            await db.SaveChangesAsync();
+            var missing = Value(await Act(new { action = "assess", scope, trialId }));
+            Check(missing.GetProperty("PairsMissingPlanningInput").GetInt32() == 1 &&
+                missing.GetProperty("ComparablePairs").GetInt32() == 152 &&
+                missing.GetProperty("Evaluation").GetProperty("AssessedRuns").GetInt32() == 304,
+                "A missing planner receipt was counted or invalidated unrelated repetitions.");
+            db.NutsNeuralRecords.Add(fixture);
+        }
+        fixture.Payload = original;
+        await db.SaveChangesAsync();
+    }
+    var activated = Value(await Act(new { action = "activate", scope, trialId }));
+    Check(activated.GetProperty("Activated").GetBoolean(), "The complete test-only comparison failed: " + activated);
+    if (plannerComparison)
+        Check(activated.GetProperty("PairsChangingModel").GetInt32() == 153, "Exact route changes were not counted.");
+    policies = Open();
+    Check(Select(Guid.NewGuid(), "Unseen future task").Models.Single() == routes[0], "Activated weights did not survive reloading.");
+    models[0].RevisionDigest += "-changed";
+    Check(Select(Guid.NewGuid(), "Revision changed").Models.Single() == routes[1], "Stale route was ranked.");
+    models[0].RevisionDigest = "fixture-A";
+    var changedSource = Digest("replacement");
+    using (var db = factory.CreateDbContext())
+        await db.CouncilLearningEvidence.Where(x => x.Id == rows[0].EvidenceId).ExecuteUpdateAsync(set => set.SetProperty(x => x.SourceSha256, changedSource));
+    Check(Select(Guid.NewGuid(), "Training source changed").Models.Single() == routes[1], "Superseded training source remained usable.");
+    var rollbackId = Guid.NewGuid();
+    var rollback = new { action = "rollback", scope, trialId };
+    var first = Value(await Act(rollback, rollbackId));
+    Check(first.GetRawText() == Value(await Act(rollback, rollbackId)).GetRawText(), "Rollback replay changed history.");
+    policies = Open();
+    Check(Select(Guid.NewGuid(), "After rollback").Models.Single() == routes[1], "Rollback did not persist.");
+
+    var guestScope = scope with { Evaluator = "council.guest.stdout", EvaluatorRevision = SessionSandboxRunSnapshot.StdoutEvaluatorRevision };
+    var guestFamilies = Enumerable.Range(0, 4).Select(i => new NutsGuestTrainingFamily("guest-dev-" + i,
+        Digest("Guest development prompt " + i), i == 2, Digest("Guest oracle " + i))).ToArray();
+    var trainingPlan = new NutsGuestTrainingSpecification(conditions, "fixture-issuer", "fixture-language", "fixture-runtime", guestFamilies);
+    var registration = new { action = "register-guest-training", scope = guestScope, guestTraining = trainingPlan };
+    var registrationId = Guid.NewGuid();
+    Check(!(await Act(registration, confirmed: false)).Succeeded, "Guest training was registered without approval.");
+    Check(Value(await Act(registration, registrationId)).GetProperty("GuestTrainingPlanId").GetGuid() == registrationId &&
+        !(await Act(registration)).Succeeded, "Frozen guest-training families could be registered again.");
+    for (var index = 0; index < guestFamilies.Length; index++)
+    {
+        var family = guestFamilies[index];
+        var run = Guid.NewGuid();
+        var route = index % 2;
+        Select(run, "Guest development prompt " + index, route);
+        var commit = Source("guest-commit-" + index, run, route, null, "Guest development prompt " + index);
+        commit.Evaluator = "council.source.commit";
+        commit.EvidenceKind = "CommittedSource";
+        commit.ExecutionConditionsSha256 = Digest("provider inputs " + index);
+        commit.RelatedSourceSha256 = Digest("actual committed source " + index);
+        commit.RelatedRouteKey = routes[route];
+        Persist(commit);
+        var queued = new SessionSandboxRunSnapshot { RunId = Guid.NewGuid(), SessionId = run, ProjectId = scope.ProjectId,
+            ProviderId = trainingPlan.SandboxProviderId, LanguageKey = trainingPlan.LanguageKey, Runtime = trainingPlan.Runtime,
+            StartedUtc = DateTimeOffset.UtcNow, Status = "Queued", OutputEvaluatorRevision = guestScope.EvaluatorRevision,
+            ExpectedOutputSha256 = family.ExpectedOutputSha256, SourceSha256 = commit.RelatedSourceSha256 };
+        var complete = queued with { CompletedUtc = DateTimeOffset.UtcNow, Status = "Completed", ExitCode = index == 3 ? 1 : 0,
+            ObservedOutputSha256 = index == 3 ? null : index == 1 ? Digest("wrong stdout") : family.ExpectedOutputSha256 };
+        if (index == 0)
+        {
+            Issue(complete);
+            Issue(queued with { ExpectedOutputSha256 = Digest("wrong oracle") });
+            Issue(queued with { SourceSha256 = Digest("wrong source") });
+            using var db = factory.CreateDbContext();
+            Check(!db.NutsNeuralRecords.Any(x => x.Key == "claim:" + run), "A guest was admitted without the frozen oracle and source.");
+        }
+        Issue(queued);
+        policies = Open();
+        Issue(queued with { RunId = Guid.NewGuid() });
+        Issue(complete);
+        Issue(complete);
+    }
+    var admitted = (await Inspect(new { scope = guestScope })).GetProperty("AdmissionCandidates");
+    Check(admitted.GetArrayLength() == 3 && admitted.EnumerateArray().Count(x => x.GetProperty("Passed").GetBoolean()) == 2,
+        "Expected exact and wrong guest stdout, with no exception label or duplicate.");
+    var guestDataset = admitted.EnumerateArray().Select(x => new NutsDatasetSelection(x.GetProperty("Id").GetString()!,
+        x.GetProperty("Family").GetString()!, x.GetProperty("Validation").GetBoolean())).ToArray();
+    var relabelled = guestDataset.Select(x => x with { Validation = !x.Validation }).ToArray();
+    Check(!(await Act(new { action = "train", scope = guestScope, recipe, dataset = relabelled })).Succeeded,
+        "Training accepted a split that differed from the preregistration.");
+    var guestRevision = Value(await Act(new { action = "train", scope = guestScope, recipe, dataset = guestDataset }))
+        .GetProperty("Revision").GetString();
+    policies = Open();
+    Check((await Inspect(new { scope = guestScope, policy = guestRevision })).GetProperty("ProvenanceCurrent").GetBoolean(),
+        "Guest training provenance did not survive reloading.");
+    var overlap = trial with { Families = families.Select((x, i) => i == 0
+        ? x with { Id = guestFamilies[3].Id, PromptSha256 = guestFamilies[3].PromptSha256 } : x with
+        { Id = "fresh-" + i, PromptSha256 = Digest("fresh held-out " + i) }).ToArray() };
+    Check(!(await Act(new { action = "freeze", scope = guestScope, policy = guestRevision, trial = overlap })).Succeeded,
+        "A training family with no usable guest verdict leaked into the holdout.");
+    const string terminalMode = "terminal-single-file-v1";
+    var seal = typeof(NutsNeuralPolicyService).GetMethod("ObserveTerminalDraftSource", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var assignmentId = typeof(MultiModelCouncilStep).GetProperty("CommittedFileAssignmentId", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var terminalFamilies = Enumerable.Range(0, 3).Select(i => new NutsGuestTrainingFamily("terminal-dev-" + i,
+        Digest("Terminal development prompt " + i), i == 2, Digest("Terminal oracle " + i))).ToArray();
+    var terminalPlan = trainingPlan with { Families = terminalFamilies, SourceSelection = terminalMode };
+    Check(Value(await Act(new { action = "register-guest-training", scope = guestScope, guestTraining = terminalPlan }))
+        .GetProperty("GuestTrainingPlanId").GetGuid() != Guid.Empty, "Terminal source training was not registered.");
+    for (var index = 0; index < terminalFamilies.Length; index++)
+    {
+        var family = terminalFamilies[index];
+        var run = Guid.NewGuid();
+        var route = index % 2;
+        var task = "Terminal development prompt " + index;
+        Select(run, task, route);
+        const string relativePath = "app.py";
+        const string terminalBytes = "print('terminal revision')";
+        const string previousBytes = "print('superseded revision')";
+        var archived = index == 1;
+        var previous = new CodeGenerationDraftAssignment
+            { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 1, Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(previousBytes))) };
+        var terminal = new CodeGenerationDraftAssignment
+            { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 2, Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(terminalBytes))) };
+        foreach (var assignment in new[] { previous, terminal })
+        {
+            var commit = Source("terminal-commit-" + assignment.Id, run, route, null, task);
+            commit.Evaluator = "council.source.commit";
+            commit.EvidenceKind = "CommittedSource";
+            commit.Round = assignment.Attempt;
+            commit.ExecutionConditionsSha256 = Digest("prepared inputs " + assignment.Attempt);
+            commit.RelatedSourceSha256 = assignment.Sha256;
+            commit.RelatedRouteKey = routes[route];
+            Persist(commit);
+            var step = new MultiModelCouncilStep { Round = assignment.Attempt };
+            assignmentId.SetValue(step, assignment.Id);
+            lastResult.Steps.Add(step);
+        }
+        lastResult.CoordinatedSourceWork = true;
+        var draft = new CreateCodeGenerationReviewRequest
+        {
+            DraftManifest = new() { [relativePath] = "one source file" },
+            DraftAssignments = [previous, terminal],
+        };
+        if (archived)
+        {
+            draft.DraftRepairSources[relativePath] = previousBytes;
+            draft.DraftAssignments.Add(new()
+            {
+                DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 3,
+                Diagnostic = "The repair returned no complete source file.",
+            });
+            draft.DraftAssignments.Add(new()
+                { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 4 });
+        }
+        else draft.Files.Add(new() { RelativePath = relativePath, Content = terminalBytes });
+        using (var db = factory.CreateDbContext())
+        {
+            db.CodeGenerationChangeReviews.Add(new()
+            {
+                Id = run, CouncilRunId = run, ProjectId = scope.ProjectId, ProjectRevisionId = scope.ProjectRevisionId,
+                PayloadJson = JsonSerializer.Serialize(draft, JsonSerializerOptions.Web),
+            });
+            db.SaveChanges();
+        }
+        var queued = new SessionSandboxRunSnapshot
+        {
+            RunId = Guid.NewGuid(), SessionId = run, ProjectId = scope.ProjectId,
+            ProviderId = terminalPlan.SandboxProviderId, LanguageKey = terminalPlan.LanguageKey, Runtime = terminalPlan.Runtime,
+            StartedUtc = DateTimeOffset.UtcNow, Status = "Queued", OutputEvaluatorRevision = guestScope.EvaluatorRevision,
+            ExpectedOutputSha256 = family.ExpectedOutputSha256, SourceSha256 = terminal.Sha256,
+        };
+        Issue(queued);
+        if (archived)
+        {
+            seal.Invoke(policies, [request, lastResult, team.Key]);
+            using var db = factory.CreateDbContext();
+            Check(!db.NutsNeuralRecords.Any(x => x.Key == "terminal-source:" + run),
+                "A superseded source was sealed after an incomplete repair.");
+            draft.DraftRepairSources[relativePath] = terminalBytes;
+            db.CodeGenerationChangeReviews.Single(x => x.Id == run).PayloadJson =
+                JsonSerializer.Serialize(draft, JsonSerializerOptions.Web);
+            db.SaveChanges();
+        }
+        seal.Invoke(policies, [request, lastResult, team.Key]);
+        seal.Invoke(policies, [request, lastResult, team.Key]);
+        policies = Open();
+        Issue(queued);
+        Issue(queued with { StartedUtc = DateTimeOffset.UtcNow, SourceSha256 = previous.Sha256 });
+        using (var db = factory.CreateDbContext())
+        {
+            var receipt = JsonDocument.Parse(db.NutsNeuralRecords.Single(x => x.Key == "terminal-source:" + run).Payload).RootElement;
+            Check(receipt.GetProperty("AssignmentId").GetGuid() == terminal.Id &&
+                receipt.GetProperty("SourceReceiptId").GetString() == "terminal-commit-" + terminal.Id &&
+                receipt.GetProperty("ArchivedForRepair").GetBoolean() == archived &&
+                !db.NutsNeuralRecords.Any(x => x.Key == "claim:" + run),
+                "The terminal source was not bound to the exact assignment before guest launch.");
+        }
+        Issue(queued with { StartedUtc = DateTimeOffset.UtcNow });
+        Issue(queued with
+        {
+            CompletedUtc = DateTimeOffset.UtcNow, Status = "Completed", ExitCode = 0,
+            ObservedOutputSha256 = index == 1 ? Digest("measured wrong terminal stdout") : family.ExpectedOutputSha256,
+        });
+    }
+    var terminalRows = (await Inspect(new { scope = guestScope })).GetProperty("AdmissionCandidates").EnumerateArray()
+        .Where(x => x.GetProperty("Family").GetString()!.StartsWith("terminal-dev-", StringComparison.Ordinal))
+        .Select(x => new NutsDatasetSelection(x.GetProperty("Id").GetString()!, x.GetProperty("Family").GetString()!,
+            x.GetProperty("Validation").GetBoolean())).ToArray();
+    Check(terminalRows.Length == 3, "The fixture lost a terminal guest verdict.");
+    Check(!(await Act(new { action = "train", scope = guestScope, recipe, dataset = terminalRows.Concat(guestDataset) })).Succeeded,
+        "Training accepted receipts from different source contracts.");
+    var terminalRevision = Value(await Act(new { action = "train", scope = guestScope, recipe, dataset = terminalRows }))
+        .GetProperty("Revision").GetString();
+    policies = Open();
+    Check((await Inspect(new { scope = guestScope, policy = terminalRevision })).GetProperty("ProvenanceCurrent").GetBoolean(),
+        "Terminal source training provenance did not survive reloading.");
+    var terminalHoldout = trial with { Families = overlap.Families.Select((x, i) => x with
+        { Id = "terminal-holdout-" + i, PromptSha256 = Digest("terminal holdout " + i) }).ToArray() };
+    Check(!(await Act(new { action = "freeze", scope = guestScope, policy = terminalRevision, trial = terminalHoldout })).Succeeded,
+        "A model trained with a terminal source contract was frozen under a different contract.");
+    terminalHoldout = terminalHoldout with { SourceSelection = terminalMode };
+    Check(Value(await Act(new { action = "freeze", scope = guestScope, policy = terminalRevision, trial = terminalHoldout }))
+        .GetProperty("PlannedRuns").GetInt32() == 306, "The matching terminal source holdout did not freeze.");
+    var comparison = plannerComparison ? "planner input" : "legacy author input";
+    Console.WriteLine($"PASS Codex testing ({comparison}): SQLite trained weights, guest verdict training, exact admission, held-out leakage, idempotency, opt-out, frozen trial, source/guest binding, activation, restart, invalidation and rollback. Fixture events only.");
+}
+finally
+{
+    Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    File.Delete(path);
+}
+
+public class TestRuntime : DispatchProxy
+{
+    protected override object Invoke(MethodInfo? method, object?[]? args) => method?.Name switch
+    {
+        "GetInt" => 1,
+        "GetString" when (string?)args![0] == "CouncilParticipantSystemPromptTemplate" => "Your model is __LOCALGPT_MODEL_NAME__. Council roster: __LOCALGPT_COUNCIL_MEMBERS__.",
+        "GetString" => "",
+        _ => throw new NotSupportedException()
+    };
+}
+
+public class TestJson : DispatchProxy
+{
+    protected override object Invoke(MethodInfo? method, object?[]? args) => method?.Name switch
+    {
+        "Success" => new DxAiFunctionInvocationResult { Succeeded = true, Value = args![0] },
+        "InvalidParameters" => new DxAiFunctionInvocationResult { Error = (string)args![0]! },
+        _ => throw new NotSupportedException()
+    };
+}
+
+sealed class TestFactory(string path) : IDbContextFactory<LocalGptMemoryDbContext>
+{
+    public LocalGptMemoryDbContext CreateDbContext() => new(new DbContextOptionsBuilder<LocalGptMemoryDbContext>()
+        .UseSqlite($"Data Source={path}").Options);
+}

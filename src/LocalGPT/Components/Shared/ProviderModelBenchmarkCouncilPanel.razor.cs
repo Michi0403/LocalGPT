@@ -1,8 +1,117 @@
+using LocalGPT.BusinessObjects;
+using LocalGPT.Services;
+using Microsoft.JSInterop;
+
 namespace LocalGPT.Components.Shared;
 
-/// <summary>
-/// Renders the reusable provider model benchmark council panel Razor component and exposes its parameter-driven UI behavior to LocalGPT pages and layout surfaces.
-/// </summary>
 public partial class ProviderModelBenchmarkCouncilPanel
 {
+    private string nativeQualificationId = string.Empty;
+    private string nativeLookupId = string.Empty;
+    private List<NativeNutsAssessmentService.CaseReceipt> nativeCases = [];
+
+    private Task RunNativeAsync() => ExecuteNativeAsync(resume: false);
+    private Task ResumeNativeAsync() => ExecuteNativeAsync(resume: true);
+
+    private async Task ExecuteNativeAsync(bool resume)
+    {
+        if (isBusy) return;
+        Guid? qualification = null;
+        if (!resume && !string.IsNullOrWhiteSpace(nativeQualificationId))
+        {
+            if (!Guid.TryParse(nativeQualificationId, out var parsed))
+            {
+                statusText = "Enter the ID of the held-out reviewer qualification run.";
+                return;
+            }
+            qualification = parsed;
+        }
+        using var cancellation = new CancellationTokenSource();
+        benchmarkCts = cancellation;
+        isBusy = true;
+        nativeCases = [];
+        report = null;
+        var id = resume ? Guid.Parse(nativeLookupId) : Guid.NewGuid();
+        nativeLookupId = id.ToString("D");
+        try
+        {
+            var subjects = Models.ToList();
+            var reviewers = subjects.Where(model => reviewerSelectionKeys.Contains(model.SelectionKey))
+                .OrderBy(ReviewerPolicy.GetPriority).ThenBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase).ToList();
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var runner = scope.ServiceProvider.GetRequiredService<NativeNutsAssessmentService>();
+            async Task Started(NativeNutsAssessmentService.CaseRun run)
+            {
+                    if (!isDisposed) await InvokeAsync(() =>
+                    {
+                        nativeCases.Add(new(run.RunId, run.Name, "Running", []));
+                        activeRunId = run.RunId;
+                        statusText = $"Native assessment {id:D} · {run.Name}";
+                        StateHasChanged();
+                    }).ConfigureAwait(false);
+            }
+            var result = resume
+                ? await runner.ResumeAsync(id, Started, cancellation.Token).ConfigureAwait(false)
+                : await runner.RunAsync(id, GetEditedScenario(), subjects, reviewers, qualification, maxCouncilReviewers, minimumIndependentReviews,
+                    maximumContext, maximumOutput, maxSeconds, Started, cancellation.Token).ConfigureAwait(false);
+            if (!isDisposed) await InvokeAsync(() =>
+            {
+                nativeCases = result.Cases;
+                statusText = $"Native assessment {id:D} has {result.Cases.Count} stored case records.";
+            }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!isDisposed) await InvokeAsync(() => statusText = $"Native assessment {id:D} stopped. Open its stored record to inspect completed turns.").ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Native assessment {AssessmentId} ended with {ExceptionType}.", id, exception.GetType().Name);
+            if (!isDisposed) await InvokeAsync(() => statusText = exception is ArgumentException ? exception.Message : $"Native assessment {id:D} could not finish. Open its stored record for case status.").ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!isDisposed) await InvokeAsync(() => { isBusy = false; benchmarkCts = null; }).ConfigureAwait(false);
+        }
+    }
+
+    private async Task LoadNativeAsync()
+    {
+        if (isBusy || !Guid.TryParse(nativeLookupId, out var id)) return;
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<NativeNutsAssessmentService>().LoadAsync(id, CancellationToken.None);
+            nativeCases = result.Cases;
+            statusText = $"Stored native assessment {id:D}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            nativeCases = [];
+            statusText = "The native assessment record is unavailable.";
+        }
+    }
+
+    private async Task ExportNativeAsync()
+    {
+        if (isBusy || !Guid.TryParse(nativeLookupId, out var id)) return;
+        isBusy = true;
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<NativeNutsAssessmentService>();
+            using var reference = new DotNetStreamReference(await service.OpenSummaryExportAsync(id, CancellationToken.None));
+            await JavaScript.InvokeVoidAsync("localGptChatUi.downloadBenchmarkEvidence", $"native-assessment-{id:N}.json", reference);
+            statusText = $"Native assessment {id:D} summary export prepared.";
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Native assessment {AssessmentId} export failed with {ExceptionType}.", id, exception.GetType().Name);
+            statusText = "The native assessment summary could not be exported.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
 }

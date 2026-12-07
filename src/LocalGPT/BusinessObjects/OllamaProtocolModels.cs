@@ -8,6 +8,9 @@ namespace LocalGPT.BusinessObjects;
 /// </summary>
 public sealed class OllamaChatRequest
 {
+    [JsonIgnore]
+    internal CouncilContextDelivery? ProjectContext { get; init; }
+
     /// <summary>
     /// Gets or sets the model value that forms part of the Ollama chat state consumed or produced by the surrounding workflow.
     /// </summary>

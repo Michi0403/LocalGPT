@@ -33,10 +33,11 @@ public sealed partial class OllamaThinkingChatClient
         {
             var traces = new List<string>(toolCalls.Count);
             var missingToolWarningLogged = false;
+            var eligible = await GetAutomaticFunctionsAsync(cancellationToken, includeUnlisted: true).ConfigureAwait(false);
             foreach (var call in toolCalls)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var registryName = ResolveRegistryFunctionName(call.Function.Name ?? string.Empty);
+                var registryName = ResolveRegistryFunctionName(call.Function.Name ?? string.Empty, eligible);
                 var arguments = NormalizeArguments(call.Function.Arguments);
                 // Some models (gpt-oss Harmony recipients) emit the envelope itself as the tool name, for example
                 // "localgpt-dx-call" or "assistant" with {"functionName": ..., "parameters": {...}}. Unwrap it so the
@@ -44,7 +45,7 @@ public sealed partial class OllamaThinkingChatClient
                 if (registryName is null && arguments.ValueKind == JsonValueKind.Object &&
                     arguments.TryGetProperty("functionName", out var envelopeName) && envelopeName.ValueKind == JsonValueKind.String)
                 {
-                    registryName = ResolveRegistryFunctionName(envelopeName.GetString() ?? string.Empty);
+                    registryName = ResolveRegistryFunctionName(envelopeName.GetString() ?? string.Empty, eligible);
                     if (registryName is not null)
                     {
                         arguments = arguments.TryGetProperty("parameters", out var envelopeParameters) && envelopeParameters.ValueKind == JsonValueKind.Object
@@ -72,6 +73,10 @@ public sealed partial class OllamaThinkingChatClient
                             automaticFunctionAllowList?.Count ?? -1);
                         missingToolWarningLogged = true;
                     }
+                    var offeredFunctions = automaticFunctionAllowList is null ? [] : eligible
+                        .Where(function => automaticFunctionAllowList.Contains(function.Name))
+                        .Select(function => function.Name)
+                        .ToList();
                     result = new DxAiFunctionInvocationResult
                     {
                         FunctionName = call.Function.Name ?? string.Empty,
@@ -79,7 +84,7 @@ public sealed partial class OllamaThinkingChatClient
                         HandlerDispatched = false,
                         // Name the functions this request offers so a model that sent an unnamed or unknown
                         // call can correct itself in its next tool call instead of repeating it.
-                        Error = automaticFunctionAllowList is { Count: > 0 } offeredFunctions
+                        Error = offeredFunctions.Count > 0
                             ? "The requested automatic function is not registered. Use one of: " + string.Join(", ", offeredFunctions) + "."
                             : "The requested automatic function is not registered.",
                         Succeeded = false
@@ -92,6 +97,7 @@ public sealed partial class OllamaThinkingChatClient
                         new DxAiFunctionInvocationRequest
                         {
                             Parameters = arguments,
+                            NativeCouncilParticipant = contextDelivery?.NativeToolParticipant,
                             AutomaticInvocation = true,
                             UserConfirmed = false,
                             RequestedBy = $"Ollama:{model} @ {http.BaseAddress?.Authority}",
@@ -197,11 +203,12 @@ public sealed partial class OllamaThinkingChatClient
     /// Resolves registry function name for <see cref="OllamaThinkingChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding Ollama thinking chat workflow.
     /// </summary>
     /// <param name="toolName">Tool name value supplied to the Ollama thinking chat operation and used when producing its result.</param>
+    /// <param name="eligible">Complete catalog-filtered directory for this batch.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string? ResolveRegistryFunctionName(string toolName) {
+    private string? ResolveRegistryFunctionName(string toolName, IReadOnlyList<DxaichatFunctionInfo> eligible) {
     try
     {
-        var functions = GetAutomaticFunctions();
+        var functions = automaticFunctionAllowList is null ? eligible : eligible.Where(function => automaticFunctionAllowList.Contains(function.Name)).ToList();
         ValidateUniqueAutomaticToolNames(functions);
         // First resolve exactly what this request advertised. Strict step/team lists
         // must never escape this branch, including when a model invents a tool name.
@@ -218,15 +225,10 @@ public sealed partial class OllamaThinkingChatClient
         // lists, which have no broker entrypoints, and for disabled function access.
         if (automaticFunctionAllowList is null ||
             !automaticFunctionAllowList.Contains("dxai.tools.invoke") ||
+            !eligible.Any(function => function.Name.Equals("dxai.tools.invoke", StringComparison.OrdinalIgnoreCase)) ||
             functionRegistry is null)
             return null;
 
-        var eligible = functionRegistry.GetFunctions()
-            .Where(function => function.AvailableToAi &&
-                function.SupportsDirectInvocation &&
-                (function.SupportsAutomaticInvocation || function.RequiresHumanConfirmation ||
-                 function.SupportsDeferredApprovalRequest))
-            .ToList();
         var canonical = eligible.FirstOrDefault(function =>
             function.Name.Equals(toolName, StringComparison.OrdinalIgnoreCase));
         if (canonical is not null)

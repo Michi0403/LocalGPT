@@ -300,6 +300,10 @@ public partial class Database
         }
     }
 
+    private bool allowCouncilContext;
+    private bool bindContextRevision;
+    private string contextRole = string.Empty;
+
     /// <summary>Links the selected knowledge entry to the selected durable project topic after explicit user action.</summary>
     /// <returns>A task that completes when the project relationship has been persisted and refreshed.</returns>
     private async Task LinkKnowledgeToProjectTopicAsync()
@@ -317,9 +321,15 @@ public partial class Database
                     {
                         KnowledgeEntryId = SelectedKnowledgeEntry.Id,
                         LinkReason = ProjectKnowledgeLinkReason,
+                        AllowCouncilContext = allowCouncilContext,
+                        BindCurrentRevision = bindContextRevision,
+                        CouncilRole = contextRole,
                         UserConfirmed = true
                     }).ConfigureAwait(true);
                 await RefreshSelectedKnowledgeRelationshipsAsync().ConfigureAwait(true);
+                allowCouncilContext = false;
+                bindContextRevision = false;
+                contextRole = string.Empty;
                 statusText = $"Linked knowledge to project topic {SelectedRelationshipProjectTopic.Name}.";
                 Notifier.ShowSuccess(toastName, statusText, "Project knowledge linked");
             }, nameof(LinkKnowledgeToProjectTopicAsync)).ConfigureAwait(true);

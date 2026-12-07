@@ -12,11 +12,11 @@ public sealed class ModelTrainingKnowledgePrepareFunction(IModelTrainingService 
     public DxaichatFunctionInfo Descriptor { get; } = new(
         "localgpt.training.knowledge.prepare", "POST", "/api/dxai/functions/localgpt.training.knowledge.prepare/invoke",
         "Prepare a LoRA dataset from selected Council knowledge revisions, such as reviewed Microsoft documentation, LocalGPT code or PublisherStudio examples. Each answer is taken from the exact approved source revision. Held-out samples are written to a separate evaluation dataset.",
-        "Supply modelKey and samples, each with knowledgeId, contentSha256, prompt and evaluation. Include at least two training samples and one evaluation sample.",
+        "Supply modelKey and samples with knowledgeId, contentSha256, prompt, family and evaluation. Assign equivalent tasks to the same reviewed family and split.",
         "Requires Human Collaboration approval for the exact samples and writes a new job under the training root. Inspect the train and evaluation dataset before approving a training run.",
         IsReadOnly: false, AvailableToAi: true, RequiresHumanConfirmation: true, SupportsDirectInvocation: true, SupportsAutomaticInvocation: false,
         SupportsDeferredApprovalRequest: true, ApprovalRequiredBeforeCompletion: true, Source: "DIHandler",
-        ParameterSchemaJson: """{"type":"object","required":["modelKey","samples"],"properties":{"modelKey":{"type":"string","minLength":1},"samples":{"type":"array","minItems":3,"maxItems":256,"items":{"type":"object","required":["knowledgeId","contentSha256","prompt","evaluation"],"properties":{"knowledgeId":{"type":"string","format":"uuid"},"contentSha256":{"type":"string","minLength":64,"maxLength":64},"prompt":{"type":"string","minLength":1,"maxLength":8000},"evaluation":{"type":"boolean"}},"additionalProperties":false}}},"additionalProperties":false}""");
+        ParameterSchemaJson: """{"type":"object","required":["modelKey","samples"],"properties":{"modelKey":{"type":"string","minLength":1},"samples":{"type":"array","minItems":3,"maxItems":256,"items":{"type":"object","required":["knowledgeId","contentSha256","prompt","family","evaluation"],"properties":{"knowledgeId":{"type":"string","format":"uuid"},"contentSha256":{"type":"string","minLength":64,"maxLength":64},"prompt":{"type":"string","minLength":1,"maxLength":8000},"family":{"type":"string","minLength":1,"maxLength":120},"evaluation":{"type":"boolean"}},"additionalProperties":false}}},"additionalProperties":false}""");
 
     /// <inheritdoc />
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
@@ -36,10 +36,11 @@ public sealed class ModelTrainingKnowledgePrepareFunction(IModelTrainingService 
                     || id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var knowledgeId)
                     || !sample.TryGetProperty("contentSha256", out var hash) || hash.ValueKind != JsonValueKind.String
                     || !sample.TryGetProperty("prompt", out var prompt) || prompt.ValueKind != JsonValueKind.String
+                    || !sample.TryGetProperty("family", out var family) || family.ValueKind != JsonValueKind.String
                     || !sample.TryGetProperty("evaluation", out var evaluation) || evaluation.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    return json.InvalidParameters("Each sample requires knowledgeId, contentSha256, prompt and evaluation.");
+                    return json.InvalidParameters("Each sample requires knowledgeId, contentSha256, prompt, family and evaluation.");
 
-                items.Add(new(knowledgeId, hash.GetString()!, prompt.GetString()!, evaluation.GetBoolean()));
+                items.Add(new(knowledgeId, hash.GetString()!, prompt.GetString()!, evaluation.GetBoolean(), family.GetString()));
             }
 
             var prepared = await training.BuildKnowledgeDatasetAsync(key.GetString()!, items, cancellationToken).ConfigureAwait(false);

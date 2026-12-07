@@ -539,7 +539,8 @@ if (args.Length > 2 && args[2] != "-")
         ("""{"approved":false}""", true, false),
         ("""{"approved":"true"}""", true, false),
         ("""{"approved":true""", false, false),
-        ("""{"approved":true,"approved":true}""", false, false)
+        ("""{"approved":true,"approved":true}""", false, false),
+        ("""{"approved":true,"details":{"v":1,"v":2}}""", false, false)
     };
     foreach (var (answer, formatValid, correct) in answers)
     {
@@ -659,6 +660,22 @@ if (args.Length > 2 && args[2] != "-")
     Console.WriteLine("PASS: independent review validates all required fields, types, bounds, uniqueness and rationale.");
 
     bool ReadReview(string text) => (bool)readReview.Invoke(service, [text, 512, 4096, 64, 1024, Activator.CreateInstance(reviewType)!])!;
+
+    var benchmarkTaskType = serviceType.GetNestedType("BenchmarkTask", BindingFlags.NonPublic)!;
+    var taskConstructor = benchmarkTaskType.GetConstructors().Single();
+    var scoringTask = taskConstructor.Invoke(taskConstructor.GetParameters().Select(parameter => parameter.Name switch
+    {
+        "Name" or "Prompt" => (object)"format fixture",
+        "ExpectedTokens" => Array.Empty<string>(),
+        "ExpectJson" => true,
+        _ => parameter.DefaultValue
+    }).ToArray());
+    var scoreQuality = serviceType.GetMethod("ScoreQuality", BindingFlags.NonPublic | BindingFlags.Instance)!;
+    double ScoreFormat(string answer) => (double)scoreQuality.Invoke(service, [answer, scoringTask])!;
+    Require(ScoreFormat("""{"v":1}""") > 0, "A complete JSON object lost operational format credit.");
+    foreach (var malformed in new[] { """{"v":1,}""", """{"v":1} trailing""", """{"v":{"x":1,"x":1}}""", "[]", "provider loading" })
+        Require(ScoreFormat(malformed) == 0, "A malformed or non-object response earned format credit.");
+    Console.WriteLine("PASS: schema-free JSON format checks require one complete strict object.");
 
     var load = serviceType.GetMethod("LoadStoredEvidenceAsync")!;
     var root = serviceType.GetField("<BenchmarkEvidenceRoot>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!;

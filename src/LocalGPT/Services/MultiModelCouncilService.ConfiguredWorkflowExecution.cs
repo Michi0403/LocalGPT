@@ -121,7 +121,8 @@ namespace LocalGPT.Services
                     bootstrap = MultiModelCouncilServiceAppendPromptSection(bootstrap,
                         runtimePolicy.GetString("CouncilFileWorkIdentityHeading"),
                         runtimePolicy.GetString("CouncilFileWorkSourceRouteInstruction") + "\n" + routeReceipt + "\n" +
-                        System.Text.Json.JsonSerializer.Serialize(technicalAuthority), logger);
+                        councilText.FileWorkAuthorityForModel(System.Text.Json.JsonSerializer.Serialize(technicalAuthority),
+                            result.RouteNeutralRoles.Count != 0), logger);
                 }
 
                 var requestedLeader = participants.FirstOrDefault(model => string.Equals(model, request.CouncilLeaderModelName, StringComparison.OrdinalIgnoreCase));
@@ -852,7 +853,7 @@ namespace LocalGPT.Services
                         selectedModel, OneWireHardwareKind.Auto, -1, "Automatic", $"auto:{selectedModel}",
                         request.ResourceLoadPercent, request.MaxOutputTokens, maxContextTokens, ollamaNumGpu, 1);
                 MultiModelCouncilStep? step;
-                using (ambientContext.PushCouncil(result.RunId, directive.Round, phase, executionIdentity: new CouncilExecutionIdentity(result.ChatRunId ?? result.RunId, result.ProjectId, result.ProjectRevisionId)))
+                using (ambientContext.PushCouncil(result.RunId, directive.Round, phase, executionIdentity: result.ExecutionIdentity()))
                 {
                     step = await RunParticipantAsync(
                         baseUri,

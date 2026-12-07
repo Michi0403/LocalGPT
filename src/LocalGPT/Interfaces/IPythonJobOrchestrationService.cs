@@ -31,7 +31,8 @@ public interface IPythonJobOrchestrationService
     /// <summary>Runs the packaged trainer through the same admission and cancellation controls as other Python subprocesses.</summary>
     /// <param name="train">The approved training operation and its typed progress callback.</param>
     /// <param name="cancellationToken">Cancellation token for the queued or active job.</param>
+    /// <param name="attemptId">Durable attempt ID used to correlate this job across restarts.</param>
     /// <returns>The validated trainer result.</returns>
     Task<string> RunPackagedTrainingAsync(Func<Action<PythonTrainingProgress>, CancellationToken, Task<string>> train,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, Guid? attemptId = null);
 }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace LocalGPT.BusinessObjects;
 
@@ -19,7 +20,17 @@ public sealed class NutsBenchmarkScenario
 
     /// <summary>Ordered cases used for every selected model and profile.</summary>
     public List<NutsBenchmarkCase> Cases { get; init; } = [];
+
+    /// <summary>Verified UTF-8 reference files shared with every case and its reviewers.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<NutsScenarioAttachment>? Attachments { get; set; }
 }
+
+/// <summary>A portable reference file. A ZIP manifest can supply its text in a sibling entry.</summary>
+/// <param name="Path">Exact relative path in the portable package.</param>
+/// <param name="Sha256">SHA-256 of the UTF-8 bytes, including any byte order mark.</param>
+/// <param name="Text">Verified content retained with the frozen scenario and its JSON export.</param>
+public sealed record NutsScenarioAttachment(string Path, string Sha256, string? Text = null);
 
 /// <summary>Identity of the scenario definition frozen before a benchmark dispatches any provider calls.</summary>
 public sealed record NutsBenchmarkScenarioIdentity(Guid? ScenarioId, int? Revision, string Sha256);
@@ -27,6 +38,10 @@ public sealed record NutsBenchmarkScenarioIdentity(Guid? ScenarioId, int? Revisi
 /// <summary>One role exercise with an independently supplied answer key.</summary>
 public sealed class NutsBenchmarkCase
 {
+    /// <summary>Reviewed family shared by equivalent exercises in this team and role. Required for reviewer calibration.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Family { get; init; }
+
     /// <summary>A unique label within this scenario.</summary>
     public string Name { get; init; } = string.Empty;
 
@@ -42,6 +57,9 @@ public sealed class NutsBenchmarkCase
     /// <summary>Expected JSON properties and values, kept out of the exercise prompt.</summary>
     public Dictionary<string, JsonElement> Expected { get; init; } = [];
 }
+
+/// <summary>Frozen identity of a reviewer calibration exercise. Names, ordering and answer-key edits do not change prompt identity.</summary>
+public sealed record NutsCalibrationCase(string Team, string Role, string? Family, string PromptSha256);
 
 /// <summary>Observed case results for one model, profile and team role.</summary>
 public sealed record NutsRoleEvidence(

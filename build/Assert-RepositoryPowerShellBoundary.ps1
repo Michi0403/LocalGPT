@@ -117,9 +117,21 @@ if ($packagePreparation -match '(?im)^\s*(?:&\s*)?dotnet\s+tool\s+install\b') {
 # (for example Runtime/Python) are deliberately outside this restriction.
 $testRoot = Join-Path $root 'tests'
 if (Test-Path -LiteralPath $testRoot -PathType Container) {
+    # Executable .NET tests copy the referenced application and its runtime assets into bin.
+    # Exclude only the build directories of an actual test project, preserving the source guard.
+    $generatedDirectories = @(foreach ($project in Get-ChildItem -LiteralPath $testRoot -Recurse -File -Filter '*.csproj') {
+        foreach ($directory in @('bin', 'obj')) {
+            (Join-Path $project.DirectoryName $directory) + [IO.Path]::DirectorySeparatorChar
+        }
+    })
     $foreignTests = @(Get-ChildItem -LiteralPath $testRoot -Recurse -File |
         Where-Object { $_.Extension -in @('.py', '.pyc', '.pyo', '.cjs', '.mjs', '.js') })
     foreach ($file in $foreignTests) {
+        $generated = $false
+        foreach ($directory in $generatedDirectories) {
+            if ($file.FullName.StartsWith($directory, [StringComparison]::Ordinal)) { $generated = $true; break }
+        }
+        if ($generated) { continue }
         $relative = $file.FullName.Substring($root.Length + 1).Replace([char]'\', [char]'/')
         $violations.Add("Non-PowerShell source test is forbidden: $relative. Keep validation in version-independent build/Assert-*.ps1 guards.")
     }

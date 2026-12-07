@@ -44,6 +44,9 @@
                                 <DxFormLayoutItem Caption="Case name" ColSpanMd="12" @key="item.Id">
                                     <DxTextBox @bind-Text="item.Name" BindValueMode="BindValueMode.OnInput" MaxLength="120" ReadOnly="@Disabled" aria-label="Case name" />
                                 </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="Reviewed task family" ColSpanMd="12">
+                                    <DxTextBox @bind-Text="item.Family" BindValueMode="BindValueMode.OnInput" MaxLength="120" ReadOnly="@Disabled" aria-label="Reviewed task family" />
+                                </DxFormLayoutItem>
                                 <DxFormLayoutItem Caption="Council team" ColSpanMd="6">
                                     <DxComboBox TData="LocalGptSelectionOption<string>" TValue="string" Data="@TeamOptions(item.TeamKey)"
                                                 Value="@item.TeamKey" ValueChanged="@((string key) => ChangeTeam(item, key))"
@@ -108,7 +111,7 @@
 
         <DxFormLayoutItem ColSpanMd="12" Context="advancedOptionsItem">
             <details class="scenario-advanced">
-                <summary>Version and JSON import or export</summary>
+                <summary>Version, attachments and scenario import or export</summary>
                 <DxFormLayout>
                     <DxFormLayoutItem Caption="Scenario ID" ColSpanMd="8">
                         <DxTextBox @bind-Text="scenarioId" BindValueMode="BindValueMode.OnInput" ReadOnly="@Disabled" aria-label="Scenario ID" />
@@ -125,8 +128,21 @@
                         <div class="scenario-actions">
                             <DxButton Text="Apply JSON to form" Enabled="@(!Disabled && !string.IsNullOrWhiteSpace(jsonText))" Click="ImportJson" />
                             <DxButton Text="Generate JSON from form" Enabled="@(!Disabled && !jsonPending)" Click="ExportJson" />
-                            <DxButton Text="Discard JSON edits" Enabled="@(!Disabled && jsonPending)" Click="DiscardJson" />
+                            <DxButton Text="Discard pending import" Enabled="@(!Disabled && !loadingPackage && jsonPending)" Click="DiscardJson" />
                         </div>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Scenario ZIP" ColSpanMd="12">
+                        <InputFile OnChange="ImportPackageAsync" accept=".zip,application/zip" disabled="@(Disabled || loadingPackage)" aria-label="Import scenario ZIP" />
+                        <small>Include scenario.json and the UTF-8 files it declares by path and SHA-256. Every case and reviewer receives these files. JSON export includes their verified text.</small>
+                        @if (attachments is { Count: > 0 })
+                        {
+                            <ul>
+                                @foreach (var file in attachments)
+                                {
+                                    <li><code>@file.Path</code> · SHA-256 <code>@file.Sha256</code></li>
+                                }
+                            </ul>
+                        }
                     </DxFormLayoutItem>
                 </DxFormLayout>
             </details>

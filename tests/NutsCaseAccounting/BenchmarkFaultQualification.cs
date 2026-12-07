@@ -1,0 +1,244 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Components.Shared;
+using LocalGPT.Interfaces;
+using LocalGPT.Services;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+internal sealed class BenchmarkFaultQualification(string directory)
+{
+    private readonly Type serviceType = typeof(ProviderModelBenchmarkService);
+    private readonly ProviderModelReference model = new() { ModelName = "controlled-stream" };
+
+    public async Task VerifyAsync()
+    {
+        foreach (var (fault, failure, calls) in new[]
+        {
+            ("malformed", ProviderBenchmarkTaskFailure.WrongAnswer, 1),
+            ("status", ProviderBenchmarkTaskFailure.NoAnswer, 1),
+            ("http", ProviderBenchmarkTaskFailure.ProviderHttpFailure, 1),
+            ("connection", ProviderBenchmarkTaskFailure.ProviderConnectionFailure, 1),
+            ("timeout", ProviderBenchmarkTaskFailure.TimedOut, 1),
+            ("cancel", ProviderBenchmarkTaskFailure.Cancelled, 1),
+            ("repeat", ProviderBenchmarkTaskFailure.RepetitionStopped, 2),
+            ("missing", ProviderBenchmarkTaskFailure.ProviderFailure, 0)
+        })
+        {
+            var task = await RunCaseAsync(fault, Guid.NewGuid());
+            if (task.Failure != failure || task.AnswerCorrect != (fault == "malformed" ? false : null) ||
+                task.AttemptCount != calls || task.Attempts?.Count != calls || task.Attempts.Where((item, index) =>
+                    !item.Completed || item.Ordinal != index + 1 || item.Failure != failure).Any())
+                throw new InvalidDataException($"Fault {fault}: expected {failure}/{calls}, observed {task.Failure}/{task.AttemptCount}.");
+        }
+        var correction = await RunCaseAsync("recover", Guid.NewGuid());
+        if (correction.AnswerCorrect != true || correction.Attempts is not
+            [{ Ordinal: 1, AnswerCorrect: false, Completed: true }, { Ordinal: 2, AnswerCorrect: true, Completed: true }])
+            throw new InvalidDataException("A corrective retry changed the recorded first attempt or final outcome.");
+        Console.WriteLine("Passed malformed, status-only, loopback HTTP 503, truncated connection, timeout, cancellation, repeated stream/retry and missing-provider controls.");
+
+        var id = Guid.NewGuid();
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+        foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--interrupt-fixture", directory, id.ToString() })
+            start.ArgumentList.Add(argument);
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Fixture process failed to start.");
+        var runDirectory = Path.Combine(directory, id.ToString("N"));
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (!Directory.Exists(runDirectory) || !Directory.EnumerateFiles(runDirectory, "task-*.json").Any())
+            {
+                if (child.HasExited) throw new InvalidDataException("Fixture process exited before saving the in-flight call.");
+                await Task.Delay(20, timeout.Token);
+            }
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill();
+            await child.WaitForExitAsync();
+        }
+        var service = Service("interrupt");
+        var restored = await service.LoadStoredEvidenceAsync(id) ?? throw new InvalidDataException("Missing interrupted run.");
+        var coverage = new ProviderModelBenchmarkCoverageSnapshot(restored);
+        if (restored.Disposition != ProviderBenchmarkRunDisposition.Interrupted || coverage.PlannedTaskCount != 2 ||
+            coverage.ProviderCallCount != 1 || coverage.UnmeasuredTaskCount != 2 || coverage.MeasurableTaskCount != 0 ||
+            restored.UnlinkedTasks?.Single().Task.Attempts?.Single().Completed != false)
+            throw new InvalidDataException("Restart changed the interrupted call or its frozen plan.");
+        if (coverage.AttemptedTaskCount != 1 || coverage.AttemptedTargetCount != 1 || coverage.SuccessfulTargetCount != 0 ||
+            !coverage.UnresolvedSelectionKeys.SequenceEqual([model.SelectionKey]) || !coverage.IsArithmeticConsistent)
+            throw new InvalidDataException("The attempted provider route disappeared before its target summary was written.");
+        using var export = await service.OpenStoredEvidenceExportAsync(id) ?? throw new InvalidDataException("Missing recovered export.");
+        using var document = await JsonDocument.ParseAsync(export);
+        var exported = document.RootElement.GetProperty("coverage");
+        if (exported.GetProperty("plannedCases").GetArrayLength() != 2 || exported.GetProperty("attemptedTargetCount").GetInt32() != 1 ||
+            exported.GetProperty("unresolvedSelectionKeys").EnumerateArray().Single().GetString() != model.SelectionKey)
+            throw new InvalidDataException("Recovered export omitted planned cases or the interrupted provider route.");
+        var summary = await AuditSummaryFixture.VisibleTextAsync(restored);
+        foreach (var expected in new[] { "0/1 targets with a successful measured recommendation", "1 cases with a recorded provider attempt",
+            "1 provider call attempts including retries", "1 unresolved provider-qualified targets", "1 - 0 = 1", model.SelectionKey })
+            if (!summary.Contains(expected, StringComparison.Ordinal))
+                throw new InvalidDataException($"Recovered audit summary did not show '{expected}'.");
+        if (summary.Contains("No unresolved attempted", StringComparison.Ordinal))
+            throw new InvalidDataException("Recovered audit summary falsely reported no unresolved targets.");
+        Console.WriteLine("Killed an outstanding provider call; reopened and exported one unresolved route and two unmeasured cases. Compiled audit summary showed 0/1 recommended and the exact unresolved route.");
+    }
+
+    public async Task<ProviderModelBenchmarkTaskResult> RunCaseAsync(string fault, Guid id)
+    {
+        var service = Service(fault);
+        var planned = new ProviderBenchmarkPlannedProfile(model.SelectionKey, "bounded", 512, 64, null);
+        var report = new ProviderModelBenchmarkReport { RunId = id, PlannedProfiles = [planned], PlannedTasksPerProfile = ["case", "later"] };
+        await (Task)serviceType.GetMethod("WriteArchiveAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(service, [report, "plan.json"])!;
+        var profile = Activator.CreateInstance(serviceType.GetNestedType("BenchmarkProfile", BindingFlags.NonPublic)!,
+            [planned.ProfileName, 512, 64, null]);
+        var taskType = serviceType.GetNestedType("BenchmarkTask", BindingFlags.NonPublic)!;
+        var answerCheck = taskType.GetConstructors().Single().GetParameters()[^1].ParameterType;
+        var input = Array.CreateInstance(taskType, 1);
+        input.SetValue(Activator.CreateInstance(taskType, ["case", "controlled", Array.Empty<string>(), true, 0, false, fault == "recover",
+            new Dictionary<string, JsonElement> { ["sum"] = JsonSerializer.SerializeToElement(15) }, Enum.ToObject(answerCheck, 0)]), 0);
+        using var stop = new CancellationTokenSource();
+        if (fault == "cancel") stop.CancelAfter(300);
+        var result = new ProviderModelBenchmarkProfileResult { ProfileName = planned.ProfileName, ContextTokens = 512, OutputTokens = 64 };
+        Action<string> quiet = _ => { };
+        try
+        {
+            await (Task)serviceType.GetMethod("RunProfileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(service, [id, model, profile, result, input, fault == "timeout" ? 1 : 120, 1, 2, quiet, quiet, null, stop.Token])!;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        var restored = await service.LoadStoredEvidenceAsync(id) ?? throw new InvalidDataException("Missing task archive.");
+        return restored.UnlinkedTasks!.Single().Task;
+    }
+
+    private ProviderModelBenchmarkService Service(string fault)
+    {
+        var config = FaultProxy.For<ILocalGptRuntimePolicyDataService>((method, args) => method.Name switch
+        {
+            "GetString" => "controlled",
+            "GetInt" => args[0] switch
+            {
+                "ProviderStreamRepetitionMaximumBufferedCharacters" => 4096,
+                "ProviderStreamRepetitionMinimumAnalyzedTokens" or "ProviderStreamRepetitionMinimumObservedCharacters" => 16,
+                "ProviderStreamRepetitionMinimumPeriodicAgreementBasisPoints" or "ProviderStreamRepetitionMinimumLongPeriodAgreementBasisPoints" => 9500,
+                "ProviderStreamRepetitionRequiredSuspiciousSamples" => 1,
+                _ => 0
+            },
+            "GetJson" when method.ReturnType == typeof(ModelBenchmarkRuntimeParameters) => new ModelBenchmarkRuntimeParameters
+            {
+                EvidenceStreamBufferBytes = 4096, MaximumTaskPromptEvidenceCharacters = 4096, MaximumResponseEvidenceCharacters = 4096,
+                MaximumProviderTraceEvidenceCharacters = 4096, MaximumRepetitionRecoveryAttempts = 1, ResponsePreviewCharacters = 128
+            },
+            "GetJson" when method.ReturnType == typeof(ProviderModelRuntimeParameters) => new ProviderModelRuntimeParameters(),
+            _ => throw new InvalidOperationException(method.Name)
+        });
+        var catalog = new LocalGptCatalogService(config, NullLogger<LocalGptCatalogService>.Instance);
+        var patterns = FaultProxy.For<ICouncilTextPatternDataService>((_, _) => new Regex("(?!)"));
+        var text = new CouncilTextService(patterns, catalog, config, NullLogger<CouncilTextService>.Instance);
+        var runtime = new CouncilRuntimeService(text, catalog, config, null!, null!, NullLogger<CouncilRuntimeService>.Instance);
+        var sends = 0;
+        var client = FaultProxy.For<IChatClient>((method, args) => method.Name switch
+        {
+            "GetStreamingResponseAsync" => StreamAsync(fault == "recover" && sends++ == 0 ? "refusal" : fault, (CancellationToken)args[^1]!),
+            "Dispose" => null,
+            _ => throw new InvalidOperationException(method.Name)
+        });
+        var providers = FaultProxy.For<IProviderModelRuntimeService>((_, _) =>
+            fault == "missing" ? throw new FileNotFoundException("Missing fixture provider dependency.") : client);
+        var service = new ProviderModelBenchmarkService(providers, null!, null!, FaultProxy.For<ICouncilLiveSessionService>((_, _) => null),
+            null!, catalog, config, text, runtime, new NutsBenchmarkAssessment(null!, providers, NullLogger<NutsBenchmarkAssessment>.Instance),
+            NullLogger<ProviderModelBenchmarkService>.Instance);
+        serviceType.GetField("<BenchmarkEvidenceRoot>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(service, directory);
+        return service;
+    }
+
+    private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(string fault, [EnumeratorCancellation] CancellationToken token)
+    {
+        if (fault is "http" or "connection")
+        {
+            using var server = new TcpListener(IPAddress.Loopback, 0);
+            server.Start();
+            var endpoint = (IPEndPoint)server.LocalEndpoint;
+            async Task ReplyAsync()
+            {
+                using var socket = await server.AcceptTcpClientAsync(token);
+                var stream = socket.GetStream();
+                using var headers = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                for (var line = 0; line < 32; line++)
+                    if (string.IsNullOrEmpty(await headers.ReadLineAsync(token))) break;
+                var response = fault == "http" ? "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n" :
+                    "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort";
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(response), token);
+            }
+            var reply = ReplyAsync();
+            using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+            try { using var response = await http.GetAsync($"http://127.0.0.1:{endpoint.Port}/", token); response.EnsureSuccessStatusCode(); }
+            finally { await reply; }
+        }
+        if (fault is "timeout" or "cancel" or "interrupt") await Task.Delay(Timeout.Infinite, token);
+        var content = fault switch
+        {
+            "repeat" => string.Join(' ', Enumerable.Repeat("loop", 128)),
+            "status" => "<p class=\"localgpt-stream-status\">fixture</p>",
+            "refusal" => "As an AI, I cannot execute tasks.",
+            "recover" => "{\"sum\":15}",
+            _ => "{\"sum\":15,\"sum\":15}"
+        };
+        yield return new ChatResponseUpdate(ChatRole.Assistant, content);
+    }
+}
+
+// Render the compiled audit component's HTML with a pass-through layout for its DevExpress form templates.
+internal sealed class AuditSummaryFixture : IComponentActivator
+{
+    public static async Task<string> VisibleTextAsync(ProviderModelBenchmarkReport report)
+    {
+        using var services = new ServiceCollection().AddLogging().AddSingleton<IComponentActivator, AuditSummaryFixture>()
+            .AddSingleton(FaultProxy.For<INotificationService>((_, _) => null))
+            .AddSingleton(FaultProxy.For<IComponentActivityService>((_, _) => null)).BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<ProviderModelBenchmarkReportAuditSummary>(
+                ParameterView.FromDictionary(new Dictionary<string, object?> { ["Report"] = report }))).ToHtmlString());
+        return Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]*>", "")), @"\s+", " ");
+    }
+
+    public IComponent CreateInstance(Type componentType) => componentType == typeof(ProviderModelBenchmarkReportAuditSummary)
+        ? new ProviderModelBenchmarkReportAuditSummary() : new TemplateLayout();
+
+    private sealed class TemplateLayout : ComponentBase
+    {
+        [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            if (Attributes?.GetValueOrDefault("ChildContent") is RenderFragment content) builder.AddContent(0, content);
+            if (Attributes?.GetValueOrDefault("Template") is Delegate template)
+                builder.AddContent(1, (RenderFragment?)template.DynamicInvoke([null]));
+        }
+    }
+}
+
+public class FaultProxy : DispatchProxy
+{
+    private Func<MethodInfo, object?[], object?> handler = null!;
+    public static T For<T>(Func<MethodInfo, object?[], object?> handler) where T : class
+    {
+        var proxy = Create<T, FaultProxy>();
+        ((FaultProxy)(object)proxy).handler = handler;
+        return proxy;
+    }
+    protected override object? Invoke(MethodInfo? method, object?[]? args) => handler(method!, args ?? []);
+}
