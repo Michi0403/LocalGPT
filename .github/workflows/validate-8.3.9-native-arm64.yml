@@ -1,0 +1,47 @@
+name: Verify 8.3.9 native Hyperlight on ARM64
+on:
+  push:
+    branches: [codex/hyperlight-runtime-8.3.9-validation]
+    paths:
+      - '.github/workflows/validate-8.3.9-native-arm64.yml'
+permissions:
+  contents: read
+jobs:
+  guest:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [windows-11-arm, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Recover the verified 8.3.7 bundle and reopen it in a second process
+        shell: pwsh
+        run: |
+          $project = '.github/validation/HyperlightRepair/RepairHarness.csproj'
+          $cache = Join-Path $env:RUNNER_TEMP 'native-hyperlight'
+          dotnet build $project -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project $project -c Release --no-build -- $cache restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project $project -c Release --no-build -- $cache reopen
+          exit $LASTEXITCODE
+      - name: Boot the recovered guest with the native hypervisor
+        shell: pwsh
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP 'native-hyperlight'
+          $harness = '.github/validation/HyperlightRepair/bin/Release/net10.0/RepairHarness.dll'
+          if ($IsLinux -and (Test-Path -LiteralPath /dev/kvm)) {
+            sudo usermod -aG kvm (id -un)
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            sg kvm -c 'dotnet .github/validation/HyperlightRepair/bin/Release/net10.0/RepairHarness.dll "$RUNNER_TEMP/native-hyperlight" boot'
+          } else {
+            dotnet $harness $cache boot
+          }
+          exit $LASTEXITCODE

@@ -36,7 +36,8 @@ if (OperatingSystem.IsMacOS())
 }
 if (args[1] == "boot")
 {
-    Require(new HyperlightHost().GetBlocker() is null, "The runner account passes LocalGPT's KVM probe");
+    var blocker = new HyperlightHost().GetBlocker();
+    Require(blocker is null, blocker ?? ("LocalGPT host readiness passed for " + rid));
     var script = Path.Combine(root, "codex-hyperlight-smoke.py");
     await File.WriteAllTextAsync(script, "print('LocalGPT Hyperlight OK')", timeout.Token);
     var start = new ProcessStartInfo(launch.Executable) { UseShellExecute = false, RedirectStandardOutput = true };
