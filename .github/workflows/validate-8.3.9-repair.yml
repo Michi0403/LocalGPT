@@ -4,6 +4,7 @@ on:
     branches: [codex/hyperlight-runtime-8.3.9-validation]
     paths:
       - '.github/workflows/validate-8.3.9-repair.yml'
+      - '.github/validation/HyperlightRepair/**'
 permissions:
   contents: read
 jobs:

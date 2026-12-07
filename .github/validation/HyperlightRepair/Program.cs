@@ -23,7 +23,7 @@ else
 Require(bundle.TryVerifyAll(timeout.Token), "All eight guests, launcher and WABT verified for " + rid);
 Require(File.Exists(bundle.ResolveCompiler()), "WABT resolves from the restored bundle");
 var launch = bundle.ResolveGuest("python", null);
-var expectedLauncher = Path.Combine(store, "0.19.1", rid, launcherName);
+var expectedLauncher = Path.Combine(store, "0.19.1", rid, "bin", launcherName);
 Require(launch.Executable == expectedLauncher, "Python resolved the managed launcher for " + rid);
 if (OperatingSystem.IsMacOS())
 {
