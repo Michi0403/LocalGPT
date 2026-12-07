@@ -1,0 +1,41 @@
+name: Verify 8.3.9 recovery from the public 8.3.7 bundles
+on:
+  push:
+    branches: [codex/hyperlight-runtime-8.3.9-validation]
+    paths:
+      - '.github/workflows/validate-8.3.9-repair.yml'
+permissions:
+  contents: read
+jobs:
+  repair:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [ubuntu-24.04, ubuntu-24.04-arm, windows-11-arm, macos-15]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Download into a clean profile and reopen offline in a new process
+        shell: pwsh
+        run: |
+          $project = '.github/validation/HyperlightRepair/RepairHarness.csproj'
+          $repairRoot = Join-Path $env:RUNNER_TEMP 'localgpt-hyperlight-repair'
+          dotnet build $project -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project $project -c Release --no-build -- $repairRoot restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project $project -c Release --no-build -- $repairRoot reopen
+          exit $LASTEXITCODE
+      - name: Boot the recovered Python guest with Linux KVM
+        if: matrix.host == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo usermod -aG kvm "$(id -un)"
+          sg kvm -c 'dotnet .github/validation/HyperlightRepair/bin/Release/net10.0/RepairHarness.dll "$RUNNER_TEMP/localgpt-hyperlight-repair" boot'
