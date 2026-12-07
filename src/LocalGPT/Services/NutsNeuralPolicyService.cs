@@ -49,7 +49,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             policy.Scope.ProjectId == item.ProjectId && policy.Scope.ProjectRevisionId == item.ProjectRevisionId &&
             policy.Scope.Evaluator == item.Evaluator && policy.Scope.EvaluatorRevision == item.EvaluatorRevision &&
             (policy.Scope.Evaluator != GuestEvaluator || GuestTrainingFamily(db, policy.Scope, item) is { } family &&
-                family.Id == x.Family && family.Validation == x.Validation));
+                family.Family.Id == x.Family && family.Family.Validation == x.Validation && family.SourceSelection == policy.SourceSelection));
     }
 
     private IReadOnlyList<T> Records<T>(LocalGptMemoryDbContext db, string kind, string? scope = null) where T : class =>
@@ -108,6 +108,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var ids = dataset.Select(x => x.EvidenceId).ToArray();
         var sources = db.CouncilLearningEvidence.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionary(x => x.Id);
         var rows = new List<NutsTrainingExample>();
+        var sourceSelections = new HashSet<string?>();
         foreach (var selection in dataset)
         {
             token.ThrowIfCancellationRequested();
@@ -116,9 +117,13 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                 item.ProjectId != scope.ProjectId || item.ProjectRevisionId != scope.ProjectRevisionId ||
                 item.Evaluator != scope.Evaluator || item.EvaluatorRevision != scope.EvaluatorRevision)
                 throw new InvalidOperationException("A selected receipt lacks an objective result in this exact scope and evaluator revision.");
-            if (scope.Evaluator == GuestEvaluator && (GuestTrainingFamily(db, scope, item) is not { } frozen ||
-                selection.Family != frozen.Id || selection.Validation != frozen.Validation))
-                throw new InvalidOperationException("Use the live guest verdict with its preregistered family and split.");
+            if (scope.Evaluator == GuestEvaluator)
+            {
+                if (GuestTrainingFamily(db, scope, item) is not { } frozen || selection.Family != frozen.Family.Id ||
+                    selection.Validation != frozen.Family.Validation)
+                    throw new InvalidOperationException("Use the live guest verdict with its preregistered family and split.");
+                sourceSelections.Add(frozen.SourceSelection);
+            }
             rows.Add(new(item.Id, item.RunId, selection.Family, selection.Validation, new(item.RouteKey, item.ModelRevision),
                 item.PromptSha256, item.SourceSha256, passed, item.EvidenceKind));
         }
@@ -133,7 +138,9 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             if (group.Any(x => families.Contains(new NutsTaskText(x.Family).Normalized) || prompts.Contains(x.PromptSha256)))
                 throw new InvalidOperationException("Keep the historical training and validation assignments of reused task families.");
         }
-        var policy = ranker.Train(scope, rows, command.Recipe, token);
+        if (sourceSelections.Count > 1)
+            throw new InvalidOperationException("Use one preregistered source selection contract for the whole candidate.");
+        var policy = ranker.Train(scope, rows, command.Recipe, token) with { SourceSelection = sourceSelections.SingleOrDefault() };
         var revision = ranker.Hash(policy);
         if (!db.NutsNeuralRecords.Any(x => x.Key == "policy:" + revision))
             Append(db, "policy:" + revision, key, "policy", policy);
@@ -156,7 +163,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var policy = LoadPolicy(db, command.Policy);
         var spec = command.Trial ?? throw new InvalidOperationException("Supply the frozen functional trial specification.");
         if (scope != policy.Scope || !CurrentProvenance(db, policy) || !ranker.IsDigest(spec.ConditionsSha256) || !double.IsFinite(spec.MinimumGain) ||
-            spec.Comparison is not (null or PlannerComparison) ||
+            spec.Comparison is not (null or PlannerComparison) || spec.SourceSelection != policy.SourceSelection ||
             spec.MinimumGain is <= 0 or > 1 || spec.Repetitions is < 3 or > 100 ||
             string.IsNullOrWhiteSpace(spec.SandboxProviderId) || string.IsNullOrWhiteSpace(spec.LanguageKey) ||
             string.IsNullOrWhiteSpace(spec.Runtime) || spec.Families is not { Count: >= 51 and <= 10000 } ||
@@ -288,7 +295,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             return new
             {
                 Revision = revision, policy.SchemaVersion, policy.Scope, policy.DatasetSha256, policy.Recipe, policy.ValidationLogLoss,
-                Feature = "One-hot index of exact provider route and discovered model revision",
+                policy.SourceSelection, Feature = "One-hot index of exact provider route and discovered model revision",
                 Target = scope.Evaluator == GuestEvaluator ? "Probability of matching the predeclared isolated guest stdout"
                     : "Probability of passing the reviewed versioned structured-response evaluator",
                 ProvenanceCurrent = CurrentProvenance(db, policy), Page = page, ExampleCount = policy.Examples.Count,
@@ -309,7 +316,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                 trial.Manifest.Id, trial.Manifest.SchemaVersion, trial.Manifest.FrozenAtUtc, trial.Manifest.BaselineRevision,
                 trial.Manifest.CandidateRevision, trial.Manifest.ConditionsSha256, trial.Manifest.MinimumGain, trial.Manifest.Repetitions,
                 trial.Specification.SandboxProviderId, trial.Specification.LanguageKey, trial.Specification.Runtime,
-                trial.Specification.Comparison, Page = page,
+                trial.Specification.Comparison, trial.Specification.SourceSelection, Page = page,
                 FamilyCount = trial.Specification.Families.Count, Families = trial.Specification.Families.Skip(page * 50).Take(50)
             };
         }
@@ -325,13 +332,14 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         {
             var family = scope.Evaluator == GuestEvaluator ? GuestTrainingFamily(db, scope, x) : null;
             return new { x.Id, x.RunId, x.RouteKey, x.ModelRevision, x.PromptSha256, x.SourceSha256, x.Passed, x.ObservedUtc,
-                Family = family?.Id, Validation = family?.Validation };
+                Family = family?.Family.Id, Validation = family?.Family.Validation, SourceSelection = family?.SourceSelection };
         }).ToArray(), History = journal.Select(x => new
         {
             x.Sequence, x.Key, x.Kind, Detail = x.Kind switch
             {
                 "selection" => (object)Read<NutsPolicySelection>(x),
                 "draft-project" => Read<NutsDraftProjectBinding>(x),
+                "terminal-source" => Read<NutsTerminalSource>(x),
                 "planning-input" => Read<NutsPlanningInput>(x),
                 "claim" => Read<NutsSandboxBinding>(x),
                 "effect" => Read<NutsSandboxObservation>(x),

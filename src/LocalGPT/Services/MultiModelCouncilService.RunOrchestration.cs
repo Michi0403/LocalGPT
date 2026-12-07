@@ -993,6 +993,16 @@ namespace LocalGPT.Services
                 {
                     await learningCandidates.CompleteRunAsync(request, result, cancellationToken).ConfigureAwait(false);
                     result.MemoryConversationId = await SaveToMemoryAsync(request, result, continuedConversation, CancellationToken.None).ConfigureAwait(false);
+                    try
+                    {
+                        neuralPolicies.ObserveTerminalDraftSource(request, result, organicTeam.Key);
+                    }
+                    catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidDataException or
+                        Microsoft.EntityFrameworkCore.DbUpdateException or Microsoft.Data.Sqlite.SqliteException)
+                    {
+                        logger.LogWarning("NUTS could not seal the terminal source for Council {RunId} ({FailureType}).",
+                            result.RunId, exception.GetType().Name);
+                    }
                 }
 
                 councilSpooler.Complete(result);

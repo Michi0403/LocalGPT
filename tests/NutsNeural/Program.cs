@@ -389,6 +389,107 @@ try
         { Id = "fresh-" + i, PromptSha256 = Digest("fresh held-out " + i) }).ToArray() };
     Check(!(await Act(new { action = "freeze", scope = guestScope, policy = guestRevision, trial = overlap })).Succeeded,
         "A training family with no usable guest verdict leaked into the holdout.");
+    const string terminalMode = "terminal-single-file-v1";
+    var seal = typeof(NutsNeuralPolicyService).GetMethod("ObserveTerminalDraftSource", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var assignmentId = typeof(MultiModelCouncilStep).GetProperty("CommittedFileAssignmentId", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var terminalFamilies = Enumerable.Range(0, 3).Select(i => new NutsGuestTrainingFamily("terminal-dev-" + i,
+        Digest("Terminal development prompt " + i), i == 2, Digest("Terminal oracle " + i))).ToArray();
+    var terminalPlan = trainingPlan with { Families = terminalFamilies, SourceSelection = terminalMode };
+    Check(Value(await Act(new { action = "register-guest-training", scope = guestScope, guestTraining = terminalPlan }))
+        .GetProperty("GuestTrainingPlanId").GetGuid() != Guid.Empty, "Terminal source training was not registered.");
+    for (var index = 0; index < terminalFamilies.Length; index++)
+    {
+        var family = terminalFamilies[index];
+        var run = Guid.NewGuid();
+        var route = index % 2;
+        var task = "Terminal development prompt " + index;
+        Select(run, task, route);
+        const string relativePath = "app.py";
+        const string terminalBytes = "print('terminal revision')";
+        var archived = index == 1;
+        var previous = new CodeGenerationDraftAssignment
+            { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 1, Sha256 = Digest("superseded bytes") };
+        var terminal = new CodeGenerationDraftAssignment
+            { DraftId = run, RelativePath = relativePath, ModelName = routes[route], Attempt = 2, Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(terminalBytes))) };
+        foreach (var assignment in new[] { previous, terminal })
+        {
+            var commit = Source("terminal-commit-" + assignment.Id, run, route, null, task);
+            commit.Evaluator = "council.source.commit";
+            commit.EvidenceKind = "CommittedSource";
+            commit.Round = assignment.Attempt;
+            commit.ExecutionConditionsSha256 = Digest("prepared inputs " + assignment.Attempt);
+            commit.RelatedSourceSha256 = assignment.Sha256;
+            commit.RelatedRouteKey = routes[route];
+            Persist(commit);
+            var step = new MultiModelCouncilStep { Round = assignment.Attempt };
+            assignmentId.SetValue(step, assignment.Id);
+            lastResult.Steps.Add(step);
+        }
+        lastResult.CoordinatedSourceWork = true;
+        var draft = new CreateCodeGenerationReviewRequest
+        {
+            DraftManifest = new() { [relativePath] = "one source file" },
+            DraftAssignments = [previous, terminal],
+        };
+        if (archived) draft.DraftRepairSources[relativePath] = terminalBytes;
+        else draft.Files.Add(new() { RelativePath = relativePath, Content = terminalBytes });
+        using (var db = factory.CreateDbContext())
+        {
+            db.CodeGenerationChangeReviews.Add(new()
+            {
+                Id = run, CouncilRunId = run, ProjectId = scope.ProjectId, ProjectRevisionId = scope.ProjectRevisionId,
+                PayloadJson = JsonSerializer.Serialize(draft, JsonSerializerOptions.Web),
+            });
+            db.SaveChanges();
+        }
+        var queued = new SessionSandboxRunSnapshot
+        {
+            RunId = Guid.NewGuid(), SessionId = run, ProjectId = scope.ProjectId,
+            ProviderId = terminalPlan.SandboxProviderId, LanguageKey = terminalPlan.LanguageKey, Runtime = terminalPlan.Runtime,
+            StartedUtc = DateTimeOffset.UtcNow, Status = "Queued", OutputEvaluatorRevision = guestScope.EvaluatorRevision,
+            ExpectedOutputSha256 = family.ExpectedOutputSha256, SourceSha256 = terminal.Sha256,
+        };
+        Issue(queued);
+        seal.Invoke(policies, [request, lastResult, team.Key]);
+        seal.Invoke(policies, [request, lastResult, team.Key]);
+        policies = Open();
+        Issue(queued);
+        Issue(queued with { StartedUtc = DateTimeOffset.UtcNow, SourceSha256 = previous.Sha256 });
+        using (var db = factory.CreateDbContext())
+        {
+            var receipt = JsonDocument.Parse(db.NutsNeuralRecords.Single(x => x.Key == "terminal-source:" + run).Payload).RootElement;
+            Check(receipt.GetProperty("AssignmentId").GetGuid() == terminal.Id &&
+                receipt.GetProperty("SourceReceiptId").GetString() == "terminal-commit-" + terminal.Id &&
+                receipt.GetProperty("ArchivedForRepair").GetBoolean() == archived &&
+                !db.NutsNeuralRecords.Any(x => x.Key == "claim:" + run),
+                "The terminal source was not bound to the exact assignment before guest launch.");
+        }
+        Issue(queued with { StartedUtc = DateTimeOffset.UtcNow });
+        Issue(queued with
+        {
+            CompletedUtc = DateTimeOffset.UtcNow, Status = "Completed", ExitCode = 0,
+            ObservedOutputSha256 = index == 1 ? Digest("measured wrong terminal stdout") : family.ExpectedOutputSha256,
+        });
+    }
+    var terminalRows = (await Inspect(new { scope = guestScope })).GetProperty("AdmissionCandidates").EnumerateArray()
+        .Where(x => x.GetProperty("Family").GetString()!.StartsWith("terminal-dev-", StringComparison.Ordinal))
+        .Select(x => new NutsDatasetSelection(x.GetProperty("Id").GetString()!, x.GetProperty("Family").GetString()!,
+            x.GetProperty("Validation").GetBoolean())).ToArray();
+    Check(terminalRows.Length == 3, "The fixture lost a terminal guest verdict.");
+    Check(!(await Act(new { action = "train", scope = guestScope, recipe, dataset = terminalRows.Concat(guestDataset) })).Succeeded,
+        "Training accepted receipts from different source contracts.");
+    var terminalRevision = Value(await Act(new { action = "train", scope = guestScope, recipe, dataset = terminalRows }))
+        .GetProperty("Revision").GetString();
+    policies = Open();
+    Check((await Inspect(new { scope = guestScope, policy = terminalRevision })).GetProperty("ProvenanceCurrent").GetBoolean(),
+        "Terminal source training provenance did not survive reloading.");
+    var terminalHoldout = trial with { Families = overlap.Families.Select((x, i) => x with
+        { Id = "terminal-holdout-" + i, PromptSha256 = Digest("terminal holdout " + i) }).ToArray() };
+    Check(!(await Act(new { action = "freeze", scope = guestScope, policy = terminalRevision, trial = terminalHoldout })).Succeeded,
+        "A model trained with a terminal source contract was frozen under a different contract.");
+    terminalHoldout = terminalHoldout with { SourceSelection = terminalMode };
+    Check(Value(await Act(new { action = "freeze", scope = guestScope, policy = terminalRevision, trial = terminalHoldout }))
+        .GetProperty("PlannedRuns").GetInt32() == 306, "The matching terminal source holdout did not freeze.");
     var comparison = plannerComparison ? "planner input" : "legacy author input";
     Console.WriteLine($"PASS Codex testing ({comparison}): SQLite trained weights, guest verdict training, exact admission, held-out leakage, idempotency, opt-out, frozen trial, source/guest binding, activation, restart, invalidation and rollback. Fixture events only.");
 }

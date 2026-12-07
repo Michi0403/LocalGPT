@@ -174,7 +174,6 @@ public sealed partial class NutsNeuralPolicyService
             if (contract is null || guest.StartedUtc <= selection.StartedUtc ||
                 guest.ProviderId != contract.ProviderId || guest.Runtime != contract.Runtime ||
                 guest.LanguageKey != contract.LanguageKey || !EqualDigest(contract.ExpectedSha256, guest.ExpectedOutputSha256)) return;
-            var route = selection.Selected.Single();
             var origin = contract.Scope;
             var experiment = selection.GuestExperimentId!.Value;
             var draftRecord = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Scope == scope && x.Key == "draft-project:" + selection.RunId);
@@ -184,19 +183,22 @@ public sealed partial class NutsNeuralPolicyService
             var outputProject = draft?.OutputProjectId ?? origin.ProjectId;
             var outputRevision = draft?.OutputRevisionId ?? origin.ProjectRevisionId;
             if (guest.ProjectId != outputProject) return;
-            var commits = db.CouncilLearningEvidence.AsNoTracking().Where(x => x.RunId == selection.RunId &&
-                x.EvidenceKind == "CommittedSource" && x.Evaluator == "council.source.commit" && x.EvaluatorRevision == "1" &&
-                x.TeamKey == origin.TeamKey && x.Role == origin.Role && x.ProjectId == outputProject &&
-                x.ProjectRevisionId == outputRevision && x.RouteKey == route.RouteKey && x.RelatedRouteKey == route.RouteKey &&
-                x.ModelRevision == route.ModelRevision).ToList();
-            // Version one qualifies single-source work. A reviewer cannot pick the best of several files or executions.
-            if (commits.Count != 1 || !EqualDigest(commits[0].PromptSha256, selection.PromptSha256) ||
-                !ranker.IsDigest(commits[0].ExecutionConditionsSha256) ||
-                !EqualDigest(commits[0].RelatedSourceSha256, guest.SourceSha256) || commits[0].ObservedUtc > guest.StartedUtc.UtcDateTime) return;
+            var commits = CommittedSources(db, selection, origin, outputProject, outputRevision);
+            if (contract.SourceSelection == TerminalDraftSource)
+            {
+                var terminal = ReadTerminalDraftSource(db, scope, selection.RunId);
+                if (terminal is null || terminal.ProjectId != outputProject || terminal.ProjectRevisionId != outputRevision ||
+                    terminal.SealedUtc >= guest.StartedUtc || !EqualDigest(terminal.SourceSha256, guest.SourceSha256)) return;
+                commits = commits.Where(x => x.Id == terminal.SourceReceiptId);
+            }
+            // The original contract requires one committed source. The terminal contract requires one sealed receipt.
+            if (commits.ToArray() is not [var commit] || !EqualDigest(commit.PromptSha256, selection.PromptSha256) ||
+                !ranker.IsDigest(commit.ExecutionConditionsSha256) || !EqualDigest(commit.RelatedSourceSha256, guest.SourceSha256) ||
+                commit.ObservedUtc > guest.StartedUtc.UtcDateTime) return;
             var key = "claim:" + selection.RunId;
             if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
             Append(db, key, scope, "claim", new NutsSandboxBinding(guest.RunId, selection.RunId, experiment,
-                commits[0].Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commits[0].ExecutionConditionsSha256!, draft));
+                commit.Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commit.ExecutionConditionsSha256!, draft));
         }
         else
         {
@@ -217,7 +219,8 @@ public sealed partial class NutsNeuralPolicyService
         if (guest.OutputMatchesExpected.HasValue) learning.NotifyChanged();
     }
 
-    private sealed record GuestContract(NutsPolicyScope Scope, string ProviderId, string Runtime, string LanguageKey, string ExpectedSha256);
+    private sealed record GuestContract(NutsPolicyScope Scope, string ProviderId, string Runtime, string LanguageKey,
+        string ExpectedSha256, string? SourceSelection);
 
     private GuestContract? ResolveGuestContract(LocalGptMemoryDbContext db, string scope, NutsPolicySelection selection)
     {
@@ -228,7 +231,7 @@ public sealed partial class NutsNeuralPolicyService
                 !EqualDigest(selection.ConditionsSha256, plan.Specification.ConditionsSha256)) return null;
             var spec = plan.Specification;
             var family = spec.Families.Single(x => EqualDigest(x.PromptSha256, selection.PromptSha256));
-            return new(plan.Scope, spec.SandboxProviderId, spec.Runtime, spec.LanguageKey, family.ExpectedOutputSha256);
+            return new(plan.Scope, spec.SandboxProviderId, spec.Runtime, spec.LanguageKey, family.ExpectedOutputSha256, spec.SourceSelection);
         }
 
         var current = Latest(db, scope, "decision");
@@ -238,6 +241,6 @@ public sealed partial class NutsNeuralPolicyService
         var policy = LoadPolicy(db, trial.Manifest.CandidateRevision);
         var frozen = trial.Specification.Families.Single(x => x.Id == selection.Family);
         return new(policy.Scope, trial.Specification.SandboxProviderId, trial.Specification.Runtime,
-            trial.Specification.LanguageKey, frozen.ExpectedOutputSha256);
+            trial.Specification.LanguageKey, frozen.ExpectedOutputSha256, trial.Specification.SourceSelection);
     }
 }

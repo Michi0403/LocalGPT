@@ -22,18 +22,29 @@ public sealed record NutsTrainingRecipe(int HiddenUnits, int Epochs, double Lear
 public sealed record NutsRankerWeights(double[][] Input, double[] HiddenBias, double[] Output, double OutputBias);
 public sealed record NutsTrainedPolicy(int SchemaVersion, NutsPolicyScope Scope, string DatasetSha256,
     NutsTrainingRecipe Recipe, IReadOnlyList<NutsTrainingExample> Examples, IReadOnlyList<NutsRouteRevision> Routes,
-    NutsRankerWeights Weights, double ValidationLogLoss);
+    NutsRankerWeights Weights, double ValidationLogLoss)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? SourceSelection { get; init; }
+}
 
 /// <summary>Expected functional result fixed by the reviewer before the Council receives the task.</summary>
 public sealed record NutsFunctionalFamily(string Id, string PromptSha256, bool NegativeControl, string ExpectedOutputSha256);
 public sealed record NutsGuestTrainingFamily(string Id, string PromptSha256, bool Validation, string ExpectedOutputSha256);
 public sealed record NutsGuestTrainingSpecification(string ConditionsSha256, string SandboxProviderId, string LanguageKey,
-    string Runtime, IReadOnlyList<NutsGuestTrainingFamily> Families);
+    string Runtime, IReadOnlyList<NutsGuestTrainingFamily> Families)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? SourceSelection { get; init; }
+}
 public sealed record NutsTrialSpecification(string ConditionsSha256, double MinimumGain, int Repetitions,
     string SandboxProviderId, string LanguageKey, string Runtime, IReadOnlyList<NutsFunctionalFamily> Families)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public string? Comparison { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? SourceSelection { get; init; }
 }
 internal sealed record NutsPolicyTrial(NutsTransferManifest Manifest, NutsTrialSpecification Specification);
 internal sealed record NutsPolicyDecision(string Policy, string Previous, Guid TrialId, string ConditionsSha256, string Action);
@@ -50,6 +61,8 @@ internal sealed record NutsPolicySelection(Guid RunId, DateTimeOffset StartedUtc
 internal sealed record NutsDraftProjectBinding(Guid CouncilRunId,
     [property: System.Text.Json.Serialization.JsonPropertyName("TrialId")] Guid ExperimentId, Guid? OriginProjectId,
     Guid? OriginRevisionId, Guid OutputProjectId, Guid OutputRevisionId);
+internal sealed record NutsTerminalSource(Guid ReviewId, Guid ProjectId, Guid ProjectRevisionId, string RelativePath,
+    Guid AssignmentId, string SourceReceiptId, string SourceSha256, bool ArchivedForRepair, DateTimeOffset SealedUtc);
 internal sealed record NutsPlanningInput(Guid CouncilRunId, Guid TrialId, string InputSha256, string OtherRolesSha256);
 internal sealed record NutsSandboxBinding(Guid GuestRunId, Guid CouncilRunId,
     [property: System.Text.Json.Serialization.JsonPropertyName("TrialId")] Guid ExperimentId, string SourceReceiptId,

@@ -8,6 +8,7 @@ public sealed partial class NutsNeuralPolicyService
 {
     private const string GuestEvaluator = "council.guest.stdout";
     private const string GuestEvidenceKind = "GuestVerdict";
+    private const string TerminalDraftSource = "terminal-single-file-v1";
 
     private string TrainingEvidenceKind(NutsPolicyScope scope) =>
         scope.Evaluator == GuestEvaluator ? GuestEvidenceKind : "StructuredResponse";
@@ -16,7 +17,8 @@ public sealed partial class NutsNeuralPolicyService
         NutsApprovedPolicyCommand command, Guid operation)
     {
         var spec = command.GuestTraining;
-        if (scope.Evaluator != GuestEvaluator || spec is null || !ranker.IsDigest(spec.ConditionsSha256) ||
+        if (scope.Evaluator != GuestEvaluator || spec is null || spec.SourceSelection is not (null or TerminalDraftSource) ||
+            !ranker.IsDigest(spec.ConditionsSha256) ||
             string.IsNullOrWhiteSpace(spec.SandboxProviderId) || string.IsNullOrWhiteSpace(spec.LanguageKey) ||
             string.IsNullOrWhiteSpace(spec.Runtime) || spec.Families is not { Count: >= 2 and <= 10000 } ||
             spec.Families.Any(x => x == null || string.IsNullOrWhiteSpace(x.Id) || x.Id != x.Id.Trim() ||
@@ -74,7 +76,9 @@ public sealed partial class NutsNeuralPolicyService
         });
     }
 
-    private NutsGuestTrainingFamily? GuestTrainingFamily(LocalGptMemoryDbContext db, NutsPolicyScope scope, CouncilLearningEvidence item)
+    private sealed record GuestTrainingSource(NutsGuestTrainingFamily Family, string? SourceSelection);
+
+    private GuestTrainingSource? GuestTrainingFamily(LocalGptMemoryDbContext db, NutsPolicyScope scope, CouncilLearningEvidence item)
     {
         if (item.EvidenceKind != GuestEvidenceKind || item.Passed is not bool passed) return null;
         var claim = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Key == "claim:" + item.RunId);
@@ -93,7 +97,12 @@ public sealed partial class NutsNeuralPolicyService
             commit.RouteKey != item.RouteKey || commit.ModelRevision != item.ModelRevision ||
             !EqualDigest(commit.PromptSha256, item.PromptSha256) || !EqualDigest(commit.RelatedSourceSha256, binding.SourceSha256)) return null;
         var plan = FindGuestTrainingPlan(db, binding.ExperimentId);
-        return plan?.Scope == scope ? plan.Specification.Families.SingleOrDefault(x =>
-            EqualDigest(item.PromptSha256, x.PromptSha256) && EqualDigest(binding.ExpectedOutputSha256, x.ExpectedOutputSha256)) : null;
+        if (plan?.Scope != scope) return null;
+        if (plan.Specification.SourceSelection == TerminalDraftSource &&
+            (ReadTerminalDraftSource(db, claim.Scope, item.RunId) is not { } terminal ||
+             terminal.SourceReceiptId != binding.SourceReceiptId || !EqualDigest(terminal.SourceSha256, binding.SourceSha256))) return null;
+        var family = plan.Specification.Families.SingleOrDefault(x => EqualDigest(item.PromptSha256, x.PromptSha256) &&
+            EqualDigest(binding.ExpectedOutputSha256, x.ExpectedOutputSha256));
+        return family is null ? null : new(family, plan.Specification.SourceSelection);
     }
 }

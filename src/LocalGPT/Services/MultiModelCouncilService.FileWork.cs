@@ -339,8 +339,11 @@ public sealed partial class MultiModelCouncilService
                                         await learningCandidates.ObserveAsync(request, result, step, "StructuredResponse",
                                             "council.source-file.schema", valid, cancellationToken).ConfigureAwait(false);
                                     if (receipt.FencedResponseValid == true && !string.IsNullOrWhiteSpace(receipt.Sha256))
+                                    {
                                         await learningCandidates.ObserveAsync(request, result, step, "CommittedSource",
                                             "council.source.commit", null, cancellationToken, step.ModelName, receipt.Sha256).ConfigureAwait(false);
+                                        step.CommittedFileAssignmentId = receipt.Id;
+                                    }
                                     step.FileWorkReceiptJson = JsonSerializer.Serialize(new { receipt.RelativePath, receipt.Id, receipt.Sha256, receipt.Diagnostic });
                                     step.VisibleContent += "\n\n" + System.Net.WebUtility.HtmlEncode(step.FileWorkReceiptJson);
                                     if (string.IsNullOrWhiteSpace(receipt.Sha256) && string.IsNullOrWhiteSpace(step.Error))
