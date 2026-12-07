@@ -1,0 +1,42 @@
+name: Verify LocalGPT 8.3.9 Hyperlight guests on KVM
+on:
+  push:
+    branches: [codex/hyperlight-runtime-8.3.9-validation]
+    paths:
+      - '.github/workflows/validate-8.3.9-linux-kvm.yml'
+permissions:
+  contents: read
+jobs:
+  guest-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check KVM access from the runner account
+        id: kvm
+        shell: bash
+        run: |
+          if [[ -c /dev/kvm ]]; then
+            stat -c '%A %U %G %n' /dev/kvm
+            if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+              sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            fi
+            python3 -c 'import fcntl; device = open("/dev/kvm", "r+b", buffering=0); assert fcntl.ioctl(device, 0xAE00) == 12'
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'The runner does not expose a /dev/kvm device.'
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Stage Hyperlight and run the maintained guest smoke suite
+        if: steps.kvm.outputs.available == 'true'
+        shell: pwsh
+        run: |
+          $payload = Join-Path $env:RUNNER_TEMP 'localgpt-sandbox'
+          ./build/Provision-HyperlightGuestRuntimes.ps1 -OutputDirectory $payload -Mode Release
+          ./build/Assert-SessionSandboxIsolation.ps1 -RunGuestSmoke -RuntimeOutputDirectory $payload
