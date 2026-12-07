@@ -171,6 +171,7 @@ internal static class LargeFunctionCatalog
         var captures = new List<string[]>();
         var prompts = new List<string>();
         var observedModes = new List<bool>();
+        var budgets = new List<(int Context, int Output)>();
         var rejectionsRemaining = 1;
         string? proposeCall = null;
         const string answer = "Codex testing fixture complete.";
@@ -182,6 +183,8 @@ internal static class LargeFunctionCatalog
         server.MapPost("/api/chat", async (HttpContext http) =>
         {
             using var json = await JsonDocument.ParseAsync(http.Request.Body);
+            var options = json.RootElement.GetProperty("options");
+            budgets.Add((options.GetProperty("num_ctx").GetInt32(), options.GetProperty("num_predict").GetInt32()));
             var names = json.RootElement.TryGetProperty("tools", out var toolArray) && toolArray.ValueKind == JsonValueKind.Array ? toolArray.EnumerateArray().Select(tool =>
                 tool.GetProperty("function").GetProperty("name").GetString()!).ToArray() : [];
             prompts.Add(string.Join("\n", json.RootElement.GetProperty("messages").EnumerateArray().Select(item => item.GetProperty("content").GetString())));
@@ -200,19 +203,19 @@ internal static class LargeFunctionCatalog
         await server.StartAsync();
         var formatter = new PassThrough();
         var promptConfig = FixtureProxy.Create<IPromptConfigService>((_, _) => Task.FromResult(string.Empty));
-        OllamaThinkingChatClient Client(IReadOnlyCollection<string>? allow = null)
+        OllamaThinkingChatClient Client(IReadOnlyCollection<string>? allow = null, int context = 131072, bool fitContext = false)
         {
             var runtime = new CouncilRuntimeService(null!, new LocalGptCatalogService(settings, NullLogger<LocalGptCatalogService>.Instance),
                 settings, null!, null!, NullLogger<CouncilRuntimeService>.Instance);
             return new(new OllamaCoreOptions { Uri = server.Urls.Single(), ModelName = "codex-fixture" },
-                NullLogger.Instance, runtime, contextLength: 131072, formatterFactory: formatter, protocolResolver: formatter,
-                promptConfigService: promptConfig, functionRegistry: registry, functionCatalog: catalog, automaticFunctionAllowList: allow, throwOnFailure: true);
+                NullLogger.Instance, runtime, contextLength: context, formatterFactory: formatter, protocolResolver: formatter,
+                promptConfigService: promptConfig, functionRegistry: registry, functionCatalog: catalog, automaticFunctionAllowList: allow, throwOnFailure: true, fitContextToRequest: fitContext);
         }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        async Task Send(OllamaThinkingChatClient client)
+        async Task Send(OllamaThinkingChatClient client, string prompt = "Codex testing", int output = 128)
         {
-            var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "Codex testing")],
-                new ChatOptions { MaxOutputTokens = 128 }, timeout.Token);
+            var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, prompt)],
+                new ChatOptions { MaxOutputTokens = output }, timeout.Token);
             Check(response.Text.Contains(answer), "provider accepted compact/textual fallback");
         }
         using var chat = Client();
@@ -257,6 +260,15 @@ internal static class LargeFunctionCatalog
         proposeCall = "user_codex_f20_064";
         await Send(strict);
         Check(read.Calls == 1 && prompts[^1].Contains("user.codex.f20.049") && new[] { "065", "066", "067" }.All(id => !prompts[^1].Contains("user.codex.f20." + id)), "strict denial returns only eligible correction hints");
+        var oversizedPrompt = new string('x', 50000);
+        using var fit = Client([], context: 12000, fitContext: true);
+        await Send(fit, oversizedPrompt, 3008);
+        Check(budgets[^1] == (12000, 1024), "approximate overflow preserves the configured visible floor");
+        await Send(fit, oversizedPrompt, 256);
+        Check(budgets[^1] == (12000, 256), "the configured floor respects smaller caller output budgets");
+        using var exact = Client([], context: 12000);
+        await Send(exact, oversizedPrompt, 3008);
+        Check(budgets[^1] == (12000, 3008 + 2048), "exact requests preserve context, visible output and the default thinking reserve");
         Console.WriteLine($"Passed F20 transport: {captures[0].Length} approved schemas, {captures[1].Length} compact brokers, strict native/textual fallback, scoped resolution, all three individually hidden broker controls.");
     }
 
