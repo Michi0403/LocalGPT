@@ -1,7 +1,12 @@
 name: Verify typed Hyperlight guest outcomes for CR10
 on:
+  workflow_dispatch:
   push:
-    branches: [codex/cr10-hyperlight-status-qa]
+    branches: [main, codex/cr10-hyperlight-status-qa]
+    paths:
+      - ".github/workflows/verify-cr10-guest-status.yml"
+      - ".github/validation/HyperlightGuestStatus/**"
+      - "build/Provision-HyperlightGuestRuntimes.ps1"
 permissions:
   contents: read
 jobs:

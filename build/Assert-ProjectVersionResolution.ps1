@@ -7,6 +7,7 @@ if (-not (Test-Path -LiteralPath $resolver -PathType Leaf)) { throw "Project ver
 # Check the real source projects as well as XML shapes that previously threw under StrictMode.
 $projectPaths = @(
     (Join-Path $root 'src/LocalGPT/LocalGPT.csproj'),
+    (Join-Path $root 'src/LocalGPTInstallerConsole/LocalGPTInstallerConsole.csproj'),
     (Join-Path $root 'src/LocalGPT.ReleasePackaging/LocalGPT.ReleasePackaging.csproj')
 )
 foreach ($projectPath in $projectPaths) {
