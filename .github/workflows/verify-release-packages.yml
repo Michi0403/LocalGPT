@@ -1,0 +1,180 @@
+name: Verify LocalGPT release packages
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/verify-release-packages.yml"
+      - "Build-Release.ps1"
+      - "build/**"
+      - "src/**"
+      - "Directory.Build.*"
+      - "docs/**"
+
+permissions:
+  contents: read
+
+jobs:
+  release-docs:
+    name: Build Linux x64 and verify release documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Resolve the release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = ./build/Get-ProjectVersion.ps1 -ProjectPath src/LocalGPT/LocalGPT.csproj
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Run the maintained Linux release build and documentation gate
+        shell: pwsh
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
+          & ./Build-Release.ps1 -Runtime linux-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Recover documentation from the verified Linux release archive
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/release-candidate/$RELEASE_VERSION"
+          (cd "$bundle" && sha256sum --check SHA256SUMS.txt)
+          python3 - "$bundle/LocalGPT-$RELEASE_VERSION-linux-x64-full.tar.gz" "$RUNNER_TEMP/localgpt-docs" "$RELEASE_VERSION" <<'PY'
+          import pathlib
+          import shutil
+          import sys
+          import tarfile
+
+          version = sys.argv[3]
+          prefix = pathlib.PurePosixPath(f"LocalGPT-{version}/wwwroot/help-docs")
+          destination = pathlib.Path(sys.argv[2])
+          destination.mkdir()
+          with tarfile.open(sys.argv[1], "r|gz") as archive:
+              for member in archive:
+                  path = pathlib.PurePosixPath(member.name)
+                  if path.is_absolute() or ".." in path.parts or "\\" in member.name or ":" in member.name:
+                      raise ValueError(f"Unsafe archive path: {member.name!r}")
+                  if not path.is_relative_to(prefix):
+                      continue
+                  output = destination / path.relative_to(prefix)
+                  if member.isdir():
+                      output.mkdir(parents=True, exist_ok=True)
+                  elif member.isfile() and path != prefix:
+                      output.parent.mkdir(parents=True, exist_ok=True)
+                      with archive.extractfile(member) as source, output.open("xb") as target:
+                          shutil.copyfileobj(source, target)
+                  else:
+                      raise ValueError(f"Unexpected document archive entry: {member.name!r}")
+          for name in ("index.html", "documentation-status.json", "LocalGPT.xml", f"LocalGPT-{version}.pdf", "api/index.html"):
+              if not (destination / name).is_file():
+                  raise FileNotFoundError(name)
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-release-documentation
+          path: ${{ runner.temp }}/localgpt-docs/
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: localgpt-linux-x64-verification
+          path: ${{ runner.temp }}/release-candidate/${{ steps.version.outputs.version }}/SHA256SUMS.txt
+          if-no-files-found: error
+
+  windows-package:
+    name: Build and verify Windows x64 setup and application
+    runs-on: windows-2025
+    needs: release-docs
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-release-documentation
+          path: ${{ runner.temp }}/localgpt-docs
+      - name: Run the maintained Windows release build and check its bundle
+        shell: powershell
+        env:
+          RELEASE_VERSION: ${{ needs.release-docs.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
+          $docs = Join-Path $env:RUNNER_TEMP 'localgpt-docs'
+          & ./Build-Release.ps1 -Runtime win-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release -PreparedDocumentationRoot $docs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bundle = Join-Path $release $env:RELEASE_VERSION
+          foreach ($file in 'winx64.zip','setupwinx64.zip','LocalGPTInstallerConsole.exe','SHA256SUMS.txt') {
+              if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) { throw "Missing $file" }
+          }
+          $expectedSetupVersion = ./build/Get-ProjectVersion.ps1 -ProjectPath src/LocalGPTInstallerConsole/LocalGPTInstallerConsole.csproj
+          $setup = Get-Item -LiteralPath (Join-Path $bundle 'LocalGPTInstallerConsole.exe')
+          if ($setup.VersionInfo.ProductVersion -notmatch ('^' + [regex]::Escape($expectedSetupVersion) + '([+]|$)')) {
+              throw "Unexpected setup product version $($setup.VersionInfo.ProductVersion)"
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: localgpt-win-x64-verification
+          path: ${{ runner.temp }}/release-candidate/${{ needs.release-docs.outputs.version }}/SHA256SUMS.txt
+          if-no-files-found: error
+
+  mac-package:
+    name: Verify the unsigned Apple Silicon DMG and PKG
+    runs-on: macos-26
+    needs: release-docs
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-release-documentation
+          path: ${{ runner.temp }}/localgpt-docs
+      - name: Run the maintained Apple Silicon package build
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.release-docs.outputs.version }}
+        run: |
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') {
+              throw 'This verification requires an Apple Silicon runner.'
+          }
+          $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
+          $docs = Join-Path $env:RUNNER_TEMP 'localgpt-docs'
+          & ./Build-Release.ps1 -Runtime osx-arm64 -AllowMissingDevExpressLicense -AllowUnsignedMacPackages -WslLinux Off -ReleaseOutputRoot $release -PreparedDocumentationRoot $docs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = $env:RELEASE_VERSION
+          $bundle = Join-Path $release $version
+          $packageVersion = (Get-Content -LiteralPath (Join-Path $bundle 'PACKAGE-VERSION.txt') -Raw).Trim()
+          foreach ($file in "LocalGPT-$version-osx-arm64-full.dmg","LocalGPT-$version-osx-arm64-full.pkg","LocalGPT.Hyperlight.osx-arm64.$packageVersion.nupkg",'SHA256SUMS.txt') {
+              if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) { throw "Missing $file" }
+          }
+          Push-Location $bundle
+          try {
+              & shasum -a 256 -c SHA256SUMS.txt
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+              Pop-Location
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: localgpt-osx-arm64-unsigned-verification
+          path: ${{ runner.temp }}/release-candidate/${{ needs.release-docs.outputs.version }}/SHA256SUMS.txt
+          if-no-files-found: error

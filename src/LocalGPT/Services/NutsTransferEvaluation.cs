@@ -42,9 +42,12 @@ public sealed class NutsTransferEvaluation
             return Incomplete("At least 50 held-out families and a separate negative control are required.");
 
         var slots = new HashSet<(string Family, int Repetition, bool Candidate)>();
+        var sameModelByPair = new Dictionary<(string Family, int Repetition), bool>();
         var runIds = new HashSet<Guid>();
         var receiptIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var differences = new Dictionary<string, int>(StringComparer.Ordinal);
+        var functionalPairs = (long)heldOut * manifest.Repetitions;
+        // Start with a candidate pass and baseline failure in every functional pair.
+        var bestPossibleNetWins = functionalPairs;
         var controlFailed = false;
         foreach (var outcome in outcomes)
         {
@@ -60,6 +63,16 @@ public sealed class NutsTransferEvaluation
             if (!slots.Add((family.Id, outcome.Repetition, outcome.Candidate))
                 || !runIds.Add(outcome.CouncilRunId) || !receiptIds.Add(outcome.EvaluatorReceiptId))
                 return Incomplete("A planned slot, Council run or evaluator receipt was used more than once.");
+            var pair = (family.Id, outcome.Repetition);
+            var sameModel = outcome.SameModelRevisionInBothArms;
+            if (!sameModelByPair.TryAdd(pair, sameModel) && sameModelByPair[pair] != sameModel)
+                return Incomplete("The two arms disagree on whether the selected model revision changed.");
+
+            if (!family.NegativeControl && (outcome.Candidate
+                    ? sameModel || outcome.EffectPassed == false
+                    : !sameModel && outcome.EffectPassed == true))
+                bestPossibleNetWins--;
+
             if (outcome.EffectPassed is not bool passed) continue;
             measured++;
             if (family.NegativeControl)
@@ -72,26 +85,28 @@ public sealed class NutsTransferEvaluation
                 if (outcome.Candidate) candidatePasses++;
                 else baselinePasses++;
             }
-            differences[family.Id] = differences.GetValueOrDefault(family.Id)
-                + (passed && !outcome.SameModelRevisionInBothArms ? (outcome.Candidate ? 1 : -1) : 0);
         }
-        if (slots.Count != plannedRuns || measured != plannedRuns)
-            return Incomplete("Planned ordinary runs or independent measurements are missing.");
 
         // Family is the independent unit. The repetitions within one family share a task.
         // Each paired family mean lies in [-1, 1]. Hoeffding's two-sided bound uses that
         // range and remains defined for binary outcomes and zero observed variance.
-        var gain = differences.Values.Average(delta => (double)delta / manifest.Repetitions);
+        var bestPossibleGain = (double)bestPossibleNetWins / functionalPairs;
         var radius = Math.Sqrt(2 * Math.Log(40) / heldOut);
+        var futile = controlFailed || bestPossibleGain < manifest.MinimumGain || bestPossibleGain - radius <= 0;
+        if (slots.Count != plannedRuns || measured != plannedRuns)
+            return Incomplete("Planned ordinary runs or independent measurements are missing.") with
+                { BestPossibleGain = bestPossibleGain, IsFutile = futile };
+
+        // Fully measured families have equal repetition counts, so the bound is now the observed gain.
+        var gain = bestPossibleGain;
         var lower = Math.Max(-1, gain - radius);
         var upper = Math.Min(1, gain + radius);
-        var qualified = !controlFailed && gain >= manifest.MinimumGain && lower > 0;
         var reason = controlFailed ? "A mandatory negative control failed."
             : gain < manifest.MinimumGain ? "The measured gain missed the frozen practical threshold."
             : lower <= 0 ? "The family-level interval includes zero."
             : "The measured gain met the frozen threshold and all controls passed.";
-        return new(qualified, reason, plannedRuns, outcomes.Count, measured, heldOut, controls,
-            baselinePasses, candidatePasses, gain, lower, upper);
+        return new(!futile, reason, plannedRuns, outcomes.Count, measured, heldOut, controls,
+            baselinePasses, candidatePasses, gain, lower, upper) { BestPossibleGain = gain, IsFutile = futile };
     }
 
     private bool IsDigest(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
