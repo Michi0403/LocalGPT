@@ -27,14 +27,45 @@ jobs:
           $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
           & ./Build-Release.ps1 -Runtime linux-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $docs = 'src/LocalGPT/bin/Release/net10.0/wwwroot/help-docs'
-          foreach ($file in 'index.html','documentation-status.json','LocalGPT.xml','LocalGPT-8.3.9.pdf') {
-              if (-not (Test-Path -LiteralPath (Join-Path $docs $file) -PathType Leaf)) { throw "Missing $file" }
-          }
+      - name: Recover documentation from the verified Linux release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/release-candidate/8.3.9"
+          (cd "$bundle" && sha256sum --check SHA256SUMS.txt)
+          python3 - "$bundle/LocalGPT-8.3.9-linux-x64-full.tar.gz" "$RUNNER_TEMP/localgpt-docs" <<'PY'
+          import pathlib
+          import shutil
+          import sys
+          import tarfile
+
+          prefix = pathlib.PurePosixPath("LocalGPT-8.3.9/wwwroot/help-docs")
+          destination = pathlib.Path(sys.argv[2])
+          destination.mkdir()
+          with tarfile.open(sys.argv[1], "r|gz") as archive:
+              for member in archive:
+                  path = pathlib.PurePosixPath(member.name)
+                  if path.is_absolute() or ".." in path.parts or "\\" in member.name or ":" in member.name:
+                      raise ValueError(f"Unsafe archive path: {member.name!r}")
+                  if not path.is_relative_to(prefix):
+                      continue
+                  output = destination / path.relative_to(prefix)
+                  if member.isdir():
+                      output.mkdir(parents=True, exist_ok=True)
+                  elif member.isfile() and path != prefix:
+                      output.parent.mkdir(parents=True, exist_ok=True)
+                      with archive.extractfile(member) as source, output.open("xb") as target:
+                          shutil.copyfileobj(source, target)
+                  else:
+                      raise ValueError(f"Unexpected document archive entry: {member.name!r}")
+          for name in ("index.html", "documentation-status.json", "LocalGPT.xml", "LocalGPT-8.3.9.pdf", "api/index.html"):
+              if not (destination / name).is_file():
+                  raise FileNotFoundError(name)
+          PY
       - uses: actions/upload-artifact@v7
         with:
           name: verified-localgpt-8.3.9-documentation
-          path: src/LocalGPT/bin/Release/net10.0/wwwroot/help-docs/
+          path: ${{ runner.temp }}/localgpt-docs/
           if-no-files-found: error
           retention-days: 1
 
