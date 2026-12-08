@@ -19,4 +19,11 @@ public sealed record NutsTransferOutcome(string FamilyId, int Repetition, bool C
 
 public sealed record NutsTransferResult(bool Qualified, string Reason, long PlannedRuns, int ObservedRuns,
     int AssessedRuns, int HeldOutFamilies, int ControlFamilies, int BaselinePasses, int CandidatePasses,
-    double? Gain, double? Lower95, double? Upper95);
+    double? Gain, double? Lower95, double? Upper95)
+{
+    /// <summary>Optimistic gain if every missing measurement favors the candidate, with accepted outcomes fixed.</summary>
+    public double? BestPossibleGain { get; init; }
+
+    /// <summary>True when even the best completion would miss the frozen gate, or a required control has failed.</summary>
+    public bool IsFutile { get; init; }
+}

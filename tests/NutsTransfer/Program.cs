@@ -30,11 +30,26 @@ NutsTransferResult ChangeFirst(NutsTransferOutcome changed) =>
 var positive = evaluator.Evaluate(manifest, rows.Reverse().ToArray());
 Require(positive.Qualified && positive.HeldOutFamilies == 50 && positive.ControlFamilies == 1
     && positive.AssessedRuns == 306 && positive.PlannedRuns == 306 && positive.BaselinePasses == 0
-    && positive.CandidatePasses == 150 && positive.Gain == 1 && positive.Lower95 > 0, "complete paired arithmetic");
+    && positive.CandidatePasses == 150 && positive.Gain == 1 && positive.BestPossibleGain == 1
+    && positive.Lower95 > 0 && !positive.IsFutile, "complete paired arithmetic");
 Require(!evaluator.Evaluate(manifest, rows.Select(r => r with { EffectPassed = true }).ToArray()).Qualified, "unchanged baseline");
 var noModelChange = evaluator.Evaluate(manifest, rows.Select(r => r with { SameModelRevisionInBothArms = true }).ToArray());
 Require(!noModelChange.Qualified && noModelChange.AssessedRuns == 306 && noModelChange.CandidatePasses == 150 &&
     noModelChange.Gain == 0, "same model variance contributes no routing gain");
+var tiedPrefix = rows.Take(186).Select(r => r with { EffectPassed = true }).ToArray();
+var stillPossible = evaluator.Evaluate(manifest, tiedPrefix[..184]);
+Require(!stillPossible.Qualified && !stillPossible.IsFutile && stillPossible.BestPossibleGain == 58d / 150,
+    "an incomplete trial can still meet the frozen gate");
+var futile = evaluator.Evaluate(manifest, tiedPrefix);
+Require(!futile.Qualified && futile.IsFutile && futile.BestPossibleGain == 57d / 150
+    && futile.Gain is null && futile.Lower95 is null, "optimistic bound can rule out an incomplete trial");
+var unchangedPartial = evaluator.Evaluate(manifest, rows[..2].Select(r => r with
+    { EffectPassed = null, SameModelRevisionInBothArms = true }).ToArray());
+Require(unchangedPartial.BestPossibleGain == 149d / 150 && unchangedPartial.AssessedRuns == 0,
+    "a known unchanged route contributes no possible win");
+var conflictingPair = ChangeFirst(rows[0] with { SameModelRevisionInBothArms = true });
+Require(!conflictingPair.Qualified && conflictingPair.BestPossibleGain is null,
+    "inconsistent model-change evidence yields no bound");
 var smallGain = evaluator.Evaluate(manifest, rows.Select(r => r with {
     EffectPassed = r.FamilyId == "family-50" || r.Candidate && r.Repetition == 1 }).ToArray());
 Require(!smallGain.Qualified && smallGain.Gain > manifest.MinimumGain && smallGain.Lower95 < 0, "uncertain effect");
@@ -42,6 +57,9 @@ Require(!evaluator.Evaluate(manifest, rows.Select(r => r with {
     EffectPassed = r.FamilyId == "family-50" || !r.Candidate }).ToArray()).Qualified, "negative gain");
 Require(!evaluator.Evaluate(manifest, rows.Select(r => r.FamilyId == "family-50" && r.Candidate
     ? r with { EffectPassed = false } : r).ToArray()).Qualified, "negative control failure");
+var failedControl = evaluator.Evaluate(manifest, [rows[^1] with { EffectPassed = false }]);
+Require(!failedControl.Qualified && failedControl.IsFutile && failedControl.BestPossibleGain == 1,
+    "a failed control stops an incomplete trial regardless of possible gain");
 Require(!evaluator.Evaluate(manifest with { Families = families.Skip(1).ToArray() }, rows).Qualified, "insufficient unseen families");
 Require(!evaluator.Evaluate(manifest with { Families = families[..50] }, rows).Qualified, "missing negative control");
 Require(!evaluator.Evaluate(manifest with { MinimumGain = double.NaN }, rows).Qualified, "invalid predeclared threshold");
