@@ -1,0 +1,77 @@
+name: Validate 8.3.9 Apple Silicon packaging with prepared documentation
+
+"on":
+  push:
+    branches: [codex/8.3.9-mac-package-recovery]
+    paths:
+      - ".github/workflows/validate-8.3.9-mac-package-recovery.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  release-docs:
+    name: Generate and verify release documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Run the maintained Linux release build and documentation gate
+        shell: pwsh
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
+          & ./Build-Release.ps1 -Runtime linux-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $docs = 'src/LocalGPT/bin/Release/net10.0/wwwroot/help-docs'
+          foreach ($file in 'index.html','documentation-status.json','LocalGPT.xml','LocalGPT-8.3.9.pdf') {
+              if (-not (Test-Path -LiteralPath (Join-Path $docs $file) -PathType Leaf)) { throw "Missing $file" }
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-localgpt-8.3.9-documentation
+          path: src/LocalGPT/bin/Release/net10.0/wwwroot/help-docs/
+          if-no-files-found: error
+          retention-days: 1
+
+  mac-package:
+    name: Verify the unsigned Apple Silicon DMG and PKG
+    runs-on: macos-26
+    needs: release-docs
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-localgpt-8.3.9-documentation
+          path: ${{ runner.temp }}/localgpt-docs
+      - name: Run the maintained Apple Silicon package build
+        shell: pwsh
+        run: |
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') {
+              throw 'This verification requires an Apple Silicon runner.'
+          }
+          $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
+          $docs = Join-Path $env:RUNNER_TEMP 'localgpt-docs'
+          & ./Build-Release.ps1 -Runtime osx-arm64 -AllowMissingDevExpressLicense -AllowUnsignedMacPackages -WslLinux Off -ReleaseOutputRoot $release -PreparedDocumentationRoot $docs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bundle = Join-Path $release '8.3.9'
+          foreach ($file in 'LocalGPT-8.3.9-osx-arm64-full.dmg','LocalGPT-8.3.9-osx-arm64-full.pkg','LocalGPT.Hyperlight.osx-arm64.0.19.1.nupkg','SHA256SUMS.txt') {
+              if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) { throw "Missing $file" }
+          }
+          Push-Location $bundle
+          try {
+              & shasum -a 256 -c SHA256SUMS.txt
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+              Pop-Location
+          }
