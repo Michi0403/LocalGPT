@@ -12,6 +12,11 @@ public interface ISessionSandboxExecutionProvider
     IReadOnlyList<SessionSandboxLanguage> Languages { get; }
     /// <summary>Creates a launch command that cannot run submitted code directly on the host.</summary>
     ProcessStartInfo PrepareLaunch(SessionSandboxLanguage language, string submittedSourcePath, string workingDirectory);
+
+    /// <summary>Returns the exact launch command and any runtime file digests verified by the provider.</summary>
+    (ProcessStartInfo StartInfo, SessionSandboxRuntimeIdentity? RuntimeIdentity) PrepareIdentifiedLaunch(
+        SessionSandboxLanguage language, string submittedSourcePath, string workingDirectory) =>
+        (PrepareLaunch(language, submittedSourcePath, workingDirectory), null);
 }
 
 /// <summary>Persistent, process-owned execution registry keyed by Chat/Council session, not a Blazor circuit.</summary>

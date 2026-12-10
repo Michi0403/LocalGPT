@@ -182,18 +182,22 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(ExecutionSeconds));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
             budget.Token, state.Cancellation.Token, shutdown.Token);
+        var failureOutcome = SessionSandboxOutcomeKind.PreparationFailed;
         try
         {
             linked.Token.ThrowIfCancellationRequested();
             Directory.CreateDirectory(workspace);
             var sourceFile = Path.Combine(workspace, "submitted" + language.SourceExtension);
             await File.WriteAllTextAsync(sourceFile, source, linked.Token).ConfigureAwait(false);
-            var start = provider.PrepareLaunch(language, sourceFile, workspace);
+            var (start, runtimeIdentity) = provider.PrepareIdentifiedLaunch(language, sourceFile, workspace);
+            linked.Token.ThrowIfCancellationRequested();
+            failureOutcome = SessionSandboxOutcomeKind.LaunchFailed;
             using var process = new Process { StartInfo = start };
             if (!process.Start())
                 throw new InvalidOperationException("The isolated execution provider could not start.");
 
-            Set(state, item => item with { Status = "Running" });
+            failureOutcome = SessionSandboxOutcomeKind.ExecutionFailed;
+            Set(state, item => item with { Status = "Running", RuntimeIdentity = runtimeIdentity });
             var stdout = CaptureStreamAsync(process.StandardOutput, state, isError: false);
             var stderr = CaptureStreamAsync(process.StandardError, state, isError: true);
             var streamsDrained = true;
@@ -236,15 +240,34 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                     logger.LogWarning("Sandbox output streams did not close within the bounded grace period for {RunId}.", runId);
                 }
             }
-            Set(state, item => item with
+            var exitCode = process.ExitCode;
+            Set(state, item =>
             {
-                Status = process.ExitCode == 0 ? "Completed" : "Failed",
-                ExitCode = process.ExitCode,
-                ObservedOutputSha256 = process.ExitCode == 0 && streamsDrained && !item.OutputTruncated && item.ExpectedOutputSha256 is not null
-                    ? OutputDigest(item.StandardOutput) : null,
-                CompletedUtc = DateTimeOffset.UtcNow,
-                Diagnostic = process.ExitCode == 0 ? "Guest completed successfully." :
-                    "Isolated runtime returned a nonzero exit code; inspect the captured stderr."
+                var terminal = item with
+                {
+                    Status = exitCode == 0 ? "Completed" : "Failed",
+                    ExitCode = exitCode,
+                    OutputTruncated = item.OutputTruncated || !streamsDrained,
+                    ObservedOutputSha256 = exitCode == 0 && streamsDrained && !item.OutputTruncated && item.ExpectedOutputSha256 is not null
+                        ? OutputDigest(item.StandardOutput) : null,
+                    CompletedUtc = DateTimeOffset.UtcNow
+                };
+                var outcome = ClassifyCompletedProcess(terminal, streamsDrained);
+                return terminal with
+                {
+                    Outcome = outcome,
+                    OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
+                    Diagnostic = outcome switch
+                    {
+                        SessionSandboxOutcomeKind.NonzeroExitUnclassified =>
+                            "The isolated launcher exited unsuccessfully. Its exit code does not distinguish a guest error from an infrastructure error.",
+                        SessionSandboxOutcomeKind.OutputCaptureIncomplete =>
+                            "The launcher exited successfully, but output streams did not close within the collection deadline.",
+                        SessionSandboxOutcomeKind.OutputTruncated =>
+                            "The launcher exited successfully, but output exceeded the capture limit.",
+                        _ => "Guest completed successfully."
+                    }
+                };
             });
         }
         catch (OperationCanceledException)
@@ -252,6 +275,8 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             Set(state, item => item with
             {
                 Status = budget.IsCancellationRequested ? "Timed out" : "Stopped",
+                Outcome = budget.IsCancellationRequested ? SessionSandboxOutcomeKind.TimedOut : SessionSandboxOutcomeKind.Stopped,
+                OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
                 CompletedUtc = DateTimeOffset.UtcNow,
                 Diagnostic = budget.IsCancellationRequested
                     ? "Execution exceeded its deadline; the sandbox process tree was terminated."
@@ -264,6 +289,8 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             Set(state, item => item with
             {
                 Status = "Failed", CompletedUtc = DateTimeOffset.UtcNow,
+                Outcome = failureOutcome,
+                OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
                 Diagnostic = exception is System.ComponentModel.Win32Exception
                     ? "The verified Hyperlight launcher could not start. Check the hypervisor and run Install or repair Hyperlight in LocalGPT."
                     : $"Isolated execution provider failed: {exception.Message}"
@@ -276,6 +303,19 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         }
     }
 
+    private SessionSandboxOutcomeKind ClassifyCompletedProcess(SessionSandboxRunSnapshot receipt, bool streamsDrained)
+    {
+        if (receipt.ExitCode != 0) return SessionSandboxOutcomeKind.NonzeroExitUnclassified;
+        if (!streamsDrained) return SessionSandboxOutcomeKind.OutputCaptureIncomplete;
+        if (receipt.OutputTruncated) return SessionSandboxOutcomeKind.OutputTruncated;
+        return receipt.OutputMatchesExpected switch
+        {
+            true => SessionSandboxOutcomeKind.Verified,
+            false => SessionSandboxOutcomeKind.OutputMismatch,
+            null => SessionSandboxOutcomeKind.CompletedUnverified
+        };
+    }
+
     private async Task CaptureStreamAsync(StreamReader reader, RunState state, bool isError)
     {
         var buffer = new char[2048];
@@ -286,6 +326,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             lock (state.Sync)
             {
                 var snapshot = state.Snapshot;
+                if (IsTerminal(snapshot.Status)) return;
                 var existing = isError ? snapshot.StandardError : snapshot.StandardOutput;
                 var room = Math.Max(0, MaximumCapturedCharactersPerStream - existing.Length);
                 var next = room > 0 ? existing + fragment[..Math.Min(room, fragment.Length)] : existing;
@@ -369,6 +410,8 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                         item = item with
                         {
                             Status = "Interrupted", CompletedUtc = DateTimeOffset.UtcNow,
+                            Outcome = SessionSandboxOutcomeKind.Interrupted,
+                            OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
                             Diagnostic = "LocalGPT exited before the run finished. Sandbox processes are not resumed after restart."
                         };
                     if (item.Status == "Interrupted") Persist(item);

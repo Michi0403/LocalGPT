@@ -50,7 +50,12 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeSer
     ];
 
     /// <summary>Constructs a fail-closed argument-list invocation of hluk.</summary>
-    public ProcessStartInfo PrepareLaunch(SessionSandboxLanguage language, string submittedSourcePath, string workingDirectory)
+    public ProcessStartInfo PrepareLaunch(SessionSandboxLanguage language, string submittedSourcePath, string workingDirectory) =>
+        PrepareIdentifiedLaunch(language, submittedSourcePath, workingDirectory).StartInfo;
+
+    /// <summary>Identifies the verified inputs supplied to the exact launch command.</summary>
+    public (ProcessStartInfo StartInfo, SessionSandboxRuntimeIdentity? RuntimeIdentity) PrepareIdentifiedLaunch(
+        SessionSandboxLanguage language, string submittedSourcePath, string workingDirectory)
     {
         if (!Languages.Contains(language))
             throw new InvalidOperationException("The selected language is not supplied by this isolated execution provider.");
@@ -62,7 +67,7 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeSer
         var configuredPath = Environment.GetEnvironmentVariable("LOCALGPT_HLUK_PATH");
         if (!string.IsNullOrWhiteSpace(configuredPath) && (!Path.IsPathFullyQualified(configuredPath) || !File.Exists(configuredPath)))
             throw new InvalidOperationException("LOCALGPT_HLUK_PATH must point to an existing absolute hluk executable path.");
-        var (executable, guestImage) = bundle.ResolveGuest(language.Runtime,
+        var (executable, guestImage, imageHash, launcherHash) = bundle.ResolveGuest(language.Runtime,
             string.IsNullOrWhiteSpace(configuredPath) ? null : configuredPath);
         var start = new ProcessStartInfo
         {
@@ -108,7 +113,7 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(IPlatformRuntimeSer
             if (!string.IsNullOrWhiteSpace(value))
                 start.Environment[key] = value;
         }
-        return start;
+        return (start, new(HyperlightRuntimeBundle.ProtocolVersion, imageHash, launcherHash));
     }
 
     private string StagePowerShellBootstrap(string sourcePath, string workingDirectory)

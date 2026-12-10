@@ -59,16 +59,17 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
             VerifyAll(new(RecoveredDirectory, package.ManifestSha256), cancellationToken));
     }
 
-    internal (string Executable, string GuestImage) ResolveGuest(string runtime, string? launcherOverride)
+    internal (string Executable, string GuestImage, string GuestImageSha256, string? LauncherSha256) ResolveGuest(
+        string runtime, string? launcherOverride)
     {
         return Resolve(bundle =>
         {
             using var manifest = ReadManifest(bundle);
             var image = Image(runtime);
-            VerifyFile(bundle, image, manifest.RootElement.GetProperty("Images").GetProperty(runtime).GetString());
-            if (launcherOverride is null)
-                VerifyLauncher(bundle, manifest.RootElement);
-            return (launcherOverride ?? PathFor(bundle, Launcher), PathFor(bundle, image));
+            var expected = manifest.RootElement.GetProperty("Images").GetProperty(runtime).GetString();
+            var imagePath = VerifyFile(bundle, image, expected);
+            var launcherHash = launcherOverride is null ? VerifyLauncher(bundle, manifest.RootElement) : null;
+            return (launcherOverride ?? PathFor(bundle, Launcher), imagePath, expected!.ToUpperInvariant(), launcherHash);
         });
     }
 
@@ -199,11 +200,13 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
         catch (Exception exception) when (IsBundleError(exception)) { return false; }
     }
 
-    private void VerifyLauncher(Bundle bundle, JsonElement root)
+    private string VerifyLauncher(Bundle bundle, JsonElement root)
     {
-        var path = VerifyFile(bundle, Launcher, root.GetProperty("BinarySha256").GetString());
+        var expected = root.GetProperty("BinarySha256").GetString();
+        var path = VerifyFile(bundle, Launcher, expected);
         if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(path) & UnixFileMode.UserExecute) == 0)
             throw new InvalidDataException("The Hyperlight launcher is not executable.");
+        return expected!.ToUpperInvariant();
     }
 
     private JsonDocument ReadManifest(Bundle bundle)

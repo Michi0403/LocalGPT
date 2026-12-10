@@ -68,7 +68,12 @@ internal sealed record NutsSandboxBinding(Guid GuestRunId, Guid CouncilRunId,
     [property: System.Text.Json.Serialization.JsonPropertyName("TrialId")] Guid ExperimentId, string SourceReceiptId,
     string SourceSha256, string ExpectedOutputSha256, string InputConditionsSha256, NutsDraftProjectBinding? DraftProject = null);
 internal sealed record NutsSandboxObservation(NutsSandboxBinding Binding, string? ObservedOutputSha256,
-    string EvaluatorRevision, string Status, int? ExitCode, bool? Passed);
+    string EvaluatorRevision, string Status, int? ExitCode, bool? Passed)
+{
+    public SessionSandboxRuntimeIdentity? RuntimeIdentity { get; init; }
+    public SessionSandboxOutcomeKind? Outcome { get; init; }
+    public string? OutcomeEvaluatorRevision { get; init; }
+}
 internal sealed record NutsGuestTrainingPlan(Guid Id, NutsPolicyScope Scope, DateTimeOffset RegisteredUtc,
     NutsGuestTrainingSpecification Specification);
 internal sealed record NutsApprovedPolicyCommand(string Action, NutsPolicyScope? Scope = null,

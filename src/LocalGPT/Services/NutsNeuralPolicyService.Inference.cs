@@ -210,7 +210,12 @@ public sealed partial class NutsNeuralPolicyService
                 db.NutsNeuralRecords.Any(x => x.Key == "effect:" + guest.RunId)) return;
             var plan = FindGuestTrainingPlan(db, binding.ExperimentId);
             Append(db, "effect:" + guest.RunId, claim.Scope, plan == null ? "effect" : "guest-training-effect", new NutsSandboxObservation(binding,
-                guest.ObservedOutputSha256, guest.OutputEvaluatorRevision!, guest.Status, guest.ExitCode, guest.OutputMatchesExpected));
+                guest.ObservedOutputSha256, guest.OutputEvaluatorRevision!, guest.Status, guest.ExitCode, guest.OutputMatchesExpected)
+            {
+                RuntimeIdentity = guest.RuntimeIdentity,
+                Outcome = guest.Outcome,
+                OutcomeEvaluatorRevision = guest.OutcomeEvaluatorRevision
+            });
             if (plan != null && guest.OutputMatchesExpected is bool passed)
                 AddGuestVerdict(db, plan, binding, guest.CompletedUtc.Value, passed);
         }
