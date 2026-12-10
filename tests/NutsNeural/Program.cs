@@ -261,8 +261,25 @@ try
             Issue(queue);
             var terminal = queue with { Status = "Completed", CompletedUtc = DateTimeOffset.UtcNow, ExitCode = 0,
                 ObservedOutputSha256 = index == 0 || families[family].NegativeControl ? queue.ExpectedOutputSha256 : Digest("incorrect") };
+            var identity = new SessionSandboxRuntimeIdentity("0.19.1", Digest("guest image"), Digest("guest launcher"));
+            terminal = terminal with
+            {
+                RuntimeIdentity = identity,
+                Outcome = terminal.OutputMatchesExpected == true ? SessionSandboxOutcomeKind.Verified : SessionSandboxOutcomeKind.OutputMismatch,
+                OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision
+            };
             Issue(terminal);
-            Issue(terminal);
+            Issue(terminal with { RuntimeIdentity = identity with { GuestImageSha256 = Digest("changed guest image") } });
+            using (var db = factory.CreateDbContext())
+            using (var observed = JsonDocument.Parse(db.NutsNeuralRecords.Single(x => x.Key == "effect:" + queue.RunId).Payload))
+            {
+                var effect = observed.RootElement;
+                Check(effect.GetProperty("RuntimeIdentity").GetProperty("GuestImageSha256").GetString() == identity.GuestImageSha256 &&
+                    effect.GetProperty("Outcome").GetString() == terminal.Outcome.ToString() &&
+                    effect.GetProperty("EvaluatorRevision").GetString() == SessionSandboxRunSnapshot.StdoutEvaluatorRevision &&
+                    effect.GetProperty("OutcomeEvaluatorRevision").GetString() == SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
+                    "The live observation lost its runtime or evaluator identity, or a duplicate changed the record.");
+            }
             if (greenfield)
             {
                 using var db = factory.CreateDbContext();

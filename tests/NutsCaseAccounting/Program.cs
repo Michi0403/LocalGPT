@@ -121,6 +121,8 @@ Console.WriteLine("Passed correct, incorrect and 7 unmeasured stdout receipt con
 
 if (args is ["--guest-fixtures", var directory])
     await new GuestQualification().RunAsync(Path.GetFullPath(directory));
+else if (args is ["--guest-outcomes", var outcomeDirectory])
+    await new GuestOutcomeQualification().RunAsync(Path.GetFullPath(outcomeDirectory));
 else if (args.Length == 0)
 {
     var faultDirectory = Directory.CreateTempSubdirectory("nuts-stream-faults-");

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LocalGPT.BusinessObjects;
 
 /// <summary>Execution languages are advertised by installed isolation providers, not Council roles or seeded model lists.</summary>
@@ -32,6 +34,42 @@ public sealed record SessionSandboxRunRequest(
     public string? ExpectedStandardOutput { get; init; }
 }
 
+/// <summary>Runtime file digests verified while preparing the guest invocation.</summary>
+/// <param name="ProtocolVersion">Runtime bundle protocol revision.</param>
+/// <param name="GuestImageSha256">SHA-256 of the verified guest image.</param>
+/// <param name="LauncherSha256">SHA-256 of the verified launcher, absent for operator overrides.</param>
+public sealed record SessionSandboxRuntimeIdentity(string ProtocolVersion, string GuestImageSha256, string? LauncherSha256);
+
+/// <summary>Terminal evidence issued by the sandbox host under the typed outcome contract.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SessionSandboxOutcomeKind>))]
+public enum SessionSandboxOutcomeKind
+{
+    /// <summary>The process finished and its completely captured stdout matched the caller's frozen oracle.</summary>
+    Verified,
+    /// <summary>The process finished but its completely captured stdout differed from the caller's frozen oracle.</summary>
+    OutputMismatch,
+    /// <summary>The process finished without a frozen output oracle.</summary>
+    CompletedUnverified,
+    /// <summary>Output exceeded the bounded capture limit.</summary>
+    OutputTruncated,
+    /// <summary>Output streams did not finish within the host's collection deadline.</summary>
+    OutputCaptureIncomplete,
+    /// <summary>The launcher returned a failure without a trusted guest-versus-infrastructure classification.</summary>
+    NonzeroExitUnclassified,
+    /// <summary>The provider could not prepare verified inputs for the invocation.</summary>
+    PreparationFailed,
+    /// <summary>The host could not start the launcher process.</summary>
+    LaunchFailed,
+    /// <summary>The host encountered a failure while observing or managing an active launcher process.</summary>
+    ExecutionFailed,
+    /// <summary>The host enforced the execution deadline.</summary>
+    TimedOut,
+    /// <summary>The caller or application stopped the run.</summary>
+    Stopped,
+    /// <summary>The previous application process exited before a terminal result was saved.</summary>
+    Interrupted
+}
+
 /// <summary>Backend-owned, UI-independent execution evidence. Source text is intentionally not persisted.</summary>
 public sealed record SessionSandboxRunSnapshot
 {
@@ -63,10 +101,21 @@ public sealed record SessionSandboxRunSnapshot
     public string StandardError { get; init; } = string.Empty;
     /// <summary>Operational error or outcome.</summary>
     public string Diagnostic { get; init; } = string.Empty;
-    /// <summary>Signals when output was truncated.</summary>
+    /// <summary>Signals when output exceeded the limit or required output could not be collected completely.</summary>
     public bool OutputTruncated { get; init; }
     /// <summary>SHA-256 of the submitted code, without persisting executable source.</summary>
     public string SourceSha256 { get; init; } = string.Empty;
+    /// <summary>Verified guest files associated with the actual launch command. Legacy records can omit this.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SessionSandboxRuntimeIdentity? RuntimeIdentity { get; init; }
+    /// <summary>Backend classification available on terminal receipts issued under the typed outcome contract.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SessionSandboxOutcomeKind? Outcome { get; init; }
+    /// <summary>Revision of the backend's terminal outcome classification rules.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OutcomeEvaluatorRevision { get; init; }
+    /// <summary>Typed host outcomes. A nonzero legacy launcher exit remains unclassified.</summary>
+    public const string TypedOutcomeEvaluatorRevision = "session-sandbox-outcome-v1";
     /// <summary>Version of the stdout comparison frozen when the request was queued.</summary>
     public string? OutputEvaluatorRevision { get; init; }
     /// <summary>Digest of the operator's predeclared stdout, normalized by OutputDigest version 1.</summary>
