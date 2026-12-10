@@ -38,6 +38,12 @@ The LocalGPT DX Function workbench submitted typed synthetic cells through `orga
 
 After gracefully restarting only the disposable PublisherStudio process on the same profile at `8e9bdb73`, the editor reopened one workbook and still displayed Total 20. The sender and receiver fixtures separately verified status-only reoffer. Live status reoffer for that same signed operation, model reasoning and approved learning remain open. The direct workbench provided the cells for this test. The earlier ordinary AI Assist flow required CSV/Markdown and chose `ornith-1.5:35b` with an approximately 80K context for a four-row table. That routed the task away from typed XLSX. The new PublisherStudio profile requests typed output for a specific open editor and uses bounded configuration with no automatic CSV insertion. Its live Council run must still verify independent model reasoning and a saved workbook.
 
+## Additional ordinary workbench checks
+
+On the second isolated LocalGPT build, the normal Chat sandbox controls ran Python, C# JIT, PowerShell, QuickJS, Node.js, PHP, Java JShell, and BusyBox. All eight passed their frozen stdout checks and exited 0. A separate Python mismatch correctly reported failed verification even though the program exited 0. The browser compiler compiled and ran standalone C and C++, printed 42 in each, and independently passed stdout verification. Their WebAssembly hashes were `ab13c50391c58c32becdb3dfe3e0aabba9062575c818c0f03d2cab74c355a8c4` and `b06bab5a5a61102e9e037fee7e9e0acb004f8de49a21fbdbadf738167e885018`. These are user-entered workbench programs. The ordinary Council-generated code and guided repair workflow is still open.
+
+The legacy workbook Council returned planning text and several pending broker actions. Its independently inspected workbook proposal contained the correct July rows and SUM, and it omitted the editor session. The exact publication effect remained unverified. Its approval inbox hid the public capability name for all organic broker actions. The typed-workbook review now identifies the trusted capability, row count, original editor and approved workbook digest without persisting the cells in the approval description.
+
 ## GRAFT implementation and acceptance
 
 The [model compatibility matrix](GRAFT-MODEL-COMPATIBILITY.md) records the exact current Mac inventory, upstream architecture, data and backend requirements.

@@ -33,6 +33,34 @@ public sealed class AcornWorkbookPolicy
             "The reviewed input contains typed cells. Use the connected receiver's native workbook builder and require a verified XLSX.",
             new AcornDeliveryContract(operationId, PublisherDocumentDeliveryStore.Capability, peerId, Verifier, Hash(workbook)), 1);
 
+    internal bool TryReadCandidate(string? answer, out JsonElement workbook)
+    {
+        workbook = default;
+        if (string.IsNullOrWhiteSpace(answer))
+            return false;
+        var text = answer.Trim();
+        var firstLineEnd = text.IndexOf('\n');
+        if (firstLineEnd > 0 && text[..firstLineEnd].TrimEnd('\r') is "```json" or "```" && text.EndsWith("\n```", StringComparison.Ordinal))
+            text = text[(firstLineEnd + 1)..^4];
+
+        try
+        {
+            using var parsed = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 8, AllowDuplicateProperties = false });
+            var candidate = parsed.RootElement;
+            if (candidate.ValueKind != JsonValueKind.Object || candidate.EnumerateObject().Count() != 2 ||
+                !candidate.TryGetProperty("sheetName", out var name) || name.ValueKind != JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(name.GetString()) || !candidate.TryGetProperty("rows", out var rows) ||
+                rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() == 0)
+                return false;
+            workbook = candidate.Clone();
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     internal bool TryGetWorkbook(JsonElement parameters, out JsonElement workbook)
     {
         workbook = default;

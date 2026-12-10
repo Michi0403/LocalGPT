@@ -315,7 +315,8 @@ public sealed class DxAiFunctionRegistry(
                     correlationId,
                     $"dxai.function.{functionName}",
                     $"Approve DXAI function: {functionName}",
-                    BuildApprovalDescription(descriptor, request),
+                    BuildApprovalDescription(descriptor, request,
+                        (handler as OneWire.InvokeOrganicPluginFunction)?.DescribeWorkbookApproval(request.Parameters)),
                     descriptor.IsReadOnly ? "Medium" : "High",
                     nameof(DxAiFunctionRegistry),
                     string.IsNullOrWhiteSpace(request.RequestedBy) ? ambientContext.Current.ActorDisplayName : request.RequestedBy,
@@ -460,7 +461,8 @@ public sealed class DxAiFunctionRegistry(
     /// <param name="descriptor">Descriptor value supplied to the DevExpress AI function operation and used when producing its result.</param>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string BuildApprovalDescription(DxaichatFunctionInfo descriptor, DxAiFunctionInvocationRequest request)
+    /// <param name="reviewSummary">Public action metadata appropriate for the approval inbox.</param>
+    private string BuildApprovalDescription(DxaichatFunctionInfo descriptor, DxAiFunctionInvocationRequest request, string? reviewSummary)
     {
     try
     {
@@ -468,8 +470,10 @@ public sealed class DxAiFunctionRegistry(
                 .Append(descriptor.Purpose)
                 .Append(' ')
                 .Append(descriptor.SafetyNotes)
-                .AppendLine()
-                .Append("Exact request summary: ");
+                .AppendLine();
+            if (reviewSummary is not null)
+                builder.AppendLine(reviewSummary);
+            builder.Append("Exact request summary: ");
 
             if (request.Parameters.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
                 builder.Append("no parameters");

@@ -565,8 +565,23 @@ if (args.Length > 2 && args[2] != "-")
         "An authenticated worksheet receipt stays incomplete while its returned bytes are missing or different.");
     var spoolerType = localGpt.GetType("LocalGPT.Services.OneWire.OneWireWorkSpooler", throwOnError: true)!;
     var workbookPolicyType = localGpt.GetType("LocalGPT.Services.OneWire.AcornWorkbookPolicy", throwOnError: true)!;
-    var workbookSpooler = Activator.CreateInstance(spoolerType,
-        [CreateLogger(spoolerType), documentStore, Activator.CreateInstance(workbookPolicyType)])!;
+    var workbookPolicy = Activator.CreateInstance(workbookPolicyType)!;
+    var parseWorkbook = workbookPolicyType.GetMethod("TryReadCandidate", storyMethods)!;
+    var candidate = """{"sheetName":"A &amp; B","rows":[["Item",42]]}""";
+    bool CanPrepareWorkbook(string answer, out JsonElement value)
+    {
+        object?[] arguments = [answer, null];
+        var accepted = (bool)parseWorkbook.Invoke(workbookPolicy, arguments)!;
+        value = (JsonElement)arguments[1]!;
+        return accepted;
+    }
+    Require(CanPrepareWorkbook(candidate, out var structured) && structured.GetProperty("sheetName").GetString() == "A &amp; B" &&
+        CanPrepareWorkbook(fence + "json\n" + candidate + "\n" + fence, out _) &&
+        !CanPrepareWorkbook("Here is the workbook:\n" + candidate, out _) &&
+        !CanPrepareWorkbook("""{"sheetName":"A","sheetName":"B","rows":[[42]]}""", out _) &&
+        !CanPrepareWorkbook("""{"sheetName":"A","rows":[],"peerId":"unreviewed"}""", out _),
+        "The workbook handoff accepts one complete object or fence, preserves literal values, and rejects prose, duplicate or unscoped fields.");
+    var workbookSpooler = Activator.CreateInstance(spoolerType, [CreateLogger(spoolerType), documentStore, workbookPolicy])!;
     SetWorkbookRequest("Inventory");
     var queuedWorkbook = spoolerType.GetMethod("Enqueue")!.Invoke(workbookSpooler, [workbookOutbound, documentSession])!;
     // Envelope protection clears these in the production sender. The spool must retain verification requirements.

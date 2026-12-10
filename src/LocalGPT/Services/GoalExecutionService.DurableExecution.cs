@@ -319,7 +319,12 @@ public sealed partial class GoalExecutionService
                     receipt.Evidence.Any(item => item.Kind == "CouncilArtifact" && item.Succeeded);
                 var approvalGatedDelivery = IsApprovalGatedDeliveryGoal(checkpoint);
                 if (approvalGatedDelivery)
-                    receipt.Evidence.AddRange(await ObserveApprovalGatedRequestsAsync(checkpoint, councilResult.RunId, cancellationToken).ConfigureAwait(false));
+                {
+                    var approvals = await ObserveApprovalGatedRequestsAsync(checkpoint, councilResult.RunId, cancellationToken).ConfigureAwait(false);
+                    if (approvals.Count == 0 && await RequestWorkbookHandoffAsync(checkpoint, councilResult, cancellationToken).ConfigureAwait(false))
+                        approvals = await ObserveApprovalGatedRequestsAsync(checkpoint, councilResult.RunId, cancellationToken).ConfigureAwait(false);
+                    receipt.Evidence.AddRange(approvals);
+                }
                 var nativeOutcome = councilResult.GetGoalReceiptState(requiresDevelopmentArtifact, verifiedDevelopmentArtifact,
                     councilResult.Artifacts.Count > 0 || checkpoint.RequiredFunctions.Count > 0 || checkpoint.RequiredCapabilities.Count > 0);
                 receipt.FailureSummary = councilResult.FailureCode ?? councilResult.Steps.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Error))?.Error

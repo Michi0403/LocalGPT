@@ -32,6 +32,7 @@ namespace LocalGPT.Services;
 /// <param name="councilSpooler">Retained project and execution identity when a cancelled Council cannot return its result.</param>
 /// <param name="humanCollaboration">Confirmed user choices recorded for the Council run.</param>
 /// <param name="learningCandidates">Records receiver-verified delivery outcomes for opted-in Council runs.</param>
+/// <param name="serviceScopeFactory">Resolves the ordinary scoped approval dispatcher for an authenticated Goal handoff.</param>
 public sealed partial class GoalExecutionService(
     IRuntimeCapabilityDirectoryService directory,
     ICouncilTeamConfigurationService teams,
@@ -54,6 +55,7 @@ public sealed partial class GoalExecutionService(
     PublisherDocumentDeliveryStore documentDeliveries,
     IHumanCollaborationService humanCollaboration,
     CouncilLearningCandidateService learningCandidates,
+    IServiceScopeFactory serviceScopeFactory,
     ILogger<GoalExecutionService> logger) : IGoalExecutionService
 {
     /// <inheritdoc />

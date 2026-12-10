@@ -1,0 +1,56 @@
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+using LocalGPT.Services.OneWire;
+
+namespace LocalGPT.Services;
+
+public sealed partial class GoalExecutionService
+{
+    private async Task<bool> RequestWorkbookHandoffAsync(GoalExecutionCheckpoint checkpoint, MultiModelCouncilResult result,
+        CancellationToken cancellationToken)
+    {
+        if (result.RunId == Guid.Empty || !string.IsNullOrEmpty(result.FailureCode) || string.IsNullOrWhiteSpace(checkpoint.RequestingPeerId) ||
+            !checkpoint.RequiredCapabilities.Contains(PublisherDocumentDeliveryStore.Capability, StringComparer.OrdinalIgnoreCase) ||
+            !string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookDeliveryBoundary"), "VerifiedTypedWorkbook", StringComparison.Ordinal) ||
+            !Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"), out var sessionId) || sessionId == Guid.Empty ||
+            checkpoint.Receipts.Any(receipt => receipt.Evidence.Any(evidence => evidence.Kind is PendingDeliveryRequest or DispatchedDeliveryRequest &&
+                evidence.CapabilityKey == PublisherDocumentDeliveryStore.Capability)))
+            return false;
+
+        using var context = JsonDocument.Parse(checkpoint.ExternalProjectContextJson);
+        if (!context.RootElement.TryGetProperty("Page", out var pageElement) || pageElement.ValueKind != JsonValueKind.Number ||
+            !pageElement.TryGetInt32(out var page) || page < 1)
+            return false;
+
+        var scope = serviceScopeFactory.CreateAsyncScope();
+        await using var configuredScope = scope.ConfigureAwait(false);
+        var services = scope.ServiceProvider;
+        var workbookPolicy = services.GetRequiredService<AcornWorkbookPolicy>();
+        if (!workbookPolicy.TryReadCandidate(result.FinalAnswer, out var workbook))
+        {
+            logger.LogInformation("Goal {GoalId} did not yield a structured workbook candidate to submit for review.", checkpoint.GoalId);
+            return false;
+        }
+
+        var requestedTitle = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookTitle");
+        var title = string.IsNullOrWhiteSpace(requestedTitle) ? workbook.GetProperty("sheetName").GetString() : requestedTitle;
+        var ambient = services.GetRequiredService<IAmbientLocalGptContext>();
+        using var councilContext = ambient.PushCouncil(result.RunId, 0, "Verified workbook handoff");
+        var registry = services.GetRequiredService<IDxAiFunctionRegistry>();
+        var proposed = await registry.InvokeAsync(DeferredDxAiInvocationService.OrganicBrokerFunction, new DxAiFunctionInvocationRequest
+        {
+            OperationId = checkpoint.GoalId,
+            RequestedBy = "ACORN verified workbook handoff",
+            Parameters = JsonSerializer.SerializeToElement(new
+            {
+                peerId = checkpoint.RequestingPeerId,
+                capabilityKey = PublisherDocumentDeliveryStore.Capability,
+                payload = new { kind = "spreadsheet", title, sessionId, page, workbook }
+            })
+        }, cancellationToken).ConfigureAwait(false);
+        logger.LogInformation("Structured workbook proposal for Goal {GoalId} returned {Status}; the requested cells were omitted.",
+            checkpoint.GoalId, proposed.Status);
+        return proposed.Status == "HumanApprovalPending" || proposed.Succeeded;
+    }
+}

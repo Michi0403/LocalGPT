@@ -54,6 +54,21 @@ public sealed class InvokeOrganicPluginFunction(
         SupportsDeferredApprovalRequest: true,
         ApprovalRequiredBeforeCompletion: true);
 
+    internal string? DescribeWorkbookApproval(JsonElement parameters)
+    {
+        if (parameters.ValueKind != JsonValueKind.Object ||
+            !string.Equals(organicSupport.GetString(parameters, "capabilityKey"), PublisherDocumentDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase) ||
+            !parameters.TryGetProperty("payload", out var payload) || !workbookPolicy.TryGetWorkbook(payload, out var workbook) ||
+            !workbook.TryGetProperty("rows", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            return null;
+        var scope = Guid.TryParse(organicSupport.GetString(payload, "sessionId"), out var session) && session != Guid.Empty
+            ? $"editor {session:D}" : "the receiver's selected editor";
+        var page = payload.TryGetProperty("page", out var pageValue) && pageValue.ValueKind == JsonValueKind.Number &&
+            pageValue.TryGetInt32(out var pageNumber) ? $", page {pageNumber}" : string.Empty;
+        return $"PublisherStudio verified workbook ({rows.GetArrayLength()} rows) for {scope}{page}. " +
+            $"Structured input SHA-256: {workbookPolicy.Hash(workbook)}.";
+    }
+
     /// <inheritdoc />
     public (string Schema, JsonElement Payload, string Path)? GetPayloadSchema(JsonElement parameters)
     {

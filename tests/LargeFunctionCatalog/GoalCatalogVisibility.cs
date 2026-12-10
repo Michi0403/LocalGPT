@@ -68,7 +68,7 @@ internal static class GoalCatalogVisibility
             } : throw new UnexpectedMethodException(name));
         using var logger = LoggerFactory.Create(builder => builder.AddConsole().SetMinimumLevel(LogLevel.Warning));
         var service = new GoalExecutionService(directory, teams, null!, null!, providers, configuration, settings,
-            null!, null!, null!, peers, null!, null!, null!, staffing, roads, null!, null!, null!, null!, null!, logger.CreateLogger<GoalExecutionService>());
+            null!, null!, null!, peers, null!, null!, null!, staffing, roads, null!, null!, null!, null!, null!, null!, logger.CreateLogger<GoalExecutionService>());
         foreach (var (contextTokens, expectedCount) in new[] { (120000, 48), (1080, 8) })
         {
             plannerInput = null;
