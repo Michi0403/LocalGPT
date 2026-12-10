@@ -1,11 +1,25 @@
-"""ASR bridge acceptance tests. Run with the managed Python's NumPy installed."""
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$PythonExecutable
+)
 
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$bridge = Join-Path $root 'src/LocalGPT/Runtime/Python/localgpt_runtime_bridge.py'
+$scratch = Join-Path $root 'artifacts'
+[void][IO.Directory]::CreateDirectory($scratch)
+
+# Python is the runtime under test. Feed its fixtures through stdin without leaving source or bytecode in tests.
+$fixture = @'
 import importlib.util
 import struct
 import sys
 import tempfile
 import unittest
 import wave
+from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -13,7 +27,8 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 
-BRIDGE = Path(__file__).resolve().parents[1] / "src/LocalGPT/Runtime/Python/localgpt_runtime_bridge.py"
+BRIDGE = Path(sys.argv[1])
+SCRATCH = Path(sys.argv[2])
 SPEC = importlib.util.spec_from_file_location("localgpt_runtime_bridge", BRIDGE)
 bridge = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bridge)
@@ -21,12 +36,14 @@ SPEC.loader.exec_module(bridge)
 
 class SpeechRecognitionTests(unittest.TestCase):
     def setUp(self):
-        workdir = self.enterContext(tempfile.TemporaryDirectory())
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        workdir = self.stack.enter_context(tempfile.TemporaryDirectory(dir=SCRATCH))
         self.model = Path(workdir) / "model"
         self.model.mkdir()
         self.audio = Path(workdir) / "recording.wav"
         self.torch = SimpleNamespace()
-        self.enterContext(patch.dict(sys.modules, {"torch": self.torch, "soundfile": None, "librosa": None}))
+        self.stack.enter_context(patch.dict(sys.modules, {"torch": self.torch, "soundfile": None, "librosa": None}))
         self.write_wave((-32768, 0, 16384, 32767))
 
     def write_wave(self, samples, rate=16000):
@@ -44,7 +61,7 @@ class SpeechRecognitionTests(unittest.TestCase):
         pipe.model.generation_config = SimpleNamespace(is_multilingual=multilingual)
         pipe.feature_extractor.sampling_rate = rate
         pipe.device = "cpu"
-        self.enterContext(patch.object(bridge, "_get_or_load_pipeline", return_value=(pipe, self.torch)))
+        self.stack.enter_context(patch.object(bridge, "_get_or_load_pipeline", return_value=(pipe, self.torch)))
         return pipe
 
     def test_loader_configures_all_pretrained_components_for_offline_use(self):
@@ -143,7 +160,7 @@ class SpeechRecognitionTests(unittest.TestCase):
         self.assertEqual(result["text"], "upstream transcript")
 
     def test_rejects_truncated_pcm_and_configured_limits_before_loading_model(self):
-        loader = self.enterContext(patch.object(bridge, "_get_or_load_pipeline"))
+        loader = self.stack.enter_context(patch.object(bridge, "_get_or_load_pipeline"))
         with self.assertRaisesRegex(ValueError, "configured size limit"):
             self.call_bridge(maximum_input_bytes=1)
         self.audio.write_bytes(self.audio.read_bytes()[:-2])
@@ -159,4 +176,9 @@ class SpeechRecognitionTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(argv=[sys.argv[0]], testRunner=unittest.TextTestRunner(stream=sys.stdout, verbosity=2))
+'@
+$fixture | & $PythonExecutable -B - $bridge $scratch
+if ($LASTEXITCODE -ne 0) {
+    throw "LocalGPT speech recognition regression failed with exit code $LASTEXITCODE."
+}
