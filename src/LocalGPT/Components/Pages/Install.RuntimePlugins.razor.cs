@@ -431,13 +431,15 @@ public partial class Install
             SyncRuntimePluginEditorFromDraft();
             RuntimePluginDefinitions = await RuntimePlugins.ListAsync().ConfigureAwait(false);
             RuntimePluginStatus = $"Saved runtime extension {saved.FunctionName}. Build/load remains a separate explicit action.";
-            Notifier.ShowSuccess(toastName, RuntimePluginStatus, "Runtime extensions");
+            if (!RuntimePluginEditorVisible)
+                Notifier.ShowSuccess(toastName, RuntimePluginStatus, "Runtime extensions");
         }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Saving runtime extension failed; executable source content was omitted from logs.");
             RuntimePluginStatus = exception.Message;
-            Notifier.ShowError(toastName, RuntimePluginStatus, "Runtime extensions");
+            if (!RuntimePluginEditorVisible)
+                Notifier.ShowError(toastName, RuntimePluginStatus, "Runtime extensions");
         }
         finally
         {
@@ -466,16 +468,20 @@ public partial class Install
             SyncRuntimePluginEditorFromDraft();
             RuntimePluginDefinitions = await RuntimePlugins.ListAsync().ConfigureAwait(false);
             RuntimePluginStatus = $"{result.Status}: {result.Message}";
-            if (result.Succeeded)
-                Notifier.ShowSuccess(toastName, RuntimePluginStatus, "Runtime extensions");
-            else
-                Notifier.ShowWarning(toastName, RuntimePluginStatus, "Runtime extensions");
+            if (!RuntimePluginEditorVisible)
+            {
+                if (result.Succeeded)
+                    Notifier.ShowSuccess(toastName, RuntimePluginStatus, "Runtime extensions");
+                else
+                    Notifier.ShowWarning(toastName, RuntimePluginStatus, "Runtime extensions");
+            }
         }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Saving/building runtime extension failed; executable source content was omitted from logs.");
             RuntimePluginStatus = exception.Message;
-            Notifier.ShowError(toastName, RuntimePluginStatus, "Runtime extensions");
+            if (!RuntimePluginEditorVisible)
+                Notifier.ShowError(toastName, RuntimePluginStatus, "Runtime extensions");
         }
         finally
         {

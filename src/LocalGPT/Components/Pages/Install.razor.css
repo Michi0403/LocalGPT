@@ -1068,36 +1068,44 @@
 
 .runtime-plugin-editor-shell ::deep .dxbl-fl-item-caption,
 .runtime-plugin-editor-shell ::deep .dxbl-field-caption {
+    font-weight: 600;
     overflow-wrap: anywhere;
 }
 
-.runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor {
+.runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor,
+.runtime-plugin-editor-shell ::deep .runtime-plugin-code-memo {
     width: 100%;
-    min-height: 22rem;
     border-radius: .65rem;
-    overflow: hidden;
 }
 
 .runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor .dxbl-html-editor-content,
 .runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor .ql-editor,
 .runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor pre,
-.runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor code {
-    font-family: var(--bs-font-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace);
+.runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor code,
+.runtime-plugin-editor-shell ::deep .runtime-plugin-code-memo textarea {
+    font-family: var(--bs-font-monospace, "SFMono-Regular", Consolas, monospace);
+    font-size: .9rem;
+    line-height: 1.65;
     tab-size: 4;
 }
 
-.runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor .ql-editor {
-    min-height: 19rem;
-    white-space: pre-wrap;
-    overflow-wrap: normal;
-    word-break: normal;
+.runtime-plugin-editor-shell ::deep .runtime-plugin-code-memo textarea {
+    min-height: 14rem;
+    resize: vertical;
 }
 
 .runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor pre {
     margin: 0;
-    min-height: 18rem;
+    overflow-x: auto;
     white-space: pre;
-    overflow: auto;
+}
+
+.runtime-plugin-editor-shell .toolchain-actions {
+    margin-block-start: .65rem;
+}
+
+.runtime-plugin-editor-shell .runtime-plugin-source-actions {
+    margin: 0 0 .55rem;
 }
 
 .runtime-plugin-editor-footer {
@@ -1114,29 +1122,28 @@
 
 .runtime-plugin-editor-actions {
     justify-content: flex-end;
+    margin: 0;
 }
 
 .runtime-plugin-editor-actions ::deep .dxbl-btn {
-    min-width: 9rem;
+    min-inline-size: 8rem;
 }
 
-@media (max-width: 760px) {
-    .runtime-plugin-editor-shell {
-        gap: .65rem;
+@media (max-width: 580px) {
+    .runtime-plugin-editor-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor {
-        min-height: 28rem;
+    .runtime-plugin-editor-actions ::deep .dxbl-btn {
+        min-inline-size: 0;
+        white-space: normal;
     }
 
-    .runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor .ql-editor,
-    .runtime-plugin-editor-shell ::deep .runtime-plugin-source-editor pre {
-        min-height: 25rem;
+    .runtime-plugin-editor-actions ::deep .dxbl-btn:last-child {
+        grid-column: 1 / -1;
     }
-
-    .runtime-plugin-editor-actions ::deep .dxbl-btn { min-width: 0; }
 }
-
 
 /* v4.9.8 MCP gateway: DevExpress-first configuration studio rather than a loose list of switches. */
 .mcp-gateway-card {

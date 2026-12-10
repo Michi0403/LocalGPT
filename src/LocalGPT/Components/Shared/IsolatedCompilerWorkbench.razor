@@ -9,7 +9,7 @@
 
 <details class="session-sandbox-panel" data-testid="session-sandbox-workspace" open>
     <summary>Try code in isolation · @TotalRunningSandboxes running</summary>
-    <aside class="session-sandbox-codedom" aria-label="LocalGPT plugin authoring">
+    <aside class="session-sandbox-plugin" aria-label="LocalGPT plugin authoring">
         <h4>Build a LocalGPT plugin</h4>
         <p class="memory-status">Open a starter to make a reusable function. For a Hyperlight plugin, edit the starter or import a compatible WASI file. For a hosted .NET plugin, use the .NET contract, then build, sign, and load the package in Install.</p>
         <div class="session-sandbox-buttons">
@@ -79,12 +79,12 @@
                 <DxButton Text="Generate C# source" Click="StageCodeDomSandboxSourceAsync" />
             </details>
             <label class="session-sandbox-source-label">Source to debug or test in the selected runtime
-                <DxMemo @bind-Text="@sandboxSource" BindValueMode="BindValueMode.OnInput" Rows="7" NullText="Paste code to run inside a Hyperlight micro-VM" />
+                <DxMemo @bind-Text="@sandboxSource" BindValueMode="BindValueMode.OnInput" Rows="11" CssClass="session-sandbox-source" NullText="Paste code to run inside a Hyperlight micro-VM" />
             </label>
             <DxCheckBox @bind-Checked="checkSandboxOutput">Compare printed output with expected text</DxCheckBox>
             @if (checkSandboxOutput)
             {
-                <label>Expected stdout (line endings and one final newline are normalized)
+                <label class="session-sandbox-source-label">Expected stdout (line endings and one final newline are normalized)
                     <DxMemo @bind-Text="@expectedSandboxOutput" BindValueMode="BindValueMode.OnInput" Rows="3" />
                 </label>
             }

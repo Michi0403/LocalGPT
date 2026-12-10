@@ -1011,7 +1011,7 @@
             <details class="provider-install-guide">
                 <summary><strong>Add an installed compiler or runtime</strong></summary>
                 <p class="field-help">If discovery missed your tool, enter a name, its language family (such as DotNet or Cpp), and the full path to its executable. Save and validate runs the executable with the validation arguments shown below. After it passes, select the tool in <a href="project-maintenance#project-compilers">Project Maintenance</a> to build a project.</p>
-                <DxFormLayout>
+                <DxFormLayout CaptionPosition="CaptionPosition.Vertical">
                     <DxFormLayoutItem Caption="Name (required)" ColSpanMd="6"><DxTextBox @bind-Text="ManualToolchainName" BindValueMode="BindValueMode.OnInput" NullText="ARM GCC 14" /></DxFormLayoutItem>
                     <DxFormLayoutItem Caption="Language family (required)" ColSpanMd="6"><DxTextBox @bind-Text="ManualToolchainLanguage" BindValueMode="BindValueMode.OnInput" NullText="Cpp, DotNet, JavaScript…" /></DxFormLayoutItem>
                     <DxFormLayoutItem Caption="Executable path (required)" ColSpanMd="12"><DxTextBox @bind-Text="ManualToolchainExecutablePath" BindValueMode="BindValueMode.OnInput" NullText="Full path to the executable" /></DxFormLayoutItem>
@@ -1296,29 +1296,29 @@
 
             <DxPopup @bind-Visible="RuntimePluginEditorVisible"
                      HeaderText="Plugin editor"
-                     Width="min(92rem, 97vw)"
-                     MaxHeight="94dvh"
+                     Width="min(86rem, calc(100vw - 1.5rem))"
+                     MaxHeight="calc(100dvh - 1.5rem)"
                      Scrollable="true"
                      ShowFooter="true"
                      CloseOnOutsideClick="false">
                 <BodyContentTemplate Context="runtimePluginPopupContext">
                     <div class="runtime-plugin-editor-shell">
-                        <div class="execution-boundary">Choose the plugin type to see its source fields and starter. Save definition stores your work in LocalGPT. Save and build also starts the build. A compiled .NET package must be trusted and signed before you load it.</div>
-                        <DxFormLayout @key="RuntimePluginDraft" CssClass="runtime-plugin-form">
-                            <DxFormLayoutItem Caption="Name" ColSpanMd="3">
+                        <div class="execution-boundary">Choose a plugin type to open its editor. Save definition stores your work. Save and build also starts the build. Trust and sign compiled .NET packages before loading them.</div>
+                        <DxFormLayout @key="RuntimePluginDraft" CssClass="runtime-plugin-form" CaptionPosition="CaptionPosition.Vertical">
+                            <DxFormLayoutItem Caption="Name" ColSpanMd="6" ColSpanXl="3">
                                 <DxTextBox @bind-Text="RuntimePluginDraft.Name" BindValueMode="BindValueMode.OnInput" />
                             </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Function name" ColSpanMd="3">
+                            <DxFormLayoutItem Caption="Function name" ColSpanMd="6" ColSpanXl="3">
                                 <DxTextBox @bind-Text="RuntimePluginDraft.FunctionName" BindValueMode="BindValueMode.OnInput" NullText="plugin.example" />
                             </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Plugin type" ColSpanMd="3">
+                            <DxFormLayoutItem Caption="Plugin type" ColSpanMd="6" ColSpanXl="3">
                                 <DxComboBox Data="@RuntimePluginKinds"
                                             Value="@RuntimePluginDraft.Kind"
                                             ValueChanged="@((RuntimePluginKind kind) => RuntimePluginKindChanged(kind))" />
                             </DxFormLayoutItem>
                             @if (RuntimePluginDraft.Kind is RuntimePluginKind.CSharpScript or RuntimePluginKind.JavaScript or RuntimePluginKind.Python or RuntimePluginKind.CompiledAssembly)
                             {
-                                <DxFormLayoutItem Caption="Compiler/runtime" ColSpanMd="3">
+                                <DxFormLayoutItem Caption="Compiler/runtime" ColSpanMd="6" ColSpanXl="3">
                                     <DxComboBox Data="@RuntimePluginCompilerInstallations"
                                                 TextFieldName="@nameof(ProjectCompilerInstallation.Name)"
                                                 ValueFieldName="@nameof(ProjectCompilerInstallation.Id)"
@@ -1327,81 +1327,19 @@
                                                 NullText="Use validated default" />
                                 </DxFormLayoutItem>
                             }
-                            <DxFormLayoutItem Caption="Purpose" ColSpanMd="6">
-                                <DxMemo @bind-Text="RuntimePluginDraft.Purpose" BindValueMode="BindValueMode.OnInput" Rows="3" />
-                            </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Safety notes" ColSpanMd="6">
-                                <DxMemo @bind-Text="RuntimePluginDraft.SafetyNotes" BindValueMode="BindValueMode.OnInput" Rows="3" />
-                            </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Parameter JSON Schema" ColSpanMd="12">
-                                <DxMemo @bind-Text="RuntimePluginDraft.ParameterSchemaJson" BindValueMode="BindValueMode.OnInput" Rows="4" />
-                            </DxFormLayoutItem>
-                            @if (RuntimePluginDraft.Kind != RuntimePluginKind.HyperlightWebAssembly)
-                            {
-                            <DxFormLayoutItem Caption="Installed model" ColSpanMd="12">
-                                <DxComboBox Data="@LocalAiInstalledModels"
-                                            TextFieldName="@nameof(LocalAiModelInstallation.ModelId)"
-                                            ValueFieldName="@nameof(LocalAiModelInstallation.InstallationId)"
-                                            @bind-Value="RuntimePluginModelInstallationId"
-                                            ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto"
-                                            NullText="No model selected" />
-                                <small class="field-help">The approved extension receives its selected snapshot as <code>localgptModel</code> with <code>modelId</code>, <code>revision</code>, and <code>localPath</code>. The extension supplies the model adapter.</small>
-                            </DxFormLayoutItem>
-                            }
-
-                            @if (RuntimePluginDraft.Kind is RuntimePluginKind.CSharpScript or RuntimePluginKind.JavaScript or RuntimePluginKind.Python)
-                            {
-                                // Capture this render's editing context, not the DxPopup template context.
-                                var currentSourceContext = RuntimePluginSourceContext;
-                                <DxFormLayoutGroup @key="currentSourceContext" Caption="Use a source file from a project" ColSpanMd="12">
-                                    <DxFormLayoutItem Caption="Project" ColSpanMd="4">
-                                        <DxComboBox Data="@RuntimePluginSourceProjects" Enabled="@(!RuntimePluginBusy)"
-                                                    TextFieldName="@nameof(LocalGptProjectSummary.DisplayName)"
-                                                    ValueFieldName="@nameof(LocalGptProjectSummary.Id)"
-                                                    Value="@currentSourceContext.ProjectId"
-                                                    ValueChanged="@(async (Guid selectedProjectId) => await OnRuntimePluginSourceProjectChangedAsync(currentSourceContext, selectedProjectId).ConfigureAwait(true))"
-                                                    ValueExpression="@(() => currentSourceContext.ProjectId)"
-                                                    NullText="Select an existing project" />
-                                    </DxFormLayoutItem>
-                                    <DxFormLayoutItem Caption="Revision" ColSpanMd="4">
-                                        <DxComboBox Data="@RuntimePluginSourceRevisions" Enabled="@(!RuntimePluginBusy)"
-                                                    TextFieldName="@nameof(LocalGptProjectRevision.RevisionName)"
-                                                    ValueFieldName="@nameof(LocalGptProjectRevision.Id)"
-                                                    Value="@currentSourceContext.RevisionId"
-                                                    ValueChanged="@(async (Guid selectedRevisionId) => await OnRuntimePluginSourceRevisionChangedAsync(currentSourceContext, selectedRevisionId).ConfigureAwait(true))"
-                                                    ValueExpression="@(() => currentSourceContext.RevisionId)"
-                                                    NullText="Current/unversioned scanned files" />
-                                    </DxFormLayoutItem>
-                                    <DxFormLayoutItem Caption="Curated source file" ColSpanMd="4">
-                                        <DxComboBox Data="@RuntimePluginSourceFiles" Enabled="@(!RuntimePluginBusy)"
-                                                    TextFieldName="@nameof(ProjectSourceFileMatch.RelativePath)"
-                                                    ValueFieldName="@nameof(ProjectSourceFileMatch.TrackedFileId)"
-                                                    Value="@currentSourceContext.TrackedFileId"
-                                                    ValueChanged="@(async (Guid selectedFileId) => await OnRuntimePluginSourceFileChangedAsync(currentSourceContext, selectedFileId).ConfigureAwait(true))"
-                                                    ValueExpression="@(() => currentSourceContext.TrackedFileId)"
-                                                    NullText="Only approved tracked files" />
-                                    </DxFormLayoutItem>
-                                    <DxFormLayoutItem ColSpanMd="12">
-                                        <p class="field-help">Select a project, its revision, and a tracked file. Review and approve that file to save a copy as an executable function. For an update, edit the original file, scan it again in Project Maintenance, then review and publish the new copy. You can also write a standalone script in the editor below.</p>
-                                        <DxButton Text="Refresh project sources" Enabled="@(!RuntimePluginBusy)" Click="RefreshRuntimePluginSourceProjectsAsync" />
-                                        <DxButton Text="Publish reviewed file as function" Enabled="@(!RuntimePluginBusy && currentSourceContext.ProjectId != Guid.Empty && currentSourceContext.TrackedFileId != Guid.Empty && currentSourceContext.PluginId == RuntimePluginDraft.Id)" Click="PublishRuntimePluginProjectSourceAsync" RenderStyle="ButtonRenderStyle.Primary" />
-                                        @if (!string.IsNullOrWhiteSpace(RuntimePluginSourceStatus))
-                                        {
-                                            <div class="toolchain-validation-message">@RuntimePluginSourceStatus</div>
-                                        }
-                                    </DxFormLayoutItem>
-                                </DxFormLayoutGroup>
-                            }
                             @if (RuntimePluginDraft.Kind is RuntimePluginKind.CSharpScript or RuntimePluginKind.JavaScript or RuntimePluginKind.Python)
                             {
                                 <DxFormLayoutItem Caption="Script source" ColSpanMd="12">
+                                    <div class="toolchain-actions runtime-plugin-source-actions">
+                                        <DxButton Text="Insert starter template" Enabled="@(!RuntimePluginBusy)" Click="InsertRuntimePluginTemplate" />
+                                    </div>
                                     <DxHtmlEditor @key="_runtimePluginEditorRevision"
                                                   Markup="@RuntimePluginSourceMarkup"
                                                   MarkupChanged="RuntimePluginSourceMarkupChanged"
                                                   BindMarkupMode="HtmlEditorBindMarkupMode.OnLostFocus"
                                                   CustomizeToolbar="CustomizeRuntimePluginEditorToolbar"
                                                   Width="100%"
-                                                  Height="min(48dvh, 34rem)"
+                                                  Height="clamp(16rem, 48dvh, 32rem)"
                                                   CssClass="runtime-plugin-source-editor" />
                                 </DxFormLayoutItem>
                                 <DxFormLayoutGroup Caption="Starter code and script inputs" ColSpanMd="12">
@@ -1415,16 +1353,15 @@
                                             <div class="field-help">Read your function inputs as JSON from standard input. Print the result as text or JSON to standard output. LocalGPT starts a separate process with the selected JavaScript or Python runtime.</div>
                                         }
                                     </DxFormLayoutItem>
-                                    <DxFormLayoutItem ColSpanMd="12">
-                                        <DxButton Text="Insert starter template" Enabled="@(!RuntimePluginBusy)" Click="InsertRuntimePluginTemplate" />
-                                    </DxFormLayoutItem>
                                 </DxFormLayoutGroup>
                             }
                             else if (RuntimePluginDraft.Kind == RuntimePluginKind.HyperlightWebAssembly)
                             {
                                 <DxFormLayoutItem Caption="WebAssembly text (WAT)" ColSpanMd="12">
-                                    <DxMemo @bind-Text="RuntimePluginDraft.SourceCode" BindValueMode="BindValueMode.OnInput" Rows="10" NullText="(module ...)" />
-                                    <DxButton Text="Insert WASI starter" Enabled="@(!RuntimePluginBusy)" Click="InsertRuntimePluginTemplate" />
+                                    <div class="toolchain-actions runtime-plugin-source-actions">
+                                        <DxButton Text="Insert WASI starter" Enabled="@(!RuntimePluginBusy)" Click="InsertRuntimePluginTemplate" />
+                                    </div>
+                                    <DxMemo @bind-Text="RuntimePluginDraft.SourceCode" BindValueMode="BindValueMode.OnInput" Rows="11" CssClass="runtime-plugin-code-memo" NullText="(module ...)" />
                                 </DxFormLayoutItem>
                                 <DxFormLayoutItem Caption="Import a WASI Preview 1 binary" ColSpanMd="12">
                                     <label>WebAssembly file <InputFile OnChange="LoadRuntimePluginModuleAsync" accept=".wasm,application/wasm" /></label>
@@ -1440,9 +1377,11 @@
                             else
                             {
                                 <DxFormLayoutItem Caption="C# plugin source" ColSpanMd="12">
-                                    <DxMemo @bind-Text="RuntimePluginDraft.SourceCode" BindValueMode="BindValueMode.OnInput" Rows="12" />
-                                    <DxButton Text="Insert hosted plugin starter" Enabled="@(!RuntimePluginBusy)" Click="InsertRuntimePluginTemplate" />
-                                    <a href="api/runtime-plugins/contract" download>Download LocalGPT.PluginContracts.dll</a>
+                                    <div class="toolchain-actions runtime-plugin-source-actions">
+                                        <DxButton Text="Insert hosted plugin starter" Enabled="@(!RuntimePluginBusy)" Click="InsertRuntimePluginTemplate" />
+                                        <a href="api/runtime-plugins/contract" download>Download LocalGPT.PluginContracts.dll</a>
+                                    </div>
+                                    <DxMemo @bind-Text="RuntimePluginDraft.SourceCode" BindValueMode="BindValueMode.OnInput" Rows="12" CssClass="runtime-plugin-code-memo" />
                                 </DxFormLayoutItem>
                                 <DxFormLayoutItem Caption="Entry assembly" ColSpanMd="6">
                                     <DxTextBox @bind-Text="RuntimePluginDraft.EntryAssemblyName" BindValueMode="BindValueMode.OnInput" NullText="MyPlugin.dll" />
@@ -1459,6 +1398,74 @@
                                 </DxFormLayoutItem>
                             }
 
+                            @if (RuntimePluginDraft.Kind is RuntimePluginKind.CSharpScript or RuntimePluginKind.JavaScript or RuntimePluginKind.Python)
+                            {
+                                // Capture this render's editing context, not the DxPopup template context.
+                                var currentSourceContext = RuntimePluginSourceContext;
+                                <DxFormLayoutGroup @key="currentSourceContext" Caption="Use a source file from a project" ColSpanMd="12">
+                                    <DxFormLayoutItem Caption="Project" ColSpanMd="6" ColSpanLg="4">
+                                        <DxComboBox Data="@RuntimePluginSourceProjects" Enabled="@(!RuntimePluginBusy)"
+                                                    TextFieldName="@nameof(LocalGptProjectSummary.DisplayName)"
+                                                    ValueFieldName="@nameof(LocalGptProjectSummary.Id)"
+                                                    Value="@currentSourceContext.ProjectId"
+                                                    ValueChanged="@(async (Guid selectedProjectId) => await OnRuntimePluginSourceProjectChangedAsync(currentSourceContext, selectedProjectId).ConfigureAwait(true))"
+                                                    ValueExpression="@(() => currentSourceContext.ProjectId)"
+                                                    NullText="Select an existing project" />
+                                    </DxFormLayoutItem>
+                                    <DxFormLayoutItem Caption="Revision" ColSpanMd="6" ColSpanLg="4">
+                                        <DxComboBox Data="@RuntimePluginSourceRevisions" Enabled="@(!RuntimePluginBusy)"
+                                                    TextFieldName="@nameof(LocalGptProjectRevision.RevisionName)"
+                                                    ValueFieldName="@nameof(LocalGptProjectRevision.Id)"
+                                                    Value="@currentSourceContext.RevisionId"
+                                                    ValueChanged="@(async (Guid selectedRevisionId) => await OnRuntimePluginSourceRevisionChangedAsync(currentSourceContext, selectedRevisionId).ConfigureAwait(true))"
+                                                    ValueExpression="@(() => currentSourceContext.RevisionId)"
+                                                    NullText="Current/unversioned scanned files" />
+                                    </DxFormLayoutItem>
+                                    <DxFormLayoutItem Caption="Curated source file" ColSpanMd="6" ColSpanLg="4">
+                                        <DxComboBox Data="@RuntimePluginSourceFiles" Enabled="@(!RuntimePluginBusy)"
+                                                    TextFieldName="@nameof(ProjectSourceFileMatch.RelativePath)"
+                                                    ValueFieldName="@nameof(ProjectSourceFileMatch.TrackedFileId)"
+                                                    Value="@currentSourceContext.TrackedFileId"
+                                                    ValueChanged="@(async (Guid selectedFileId) => await OnRuntimePluginSourceFileChangedAsync(currentSourceContext, selectedFileId).ConfigureAwait(true))"
+                                                    ValueExpression="@(() => currentSourceContext.TrackedFileId)"
+                                                    NullText="Only approved tracked files" />
+                                    </DxFormLayoutItem>
+                                    <DxFormLayoutItem ColSpanMd="12">
+                                        <p class="field-help">Select a project, its revision, and a tracked file. Review and approve that file to save a copy as an executable function. For an update, edit the original file, scan it again in Project Maintenance, then review and publish the new copy. You can also write a standalone script in the editor above.</p>
+                                        <div class="toolchain-actions">
+                                            <DxButton Text="Refresh project sources" Enabled="@(!RuntimePluginBusy)" Click="RefreshRuntimePluginSourceProjectsAsync" />
+                                            <DxButton Text="Publish reviewed file as function" Enabled="@(!RuntimePluginBusy && currentSourceContext.ProjectId != Guid.Empty && currentSourceContext.TrackedFileId != Guid.Empty && currentSourceContext.PluginId == RuntimePluginDraft.Id)" Click="PublishRuntimePluginProjectSourceAsync" RenderStyle="ButtonRenderStyle.Primary" />
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(RuntimePluginSourceStatus))
+                                        {
+                                            <div class="toolchain-validation-message">@RuntimePluginSourceStatus</div>
+                                        }
+                                    </DxFormLayoutItem>
+                                </DxFormLayoutGroup>
+                            }
+                            <DxFormLayoutGroup Caption="Inputs and documentation" ColSpanMd="12">
+                                <DxFormLayoutItem Caption="Purpose" ColSpanMd="6">
+                                    <DxMemo @bind-Text="RuntimePluginDraft.Purpose" BindValueMode="BindValueMode.OnInput" Rows="3" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="Safety notes" ColSpanMd="6">
+                                    <DxMemo @bind-Text="RuntimePluginDraft.SafetyNotes" BindValueMode="BindValueMode.OnInput" Rows="3" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="Parameter JSON Schema" ColSpanMd="12">
+                                    <DxMemo @bind-Text="RuntimePluginDraft.ParameterSchemaJson" BindValueMode="BindValueMode.OnInput" Rows="4" />
+                                </DxFormLayoutItem>
+                                @if (RuntimePluginDraft.Kind != RuntimePluginKind.HyperlightWebAssembly)
+                                {
+                                <DxFormLayoutItem Caption="Installed model" ColSpanMd="12">
+                                    <DxComboBox Data="@LocalAiInstalledModels"
+                                                TextFieldName="@nameof(LocalAiModelInstallation.ModelId)"
+                                                ValueFieldName="@nameof(LocalAiModelInstallation.InstallationId)"
+                                                @bind-Value="RuntimePluginModelInstallationId"
+                                                ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto"
+                                                NullText="No model selected" />
+                                    <small class="field-help">The approved extension receives its selected snapshot as <code>localgptModel</code> with <code>modelId</code>, <code>revision</code>, and <code>localPath</code>. The extension supplies the model adapter.</small>
+                                </DxFormLayoutItem>
+                                }
+                            </DxFormLayoutGroup>
                             <DxFormLayoutItem ColSpanMd="6">
                                 <DxCheckBox @bind-Checked="RuntimePluginDraft.IsEnabled">Enable plugin</DxCheckBox>
                             </DxFormLayoutItem>

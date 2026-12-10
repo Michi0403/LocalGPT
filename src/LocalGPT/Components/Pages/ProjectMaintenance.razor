@@ -253,7 +253,7 @@
             </div>
             <details>
                 <summary>@T("ProjectMaintenance.AddCustomCompiler", "Add custom compiler installation")</summary>
-                <DxFormLayout>
+                <DxFormLayout CaptionPosition="CaptionPosition.Vertical">
                     <DxFormLayoutItem Caption='@T("Common.Name", "Name")' ColSpanMd="6"><DxTextBox @bind-Text="compilerEdit.Name" BindValueMode="BindValueMode.OnInput" /></DxFormLayoutItem>
                     <DxFormLayoutItem Caption='@T("Common.Language", "Language")' ColSpanMd="6"><DxComboBox Data="@CompilerLanguageOptions" @bind-Value="compilerEdit.Language" /></DxFormLayoutItem>
                     <DxFormLayoutItem Caption='@T("ProjectMaintenance.ExecutablePath", "Executable path")' ColSpanMd="12"><DxTextBox @bind-Text="compilerEdit.ExecutablePath" BindValueMode="BindValueMode.OnInput" /></DxFormLayoutItem>
