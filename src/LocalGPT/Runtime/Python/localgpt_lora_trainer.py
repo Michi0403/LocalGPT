@@ -1358,6 +1358,8 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_parser(operation, help="run the maintained offline Stable Diffusion adapter").add_argument("config")
     for operation in ("train-whisper-lora", "verify-whisper-lora"):
         sub.add_parser(operation, help="run the maintained offline multilingual Whisper adapter").add_argument("config")
+    for operation in ("train-video-lora", "verify-video-lora"):
+        sub.add_parser(operation, help="run the maintained offline CogVideoX adapter").add_argument("config")
     conversion = sub.add_parser("convert-gguf", help="convert a verified local GGUF model layer to safetensors")
     conversion.add_argument("blob")
     conversion.add_argument("checkpoint")
@@ -1388,6 +1390,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in {"train-whisper-lora", "verify-whisper-lora"}:
             from localgpt_whisper_lora import run_whisper_lora
             return run_whisper_lora(args.config, args.command == "verify-whisper-lora", emit)
+        if args.command in {"train-video-lora", "verify-video-lora"}:
+            from localgpt_video_lora import run_video_lora
+            return run_video_lora(args.config, args.command == "verify-video-lora", emit)
         if args.command == "train-worker":
             return cmd_train_worker(args)
         return cmd_train(args)

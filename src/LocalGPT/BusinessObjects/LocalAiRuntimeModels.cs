@@ -668,6 +668,10 @@ public sealed class LocalAiVideoGenerationRequest
     /// </summary>
     /// <value>The model installation identifier value exposed by <see cref="LocalAiVideoGenerationRequest"/>.</value>
     public string ModelInstallationId { get; set; } = string.Empty;
+
+    /// <summary>Optional approval-bound CogVideoX deployment for this video mode.</summary>
+    public Guid? GraftVideoLoraDeploymentId { get; set; }
+
     /// <summary>
     /// Gets or sets the prompt value that forms part of the local AI video generation state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -781,6 +785,10 @@ public sealed class LocalAiImageToVideoRequest
     /// </summary>
     /// <value>The model installation identifier value exposed by <see cref="LocalAiImageToVideoRequest"/>.</value>
     public string ModelInstallationId { get; set; } = string.Empty;
+
+    /// <summary>Optional approval-bound CogVideoX deployment for this video mode.</summary>
+    public Guid? GraftVideoLoraDeploymentId { get; set; }
+
     /// <summary>
     /// Gets or sets the workspace name value that forms part of the local AI image to video state consumed or produced by the surrounding workflow.
     /// </summary>

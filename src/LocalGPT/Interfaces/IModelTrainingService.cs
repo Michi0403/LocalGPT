@@ -61,6 +61,10 @@ public interface IModelTrainingService
     Task<string> TrainWhisperLoraAsync(ModelTrainingWhisperLoraRequest request, IChatUploadWorkspaceService uploads,
         bool userConfirmed, CancellationToken cancellationToken = default);
 
+    /// <summary>Trains and independently verifies an approved CogVideoX checkpoint and workspace clip dataset.</summary>
+    Task<string> TrainVideoLoraAsync(GraftVideoLoraTrainingRequest request, IChatUploadWorkspaceService uploads,
+        bool userConfirmed, CancellationToken cancellationToken = default);
+
     /// <summary>Returns served routes and registered checkpoints without loading model weights.</summary>
     Task<IReadOnlyList<ModelTrainingCatalogEntry>> GetCatalogAsync(CancellationToken cancellationToken = default);
 

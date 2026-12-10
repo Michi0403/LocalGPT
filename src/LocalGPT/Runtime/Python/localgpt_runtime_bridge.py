@@ -174,20 +174,36 @@ def _load_asr_pipeline(model_path: str, trust_remote_code: bool, device: str, to
     return pipe
 
 
-def _load_graft_image_lora(pipe, graft: dict, *, editing: bool = False) -> None:
+def _verified_graft_lora_file(graft: dict) -> Path:
     import hashlib
+
+    path = Path(graft["adapter_path"])
+    if path.name != "pytorch_lora_weights.safetensors" or path.is_symlink() or not path.is_file():
+        raise ValueError("The approved LoRA adapter safetensors is not available.")
+    with path.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual.casefold() != graft["adapter_sha256"].casefold():
+        raise ValueError("The approved adapter bytes changed.")
+    return path
+
+
+def _load_graft_image_lora(pipe, graft: dict, *, editing: bool = False) -> None:
     from diffusers import StableDiffusionInstructPix2PixPipeline, StableDiffusionPipeline
 
     expected = StableDiffusionInstructPix2PixPipeline if editing else StableDiffusionPipeline
     if type(pipe) is not expected:
         raise ValueError("This approved adapter requires the original Stable Diffusion pipeline.")
-    path = Path(graft["adapter_path"])
-    if path.name != "pytorch_lora_weights.safetensors" or path.is_symlink() or not path.is_file():
-        raise ValueError("The approved image adapter safetensors is not available.")
-    with path.open("rb") as stream:
-        actual = hashlib.file_digest(stream, "sha256").hexdigest()
-    if actual.casefold() != graft["adapter_sha256"].casefold():
-        raise ValueError("The approved image adapter bytes changed.")
+    path = _verified_graft_lora_file(graft)
+    pipe.load_lora_weights(path.parent, weight_name=path.name, local_files_only=True, use_safetensors=True)
+
+
+def _load_graft_video_lora(pipe, graft: dict) -> None:
+    from diffusers import CogVideoXImageToVideoPipeline, CogVideoXPipeline
+
+    expected = {"text-to-video": CogVideoXPipeline, "image-to-video": CogVideoXImageToVideoPipeline}.get(graft.get("mode"))
+    if type(pipe) is not expected:
+        raise ValueError("The approved video adapter requires the original CogVideoX mode and checkpoint.")
+    path = _verified_graft_lora_file(graft)
     pipe.load_lora_weights(path.parent, weight_name=path.name, local_files_only=True, use_safetensors=True)
 
 
@@ -209,7 +225,8 @@ def _verify_edit_test_checkpoint(model_path: str, graft: dict) -> None:
 
 def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool,
                           memory_strategy: str = "native", graft_image_lora: dict | None = None,
-                          graft_whisper_lora_test: dict | None = None, graft_image_edit_test: dict | None = None):
+                          graft_whisper_lora_test: dict | None = None, graft_image_edit_test: dict | None = None,
+                          graft_video_lora: dict | None = None):
     import torch
     if memory_strategy not in ("native", "model_cpu_offload", "sequential_cpu_offload", "balanced"):
         raise ValueError("Unrecognized Diffusers memory strategy.")
@@ -230,6 +247,12 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
             raise ValueError("The approved held-out edit test requires local CPU InstructPix2Pix.")
         _verify_edit_test_approval(graft_image_edit_test)
         key += "|graft-edit-test:" + graft_image_edit_test["approval_sha256"]
+    if graft_video_lora is not None:
+        expected_kind = {"text-to-video": "video", "image-to-video": "image-to-video"}.get(graft_video_lora.get("mode"))
+        if expected_kind != kind or trust_remote_code:
+            raise ValueError("The deployed CogVideoX adapter is restricted to its original video mode.")
+        key += "|graft-video:" + ":".join(graft_video_lora[field] for field in
+                                          ("mode", "deployment_id", "adapter_sha256", "checkpoint_sha256"))
     if cache_models and key in _MODEL_CACHE:
         return _MODEL_CACHE[key], torch
     if graft_image_edit_test is not None:
@@ -253,6 +276,8 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
                 local_files_only=True, trust_remote_code=bool(trust_remote_code), device_map="balanced")
             if graft_image_lora is not None:
                 _load_graft_image_lora(pipe, graft_image_lora)
+            if graft_video_lora is not None:
+                _load_graft_video_lora(pipe, graft_video_lora)
         else:
             pipe = DiffusionPipeline.from_pretrained(
                 model_path, torch_dtype=dtype, use_safetensors=True,
@@ -267,6 +292,8 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
                     raise ValueError("The held-out edit test requires the verified eight-channel InstructPix2Pix pipeline.")
                 _load_graft_image_lora(pipe, graft_image_edit_test, editing=True)
                 _verify_edit_test_checkpoint(model_path, graft_image_edit_test)
+            if graft_video_lora is not None:
+                _load_graft_video_lora(pipe, graft_video_lora)
             if memory_strategy == "native":
                 pipe = pipe.to(device)
             else:
@@ -579,6 +606,15 @@ def _image_edit(parameters: dict, cancel_path: str) -> dict:
     return {"status": "Completed", "artifact_path": str(target), "metadata": metadata}
 
 
+def _apply_cogvideox_prompt_limit(pipe, prompt: str, graft: dict | None, kwargs: dict) -> None:
+    if type(pipe).__name__ not in {"CogVideoXPipeline", "CogVideoXImageToVideoPipeline"}:
+        return
+    limit = pipe.transformer.config.max_text_seq_length
+    if graft is not None and len(pipe.tokenizer(prompt, truncation=False, verbose=False).input_ids) > limit:
+        raise ValueError("The approved prompt exceeds the deployed CogVideoX checkpoint token limit.")
+    kwargs["max_sequence_length"] = limit
+
+
 def _video_generate(parameters: dict, cancel_path: str) -> dict:
     _require_not_cancelled(cancel_path)
     model_path = str(parameters.get("model_path", "")).strip()
@@ -590,7 +626,9 @@ def _video_generate(parameters: dict, cancel_path: str) -> dict:
     cache_models = bool(parameters.get("cache_models", True))
     import torch
     device = _auto_device(torch, str(parameters.get("device", "auto")))
-    pipe, torch = _get_or_load_pipeline("video", model_path, trust_remote_code, device, cache_models, str(parameters.get("memory_strategy", "native")))
+    graft = parameters.get("graft_video_lora")
+    pipe, torch = _get_or_load_pipeline("video", model_path, trust_remote_code, device, cache_models,
+                                        str(parameters.get("memory_strategy", "native")), graft_video_lora=graft)
     kwargs = {
         "prompt": prompt,
         "num_inference_steps": int(parameters.get("steps", 30)),
@@ -599,9 +637,10 @@ def _video_generate(parameters: dict, cancel_path: str) -> dict:
         "height": int(parameters.get("height", 480)),
         "num_frames": int(parameters.get("frames", 49)),
     }
+    _apply_cogvideox_prompt_limit(pipe, prompt, graft, kwargs)
     seed = parameters.get("seed")
     if seed is not None:
-        kwargs["generator"] = torch.Generator(device=device).manual_seed(int(seed))
+        kwargs["generator"] = torch.Generator(device="cpu" if graft is not None else device).manual_seed(int(seed))
     try:
         import inspect
         if "callback_on_step_end" in inspect.signature(pipe.__call__).parameters:
@@ -626,7 +665,11 @@ def _video_generate(parameters: dict, cancel_path: str) -> dict:
     if not cache_models:
         del pipe
         _release_device_cache(torch)
-    return {"status": "Completed", "artifact_path": str(target), "metadata": {"device": device}}
+    metadata = {"device": device}
+    if graft is not None:
+        metadata.update({"graft_deployment_id": graft["deployment_id"], "graft_adapter_sha256": graft["adapter_sha256"],
+                         "graft_checkpoint_sha256": graft["checkpoint_sha256"], "graft_video_mode": graft["mode"]})
+    return {"status": "Completed", "artifact_path": str(target), "metadata": metadata}
 
 
 def _image_to_video(parameters: dict, cancel_path: str) -> dict:
@@ -651,7 +694,9 @@ def _image_to_video(parameters: dict, cancel_path: str) -> dict:
     cache_models = bool(parameters.get("cache_models", True))
     import torch
     device = _auto_device(torch, str(parameters.get("device", "auto")))
-    pipe, torch = _get_or_load_pipeline("image-to-video", model_path, trust_remote_code, device, cache_models, str(parameters.get("memory_strategy", "native")))
+    graft = parameters.get("graft_video_lora")
+    pipe, torch = _get_or_load_pipeline("image-to-video", model_path, trust_remote_code, device, cache_models,
+                                        str(parameters.get("memory_strategy", "native")), graft_video_lora=graft)
     kwargs = {
         "prompt": prompt,
         "image": source_image,
@@ -661,9 +706,10 @@ def _image_to_video(parameters: dict, cancel_path: str) -> dict:
         "height": int(parameters.get("height", 480)),
         "num_frames": int(parameters.get("frames", 49)),
     }
+    _apply_cogvideox_prompt_limit(pipe, prompt, graft, kwargs)
     seed = parameters.get("seed")
     if seed is not None:
-        kwargs["generator"] = torch.Generator(device=device).manual_seed(int(seed))
+        kwargs["generator"] = torch.Generator(device="cpu" if graft is not None else device).manual_seed(int(seed))
     try:
         import inspect
         if "callback_on_step_end" in inspect.signature(pipe.__call__).parameters:
@@ -688,7 +734,11 @@ def _image_to_video(parameters: dict, cancel_path: str) -> dict:
     if not cache_models:
         del pipe
         _release_device_cache(torch)
-    return {"status": "Completed", "artifact_path": str(target), "metadata": {"device": device}}
+    metadata = {"device": device}
+    if graft is not None:
+        metadata.update({"graft_deployment_id": graft["deployment_id"], "graft_adapter_sha256": graft["adapter_sha256"],
+                         "graft_checkpoint_sha256": graft["checkpoint_sha256"], "graft_video_mode": graft["mode"]})
+    return {"status": "Completed", "artifact_path": str(target), "metadata": metadata}
 
 
 _SPEECH_PCM_RATE = 16000

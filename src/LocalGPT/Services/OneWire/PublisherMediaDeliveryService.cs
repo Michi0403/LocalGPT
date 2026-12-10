@@ -135,21 +135,23 @@ public sealed class PublisherMediaDeliveryService
         try
         {
             PublisherGraftMediaProvenance? graft = null;
-            var hasImageAdapter = job.Metadata.ContainsKey("graft_deployment_id") || job.Metadata.ContainsKey("graft_checkpoint_sha256")
+            var hasGenerationAdapter = job.Metadata.ContainsKey("graft_deployment_id") || job.Metadata.ContainsKey("graft_checkpoint_sha256")
                 || job.Metadata.ContainsKey("graft_adapter_sha256");
             var hasEditTest = job.Metadata.ContainsKey("graft_edit_test_deployment_id") || job.Metadata.ContainsKey("graft_edit_test_checkpoint_sha256")
                 || job.Metadata.ContainsKey("graft_edit_test_adapter_sha256") || job.Metadata.ContainsKey("graft_edit_test_approval_sha256");
-            if (hasImageAdapter || hasEditTest)
+            if (hasGenerationAdapter || hasEditTest)
             {
                 var prefix = hasEditTest ? "graft_edit_test_" : "graft_";
                 var checkpointHash = job.Metadata.GetValueOrDefault(prefix + "checkpoint_sha256");
                 var adapterHash = job.Metadata.GetValueOrDefault(prefix + "adapter_sha256");
-                var expectedFunction = hasEditTest ? "localai.image.edit.workspace" : "localai.image.generate";
-                if ((hasImageAdapter && hasEditTest) || result.FunctionName != expectedFunction
+                var compatibleFunction = hasEditTest
+                    ? result.FunctionName == "localai.image.edit.workspace"
+                    : result.FunctionName is "localai.image.generate" or "localai.video.generate" or "localai.video.from-image.workspace";
+                if ((hasGenerationAdapter && hasEditTest) || !compatibleFunction
                     || (hasEditTest && !IsSha256(job.Metadata.GetValueOrDefault("graft_edit_test_approval_sha256")))
                     || !Guid.TryParseExact(job.Metadata.GetValueOrDefault(prefix + "deployment_id"), "N", out var deploymentId)
                     || deploymentId == Guid.Empty || !IsSha256(checkpointHash) || !IsSha256(adapterHash) || !IsSha256(job.ArtifactSha256))
-                    throw new InvalidDataException("The trained image delivery receipt is missing verified deployment or artifact identity.");
+                    throw new InvalidDataException("The trained media receipt is missing verified deployment or artifact identity.");
                 graft = new PublisherGraftMediaProvenance(deploymentId, checkpointHash!, adapterHash!);
             }
             var artifact = artifacts.Resolve(job.ArtifactId, job.ArtifactFileName);

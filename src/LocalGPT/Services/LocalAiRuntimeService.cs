@@ -25,6 +25,7 @@ namespace LocalGPT.Services;
 /// <param name="runtimePolicy">Local gpt runtime policy data service dependency used by the local AI runtime workflow to provide the corresponding application capability.</param>
 /// <param name="console">Publishes setup progress to LocalGPT's operator console.</param>
 /// <param name="imageDeployments">Validates approved optional Stable Diffusion adapters before inference.</param>
+/// <param name="videoDeployments">Verifies optional CogVideoX deployment evidence before rendering.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 /// <param name="whisperDeployments">Validates separately approved explicit Whisper adapter tests.</param>
 /// <param name="applicationPaths">Supplies the owned user-data root for private transcription inputs.</param>
@@ -44,7 +45,7 @@ public sealed partial class LocalAiRuntimeService(
     IConsoleCommandService console,
     GraftImageLoraDeploymentStore imageDeployments,
     ILogger<LocalAiRuntimeService> logger, GraftWhisperLoraTestDeploymentStore? whisperDeployments = null,
-    ILocalGptApplicationPathService? applicationPaths = null) : ILocalAiRuntimeService
+    ILocalGptApplicationPathService? applicationPaths = null, GraftVideoLoraDeploymentStore? videoDeployments = null) : ILocalAiRuntimeService
 {
     /// <summary>
     /// Stores the internal JSON options state used by <see cref="LocalAiRuntimeService"/> while executing its surrounding workflow.
@@ -512,9 +513,10 @@ public sealed partial class LocalAiRuntimeService(
             RequireConfirmation(userConfirmed, "installing Python packages");
             var profile = GetPackageProfiles().FirstOrDefault(item => item.Key.Equals(profileKey, StringComparison.OrdinalIgnoreCase))
                 ?? throw new KeyNotFoundException($"Python package profile '{profileKey}' was not found.");
-            if (profile.Key.Equals("image-lora", StringComparison.OrdinalIgnoreCase))
+            if (profile.Key.Equals("image-lora", StringComparison.OrdinalIgnoreCase) ||
+                profile.Key.Equals("video-lora", StringComparison.OrdinalIgnoreCase))
                 await PinInstalledTorchAsync(profile,
-                    "Install the PyTorch build for this machine before preparing Stable Diffusion image LoRA.",
+                    "Install the PyTorch build for this machine before preparing managed media LoRA.",
                     progress, cancellationToken).ConfigureAwait(false);
             await InstallPackagesAsync(profile, cancellationToken, progress).ConfigureAwait(false);
     
@@ -1213,7 +1215,8 @@ public sealed partial class LocalAiRuntimeService(
             if (string.IsNullOrWhiteSpace(request.Prompt) || request.Prompt.Length > 16000)
                 throw new ArgumentException("Video prompt must contain between 1 and 16000 characters.", nameof(request));
             var config = CurrentConfig();
-            var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
+            var result = await RunVideoGenerationAsync(model, GraftVideoLoraDeploymentStore.Text,
+                request.GraftVideoLoraDeploymentId, new LocalAiRuntimeJobRequest
             {
                 Operation = "video_generate",
                 ModelInstallationId = model.InstallationId,
@@ -1272,7 +1275,8 @@ public sealed partial class LocalAiRuntimeService(
             try
             {
                 await CopyPrivateInputAsync(sourcePath, privateCopy, cancellationToken).ConfigureAwait(false);
-                var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
+                var result = await RunVideoGenerationAsync(model, GraftVideoLoraDeploymentStore.Image,
+                request.GraftVideoLoraDeploymentId, new LocalAiRuntimeJobRequest
                 {
                     Operation = "image_to_video",
                     ModelInstallationId = model.InstallationId,
