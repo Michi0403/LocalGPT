@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <LocalGptBin Condition="'$(LocalGptBin)' == ''">$(MSBuildThisFileDirectory)../../src/LocalGPT/bin/Debug/net10.0</LocalGptBin>
+    <LocalGptBin Condition="'$(LocalGptBin)' == ''">$(MSBuildThisFileDirectory)../../src/LocalGPT/bin/$(Configuration)/net10.0</LocalGptBin>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
