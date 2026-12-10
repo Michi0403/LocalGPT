@@ -286,16 +286,25 @@ public sealed partial class GoalExecutionService
                 return (Dispatch: dispatch, Native: native);
             })).ConfigureAwait(false);
 
+            var requiresTypedWorkbook = string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookDeliveryBoundary"),
+                "VerifiedTypedWorkbook", StringComparison.Ordinal);
             foreach (var result in documents)
             {
-                if (result.Native is not { } native)
+                if (result.Native is not { } native || (requiresTypedWorkbook && native.Workbook is null))
+                    continue;
+                if (native.Workbook is not null && !documentDeliveries.TryAttributeVerifiedWorkbook(native.RequestMessageId,
+                        receipt.CouncilRunId, checkpoint.RequestingPeerId, native.CorrelationId, documentTarget))
                     continue;
                 if (checkpoint.SaveToMemory && observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
                     item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
+                {
+                    var nativeIdentity = $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}";
+                    if (native.Workbook is { } verified)
+                        nativeIdentity = $"{nativeIdentity}/{verified.Verifier}/{verified.ContentSha256}/{verified.Sha256}";
                     await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
                         native.Workbook is null ? "publisher.document.created" : "publisher.workbook.readback-v1",
-                        $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}",
-                        DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
+                        nativeIdentity, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
+                }
                 if (receipt.Evidence.Any(item => item.Kind == DocumentCreationOutcome && item.DeliveryDispatch == result.Dispatch))
                     continue;
                 receipt.Evidence.Add(new GoalExecutionEvidence

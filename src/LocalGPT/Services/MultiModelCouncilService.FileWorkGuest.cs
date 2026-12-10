@@ -67,12 +67,20 @@ public sealed partial class MultiModelCouncilService
                     ownedRun = guest.RunId;
                     if (guest.CompletedUtc.HasValue)
                     {
-                        var diagnostic = guest.Status == "Completed" && guest.ExitCode == 0 && !guest.OutputTruncated
-                            ? null : $"Guest execution did not produce a complete file: {guest.Status}; exit={guest.ExitCode}; truncated={guest.OutputTruncated}; {guest.Diagnostic}";
+                        var cleanExit = guest.Outcome switch
+                        {
+                            SessionSandboxOutcomeKind.Verified or SessionSandboxOutcomeKind.CompletedUnverified => true,
+                            null => guest.Status == "Completed" && guest.ExitCode == 0 && !guest.OutputTruncated,
+                            _ => false
+                        };
+                        var diagnostic = cleanExit ? null :
+                            $"Guest execution did not produce a complete file: {guest.Outcome?.ToString() ?? guest.Status}; exit={guest.ExitCode}; truncated={guest.OutputTruncated}; {guest.Diagnostic}";
                         var receipt = await codeGenerationWorkflow.CompleteDraftFileAsync(result.RunId, packet.Assignment,
                             packet.Assignment.ModelName, string.Empty, diagnostic, cancellationToken, guest).ConfigureAwait(false);
                         await learningCandidates.ObserveAsync(request, result, authored, "GuestRuntime",
-                            diagnostic is null ? "council.guest.clean-exit" : "council.guest.incomplete",
+                            guest.Outcome is { } outcome && guest.OutcomeEvaluatorRevision is { } revision
+                                ? $"council.guest.{revision}.{outcome}"
+                                : diagnostic is null ? "council.guest.clean-exit" : "council.guest.incomplete",
                             null, cancellationToken, authored.ModelName, guest.SourceSha256).ConfigureAwait(false);
                         if (diagnostic is null && receipt.GuestRunId == guest.RunId && !string.IsNullOrWhiteSpace(receipt.Sha256))
                             await learningCandidates.ObserveAsync(request, result, authored, "CommittedSource",

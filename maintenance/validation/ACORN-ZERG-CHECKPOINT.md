@@ -9,7 +9,7 @@ December 10, 2026. Scope and acceptance criteria are in the [complete operation 
 | LocalGPT | `155bf27b` | `v8.3.9` at `261f651e` | `localgpt-managed-pdf-fix`, branch `codex/acorn-zerg` |
 | PublisherStudio | `981bb6dd` | `v529` | `publisherstudio-pdf-main-merge`, branch `codex/acorn-zerg-publisher-receiver` |
 
-LocalGPT's topic contains the five SSD and RTX commits ending at `fc8c49aa`, the installer protection and acceptance changes from `4d3ed158`, `1fab8f62`, and `934532dc`, and the complete specification at `ac25058c`. PublisherStudio already contains the earlier paired integration. Its specification is at `69a0aa70`, with the typed receiver at `94dd6660`. Neither main was moved for this milestone. Historical workflow results on `155bf27b` and `4d3ed158` remain attributable to their tested commits. The installed pair is still running its existing version.
+LocalGPT's topic contains the five SSD and RTX commits ending at `fc8c49aa`, the installer protection and acceptance changes from `4d3ed158`, `1fab8f62`, and `934532dc`, and the complete specification at `ac25058c`. PublisherStudio already contains the earlier paired integration. Its specification is at `69a0aa70`, with the typed receiver at `94dd6660`. The LocalGPT topic also integrates the sandbox verifier at `49f5e547`. PublisherStudio’s typed worksheet UI is at `8e9bdb73`. Neither main was moved for this milestone. Historical workflow results on `155bf27b` and `4d3ed158` remain attributable to their tested commits. The installed pair is still running its existing version.
 
 ## Historical worksheet failure
 
@@ -30,6 +30,25 @@ Historical signed TCP evidence covers creation and independent readback of an XL
 | §§6, 8, 13–14 learning and measured overflow | December 10 development evidence records RTX base 0/60 and candidate 15/60, and Mac JSON-constrained base 0/20 and candidate 20/20. Those prompts share training families. | Freeze independent families and the three comparison arms. Verify exact deployment, ordinary opt-in use after approved activation and restart, rollback and safe reapplication, then calculate task-level success and cost. |
 | §15 destination | Existing main and public tags are recorded above. | Integrate qualified work, fetch exact new main SHAs, run required builds including Windows, exercise resulting artifacts and record publication independently. |
 
+## Live signed workbook on disposable app builds
+
+LocalGPT `49f5e547` and PublisherStudio `845707ed` ran in separate local test profiles on the external SSD while the installed apps continued running. Through the public security panels, the disposable identities completed reciprocal MFA and exact 1-Wire link approval. PublisherStudio's normal round-trip control succeeded. No installed identities or settings were reused.
+
+The LocalGPT DX Function workbench submitted typed synthetic cells through `organic.plugin.invoke`. The LocalGPT approval inbox approved dispatch, and PublisherStudio separately approved `Create document` in the open editor. LocalGPT recorded work and correlation `31f7b145-3ec9-4ed3-a9b2-cd22566ce9b8` as completed with native object `78886160-7ba5-4e94-99d8-41e1b3307647`. PublisherStudio displayed the native workbook, two numeric item rows and Total 20. Both apps returned the identical 3,446-byte XLSX, SHA-256 `7f739b3677c5983f8de597a341ffd0017b0f65e75890e9011ddef3d1f6b2fe4b`. Independent XML readback confirmed sheet `July Inventory`, headers Item and Quantity, Acorn 18, Chipmunk 2, `SUM(B2:B3)`, cached numeric 20 and exactly eight cells.
+
+This test establishes the approved broker, signed native insert, UI display and byte-identical download. The cells were supplied to the workbench, so it leaves model reasoning, approved learning and a live receiver restart/reoffer open. The earlier ordinary AI Assist flow required CSV/Markdown and chose `ornith-1.5:35b` with an approximately 80K context for a four-row table. That routed the task away from typed XLSX. The new PublisherStudio profile requests typed output for a specific open editor and uses bounded configuration with no automatic CSV insertion. Its live Council run must still verify independent model reasoning and a saved workbook.
+
+## GRAFT implementation and acceptance
+
+| Family | Current evidence | Remaining acceptance |
+| --- | --- | --- |
+| Text, including SmolLM and Qwen | Existing text training and December 10 adaptation reports. Their historical objectives and model revisions remain attributable. | Independent task families and approved use of the exact fitted revision after restart and rollback. |
+| Image generation and editing | PublisherStudio exposes image-manipulation and delivery workflows. | Architecture-specific dataset and adapter, exact adapted inference, independent checks of required content and edit fidelity, and publication round trip. |
+| Speech recognition | LocalGPT exposes transcription with installed or managed engines. | Train and reload a supported language model or encoder-decoder, compare on independent audio, use the adapted revision in the normal transcription path. |
+| Speech synthesis and audio generation | Media inference and playback paths require separate compatibility checks for each model and purpose. | Adaptation and reload, intelligibility or task-quality checks, exact serving identity, and playable media after delivery and reopen. |
+| Text-to-video and image-to-video | Generation is backend-specific. Each conditioning mode requires its own compatible data and tested trainer. | Separate end-to-end trials with decoded temporal output, correct task content, approved exact reload and publication replay. |
+| Media understanding | LocalGPT exposes vision and OCR, and PublisherStudio can consume analysis results. | Verify model/objective compatibility, evaluate independently, confirm the adapted revision through the same ordinary tool. |
+
 The published CR ledger remains at [NUTS acceptance](NUTS-ACCEPTANCE-7.9.4.md). CR01–CR07 and CR09–CR10 retain their prior evidence and scope. CR08 gains a typed workbook native fixture and protected receipt design. The paired installed round trip and its learned contribution are still open. The new sandbox evidence adds no historical pass counts.
 
 ## Verified source checks
@@ -40,6 +59,6 @@ The published CR ledger remains at [NUTS acceptance](NUTS-ACCEPTANCE-7.9.4.md). 
 
 ## Dependencies and next executable check
 
-- The December 10 report and the original SmolLM2 evidence name `HuggingFaceTB/SmolLM2-135M-Instruct` at `12fd25f77366fa6b3b4b768ec3050bf629380bac`. No independent identity for `SmolB` was located. Its exact model or service identifier, revision or endpoint, role, and deployment authority require the owner's definition.
+- The owner resolved “SmolB” as a name mix-up for the existing SmolLM experiments. The verified historical model remains `HuggingFaceTB/SmolLM2-135M-Instruct` at `12fd25f77366fa6b3b4b768ec3050bf629380bac`. GRAFT adds media training, with a separate compatibility matrix and per-model acceptance.
 - RTX is offline. The previously saved Steam Deck endpoint did not answer the last probe. Local Apple silicon is sufficient for the first workbook and sandbox fixtures. Keep existing application identities and user work intact.
 - Run the LocalGPT Release compilation and `tests/Test-NutsEvidenceScoring.ps1 -LocalGptAssembly <built assembly>`. Pair isolated normal app builds for a first cross-process test, then repeat against the correctly installed versions with the user's trust and approval. Use a fresh ordinary prompt that requires real scoped inputs and independent cell checks. Preserve the exact request, binary revisions and result hashes using synthetic data.

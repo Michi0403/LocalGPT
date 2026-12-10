@@ -591,6 +591,15 @@ if (args.Length > 2 && args[2] != "-")
         (Guid)joinedWorkbook.GetType().GetProperty("ObjectId")!.GetValue(joinedWorkbook)! == workbookObject &&
         JoinDocument(workbookReceipt, reply: workbookId, correlationId: workbookId),
         "A verified workbook effect is reopened and an exact replay preserves its native object identity.");
+    var attributeWorkbook = documentDeliveryType.GetMethod("TryAttributeVerifiedWorkbook", storyMethods)!;
+    var owningCouncilRun = Guid.NewGuid();
+    Require(!(bool)attributeWorkbook.Invoke(documentStore, [workbookId, owningCouncilRun, storyPublisherPeer, workbookId, Guid.NewGuid()])! &&
+        (bool)attributeWorkbook.Invoke(documentStore, [workbookId, owningCouncilRun, storyPublisherPeer, workbookId, documentSession])!,
+        "The verified effect may be attributed only to the same approved receiver scope.");
+    documentStore = OpenDocumentDelivery();
+    Require((bool)attributeWorkbook.Invoke(documentStore, [workbookId, owningCouncilRun, storyPublisherPeer, workbookId, documentSession])! &&
+        !(bool)attributeWorkbook.Invoke(documentStore, [workbookId, Guid.NewGuid(), storyPublisherPeer, workbookId, documentSession])!,
+        "Restart and repeated observation preserve the originally attributed Council run.");
     Console.WriteLine("PASS: compiled LocalGPT workbook delivery requires the approved input digest and the verified download digest.");
 
     string Format(params string[] chunks)

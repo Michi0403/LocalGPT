@@ -238,6 +238,23 @@ public sealed class PublisherDocumentDeliveryStore
         }
     }
 
+    internal bool TryAttributeVerifiedWorkbook(Guid requestId, Guid councilRunId, string peerId, Guid correlationId, Guid sessionId)
+    {
+        if (councilRunId == Guid.Empty)
+            return false;
+        lock (gate)
+        {
+            var delivery = Read(requestId);
+            if (delivery is not { WorkbookFileVerified: true, Attempt: { } attempt } ||
+                !Matches(delivery, peerId, correlationId, sessionId))
+                return false;
+            if (attempt.CouncilRunId is Guid originalRun)
+                return originalRun == councilRunId;
+            Write(delivery with { Attempt = attempt with { CouncilRunId = councilRunId } }, overwrite: true);
+            return true;
+        }
+    }
+
     private void Notify(Guid requestId, Receipt receipt)
     {
         if (queries.TryGetValue(requestId, out var waiters))

@@ -154,7 +154,8 @@ public sealed class OneWireCapabilityCatalog(ILocalGptVocabularyService vocabula
                 Description = "Starts a LocalGPT Council heartbeat after the receiving LocalGPT frontend confirms the exact request.",
                 Controller = "OneWire", Method = "POST", Route = "/api/onewire/council", Organs = ["brain"],
                 Skills = (await councilBlueprints.GetTeamsAsync(cancellationToken).ConfigureAwait(false)).Select(team => team.Key).ToList(),
-                RequiredSkillKeys = ["council", "planning"], UiActivationKeys = ["localgpt.council.run", "publisherstudio.council.run"],
+                RequiredSkillKeys = ["council", "planning"],
+                UiActivationKeys = ["localgpt.council.run", "publisherstudio.council.run", "localgpt.council.verified-typed-workbook"],
                 IsReadOnly = false, RequiresHumanConfirmation = true, RequiresHumanInteractionOnTargetSystem = true,
                 RequiresFrontendUserConfirmation = true, SupportsScheduling = true, IsExposedToPeer = true, AllowPeerInvocation = true,
                 InteractionEditor = OneWireInteractionEditor.RichText, ConfigurationKey = "builtin:council.run", Source = "LocalGPT"

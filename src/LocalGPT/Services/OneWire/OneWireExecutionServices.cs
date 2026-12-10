@@ -598,6 +598,9 @@ public sealed class OneWireMessageDispatcher(
                             logger.LogWarning("Ignored a StoryEditor receipt that did not match an authenticated delivery.");
                         return null;
                     }
+                    if (spooler.Get(envelope.CorrelationId) is { ApprovedWorkbookParametersSha256: not null } &&
+                        (context.IsInternal || envelope.SecurityMode != OneWireSecurityMode.EncryptedAndSigned))
+                        return null;
                     var resultJson = TryRead<string>(envelope, "ResultJson", out var result) ? result ?? string.Empty : string.Empty;
                     if (envelope.Properties?.TryGetValue(PublisherDocumentDeliveryStore.ReceiptProperty, out var documentReceipt) == true)
                     {

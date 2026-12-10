@@ -76,7 +76,7 @@ NUTS supplies attributable experience, learning candidates, evaluation, approval
 
 The existing Council, Learnbase, model routes, hardware scheduling, DX functions, Hyperlight, training services, 1-Wire, and PublisherStudio provide capabilities that ACORN can select and ZERG can execute.
 
-Include SmolB explicitly in the architecture inventory. Establish its actual identity and intended role from project evidence and the owner’s definition. Keep the separately tested SmolLM2-135M model correctly identified. Record any unresolved SmolB dependency precisely and continue independent implementation work.
+The owner resolved “SmolB” as a naming mix-up from the historical Hugging Face SmolLM experiments. Keep the tested SmolLM and other model names and revisions unchanged in their evidence. GRAFT is the concrete additional capability for managed media-model training. Section 6A sets its implementation and qualification requirements.
 
 Reuse existing application services and contracts. Choose concrete class, database, and UI names after inspecting the repositories.
 
@@ -181,6 +181,20 @@ Use the December 10 LoRA result as development evidence. The report recorded RTX
 Verify the deployed structured-output profile on RTX when available. Continue implementation and application tests on available hosts while a particular machine is offline.
 
 Preserve memory opt-outs and existing consent boundaries. Identify approvals exercised by Codex testing accurately.
+
+## 6A. GRAFT managed media training
+
+GRAFT stands for Guided Refinement and Adaptation for Tasks. It extends LocalGPT's approved managed training to appropriate Hugging Face media models. Reuse the managed Python trainer, model catalog, runtime adapters, job orchestration, Human Collaboration and NUTS lifecycle. Admit a media model only after a maintained adapter can load its architecture and revision, validate and preprocess the task dataset, apply the appropriate loss and adaptation method, write compatible artifacts, and reload the trained result through the serving runtime.
+
+Maintain a compatibility matrix for installed and intended text, image generation and editing, speech recognition, speech synthesis, audio generation, text-to-video, image-to-video, and the media understanding tasks exposed by the applications. Each row identifies acquisition, inference, training support, representative models and datasets, required hardware, and functional verification. Attribute verified SmolLM and Qwen text-model training to the actual models, revisions and objectives. Record missing adapters separately from demonstrated architecture or hardware limitations.
+
+For each claimed model and task, exercise the ordinary application from model selection, dataset validation and safety review through approved training, artifact creation, independent reload and serving. Pin the base repository and revision, model configuration, trained components, training objective, dataset split, effort, adapter or checkpoint digest, and exact serving revision. Include trained identity in deployment and cache keys. Test cancellation, interrupted-job recovery, training and reload failure, incompatible artifacts, and rollback.
+
+Freeze independent evaluation data, task criteria, and the deployed base configuration before qualification. Compare the candidate and the same base with comparable serving settings. Assess the actual result with appropriate criteria such as transcription accuracy, visual requirements and edit fidelity, speech intelligibility, or temporal behavior. Keep aborted runs, negative controls and unsuccessful candidates. A trained capability needs a usable semantic result. Loss, file size, decoding, or a job completion alone cannot establish that result.
+
+ACORN proposes a bounded adaptation with a task, model, stage, weakness, objective, data scope, effort and evaluation plan. GRAFT executes the approved intervention and records lineage. NUTS governs candidate comparison, activation, restart and rollback. ZERG can select the approved trained revision and measures its additional verified completions alongside alternatives. Preserve memory consent and exact approval throughout.
+
+For image, audio and video, keep separate acceptance evidence. Verify the exact adapted media weights or adapter were loaded and used. Exercise approved deployment, ordinary inference after restart and rollback. For PublisherStudio use, verify the intended publication effect, save and reopen the media and safely reconcile after restart and replay. Mark every unsupported or unqualified combination explicitly. Retain the existing remote-main build, installed acceptance and publication gates.
 
 ## 7. Implement ZERG’s production execution system
 
@@ -423,6 +437,7 @@ Deliver all of the following:
 - Measured-result-overflow reporting tied to verified user tasks.
 - Actual workbooks delivered through ordinary LocalGPT and PublisherStudio use, with independent semantic readback and replay evidence.
 - A second completed workflow using the same architecture and an independent guest verifier.
+- A GRAFT compatibility matrix and separate media results for each qualified model and task. Include exact trained serving identity, base comparison, approved use after restart, rollback, and verified delivery.
 - Comparative evidence for useful task improvement and the learned contribution.
 - Approved beneficial behavior on a fresh ordinary task after restart.
 - Verified rollback and safe reapplication.
