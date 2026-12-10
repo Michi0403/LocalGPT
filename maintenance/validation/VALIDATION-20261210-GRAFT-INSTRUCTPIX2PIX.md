@@ -1,0 +1,31 @@
+# GRAFT InstructPix2Pix fixture
+
+LocalGPT already sends a workspace source image and instruction through its managed image-editing bridge. Its image LoRA catalog and worker currently admit `StableDiffusionPipeline` for image generation. That objective uses one noisy four-channel latent and caption, while InstructPix2Pix learns from a source image, instruction and edited target. The two paths have different input contracts. [Current image LoRA admission](../../src/LocalGPT/Services/ModelTrainingService.ImageLora.cs#L151) · [Current image-editing bridge](../../src/LocalGPT/Runtime/Python/localgpt_runtime_bridge.py#L459)
+
+Diffusers 0.35.2 samples the edited target latent and applies the VAE scale before adding scheduler noise. It uses the original image latent mode without scaling or noise. The eight-channel UNet receives the two four-channel tensors in that order, with the instruction embedding as text conditioning. The released edit pipeline exposes separate text and image guidance and supports reloading Diffusers LoRA weights. Its full fine-tuning example expands a four-channel base input layer, while this adaptation fixture starts with an existing eight-channel layer and preserves it when applying attention LoRA. [Pinned training script](https://github.com/huggingface/diffusers/blob/v0.35.2/examples/instruct_pix2pix/train_instruct_pix2pix.py#L805-L856) · [Pinned edit pipeline](https://github.com/huggingface/diffusers/blob/v0.35.2/src/diffusers/pipelines/stable_diffusion/pipeline_stable_diffusion_instruct_pix2pix.py)
+
+## Checkpoints and fixture scope
+
+The official InstructPix2Pix checkpoint is `timbrooks/instruct-pix2pix` at Hub revision `31519b5cb02a7fd89b906d88731cd4d6a7bbf88d`. Its Hub card lists the MIT license. The pinned Hub metadata lists 2,132,628,550 bytes for the FP16 UNet, VAE and text encoder or 4,265,122,777 bytes for default-weight files of those same safetensors, before optional weights and metadata. No licensed tiny pretrained edit snapshot surfaced in the checked Hub results. The SSD fixture initializes a compact eight-input and four-output edit UNet locally and saves it with a reproducible manifest. The test uses no external model weights or dataset. [Official pinned snapshot](https://huggingface.co/timbrooks/instruct-pix2pix/tree/31519b5cb02a7fd89b906d88731cd4d6a7bbf88d) · [Hub file metadata](https://huggingface.co/api/models/timbrooks/instruct-pix2pix?blobs=true)
+
+The fixture gives two original synthetic shape pairs to the optimizer and reserves a different shape family for evaluation. Each source and target keeps the same geometry and background while the instructed shape changes color. The PowerShell harness runs two CPU optimizer steps on one Torch thread and then starts a fresh process. Its recorded checks compare fixed-seed baseline and reloaded adapter output, compare a changed source image under the same prompt and seed, verify the baseline remains intact, and separately exercise the existing bridge with the unmodified synthetic edit checkpoint. [Fixture](../../tests/Test-GraftInstructPix2PixFixture.ps1)
+
+## Observed Apple silicon run
+
+The fixture passed with one CPU Torch thread and two optimizer steps on CPython 3.12.10, PyTorch 2.8.0, Diffusers 0.35.2, Transformers 4.56.2, PEFT 0.17.1, Pillow 11.3.0 and safetensors 0.8.0. It verified the declared eight-to-four channel shape, finite training loss and a saved nonzero update. All 2,048 trainable parameters belonged to the UNet attention adapters. The seeded local checkpoint occupied 489,884 bytes and its file manifest digest was `41bf71a709f739821daaa6ecf0fe7dcd323be86362c715f3374ca7ff7a10335b`. The reloaded adapter digest was `fac0ee9037adc014b22e8bda16a8542cdf9bd9624a65923d19ab954802895cb0`.
+
+| Observation | Result |
+| --- | --- |
+| Fixed-seed baseline pixel SHA-256 | `a4a1f39a969092476a1dcaf38f860df4fa7a13d3b613d2dcc6592c4719f3b9e2` |
+| Same instruction and seed with a different source | `3f15ecce166431309de87d6028a642fc8e64cdfb7a1ef0db4b6700cb07ab786a` |
+| Same original source, instruction and seed after independent adapter reload | `7911f8fcc742c45179f178bde71e0ba6866419cecc2947e0d73b525a43106215` |
+| Frozen held-out synthetic denoising MSE | 1.2330570 at baseline and 1.2259641 with the adapter |
+| Ordinary managed Python image-edit bridge | Completed with the unmodified synthetic checkpoint and wrote a 32 × 32 PNG |
+
+The baseline reproduced after the adapter load. Diffusers reported no text-encoder LoRA keys because the fixture saves only the UNet adapter. The ordinary bridge also emitted existing warnings from its generic Diffusers arguments. The checkpoint uses seeded initialization, so the results establish conditioning, weight updates and reload plumbing. Editing quality, pretrained compatibility and production admission remain open.
+
+## Remaining production work
+
+A managed edit recipe can reuse `RunManagedMediaTrainingAsync` and `StageMediaInputAsync`, the regular-file checks, managed worker dispatch and adapter reload evidence. It needs a distinct approved request for source and target SHA-256, edit instruction and family. Admission should verify a pinned `StableDiffusionInstructPix2PixPipeline`, eight UNet input channels and four output and VAE latent channels. Apply an identical spatial transform to the two images. Keep the paired edit objective separate from the current image-generation recipe. Validate LoRA loading through the real optional edit serving route with its own approval, cache identity, and rollback.
+
+Use the official pinned checkpoint for a later resource-approved end-to-end run. Freeze the exact weight variant and component digests, obtain paired images with clear rights, and hold out distinct source-image families. Score intended changes and preservation of unaffected regions against the same seed and source on the base and candidate. Keep safety settings and separate text and image guidance identical. The existing generic edit bridge supplies text guidance and lets the upstream pipeline use its default image guidance. InstructPix2Pix derives the output dimensions from its input because its call does not accept `width` and `height`. Record either source resizing or the actual decoded dimensions in the later test. Installed UI and PublisherStudio insertion remain separate qualification steps.
