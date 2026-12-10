@@ -287,11 +287,8 @@
     <RequireLocalGptDocumentationPdf Condition="'$(RequireLocalGptDocumentationPdf)' == ''">true</RequireLocalGptDocumentationPdf>
     <LocalGptDocumentationPdfArgument Condition="'$(RequireLocalGptDocumentationPdf)' == 'true'">-RequirePdf</LocalGptDocumentationPdfArgument>
     <LocalGptPagesPdfArgument Condition="'$(RequireLocalGptDocumentationPdf)' != 'true'">-AllowMissingPdf</LocalGptPagesPdfArgument>
-    <LocalGptDocumentationPackagingToolRoot>$(MSBuildThisFileDirectory)src/LocalGPT.ReleasePackaging/bin/$(Configuration)/net10.0</LocalGptDocumentationPackagingToolRoot>
     <LocalGptDocumentationPackagingExecutable Condition="'$(OS)' == 'Windows_NT'">LocalGPT.ReleasePackaging.exe</LocalGptDocumentationPackagingExecutable>
     <LocalGptDocumentationPackagingExecutable Condition="'$(OS)' != 'Windows_NT'">LocalGPT.ReleasePackaging</LocalGptDocumentationPackagingExecutable>
-    <LocalGptDefaultDocumentationPackagingTool>$(LocalGptDocumentationPackagingToolRoot)/$(LocalGptDocumentationPackagingExecutable)</LocalGptDefaultDocumentationPackagingTool>
-    <LocalGptDocumentationPackagingTool Condition="'$(LocalGptDocumentationPackagingTool)' == ''">$(LocalGptDefaultDocumentationPackagingTool)</LocalGptDocumentationPackagingTool>
   </PropertyGroup>
 
   <!--
@@ -302,9 +299,20 @@
   <Target Name="BuildLocalGptDocumentation"
           AfterTargets="Build"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildLocalGptDocumentation)' == 'true' and '$(MSBuildProjectName)' == 'LocalGPT'">
-    <PropertyGroup>
-      <!-- An explicit MSBuild OutDir is also used by the release-packaging project reference. -->
-      <LocalGptDocumentationPackagingTool Condition="'$(LocalGptDocumentationPackagingTool)' == '$(LocalGptDefaultDocumentationPackagingTool)' and !Exists('$(LocalGptDocumentationPackagingTool)') and Exists('$(TargetDir)$(LocalGptDocumentationPackagingExecutable)')">$(TargetDir)$(LocalGptDocumentationPackagingExecutable)</LocalGptDocumentationPackagingTool>
+    <ItemGroup Condition="'$(LocalGptDocumentationPackagingTool)' == ''">
+      <_LocalGptDocumentationPackagingProject Include="@(ProjectReference)"
+          Condition="'%(ProjectReference.Filename)' == 'LocalGPT.ReleasePackaging'" />
+    </ItemGroup>
+    <!-- Resolve the helper from its own project output; the app output may contain only its apphost. -->
+    <MSBuild Projects="@(_LocalGptDocumentationPackagingProject)"
+             Targets="GetTargetPath"
+             Properties="%(_LocalGptDocumentationPackagingProject.SetPlatform)"
+             RemoveProperties="%(_LocalGptDocumentationPackagingProject.GlobalPropertiesToRemove)"
+             Condition="'@(_LocalGptDocumentationPackagingProject)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_LocalGptDocumentationPackagingTarget" />
+    </MSBuild>
+    <PropertyGroup Condition="'@(_LocalGptDocumentationPackagingTarget)' != ''">
+      <LocalGptDocumentationPackagingTool>@(_LocalGptDocumentationPackagingTarget->'%(RootDir)%(Directory)')$(LocalGptDocumentationPackagingExecutable)</LocalGptDocumentationPackagingTool>
     </PropertyGroup>
     <Error Condition="!Exists('$(LocalGptDocumentationScript)')" Text="LocalGPT documentation build script is missing: $(LocalGptDocumentationScript)" />
     <Error Condition="!Exists('$(TargetPath)')" Text="LocalGPT documentation cannot be generated because the application assembly is missing: $(TargetPath)" />
