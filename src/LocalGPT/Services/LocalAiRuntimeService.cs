@@ -64,21 +64,12 @@ public sealed partial class LocalAiRuntimeService(
         {
             RequireConfirmation(userConfirmed, "installing LoRA training dependencies");
             await EnsureRuntimePolicyLoadedAsync(cancellationToken).ConfigureAwait(false);
-            var executable = GetManagedPythonExecutable();
-            var environmentPath = ResolveEnvironmentPath(CurrentConfig());
             var setting = useMlx ? "ModelTrainingMlxPackagesJson" : "ModelTrainingPyTorchPackagesJson";
             var profile = runtimePolicy.GetJson<LocalAiPackageProfile>(setting);
             if (!useMlx)
-            {
-                ReportInstallProgress(progress, "Checking the managed PyTorch installation…");
-                var result = await RunProcessAsync(executable,
-                    ["-c", "import torch; from importlib.metadata import version; print(version('torch'))"],
-                    environmentPath, TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
-                var version = result.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim();
-                if (result.ExitCode != 0 || version is null || !Regex.IsMatch(version, @"\A[0-9][A-Za-z0-9.+!_-]{0,127}\z", RegexOptions.CultureInvariant))
-                    throw new InvalidOperationException("PyTorch could not load in the managed Python environment. Install the build for this machine in Install → Local AI runtimes, then retry LoRA preparation.");
-                profile.Packages.Add($"torch=={version}");
-            }
+                await PinInstalledTorchAsync(profile,
+                    "PyTorch could not load in the managed Python environment. Install the build for this machine in Install → Local AI runtimes, then retry LoRA preparation.",
+                    progress, cancellationToken).ConfigureAwait(false);
 
             await InstallPackagesAsync(profile, cancellationToken, progress).ConfigureAwait(false);
         }
@@ -516,6 +507,10 @@ public sealed partial class LocalAiRuntimeService(
             RequireConfirmation(userConfirmed, "installing Python packages");
             var profile = GetPackageProfiles().FirstOrDefault(item => item.Key.Equals(profileKey, StringComparison.OrdinalIgnoreCase))
                 ?? throw new KeyNotFoundException($"Python package profile '{profileKey}' was not found.");
+            if (profile.Key.Equals("image-lora", StringComparison.OrdinalIgnoreCase))
+                await PinInstalledTorchAsync(profile,
+                    "Install the PyTorch build for this machine before preparing Stable Diffusion image LoRA.",
+                    progress, cancellationToken).ConfigureAwait(false);
             await InstallPackagesAsync(profile, cancellationToken, progress).ConfigureAwait(false);
     
     }
@@ -528,6 +523,21 @@ public sealed partial class LocalAiRuntimeService(
         throw;
     }
 }
+
+    private async Task PinInstalledTorchAsync(LocalAiPackageProfile profile, string guidance, IProgress<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        var executable = GetManagedPythonExecutable();
+        var environmentPath = ResolveEnvironmentPath(CurrentConfig());
+        ReportInstallProgress(progress, "Checking the managed PyTorch installation…");
+        var check = await RunProcessAsync(executable,
+            ["-c", "import torch; from importlib.metadata import version; print(version('torch'))"],
+            environmentPath, TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
+        var version = check.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim();
+        if (check.ExitCode != 0 || version is null || !Regex.IsMatch(version, @"\A[0-9][A-Za-z0-9.+!_-]{0,127}\z", RegexOptions.CultureInvariant))
+            throw new InvalidOperationException(guidance);
+        profile.Packages.Add($"torch=={version}");
+    }
 
     /// <summary>Identifies the next setup step from the current runtime status.</summary>
     private string GetRuntimeSetupGuidance(LocalAiRuntimeStatus status)

@@ -14,3 +14,16 @@ public sealed record ModelTrainingBaseSelection(string? Folder, string? Installa
 /// <summary>One reviewed example of an exact DX invocation and its optional expected result fields.</summary>
 public sealed record ModelTrainingDxCase(string Label, string Prompt, string Function, JsonElement Arguments, bool Evaluation,
     JsonElement? ExpectedResult, string? Family = null);
+
+
+/// <summary>One reviewed local image, its exact bytes and its training or held-out role.</summary>
+public sealed record ModelTrainingImageLoraSample(string RelativePath, string ImageSha256, string Caption, string Family, bool Evaluation);
+
+/// <summary>Exact inputs for one approved offline Stable Diffusion UNet LoRA attempt.</summary>
+public sealed class ModelTrainingImageLoraRequest
+{
+    public string CheckpointInstallationId { get; set; } = string.Empty;
+    public string CheckpointRevision { get; set; } = string.Empty;
+    public string WorkspaceName { get; set; } = string.Empty;
+    public IReadOnlyList<ModelTrainingImageLoraSample> Samples { get; set; } = [];
+}

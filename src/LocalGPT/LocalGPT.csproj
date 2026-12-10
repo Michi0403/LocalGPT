@@ -82,6 +82,7 @@
 		<Content Include="..\..\docs\COUNCIL_KNOWLEDGE_SEED.sql" Link="docs\COUNCIL_KNOWLEDGE_SEED.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(MSBuildProjectDirectory)/../../docs/COUNCIL_KNOWLEDGE_SEED.sql')" />
 		<Content Include="Runtime\Python\localgpt_runtime_bridge.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 		<Content Include="Runtime\Python\localgpt_lora_trainer.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+		<Content Include="Runtime\Python\localgpt_image_lora.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
         <EmbeddedResource Include="..\..\AGENTS.md" LogicalName="LocalGPT.SeedDocument.AGENTS.md" />
         <EmbeddedResource Include="..\..\SECURITY.md" LogicalName="LocalGPT.SeedDocument.SECURITY.md" />
         <EmbeddedResource Include="..\..\docs\index.md" LogicalName="LocalGPT.SeedDocument.docs.index.md" />

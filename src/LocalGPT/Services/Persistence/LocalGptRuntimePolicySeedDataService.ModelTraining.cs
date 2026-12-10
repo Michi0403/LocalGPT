@@ -42,6 +42,21 @@ public sealed partial class LocalGptRuntimePolicySeedDataService
                 new("ModelTrainingEvalFileName", "eval.jsonl", "System.String"),
                 new("ModelTrainingConfigFileName", "train-config.json", "System.String"),
                 new("ModelTrainingOutputFolderName", "output", "System.String"),
+                new("ModelTrainingImageLoraOptionsJson", """
+{
+  "Resolution": 512,
+  "MaxSteps": 60,
+  "LoraRank": 4,
+  "LearningRate": 0.0001,
+  "Seed": 1234,
+  "Device": "auto",
+  "VerificationSteps": 16,
+  "GuidanceScale": 7.5,
+  "MaximumSamples": 64,
+  "MaximumImageBytes": 16777216,
+  "MaximumDecodedPixels": 16777216
+}
+""", "System.String"),
                 new("ModelTrainingProbeTimeoutSeconds", "120", "System.Int32"),
                 new("ModelTrainingTrainTimeoutSeconds", "86400", "System.Int32"),
                 new("ModelTrainingDxEvaluationMaxNewTokens", "160", "System.Int32"),
