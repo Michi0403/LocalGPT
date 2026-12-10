@@ -89,6 +89,7 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
     /// Stores the internal queue length state used by <see cref="PythonNetRuntimeCoordinator"/> while executing its surrounding workflow.
     /// </summary>
     private int queueLength;
+    private readonly string runtimeDirectory;
 
     /// <summary>
     /// Initializes a new <see cref="PythonNetRuntimeCoordinator"/> instance and captures the dependencies or initial state required by its python net runtime workflow.
@@ -98,17 +99,20 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
     /// <param name="runtimePolicy">Local gpt runtime policy data service dependency used by the python net runtime workflow to provide the corresponding application capability.</param>
     /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
     /// <param name="platform">Checks the native CPython architecture before loading it.</param>
+    /// <param name="applicationPaths">Supplies the owned user-data root for private Python runtime files.</param>
     public PythonNetRuntimeCoordinator(
         IOptionsMonitor<LocalGptConfigurationRoot> options,
         IWebHostEnvironment environment,
         IPlatformRuntimeService platform,
         ILocalGptRuntimePolicyDataService runtimePolicy,
-        ILogger<PythonNetRuntimeCoordinator> logger)
+        ILogger<PythonNetRuntimeCoordinator> logger, ILocalGptApplicationPathService? applicationPaths = null)
     {
         this.options = options;
         this.environment = environment;
         this.platform = platform;
         this.logger = logger;
+        runtimeDirectory = applicationPaths is null ? LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime")
+            : Path.Combine(applicationPaths.GetLayout().UserDataRoot, "LocalAiRuntime");
         var parameters = runtimePolicy.GetJson<PythonNetRuntimeParameters>("PythonNetRuntimeParametersJson");
         var capacity = Math.Clamp(options.CurrentValue.PythonCore?.QueueCapacity ?? parameters.DefaultQueueCapacity, parameters.MinimumQueueCapacity, parameters.MaximumQueueCapacity);
         queue = Channel.CreateBounded<QueuedJob>(new BoundedChannelOptions(capacity)
@@ -123,13 +127,13 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
         // these ephemeral roots therefore belongs to a previous crashed/stopped process.
         // Remove it before accepting new work so request JSON and private media copies do
         // not become accidental long-lived storage. Published artifacts are not touched.
-        TryDeleteDirectory(LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "Scratch"));
-        TryDeleteDirectory(LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "Staging"));
-        TryDeleteDirectory(LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "InputScratch"));
-        TryDeleteDirectory(LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "InstallScratch"));
+        TryDeleteDirectory(Path.Combine(runtimeDirectory, "Scratch"));
+        TryDeleteDirectory(Path.Combine(runtimeDirectory, "Staging"));
+        TryDeleteDirectory(Path.Combine(runtimeDirectory, "InputScratch"));
+        TryDeleteDirectory(Path.Combine(runtimeDirectory, "InstallScratch"));
         var configuredModelRoot = options.CurrentValue.PythonCore?.ModelRoot;
         var modelRoot = string.IsNullOrWhiteSpace(configuredModelRoot)
-            ? LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "Models")
+            ? Path.Combine(runtimeDirectory, "Models")
             : Path.GetFullPath(configuredModelRoot);
         TryDeleteDirectory(Path.Combine(modelRoot, ".localgpt", "incoming"));
 
@@ -264,8 +268,8 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
     {
             cancellationToken.ThrowIfCancellationRequested();
             var jobId = Guid.NewGuid();
-            var scratchRoot = LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "Scratch");
-            var stagingRoot = LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "Staging");
+            var scratchRoot = Path.Combine(runtimeDirectory, "Scratch");
+            var stagingRoot = Path.Combine(runtimeDirectory, "Staging");
             Directory.CreateDirectory(scratchRoot);
             Directory.CreateDirectory(stagingRoot);
             var jobDirectory = Path.Combine(scratchRoot, jobId.ToString("N"));

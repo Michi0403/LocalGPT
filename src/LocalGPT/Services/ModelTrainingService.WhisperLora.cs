@@ -89,7 +89,8 @@ public sealed partial class ModelTrainingService
                 var trainerHash = await HashTrainingFileAsync(trainer, token).ConfigureAwait(false);
                 var workerHash = await HashTrainingFileAsync(worker, token).ConfigureAwait(false);
                 var configHash = await HashTrainingFileAsync(job.Configuration, token).ConfigureAwait(false);
-                var baseFiles = await InspectWhisperCheckpointAsync(model.LocalPath, options.WeightsSha256, token).ConfigureAwait(false);
+                var checkpointEvidence = new GraftWhisperCheckpointEvidence(imageDeployments);
+                var baseFiles = await checkpointEvidence.InspectAsync(model.LocalPath, options.WeightsSha256, token).ConfigureAwait(false);
                 var timeout = TimeSpan.FromSeconds(runtimePolicy.GetInt("ModelTrainingTrainTimeoutSeconds"));
                 var training = await RunTrainerAsync(["train-whisper-lora", job.Configuration], timeout,
                     "ModelTrainingTrainTimeoutSeconds", token, report, offline: true).ConfigureAwait(false);
@@ -117,7 +118,7 @@ public sealed partial class ModelTrainingService
                     || verified["baseline"]?["reference_words"]?.GetValue<int>() is not > 0
                     || !JsonNode.DeepEquals(verified["baseline"]?["reference_words"], verified["adapted"]?["reference_words"]))
                     throw new InvalidOperationException("Independent Whisper reload did not return matching adapter, runtime and held-out evidence.");
-                if (!baseFiles.SequenceEqual(await InspectWhisperCheckpointAsync(model.LocalPath, options.WeightsSha256, token).ConfigureAwait(false))
+                if (!baseFiles.SequenceEqual(await checkpointEvidence.InspectAsync(model.LocalPath, options.WeightsSha256, token).ConfigureAwait(false))
                     || adapterHash != await HashTrainingFileAsync(adapterFile, token).ConfigureAwait(false)
                     || adapterConfigHash != await HashTrainingFileAsync(adapterConfig, token).ConfigureAwait(false)
                     || configHash != await HashTrainingFileAsync(job.Configuration, token).ConfigureAwait(false)
@@ -151,27 +152,4 @@ public sealed partial class ModelTrainingService
         && !model.TrustRemoteCode && model.SourceProvider == "Hugging Face Hub" && model.Adapter == "transformers-asr"
         && model.ModelId == options.ModelId && model.Capabilities.Contains(LocalAiCapability.SpeechRecognition)
         && string.Equals(model.Revision, options.Revision, StringComparison.OrdinalIgnoreCase);
-
-    private async Task<IReadOnlyList<CheckpointFileReceipt>> InspectWhisperCheckpointAsync(string root, string approvedWeights,
-        CancellationToken cancellationToken)
-    {
-        imageDeployments.EnsureRegular(root, root, expectDirectory: true);
-        var files = new[] { "added_tokens.json", "config.json", "generation_config.json", "merges.txt", "model.safetensors",
-            "normalizer.json", "preprocessor_config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "vocab.json" };
-        var receipts = new List<CheckpointFileReceipt>();
-        foreach (var file in files)
-        {
-            var path = Path.Combine(root, file);
-            imageDeployments.EnsureRegular(root, path, expectDirectory: false);
-            var isWeights = file == "model.safetensors";
-            var length = new FileInfo(path).Length;
-            if (length <= 0 || length > (isWeights ? 256L : 4L) * 1024 * 1024)
-                throw new InvalidOperationException("A Whisper checkpoint file is outside the maintained size limits.");
-            var hash = await HashTrainingFileAsync(path, cancellationToken).ConfigureAwait(false);
-            if (isWeights && !string.Equals(hash, approvedWeights, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The installed Whisper safetensors do not match the approved checkpoint weights.");
-            receipts.Add(new(file, hash));
-        }
-        return receipts;
-    }
 }

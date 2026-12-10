@@ -50,3 +50,14 @@ public sealed class ModelTrainingWhisperLoraRequest
     public string Language { get; set; } = string.Empty;
     public IReadOnlyList<ModelTrainingWhisperLoraSample> Samples { get; set; } = [];
 }
+
+/// <summary>Approves or revokes explicit test serving of one verified Whisper adapter and exact held-out recording.</summary>
+public sealed class GraftWhisperLoraTestDeploymentRequest
+{
+    public Guid AttemptId { get; set; }
+    public string CheckpointInstallationId { get; set; } = string.Empty;
+    public string CheckpointRevision { get; set; } = string.Empty;
+    public string AdapterSha256 { get; set; } = string.Empty;
+    public string HeldOutAudioSha256 { get; set; } = string.Empty;
+    public bool Active { get; set; }
+}
