@@ -1,0 +1,162 @@
+"""ASR bridge acceptance tests. Run with the managed Python's NumPy installed."""
+
+import importlib.util
+import struct
+import sys
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import numpy as np
+
+
+BRIDGE = Path(__file__).resolve().parents[1] / "src/LocalGPT/Runtime/Python/localgpt_runtime_bridge.py"
+SPEC = importlib.util.spec_from_file_location("localgpt_runtime_bridge", BRIDGE)
+bridge = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(bridge)
+
+
+class SpeechRecognitionTests(unittest.TestCase):
+    def setUp(self):
+        workdir = self.enterContext(tempfile.TemporaryDirectory())
+        self.model = Path(workdir) / "model"
+        self.model.mkdir()
+        self.audio = Path(workdir) / "recording.wav"
+        self.torch = SimpleNamespace()
+        self.enterContext(patch.dict(sys.modules, {"torch": self.torch, "soundfile": None, "librosa": None}))
+        self.write_wave((-32768, 0, 16384, 32767))
+
+    def write_wave(self, samples, rate=16000):
+        with wave.open(str(self.audio), "wb") as writer:
+            writer.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+            writer.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+
+    def call_bridge(self, **overrides):
+        parameters = {"input_path": str(self.audio), "model_path": str(self.model), "device": "cpu"}
+        return bridge._speech_recognize(parameters | overrides, "")
+
+    def use_pipeline(self, model_type="whisper", multilingual=False, rate=16000):
+        pipe = Mock(return_value={"text": "synthetic transcript"})
+        pipe.model.config.model_type = model_type
+        pipe.model.generation_config = SimpleNamespace(is_multilingual=multilingual)
+        pipe.feature_extractor.sampling_rate = rate
+        pipe.device = "cpu"
+        self.enterContext(patch.object(bridge, "_get_or_load_pipeline", return_value=(pipe, self.torch)))
+        return pipe
+
+    def test_loader_configures_all_pretrained_components_for_offline_use(self):
+        config = SimpleNamespace(model_type="wav2vec2")
+        unused = type("SpeechSeq2Seq", (), {"_model_mapping": {}, "from_pretrained": Mock()})
+        ctc = type("CtcModel", (), {"_model_mapping": {type(config): object()}, "from_pretrained": Mock()})
+        transformers = SimpleNamespace(
+            AutoConfig=SimpleNamespace(from_pretrained=Mock(return_value=config)),
+            AutoTokenizer=SimpleNamespace(from_pretrained=Mock()),
+            AutoFeatureExtractor=SimpleNamespace(from_pretrained=Mock()),
+            AutomaticSpeechRecognitionPipeline=Mock(),
+        )
+        pipelines = SimpleNamespace(check_task=Mock(return_value=("asr", {"pt": (unused, ctc)}, None)))
+        torch = SimpleNamespace(float32="fp32", device=str)
+        with patch.dict(sys.modules, {"transformers": transformers, "transformers.pipelines": pipelines}):
+            result = bridge._load_asr_pipeline(str(self.model), False, "cpu", torch)
+        options = {"local_files_only": True, "trust_remote_code": False}
+        for loader in (transformers.AutoConfig, transformers.AutoTokenizer, transformers.AutoFeatureExtractor):
+            loader.from_pretrained.assert_called_once_with(str(self.model), **options)
+        ctc.from_pretrained.assert_called_once_with(str(self.model), config=config, torch_dtype="fp32", **options)
+        unused.from_pretrained.assert_not_called()
+        transformers.AutomaticSpeechRecognitionPipeline.assert_called_once_with(
+            model=ctc.from_pretrained.return_value,
+            tokenizer=transformers.AutoTokenizer.from_pretrained.return_value,
+            feature_extractor=transformers.AutoFeatureExtractor.from_pretrained.return_value,
+            device="cpu",
+        )
+        self.assertIs(result, transformers.AutomaticSpeechRecognitionPipeline.return_value)
+
+    def test_english_whisper_uses_pcm_array_and_omits_multilingual_arguments(self):
+        pipe = self.use_pipeline()
+        result = self.call_bridge(language="English", task="transcribe")
+        audio, = pipe.call_args.args
+        self.assertEqual(audio["sampling_rate"], 16000)
+        self.assertEqual(audio["array"].dtype, np.float32)
+        np.testing.assert_array_equal(audio["array"], [-1, 0, 0.5, 32767 / 32768])
+        self.assertEqual(pipe.call_args.kwargs, {})
+        self.assertEqual(result["text"], "synthetic transcript")
+        self.assertEqual(result["metadata"]["adapter"], "transformers-asr")
+        self.assertEqual(float(result["metadata"]["duration_seconds"]), 4 / 16000)
+
+    def test_multilingual_whisper_uses_tokenizer_prompt_ids_on_pipeline_device(self):
+        pipe = self.use_pipeline(multilingual=True)
+        prompt_ids = pipe.tokenizer.get_prompt_ids.return_value
+        self.call_bridge(language="German", task="translate", initial_prompt="Test vocabulary")
+        pipe.tokenizer.get_prompt_ids.assert_called_once_with("Test vocabulary", return_tensors="pt")
+        prompt_ids.to.assert_called_once_with("cpu")
+        self.assertEqual(pipe.call_args.kwargs, {"generate_kwargs": {
+            "task": "translate", "language": "German", "prompt_ids": prompt_ids.to.return_value,
+        }})
+
+    def test_english_whisper_rejects_translation(self):
+        pipe = self.use_pipeline()
+        with self.assertRaisesRegex(ValueError, "English-only Whisper"):
+            self.call_bridge(task="translate")
+        pipe.assert_not_called()
+
+    def test_ctc_transcribes_without_generation_options(self):
+        pipe = self.use_pipeline(model_type="wav2vec2")
+        self.call_bridge()
+        self.assertEqual(pipe.call_args.args[0]["sampling_rate"], 16000)
+        self.assertEqual(pipe.call_args.kwargs, {})
+        pipe.reset_mock()
+        with self.assertRaisesRegex(ValueError, "require a compatible Whisper model"):
+            self.call_bridge(task="translate")
+        pipe.assert_not_called()
+
+    def test_other_sampling_rate_keeps_existing_decoder_path(self):
+        pipe = self.use_pipeline(model_type="wav2vec2", rate=8000)
+        self.call_bridge()
+        pipe.assert_called_once_with(str(self.audio))
+
+    def test_non_browser_pcm_uses_the_optional_audio_probe(self):
+        pipe = self.use_pipeline(model_type="wav2vec2", rate=8000)
+        self.write_wave((0,) * 8000, rate=8000)
+        sample_info = SimpleNamespace(duration=1, format="WAV", subtype="PCM_16", channels=1, samplerate=8000)
+        soundfile = SimpleNamespace(info=Mock(return_value=sample_info))
+        with patch.dict(sys.modules, {"soundfile": soundfile}):
+            self.call_bridge()
+        soundfile.info.assert_called_once_with(str(self.audio))
+        pipe.assert_called_once_with(str(self.audio))
+
+    def test_openai_whisper_keeps_its_native_options(self):
+        weights = self.model / "tiny.pt"
+        weights.touch()
+        model = SimpleNamespace(transcribe=Mock(return_value={"text": "upstream transcript"}))
+        whisper = SimpleNamespace(load_model=Mock(return_value=model))
+        with patch.dict(sys.modules, {"whisper": whisper}):
+            result = self.call_bridge(adapter="openai-whisper", runtime_model_name="tiny", cache_models=False,
+                                      initial_prompt="A name", language="de", task="translate")
+        whisper.load_model.assert_called_once_with(str(weights), device="cpu")
+        np.testing.assert_array_equal(model.transcribe.call_args.args[0], [-1, 0, 0.5, 32767 / 32768])
+        self.assertEqual(model.transcribe.call_args.kwargs, {
+            "fp16": False, "task": "translate", "language": "de", "initial_prompt": "A name",
+        })
+        self.assertEqual(result["text"], "upstream transcript")
+
+    def test_rejects_truncated_pcm_and_configured_limits_before_loading_model(self):
+        loader = self.enterContext(patch.object(bridge, "_get_or_load_pipeline"))
+        with self.assertRaisesRegex(ValueError, "configured size limit"):
+            self.call_bridge(maximum_input_bytes=1)
+        self.audio.write_bytes(self.audio.read_bytes()[:-2])
+        with self.assertRaisesRegex(ValueError, "truncated PCM WAV"):
+            self.call_bridge()
+        self.write_wave((0,) * 16001)
+        with self.assertRaisesRegex(ValueError, "configured duration limit"):
+            self.call_bridge(maximum_audio_seconds=1)
+        self.write_wave(())
+        with self.assertRaisesRegex(ValueError, "no decodable duration"):
+            self.call_bridge()
+        loader.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
