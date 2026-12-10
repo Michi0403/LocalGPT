@@ -7,12 +7,17 @@ namespace LocalGPT.Services;
 
 public sealed partial class GoalExecutionService
 {
+    private bool IsVerifiedWorkbookGoal(string context, string peerId, IEnumerable<string> requiredCapabilities) =>
+        !string.IsNullOrWhiteSpace(peerId) &&
+        requiredCapabilities.Contains(PublisherDocumentDeliveryStore.Capability, StringComparer.OrdinalIgnoreCase) &&
+        string.Equals(ReadDeliveryTarget(context, "WorkbookDeliveryBoundary"), "VerifiedTypedWorkbook", StringComparison.Ordinal) &&
+        Guid.TryParse(ReadDeliveryTarget(context, "SessionId"), out var session) && session != Guid.Empty;
+
     private async Task<bool> RequestWorkbookHandoffAsync(GoalExecutionCheckpoint checkpoint, MultiModelCouncilResult result,
         CancellationToken cancellationToken)
     {
-        if (result.RunId == Guid.Empty || !string.IsNullOrEmpty(result.FailureCode) || string.IsNullOrWhiteSpace(checkpoint.RequestingPeerId) ||
-            !checkpoint.RequiredCapabilities.Contains(PublisherDocumentDeliveryStore.Capability, StringComparer.OrdinalIgnoreCase) ||
-            !string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookDeliveryBoundary"), "VerifiedTypedWorkbook", StringComparison.Ordinal) ||
+        if (result.RunId == Guid.Empty || !string.IsNullOrEmpty(result.FailureCode) ||
+            !IsVerifiedWorkbookGoal(checkpoint.ExternalProjectContextJson, checkpoint.RequestingPeerId, checkpoint.RequiredCapabilities) ||
             !Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"), out var sessionId) || sessionId == Guid.Empty ||
             checkpoint.Receipts.Any(receipt => receipt.Evidence.Any(evidence => evidence.Kind is PendingDeliveryRequest or DispatchedDeliveryRequest &&
                 evidence.CapabilityKey == PublisherDocumentDeliveryStore.Capability)))

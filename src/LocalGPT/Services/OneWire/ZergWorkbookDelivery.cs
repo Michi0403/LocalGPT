@@ -16,6 +16,10 @@ public sealed class ZergWorkbookDelivery(
     PublisherDocumentDeliveryStore deliveries,
     IOrganicDxFunctionSupport organicSupport)
 {
+    internal OneWireWorkItem? RestoreApprovedWorkbook(Guid requestId, Guid? conversationId) =>
+        deliveries.ReadWorkbookForReconciliation(requestId, conversationId) is { } workbook
+            ? spooler.RestoreWorkbook(workbook) : null;
+
     internal Task<bool> ReconcileAsync(OneWireWorkItem workbook, CancellationToken cancellationToken) =>
         deliveries.RequestWorkbookReconciliationAsync(connections, workbook.Request.TargetPeerId,
             workbook.Request.MessageId, workbook.CorrelationId, cancellationToken);
@@ -37,14 +41,17 @@ public sealed class ZergWorkbookDelivery(
         var peerId = envelope.TargetPeerId;
         var work = spooler.Enqueue(envelope, invocation.ConversationId);
 
-        if (deliveries.TryReadWorkbookDispatch(peerId, envelope, out var requestedSessionId))
+        if (!ReferenceEquals(work.Request, envelope))
         {
-            if (work.DocumentBytes is not null || await deliveries.RequestStatusAsync(connections, peerId, operationId,
-                    envelope.CorrelationId, requestedSessionId, typedWorkbook: true, cancellationToken).ConfigureAwait(false))
-                return organicSupport.Queued(work, peerId, envelope.CapabilityKey);
+            if (work.Status == OneWireWorkStatus.Failed &&
+                !await ReconcileAsync(work, cancellationToken).ConfigureAwait(false))
+                return new DxAiFunctionInvocationResult { Status = "Failed", Error = work.Error };
+            return organicSupport.Queued(work, peerId, envelope.CapabilityKey);
         }
-        else if (!ReferenceEquals(work.Request, envelope) ||
-            await connections.SendAsync(peerId, envelope, cancellationToken).ConfigureAwait(false))
+
+        var alreadyRecorded = deliveries.RecordApprovedWorkbook(peerId, envelope, invocation.ConversationId);
+        if (alreadyRecorded ? await ReconcileAsync(work, cancellationToken).ConfigureAwait(false)
+            : await connections.SendAsync(peerId, envelope, cancellationToken).ConfigureAwait(false))
         {
             return organicSupport.Queued(work, peerId, envelope.CapabilityKey);
         }

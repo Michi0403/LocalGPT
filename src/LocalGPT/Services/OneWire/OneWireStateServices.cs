@@ -842,6 +842,8 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
             throw new InvalidDataException($"The returned file does not contain the expected {kind} document parts.");
     }
 
+    OneWireWorkItem IOneWireWorkSpooler.RestoreWorkbook(OneWireWorkItem work) => workItems.GetOrAdd(work.Id, work);
+
     private bool IsTypedWorkbook(OneWireWorkItem item) => item.ApprovedWorkbookParametersSha256 is not null;
 
     private void VerifyTypedWorkbook(OneWireWorkItem item, byte[] bytes)

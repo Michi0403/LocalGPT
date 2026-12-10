@@ -550,12 +550,12 @@ public sealed class ReadOrganicPluginWorkResultFunction(IOneWireWorkSpooler spoo
             logger.LogInformation("Organic work-result read DXFunction started.");
             if (!Guid.TryParse(organicSupport.GetString(request.Parameters, "workItemId"), out var id))
                 return organicSupport.Invalid("A valid workItemId is required.");
-            var item = spooler.Get(id);
+            var reconcileRequested = request.Parameters.TryGetProperty("reconcile", out var reconcile) && reconcile.ValueKind == JsonValueKind.True;
+            var item = spooler.Get(id) ?? (reconcileRequested ? workbookDelivery.RestoreApprovedWorkbook(id, request.ConversationId) : null);
             if (item?.DocumentConversationId is Guid owner && request.ConversationId != owner)
                 return organicSupport.Invalid("This document belongs to a different LocalGPT conversation.");
             bool? reconciliationRequested = null;
-            if (item?.ApprovedWorkbookParametersSha256 is not null &&
-                request.Parameters.TryGetProperty("reconcile", out var reconcile) && reconcile.ValueKind == JsonValueKind.True)
+            if (item?.ApprovedWorkbookParametersSha256 is not null && reconcileRequested)
                 reconciliationRequested = await workbookDelivery.ReconcileAsync(item, cancellationToken).ConfigureAwait(false);
             return item is null
                 ? new DxAiFunctionInvocationResult { Status = "NotFound", Error = "The 1-Wire work item was not found or expired." }

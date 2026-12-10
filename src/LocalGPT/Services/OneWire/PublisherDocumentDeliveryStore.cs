@@ -38,12 +38,21 @@ public sealed class PublisherDocumentDeliveryStore
         protector = protection.CreateProtector("LocalGPT.OneWire.PublisherDocumentDeliveries.v1");
     }
 
-    internal void RecordOutgoing(string peerId, OneWireEnvelope request)
+    internal void RecordOutgoing(string peerId, OneWireEnvelope request) => RecordDispatch(peerId, request);
+
+    internal bool RecordApprovedWorkbook(string peerId, OneWireEnvelope request, Guid? conversationId) =>
+        RecordDispatch(peerId, request, claimedWorkbook: true, conversationId);
+
+    private bool RecordDispatch(string peerId, OneWireEnvelope request, bool claimedWorkbook = false, Guid? conversationId = null)
     {
         if (request.MessageType != OneWireMessageType.Invoke || request.CapabilityKey != Capability ||
             !string.Equals(request.SourcePeerId, "localgpt", StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(peerId, request.TargetPeerId, StringComparison.OrdinalIgnoreCase))
-            return;
+        {
+            if (claimedWorkbook)
+                throw new InvalidOperationException("The approved workbook does not have a valid request and receiver.");
+            return false;
+        }
 
         if (request.MessageId == Guid.Empty || request.CorrelationId == Guid.Empty ||
             request.Properties is null || !request.Properties.TryGetValue("Parameters", out var parameters) ||
@@ -62,31 +71,57 @@ public sealed class PublisherDocumentDeliveryStore
         var attempt = decision is null ? null : new ZergAttempt(request.MessageId, decision.Id, null,
             "delivery", "dispatched", DateTimeOffset.UtcNow);
         var expected = new Delivery(request.MessageId, request.CorrelationId, peerId, requestedSession, null,
-            decision, attempt, decision is null ? null : workbookPolicy.Hash(parameters));
+            decision, attempt, decision is null ? null : workbookPolicy.Hash(parameters),
+            WorkbookOwnerRecorded: claimedWorkbook, ConversationId: conversationId);
+        if (claimedWorkbook && decision is null)
+            throw new InvalidOperationException("The approved operation does not contain a typed workbook.");
         lock (gate)
         {
             var existing = Read(request.MessageId);
             if (existing is null)
+            {
                 Write(expected, overwrite: false);
-            else if (existing.CorrelationId != expected.CorrelationId || existing.RequestedSessionId != requestedSession ||
+                return false;
+            }
+            if (!Matches(existing, peerId, expected.CorrelationId, requestedSession) ||
                 existing.ApprovedPayloadSha256 != expected.ApprovedPayloadSha256 ||
-                !string.Equals(existing.PeerId, peerId, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The original document creation request already has a different owner.");
+                (claimedWorkbook && existing.WorkbookOwnerRecorded && existing.ConversationId != conversationId))
+                throw new InvalidOperationException("The original document creation request already has a different owner or payload.");
+            if (claimedWorkbook && !existing.WorkbookOwnerRecorded)
+                Write(existing with { WorkbookOwnerRecorded = true, ConversationId = conversationId }, overwrite: true);
+            return true;
         }
     }
 
-    internal bool TryReadWorkbookDispatch(string peerId, OneWireEnvelope request, out Guid requestedSessionId)
+    internal OneWireWorkItem? ReadWorkbookForReconciliation(Guid id, Guid? conversationId)
     {
         lock (gate)
         {
-            var existing = Read(request.MessageId);
-            requestedSessionId = existing?.RequestedSessionId ?? Guid.Empty;
-            if (existing is null)
-                return false;
-            if (!Matches(existing, peerId, request.CorrelationId, requestedSessionId) || existing.Decision is null ||
-                existing.ApprovedPayloadSha256 != workbookPolicy.Hash(request.Properties!["Parameters"]))
-                throw new InvalidOperationException("The approved workbook operation already has different parameters or a different destination.");
-            return true;
+            var delivery = Read(id);
+            if (delivery is not { WorkbookOwnerRecorded: true, ApprovedPayloadSha256: { } parametersHash } ||
+                delivery.ConversationId != conversationId || delivery.Decision is null)
+                return null;
+            return new OneWireWorkItem
+            {
+                Id = delivery.RequestMessageId,
+                CorrelationId = delivery.CorrelationId,
+                SourcePeerId = "localgpt",
+                CapabilityKey = Capability,
+                RequestType = OneWireMessageType.Invoke,
+                Status = OneWireWorkStatus.Running,
+                DocumentConversationId = conversationId,
+                ApprovedDocumentKind = "spreadsheet",
+                ApprovedWorkbookParametersSha256 = parametersHash,
+                Request = new OneWireEnvelope
+                {
+                    MessageId = delivery.RequestMessageId,
+                    CorrelationId = delivery.CorrelationId,
+                    SourcePeerId = "localgpt",
+                    TargetPeerId = delivery.PeerId,
+                    CapabilityKey = Capability,
+                    MessageType = OneWireMessageType.Invoke
+                }
+            };
         }
     }
 
@@ -335,5 +370,5 @@ public sealed class PublisherDocumentDeliveryStore
 
     private sealed record Delivery(Guid RequestMessageId, Guid CorrelationId, string PeerId, Guid RequestedSessionId,
         Receipt? Receipt, AcornDecision? Decision = null, ZergAttempt? Attempt = null, string? ApprovedPayloadSha256 = null,
-        bool WorkbookFileVerified = false);
+        bool WorkbookFileVerified = false, bool WorkbookOwnerRecorded = false, Guid? ConversationId = null);
 }

@@ -358,6 +358,9 @@ public interface IOneWireWorkSpooler
     /// <param name="documentConversationId">Local conversation that owns the returned Office file.</param>
     OneWireWorkItem Enqueue(OneWireEnvelope envelope, Guid? documentConversationId = null);
 
+    /// <summary>Restores an already approved outbound workbook locally without sending another creation request.</summary>
+    internal OneWireWorkItem RestoreWorkbook(OneWireWorkItem work);
+
     /// <summary>Notifies the owning conversation that an Office file is available.</summary>
     event Action<Guid>? DocumentAvailable;
     /// <summary>

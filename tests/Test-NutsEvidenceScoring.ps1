@@ -615,6 +615,24 @@ if (args.Length > 2 && args[2] != "-")
     Require((bool)attributeWorkbook.Invoke(documentStore, [workbookId, owningCouncilRun, storyPublisherPeer, workbookId, documentSession])! &&
         !(bool)attributeWorkbook.Invoke(documentStore, [workbookId, Guid.NewGuid(), storyPublisherPeer, workbookId, documentSession])!,
         "Restart and repeated observation preserve the originally attributed Council run.");
+    var confirmWorkbookOwner = documentDeliveryType.GetMethod("RecordApprovedWorkbook", storyMethods)!;
+    var restoreWorkbook = documentDeliveryType.GetMethod("ReadWorkbookForReconciliation", storyMethods)!;
+    SetWorkbookRequest("Inventory");
+    Require(restoreWorkbook.Invoke(documentStore, [workbookId, null]) is null,
+        "A legacy receipt with unknown conversation ownership cannot restore a work item.");
+    Require((bool)confirmWorkbookOwner.Invoke(documentStore, [storyPublisherPeer, workbookOutbound, documentSession])!,
+        "An exact approved replay can bind the existing request to its authorized conversation.");
+    documentStore = OpenDocumentDelivery();
+    Require(restoreWorkbook.Invoke(documentStore, [workbookId, Guid.NewGuid()]) is null &&
+        restoreWorkbook.Invoke(documentStore, [workbookId, null]) is null,
+        "After restart, a workbook cannot be recovered into a different or unspecified conversation.");
+    var restoredItem = restoreWorkbook.Invoke(documentStore, [workbookId, documentSession])!;
+    var restoreType = restoredItem.GetType();
+    var restoredEnvelope = restoreType.GetProperty("Request")!.GetValue(restoredItem)!;
+    Require((Guid)restoreType.GetProperty("Id")!.GetValue(restoredItem)! == workbookId &&
+        restoreType.GetProperty("DocumentBytes")!.GetValue(restoredItem) is null &&
+        storyEnvelopeType.GetProperty("Properties")!.GetValue(restoredEnvelope) is null,
+        "The restored workbook retains the operation identity without storing cells or claiming a new download.");
     var lookupWorkbook = documentDeliveryType.GetMethod("RequestWorkbookReconciliationAsync", storyMethods)!;
     var connectionFixture = DispatchProxy.Create(lookupWorkbook.GetParameters()[0].ParameterType, typeof(WorkbookStatusFixture));
     var workbookStatus = (WorkbookStatusFixture)connectionFixture;

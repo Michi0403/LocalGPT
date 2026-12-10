@@ -213,11 +213,16 @@ public sealed partial class GoalExecutionService(
         if (models.Count == 0)
             missing.Add("CouncilParticipants");
 
-        var workflowOwnsDelivery = request.PreserveSelectedTeam && selected is not null &&
-            selected.RequiredCompletedFunctions.Count > 0 && selected.WorkflowSteps.Count(step => step.IsEnabled) > 1;
+        // The signed caller specified one receiving editor and artifact. The selected Council can reason about
+        // that task without letting a planning response add unrelated teams or additional external effects.
+        var scopedWorkbook = IsVerifiedWorkbookGoal(request.CouncilRequest.ExternalProjectContextJson,
+            request.RequestingPeerId, requiredCapabilities);
+        var workflowOwnsDelivery = scopedWorkbook || (request.PreserveSelectedTeam && selected is not null &&
+            selected.RequiredCompletedFunctions.Count > 0 && selected.WorkflowSteps.Count(step => step.IsEnabled) > 1);
         var semantic = workflowOwnsDelivery ? null : await TrySemanticPlanAsync(text, request, configuredTeams, functions, skills,
             models, cancellationToken).ConfigureAwait(false);
-        var source = workflowOwnsDelivery ? "ConfiguredWorkflow" : semantic is null ? "CatalogFallback" : "ModelSemantic";
+        var source = scopedWorkbook ? "ConfiguredWorkbookDelivery" :
+            workflowOwnsDelivery ? "ConfiguredWorkflow" : semantic is null ? "CatalogFallback" : "ModelSemantic";
         var staffableKeys = configuredTeams.Where(team => staffing.CanStaff(team, Math.Max(availableModelCount, models.Count)))
             .Select(team => team.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!request.PreserveSelectedTeam && semantic is not null)
