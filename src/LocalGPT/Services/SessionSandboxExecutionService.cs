@@ -16,7 +16,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
 {
     private const int MaximumConcurrentRuns = 3;
     private const int MaximumSourceCharacters = 160_000;
-    private const int MaximumCapturedCharactersPerStream = 65_536;
+    internal const int MaximumCapturedCharactersPerStream = 65_536;
     private const int ExecutionSeconds = 120;
     private const int MaximumSavedRuns = 200;
 

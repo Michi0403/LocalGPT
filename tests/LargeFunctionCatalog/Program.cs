@@ -85,6 +85,7 @@ internal static class LargeFunctionCatalog
         try
         {
             using var provider = services.BuildServiceProvider();
+            await VerifySandboxOutputApprovalAsync(provider.GetRequiredService<IDxAiFunctionJsonService>());
             var owned = provider.GetRequiredService<IUserDxAiFunctionService>();
             var catalog = provider.GetRequiredService<IDxAiFunctionCatalogService>();
             var registry = provider.GetRequiredService<IDxAiFunctionRegistry>();
@@ -270,6 +271,47 @@ internal static class LargeFunctionCatalog
         await Send(exact, oversizedPrompt, 3008);
         Check(budgets[^1] == (12000, 3008 + 2048), "exact requests preserve context, visible output and the default thinking reserve");
         Console.WriteLine($"Passed F20 transport: {captures[0].Length} approved schemas, {captures[1].Length} compact brokers, strict native/textual fallback, scoped resolution, all three individually hidden broker controls.");
+    }
+
+    private static async Task VerifySandboxOutputApprovalAsync(IDxAiFunctionJsonService json)
+    {
+        var requests = new List<SessionSandboxRunRequest>();
+        var python = new SessionSandboxLanguage("python", "hyperlight", "Python", "python", ".py");
+        var backend = FixtureProxy.Create<ISessionSandboxExecutionService>((name, args) =>
+        {
+            if (name == "get_Languages")
+                return new[] { python };
+            if (name != "Start")
+                throw new UnexpectedMethodException(name);
+            var request = (SessionSandboxRunRequest)args![0]!;
+            requests.Add(request);
+            return new SessionSandboxRunSnapshot
+            {
+                RunId = Guid.NewGuid(), SessionId = request.SessionId, ProviderId = python.ProviderId,
+                LanguageKey = python.Key, Runtime = python.Runtime, Status = "Queued", StartedUtc = DateTimeOffset.UtcNow
+            };
+        });
+        var function = new RunSessionSandboxFunction(backend, json, NullLogger<RunSessionSandboxFunction>.Instance);
+        using var schema = JsonDocument.Parse(function.Descriptor.ParameterSchemaJson);
+        Check(schema.RootElement.GetProperty("properties").TryGetProperty("expectedStandardOutput", out _),
+            "The reviewed sandbox function advertises exact stdout checking.");
+        var supplied = JsonSerializer.SerializeToElement(new { languageKey = "python", source = "print(10)", expectedStandardOutput = "10" });
+        var denied = await function.InvokeAsync(new DxAiFunctionInvocationRequest { Parameters = supplied });
+        Check(denied.Status == "HumanApprovalRequired" && requests.Count == 0,
+            "Supplying stdout does not grant authorization to run the guest.");
+        foreach (var parameters in new[]
+        {
+            supplied,
+            JsonSerializer.SerializeToElement(new { languageKey = "python", source = "pass", expectedStandardOutput = "" }),
+            JsonSerializer.SerializeToElement(new { languageKey = "python", source = "pass" })
+        })
+        {
+            var queued = await function.InvokeAsync(new DxAiFunctionInvocationRequest { Parameters = parameters, UserConfirmed = true });
+            Check(queued.Succeeded, "The reviewed DX function submits the source to the sandbox backend.");
+        }
+        Check(requests.Select(item => item.ExpectedStandardOutput).SequenceEqual(new string?[] { "10", "", null }),
+            "The requested check, an empty-output check, and absence of verification stay distinct.");
+        Console.WriteLine("Passed Hyperlight DX stdout contract: approval, exact comparison, blank comparison, and unchanged unchecked invocation.");
     }
 
     private static void Check(bool success, string label)
