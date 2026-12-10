@@ -53,6 +53,10 @@ public interface IModelTrainingService
     Task<string> TrainImageLoraAsync(ModelTrainingImageLoraRequest request, IChatUploadWorkspaceService uploads,
         bool userConfirmed, CancellationToken cancellationToken = default);
 
+    /// <summary>Trains and independently reloads one approved Whisper adapter from exact workspace recordings and transcripts.</summary>
+    Task<string> TrainWhisperLoraAsync(ModelTrainingWhisperLoraRequest request, IChatUploadWorkspaceService uploads,
+        bool userConfirmed, CancellationToken cancellationToken = default);
+
     /// <summary>Returns served routes and registered checkpoints without loading model weights.</summary>
     Task<IReadOnlyList<ModelTrainingCatalogEntry>> GetCatalogAsync(CancellationToken cancellationToken = default);
 

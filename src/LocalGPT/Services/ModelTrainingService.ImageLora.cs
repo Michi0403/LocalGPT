@@ -61,81 +61,47 @@ public sealed partial class ModelTrainingService
             inputReceipts.GroupBy(sample => sample.Family, StringComparer.OrdinalIgnoreCase).Any(group => group.Select(sample => sample.Evaluation).Distinct().Count() > 1))
             throw new InvalidOperationException("Images must be distinct, and image caption and family boundaries must keep training and held-out pairs separate.");
 
-        var root = ResolveTrainingRoot();
-        var userRoot = Path.GetFullPath(paths.GetLayout().UserDataRoot);
-        if (!platform.IsSameOrDescendantPath(userRoot, root) || platform.PathsEqual(userRoot, root)
-            || platform.IsSameOrDescendantPath(root, model.LocalPath) || platform.IsSameOrDescendantPath(model.LocalPath, root))
-            throw new InvalidOperationException("Training requires a private job root separate from the model installation.");
-        var attemptId = Guid.NewGuid();
-        var attempt = Path.Combine(root, $"image-lora-{attemptId:N}", "attempts", attemptId.ToString("N"));
-        Directory.CreateDirectory(root);
-        imageDeployments.EnsureRegular(userRoot, root, expectDirectory: true);
-        Directory.CreateDirectory(attempt);
-        var ownerId = Guid.NewGuid();
-        using var ownerLease = new FileStream(Path.Combine(attempt, $"owner-{ownerId:N}.lock"), FileMode.CreateNew,
-            FileAccess.ReadWrite, FileShare.None);
-        var submittedAtUtc = DateTime.UtcNow;
-        DateTime? startedAtUtc = null;
-        int? trainerExitCode = null;
-        var statePath = Path.Combine(attempt, "attempt.json");
-        var output = Path.Combine(attempt, "output");
-        var inputs = Path.Combine(attempt, "inputs");
-        var configPath = Path.Combine(attempt, "image-lora-config.json");
-        Directory.CreateDirectory(inputs);
-
-        async Task WriteStateAsync(string status)
-        {
-            var temporary = statePath + ".tmp";
-            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(new
+        return await RunManagedMediaTrainingAsync(ImageLoraRecipe, "image-lora", model.LocalPath,
+            async (job, token) =>
             {
-                attemptId, ownerId, status, submittedAtUtc, startedAtUtc, updatedAtUtc = DateTime.UtcNow,
-                trainerExitCode, trainingKind = ImageLoraRecipe
-            }), CancellationToken.None).ConfigureAwait(false);
-            File.Move(temporary, statePath, overwrite: true);
-        }
-
-        await WriteStateAsync("queued").ConfigureAwait(false);
-        try
-        {
-            var staged = new List<object>();
-            for (var index = 0; index < samples.Count; index++)
+                var staged = new List<object>();
+                for (var index = 0; index < samples.Count; index++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var sample = samples[index];
+                    var input = await StageMediaInputAsync(workspace, sample.RelativePath, sample.ImageSha256,
+                        Path.Combine(job.Inputs, $"image-{index}"), options.MaximumImageBytes, token).ConfigureAwait(false);
+                    staged.Add(new { image = input, caption = sample.Caption, evaluation = sample.Evaluation });
+                }
+                await File.WriteAllTextAsync(job.Configuration, JsonSerializer.Serialize(new
+                {
+                    resolution = options.Resolution, max_steps = options.MaxSteps, lora_rank = options.LoraRank,
+                    learning_rate = options.LearningRate, device = options.Device, seed = options.Seed,
+                    maximum_decoded_pixels = options.MaximumDecodedPixels, verification_steps = options.VerificationSteps,
+                    guidance_scale = options.GuidanceScale, base_model = model.LocalPath, output_dir = job.Output, samples = staged
+                }), token).ConfigureAwait(false);
+            },
+            async (job, report, token) =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var sample = samples[index];
-                var input = await StageImageInputAsync(workspace, sample, inputs, index, options.MaximumImageBytes,
-                    cancellationToken).ConfigureAwait(false);
-                staged.Add(new { image = input, caption = sample.Caption, evaluation = sample.Evaluation });
-            }
-            await File.WriteAllTextAsync(configPath, JsonSerializer.Serialize(new
-            {
-                resolution = options.Resolution, max_steps = options.MaxSteps, lora_rank = options.LoraRank,
-                learning_rate = options.LearningRate, device = options.Device, seed = options.Seed,
-                maximum_decoded_pixels = options.MaximumDecodedPixels, verification_steps = options.VerificationSteps,
-                guidance_scale = options.GuidanceScale, base_model = model.LocalPath, output_dir = output, samples = staged
-            }), cancellationToken).ConfigureAwait(false);
-            return await pythonJobs.RunPackagedTrainingAsync(async (report, token) =>
-            {
-                startedAtUtc = DateTime.UtcNow;
-                await WriteStateAsync("running").ConfigureAwait(false);
                 var trainer = ResolveTrainerScript();
                 var worker = Path.Combine(Path.GetDirectoryName(trainer)!, "localgpt_image_lora.py");
                 var trainerHash = await HashTrainingFileAsync(trainer, token).ConfigureAwait(false);
                 var workerHash = await HashTrainingFileAsync(worker, token).ConfigureAwait(false);
-                var configHash = await HashTrainingFileAsync(configPath, token).ConfigureAwait(false);
+                var configHash = await HashTrainingFileAsync(job.Configuration, token).ConfigureAwait(false);
                 var baseFiles = await imageDeployments.InspectCheckpointAsync(model.LocalPath, token).ConfigureAwait(false);
                 var timeout = TimeSpan.FromSeconds(runtimePolicy.GetInt("ModelTrainingTrainTimeoutSeconds"));
-                var training = await RunTrainerAsync(["train-image-lora", configPath], timeout,
+                var training = await RunTrainerAsync(["train-image-lora", job.Configuration], timeout,
                     "ModelTrainingTrainTimeoutSeconds", token, report, offline: true).ConfigureAwait(false);
-                trainerExitCode = training.ExitCode;
+                job.TrainerExitCode = training.ExitCode;
                 var trained = JsonNode.Parse(ParseTrainerResult("image LoRA training", training.ExitCode, training.LastLine))!.AsObject();
                 if (trained["status"]?.GetValue<string>() != "media_adapter_saved" || trained["observed_steps"]?.GetValue<int>() != options.MaxSteps)
                     throw new InvalidOperationException("The trained image adapter and optimizer step count could not be verified.");
 
-                var adapterFile = Path.Combine(output, "pytorch_lora_weights.safetensors");
-                imageDeployments.EnsureRegular(output, adapterFile, expectDirectory: false);
+                var adapterFile = Path.Combine(job.Output, "pytorch_lora_weights.safetensors");
+                imageDeployments.EnsureRegular(job.Output, adapterFile, expectDirectory: false);
                 var adapterHash = await HashTrainingFileAsync(adapterFile, token).ConfigureAwait(false);
                 report(new PythonTrainingProgress("Reloading the saved adapter against the pinned checkpoint", null, null));
-                var verification = await RunTrainerAsync(["verify-image-lora", configPath], timeout,
+                var verification = await RunTrainerAsync(["verify-image-lora", job.Configuration], timeout,
                     "ModelTrainingTrainTimeoutSeconds", token, offline: true).ConfigureAwait(false);
                 var verified = JsonNode.Parse(ParseTrainerResult("image LoRA reload", verification.ExitCode, verification.LastLine))!.AsObject();
                 if (verified["status"]?.GetValue<string>() != "media_adapter_render_verified" ||
@@ -149,68 +115,37 @@ public sealed partial class ModelTrainingService
                 {
                     var baseline = $"base-{index + 1}.png";
                     var adapted = $"adapted-{index + 1}.png";
-                    var baselinePath = Path.Combine(output, baseline);
-                    var adaptedPath = Path.Combine(output, adapted);
-                    imageDeployments.EnsureRegular(output, baselinePath, expectDirectory: false);
-                    imageDeployments.EnsureRegular(output, adaptedPath, expectDirectory: false);
+                    var baselinePath = Path.Combine(job.Output, baseline);
+                    var adaptedPath = Path.Combine(job.Output, adapted);
+                    imageDeployments.EnsureRegular(job.Output, baselinePath, expectDirectory: false);
+                    imageDeployments.EnsureRegular(job.Output, adaptedPath, expectDirectory: false);
                     renders.Add(new(options.Seed + index, new(baseline, await HashTrainingFileAsync(baselinePath, token).ConfigureAwait(false)),
                         new(adapted, await HashTrainingFileAsync(adaptedPath, token).ConfigureAwait(false))));
                 }
 
                 if (!baseFiles.SequenceEqual(await imageDeployments.InspectCheckpointAsync(model.LocalPath, token).ConfigureAwait(false))
                     || adapterHash != await HashTrainingFileAsync(adapterFile, token).ConfigureAwait(false)
-                    || configHash != await HashTrainingFileAsync(configPath, token).ConfigureAwait(false)
+                    || configHash != await HashTrainingFileAsync(job.Configuration, token).ConfigureAwait(false)
                     || trainerHash != await HashTrainingFileAsync(trainer, token).ConfigureAwait(false)
                     || workerHash != await HashTrainingFileAsync(worker, token).ConfigureAwait(false))
                     throw new InvalidOperationException("Training inputs, worker, or adapter changed during the attempt.");
 
                 var receipt = JsonSerializer.Serialize(new
                 {
-                    AttemptId = attemptId, Recipe = ImageLoraRecipe, ApplicationRevision = typeof(ModelTrainingService).Assembly
+                    AttemptId = job.Id, Recipe = ImageLoraRecipe, ApplicationRevision = typeof(ModelTrainingService).Assembly
                         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
                     Model = model.ModelId, model.InstallationId, model.Revision, BaseFiles = baseFiles, Inputs = inputReceipts,
                     ConfigurationSha256 = configHash, TrainerSha256 = trainerHash, WorkerSha256 = workerHash,
                     Adapter = new CheckpointFileReceipt(Path.GetFileName(adapterFile), adapterHash),
                     Renders = renders, Training = trained, IndependentVerification = verified, Assessment = "QualityUnqualified"
                 });
-                await File.WriteAllTextAsync(Path.Combine(attempt, "provenance.json"), receipt, token).ConfigureAwait(false);
-                await WriteStateAsync("completed").ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(job.Folder, "provenance.json"), receipt, token).ConfigureAwait(false);
                 return JsonSerializer.Serialize(new
                 {
-                    attemptId, status = "media_adapter_render_verified", model.ModelId, model.Revision, adapterPath = adapterFile,
-                    adapterSha256 = adapterHash, renders, evidenceFolder = attempt, quality = "unqualified"
+                    attemptId = job.Id, status = "media_adapter_render_verified", model.ModelId, model.Revision, adapterPath = adapterFile,
+                    adapterSha256 = adapterHash, renders, evidenceFolder = job.Folder, quality = "unqualified"
                 });
-            }, cancellationToken, attemptId).ConfigureAwait(false);
-        }
-        catch (Exception exception)
-        {
-            try
-            {
-                await WriteStateAsync(exception is OperationCanceledException ? "cancelled" : "failed").ConfigureAwait(false);
-            }
-            catch (Exception stateException)
-            {
-                logger.LogWarning("Could not save terminal image training attempt {AttemptId} ({ErrorType}).",
-                    attemptId, stateException.GetType().Name);
-            }
-            throw;
-        }
-        finally
-        {
-            // Approved captions and image copies are private worker inputs. Persist their digests and evidence.
-            foreach (var path in new[] { inputs, configPath })
-            {
-                try
-                {
-                    if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
-                    else File.Delete(path);
-                }
-                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogWarning("Could not clear private training inputs for attempt {AttemptId}.", attemptId);
-                }
-            }
-        }
+            }, cancellationToken).ConfigureAwait(false);
     }
 
     private string? GetImageLoraCheckpointProblem(LocalAiModelInstallation model)
@@ -257,33 +192,4 @@ public sealed partial class ModelTrainingService
     private bool IsHexDigest(string? hash, int length) =>
         hash?.Length == length && hash.All(Uri.IsHexDigit);
 
-    private async Task<string> StageImageInputAsync(string workspace, ModelTrainingImageLoraSample sample, string inputs,
-        int index, long maximumBytes, CancellationToken cancellationToken)
-    {
-        if (Path.IsPathRooted(sample.RelativePath) || sample.RelativePath.Contains('\\') ||
-            sample.RelativePath.Split('/').Any(piece => piece is "" or "." or ".."))
-            throw new InvalidOperationException("Approved images require a workspace-relative file path.");
-        var source = Path.GetFullPath(Path.Combine(workspace, sample.RelativePath));
-        imageDeployments.EnsureRegular(workspace, source, expectDirectory: false);
-        var length = new FileInfo(source).Length;
-        if (length <= 0 || length > maximumBytes)
-            throw new InvalidOperationException("An approved image falls outside the configured upload size.");
-        var destination = Path.Combine(inputs, $"image-{index}");
-        await using (var read = File.OpenRead(source))
-        await using (var write = File.Create(destination))
-        {
-            var buffer = new byte[65536];
-            var remaining = maximumBytes;
-            while (await read.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) is var count && count != 0)
-            {
-                remaining -= count;
-                if (remaining < 0) throw new InvalidOperationException("An approved image grew beyond the configured upload size.");
-                await write.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
-            }
-        }
-        if (!string.Equals(await HashTrainingFileAsync(destination, cancellationToken).ConfigureAwait(false),
-            sample.ImageSha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("The bytes of an approved image changed before training.");
-        return destination;
-    }
 }

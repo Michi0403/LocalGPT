@@ -37,3 +37,16 @@ public sealed class GraftImageLoraDeploymentRequest
     public string AdapterSha256 { get; set; } = string.Empty;
     public bool Active { get; set; }
 }
+
+/// <summary>One reviewed local WAV, its exact bytes and its training or held-out role.</summary>
+public sealed record ModelTrainingWhisperLoraSample(string RelativePath, string AudioSha256, string Transcript, string Family, bool Evaluation);
+
+/// <summary>Exact inputs for one approved offline multilingual Whisper LoRA attempt.</summary>
+public sealed class ModelTrainingWhisperLoraRequest
+{
+    public string CheckpointInstallationId { get; set; } = string.Empty;
+    public string CheckpointRevision { get; set; } = string.Empty;
+    public string WorkspaceName { get; set; } = string.Empty;
+    public string Language { get; set; } = string.Empty;
+    public IReadOnlyList<ModelTrainingWhisperLoraSample> Samples { get; set; } = [];
+}

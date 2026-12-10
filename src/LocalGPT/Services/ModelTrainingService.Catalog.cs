@@ -34,6 +34,17 @@ public sealed partial class ModelTrainingService
                 continue;
             }
 
+            if (model.Capabilities.Contains(LocalAiCapability.SpeechRecognition))
+            {
+                var options = runtimePolicy.GetJson<WhisperLoraOptions>("ModelTrainingWhisperLoraOptionsJson");
+                var compatible = MatchesWhisperCheckpoint(model, options) && File.Exists(Path.Combine(model.LocalPath, "model.safetensors"));
+                result.Add(new(model.ModelId, "Managed checkpoint", null, null, null, model.InstallationId, model.Revision,
+                    compatible ? "whisper_lora_metadata_compatible" : "checkpoint_unsupported",
+                    compatible ? "Use localgpt.training.whisper-lora.run for approved WAV and transcript pairs. The worker verifies the exact multilingual Whisper weights."
+                        : "Speech LoRA requires the supported multilingual Whisper Hub revision installed for Transformers ASR."));
+                continue;
+            }
+
             var problem = GetCheckpointProblem(model.LocalPath, model);
             result.Add(new(model.ModelId, "Managed checkpoint", null, null, null, model.InstallationId,
                 model.Revision, problem is null ? "checkpoint_available" : "checkpoint_unsupported",
