@@ -134,6 +134,20 @@ public sealed class PublisherMediaDeliveryService
 
         try
         {
+            PublisherGraftMediaProvenance? graft = null;
+            if (job.Metadata.ContainsKey("graft_deployment_id") || job.Metadata.ContainsKey("graft_checkpoint_sha256") ||
+                job.Metadata.ContainsKey("graft_adapter_sha256"))
+            {
+                var checkpointHash = job.Metadata.GetValueOrDefault("graft_checkpoint_sha256");
+                var adapterHash = job.Metadata.GetValueOrDefault("graft_adapter_sha256");
+                if (result.FunctionName != "localai.image.generate" ||
+                    !Guid.TryParseExact(job.Metadata.GetValueOrDefault("graft_deployment_id"), "N", out var deploymentId) || deploymentId == Guid.Empty ||
+                    checkpointHash is not { Length: 64 } || !checkpointHash.All(char.IsAsciiHexDigit) ||
+                    adapterHash is not { Length: 64 } || !adapterHash.All(char.IsAsciiHexDigit) ||
+                    job.ArtifactSha256 is not { Length: 64 } || !job.ArtifactSha256.All(char.IsAsciiHexDigit))
+                    throw new InvalidDataException("The trained image generation receipt is missing verified deployment or artifact identity.");
+                graft = new PublisherGraftMediaProvenance(deploymentId, checkpointHash, adapterHash);
+            }
             var artifact = artifacts.Resolve(job.ArtifactId, job.ArtifactFileName);
             if (artifact?.ContentType != contentType || artifact.Length <= 0) return;
             lock (gate)
@@ -143,7 +157,7 @@ public sealed class PublisherMediaDeliveryService
                 if (delivery is not null && delivery.ContentType == contentType && delivery.Artifact is null)
                     Save(correlationId, delivery with
                     {
-                        Artifact = new PublisherMediaDeliveryArtifact(artifact.ArtifactId, artifact.FileName, artifact.Length, job.ArtifactSha256)
+                        Artifact = new PublisherMediaDeliveryArtifact(artifact.ArtifactId, artifact.FileName, artifact.Length, job.ArtifactSha256, graft)
                     });
             }
         }
@@ -221,7 +235,8 @@ public sealed class PublisherMediaDeliveryService
             return new("Unavailable");
         }
 
-        return new("Ready", artifact.ArtifactId, artifact.FileName, artifact.ContentType, artifact.Length, request.Offset, data, published.Sha256);
+        return new("Ready", artifact.ArtifactId, artifact.FileName, artifact.ContentType, artifact.Length, request.Offset, data,
+            published.Sha256, published.Graft);
     }
 
     private Dictionary<Guid, PublisherMediaDeliveryRegistration> Load()
