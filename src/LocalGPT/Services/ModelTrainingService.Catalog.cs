@@ -25,6 +25,18 @@ public sealed partial class ModelTrainingService
         foreach (var model in runtime.GetInstalledModels().OrderBy(item => item.ModelId, StringComparer.OrdinalIgnoreCase))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var videoMode = videoDeployments?.InspectMode(model);
+            if (videoMode is not null || model.Capabilities.Contains(LocalAiCapability.TextToVideo) ||
+                model.Capabilities.Contains(LocalAiCapability.ImageToVideo))
+            {
+                var videoProblem = videoMode is null ? "This video checkpoint is outside the maintained CogVideoX v1 architecture."
+                    : videoDeployments?.CheckpointProblem(model, videoMode);
+                result.Add(new(model.ModelId, "Managed checkpoint", null, null, null, model.InstallationId, model.Revision,
+                    videoProblem is null ? "video_lora_metadata_compatible" : "checkpoint_unsupported",
+                    videoProblem ?? $"CogVideoX {videoMode} metadata and weights found. Use localgpt.training.video-lora.run with the matching mode."));
+                continue;
+            }
+
             if (model.Capabilities.Contains(LocalAiCapability.ImageGeneration) || File.Exists(Path.Combine(model.LocalPath, "model_index.json")))
             {
                 var imageProblem = GetImageLoraCheckpointProblem(model);

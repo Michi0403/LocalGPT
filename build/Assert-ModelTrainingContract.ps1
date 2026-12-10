@@ -63,6 +63,10 @@ foreach ($function in @('ModelTrainingIdentityPrepareFunction', 'ModelTrainingDx
         'ApprovalRequiredBeforeCompletion: true', 'SupportsAutomaticInvocation: false', 'IsReadOnly: false'
     )
 }
+Assert-SourceTokens 'src/LocalGPT/Services/GraftVideoLoraFunctions.cs' @(
+    'localgpt.training.video-lora.run', 'localgpt.training.video-lora.deploy', 'RequiresHumanConfirmation: true',
+    'SupportsDeferredApprovalRequest: true', 'ApprovalRequiredBeforeCompletion: true', 'SupportsAutomaticInvocation: false'
+)
 Assert-SourceTokens 'src/LocalGPT/Services/ModelTrainingProbeFunction.cs' @('IsReadOnly: true', 'RequiresHumanConfirmation: false')
 Assert-SourceTokens 'src/LocalGPT/Services/ModelTrainingCatalogFunction.cs' @('IsReadOnly: true', 'RequiresHumanConfirmation: false')
 Assert-SourceTokens 'src/LocalGPT/Services/ModelTrainingService.DxEvaluation.cs' @(

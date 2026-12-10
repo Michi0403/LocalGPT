@@ -140,12 +140,12 @@ public sealed class PublisherMediaDeliveryService
             {
                 var checkpointHash = job.Metadata.GetValueOrDefault("graft_checkpoint_sha256");
                 var adapterHash = job.Metadata.GetValueOrDefault("graft_adapter_sha256");
-                if (result.FunctionName != "localai.image.generate" ||
+                if (result.FunctionName is not ("localai.image.generate" or "localai.video.generate" or "localai.video.from-image.workspace") ||
                     !Guid.TryParseExact(job.Metadata.GetValueOrDefault("graft_deployment_id"), "N", out var deploymentId) || deploymentId == Guid.Empty ||
                     checkpointHash is not { Length: 64 } || !checkpointHash.All(char.IsAsciiHexDigit) ||
                     adapterHash is not { Length: 64 } || !adapterHash.All(char.IsAsciiHexDigit) ||
                     job.ArtifactSha256 is not { Length: 64 } || !job.ArtifactSha256.All(char.IsAsciiHexDigit))
-                    throw new InvalidDataException("The trained image generation receipt is missing verified deployment or artifact identity.");
+                    throw new InvalidDataException("The trained media receipt is missing verified deployment or artifact identity.");
                 graft = new PublisherGraftMediaProvenance(deploymentId, checkpointHash, adapterHash);
             }
             var artifact = artifacts.Resolve(job.ArtifactId, job.ArtifactFileName);
