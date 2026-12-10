@@ -1,4 +1,22 @@
 
+required_architecture="__HOST_ARCHITECTURE__"
+apple_silicon=$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true)
+if [ "$apple_silicon" = "1" ]; then
+  hardware_architecture=arm64
+else
+  hardware_architecture=$(/usr/bin/uname -m 2>/dev/null || true)
+fi
+
+if [ "$hardware_architecture" != "$required_architecture" ]; then
+  case "$hardware_architecture" in
+    arm64) compatible_package='the Apple silicon (osx-arm64) package' ;;
+    x86_64) compatible_package='the Intel (osx-x64) package' ;;
+    *) compatible_package='the package for your Mac hardware' ;;
+  esac
+  printf '%s\n' "$PRODUCT package requires $required_architecture hardware, but this Mac reports ${hardware_architecture:-unknown}. Install $compatible_package." >&2
+  exit 1
+fi
+
 stop_running_product
 remove_runtime_endpoint
 exit 0

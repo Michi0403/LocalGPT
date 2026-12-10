@@ -28,12 +28,39 @@ $temp = Join-Path ([IO.Path]::GetTempPath()) ('localgpt-pkg-contract-' + [Guid]:
 New-Item -Path $temp -ItemType Directory -Force | Out-Null
 try {
     foreach ($phase in @('preinstall','postinstall')) {
-        $source = Get-MacPackageScriptText -TemplateRoot $templates -ProductName 'LocalGPT' -ExecutableName 'LocalGPT' -Phase $phase
+        $source = Get-MacPackageScriptText -TemplateRoot $templates -ProductName 'LocalGPT' -ExecutableName 'LocalGPT' -Phase $phase -HostArchitecture arm64
         # Exercise the actual UTF-8 writer with CRLF input to detect the reported regression.
         $path = Join-Path $temp $phase
         $crlfInput = $source.Replace("`n", "`r`n")
         Write-Utf8NoBom $path $crlfInput
         Assert-PortableShellScript -Path $path
+    }
+    if (Test-Path -LiteralPath '/bin/sh' -PathType Leaf) {
+        $intelPreinstall = Get-MacPackageScriptText -TemplateRoot $templates -ProductName 'LocalGPT' -ExecutableName 'LocalGPT' -Phase preinstall -HostArchitecture x86_64
+        $armPreinstall = [IO.File]::ReadAllText((Join-Path $temp 'preinstall'))
+        $sysctl = Join-Path $temp 'fixture-sysctl'
+        $uname = Join-Path $temp 'fixture-uname'
+        $fixture = Join-Path $temp 'fixture-preinstall'
+        Write-Utf8NoBom $uname "#!/bin/sh`nprintf '%s\n' x86_64`n"
+        & /bin/chmod +x $uname
+        foreach ($appleSilicon in '0','1') {
+            Write-Utf8NoBom $sysctl "#!/bin/sh`nprintf '%s\n' $appleSilicon`n"
+            & /bin/chmod +x $sysctl
+            foreach ($packageArchitecture in 'arm64','x86_64') {
+                $preinstall = if ($packageArchitecture -eq 'arm64') { $armPreinstall } else { $intelPreinstall }
+                # Replace only the OS probes and the two operations that would affect a live installation.
+                $preinstall = $preinstall.Replace('/usr/sbin/sysctl', ('"' + $sysctl + '"')).Replace('/usr/bin/uname', ('"' + $uname + '"'))
+                $preinstall = $preinstall.Replace("stop_running_product`nremove_runtime_endpoint", 'printf "%s\n" lifecycle-reached')
+                Write-Utf8NoBom $fixture $preinstall
+                $result = & /bin/sh $fixture 2>&1 | Out-String
+                $accepted = $LASTEXITCODE -eq 0 -and $result -match 'lifecycle-reached'
+                $expected = ($appleSilicon -eq '1' -and $packageArchitecture -eq 'arm64') -or
+                    ($appleSilicon -eq '0' -and $packageArchitecture -eq 'x86_64')
+                if ($accepted -ne $expected -or (-not $expected -and ($result -match 'lifecycle-reached' -or $result -notmatch 'package requires'))) {
+                    throw "Installer hardware check failed for package $packageArchitecture on Apple silicon=$appleSilicon with an x86_64 shell. $result"
+                }
+            }
+        }
     }
     $corrupt = Join-Path $temp 'corrupt-preinstall'
     [IO.File]::WriteAllBytes($corrupt, [Text.Encoding]::UTF8.GetBytes("#!/bin/sh`r`nexit 0`r`n"))
