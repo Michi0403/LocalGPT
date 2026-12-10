@@ -102,6 +102,28 @@ def _release_device_cache(torch=None) -> None:
         pass
 
 
+def _load_asr_pipeline(model_path: str, trust_remote_code: bool, device: str, torch):
+    from transformers import AutoConfig, AutoFeatureExtractor, AutomaticSpeechRecognitionPipeline, AutoTokenizer
+    from transformers.pipelines import check_task
+
+    # Apply offline loading to each component. Pipeline-level forwarding varies across Transformers releases.
+    load_options = {"local_files_only": True, "trust_remote_code": trust_remote_code}
+    config = AutoConfig.from_pretrained(model_path, **load_options)
+    _, task, _ = check_task("automatic-speech-recognition")
+    auto_map = (getattr(config, "auto_map", None) or {}) if trust_remote_code else {}
+    model_class = next((candidate for candidate in task["pt"]
+                        if type(config) in candidate._model_mapping or candidate.__name__ in auto_map), None)
+    if model_class is None:
+        raise ValueError("The selected model architecture is unsupported by the Transformers speech adapter.")
+
+    return AutomaticSpeechRecognitionPipeline(
+        model=model_class.from_pretrained(model_path, config=config, torch_dtype=_dtype_for(torch, device), **load_options),
+        tokenizer=AutoTokenizer.from_pretrained(model_path, **load_options),
+        feature_extractor=AutoFeatureExtractor.from_pretrained(model_path, **load_options),
+        device=torch.device(device),
+    )
+
+
 def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool, memory_strategy: str = "native"):
     import torch
     if memory_strategy not in ("native", "model_cpu_offload", "sequential_cpu_offload", "balanced"):
@@ -140,26 +162,18 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
                 if method is None:
                     raise ValueError("This Diffusers pipeline does not support the selected CPU offload method.")
                 method(gpu_id=gpu_id)
-    elif kind in ("asr", "audio"):
+    elif kind == "asr":
+        pipe = _load_asr_pipeline(model_path, bool(trust_remote_code), device, torch)
+    elif kind == "audio":
         from transformers import pipeline
-        if kind == "asr":
-            pipe = pipeline(
-                "automatic-speech-recognition",
-                model=model_path,
-                device=torch.device(device),
-                torch_dtype=_dtype_for(torch, device),
-                trust_remote_code=bool(trust_remote_code),
-                local_files_only=True,
-            )
-        else:
-            pipe = pipeline(
-                "text-to-audio",
-                model=model_path,
-                device=torch.device(device),
-                dtype=torch.float32,
-                trust_remote_code=bool(trust_remote_code),
-                model_kwargs={"use_safetensors": True},
-            )
+        pipe = pipeline(
+            "text-to-audio",
+            model=model_path,
+            device=torch.device(device),
+            dtype=torch.float32,
+            trust_remote_code=bool(trust_remote_code),
+            model_kwargs={"use_safetensors": True},
+        )
     else:
         raise ValueError(f"Unsupported pipeline kind: {kind}")
 
@@ -522,40 +536,111 @@ def _image_to_video(parameters: dict, cancel_path: str) -> dict:
     return {"status": "Completed", "artifact_path": str(target), "metadata": {"device": device}}
 
 
-def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
-    _require_not_cancelled(cancel_path)
-    model_path = str(parameters.get("model_path", "")).strip()
-    input_path = str(parameters.get("input_path", "")).strip()
-    if not model_path or not input_path:
-        raise ValueError("model_path and input_path are required.")
-    info = Path(input_path)
-    if not info.is_file() or info.stat().st_size <= 0:
+_SPEECH_PCM_RATE = 16000
+
+
+def _require_speech_duration(duration: float, size: int, maximum_seconds: int, minimum_bytes_per_second: int) -> None:
+    if not duration > 0:
+        raise ValueError("Audio input has no decodable duration for admission checks.")
+    if duration > maximum_seconds:
+        raise ValueError("Audio input exceeds the configured duration limit.")
+    if size / duration < minimum_bytes_per_second:
+        raise ValueError("Audio payload density is implausibly low for the decoded duration.")
+
+
+def _decode_speech_input(path: Path, maximum_bytes: int, maximum_seconds: int,
+                         minimum_bytes_per_second: int) -> tuple[float, object | None]:
+    import wave
+
+    size = path.stat().st_size if path.is_file() else 0
+    if size <= 0:
         raise ValueError("Audio input is empty or missing.")
-    maximum_bytes = int(parameters.get("maximum_input_bytes", 536870912))
-    if info.stat().st_size > maximum_bytes:
+    if size > maximum_bytes:
         raise ValueError("Audio input exceeds the configured size limit.")
-    maximum_seconds = int(parameters.get("maximum_audio_seconds", 7200))
-    minimum_bytes_per_second = int(parameters.get("minimum_audio_bytes_per_second", 768))
+
+    try:
+        wav = wave.open(str(path), "rb")
+    except (wave.Error, EOFError):
+        wav = None
+    if wav is not None:
+        with wav:
+            if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, _SPEECH_PCM_RATE):
+                # LocalGPT browser recordings already match Whisper's waveform format.
+                frame_count = wav.getnframes()
+                duration = frame_count / _SPEECH_PCM_RATE
+                _require_speech_duration(duration, size, maximum_seconds, minimum_bytes_per_second)
+                expected_bytes = frame_count * wav.getsampwidth()
+                if expected_bytes > size:
+                    raise ValueError("Audio input contains truncated PCM WAV data.")
+                frames = wav.readframes(frame_count)
+                if len(frames) != expected_bytes:
+                    raise ValueError("Audio input contains truncated PCM WAV data.")
+
+                import numpy as np
+
+                waveform = np.frombuffer(frames, dtype=np.int16).astype(np.float32)
+                waveform /= 32768
+                return duration, waveform
+
     duration = 0.0
     audio_info = None
     try:
         import soundfile as sf
-        audio_info = sf.info(str(info))
+        audio_info = sf.info(str(path))
         duration = float(audio_info.duration or 0.0)
     except Exception:
         pass
     if duration <= 0:
         try:
             import librosa
-            duration = float(librosa.get_duration(path=str(info)) or 0.0)
+            duration = float(librosa.get_duration(path=str(path)) or 0.0)
         except Exception:
             pass
-    if duration <= 0:
-        raise ValueError("Audio input has no decodable duration for admission checks.")
-    if duration > maximum_seconds:
-        raise ValueError("Audio input exceeds the configured duration limit.")
-    if info.stat().st_size / duration < minimum_bytes_per_second:
-        raise ValueError("Audio payload density is implausibly low for the decoded duration.")
+    _require_speech_duration(duration, size, maximum_seconds, minimum_bytes_per_second)
+
+    if (audio_info is not None and audio_info.format in ("WAV", "WAVEX")
+            and audio_info.subtype == "PCM_16" and audio_info.channels == 1
+            and audio_info.samplerate == _SPEECH_PCM_RATE):
+        waveform, _ = sf.read(str(path), frames=audio_info.frames, dtype="float32")
+        return duration, waveform
+    return duration, None
+
+
+def _transformers_speech_options(pipe, language: str, task: str, initial_prompt: str) -> dict:
+    if pipe.model.config.model_type != "whisper":
+        if language or task != "transcribe" or initial_prompt:
+            raise ValueError("Language selection, translation and initial prompts require a compatible Whisper model.")
+        return {}
+
+    config = pipe.model.generation_config
+    multilingual = getattr(config, "is_multilingual", None)
+    if multilingual is None:
+        multilingual = bool(getattr(config, "task_to_id", None))
+    options = {}
+    if multilingual:
+        options["task"] = task
+        if language:
+            options["language"] = language
+    elif task != "transcribe" or language.casefold() not in {"", "en", "english"}:
+        raise ValueError("The selected English-only Whisper model supports English transcription only.")
+
+    if initial_prompt:
+        prompt_ids = pipe.tokenizer.get_prompt_ids(initial_prompt, return_tensors="pt")
+        options["prompt_ids"] = prompt_ids.to(pipe.device)
+    return options
+
+
+def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
+    _require_not_cancelled(cancel_path)
+    model_path = str(parameters.get("model_path", "")).strip()
+    input_path = str(parameters.get("input_path", "")).strip()
+    if not model_path or not input_path:
+        raise ValueError("model_path and input_path are required.")
+    duration, waveform = _decode_speech_input(
+        Path(input_path), int(parameters.get("maximum_input_bytes", 536870912)),
+        int(parameters.get("maximum_audio_seconds", 7200)),
+        int(parameters.get("minimum_audio_bytes_per_second", 768)),
+    )
 
     trust_remote_code = bool(parameters.get("trust_remote_code", False))
     cache_models = bool(parameters.get("cache_models", True))
@@ -592,16 +677,7 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
             options["language"] = language
         if initial_prompt:
             options["initial_prompt"] = initial_prompt
-        audio = str(info)
-        if (
-            audio_info is not None
-            and audio_info.format in ("WAV", "WAVEX")
-            and audio_info.subtype == "PCM_16"
-            and audio_info.channels == 1
-            and audio_info.samplerate == whisper.audio.SAMPLE_RATE
-        ):
-            # Browser recordings already match Whisper's waveform format.
-            audio, _ = sf.read(str(info), frames=audio_info.frames, dtype="float32")
+        audio = waveform if waveform is not None else input_path
         result = model.transcribe(audio, **options)
         _require_not_cancelled(cancel_path)
         text = result.get("text", "") if isinstance(result, dict) else str(result)
@@ -611,14 +687,11 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
         return {"status": "Completed", "text": text, "metadata": {"device": whisper_device, "duration_seconds": str(duration), "adapter": "openai-whisper"}}
 
     pipe, torch = _get_or_load_pipeline("asr", model_path, trust_remote_code, device, cache_models)
-    generate_kwargs = {}
-    if language:
-        generate_kwargs["language"] = language
-    if task:
-        generate_kwargs["task"] = task
-    if initial_prompt:
-        generate_kwargs["prompt"] = initial_prompt
-    result = pipe(str(info), generate_kwargs=generate_kwargs or None)
+    options = _transformers_speech_options(pipe, language, task, initial_prompt)
+    audio = input_path
+    if waveform is not None and pipe.feature_extractor.sampling_rate == _SPEECH_PCM_RATE:
+        audio = {"array": waveform, "sampling_rate": _SPEECH_PCM_RATE}
+    result = pipe(audio, generate_kwargs=options) if options else pipe(audio)
     _require_not_cancelled(cancel_path)
     text = result.get("text", "") if isinstance(result, dict) else str(result)
     if not cache_models:
