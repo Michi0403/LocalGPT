@@ -32,7 +32,7 @@ public sealed partial class GoalExecutionService
         await using var configuredScope = scope.ConfigureAwait(false);
         var services = scope.ServiceProvider;
         var workbookPolicy = services.GetRequiredService<AcornWorkbookPolicy>();
-        if (!workbookPolicy.TryReadCandidate(result.FinalAnswer, out var workbook))
+        if (!workbookPolicy.TryReadResultCandidate(result, out var workbook))
         {
             logger.LogInformation("Goal {GoalId} did not yield a structured workbook candidate to submit for review.", checkpoint.GoalId);
             return false;

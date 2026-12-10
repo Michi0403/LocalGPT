@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
@@ -40,6 +41,19 @@ public sealed class AcornWorkbookPolicy
         new(operationId, Revision, "construct", "native-workbook",
             "The reviewed input contains typed cells. Use the connected receiver's native workbook builder and require a verified XLSX.",
             new AcornDeliveryContract(operationId, PublisherDocumentDeliveryStore.Capability, peerId, Verifier, Hash(workbook)), 1);
+
+    internal bool TryReadResultCandidate(MultiModelCouncilResult result, out JsonElement workbook)
+    {
+        var answer = result.FinalAnswer.Trim();
+        if (TryReadCandidate(answer, out workbook))
+            return true;
+
+        // Only undo presentation encoding when a successful provider step supplied this exact final answer.
+        // A raw cell may intentionally contain entity-like text, which must survive unchanged.
+        return result.Steps.Any(step => step.VisibleContentHtmlEncoded && string.IsNullOrWhiteSpace(step.Error) &&
+                string.Equals(step.VisibleContent.Trim(), answer, StringComparison.Ordinal)) &&
+            TryReadCandidate(WebUtility.HtmlDecode(answer), out workbook);
+    }
 
     internal bool TryReadCandidate(string? answer, out JsonElement workbook)
     {

@@ -582,6 +582,25 @@ if (args.Length > 2 && args[2] != "-")
         !CanPrepareWorkbook("""{"sheetName":"A","sheetName":"B","rows":[[42]]}""", out _) &&
         !CanPrepareWorkbook("""{"sheetName":"A","rows":[],"peerId":"unreviewed"}""", out _),
         "The workbook handoff accepts one complete object or fence, preserves literal values, and rejects prose, duplicate or unscoped fields.");
+    var readWorkbookResult = workbookPolicyType.GetMethod("TryReadResultCandidate", storyMethods)!;
+    var councilResultType = localGpt.GetType("LocalGPT.BusinessObjects.MultiModelCouncilResult", throwOnError: true)!;
+    var councilStepType = localGpt.GetType("LocalGPT.BusinessObjects.MultiModelCouncilStep", throwOnError: true)!;
+    var councilResult = Activator.CreateInstance(councilResultType)!;
+    var councilStep = Activator.CreateInstance(councilStepType)!;
+    var providerAnswer = fence + "json\n" + System.Net.WebUtility.HtmlEncode(candidate) + "\n" + fence;
+    councilResultType.GetProperty("FinalAnswer")!.SetValue(councilResult, providerAnswer);
+    councilStepType.GetProperty("VisibleContent")!.SetValue(councilStep, providerAnswer);
+    ((System.Collections.IList)councilResultType.GetProperty("Steps")!.GetValue(councilResult)!).Add(councilStep);
+    object?[] encodedArguments = [councilResult, null];
+    Require(!(bool)readWorkbookResult.Invoke(workbookPolicy, encodedArguments)!,
+        "An encoded-looking answer has no provider encoding provenance by default.");
+    councilStepType.GetProperty("VisibleContentHtmlEncoded")!.SetValue(councilStep, true);
+    Require((bool)readWorkbookResult.Invoke(workbookPolicy, encodedArguments)! &&
+        ((JsonElement)encodedArguments[1]!).GetProperty("sheetName").GetString() == "A &amp; B",
+        "An exact encoded provider answer decodes once while preserving a literal entity-like cell.");
+    councilResultType.GetProperty("FinalAnswer")!.SetValue(councilResult, providerAnswer + "\nUntrusted extra text");
+    Require(!(bool)readWorkbookResult.Invoke(workbookPolicy, encodedArguments)!,
+        "A derived response cannot borrow a provider flag to skip the single-object boundary.");
     var workbookSpooler = Activator.CreateInstance(spoolerType, [CreateLogger(spoolerType), documentStore, workbookPolicy])!;
     SetWorkbookRequest("Inventory");
     var queuedWorkbook = spoolerType.GetMethod("Enqueue")!.Invoke(workbookSpooler, [workbookOutbound, documentSession])!;
