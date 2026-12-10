@@ -1,0 +1,24 @@
+# GRAFT multilingual Whisper LoRA on Apple silicon
+
+`localgpt.training.whisper-lora.run` opens a managed CPU training attempt after approval of the installation ID, exact Hub revision, workspace, transcription language and WAV/transcript pairs. The catalog exposes the maintained checkpoint installed for Transformers ASR. The job verifies the pinned safetensors, rejects changes to approved audio bytes and keeps audio, transcript and family identities separate across training and evaluation. The private configuration and staged audio are removed from the attempt when it finishes. Its durable evidence records file and content digests, the trained adapter, model and worker revisions, and aggregate held-out results.
+
+The worker loads `WhisperForConditionalGeneration` from the local checkpoint with safe weights and offline loading. LoRA updates the query and value projections using teacher-forced transcript loss. Independent verification starts a fresh process, evaluates the pinned base, reloads the PEFT adapter and evaluates the same held-out audio with greedy transcription. It reports aggregate word error rate and mean loss, leaving the quality assessment unqualified. The generated artifact is a PEFT adapter. The app does not register it as a new speech model or activate it on an installed model route. [Whisper Tiny pinned revision](https://huggingface.co/openai/whisper-tiny/tree/169d4a4341b33bc18d8881c4b69c2e104e1cc0af) · [Whisper training and evaluation reference](https://huggingface.co/blog/fine-tune-whisper)
+
+## CPU training and reload
+
+On the Apple M1 Max, CPython 3.12.10 used PyTorch 2.8.0, Transformers 4.56.2, PEFT 0.17.1 and safetensors 0.8.0. The official `openai/whisper-tiny` safetensors matched SHA-256 `7ebd0e69e78190ffe1438491fa05cc1f5c1aa3a4c4db3bc1723adbb551ea2395`. The test ran two steps with rank four, seed 1234 and learning rate 0.0001. Two synthetic 16 kHz mono clips used the Samantha voice. Two distinct clips from Daniel formed the held-out family. No installed application profile or model was changed.
+
+| Observation | Result |
+| --- | --- |
+| Training | Two optimizer steps updated 73,728 parameters. Final training loss was 0.8806435. |
+| Adapter | A fresh verification process reloaded adapter SHA-256 `fd3cdc3af2a1530c73c8652cd9431b1360af1af37a12fd9cf5ced39382b7b74a`. |
+| Held-out word error rate | Base and reloaded adapter each made four errors across 15 reference words, for 26.67%. |
+| Held-out mean loss | 0.9700152 at baseline and 0.9685909 after reload. |
+
+This English synthetic fixture verifies optimizer updates, adapter persistence, fresh-process reload and held-out measurement for the multilingual architecture. It leaves meaningful accuracy improvement, additional languages and audio domains, installed UI activation, Mac GPU training, and PublisherStudio caption delivery open.
+
+## Managed job and image regression
+
+The isolated compiled DX handler and scheduler repeated the experiment as attempt `755a5161-9766-4f35-ab12-18e8fe324add` and reproduced the adapter hash and both held-out scores. The handler refused missing approval, a moving checkpoint revision, cross-split families, cross-split transcripts, a stale WAV hash and a workspace traversal. The reopened scheduler found the completed job by ID. The private WAV copies and the transcript configuration were cleared.
+
+The Release application compiled with zero errors and four existing nullable warnings. Documentation and unrelated Hyperlight and browser toolchain provisioning were deferred for this compile. The model-training and PowerShell architecture guards and all nine ASR regressions passed. The existing pinned image fixture exited successfully in training mode as attempt `c78415d7-5db2-4f98-84cf-98e0dde78544`. It exercised the shared lifecycle, trained 23,040 parameters in four steps and independently reloaded the image adapter. The base and reloaded adapter produced different held-out pixels. The optional embedded image serving check stopped at its profile-isolation gate before writing to the installed application.

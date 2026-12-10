@@ -57,6 +57,22 @@ public sealed partial class LocalGptRuntimePolicySeedDataService
   "MaximumDecodedPixels": 16777216
 }
 """, "System.String"),
+                new("ModelTrainingWhisperLoraOptionsJson", """
+{
+  "ModelId": "openai/whisper-tiny",
+  "Revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+  "WeightsSha256": "7ebd0e69e78190ffe1438491fa05cc1f5c1aa3a4c4db3bc1723adbb551ea2395",
+  "MaxSteps": 24,
+  "LoraRank": 4,
+  "LearningRate": 0.0001,
+  "Seed": 1234,
+  "CpuThreads": 4,
+  "MaximumSamples": 24,
+  "MaximumAudioBytes": 1048576,
+  "MaximumClipSeconds": 20,
+  "MaximumNewTokens": 64
+}
+""", "System.String"),
                 new("ModelTrainingProbeTimeoutSeconds", "120", "System.Int32"),
                 new("ModelTrainingTrainTimeoutSeconds", "86400", "System.Int32"),
                 new("ModelTrainingDxEvaluationMaxNewTokens", "160", "System.Int32"),
