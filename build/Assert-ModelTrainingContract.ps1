@@ -57,7 +57,7 @@ foreach ($trainingFile in $trainingFiles) {
 }
 
 # 3. Consequential functions stay behind the human approval system; the service is registered.
-foreach ($function in @('ModelTrainingIdentityPrepareFunction', 'ModelTrainingDxPrepareFunction', 'ModelTrainingRunFunction', 'ModelTrainingImageLoraRunFunction', 'ModelTrainingWhisperLoraRunFunction', 'GraftImageLoraDeploymentFunction', 'GraftWhisperLoraTestDeploymentFunction')) {
+foreach ($function in @('ModelTrainingIdentityPrepareFunction', 'ModelTrainingDxPrepareFunction', 'ModelTrainingRunFunction', 'ModelTrainingImageLoraRunFunction', 'ModelTrainingImageEditLoraRunFunction', 'GraftImageEditLoraTestFunction', 'ModelTrainingWhisperLoraRunFunction', 'GraftImageLoraDeploymentFunction', 'GraftWhisperLoraTestDeploymentFunction')) {
     Assert-SourceTokens ('src/LocalGPT/Services/{0}.cs' -f $function) @(
         'RequiresHumanConfirmation: true', 'SupportsDeferredApprovalRequest: true',
         'ApprovalRequiredBeforeCompletion: true', 'SupportsAutomaticInvocation: false', 'IsReadOnly: false'

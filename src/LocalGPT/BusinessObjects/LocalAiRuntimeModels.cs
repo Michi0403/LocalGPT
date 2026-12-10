@@ -764,6 +764,9 @@ public sealed class LocalAiImageEditRequest
     /// </summary>
     /// <value>The seed value exposed by <see cref="LocalAiImageEditRequest"/>.</value>
     public long? Seed { get; set; }
+    /// <summary>Optional test-only deployment for the exact approved held-out original and edit instruction.</summary>
+    public Guid? GraftImageEditLoraTestDeploymentId { get; set; }
+
 }
 
 /// <summary>

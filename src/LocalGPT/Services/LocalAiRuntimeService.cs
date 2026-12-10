@@ -1098,37 +1098,87 @@ public sealed partial class LocalAiRuntimeService(
             var config = CurrentConfig();
             var maximumBytes = (long)Math.Clamp(config.MaximumInputMegabytes, Parameters.MinimumInputMegabytes, Parameters.MaximumInputMegabytes) * 1024 * 1024;
             EnsureInputSize(sourcePath, maximumBytes);
-            var inputDirectory = LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "InputScratch", Guid.NewGuid().ToString("N"));
+            var editTest = request.GraftImageEditLoraTestDeploymentId is Guid deploymentId
+                ? await imageDeployments.ResolveEditTestAsync(deploymentId, model, cancellationToken).ConfigureAwait(false) : null;
+            if (editTest is not null)
+            {
+                var instructionSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(request.Prompt.Trim())));
+                if (instructionSha != editTest.InstructionSha256 || !string.IsNullOrWhiteSpace(request.NegativePrompt))
+                    throw new InvalidOperationException("Use the exact approved held-out edit instruction without a negative prompt.");
+                maximumBytes = Math.Min(maximumBytes, 64L * 1024 * 1024);
+                EnsureInputSize(sourcePath, maximumBytes);
+            }
+            var userRoot = applicationPaths?.GetLayout().UserDataRoot ?? LocalGptApplicationDataPaths.ResolveUserRoot();
+            var inputDirectory = Path.Combine(userRoot, "LocalAiRuntime", "InputScratch", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(inputDirectory);
             var privateCopy = Path.Combine(inputDirectory, Path.GetFileName(sourcePath));
             try
             {
                 await CopyPrivateInputAsync(sourcePath, privateCopy, cancellationToken).ConfigureAwait(false);
+                var parameters = new Dictionary<string, object?>
+                {
+                    ["model_path"] = model.LocalPath,
+                    ["adapter"] = model.Adapter,
+                    ["runtime_model_name"] = model.RuntimeModelName,
+                    ["trust_remote_code"] = model.TrustRemoteCode,
+                    ["cache_models"] = config.CacheModels,
+                    ["device"] = config.DefaultDevice,
+                    ["memory_strategy"] = config.DefaultMemoryStrategy,
+                    ["input_path"] = privateCopy,
+                    ["maximum_input_bytes"] = maximumBytes,
+                    ["maximum_image_pixels"] = Math.Clamp(config.MaximumImagePixels, Parameters.MinimumImagePixels, Parameters.MaximumImagePixels),
+                    ["prompt"] = request.Prompt,
+                    ["negative_prompt"] = request.NegativePrompt,
+                    ["width"] = Math.Clamp(request.Width, Parameters.MinimumImageDimension, Parameters.MaximumImageDimension),
+                    ["height"] = Math.Clamp(request.Height, Parameters.MinimumImageDimension, Parameters.MaximumImageDimension),
+                    ["steps"] = Math.Clamp(request.Steps, Parameters.MinimumGenerationSteps, Parameters.MaximumGenerationSteps),
+                    ["guidance_scale"] = Math.Clamp(request.GuidanceScale, Parameters.MinimumGuidanceScale, Parameters.MaximumGuidanceScale),
+                    ["seed"] = request.Seed
+                };
+                if (editTest is not null)
+                {
+                    var editPolicy = editTest.EditPolicy!;
+                    parameters["device"] = "cpu";
+                    parameters["memory_strategy"] = "native";
+                    parameters["prompt"] = request.Prompt.Trim();
+                    parameters["width"] = parameters["height"] = editPolicy.Resolution;
+                    parameters["steps"] = editPolicy.Steps;
+                    parameters["guidance_scale"] = editPolicy.GuidanceScale;
+                    parameters["image_guidance_scale"] = editPolicy.ImageGuidanceScale;
+                    parameters["seed"] = editTest.EditSeed;
+                    parameters["graft_image_edit_test"] = new Dictionary<string, object?>
+                    {
+                        ["deployment_id"] = editTest.DeploymentId.ToString("N"), ["adapter_path"] = editTest.AdapterPath,
+                        ["adapter_sha256"] = editTest.AdapterSha256, ["checkpoint_sha256"] = editTest.CheckpointSha256,
+                        ["source_sha256"] = editTest.SourceSha256, ["instruction_sha256"] = editTest.InstructionSha256,
+                        ["approval_file"] = editTest.ApprovalPath, ["approval_sha256"] = editTest.ApprovalSha256,
+                        ["checkpoint_files"] = editTest.CheckpointFiles!.Select(file => new { file = file.FileName, sha256 = file.Sha256 }).ToArray()
+                    };
+                }
                 var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
                 {
-                    Operation = "image_edit",
-                    ModelInstallationId = model.InstallationId,
-                    Parameters = new Dictionary<string, object?>
-                    {
-                        ["model_path"] = model.LocalPath,
-                        ["adapter"] = model.Adapter,
-                        ["runtime_model_name"] = model.RuntimeModelName,
-                        ["trust_remote_code"] = model.TrustRemoteCode,
-                        ["cache_models"] = config.CacheModels,
-                        ["device"] = config.DefaultDevice,
-                    ["memory_strategy"] = config.DefaultMemoryStrategy,
-                        ["input_path"] = privateCopy,
-                        ["maximum_input_bytes"] = maximumBytes,
-                        ["maximum_image_pixels"] = Math.Clamp(config.MaximumImagePixels, Parameters.MinimumImagePixels, Parameters.MaximumImagePixels),
-                        ["prompt"] = request.Prompt,
-                        ["negative_prompt"] = request.NegativePrompt,
-                        ["width"] = Math.Clamp(request.Width, Parameters.MinimumImageDimension, Parameters.MaximumImageDimension),
-                        ["height"] = Math.Clamp(request.Height, Parameters.MinimumImageDimension, Parameters.MaximumImageDimension),
-                        ["steps"] = Math.Clamp(request.Steps, Parameters.MinimumGenerationSteps, Parameters.MaximumGenerationSteps),
-                        ["guidance_scale"] = Math.Clamp(request.GuidanceScale, Parameters.MinimumGuidanceScale, Parameters.MaximumGuidanceScale),
-                        ["seed"] = request.Seed
-                    }
+                    Operation = "image_edit", ModelInstallationId = model.InstallationId, Parameters = parameters
                 }, cancellationToken).ConfigureAwait(false);
+                if (editTest is not null && result.Succeeded)
+                {
+                    try
+                    {
+                        if (result.Metadata.GetValueOrDefault("graft_edit_test_deployment_id") != editTest.DeploymentId.ToString("N")
+                            || result.Metadata.GetValueOrDefault("graft_edit_test_approval_sha256") != editTest.ApprovalSha256
+                            || result.Metadata.GetValueOrDefault("graft_edit_test_adapter_sha256") != editTest.AdapterSha256
+                            || result.Metadata.GetValueOrDefault("graft_edit_test_checkpoint_sha256") != editTest.CheckpointSha256)
+                            throw new InvalidOperationException("The produced image does not match the authorized edit test.");
+                        await imageDeployments.EnsureEditApprovalUnchangedAsync(editTest, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        var staging = Path.Combine(userRoot, "LocalAiRuntime", "Staging");
+                        if (result.Metadata.GetValueOrDefault("artifactPath") is { } path && platform.IsSameOrDescendantPath(staging, path)
+                            && Path.GetDirectoryName(path) is { } directory && !platform.PathsEqual(staging, directory))
+                            TryDeleteDirectory(directory);
+                        throw;
+                    }
+                }
                 return await PublishGeneratedArtifactAsync(result, "localgpt-image-edit.png", cancellationToken).ConfigureAwait(false);
             }
             finally

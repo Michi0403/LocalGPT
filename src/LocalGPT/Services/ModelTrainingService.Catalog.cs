@@ -25,6 +25,17 @@ public sealed partial class ModelTrainingService
         foreach (var model in runtime.GetInstalledModels().OrderBy(item => item.ModelId, StringComparer.OrdinalIgnoreCase))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (model.Capabilities.Contains(LocalAiCapability.ImageEditing))
+            {
+                var editProblem = GetImageLoraCheckpointProblem(model, editing: true);
+                if (editProblem is null || !model.Capabilities.Contains(LocalAiCapability.ImageGeneration))
+                {
+                    result.Add(new(model.ModelId, "Managed checkpoint", null, null, null, model.InstallationId, model.Revision,
+                        editProblem is null ? "image_edit_lora_metadata_compatible" : "checkpoint_unsupported",
+                        editProblem ?? "Use localgpt.training.image-edit-lora.run for approved original, instruction and edited-target pairs."));
+                    continue;
+                }
+            }
             if (model.Capabilities.Contains(LocalAiCapability.ImageGeneration) || File.Exists(Path.Combine(model.LocalPath, "model_index.json")))
             {
                 var imageProblem = GetImageLoraCheckpointProblem(model);

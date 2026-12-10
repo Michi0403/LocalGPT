@@ -159,21 +159,20 @@ if (args.Length == 6)
 async Task TestServingAsync()
 {
     // The production coordinator resolves these paths itself. Stop before any write if the host did not isolate them.
-    var dataPaths = typeof(ModelTrainingService).Assembly.GetType("LocalGPT.LocalGptApplicationDataPaths", throwOnError: true)!;
-    var nativeProfile = (string)dataPaths.GetMethod("ResolveUserRoot")!.Invoke(null, null)!;
+    var nativeProfile = paths.GetLayout().UserDataRoot;
     Check(platform.IsSameOrDescendantPath(scratch, nativeProfile), "isolate the application's native Python staging root: " + nativeProfile);
     var manifests = Path.Combine(modelRoot, ".localgpt", "manifests");
     Directory.CreateDirectory(manifests);
     await File.WriteAllTextAsync(Path.Combine(manifests, "pinned.json"), JsonSerializer.Serialize(models[0]));
 
     await using var coordinator = new PythonNetRuntimeCoordinator(options, env, platform, policy,
-        services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PythonNetRuntimeCoordinator>>());
+        services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PythonNetRuntimeCoordinator>>(), paths);
     var artifacts = new LocalAiArtifactService(options, platform, NullLogger<LocalAiArtifactService>.Instance,
         new LocalGptCatalogService(policy, NullLogger<LocalGptCatalogService>.Instance));
     var store = new GraftImageLoraDeploymentStore(paths, policy, platform);
     LocalAiRuntimeService OpenRuntime(GraftImageLoraDeploymentStore deployments) =>
         new(options, null!, null!, toolchains, null!, coordinator, artifacts, workspace, platform, null!, env, policy,
-            null!, deployments, NullLogger<LocalAiRuntimeService>.Instance);
+            null!, deployments, NullLogger<LocalAiRuntimeService>.Instance, applicationPaths: paths);
     var media = OpenRuntime(store);
     var deployment = new GraftImageLoraDeploymentFunction(media, store, json, NullLogger<GraftImageLoraDeploymentFunction>.Instance);
     var request = new GraftImageLoraDeploymentRequest

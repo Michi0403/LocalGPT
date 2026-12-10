@@ -102,38 +102,38 @@ def _release_device_cache(torch=None) -> None:
         pass
 
 
-def _verify_whisper_test_file(path: Path, expected_sha: str, maximum_bytes: int) -> None:
+def _verify_graft_file(path: Path, expected_sha: str, maximum_bytes: int) -> None:
     import hashlib
 
     if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= maximum_bytes:
-        raise ValueError("An approved Whisper test file is missing or outside its expected bounds.")
+        raise ValueError("An approved GRAFT test file is missing or outside its expected bounds.")
     digest = hashlib.sha256()
     count = 0
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             count += len(block)
             if count > maximum_bytes:
-                raise ValueError("An approved Whisper test file exceeded its expected bounds.")
+                raise ValueError("An approved GRAFT test file exceeded its expected bounds.")
             digest.update(block)
     if digest.hexdigest() != expected_sha.casefold():
-        raise ValueError("An approved Whisper test file has changed or the test was revoked.")
+        raise ValueError("An approved GRAFT test file has changed or the test was revoked.")
 
 
 def _verify_whisper_test_approval(graft: dict) -> None:
-    _verify_whisper_test_file(Path(graft["approval_file"]), graft["approval_sha256"], 16_384)
+    _verify_graft_file(Path(graft["approval_file"]), graft["approval_sha256"], 16_384)
 
 
 def _verify_whisper_test_model(model_path: str, graft: dict) -> None:
     root = Path(model_path)
     output = Path(graft["adapter_directory"])
-    _verify_whisper_test_file(output / "adapter_model.safetensors", graft["adapter_sha256"], 16 * 1024 * 1024)
-    _verify_whisper_test_file(output / "adapter_config.json", graft["adapter_config_sha256"], 64 * 1024)
+    _verify_graft_file(output / "adapter_model.safetensors", graft["adapter_sha256"], 16 * 1024 * 1024)
+    _verify_graft_file(output / "adapter_config.json", graft["adapter_config_sha256"], 64 * 1024)
     for checkpoint in graft["checkpoint_files"]:
         name = checkpoint["file"]
         if Path(name).name != name or name in {"", ".", ".."}:
             raise ValueError("The Whisper test contains an invalid checkpoint member.")
         limit = (256 if name == "model.safetensors" else 4) * 1024 * 1024
-        _verify_whisper_test_file(root / name, checkpoint["sha256"], limit)
+        _verify_graft_file(root / name, checkpoint["sha256"], limit)
 
 
 def _load_asr_pipeline(model_path: str, trust_remote_code: bool, device: str, torch,
@@ -174,11 +174,12 @@ def _load_asr_pipeline(model_path: str, trust_remote_code: bool, device: str, to
     return pipe
 
 
-def _load_graft_image_lora(pipe, graft: dict) -> None:
+def _load_graft_image_lora(pipe, graft: dict, *, editing: bool = False) -> None:
     import hashlib
-    from diffusers import StableDiffusionPipeline
+    from diffusers import StableDiffusionInstructPix2PixPipeline, StableDiffusionPipeline
 
-    if type(pipe) is not StableDiffusionPipeline:
+    expected = StableDiffusionInstructPix2PixPipeline if editing else StableDiffusionPipeline
+    if type(pipe) is not expected:
         raise ValueError("This approved adapter requires the original Stable Diffusion pipeline.")
     path = Path(graft["adapter_path"])
     if path.name != "pytorch_lora_weights.safetensors" or path.is_symlink() or not path.is_file():
@@ -190,9 +191,25 @@ def _load_graft_image_lora(pipe, graft: dict) -> None:
     pipe.load_lora_weights(path.parent, weight_name=path.name, local_files_only=True, use_safetensors=True)
 
 
+def _verify_edit_test_approval(graft: dict) -> None:
+    _verify_graft_file(Path(graft["approval_file"]), graft["approval_sha256"], 16_384)
+
+
+def _verify_edit_test_checkpoint(model_path: str, graft: dict) -> None:
+    from pathlib import PurePosixPath
+
+    for component in graft["checkpoint_files"]:
+        name = component["file"]
+        relative = PurePosixPath(name)
+        if relative.is_absolute() or not relative.parts or ".." in relative.parts or "\\" in name:
+            raise ValueError("The edit test contains an invalid checkpoint member.")
+        maximum_bytes = 8 * 1024**3 if relative.suffix == ".safetensors" else 4 * 1024**2
+        _verify_graft_file(Path(model_path).joinpath(*relative.parts), component["sha256"], maximum_bytes)
+
+
 def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool,
                           memory_strategy: str = "native", graft_image_lora: dict | None = None,
-                          graft_whisper_lora_test: dict | None = None):
+                          graft_whisper_lora_test: dict | None = None, graft_image_edit_test: dict | None = None):
     import torch
     if memory_strategy not in ("native", "model_cpu_offload", "sequential_cpu_offload", "balanced"):
         raise ValueError("Unrecognized Diffusers memory strategy.")
@@ -208,8 +225,15 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
             raise ValueError("The approved Whisper test requires the local CPU transcription adapter.")
         _verify_whisper_test_approval(graft_whisper_lora_test)
         key += "|whisper-test:" + graft_whisper_lora_test["approval_sha256"]
+    if graft_image_edit_test is not None:
+        if kind != "image-edit" or trust_remote_code or device != "cpu" or memory_strategy != "native":
+            raise ValueError("The approved held-out edit test requires local CPU InstructPix2Pix.")
+        _verify_edit_test_approval(graft_image_edit_test)
+        key += "|graft-edit-test:" + graft_image_edit_test["approval_sha256"]
     if cache_models and key in _MODEL_CACHE:
         return _MODEL_CACHE[key], torch
+    if graft_image_edit_test is not None:
+        _verify_edit_test_checkpoint(model_path, graft_image_edit_test)
 
     if kind in ("image", "image-edit", "video", "image-to-video"):
         from diffusers import DiffusionPipeline
@@ -235,6 +259,14 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
                 local_files_only=True, trust_remote_code=bool(trust_remote_code))
             if graft_image_lora is not None:
                 _load_graft_image_lora(pipe, graft_image_lora)
+            if graft_image_edit_test is not None:
+                from diffusers import StableDiffusionInstructPix2PixPipeline
+
+                if (type(pipe) is not StableDiffusionInstructPix2PixPipeline or pipe.unet.config.in_channels != 8
+                        or pipe.unet.config.out_channels != 4 or pipe.vae.config.latent_channels != 4):
+                    raise ValueError("The held-out edit test requires the verified eight-channel InstructPix2Pix pipeline.")
+                _load_graft_image_lora(pipe, graft_image_edit_test, editing=True)
+                _verify_edit_test_checkpoint(model_path, graft_image_edit_test)
             if memory_strategy == "native":
                 pipe = pipe.to(device)
             else:
@@ -472,13 +504,35 @@ def _image_edit(parameters: dict, cancel_path: str) -> dict:
         raise ValueError("Image input exceeds the configured size limit.")
 
     maximum_pixels = int(parameters.get("maximum_image_pixels", 100000000))
-    source_image = _load_admitted_image(input_file, maximum_pixels)
+    graft = parameters.get("graft_image_edit_test")
+    if graft is None:
+        source_image = _load_admitted_image(input_file, maximum_pixels)
+    else:
+        import hashlib
+        import io
+        from PIL import Image, ImageOps
+
+        _verify_edit_test_approval(graft)
+        with input_file.open("rb") as stream:
+            original = stream.read(maximum_bytes + 1)
+        if (len(original) > maximum_bytes or hashlib.sha256(original).hexdigest() != graft["source_sha256"].casefold()
+                or hashlib.sha256(prompt.encode("utf-8")).hexdigest() != graft["instruction_sha256"].casefold()
+                or str(parameters.get("negative_prompt", "")).strip()):
+            raise ValueError("Use the exact original and instruction approved for the held-out edit test.")
+        with Image.open(io.BytesIO(original)) as opened:
+            if (opened.format not in {"PNG", "JPEG"} or getattr(opened, "n_frames", 1) != 1
+                    or opened.width * opened.height > maximum_pixels):
+                raise ValueError("An approved edit input must be a bounded single-frame PNG or JPEG.")
+            source_image = ImageOps.exif_transpose(opened).convert("RGB")
+        resolution = int(parameters["width"])
+        source_image = ImageOps.fit(source_image, (resolution, resolution), Image.Resampling.BICUBIC)
 
     trust_remote_code = bool(parameters.get("trust_remote_code", False))
     cache_models = bool(parameters.get("cache_models", True))
     import torch
     device = _auto_device(torch, str(parameters.get("device", "auto")))
-    pipe, torch = _get_or_load_pipeline("image-edit", model_path, trust_remote_code, device, cache_models, str(parameters.get("memory_strategy", "native")))
+    pipe, torch = _get_or_load_pipeline("image-edit", model_path, trust_remote_code, device, cache_models,
+                                        str(parameters.get("memory_strategy", "native")), graft_image_edit_test=graft)
     kwargs = {
         "prompt": prompt,
         "image": source_image,
@@ -487,6 +541,8 @@ def _image_edit(parameters: dict, cancel_path: str) -> dict:
         "width": int(parameters.get("width", 1024)),
         "height": int(parameters.get("height", 1024)),
     }
+    if graft is not None:
+        kwargs["image_guidance_scale"] = float(parameters["image_guidance_scale"])
     negative_prompt = str(parameters.get("negative_prompt", "")).strip()
     if negative_prompt:
         kwargs["negative_prompt"] = negative_prompt
@@ -504,13 +560,23 @@ def _image_edit(parameters: dict, cancel_path: str) -> dict:
     images = getattr(result, "images", None)
     if images is None or (hasattr(images, "__len__") and len(images) == 0):
         raise RuntimeError("The selected image-edit pipeline returned no image.")
+    if graft is not None:
+        _verify_edit_test_approval(graft)
+        if result.nsfw_content_detected and any(result.nsfw_content_detected):
+            raise ValueError("The safety checker withheld the held-out edit test output.")
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     images[0].save(target, format="PNG")
     if not cache_models:
         del pipe
         _release_device_cache(torch)
-    return {"status": "Completed", "artifact_path": str(target), "metadata": {"device": device}}
+    metadata = {"device": device}
+    if graft is not None:
+        metadata.update({"graft_edit_test_deployment_id": graft["deployment_id"],
+                         "graft_edit_test_adapter_sha256": graft["adapter_sha256"],
+                         "graft_edit_test_checkpoint_sha256": graft["checkpoint_sha256"],
+                         "graft_edit_test_approval_sha256": graft["approval_sha256"]})
+    return {"status": "Completed", "artifact_path": str(target), "metadata": metadata}
 
 
 def _video_generate(parameters: dict, cancel_path: str) -> dict:
