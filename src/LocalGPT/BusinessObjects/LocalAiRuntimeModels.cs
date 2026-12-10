@@ -873,6 +873,9 @@ public sealed class LocalAiSpeechRecognitionRequest
     /// </summary>
     /// <value>The cache model value exposed by <see cref="LocalAiSpeechRecognitionRequest"/>.</value>
     public bool? CacheModel { get; set; }
+    /// <summary>Optional test-only deployment approved for the exact held-out WAV.</summary>
+    public Guid? GraftWhisperLoraTestDeploymentId { get; set; }
+
 }
 
 /// <summary>Mutable LocalGPT Python execution policy exposed to the local user and approval-gated AI functions.</summary>

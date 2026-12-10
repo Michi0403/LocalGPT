@@ -26,6 +26,8 @@ namespace LocalGPT.Services;
 /// <param name="console">Publishes setup progress to LocalGPT's operator console.</param>
 /// <param name="imageDeployments">Validates approved optional Stable Diffusion adapters before inference.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
+/// <param name="whisperDeployments">Validates separately approved explicit Whisper adapter tests.</param>
+/// <param name="applicationPaths">Supplies the owned user-data root for private transcription inputs.</param>
 public sealed partial class LocalAiRuntimeService(
     IOptionsMonitor<LocalGptConfigurationRoot> options,
     IConfigurationWriter configurationWriter,
@@ -41,7 +43,8 @@ public sealed partial class LocalAiRuntimeService(
     ILocalGptRuntimePolicyDataService runtimePolicy,
     IConsoleCommandService console,
     GraftImageLoraDeploymentStore imageDeployments,
-    ILogger<LocalAiRuntimeService> logger) : ILocalAiRuntimeService
+    ILogger<LocalAiRuntimeService> logger, GraftWhisperLoraTestDeploymentStore? whisperDeployments = null,
+    ILocalGptApplicationPathService? applicationPaths = null) : ILocalAiRuntimeService
 {
     /// <summary>
     /// Stores the internal JSON options state used by <see cref="LocalAiRuntimeService"/> while executing its surrounding workflow.
@@ -1285,33 +1288,75 @@ public sealed partial class LocalAiRuntimeService(
             if (language?.Length > 40) throw new ArgumentException("Speech language must not exceed 40 characters.", nameof(request));
             if (initialPrompt?.Length > 4000) throw new ArgumentException("Speech initial prompt must not exceed 4000 characters.", nameof(request));
 
-            var inputDirectory = LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "InputScratch", Guid.NewGuid().ToString("N"));
+            GraftWhisperLoraTestDeploymentStore.ServingTest? speechTest = null;
+            if (request.GraftWhisperLoraTestDeploymentId is Guid deploymentId)
+            {
+                speechTest = await (whisperDeployments ?? throw new InvalidOperationException("The Whisper test store is unavailable."))
+                    .ResolveActiveAsync(deploymentId, model, cancellationToken).ConfigureAwait(false);
+                if ((!string.IsNullOrWhiteSpace(request.Task) && task != "transcribe") || !string.IsNullOrWhiteSpace(request.InitialPrompt)
+                    || (!string.IsNullOrWhiteSpace(request.Device) && device is not ("cpu" or "auto"))
+                    || (!string.IsNullOrWhiteSpace(request.Language) && !string.Equals(request.Language.Trim(), speechTest.Language, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("The approved Whisper test uses CPU transcription, its recorded language and no initial prompt.");
+                task = "transcribe";
+                language = speechTest.Language;
+                initialPrompt = string.Empty;
+                device = "cpu";
+                maximumBytes = Math.Min(maximumBytes, 4L * 1024 * 1024);
+                EnsureInputSize(sourcePath, maximumBytes);
+            }
+
+            var userRoot = applicationPaths?.GetLayout().UserDataRoot ?? LocalGptApplicationDataPaths.ResolveUserRoot();
+            var inputDirectory = Path.Combine(userRoot, "LocalAiRuntime", "InputScratch", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(inputDirectory);
             var privateCopy = Path.Combine(inputDirectory, Path.GetFileName(sourcePath));
             try
             {
                 await CopyPrivateInputAsync(sourcePath, privateCopy, cancellationToken).ConfigureAwait(false);
+                var parameters = new Dictionary<string, object?>
+                {
+                    ["model_path"] = model.LocalPath,
+                    ["adapter"] = model.Adapter,
+                    ["runtime_model_name"] = model.RuntimeModelName,
+                    ["trust_remote_code"] = model.TrustRemoteCode,
+                    ["cache_models"] = request.CacheModel ?? config.CacheModels,
+                    ["device"] = device,
+                    ["input_path"] = privateCopy,
+                    ["language"] = language,
+                    ["task"] = task,
+                    ["initial_prompt"] = initialPrompt,
+                    ["maximum_input_bytes"] = maximumBytes,
+                    ["maximum_audio_seconds"] = Math.Clamp(config.MaximumAudioSeconds, Parameters.MinimumAudioSeconds, Parameters.MaximumAudioSeconds),
+                    ["minimum_audio_bytes_per_second"] = Math.Clamp(config.MinimumAudioBytesPerSecond, Parameters.MinimumAudioBytesPerSecond, Parameters.MaximumAudioBytesPerSecond)
+                };
+                if (speechTest is not null)
+                {
+                    parameters["graft_whisper_lora_test"] = new Dictionary<string, object>
+                    {
+                        ["deployment_id"] = speechTest.AttemptId.ToString("N"),
+                        ["adapter_directory"] = speechTest.AdapterDirectory,
+                        ["adapter_sha256"] = speechTest.AdapterSha256,
+                        ["adapter_config_sha256"] = speechTest.AdapterConfigSha256,
+                        ["checkpoint_sha256"] = speechTest.CheckpointSha256,
+                        ["checkpoint_files"] = speechTest.CheckpointFiles.Select(file => new { file = file.FileName, sha256 = file.Sha256 }).ToArray(),
+                        ["held_out_audio_sha256"] = speechTest.HeldOutAudioSha256,
+                        ["language"] = speechTest.Language,
+                        ["approval_file"] = speechTest.ApprovalFile,
+                        ["approval_sha256"] = speechTest.ApprovalSha256
+                    };
+                }
                 var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
                 {
-                    Operation = "speech_recognize",
-                    ModelInstallationId = model.InstallationId,
-                    Parameters = new Dictionary<string, object?>
-                    {
-                        ["model_path"] = model.LocalPath,
-                        ["adapter"] = model.Adapter,
-                        ["runtime_model_name"] = model.RuntimeModelName,
-                        ["trust_remote_code"] = model.TrustRemoteCode,
-                        ["cache_models"] = request.CacheModel ?? config.CacheModels,
-                        ["device"] = device,
-                        ["input_path"] = privateCopy,
-                        ["language"] = language,
-                        ["task"] = task,
-                        ["initial_prompt"] = initialPrompt,
-                        ["maximum_input_bytes"] = maximumBytes,
-                        ["maximum_audio_seconds"] = Math.Clamp(config.MaximumAudioSeconds, Parameters.MinimumAudioSeconds, Parameters.MaximumAudioSeconds),
-                        ["minimum_audio_bytes_per_second"] = Math.Clamp(config.MinimumAudioBytesPerSecond, Parameters.MinimumAudioBytesPerSecond, Parameters.MaximumAudioBytesPerSecond)
-                    }
+                    Operation = "speech_recognize", ModelInstallationId = model.InstallationId, Parameters = parameters
                 }, cancellationToken).ConfigureAwait(false);
+                if (speechTest is not null && result.Status == "Completed")
+                {
+                    if (result.Metadata.GetValueOrDefault("graft_whisper_test_deployment_id") != speechTest.AttemptId.ToString("N")
+                        || result.Metadata.GetValueOrDefault("graft_whisper_test_approval_sha256") != speechTest.ApprovalSha256
+                        || result.Metadata.GetValueOrDefault("graft_whisper_test_adapter_sha256") != speechTest.AdapterSha256
+                        || result.Metadata.GetValueOrDefault("graft_whisper_test_checkpoint_sha256") != speechTest.CheckpointSha256)
+                        throw new InvalidOperationException("The Whisper result did not match the authorized test identity.");
+                    await whisperDeployments!.EnsureUnchangedAsync(speechTest, cancellationToken).ConfigureAwait(false);
+                }
                 return result;
             }
             finally

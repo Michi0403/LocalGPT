@@ -13,6 +13,7 @@ $scratch = Join-Path $root 'artifacts'
 
 # Python is the runtime under test. Feed its fixtures through stdin without leaving source or bytecode in tests.
 $fixture = @'
+import hashlib
 import importlib.util
 import struct
 import sys
@@ -118,6 +119,62 @@ class SpeechRecognitionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "English-only Whisper"):
             self.call_bridge(task="translate")
         pipe.assert_not_called()
+
+    def make_whisper_test(self):
+        authorization = self.model / "whisper-serving-test.json"
+        authorization.write_text('{"active":true}')
+        return {
+            "approval_file": str(authorization),
+            "approval_sha256": hashlib.sha256(authorization.read_bytes()).hexdigest().upper(),
+            "held_out_audio_sha256": hashlib.sha256(self.audio.read_bytes()).hexdigest().upper(),
+            "deployment_id": "test-attempt",
+            "adapter_sha256": "A" * 64,
+            "checkpoint_sha256": "B" * 64,
+            "language": "en",
+        }
+
+    def test_explicit_whisper_test_returns_the_exact_approved_identity(self):
+        pipe = self.use_pipeline(multilingual=True)
+        graft = self.make_whisper_test()
+        receipt = self.call_bridge(adapter="transformers-asr", language="en", graft_whisper_lora_test=graft)
+        self.assertEqual(receipt["metadata"]["graft_whisper_test_deployment_id"], graft["deployment_id"])
+        self.assertEqual(receipt["metadata"]["graft_whisper_test_approval_sha256"], graft["approval_sha256"])
+        self.assertEqual(receipt["metadata"]["graft_whisper_test_adapter_sha256"], graft["adapter_sha256"])
+        self.assertEqual(receipt["metadata"]["graft_whisper_test_checkpoint_sha256"], graft["checkpoint_sha256"])
+        self.assertEqual(pipe.call_args.kwargs, {"generate_kwargs": {"task": "transcribe", "language": "en"}})
+        self.write_wave((0, 0, 0, 0))
+        with self.assertRaisesRegex(ValueError, "exact held-out recording"):
+            self.call_bridge(adapter="transformers-asr", language="en", graft_whisper_lora_test=graft)
+        pipe.assert_called_once()
+
+    def test_revoke_whisper_test_while_inference_is_running(self):
+        pipe = self.use_pipeline(multilingual=True)
+        graft = self.make_whisper_test()
+
+        def revoke(*args, **kwargs):
+            Path(graft["approval_file"]).write_text('{"active":false}')
+            return {"text": "must not be returned"}
+
+        pipe.side_effect = revoke
+        with self.assertRaisesRegex(ValueError, "revoked"):
+            self.call_bridge(adapter="transformers-asr", language="en", graft_whisper_lora_test=graft)
+        with self.assertRaisesRegex(ValueError, "revoked"):
+            self.call_bridge(adapter="transformers-asr", language="en", graft_whisper_lora_test=graft)
+        pipe.assert_called_once()
+
+    def test_whisper_test_keeps_separate_cache_from_ordinary_asr(self):
+        baseline, adapted = object(), object()
+        graft = self.make_whisper_test()
+        with patch.object(bridge, "_MODEL_CACHE", {}), patch.object(bridge, "_load_asr_pipeline", side_effect=[baseline, adapted]) as load:
+            self.assertIs(bridge._get_or_load_pipeline("asr", str(self.model), False, "cpu", True)[0], baseline)
+            self.assertIs(bridge._get_or_load_pipeline("asr", str(self.model), False, "cpu", True, graft_whisper_lora_test=graft)[0], adapted)
+            self.assertIs(bridge._get_or_load_pipeline("asr", str(self.model), False, "cpu", True)[0], baseline)
+            self.assertIs(bridge._get_or_load_pipeline("asr", str(self.model), False, "cpu", True, graft_whisper_lora_test=graft)[0], adapted)
+            self.assertEqual(load.call_count, 2)
+            Path(graft["approval_file"]).write_text('{"active":false}')
+            with self.assertRaisesRegex(ValueError, "revoked"):
+                bridge._get_or_load_pipeline("asr", str(self.model), False, "cpu", True, graft_whisper_lora_test=graft)
+        self.assertEqual(load.call_count, 2)
 
     def test_ctc_transcribes_without_generation_options(self):
         pipe = self.use_pipeline(model_type="wav2vec2")

@@ -102,12 +102,49 @@ def _release_device_cache(torch=None) -> None:
         pass
 
 
-def _load_asr_pipeline(model_path: str, trust_remote_code: bool, device: str, torch):
+def _verify_whisper_test_file(path: Path, expected_sha: str, maximum_bytes: int) -> None:
+    import hashlib
+
+    if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= maximum_bytes:
+        raise ValueError("An approved Whisper test file is missing or outside its expected bounds.")
+    digest = hashlib.sha256()
+    count = 0
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            count += len(block)
+            if count > maximum_bytes:
+                raise ValueError("An approved Whisper test file exceeded its expected bounds.")
+            digest.update(block)
+    if digest.hexdigest() != expected_sha.casefold():
+        raise ValueError("An approved Whisper test file has changed or the test was revoked.")
+
+
+def _verify_whisper_test_approval(graft: dict) -> None:
+    _verify_whisper_test_file(Path(graft["approval_file"]), graft["approval_sha256"], 16_384)
+
+
+def _verify_whisper_test_model(model_path: str, graft: dict) -> None:
+    root = Path(model_path)
+    output = Path(graft["adapter_directory"])
+    _verify_whisper_test_file(output / "adapter_model.safetensors", graft["adapter_sha256"], 16 * 1024 * 1024)
+    _verify_whisper_test_file(output / "adapter_config.json", graft["adapter_config_sha256"], 64 * 1024)
+    for checkpoint in graft["checkpoint_files"]:
+        name = checkpoint["file"]
+        if Path(name).name != name or name in {"", ".", ".."}:
+            raise ValueError("The Whisper test contains an invalid checkpoint member.")
+        limit = (256 if name == "model.safetensors" else 4) * 1024 * 1024
+        _verify_whisper_test_file(root / name, checkpoint["sha256"], limit)
+
+
+def _load_asr_pipeline(model_path: str, trust_remote_code: bool, device: str, torch,
+                       graft_whisper_lora_test: dict | None = None):
     from transformers import AutoConfig, AutoFeatureExtractor, AutomaticSpeechRecognitionPipeline, AutoTokenizer
     from transformers.pipelines import check_task
 
     # Apply offline loading to each component. Pipeline-level forwarding varies across Transformers releases.
     load_options = {"local_files_only": True, "trust_remote_code": trust_remote_code}
+    if graft_whisper_lora_test is not None:
+        _verify_whisper_test_model(model_path, graft_whisper_lora_test)
     config = AutoConfig.from_pretrained(model_path, **load_options)
     _, task, _ = check_task("automatic-speech-recognition")
     auto_map = (getattr(config, "auto_map", None) or {}) if trust_remote_code else {}
@@ -116,12 +153,25 @@ def _load_asr_pipeline(model_path: str, trust_remote_code: bool, device: str, to
     if model_class is None:
         raise ValueError("The selected model architecture is unsupported by the Transformers speech adapter.")
 
-    return AutomaticSpeechRecognitionPipeline(
-        model=model_class.from_pretrained(model_path, config=config, torch_dtype=_dtype_for(torch, device), **load_options),
-        tokenizer=AutoTokenizer.from_pretrained(model_path, **load_options),
-        feature_extractor=AutoFeatureExtractor.from_pretrained(model_path, **load_options),
-        device=torch.device(device),
+    weights_options = {"use_safetensors": True} if graft_whisper_lora_test is not None else {}
+    model = model_class.from_pretrained(model_path, config=config, torch_dtype=_dtype_for(torch, device),
+                                        **load_options, **weights_options)
+    if graft_whisper_lora_test is not None:
+        from peft import PeftModel
+
+        if config.model_type != "whisper" or not getattr(model.generation_config, "is_multilingual", False):
+            raise ValueError("The approved speech test requires a multilingual Whisper checkpoint.")
+        # Merge into this newly loaded model only. The ordinary cached base never enters this branch.
+        adapted = PeftModel.from_pretrained(model, graft_whisper_lora_test["adapter_directory"],
+                                            is_trainable=False, local_files_only=True)
+        model = adapted.merge_and_unload(safe_merge=True)
+    pipe = AutomaticSpeechRecognitionPipeline(
+        model=model, tokenizer=AutoTokenizer.from_pretrained(model_path, **load_options),
+        feature_extractor=AutoFeatureExtractor.from_pretrained(model_path, **load_options), device=torch.device(device),
     )
+    if graft_whisper_lora_test is not None:
+        _verify_whisper_test_model(model_path, graft_whisper_lora_test)
+    return pipe
 
 
 def _load_graft_image_lora(pipe, graft: dict) -> None:
@@ -141,7 +191,8 @@ def _load_graft_image_lora(pipe, graft: dict) -> None:
 
 
 def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool,
-                          memory_strategy: str = "native", graft_image_lora: dict | None = None):
+                          memory_strategy: str = "native", graft_image_lora: dict | None = None,
+                          graft_whisper_lora_test: dict | None = None):
     import torch
     if memory_strategy not in ("native", "model_cpu_offload", "sequential_cpu_offload", "balanced"):
         raise ValueError("Unrecognized Diffusers memory strategy.")
@@ -152,6 +203,11 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
         key += "|graft:" + ":".join(graft_image_lora[field] for field in
                                     ("deployment_id", "adapter_sha256", "checkpoint_sha256"))
 
+    if graft_whisper_lora_test is not None:
+        if kind != "asr" or device != "cpu" or trust_remote_code:
+            raise ValueError("The approved Whisper test requires the local CPU transcription adapter.")
+        _verify_whisper_test_approval(graft_whisper_lora_test)
+        key += "|whisper-test:" + graft_whisper_lora_test["approval_sha256"]
     if cache_models and key in _MODEL_CACHE:
         return _MODEL_CACHE[key], torch
 
@@ -190,7 +246,7 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
                     raise ValueError("This Diffusers pipeline does not support the selected CPU offload method.")
                 method(gpu_id=gpu_id)
     elif kind == "asr":
-        pipe = _load_asr_pipeline(model_path, bool(trust_remote_code), device, torch)
+        pipe = _load_asr_pipeline(model_path, bool(trust_remote_code), device, torch, graft_whisper_lora_test)
     elif kind == "audio":
         from transformers import pipeline
         pipe = pipeline(
@@ -582,7 +638,7 @@ def _require_speech_duration(duration: float, size: int, maximum_seconds: int, m
 
 
 def _decode_speech_input(path: Path, maximum_bytes: int, maximum_seconds: int,
-                         minimum_bytes_per_second: int) -> tuple[float, object | None]:
+                         minimum_bytes_per_second: int, approval_audio_sha: str | None = None) -> tuple[float, object | None]:
     import wave
 
     size = path.stat().st_size if path.is_file() else 0
@@ -591,8 +647,19 @@ def _decode_speech_input(path: Path, maximum_bytes: int, maximum_seconds: int,
     if size > maximum_bytes:
         raise ValueError("Audio input exceeds the configured size limit.")
 
+    source = str(path)
+    if approval_audio_sha is not None:
+        import hashlib
+        import io
+
+        with path.open("rb") as stream:
+            approved_audio = stream.read(maximum_bytes + 1)
+        size = len(approved_audio)
+        if size > maximum_bytes or hashlib.sha256(approved_audio).hexdigest() != approval_audio_sha.casefold():
+            raise ValueError("The WAV does not match the exact held-out recording approved for this Whisper test.")
+        source = io.BytesIO(approved_audio)
     try:
-        wav = wave.open(str(path), "rb")
+        wav = wave.open(source, "rb")
     except (wave.Error, EOFError):
         wav = None
     if wav is not None:
@@ -614,6 +681,9 @@ def _decode_speech_input(path: Path, maximum_bytes: int, maximum_seconds: int,
                 waveform = np.frombuffer(frames, dtype=np.int16).astype(np.float32)
                 waveform /= 32768
                 return duration, waveform
+
+    if approval_audio_sha is not None:
+        raise ValueError("The approved Whisper test expects 16 kHz mono 16-bit PCM WAV.")
 
     duration = 0.0
     audio_info = None
@@ -669,10 +739,14 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
     input_path = str(parameters.get("input_path", "")).strip()
     if not model_path or not input_path:
         raise ValueError("model_path and input_path are required.")
+    graft = parameters.get("graft_whisper_lora_test")
+    if graft is not None:
+        _verify_whisper_test_approval(graft)
     duration, waveform = _decode_speech_input(
         Path(input_path), int(parameters.get("maximum_input_bytes", 536870912)),
         int(parameters.get("maximum_audio_seconds", 7200)),
         int(parameters.get("minimum_audio_bytes_per_second", 768)),
+        graft["held_out_audio_sha256"] if graft is not None else None,
     )
 
     trust_remote_code = bool(parameters.get("trust_remote_code", False))
@@ -688,6 +762,9 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
         raise ValueError("Speech initial prompt exceeds the configured limit.")
     import torch
     device = _auto_device(torch, str(parameters.get("device", "auto")))
+
+    if graft is not None and (adapter != "transformers-asr" or task != "transcribe" or initial_prompt or language != graft["language"]):
+        raise ValueError("The speech request differs from the approved held-out Whisper test settings.")
 
     if adapter == "openai-whisper":
         import whisper
@@ -719,7 +796,8 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
             _release_device_cache(torch)
         return {"status": "Completed", "text": text, "metadata": {"device": whisper_device, "duration_seconds": str(duration), "adapter": "openai-whisper"}}
 
-    pipe, torch = _get_or_load_pipeline("asr", model_path, trust_remote_code, device, cache_models)
+    pipe, torch = _get_or_load_pipeline("asr", model_path, trust_remote_code, device, cache_models,
+                                        graft_whisper_lora_test=graft)
     options = _transformers_speech_options(pipe, language, task, initial_prompt)
     audio = input_path
     if waveform is not None and pipe.feature_extractor.sampling_rate == _SPEECH_PCM_RATE:
@@ -730,7 +808,14 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
     if not cache_models:
         del pipe
         _release_device_cache(torch)
-    return {"status": "Completed", "text": text, "metadata": {"device": device, "duration_seconds": str(duration), "adapter": adapter or "transformers-asr"}}
+    metadata = {"device": device, "duration_seconds": str(duration), "adapter": adapter or "transformers-asr"}
+    if graft is not None:
+        _verify_whisper_test_approval(graft)
+        metadata.update({"graft_whisper_test_deployment_id": graft["deployment_id"],
+                         "graft_whisper_test_approval_sha256": graft["approval_sha256"],
+                         "graft_whisper_test_adapter_sha256": graft["adapter_sha256"],
+                         "graft_whisper_test_checkpoint_sha256": graft["checkpoint_sha256"]})
+    return {"status": "Completed", "text": text, "metadata": metadata}
 
 
 def _model_evict(parameters: dict, cancel_path: str) -> dict:

@@ -22,3 +22,18 @@ This English synthetic fixture verifies optimizer updates, adapter persistence, 
 The isolated compiled DX handler and scheduler repeated the experiment as attempt `755a5161-9766-4f35-ab12-18e8fe324add` and reproduced the adapter hash and both held-out scores. The handler refused missing approval, a moving checkpoint revision, cross-split families, cross-split transcripts, a stale WAV hash and a workspace traversal. The reopened scheduler found the completed job by ID. The private WAV copies and the transcript configuration were cleared.
 
 The Release application compiled with zero errors and four existing nullable warnings. Documentation and unrelated Hyperlight and browser toolchain provisioning were deferred for this compile. The model-training and PowerShell architecture guards and all nine ASR regressions passed. The existing pinned image fixture exited successfully in training mode as attempt `c78415d7-5db2-4f98-84cf-98e0dde78544`. It exercised the shared lifecycle, trained 23,040 parameters in four steps and independently reloaded the image adapter. The base and reloaded adapter produced different held-out pixels. The optional embedded image serving check stopped at its profile-isolation gate before writing to the installed application.
+
+## Explicit held-out serving and revocation
+
+`localgpt.training.whisper-lora.deploy-test` requires separate human approval. Its request binds the completed attempt, base installation and exact Hub revision, adapter SHA-256, and the SHA-256 of one held-out WAV in the training receipt. The approved record also binds the adapter configuration, every checkpoint file and the recorded transcription language. An ordinary call to `localai.audio.transcribe.workspace` uses the base unless `graftWhisperLoraTestDeploymentId` selects that approved test. The test only allows CPU transcription of the approved WAV and recorded language. The worker merges the LoRA into its own loaded model and caches it separately from the base. Revocation checks cover pending and in-flight work, and changing the approval invalidates the prior cache identity.
+
+The compiled Release fixture used the production DX handlers, scheduler, embedded Python.NET runtime and isolated SSD application-path service. It ran as three separate processes with the same isolated profile. No installed app or installed profile was restarted or modified.
+
+| Check | Result |
+| --- | --- |
+| Real training and exact approval | Attempt `020e8a03-673b-4545-8f71-f7635610c5ef` reproduced the adapter SHA-256 and 4/15 held-out errors in both arms. Unapproved activation, the wrong adapter digest and a training-split recording were refused. |
+| Warm and cold test serving | The explicit transcription returned the expected adapter and approval identities repeatedly and after a process restart. A different held-out recording and a different language were refused. |
+| Default isolation | The ordinary route reported no test adapter identity. Its transcript hash was unchanged before activation, while active, after restart, and after revocation. |
+| Tampering and rollback | Changes to the adapter configuration and base checkpoint metadata were refused even with a warm cache. Unapproved revocation was refused. Approved revocation blocked further use of the warm cache, and the revocation persisted across a second restart. |
+
+Release compilation passed with four existing nullable warnings. The two PowerShell source gates and all 12 ASR regressions passed. The isolated embedded interpreter emitted a CPython semaphore cleanup warning at process exit. The held-out test establishes opt-in serving and rollback. It leaves service-wide activation, improved transcription quality, and installed UI acceptance open.

@@ -125,13 +125,15 @@ public sealed class GraftImageLoraDeploymentStore(ILocalGptApplicationPathServic
         return receipts;
     }
 
-    private string ResolveAttempt(Guid attemptId)
+    private string ResolveAttempt(Guid attemptId) => ResolveAttempt(attemptId, "image-lora");
+
+    internal string ResolveAttempt(Guid attemptId, string family)
     {
         var userRoot = Path.GetFullPath(paths.GetLayout().UserDataRoot);
         var trainingRoot = Path.GetFullPath(Path.Combine(userRoot, policy.GetString("ModelTrainingRootFolderName")));
         if (!platform.IsSameOrDescendantPath(userRoot, trainingRoot) || platform.PathsEqual(userRoot, trainingRoot))
             throw new InvalidOperationException("The configured training root is outside the private application data folder.");
-        var attempt = Path.Combine(trainingRoot, $"image-lora-{attemptId:N}", "attempts", attemptId.ToString("N"));
+        var attempt = Path.Combine(trainingRoot, $"{family}-{attemptId:N}", "attempts", attemptId.ToString("N"));
         EnsureRegular(userRoot, attempt, expectDirectory: true);
         return attempt;
     }
@@ -145,14 +147,14 @@ public sealed class GraftImageLoraDeploymentStore(ILocalGptApplicationPathServic
         return JsonSerializer.Deserialize<Deployment>(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
     }
 
-    private async Task<JsonObject> ReadRecordAsync(string directory, string name, CancellationToken cancellationToken)
+    internal async Task<JsonObject> ReadRecordAsync(string directory, string name, CancellationToken cancellationToken)
     {
         var path = Path.Combine(directory, name);
         EnsureRegular(directory, path, expectDirectory: false);
         if (new FileInfo(path).Length is <= 0 or > 1_048_576)
-            throw new InvalidOperationException("The stored image training evidence record is invalid.");
+            throw new InvalidOperationException("The stored media training evidence record is invalid.");
         return JsonNode.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false)) as JsonObject
-            ?? throw new InvalidOperationException("The image training evidence record is incomplete.");
+            ?? throw new InvalidOperationException("The media training evidence record is incomplete.");
     }
 
     internal void EnsureRegular(string root, string path, bool expectDirectory)
@@ -168,7 +170,7 @@ public sealed class GraftImageLoraDeploymentStore(ILocalGptApplicationPathServic
         throw new InvalidOperationException("An approved media path left its workspace.");
     }
 
-    private async Task<string> HashAsync(string path, CancellationToken cancellationToken)
+    internal async Task<string> HashAsync(string path, CancellationToken cancellationToken)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 131072,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
