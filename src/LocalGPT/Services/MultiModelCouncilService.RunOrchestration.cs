@@ -373,6 +373,9 @@ namespace LocalGPT.Services
                 {
                     var readinessBootstrap = await PrepareHumanHeartbeatAsync(result, request, 0, "Readiness and introductions", bootstrap, cancellationToken).ConfigureAwait(false);
                     var readinessInstructions = await promptConfig.GetPromptAsync("CouncilPreflightInstructions", cancellationToken: cancellationToken).ConfigureAwait(false);
+                    var readinessToolPolicy = councilAutomaticFunctionPolicy.Resolve(organicTeam,
+                        new CouncilWorkflowStepDefinition { Key = "legacy-readiness", CanUseOrganicFunctions = true },
+                        requestedCapabilities: request.RequestedOrganicCapabilities);
                     await RunPhaseAsync(
                         result,
                         baseUri,
@@ -395,7 +398,8 @@ namespace LocalGPT.Services
                         request.StepCompleted,
                         modelRoutes,
                         request.AllowParallelHardwareRoads,
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken,
+                        automaticFunctionAllowList: readinessToolPolicy.AutomaticFunctionAllowList).ConfigureAwait(false);
                     readinessTranscript = councilText.MultiModelCouncilServiceBuildTranscript(
                         result.Steps.Where(step => step.Phase.StartsWith("Readiness", StringComparison.Ordinal)),
                         logger);
