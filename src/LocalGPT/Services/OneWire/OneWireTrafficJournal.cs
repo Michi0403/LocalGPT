@@ -128,7 +128,8 @@ public sealed class OneWireTrafficJournal(
                     string.Equals(envelope.CapabilityKey, PublisherMediaDeliveryService.CapabilityKey, StringComparison.OrdinalIgnoreCase)) ||
                    (envelope.MessageType == OneWireMessageType.Invoke &&
                     envelope.Properties?.TryGetValue("Parameters", out var parameters) == true &&
-                    parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("contentBase64", out _));
+                    parameters.ValueKind == JsonValueKind.Object && (parameters.TryGetProperty("contentBase64", out _) ||
+                        (envelope.CapabilityKey == PublisherDocumentDeliveryStore.Capability && parameters.TryGetProperty("transcript", out _))));
         }
         catch (Exception exception)
         {

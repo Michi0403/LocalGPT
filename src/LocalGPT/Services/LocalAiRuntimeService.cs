@@ -1356,6 +1356,13 @@ public sealed partial class LocalAiRuntimeService(
                         || result.Metadata.GetValueOrDefault("graft_whisper_test_checkpoint_sha256") != speechTest.CheckpointSha256)
                         throw new InvalidOperationException("The Whisper result did not match the authorized test identity.");
                     await whisperDeployments!.EnsureUnchangedAsync(speechTest, cancellationToken).ConfigureAwait(false);
+                    if (result.Succeeded && result.JobId != Guid.Empty && !string.IsNullOrWhiteSpace(result.Text))
+                    {
+                        var text = result.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                        result.GraftTranscript = new(result.JobId, speechTest.AttemptId, model.ModelId, model.Revision,
+                            speechTest.CheckpointSha256, speechTest.AdapterSha256, speechTest.ApprovalSha256,
+                            speechTest.HeldOutAudioSha256, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))), speechTest.Language);
+                    }
                 }
                 return result;
             }

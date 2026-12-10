@@ -460,6 +460,8 @@ public sealed class LocalAiRuntimeJobRequest
 /// </summary>
 public sealed class LocalAiRuntimeJobResult
 {
+    internal PublisherGraftTranscript? GraftTranscript { get; set; }
+
     /// <summary>
     /// Gets or sets the stable job identifier used to identify or correlate this local AI runtime job instance with related application state.
     /// </summary>

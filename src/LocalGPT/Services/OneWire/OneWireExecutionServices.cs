@@ -612,9 +612,10 @@ public sealed class OneWireMessageDispatcher(
                         if (string.IsNullOrEmpty(resultJson))
                             return null;
                     }
-                    if (envelope.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
-                        documentDeliveries.ReadResultReceipt(resultJson) is { } native &&
-                        (context.IsInternal || !documentDeliveries.TryRecordResult(context.AuthenticatedPeerId, envelope, native)))
+                    var native = envelope.CapabilityKey == PublisherDocumentDeliveryStore.Capability
+                        ? documentDeliveries.ReadResultReceipt(resultJson) : null;
+                    if (native is { } documentResult &&
+                        (context.IsInternal || !documentDeliveries.TryRecordResult(context.AuthenticatedPeerId, envelope, documentResult)))
                     {
                         logger.LogWarning("Ignored a document creation result that did not match an authenticated delivery.");
                         return null;
@@ -622,6 +623,14 @@ public sealed class OneWireMessageDispatcher(
                     OneWireWorkStatus? externalStatus = null;
                     if (TryRead<string>(envelope, "Status", out var statusText) && Enum.TryParse<OneWireWorkStatus>(statusText, true, out var parsedStatus))
                         externalStatus = parsedStatus;
+                    if (envelope.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+                        documentDeliveries.HasTranscriptDispatch(envelope.CorrelationId) &&
+                        (context.IsInternal || envelope.SecurityMode != OneWireSecurityMode.EncryptedAndSigned ||
+                         (native is null && externalStatus is null or OneWireWorkStatus.Completed)))
+                    {
+                        logger.LogWarning("Ignored a verified transcript result without protected native Story evidence.");
+                        return null;
+                    }
                     spooler.ApplyExternalResult(envelope.CorrelationId, envelope.SourcePeerId, resultJson, envelope.Error, externalStatus);
                     return null;
 

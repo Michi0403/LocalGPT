@@ -124,13 +124,14 @@ public sealed class OneWireTcpHostedService(
                     var frame = string.Empty;
                     try
                     {
-                        var typedWorkbook = message.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+                        var verifiedDocument = message.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
                             (message.MessageType == OneWireMessageType.WorkStatusRequest && message.Properties?.ContainsKey("TypedWorkbook") == true ||
                                 message.MessageType == OneWireMessageType.Invoke &&
                                 message.Properties?.TryGetValue("Parameters", out var parameters) == true &&
-                                parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("workbook", out _));
+                                parameters.ValueKind == JsonValueKind.Object &&
+                                (parameters.TryGetProperty("workbook", out _) || parameters.TryGetProperty("transcript", out _)));
                         await security.ProtectOutgoingAsync(message, token).ConfigureAwait(false);
-                        if ((!isLoopback || typedWorkbook) && transportSecurityPolicy.RequiresProtectedTransport(message.MessageType) &&
+                        if ((!isLoopback || verifiedDocument) && transportSecurityPolicy.RequiresProtectedTransport(message.MessageType) &&
                             !transportSecurityPolicy.IsProtected(message))
                         {
                             throw new System.Security.Cryptography.CryptographicException(

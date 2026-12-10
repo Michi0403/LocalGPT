@@ -43,19 +43,29 @@ public sealed class PublisherDocumentDeliveryStore
         protector = protection.CreateProtector("LocalGPT.OneWire.PublisherDocumentDeliveries.v1");
     }
 
+    internal bool HasTranscriptDispatch(Guid requestId)
+    {
+        lock (gate)
+            return Read(requestId)?.TranscriptTarget is not null;
+    }
+
     internal void RecordOutgoing(string peerId, OneWireEnvelope request) => RecordDispatch(peerId, request);
 
     internal bool RecordApprovedWorkbook(string peerId, OneWireEnvelope request, Guid? conversationId) =>
         RecordDispatch(peerId, request, claimedWorkbook: true, conversationId);
 
-    private bool RecordDispatch(string peerId, OneWireEnvelope request, bool claimedWorkbook = false, Guid? conversationId = null)
+    internal bool RecordApprovedTranscript(string peerId, OneWireEnvelope request, Guid? conversationId) =>
+        RecordDispatch(peerId, request, conversationId: conversationId, claimedTranscript: true);
+
+    private bool RecordDispatch(string peerId, OneWireEnvelope request, bool claimedWorkbook = false, Guid? conversationId = null,
+        bool claimedTranscript = false)
     {
         if (request.MessageType != OneWireMessageType.Invoke || request.CapabilityKey != Capability ||
             !string.Equals(request.SourcePeerId, "localgpt", StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(peerId, request.TargetPeerId, StringComparison.OrdinalIgnoreCase))
         {
-            if (claimedWorkbook)
-                throw new InvalidOperationException("The approved workbook does not have a valid request and receiver.");
+            if (claimedWorkbook || claimedTranscript)
+                throw new InvalidOperationException("The approved document does not have a valid request and receiver.");
             return false;
         }
 
@@ -70,26 +80,42 @@ public sealed class PublisherDocumentDeliveryStore
             (!Guid.TryParse(value, out requestedSession) || requestedSession == Guid.Empty))
             throw new InvalidDataException("A document creation requires a valid requested editor session.");
 
+        TranscriptDestination? transcriptTarget = null;
+        if (parameters.TryGetProperty("transcript", out var transcript))
+        {
+            if (requestedSession == Guid.Empty ||
+                !parameters.TryGetProperty("publicationId", out var publication) || publication.ValueKind != JsonValueKind.String ||
+                !publication.TryGetGuid(out var publicationId) || publicationId == Guid.Empty ||
+                !parameters.TryGetProperty("page", out var page) || !page.TryGetInt32(out var pageNumber) || pageNumber < 1 ||
+                transcript.Deserialize<PublisherGraftTranscript>(wireReceiptOptions) is not { } source)
+                throw new InvalidDataException("A verified transcript requires exact source and destination identities.");
+            transcriptTarget = new(publicationId, pageNumber, source);
+        }
+
         var decision = workbookPolicy.TryGetWorkbook(parameters, out var workbook)
             ? workbookPolicy.Decide(request.MessageId, peerId, workbook)
             : null;
         var attempt = decision is null ? null : new ZergAttempt(request.MessageId, decision.Id, null,
             "delivery", "dispatched", DateTimeOffset.UtcNow);
         var expected = new Delivery(request.MessageId, request.CorrelationId, peerId, requestedSession, null,
-            decision, attempt, decision is null ? null : workbookPolicy.Hash(parameters),
-            WorkbookOwnerRecorded: claimedWorkbook, ConversationId: conversationId);
+            decision, attempt, decision is null && transcriptTarget is null ? null : workbookPolicy.Hash(parameters),
+            WorkbookOwnerRecorded: claimedWorkbook, ConversationId: conversationId, TranscriptTarget: transcriptTarget);
         if (claimedWorkbook && decision is null)
             throw new InvalidOperationException("The approved operation does not contain a typed workbook.");
+        if (claimedTranscript && (transcriptTarget is null || decision is not null))
+            throw new InvalidOperationException("The approved operation does not contain an exact verified transcript.");
         lock (gate)
         {
             var existing = Read(request.MessageId);
             if (existing is null)
             {
+                if (transcriptTarget is not null && !claimedTranscript)
+                    throw new InvalidOperationException("Verified transcript provenance must come from the approved LocalGPT Whisper action.");
                 Write(expected, overwrite: false);
                 return false;
             }
             if (!Matches(existing, peerId, expected.CorrelationId, requestedSession) ||
-                existing.ApprovedPayloadSha256 != expected.ApprovedPayloadSha256 ||
+                existing.ApprovedPayloadSha256 != expected.ApprovedPayloadSha256 || existing.TranscriptTarget != transcriptTarget ||
                 (claimedWorkbook && existing.WorkbookOwnerRecorded && existing.ConversationId != conversationId))
                 throw new InvalidOperationException("The original document creation request already has a different owner or payload.");
             if (claimedWorkbook && !existing.WorkbookOwnerRecorded)
@@ -152,6 +178,10 @@ public sealed class PublisherDocumentDeliveryStore
                 var expected = Read(requestId);
                 if (expected is null || !Matches(expected, authenticatedPeerId, receipt.CorrelationId, receipt.RequestedSessionId) ||
                     (expected.Receipt is not null && expected.Receipt != receipt) ||
+                    (expected.TranscriptTarget is { } transcript
+                        ? response.SecurityMode != OneWireSecurityMode.EncryptedAndSigned || receipt.Transcript != transcript.Source ||
+                            receipt.PublicationId != transcript.PublicationId || receipt.Page != transcript.Page || receipt.Kind != "text"
+                        : receipt.Transcript is not null) ||
                     (expected.Decision is null ? receipt.Workbook is not null :
                         response.SecurityMode != OneWireSecurityMode.EncryptedAndSigned || !MatchesWorkbook(expected.Decision, receipt)))
                     return false;
@@ -402,12 +432,14 @@ public sealed class PublisherDocumentDeliveryStore
 
     internal sealed record Receipt(Guid RequestMessageId, Guid CorrelationId, string PeerId, Guid RequestedSessionId,
         Guid SessionId, Guid PublicationId, Guid PageId, Guid ObjectId, string Kind, int Page, string Presentation,
-        WorkbookReadback? Workbook = null);
+        WorkbookReadback? Workbook = null, PublisherGraftTranscript? Transcript = null);
 
     internal sealed record WorkbookReadback(string SheetName, int RowCount, int ColumnCount, int PopulatedCellCount,
         int FormulaCount, string Sha256, string ContentSha256, string Verifier);
 
+    private sealed record TranscriptDestination(Guid PublicationId, int Page, PublisherGraftTranscript Source);
+
     private sealed record Delivery(Guid RequestMessageId, Guid CorrelationId, string PeerId, Guid RequestedSessionId,
         Receipt? Receipt, AcornDecision? Decision = null, ZergAttempt? Attempt = null, string? ApprovedPayloadSha256 = null,
-        bool WorkbookFileVerified = false, bool WorkbookOwnerRecorded = false, Guid? ConversationId = null);
+        bool WorkbookFileVerified = false, bool WorkbookOwnerRecorded = false, Guid? ConversationId = null, TranscriptDestination? TranscriptTarget = null);
 }
