@@ -25,6 +25,15 @@ public sealed partial class ModelTrainingService
         foreach (var model in runtime.GetInstalledModels().OrderBy(item => item.ModelId, StringComparer.OrdinalIgnoreCase))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (model.Capabilities.Contains(LocalAiCapability.ImageGeneration) || File.Exists(Path.Combine(model.LocalPath, "model_index.json")))
+            {
+                var imageProblem = GetImageLoraCheckpointProblem(model);
+                result.Add(new(model.ModelId, "Managed checkpoint", null, null, null, model.InstallationId, model.Revision,
+                    imageProblem is null ? "image_lora_metadata_compatible" : "checkpoint_unsupported",
+                    imageProblem ?? "Stable Diffusion conditional UNet metadata and safe files found. Use localgpt.training.image-lora.run for approved workspace images. The worker verifies compatibility when loading the exact revision."));
+                continue;
+            }
+
             var problem = GetCheckpointProblem(model.LocalPath, model);
             result.Add(new(model.ModelId, "Managed checkpoint", null, null, null, model.InstallationId,
                 model.Revision, problem is null ? "checkpoint_available" : "checkpoint_unsupported",

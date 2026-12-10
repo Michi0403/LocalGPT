@@ -646,8 +646,9 @@ public sealed partial class ModelTrainingService(
     /// <param name="timeoutValueName">Name of the runtime value that owns the timeout, used in the timeout message.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <param name="progress">Optional recipient for validated trainer phases and step counts.</param>
+    /// <param name="offline">Whether the worker must use local artifacts and disable Hub access.</param>
     /// <returns>The process exit code and the last non-empty line the trainer printed on standard output.</returns>
-    private async Task<(int ExitCode, string LastLine)> RunTrainerAsync(IReadOnlyList<string> trainerArguments, TimeSpan timeout, string timeoutValueName, CancellationToken cancellationToken, Action<PythonTrainingProgress>? progress = null)
+    private async Task<(int ExitCode, string LastLine)> RunTrainerAsync(IReadOnlyList<string> trainerArguments, TimeSpan timeout, string timeoutValueName, CancellationToken cancellationToken, Action<PythonTrainingProgress>? progress = null, bool offline = false)
     {
         try
         {
@@ -673,6 +674,14 @@ public sealed partial class ModelTrainingService(
             {
                 if (markers.Any(marker => name.Contains(marker, StringComparison.OrdinalIgnoreCase)))
                     process.StartInfo.Environment.Remove(name);
+            }
+
+            if (offline)
+            {
+                process.StartInfo.Environment["HF_HUB_OFFLINE"] = "1";
+                process.StartInfo.Environment["TRANSFORMERS_OFFLINE"] = "1";
+                process.StartInfo.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
+                process.StartInfo.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
             }
 
             using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

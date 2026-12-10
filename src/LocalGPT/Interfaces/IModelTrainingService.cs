@@ -49,6 +49,10 @@ public interface IModelTrainingService
     /// <returns>The final JSON line printed by the trainer.</returns>
     Task<string> TrainAsync(string jobFolder, string baseModelFolder, CancellationToken cancellationToken = default);
 
+    /// <summary>Trains and independently reloads one approved image adapter from exact workspace images and a pinned checkpoint.</summary>
+    Task<string> TrainImageLoraAsync(ModelTrainingImageLoraRequest request, IChatUploadWorkspaceService uploads,
+        bool userConfirmed, CancellationToken cancellationToken = default);
+
     /// <summary>Returns served routes and registered checkpoints without loading model weights.</summary>
     Task<IReadOnlyList<ModelTrainingCatalogEntry>> GetCatalogAsync(CancellationToken cancellationToken = default);
 
