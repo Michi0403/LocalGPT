@@ -16,6 +16,9 @@ if (args.Length == 0)
         if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             start.ArgumentList.Add(typeof(Program).Assembly.Location);
         start.ArgumentList.Add(profile.FullName);
+        // Foundation resolves macOS Application Support from its fixed user home.
+        if (OperatingSystem.IsMacOS())
+            start.Environment["CFFIXED_USER_HOME"] = profile.FullName;
         foreach (var name in new[] { "LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOME", "XDG_DATA_HOME" })
             start.Environment[name] = profile.FullName;
         start.Environment["LocalGptDatabase__Path"] = Path.Combine(profile.FullName, "qa.db");
