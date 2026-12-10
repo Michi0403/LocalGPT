@@ -247,7 +247,7 @@ public sealed class RuntimePluginService(
         catch (Exception exception)
         {
             logger.LogError("Building/loading runtime extension {PluginId} failed ({ExceptionType}).", id, exception.GetType().Name);
-            return PluginResult(id, "BuildFailed", exception is KeyNotFoundException or ArgumentException or IOException
+            return PluginResult(id, "BuildFailed", exception is PluginToolchainException or KeyNotFoundException or ArgumentException or IOException
                 ? definitionSupport.Bound(exception.Message, 4000) : "The build or plugin startup failed.");
         }
         finally { mutations.Release(); }
@@ -332,8 +332,13 @@ public sealed class RuntimePluginService(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError("Runtime plugin operation failed. Plugin {PluginId}, error {ExceptionType}.", id, exception.GetType().Name);
-            return PluginResult(id, "PluginOperationFailed", exception is FormatException or InvalidDataException
-                ? "The package must contain a valid ZIP payload." : "The plugin operation failed.");
+            var message = exception switch
+            {
+                PluginToolchainException toolchain => toolchain.Message,
+                FormatException or InvalidDataException => "The package must contain a valid ZIP payload.",
+                _ => "The plugin operation failed."
+            };
+            return PluginResult(id, "PluginOperationFailed", message);
         }
         finally { mutations.Release(); }
     }
@@ -604,7 +609,7 @@ public sealed class RuntimePluginService(
                     && !compiler.KnowledgeProfileKey.Equals(profileKey, StringComparison.OrdinalIgnoreCase)
                     && !compiler.Language.Equals(language, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidOperationException($"The selected toolchain is not compatible with this {language} runtime extension. Choose a matching validated compiler/runtime in Setup → Toolchains.");
+                    throw new PluginToolchainException($"The selected toolchain is not compatible with this {language} runtime extension. Choose a matching validated compiler/runtime in Setup → Toolchains.");
                 }
             }
 
@@ -620,9 +625,9 @@ public sealed class RuntimePluginService(
                 .FirstOrDefaultAsync(cancellationToken)
                 .ConfigureAwait(false);
             if (compiler is null)
-                throw new InvalidOperationException($"No enabled {language} toolchain is configured. Use Setup → Toolchains to discover or add one, then select it for this runtime extension.");
+                throw new PluginToolchainException($"No default {language} toolchain is configured. Select a validated compiler or runtime for this plugin, or discover and validate one in Setup → Toolchains.");
             if (!compiler.LastValidationSucceeded)
-                throw new InvalidOperationException($"The selected {language} toolchain has not passed validation. Rediscover/validate it in Setup → Toolchains before building this runtime extension.");
+                throw new PluginToolchainException($"The selected {language} toolchain has not passed validation. Rediscover/validate it in Setup → Toolchains before building this runtime extension.");
             logger.LogDebug("Resolved configured {Language} toolchain {CompilerId} for runtime extension {PluginId}; executable path omitted from logs.", language, compiler.Id, definition.Id);
             return compiler;
         }
@@ -637,6 +642,8 @@ public sealed class RuntimePluginService(
             throw;
         }
     }
+
+    private sealed class PluginToolchainException(string message) : InvalidOperationException(message);
 
     /// <summary>
     /// Performs to descriptor as part of the runtime plugin service workflow, applying the service's runtime policy, state management, and diagnostics as required.
