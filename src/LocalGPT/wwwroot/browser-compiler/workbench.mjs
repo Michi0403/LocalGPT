@@ -8,7 +8,7 @@ document.documentElement.classList.toggle('embedded', embedded);
 if (fixedLanguage) {
     element('languageLabel').hidden = true;
     element('language').hidden = true;
-    element('workbenchTitle').textContent = fixedLanguage === 'cpp' ? 'C++ · Browser WASIX compiler' : 'C · Browser WASIX compiler';
+    element('workbenchTitle').textContent = fixedLanguage === 'cpp' ? 'Browser C++ compiler' : 'Browser C compiler';
 }
 const controls = ['language', 'standard', 'sourceFile', 'source', 'moduleFile', 'checkOutput', 'expectedOutput'];
 let policy, artifact, compilation, receipt, activeWorker, timeout, moduleUrl, receiptUrl, guestUrl;
@@ -97,10 +97,18 @@ function setStandards() {
     element('standard').replaceChildren(...language.standards.map(value => new Option(value, value)));
     element('standard').value = language.defaultStandard;
 }
-function changed() { clearReceipt(); setArtifact(undefined); }
-element('language').onchange = () => { setStandards(); changed(); };
-element('standard').onchange = changed;
-element('source').oninput = changed;
+function clearResult() {
+    clearReceipt();
+    output('');
+}
+function sourceChanged() {
+    clearResult();
+    setArtifact(undefined);
+    if (ready) status('Source or settings changed. Compile again to run this version.');
+}
+element('language').onchange = () => { setStandards(); sourceChanged(); };
+element('standard').onchange = sourceChanged;
+element('source').oninput = sourceChanged;
 element('sourceFile').onchange = async () => {
     const file = element('sourceFile').files[0];
     if (!file || activeWorker) return;
@@ -109,23 +117,34 @@ element('sourceFile').onchange = async () => {
         const text = await file.text();
         if (activeWorker || element('sourceFile').files[0] !== file) return;
         element('language').value = fixedLanguage ?? (/\.c$/i.test(file.name) ? 'c' : 'cpp');
-        setStandards(); element('source').value = text; changed();
+        setStandards(); element('source').value = text; sourceChanged();
     } catch (error) { status(String(error)); }
 };
 element('moduleFile').onchange = async () => {
     const file = element('moduleFile').files[0];
     if (!file || activeWorker) return;
-    changed();
+    clearResult();
+    setArtifact(undefined);
     try {
         if (file.size > policy.maximumModuleBytes) throw new Error('WASM file too large.');
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (activeWorker || element('moduleFile').files[0] !== file) return;
         if (!WebAssembly.validate(bytes)) throw new Error('Invalid WebAssembly module.');
-        setArtifact(bytes); status('Local artifact loaded; choose Execute to run it.');
+        setArtifact(bytes); status(ready ? 'File loaded. Select Run module to try it.' : 'File loaded. The browser toolchain is unavailable.');
     } catch (error) { status(String(error)); }
 };
 element('compile').onclick = () => launch({operation: 'compile', source: element('source').value, language: element('language').value, standard: element('standard').value});
-element('checkOutput').onchange = () => { element('expectedOutputFields').hidden = !element('checkOutput').checked; };
+function expectedOutputChanged() {
+    if (receipt?.operation !== 'execute') return;
+    clearResult();
+    status('Output check changed. Run the module again to check the result.');
+    update();
+}
+element('checkOutput').onchange = () => {
+    element('expectedOutputFields').hidden = !element('checkOutput').checked;
+    expectedOutputChanged();
+};
+element('expectedOutput').oninput = expectedOutputChanged;
 element('run').onclick = () => {
     if (artifact) launch({operation: 'execute', bytes: artifact,
         expectedOutput: element('checkOutput').checked ? element('expectedOutput').value : null});
@@ -163,7 +182,7 @@ async function initialize() {
         if (!manifestResponse.ok) throw new Error('Reviewed browser toolchain not provisioned. Language selection and source editing are available, but compile/execute are disabled. See docs/reference/browser-wasix-compiler.md.');
         const installed = await manifestResponse.json();
         if (descriptor.sdkVersion !== installed.sdkVersion || descriptor.compilerPackage !== installed.compilerPackage || descriptor.compilerSha256 !== installed.compilerSha256) throw new Error('Installed toolchain does not match the release descriptor.');
-        ready = true; status('Local toolchain manifest found. Actual compiler and module validation occur on execution.');
+        ready = true; status('Browser toolchain ready. Compile the example or enter your own code.');
     } catch (error) { status(String(error.message ?? error)); }
     update();
 }

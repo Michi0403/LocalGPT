@@ -379,6 +379,7 @@
   "ProjectMaintenance.BuildFailed": "Build 検証失敗.",
   "ProjectMaintenance.BuildStatus": "ビルド",
   "ProjectMaintenance.Compiler": "コンパイラー",
+  "ProjectMaintenance.CompilerAlreadyRegistered": "この実行ファイルは登録済みです。選択されたコンパイラーを使うか、別のパスを入力してください。",
   "ProjectMaintenance.CompilerDiscoveryComplete": "コンパイラー discovery completed.",
   "ProjectMaintenance.CompilerDiscoveryFailed": "コンパイラー discovery 失敗.",
   "ProjectMaintenance.CompilerEnvironment": "コンパイラー environment JSON",

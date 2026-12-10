@@ -379,6 +379,7 @@
   "ProjectMaintenance.BuildFailed": "Build перевірка невдалий.",
   "ProjectMaintenance.BuildStatus": "Збірка",
   "ProjectMaintenance.Compiler": "компілятор",
+  "ProjectMaintenance.CompilerAlreadyRegistered": "Цей виконуваний файл уже зареєстровано. Скористайтеся вибраним компілятором або введіть інший шлях.",
   "ProjectMaintenance.CompilerDiscoveryComplete": "компілятор discovery completed.",
   "ProjectMaintenance.CompilerDiscoveryFailed": "компілятор discovery невдалий.",
   "ProjectMaintenance.CompilerEnvironment": "компілятор environment JSON",

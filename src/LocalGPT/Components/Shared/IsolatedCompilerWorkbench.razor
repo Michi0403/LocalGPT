@@ -8,10 +8,10 @@
 @inject IComponentActivityService ComponentActivity
 
 <details class="session-sandbox-panel" data-testid="session-sandbox-workspace" open>
-    <summary>Session code sandboxes · Hyperlight and browser C/C++ · @TotalRunningSandboxes running</summary>
+    <summary>Try code in isolation · @TotalRunningSandboxes running</summary>
     <aside class="session-sandbox-codedom" aria-label="LocalGPT plugin authoring">
         <h4>Build a LocalGPT plugin</h4>
-        <p class="memory-status">Build and test WASI commands with Hyperlight, or use the shared .NET contract to build a signed hosted service. Import compatible browser-compiled WASI modules in Install.</p>
+        <p class="memory-status">Open a starter to make a reusable function. For a Hyperlight plugin, edit the starter or import a compatible WASI file. For a hosted .NET plugin, use the .NET contract, then build, sign, and load the package in Install.</p>
         <div class="session-sandbox-buttons">
             <a href="install?pluginStarter=HyperlightWebAssembly#runtime-plugins" data-enhance-nav="false">Open WASI starter</a>
             <a href="install?pluginStarter=CompiledAssembly#runtime-plugins" data-enhance-nav="false">Open .NET hosted plugin starter</a>
@@ -21,15 +21,15 @@
     </aside>
     <div class="session-sandbox-body" aria-label="Isolated compilers and session execution">
         <div class="session-sandbox-provider" role="region" aria-label="Hyperlight micro-VM">
-            <h4>Hyperlight micro-VM</h4>
-            <p class="memory-status">Backend-owned runs continue when the browser disconnects. The guest has no network or project mounts. Only the submitted source enters the micro-VM.</p>
+            <h4>Run a snippet in Hyperlight</h4>
+            <p class="memory-status">Choose an available runtime, paste your code, and select Run inside sandbox. The small virtual machine receives your snippet and runs it without network or project-folder access. You can leave this page and return for the result.</p>
             @{
                 var readiness = SandboxRuns.RuntimeReadiness;
                 var blocker = readiness.FirstOrDefault(runtime => !runtime.Provisioned)?.Explanation;
             }
             @if (blocker is not null)
             {
-                <p class="memory-status" role="status">@blocker</p>
+                <p class="memory-status" role="status">@blocker You can use the browser compiler below for standalone C and C++.</p>
             }
             <div class="session-sandbox-runtime-readiness" aria-label="Hyperlight guest runtimes">
                 @foreach (var runtime in readiness)
@@ -68,20 +68,20 @@
                 </label>
             </div>
             <details class="session-sandbox-codedom" data-testid="session-sandbox-codedom">
-                <summary>CodeDOM source generator · create a C# executable test</summary>
-                <p class="memory-status">Uses the same CodeDOM source generator as reviewed projects. Generate the source, inspect or edit it below, then explicitly approve an isolated run. C++ execution requires a separate available language provider and a verified guest compiler.</p>
+                <summary>Generate a C# starter</summary>
+                <p class="memory-status">Fill in the fields to generate a C# program, then review or edit the result below. Select Run inside sandbox when the C# runtime is available.</p>
                 <div class="session-sandbox-codedom-fields">
                     <label>Namespace <DxTextBox @bind-Text="@sandboxCodeDomNamespace" /></label>
                     <label>Class <DxTextBox @bind-Text="@sandboxCodeDomTypeName" /></label>
                     <label>Method <DxTextBox @bind-Text="@sandboxCodeDomMethodName" /></label>
                     <label>Returned text <DxTextBox @bind-Text="@sandboxCodeDomMethodResult" /></label>
                 </div>
-                <DxButton Text="Generate runnable C# source with CodeDOM" Click="StageCodeDomSandboxSourceAsync" />
+                <DxButton Text="Generate C# source" Click="StageCodeDomSandboxSourceAsync" />
             </details>
             <label class="session-sandbox-source-label">Source to debug or test in the selected runtime
                 <DxMemo @bind-Text="@sandboxSource" BindValueMode="BindValueMode.OnInput" Rows="7" NullText="Paste code to run inside a Hyperlight micro-VM" />
             </label>
-            <DxCheckBox @bind-Checked="checkSandboxOutput">Check expected stdout</DxCheckBox>
+            <DxCheckBox @bind-Checked="checkSandboxOutput">Compare printed output with expected text</DxCheckBox>
             @if (checkSandboxOutput)
             {
                 <label>Expected stdout (line endings and one final newline are normalized)
@@ -138,8 +138,8 @@
             }
         </div>
         <div class="session-sandbox-provider" role="region" aria-label="Browser WASIX compiler">
-            <h4>Browser C/C++ compiler</h4>
-            <p class="memory-status">Compile C or C++ and run WebAssembly on this device. Source and output stay in the browser.</p>
+            <h4>Compile C or C++ in your browser</h4>
+            <p class="memory-status">Try one source file and run the compiled WebAssembly in this browser. Your source and output stay here. To build a full project, use a <a href="project-maintenance#project-compilers">project compiler</a>.</p>
             @if (InlineBrowserCompiler)
             {
                 <iframe class="session-sandbox-browser-frame" data-testid="session-sandbox-browser-frame"

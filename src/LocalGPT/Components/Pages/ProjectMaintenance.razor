@@ -26,7 +26,7 @@
     <header class="maintenance-header">
         <div>
             <h1>@T("ProjectMaintenance.Title", "Project maintenance")</h1>
-            <p>@T("ProjectMaintenance.Intro", "Configure project workspaces, local environments, permission policies, compiler installations, solution discovery, file metadata, and the build/council/approval gate for ready-to-test revisions.")</p>
+            <p>@T("ProjectMaintenance.Intro", "Select a project and revision, scan its files, then choose a validated compiler and run build verification. After editing the source, scan and verify the revision again.")</p>
         </div>
         <DxButton Text='@T("Common.Refresh", "Refresh")' Enabled="@(!busy)" Click="LoadAsync" />
     </header>
@@ -228,12 +228,9 @@
             </ul>
         </article>
 
-        <article class="maintenance-card wide">
+        <article class="maintenance-card wide" id="project-compilers">
             <h2>@T("ProjectMaintenance.Compilers", "Compiler installations")</h2>
-            <p>@T("ProjectMaintenance.CompilerHelp", "Discovery checks PATH, common installation directories, and optional custom roots. Version probes and builds run only after fresh confirmation.")</p>
-            <div id="isolated-compilers">
-                <IsolatedCompilerWorkbench ProjectId="@selectedProjectId" />
-            </div>
+            <p>@T("ProjectMaintenance.CompilerHelp", "Discover an installed compiler or add one by entering its executable path. Select the saved compiler and validate it before starting a project build.")</p>
             <label>@T("ProjectMaintenance.CustomCompilerRoots", "Additional compiler search roots")
                 <DxMemo @bind-Text="customCompilerRoots" Rows="3" NullText="D:\SDKs\dotnet&#10;D:\Toolchains\jdk-23" />
             </label>
@@ -256,16 +253,18 @@
             </div>
             <details>
                 <summary>@T("ProjectMaintenance.AddCustomCompiler", "Add custom compiler installation")</summary>
-                <div class="field-grid">
-                    <label>@T("Common.Name", "Name")<DxTextBox @bind-Text="compilerEdit.Name" /></label>
-                    <label>@T("Common.Language", "Language")<DxComboBox Data="@CompilerLanguageOptions" @bind-Value="compilerEdit.Language" /></label>
-                    <label>@T("ProjectMaintenance.ExecutablePath", "Executable path")<DxTextBox @bind-Text="compilerEdit.ExecutablePath" /></label>
-                    <label>@T("ProjectMaintenance.CompilerHome", "Compiler home")<DxTextBox @bind-Text="compilerEdit.CompilerHomePath" /></label>
-                    <label>@T("ProjectMaintenance.ValidationArguments", "Validation arguments")<DxTextBox @bind-Text="compilerEdit.ValidationArguments" /></label>
-                    <label class="span-all">@T("ProjectMaintenance.CompilerEnvironment", "Compiler environment JSON")<DxMemo @bind-Text="compilerEdit.EnvironmentVariablesJson" Rows="3" /></label>
-                </div>
-                <label class="check"><DxCheckBox @bind-Checked="compilerEdit.IsDefaultForLanguage" /> @T("ProjectMaintenance.DefaultForLanguage", "Default for this language")</label>
-                <DxButton Text='@T("ProjectMaintenance.SaveCompiler", "Save compiler")' Enabled="@(!busy && !string.IsNullOrWhiteSpace(compilerEdit.Name) && !string.IsNullOrWhiteSpace(compilerEdit.ExecutablePath))" Click="SaveCompilerAsync" />
+                <DxFormLayout>
+                    <DxFormLayoutItem Caption='@T("Common.Name", "Name")' ColSpanMd="6"><DxTextBox @bind-Text="compilerEdit.Name" BindValueMode="BindValueMode.OnInput" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("Common.Language", "Language")' ColSpanMd="6"><DxComboBox Data="@CompilerLanguageOptions" @bind-Value="compilerEdit.Language" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("ProjectMaintenance.ExecutablePath", "Executable path")' ColSpanMd="12"><DxTextBox @bind-Text="compilerEdit.ExecutablePath" BindValueMode="BindValueMode.OnInput" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("ProjectMaintenance.CompilerHome", "Compiler home")' ColSpanMd="6"><DxTextBox @bind-Text="compilerEdit.CompilerHomePath" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("ProjectMaintenance.ValidationArguments", "Validation arguments")' ColSpanMd="6"><DxTextBox @bind-Text="compilerEdit.ValidationArguments" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("ProjectMaintenance.CompilerEnvironment", "Compiler environment JSON")' ColSpanMd="12"><DxMemo @bind-Text="compilerEdit.EnvironmentVariablesJson" Rows="3" /></DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12"><DxCheckBox @bind-Checked="compilerEdit.IsDefaultForLanguage">@T("ProjectMaintenance.DefaultForLanguage", "Default for this language")</DxCheckBox></DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <DxButton Text='@T("ProjectMaintenance.SaveCompiler", "Save compiler")' Enabled="@(!busy && !string.IsNullOrWhiteSpace(compilerEdit.Name) && !string.IsNullOrWhiteSpace(compilerEdit.ExecutablePath))" Click="SaveCompilerAsync" />
+                    </DxFormLayoutItem>
+                </DxFormLayout>
             </details>
         </article>
 
@@ -309,6 +308,9 @@
                 <label class="check"><DxCheckBox @bind-Checked="councilReviewEdit.CompileErrorsAbsent" /> @T("ProjectMaintenance.NoCompileErrors", "Council confirms no compile errors in the stored evidence")</label>
                 <DxButton Text='@T("ProjectMaintenance.SaveCouncilReview", "Save council review")' Enabled="@(!busy)" Click="SaveCouncilReviewAsync" />
             }
+        </article>
+        <article class="maintenance-card wide" id="isolated-compilers">
+            <IsolatedCompilerWorkbench ProjectId="@selectedProjectId" />
         </article>
     </div>
     </Template>
@@ -904,20 +906,33 @@
     /// <returns>A task that completes when the operation has finished.</returns>
     async Task SaveCompilerAsync()
     {
-        try
+        await RunAsync(async () =>
         {
-            await RunAsync(async () =>
-    {
-        compilerEdit.UserConfirmed = true;
-        try { await Maintenance.SaveCompilerInstallationAsync(compilerEdit).ConfigureAwait(false); compilerEdit = RequestFactory.CreateCompilerInstallationRequest(); compilers = (await Maintenance.GetCompilerInstallationsAsync().ConfigureAwait(false)).ToList(); Notifier.ShowSuccess(ToastName, T("ProjectMaintenance.CompilerSaved", "Compiler installation saved."), T("Common.Saved", "Saved")); }
-        finally { compilerEdit.UserConfirmed = false; }
-    }, T("ProjectMaintenance.CompilerSaveFailed", "Could not save the compiler installation.")).ConfigureAwait(false);
-        }
-        catch (Exception __componentMethodException)
-        {
-            Logger.LogError(__componentMethodException, "Component method ProjectMaintenance.SaveCompilerAsync failed.");
-            throw;
-        }
+            var executable = Path.GetFullPath(Environment.ExpandEnvironmentVariables(compilerEdit.ExecutablePath.Trim()));
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            compilers = (await Maintenance.GetCompilerInstallationsAsync().ConfigureAwait(false)).ToList();
+            var existing = compilers.FirstOrDefault(compiler => string.Equals(compiler.ExecutablePath, executable, comparison));
+            if (existing is not null)
+            {
+                selectedCompilerId = existing.Id;
+                Notifier.ShowWarning(ToastName, T("ProjectMaintenance.CompilerAlreadyRegistered", "This executable is already registered. Use the selected compiler or enter a different path."), T("ProjectMaintenance.Compilers", "Compiler installations"));
+                return;
+            }
+
+            compilerEdit.UserConfirmed = true;
+            try
+            {
+                var saved = await Maintenance.SaveCompilerInstallationAsync(compilerEdit).ConfigureAwait(false);
+                compilerEdit = RequestFactory.CreateCompilerInstallationRequest();
+                compilers = (await Maintenance.GetCompilerInstallationsAsync().ConfigureAwait(false)).ToList();
+                selectedCompilerId = saved.Id;
+                Notifier.ShowSuccess(ToastName, T("ProjectMaintenance.CompilerSaved", "Compiler installation saved."), T("Common.Saved", "Saved"));
+            }
+            finally
+            {
+                compilerEdit.UserConfirmed = false;
+            }
+        }, T("ProjectMaintenance.CompilerSaveFailed", "Could not save the compiler installation.")).ConfigureAwait(false);
     }
 
     /// <summary>

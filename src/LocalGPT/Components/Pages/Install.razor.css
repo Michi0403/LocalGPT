@@ -1045,16 +1045,11 @@
     grid-column: 1 / -1;
 }
 
-/* v4.9.3: the runtime-extension editor is a DevExpress-first IDE surface, not a raw form grid. */
 .runtime-plugin-editor-shell {
     display: grid;
     gap: .85rem;
     min-width: 0;
     width: 100%;
-    max-height: calc(94dvh - 6rem);
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding-right: .2rem;
 }
 
 .runtime-plugin-form {
@@ -1105,14 +1100,20 @@
     overflow: auto;
 }
 
+.runtime-plugin-editor-footer {
+    display: grid;
+    gap: .5rem;
+    width: 100%;
+}
+
+.runtime-plugin-editor-footer .toolchain-validation-message {
+    max-height: 5rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
 .runtime-plugin-editor-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    align-items: center;
-    padding: .65rem 0 .15rem;
-    background: color-mix(in srgb, var(--bs-body-bg) 94%, transparent);
-    backdrop-filter: blur(.35rem);
+    justify-content: flex-end;
 }
 
 .runtime-plugin-editor-actions ::deep .dxbl-btn {
@@ -1133,15 +1134,7 @@
         min-height: 25rem;
     }
 
-    .runtime-plugin-editor-actions {
-        display: grid;
-        grid-template-columns: 1fr;
-    }
-
-    .runtime-plugin-editor-actions ::deep .dxbl-btn {
-        width: 100%;
-        min-width: 0;
-    }
+    .runtime-plugin-editor-actions ::deep .dxbl-btn { min-width: 0; }
 }
 
 

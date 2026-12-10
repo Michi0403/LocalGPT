@@ -379,6 +379,7 @@
   "ProjectMaintenance.BuildFailed": "Build vérification échoué.",
   "ProjectMaintenance.BuildStatus": "Compiler",
   "ProjectMaintenance.Compiler": "Compilateur",
+  "ProjectMaintenance.CompilerAlreadyRegistered": "Cet exécutable est déjà enregistré. Utilisez le compilateur sélectionné ou saisissez un autre chemin.",
   "ProjectMaintenance.CompilerDiscoveryComplete": "Compilateur discovery completed.",
   "ProjectMaintenance.CompilerDiscoveryFailed": "Compilateur discovery échoué.",
   "ProjectMaintenance.CompilerEnvironment": "Compilateur environment JSON",

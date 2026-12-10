@@ -996,7 +996,7 @@
             <div class="installer-card-heading">
                 <div>
                     <h3 id="toolchain-heading">@T("Install.Toolchains.Title", "Compilers and runtime toolchains")</h3>
-                    <p>@T("Install.Toolchains.Description", "Discover compilers, runtimes and build tools from PATH first, then Knowledge Database profiles for Windows, Linux and macOS, environment roots, and optional user roots. No online lookup runs automatically.")</p>
+                    <p>@T("Install.Toolchains.Description", "Find compilers and runtimes already installed on this computer. Use discovery first, or enter an executable path by hand. Project Maintenance and plugins can use the saved tools.")</p>
                 </div>
                 <div class="top-container">
                     <DxButton Text='@T("Install.Toolchains.Discover", "Discover and save toolchains")' RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!IsToolchainBusy)" Click="DiscoverToolchainsAsync" />
@@ -1009,19 +1009,21 @@
                 <DxMemo @bind-Text="ToolchainSearchRoots" Rows="3" NullText="/opt/custom-toolchains&#10;C:\Toolchains" />
             </label>
             <details class="provider-install-guide">
-                <summary><strong>Manual / custom compiler</strong> · configure any executable LocalGPT did not discover</summary>
-                <p class="field-help">Autodiscovery covers the maintained common profiles, including .NET, Java/JDK, Maven/Gradle, Python, Node.js, PowerShell, GCC/G++, Clang/LLVM, CMake, Rust/Cargo, Go, PlatformIO and Arduino CLI. For vendor SDKs, alternate C/C++ toolchains, cross-compilers or private runtimes, save the executable directly here. The same persisted profile is then available to Project Maintenance, process profiles and runtime extensions.</p>
-                <div class="toolchain-environment-editor-grid">
-                    <label>Name<DxTextBox @bind-Text="ManualToolchainName" NullText="ARM GCC 14 / custom SDK" /></label>
-                    <label>Language / family<DxTextBox @bind-Text="ManualToolchainLanguage" NullText="Cpp, DotNet, JavaScript, Custom..." /></label>
-                    <label class="local-ai-runtime-policy-wide">Executable path<DxTextBox @bind-Text="ManualToolchainExecutablePath" NullText="Absolute path to compiler/runtime executable" /></label>
-                    <label>Optional home path<DxTextBox @bind-Text="ManualToolchainHomePath" NullText="SDK/toolchain root" /></label>
-                    <label>Kind<DxTextBox @bind-Text="ManualToolchainKind" NullText="compiler, runtime, sdk, build-tool..." /></label>
-                    <label>Validation arguments<DxTextBox @bind-Text="ManualToolchainValidationArguments" NullText="--version" /></label>
-                    <label>Optional knowledge profile key<DxTextBox @bind-Text="ManualToolchainKnowledgeProfileKey" NullText="custom-vendor-sdk" /></label>
-                    <label class="local-ai-trust-toggle"><DxCheckBox @bind-Checked="ManualToolchainDefault" /> Default for this language/family</label>
-                    <DxButton Text="Save and validate custom toolchain" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!IsToolchainBusy && !string.IsNullOrWhiteSpace(ManualToolchainName) && !string.IsNullOrWhiteSpace(ManualToolchainLanguage) && !string.IsNullOrWhiteSpace(ManualToolchainExecutablePath))" Click="SaveManualToolchainAsync" />
-                </div>
+                <summary><strong>Add an installed compiler or runtime</strong></summary>
+                <p class="field-help">If discovery missed your tool, enter a name, its language family (such as DotNet or Cpp), and the full path to its executable. Save and validate runs the executable with the validation arguments shown below. After it passes, select the tool in <a href="project-maintenance#project-compilers">Project Maintenance</a> to build a project.</p>
+                <DxFormLayout>
+                    <DxFormLayoutItem Caption="Name (required)" ColSpanMd="6"><DxTextBox @bind-Text="ManualToolchainName" BindValueMode="BindValueMode.OnInput" NullText="ARM GCC 14" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Language family (required)" ColSpanMd="6"><DxTextBox @bind-Text="ManualToolchainLanguage" BindValueMode="BindValueMode.OnInput" NullText="Cpp, DotNet, JavaScript…" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Executable path (required)" ColSpanMd="12"><DxTextBox @bind-Text="ManualToolchainExecutablePath" BindValueMode="BindValueMode.OnInput" NullText="Full path to the executable" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="SDK folder (optional)" ColSpanMd="6"><DxTextBox @bind-Text="ManualToolchainHomePath" NullText="SDK or toolchain folder" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Tool type" ColSpanMd="6"><DxTextBox @bind-Text="ManualToolchainKind" NullText="compiler, runtime, sdk, build-tool…" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Validation arguments" ColSpanMd="6"><DxTextBox @bind-Text="ManualToolchainValidationArguments" BindValueMode="BindValueMode.OnInput" NullText="--version" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Knowledge profile key (optional)" ColSpanMd="6"><DxTextBox @bind-Text="ManualToolchainKnowledgeProfileKey" NullText="custom-vendor-sdk" /></DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12"><DxCheckBox @bind-Checked="ManualToolchainDefault">Default for this language family</DxCheckBox></DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <DxButton Text="Save and validate custom toolchain" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!IsToolchainBusy && !string.IsNullOrWhiteSpace(ManualToolchainName) && !string.IsNullOrWhiteSpace(ManualToolchainLanguage) && !string.IsNullOrWhiteSpace(ManualToolchainExecutablePath))" Click="SaveManualToolchainAsync" />
+                    </DxFormLayoutItem>
+                </DxFormLayout>
             </details>
 
             @if (!string.IsNullOrWhiteSpace(ToolchainStatus))
@@ -1237,11 +1239,12 @@
             }
 
             <details id="runtime-plugins" class="provider-install-guide" open>
-                <summary><strong>Runtime extensions</strong> · Hyperlight WebAssembly, C#, JavaScript, Python and compiled .NET plugins</summary>
-                <p class="field-help">Create a WebAssembly plugin in Hyperlight or import a WASI command. Review each plugin's JSON schema and AI exposure before loading. Trusted compiled .NET plugins run in the LocalGPT process and can access its resources.</p>
+                <summary><strong>LocalGPT plugins</strong></summary>
+                <p class="field-help">A plugin adds a reusable function to LocalGPT. Choose a plugin type, give it a unique function name, and enter its code or import a compatible file. Save the definition, then use the build or load action on its card. To update a plugin, edit its definition or refresh its linked project source, then build or load the new version.</p>
+                <p class="field-help">Use a Hyperlight WebAssembly plugin for a WASI command that needs no network or access to host files. A signed .NET plugin runs with LocalGPT’s permissions. Review the inputs and decide whether the AI should see the function before you load it.</p>
                 <div class="toolchain-actions">
-                    <DxButton Text="New runtime extension" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!RuntimePluginBusy)" Click="NewRuntimePlugin" />
-                    <DxButton Text="Refresh extensions" Enabled="@(!RuntimePluginBusy)" Click="RefreshRuntimePluginsAsync" />
+                    <DxButton Text="New plugin" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!RuntimePluginBusy)" Click="NewRuntimePlugin" />
+                    <DxButton Text="Refresh plugins" Enabled="@(!RuntimePluginBusy)" Click="RefreshRuntimePluginsAsync" />
                 </div>
                 @if (!string.IsNullOrWhiteSpace(RuntimePluginStatus))
                 {
@@ -1249,7 +1252,7 @@
                 }
                 @if (RuntimePluginDefinitions.Count == 0)
                 {
-                    <p class="field-help">No user runtime extensions are persisted yet.</p>
+                    <p class="field-help">No plugins have been saved yet.</p>
                 }
                 else
                 {
@@ -1292,13 +1295,15 @@
             </DxPopup>
 
             <DxPopup @bind-Visible="RuntimePluginEditorVisible"
-                     HeaderText="Runtime extension editor"
+                     HeaderText="Plugin editor"
                      Width="min(92rem, 97vw)"
                      MaxHeight="94dvh"
+                     Scrollable="true"
+                     ShowFooter="true"
                      CloseOnOutsideClick="false">
                 <BodyContentTemplate Context="runtimePluginPopupContext">
                     <div class="runtime-plugin-editor-shell">
-                        <div class="execution-boundary">Executable extension content is persisted in the LocalGPT database. Saving does not execute it. Build / load is a separate explicit action. Compiled .NET plugins are trusted in-process code and are not a security boundary.</div>
+                        <div class="execution-boundary">Choose the plugin type to see its source fields and starter. Save definition stores your work in LocalGPT. Save and build also starts the build. A compiled .NET package must be trusted and signed before you load it.</div>
                         <DxFormLayout @key="RuntimePluginDraft" CssClass="runtime-plugin-form">
                             <DxFormLayoutItem Caption="Name" ColSpanMd="3">
                                 <DxTextBox @bind-Text="RuntimePluginDraft.Name" BindValueMode="BindValueMode.OnInput" />
@@ -1306,7 +1311,7 @@
                             <DxFormLayoutItem Caption="Function name" ColSpanMd="3">
                                 <DxTextBox @bind-Text="RuntimePluginDraft.FunctionName" BindValueMode="BindValueMode.OnInput" NullText="plugin.example" />
                             </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Kind" ColSpanMd="3">
+                            <DxFormLayoutItem Caption="Plugin type" ColSpanMd="3">
                                 <DxComboBox Data="@RuntimePluginKinds"
                                             Value="@RuntimePluginDraft.Kind"
                                             ValueChanged="@((RuntimePluginKind kind) => RuntimePluginKindChanged(kind))" />
@@ -1348,7 +1353,7 @@
                             {
                                 // Capture this render's editing context, not the DxPopup template context.
                                 var currentSourceContext = RuntimePluginSourceContext;
-                                <DxFormLayoutGroup @key="currentSourceContext" Caption="Project source · versioned, regex-curated publication" ColSpanMd="12">
+                                <DxFormLayoutGroup @key="currentSourceContext" Caption="Use a source file from a project" ColSpanMd="12">
                                     <DxFormLayoutItem Caption="Project" ColSpanMd="4">
                                         <DxComboBox Data="@RuntimePluginSourceProjects" Enabled="@(!RuntimePluginBusy)"
                                                     TextFieldName="@nameof(LocalGptProjectSummary.DisplayName)"
@@ -1377,7 +1382,7 @@
                                                     NullText="Only approved tracked files" />
                                     </DxFormLayoutItem>
                                     <DxFormLayoutItem ColSpanMd="12">
-                                        <p class="field-help">A selected project file is the editable source of truth. Its current hash must be fully read, reviewed and approved before a separate executable snapshot is published. Curator-approved regex patterns and exact compiler profiles are discoverable through project.source.navigate. Edit and rescan the project file to change it; the editor below remains available for existing legacy definitions.</p>
+                                        <p class="field-help">Select a project, its revision, and a tracked file. Review and approve that file to save a copy as an executable function. For an update, edit the original file, scan it again in Project Maintenance, then review and publish the new copy. You can also write a standalone script in the editor below.</p>
                                         <DxButton Text="Refresh project sources" Enabled="@(!RuntimePluginBusy)" Click="RefreshRuntimePluginSourceProjectsAsync" />
                                         <DxButton Text="Publish reviewed file as function" Enabled="@(!RuntimePluginBusy && currentSourceContext.ProjectId != Guid.Empty && currentSourceContext.TrackedFileId != Guid.Empty && currentSourceContext.PluginId == RuntimePluginDraft.Id)" Click="PublishRuntimePluginProjectSourceAsync" RenderStyle="ButtonRenderStyle.Primary" />
                                         @if (!string.IsNullOrWhiteSpace(RuntimePluginSourceStatus))
@@ -1393,22 +1398,21 @@
                                     <DxHtmlEditor @key="_runtimePluginEditorRevision"
                                                   Markup="@RuntimePluginSourceMarkup"
                                                   MarkupChanged="RuntimePluginSourceMarkupChanged"
-                                                  BindMarkupMode="HtmlEditorBindMarkupMode.OnDelayedInput"
-                                                  InputDelay="120"
+                                                  BindMarkupMode="HtmlEditorBindMarkupMode.OnLostFocus"
                                                   CustomizeToolbar="CustomizeRuntimePluginEditorToolbar"
                                                   Width="100%"
                                                   Height="min(48dvh, 34rem)"
                                                   CssClass="runtime-plugin-source-editor" />
                                 </DxFormLayoutItem>
-                                <DxFormLayoutGroup Caption="IDE helper · runtime contract and script entry-point hints" ColSpanMd="12">
+                                <DxFormLayoutGroup Caption="Starter code and script inputs" ColSpanMd="12">
                                     <DxFormLayoutItem ColSpanMd="12">
                                         @if (RuntimePluginDraft.Kind == RuntimePluginKind.CSharpScript)
                                         {
-                                            <div class="field-help">Write the body of <code>Task&lt;string&gt; ExecuteAsync(JsonElement parameters, CancellationToken cancellationToken)</code>. LocalGPT generates the contract wrapper, compiles it through a validated configured .NET SDK, and keeps <code>LocalGPT.PluginContracts</code> host-owned.</div>
+                                            <div class="field-help">Insert the starter or write the body of <code>Task&lt;string&gt; ExecuteAsync(JsonElement parameters, CancellationToken cancellationToken)</code>. LocalGPT adds the surrounding code and builds it with your validated .NET SDK.</div>
                                         }
                                         else
                                         {
-                                            <div class="field-help">The JavaScript or Python file receives validated parameters JSON on stdin and returns text or JSON on stdout. It runs in a separate process through the selected validated toolchain. Python.NET is never used to execute user plugin source.</div>
+                                            <div class="field-help">Read your function inputs as JSON from standard input. Print the result as text or JSON to standard output. LocalGPT starts a separate process with the selected JavaScript or Python runtime.</div>
                                         }
                                     </DxFormLayoutItem>
                                     <DxFormLayoutItem ColSpanMd="12">
@@ -1455,11 +1459,11 @@
                                 </DxFormLayoutItem>
                             }
 
-                            <DxFormLayoutItem Caption="Enabled" ColSpanMd="3">
-                                <DxCheckBox @bind-Checked="RuntimePluginDraft.IsEnabled" />
+                            <DxFormLayoutItem ColSpanMd="6">
+                                <DxCheckBox @bind-Checked="RuntimePluginDraft.IsEnabled">Enable plugin</DxCheckBox>
                             </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Expose to AI" ColSpanMd="3">
-                                <DxCheckBox @bind-Checked="RuntimePluginDraft.AvailableToAi" />
+                            <DxFormLayoutItem ColSpanMd="6">
+                                <DxCheckBox @bind-Checked="RuntimePluginDraft.AvailableToAi">Show this function to the AI</DxCheckBox>
                             </DxFormLayoutItem>
                             @if (RuntimePluginDraft.Kind == RuntimePluginKind.HyperlightWebAssembly)
                             {
@@ -1471,29 +1475,32 @@
                             }
                             else
                             {
-                            <DxFormLayoutItem Caption="Declares read-only behavior" ColSpanMd="3">
-                                <DxCheckBox @bind-Checked="RuntimePluginDraft.IsReadOnly" />
+                            <DxFormLayoutItem ColSpanMd="6">
+                                <DxCheckBox @bind-Checked="RuntimePluginDraft.IsReadOnly">Declare this function read-only</DxCheckBox>
                             </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Require human confirmation" ColSpanMd="3">
-                                <DxCheckBox @bind-Checked="RuntimePluginDraft.RequiresHumanConfirmation" />
+                            <DxFormLayoutItem ColSpanMd="6">
+                                <DxCheckBox @bind-Checked="RuntimePluginDraft.RequiresHumanConfirmation">Ask for approval before running</DxCheckBox>
                             </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Permit automatic invocation when policy allows" ColSpanMd="12">
-                                <DxCheckBox @bind-Checked="RuntimePluginDraft.SupportsAutomaticInvocation" />
+                            <DxFormLayoutItem ColSpanMd="12">
+                                <DxCheckBox @bind-Checked="RuntimePluginDraft.SupportsAutomaticInvocation">Allow automatic calls when policy permits</DxCheckBox>
                             </DxFormLayoutItem>
                             }
                         </DxFormLayout>
 
+                    </div>
+                </BodyContentTemplate>
+                <FooterContentTemplate Context="runtimePluginFooterContext">
+                    <div class="runtime-plugin-editor-footer">
                         @if (!string.IsNullOrWhiteSpace(RuntimePluginStatus))
                         {
-                            <div class="toolchain-validation-message">@RuntimePluginStatus</div>
+                            <div class="toolchain-validation-message" role="status">@RuntimePluginStatus</div>
                         }
-
                         <div class="toolchain-actions runtime-plugin-editor-actions">
                             <DxButton Text="Save definition"
                                       RenderStyle="ButtonRenderStyle.Secondary"
                                       Enabled="@(!RuntimePluginBusy)"
                                       Click="SaveRuntimePluginAsync" />
-                            <DxButton Text="@(RuntimePluginDraft.Kind == RuntimePluginKind.CompiledAssembly ? "Save and build package" : "Save + Build / load")"
+                            <DxButton Text="@(RuntimePluginDraft.Kind == RuntimePluginKind.CompiledAssembly ? "Save and build package" : "Save and build or load")"
                                       RenderStyle="ButtonRenderStyle.Primary"
                                       Enabled="@(!RuntimePluginBusy && (RuntimePluginDraft.Kind == RuntimePluginKind.CompiledAssembly ? !string.IsNullOrWhiteSpace(RuntimePluginDraft.SourceCode) : RuntimePluginDraft.IsEnabled))"
                                       Click="SaveAndBuildRuntimePluginAsync" />
@@ -1502,7 +1509,7 @@
                                       Click="CloseRuntimePluginEditor" />
                         </div>
                     </div>
-                </BodyContentTemplate>
+                </FooterContentTemplate>
             </DxPopup>
         </div>
     </Template>

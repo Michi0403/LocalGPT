@@ -379,6 +379,7 @@
   "ProjectMaintenance.BuildFailed": "Build verificación fallido.",
   "ProjectMaintenance.BuildStatus": "Compilar",
   "ProjectMaintenance.Compiler": "Compilador",
+  "ProjectMaintenance.CompilerAlreadyRegistered": "Este ejecutable ya está registrado. Usa el compilador seleccionado o introduce una ruta distinta.",
   "ProjectMaintenance.CompilerDiscoveryComplete": "Compilador discovery completed.",
   "ProjectMaintenance.CompilerDiscoveryFailed": "Compilador discovery fallido.",
   "ProjectMaintenance.CompilerEnvironment": "Compilador environment JSON",
