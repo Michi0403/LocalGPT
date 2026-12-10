@@ -207,8 +207,11 @@ public sealed partial class GoalExecutionService
         var originalCompactFlag = request.CouncilRequest.GoalRecoveryCompactContext;
         var originalContextBudget = request.CouncilRequest.MaxContextTokens;
         var originalLoad = request.CouncilRequest.ResourceLoadPercent;
+        var originalWorkbookFlag = request.CouncilRequest.PrepareVerifiedWorkbook;
         try
         {
+            request.CouncilRequest.PrepareVerifiedWorkbook = IsVerifiedWorkbookGoal(checkpoint.ExternalProjectContextJson,
+                checkpoint.RequestingPeerId, checkpoint.RequiredCapabilities);
             for (var stepIndex = 0; stepIndex < checkpoint.Steps.Count; stepIndex++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -588,6 +591,7 @@ public sealed partial class GoalExecutionService
             request.CouncilRequest.GoalRecoveryCompactContext = originalCompactFlag;
             request.CouncilRequest.MaxContextTokens = originalContextBudget;
             request.CouncilRequest.ResourceLoadPercent = originalLoad;
+            request.CouncilRequest.PrepareVerifiedWorkbook = originalWorkbookFlag;
         }
     }
 

@@ -9,6 +9,14 @@ public sealed class AcornWorkbookPolicy
 {
     internal const string Revision = "acorn/workbook-configured-v1";
     internal const string Verifier = "publisherstudio.xlsx-typed-v1";
+    internal const string ProposalInstruction = """
+        Prepare the final workbook cells for LocalGPT to validate and send for human review.
+        Answer with exactly one JSON object with two properties, sheetName and rows.
+        Rows is an array of arrays. Put headers in the first array and preserve numeric cell types.
+        A same-sheet SUM is a cell object like {"sum":"B2:B3"}.
+        Example of the format: {"sheetName":"Inventory","rows":[["Item","Count"],["A",2],["B",3],["Total",{"sum":"B2:B3"}]]}.
+        Use the user request's actual values. Return the JSON alone. The application handles the editor, tool calls and approvals.
+        """;
 
     internal string Hash(JsonElement value) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
@@ -50,7 +58,8 @@ public sealed class AcornWorkbookPolicy
             if (candidate.ValueKind != JsonValueKind.Object || candidate.EnumerateObject().Count() != 2 ||
                 !candidate.TryGetProperty("sheetName", out var name) || name.ValueKind != JsonValueKind.String ||
                 string.IsNullOrWhiteSpace(name.GetString()) || !candidate.TryGetProperty("rows", out var rows) ||
-                rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() == 0)
+                rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() is < 1 or > 256 ||
+                rows.EnumerateArray().Any(row => row.ValueKind != JsonValueKind.Array || row.GetArrayLength() is < 1 or > 64))
                 return false;
             workbook = candidate.Clone();
             return true;

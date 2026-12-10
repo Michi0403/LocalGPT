@@ -8,6 +8,7 @@ namespace LocalGPT.BusinessObjects
     public sealed class MultiModelCouncilRequest
     {
         internal OrganicCouncilTeamDefinition? NativeAssessmentTeam { get; set; }
+        internal bool PrepareVerifiedWorkbook { get; set; }
 
         /// <summary>
         /// Gets or sets the stable run identifier used to identify or correlate this multi model council instance with related application state.

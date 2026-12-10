@@ -524,7 +524,8 @@ namespace LocalGPT.Services
                 }, requestedCapabilities: deliveryCapabilities);
                 const string deliveryInstruction = "When the user asks you to deliver a result through an advertised capability, use the native tool to submit the finished payload from the advertised schema before writing your response. If the transcript already shows that delivery is pending or complete, report that receipt. Report a download only when the tool supplies a download URL.";
                 var critiqueRounds = Math.Clamp(request.MaxRounds, 0, runtimePolicy.GetJson<CouncilExecutionRuntimeParameters>("CouncilExecutionRuntimeParametersJson").MaximumCritiqueRounds);
-                var soloProposalDelivers = critiqueRounds == 0 && participants.Count == 1 && deliveryCapabilities.Length > 0;
+                var soloProposalDelivers = !request.PrepareVerifiedWorkbook && critiqueRounds == 0 &&
+                    participants.Count == 1 && deliveryCapabilities.Length > 0;
                 var proposalBootstrap = await PrepareHumanHeartbeatAsync(
                     result,
                     request,
@@ -602,7 +603,7 @@ namespace LocalGPT.Services
                                 null, cancellationToken).ConfigureAwait(false);
                 }
 
-                if (critiqueRounds == 0 && participants.Count == 1)
+                if (critiqueRounds == 0 && participants.Count == 1 && !request.PrepareVerifiedWorkbook)
                 {
                     result.FinalAnswer = result.Steps
                         .Where(step => string.IsNullOrWhiteSpace(step.Error) &&
@@ -654,8 +655,12 @@ namespace LocalGPT.Services
                                 round: consensusRound,
                                 phase: "Consensus",
                                 role: "Consensus writer",
-                                prompt: AppendHumanPeerReviewInstruction(councilText.MultiModelCouncilServiceCreateConsensusPrompt(legacyConsensus, request.Prompt, finalTranscript, logger))
-                                    + (deliveryCapabilities.Length > 0 ? Environment.NewLine + deliveryInstruction : string.Empty),
+                                prompt: request.PrepareVerifiedWorkbook
+                                    ? OneWire.AcornWorkbookPolicy.ProposalInstruction + Environment.NewLine + Environment.NewLine +
+                                        request.Prompt + Environment.NewLine + Environment.NewLine + "Prior Council evidence (input only):" +
+                                        Environment.NewLine + finalTranscript
+                                    : AppendHumanPeerReviewInstruction(councilText.MultiModelCouncilServiceCreateConsensusPrompt(legacyConsensus, request.Prompt, finalTranscript, logger))
+                                        + (deliveryCapabilities.Length > 0 ? Environment.NewLine + deliveryInstruction : string.Empty),
                                 consensusBootstrap,
                                 request.MaxOutputTokens,
                                 keepAlive,
@@ -665,6 +670,7 @@ namespace LocalGPT.Services
                                 consensusStreamUpdate,
                                 cancellationToken,
                                 progressMessage: request.ProgressMessage,
+                                enableAutomaticTools: !request.PrepareVerifiedWorkbook,
                                 automaticFunctionAllowList: legacyToolPolicy.AutomaticFunctionAllowList).ConfigureAwait(false);
                         }
                         ArgumentNullException.ThrowIfNull(consensusStep);
@@ -684,7 +690,8 @@ namespace LocalGPT.Services
                             (result.ChatRunId ?? result.RunId), consensusActivityKey, $"Consensus writer failed: {ex.Message}");
                         throw;
                     }
-                    var consensusFunctionSteps = await AddCouncilStepAndExecuteDxFunctionsAsync(result, consensusStep, request.StepCompleted, request.ProgressMessage, cancellationToken).ConfigureAwait(false);
+                    var consensusFunctionSteps = await AddCouncilStepAsync(result, consensusStep, request.StepCompleted,
+                        request.ProgressMessage, !request.PrepareVerifiedWorkbook, cancellationToken).ConfigureAwait(false);
                     var consensusContent = MultiModelCouncilServiceSelectConsensusContent(result, consensusStep, logger);
                     if (consensusFunctionSteps.Count > 0)
                     {
@@ -740,7 +747,8 @@ namespace LocalGPT.Services
                         {
                             await learningCandidates.ObserveAsync(request, result, verificationStep, "IndependentReview",
                                 "council.consensus-verification", null, cancellationToken, consensusStep.ModelName).ConfigureAwait(false);
-                            result.FinalAnswer = $"{consensusContent}{Environment.NewLine}{Environment.NewLine}## Peer verification{Environment.NewLine}{verificationStep.VisibleContent.Trim()}{verificationEvidence}".Trim();
+                            result.FinalAnswer = request.PrepareVerifiedWorkbook ? consensusContent
+                                : $"{consensusContent}{Environment.NewLine}{Environment.NewLine}## Peer verification{Environment.NewLine}{verificationStep.VisibleContent.Trim()}{verificationEvidence}".Trim();
                         }
                     }
                     else

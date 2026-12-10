@@ -578,6 +578,7 @@ if (args.Length > 2 && args[2] != "-")
     Require(CanPrepareWorkbook(candidate, out var structured) && structured.GetProperty("sheetName").GetString() == "A &amp; B" &&
         CanPrepareWorkbook(fence + "json\n" + candidate + "\n" + fence, out _) &&
         !CanPrepareWorkbook("Here is the workbook:\n" + candidate, out _) &&
+        !CanPrepareWorkbook("""{"sheetName":"Packing","rows":[{"Item":"Cedar","Remaining":9}]}""", out _) &&
         !CanPrepareWorkbook("""{"sheetName":"A","sheetName":"B","rows":[[42]]}""", out _) &&
         !CanPrepareWorkbook("""{"sheetName":"A","rows":[],"peerId":"unreviewed"}""", out _),
         "The workbook handoff accepts one complete object or fence, preserves literal values, and rejects prose, duplicate or unscoped fields.");
