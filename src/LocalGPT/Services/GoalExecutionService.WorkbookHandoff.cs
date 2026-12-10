@@ -13,6 +13,28 @@ public sealed partial class GoalExecutionService
         string.Equals(ReadDeliveryTarget(context, "WorkbookDeliveryBoundary"), "VerifiedTypedWorkbook", StringComparison.Ordinal) &&
         Guid.TryParse(ReadDeliveryTarget(context, "SessionId"), out var session) && session != Guid.Empty;
 
+    private bool IsWorkbookOnlyVerificationPending(GoalExecutionCheckpoint checkpoint) =>
+        checkpoint.State == GoalExecutionState.NeedsVerification && checkpoint.RequiredFunctions.Count == 0 &&
+        checkpoint.KeyaccountExpectedArtifacts == 0 &&
+        IsVerifiedWorkbookGoal(checkpoint.ExternalProjectContextJson, checkpoint.RequestingPeerId, checkpoint.RequiredCapabilities) &&
+        checkpoint.RequiredCapabilities.All(capability =>
+            string.Equals(capability, PublisherDocumentDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(capability, "publisher.business-context", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(capability, "publisher.documentation.profile", StringComparison.OrdinalIgnoreCase));
+
+    internal async Task<GoalExecutionCheckpoint?> ReconcileVerifiedWorkbookGoalAsync(Guid goalId, CancellationToken cancellationToken)
+    {
+        using var lease = await ledger.AcquireAsync(goalId, cancellationToken).ConfigureAwait(false);
+        var checkpoint = await ledger.LoadAsync(goalId, cancellationToken).ConfigureAwait(false);
+        if (checkpoint is null || !IsWorkbookOnlyVerificationPending(checkpoint) ||
+            !Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"), out var sessionId))
+            return checkpoint;
+
+        if (documentDeliveries.ReadVerifiedGoalWorkbook(goalId, checkpoint.RequestingPeerId, sessionId) is { } workbook)
+            await RefreshApprovalGatedRequestsAsync(checkpoint, cancellationToken, workbook).ConfigureAwait(false);
+        return checkpoint;
+    }
+
     private async Task<bool> RequestWorkbookHandoffAsync(GoalExecutionCheckpoint checkpoint, MultiModelCouncilResult result,
         CancellationToken cancellationToken)
     {

@@ -1,0 +1,7 @@
+# Verified workbook Goal recovery · 10 December 2026
+
+The paired application run delivered a signed 3,426-byte XLSX for Goal and operation `cfc57dc0-7e8f-400e-836b-3b315e3d622d`. The LocalGPT runtime at `57b79cee` left its durable Goal at `NeedsVerification` with the old pending approval. File verification woke an existing artifact waiter. It could not wake Goal reconciliation, and the deferred invocation could save its dispatch after the file became verified.
+
+The correction queues local reconciliation when either record becomes durable. An exact pending workbook checkpoint can also reconcile when it is read after restart. Completion still requires matching protected cell and file evidence, peer, session and the successful deferred dispatch with the same stable operation ID. The worker shares the existing per-Goal lease. Reconciliation checks local records and never dispatches, retries, or creates a new workbook.
+
+The licensed Apple silicon app build passed with four existing nullable warnings and staged all eight verified Hyperlight guests. The isolated production-services regression passed cold checkpoint read, both receipt arrival orders, exactly one verified outcome per Goal, and foreign peer and operation controls. The regression inserts local fixture records in a disposable profile and starts only the Goal reconciliation hosted service. The test host emitted a database logger final-flush warning during disposal after its zero-exit pass.

@@ -13,13 +13,14 @@ namespace LocalGPT.Services;
 /// <param name="dbContextFactory">Local gpt memory database context dependency used by the deferred DevExpress AI invocation workflow to provide the corresponding application capability.</param>
 /// <param name="scopeFactory">Service scope factory dependency used by the deferred DevExpress AI invocation workflow to provide the corresponding application capability.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
+/// <param name="workbookReconciliation">Schedules exact local Goal refresh after durable workbook dispatch.</param>
 /// <param name="runtimePolicy">Local gpt runtime policy data service dependency used by the deferred DevExpress AI invocation workflow to provide the corresponding application capability.</param>
 public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularyService vocabulary,
     
     IDbContextFactory<LocalGptMemoryDbContext> dbContextFactory,
     IServiceScopeFactory scopeFactory,
     ILocalGptRuntimePolicyDataService runtimePolicy,
-    ILogger<DeferredDxAiInvocationService> logger) : IDeferredDxAiInvocationService
+    ILogger<DeferredDxAiInvocationService> logger, OneWire.WorkbookGoalReconciliationService? workbookReconciliation = null) : IDeferredDxAiInvocationService
 {
     /// <summary>
     /// Stores the synchronization primitive that protects concurrent access to database gate state owned by <see cref="DeferredDxAiInvocationService"/>.
@@ -435,6 +436,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
 
         var summary = BuildResultSummary(result);
         await CompleteAsync(candidate.Id, result, summary, cancellationToken).ConfigureAwait(false);
+
         return new DeferredDxAiExecutionOutcome(
             candidate.Id,
             candidate.ApprovalRequestId,
@@ -476,6 +478,12 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                 entity.CompletedAtUtc = DateTime.UtcNow;
                 entity.UpdatedAtUtc = DateTime.UtcNow;
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                if (workbookReconciliation is not null && result.Succeeded && entity.OperationId != Guid.Empty &&
+                    ReadDeliveryDispatch(summary, result.Status, out var destination) is { } dispatch &&
+                    string.Equals(destination?.CapabilityKey, OneWire.PublisherDocumentDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase) &&
+                    dispatch.RequestMessageId == entity.OperationId && dispatch.WorkItemId == entity.OperationId &&
+                    dispatch.CorrelationId == entity.OperationId)
+                    workbookReconciliation.Request(entity.OperationId);
                 logger.LogInformation(
                     "Deferred DXAI invocation {DeferredInvocationId} for function {FunctionName} completed with status {ResultStatus} and success={Succeeded}; returned content was omitted from logs.",
                     entity.Id,

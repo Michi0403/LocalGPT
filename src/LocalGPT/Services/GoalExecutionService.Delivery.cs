@@ -192,7 +192,8 @@ public sealed partial class GoalExecutionService
         return UnknownDeliveryRequest;
     }
 
-    private async Task RefreshApprovalGatedRequestsAsync(GoalExecutionCheckpoint checkpoint, CancellationToken cancellationToken)
+    private async Task RefreshApprovalGatedRequestsAsync(GoalExecutionCheckpoint checkpoint, CancellationToken cancellationToken,
+        PublisherDocumentDeliveryStore.Receipt? verifiedWorkbook = null)
     {
         var changed = false;
         var storyTarget = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "Target");
@@ -203,6 +204,17 @@ public sealed partial class GoalExecutionService
         {
             var existing = receipt.Evidence.Where(IsDeliveryRequestObservation).ToArray();
             var observed = await ObserveApprovalGatedRequestsAsync(checkpoint, receipt.CouncilRunId, cancellationToken).ConfigureAwait(false);
+            if (verifiedWorkbook is not null)
+            {
+                observed = observed.Where(item => item.Kind == DispatchedDeliveryRequest &&
+                    item.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+                    item.DeliveryDispatch is { RequestMessageId: { } messageId } dispatch &&
+                    messageId == checkpoint.GoalId && dispatch.WorkItemId == checkpoint.GoalId &&
+                    dispatch.CorrelationId == checkpoint.GoalId).ToList();
+                // The verified file can arrive before its deferred invocation has saved the dispatch.
+                if (observed.Count != 1)
+                    continue;
+            }
             if (observed.All(observation => observation.Kind == UnknownDeliveryRequest && observation.Source == "Deferred delivery evidence unavailable")
                 && observed.Count > 0)
             {
@@ -281,7 +293,7 @@ public sealed partial class GoalExecutionService
                 .Select(item => item.DeliveryDispatch!).DistinctBy(item => item.RequestMessageId);
             var documents = await Task.WhenAll(documentDispatches.Select(async dispatch =>
             {
-                var native = await documentDeliveries.RefreshAsync(wireConnections, checkpoint.RequestingPeerId,
+                var native = verifiedWorkbook ?? await documentDeliveries.RefreshAsync(wireConnections, checkpoint.RequestingPeerId,
                     dispatch.RequestMessageId!.Value, dispatch.CorrelationId, documentTarget, cancellationToken).ConfigureAwait(false);
                 return (Dispatch: dispatch, Native: native);
             })).ConfigureAwait(false);
