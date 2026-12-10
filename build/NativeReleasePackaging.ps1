@@ -1289,7 +1289,7 @@ verify_runtime_architecture() {
   hardware=$(detect_hardware_architecture)
   process_arch=$(/usr/bin/uname -m 2>/dev/null || printf '%s' 'unknown')
   translated=$(detect_translation_state)
-  description=$(/usr/bin/file "$BIN" 2>/dev/null || true)
+  description=$(/usr/bin/file -b "$BIN" 2>/dev/null || true)
   manifest="$APP/../native-architecture-manifest.txt"
   printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Runtime architecture check: hardware=$hardware process=$process_arch translated=$translated; $BIN => $description" >>"$LOG_FILE" 2>/dev/null || true
 
@@ -1392,10 +1392,17 @@ if ! ensure_user_storage; then
   exit 1
 fi
 
-ensure_native_launcher_process "$@"
 if ! verify_bundle_identity; then
   exit 1
 fi
+if [ ! -x "$BIN" ]; then
+  show_failure "The packaged application executable is missing or is not executable: $BIN"
+  exit 1
+fi
+if ! verify_runtime_architecture; then
+  exit 1
+fi
+ensure_native_launcher_process "$@"
 
 if open_startup_terminal; then
   terminal_opened=1
@@ -1411,14 +1418,6 @@ if url=$(read_endpoint 2>/dev/null); then
 fi
 
 terminate_stale_processes
-
-if [ ! -x "$BIN" ]; then
-  show_failure "The packaged application executable is missing or is not executable: $BIN"
-  exit 1
-fi
-if ! verify_runtime_architecture; then
-  exit 1
-fi
 
 cd "$USER_DATA_DIR/runtime" || { show_failure "The per-user runtime working directory could not be opened: $USER_DATA_DIR/runtime"; exit 1; }
 export PWD="$USER_DATA_DIR/runtime"
@@ -1584,7 +1583,7 @@ function New-Dmg([string]$AppPath,[string]$Destination) {
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
-function New-MacPkg([string]$AppPath,[string]$Destination) {
+function New-MacPkg([string]$AppPath,[string]$Destination,[ValidateSet('arm64','x86_64')][string]$HostArchitecture) {
     if (-not $isMacHost) { return $false }
     $pkgbuild = Get-ExternalCommandPath 'pkgbuild'
     if (-not $pkgbuild) {
@@ -1630,7 +1629,7 @@ function New-MacPkg([string]$AppPath,[string]$Destination) {
         # Compose both scripts from the audited, LF-only Unix templates.
         $scriptTemplates = Join-Path $PSScriptRoot 'macpkg'
         foreach ($phase in @('preinstall', 'postinstall')) {
-            $scriptText = Get-MacPackageScriptText -TemplateRoot $scriptTemplates -ProductName $ProductName -ExecutableName $ExecutableName -Phase $phase
+            $scriptText = Get-MacPackageScriptText -TemplateRoot $scriptTemplates -ProductName $ProductName -ExecutableName $ExecutableName -Phase $phase -HostArchitecture $HostArchitecture
             $scriptPath = Join-Path $pkgScripts $phase
             Write-Utf8NoBom $scriptPath $scriptText
             Set-UnixExecutable $scriptPath
@@ -1692,7 +1691,8 @@ function New-MacPkg([string]$AppPath,[string]$Destination) {
                 throw "Missing or empty macOS Installer resource: $resourceSource"
             }
         }
-        $distributionTitle = "$ProductName $Version"
+        $hardwareName = if ($HostArchitecture -eq 'arm64') { 'Apple silicon' } else { 'Intel' }
+        $distributionTitle = "$ProductName $Version ($hardwareName)"
         Write-Utf8NoBom (Join-Path $pkgResources 'README.txt') ("$distributionTitle`n`n" + [IO.File]::ReadAllText($readmeSource))
         Write-Utf8NoBom (Join-Path $pkgResources 'LICENSE.txt') ([IO.File]::ReadAllText($licenseSource))
         Copy-Item -LiteralPath $backgroundSource -Destination (Join-Path $pkgResources 'background.png') -Force
@@ -1710,7 +1710,7 @@ function New-MacPkg([string]$AppPath,[string]$Destination) {
   <readme file="README.txt" mime-type="text/plain"/>
   <license file="LICENSE.txt" mime-type="text/plain"/>
   <background file="background.png" mime-type="image/png" alignment="center" scaling="proportional"/>
-  <options customize="never" require-scripts="false"/>
+  <options customize="never" require-scripts="false" hostArchitectures="$HostArchitecture"/>
   <choices-outline>
     <line choice="default"/>
   </choices-outline>
@@ -1760,6 +1760,8 @@ function New-MacPkg([string]$AppPath,[string]$Destination) {
             [xml]$expandedDistributionXml = Get-Content -LiteralPath $expandedDistributionPath -Raw -ErrorAction Stop
             $expandedTitleNode = $expandedDistributionXml.SelectSingleNode('/installer-gui-script/title')
             $expandedTitle = if ($null -eq $expandedTitleNode) { '' } else { [string]$expandedTitleNode.InnerText }
+            $expandedArchitectureNode = $expandedDistributionXml.SelectSingleNode('/installer-gui-script/options/@hostArchitectures')
+            $expandedArchitecture = if ($null -eq $expandedArchitectureNode) { '' } else { [string]$expandedArchitectureNode.Value }
         }
         catch {
             Write-Warning "The final distribution PKG $Destination contains unreadable Installer distribution metadata. The package was removed."
@@ -1770,6 +1772,9 @@ function New-MacPkg([string]$AppPath,[string]$Destination) {
             Write-Warning "The final distribution PKG $Destination reports Installer title '$expandedTitle' instead of '$distributionTitle'. The package was removed."
             Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
             return $false
+        }
+        if ($expandedArchitecture -cne $HostArchitecture) {
+            throw "macOS Installer package $Destination declared '$expandedArchitecture' instead of '$HostArchitecture'."
         }
         # Expand the *actual shipped package*: validating the pre-pkgbuild input is insufficient.
         foreach ($resourceName in @('README.txt','LICENSE.txt','background.png')) {
@@ -2129,7 +2134,7 @@ if ($Rid.StartsWith('osx-')) {
     }
     else {
         $pkg = $pkgDestination
-        if (New-MacPkg $app $pkg) {
+        if (New-MacPkg $app $pkg $launchArchitecture) {
             if (-not $DeferMacNotarization) { Complete-MacDistributionArtifact $pkg 'pkg' }
             Add-Artifact $artifacts $pkg
         }

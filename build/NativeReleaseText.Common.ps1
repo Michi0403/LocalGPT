@@ -27,14 +27,15 @@ function Assert-MacPackageTemplateFile([string]$Path,[bool]$MustHaveShebang) {
     }
 }
 
-function Get-MacPackageScriptText([string]$TemplateRoot,[string]$ProductName,[string]$ExecutableName,[ValidateSet('preinstall','postinstall')][string]$Phase) {
+function Get-MacPackageScriptText([string]$TemplateRoot,[string]$ProductName,[string]$ExecutableName,[ValidateSet('preinstall','postinstall')][string]$Phase,[ValidateSet('arm64','x86_64')][string]$HostArchitecture) {
     $commonFile = Join-Path $TemplateRoot 'lifecycle.common.sh.in'
     $phaseFile = Join-Path $TemplateRoot ($Phase + '.sh.in')
     Assert-MacPackageTemplateFile -Path $commonFile -MustHaveShebang $true
     Assert-MacPackageTemplateFile -Path $phaseFile -MustHaveShebang $false
     $common = [IO.File]::ReadAllText($commonFile)
     $common = $common.Replace('__PRODUCT__', $ProductName).Replace('__EXECUTABLE__', $ExecutableName).Replace('__PRODUCT_LOWER__', $ProductName.ToLowerInvariant())
-    $phaseText = [IO.File]::ReadAllText($phaseFile)
+    if (-not $HostArchitecture) { throw 'The macOS package hardware architecture must be specified.' }
+    $phaseText = [IO.File]::ReadAllText($phaseFile).Replace('__HOST_ARCHITECTURE__', $HostArchitecture)
     return $common.TrimEnd([char[]]"`r`n") + "`n" + $phaseText.TrimStart([char[]]"`r`n")
 }
 
