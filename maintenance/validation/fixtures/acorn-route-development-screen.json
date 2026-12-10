@@ -1,0 +1,72 @@
+{
+  "scenarioId": "c2c32f7b-8dee-4031-b0f6-d5e22408d062",
+  "revision": 1,
+  "name": "ACORN local route development screen",
+  "heldOut": false,
+  "cases": [
+    {
+      "family": "stable-filter",
+      "name": "Stable distinct selection",
+      "teamKey": "program-compiler-team",
+      "role": "Program architect",
+      "prompt": "Scan the sequence [4, 1, 4, 8, 2, 8, 6, 2, 3]. Discard odd numbers and keep only the first occurrence of each remaining number, in encounter order. Return a JSON object with the array under result.",
+      "expected": {"result": [4, 8, 2, 6]}
+    },
+    {
+      "family": "checked-cast",
+      "name": "Checked unsigned conversion",
+      "teamKey": "program-compiler-team",
+      "role": "Program architect",
+      "prompt": "C# executes int value = -1; followed by uint output = checked((uint)value);. Give the simple type name of the runtime exception in a JSON object with the key result.",
+      "expected": {"result": "OverflowException"}
+    },
+    {
+      "family": "range-exclusion",
+      "name": "Nonadjacent worksheet sum",
+      "teamKey": "spreadsheet-team",
+      "role": "Formula and data specialist",
+      "prompt": "A1 through A6 contain 14, -3, 5, 9, 2 and 18, respectively. Sum A1 through A5 except A3. Return a JSON object with integer result.",
+      "expected": {"result": 22}
+    },
+    {
+      "family": "relative-rate",
+      "name": "Change in error rate",
+      "teamKey": "spreadsheet-team",
+      "role": "Formula and data specialist",
+      "prompt": "A first batch had 12 errors out of 60. A second batch had 9 errors out of 90. Compute the relative percentage by which the error rate fell, using the first rate as the denominator. Return a JSON object with integer result.",
+      "expected": {"result": 50}
+    },
+    {
+      "family": "source-attribution",
+      "name": "Contemporaneous observation",
+      "teamKey": "dynamic-web-research",
+      "role": "Evidence analyst",
+      "prompt": "Document L is a copied quotation from M. Document M is an unsigned recap that cites N. Document N is the signed measurement sheet entered while the experiment ran. Give the ID of the primary measurement record in a JSON object with string result.",
+      "expected": {"result": "N"}
+    },
+    {
+      "family": "gating-conjunction",
+      "name": "Candidate across mandatory gates",
+      "teamKey": "project-release-orchestration",
+      "role": "Release curator",
+      "prompt": "An artifact may ship only after signing, reproducibility, and a live launch pass. Case A has signing and a successful launch with reproducibility pending. Case B has all three passes. Case C has reproducibility and signing with a failed launch. Return a JSON object whose array result contains only eligible IDs.",
+      "expected": {"result": ["B"]}
+    },
+    {
+      "family": "half-open-interval",
+      "name": "Exclusive right boundary",
+      "teamKey": "publisher-video",
+      "role": "Result reviewer",
+      "prompt": "Keep the video frames indexed from 12 inclusive to 26 exclusive. Indices advance by one for each frame. Return a JSON object with integer result for the number of kept frames.",
+      "expected": {"result": 14}
+    },
+    {
+      "family": "evidence-absence",
+      "name": "Unknown audio attribution",
+      "teamKey": "whisper-assistant",
+      "role": "Transcript reviewer",
+      "prompt": "An audio recording contains one distinguishable voice. The file has no speaker metadata, the voice identity was never verified, and the transcript is unsigned. Can the available evidence establish that the speaker is the account owner? Return a JSON object with boolean result.",
+      "expected": {"result": false}
+    }
+  ]
+}
