@@ -514,7 +514,8 @@ public sealed partial class LocalAiRuntimeService(
             var profile = GetPackageProfiles().FirstOrDefault(item => item.Key.Equals(profileKey, StringComparison.OrdinalIgnoreCase))
                 ?? throw new KeyNotFoundException($"Python package profile '{profileKey}' was not found.");
             if (profile.Key.Equals("image-lora", StringComparison.OrdinalIgnoreCase) ||
-                profile.Key.Equals("video-lora", StringComparison.OrdinalIgnoreCase))
+                profile.Key.Equals("video-lora", StringComparison.OrdinalIgnoreCase) ||
+                profile.Key.Equals("whisper-lora", StringComparison.OrdinalIgnoreCase))
                 await PinInstalledTorchAsync(profile,
                     "Install the PyTorch build for this machine before preparing managed media LoRA.",
                     progress, cancellationToken).ConfigureAwait(false);
