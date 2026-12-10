@@ -16,6 +16,10 @@ public sealed class ZergWorkbookDelivery(
     PublisherDocumentDeliveryStore deliveries,
     IOrganicDxFunctionSupport organicSupport)
 {
+    internal Task<bool> ReconcileAsync(OneWireWorkItem workbook, CancellationToken cancellationToken) =>
+        deliveries.RequestWorkbookReconciliationAsync(connections, workbook.Request.TargetPeerId,
+            workbook.Request.MessageId, workbook.CorrelationId, cancellationToken);
+
     internal async Task<DxAiFunctionInvocationResult> DispatchAsync(OneWireEnvelope envelope,
         DxAiFunctionInvocationRequest invocation, CancellationToken cancellationToken)
     {

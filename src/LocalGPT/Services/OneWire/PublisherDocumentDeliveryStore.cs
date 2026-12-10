@@ -194,6 +194,21 @@ public sealed class PublisherDocumentDeliveryStore
         }
     }
 
+    internal Task<bool> RequestWorkbookReconciliationAsync(IOneWireConnectionRegistry connections, string peerId,
+        Guid requestId, Guid correlationId, CancellationToken cancellationToken)
+    {
+        Guid requestedSessionId;
+        lock (gate)
+        {
+            var existing = Read(requestId);
+            if (existing?.Decision is null || !Matches(existing, peerId, correlationId, existing.RequestedSessionId))
+                return Task.FromResult(false);
+            requestedSessionId = existing.RequestedSessionId;
+        }
+        return RequestStatusAsync(connections, peerId, requestId, correlationId, requestedSessionId,
+            typedWorkbook: true, cancellationToken);
+    }
+
     internal Task<bool> RequestStatusAsync(IOneWireConnectionRegistry connections, string peerId, Guid requestId,
         Guid correlationId, Guid requestedSessionId, bool typedWorkbook, CancellationToken cancellationToken)
     {

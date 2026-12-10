@@ -600,7 +600,26 @@ if (args.Length > 2 && args[2] != "-")
     Require((bool)attributeWorkbook.Invoke(documentStore, [workbookId, owningCouncilRun, storyPublisherPeer, workbookId, documentSession])! &&
         !(bool)attributeWorkbook.Invoke(documentStore, [workbookId, Guid.NewGuid(), storyPublisherPeer, workbookId, documentSession])!,
         "Restart and repeated observation preserve the originally attributed Council run.");
-    Console.WriteLine("PASS: compiled LocalGPT workbook delivery requires the approved input digest and the verified download digest.");
+    var lookupWorkbook = documentDeliveryType.GetMethod("RequestWorkbookReconciliationAsync", storyMethods)!;
+    var connectionFixture = DispatchProxy.Create(lookupWorkbook.GetParameters()[0].ParameterType, typeof(WorkbookStatusFixture));
+    var workbookStatus = (WorkbookStatusFixture)connectionFixture;
+    Task<bool> SendWorkbookStatus(string peer, Guid correlation) =>
+        (Task<bool>)lookupWorkbook.Invoke(documentStore,
+            [connectionFixture, peer, workbookId, correlation, CancellationToken.None])!;
+    Require(!await SendWorkbookStatus("wrong-peer", workbookId) &&
+        !await SendWorkbookStatus(storyPublisherPeer, Guid.NewGuid()) && workbookStatus.Request is null,
+        "A workbook replay cannot query a different peer or use a different correlation.");
+    Require(await SendWorkbookStatus(storyPublisherPeer, workbookId), "An exact bound workbook must be recoverable.");
+    var statusRequest = workbookStatus.Request!;
+    var statusProperties = (Dictionary<string, JsonElement>)storyEnvelopeType.GetProperty("Properties")!.GetValue(statusRequest)!;
+    Require(workbookStatus.Peer == storyPublisherPeer &&
+        storyEnvelopeType.GetProperty("MessageType")!.GetValue(statusRequest)?.ToString() == "WorkStatusRequest" &&
+        (Guid)storyEnvelopeType.GetProperty("MessageId")!.GetValue(statusRequest)! != workbookId &&
+        statusProperties["OriginalRequestMessageId"].GetGuid() == workbookId &&
+        statusProperties["RequestedSessionId"].GetGuid() == documentSession && statusProperties["TypedWorkbook"].GetBoolean() &&
+        !statusProperties.ContainsKey("Parameters"),
+        "Recovery requests the exact original effect using a fresh protected status message, without reissuing Invoke.");
+    Console.WriteLine("PASS: compiled LocalGPT workbook delivery requires both digests, the exact Council run and a scoped status-only replay.");
 
     string Format(params string[] chunks)
     {
@@ -1271,6 +1290,21 @@ async Task TestPublisherMediaAsync(Assembly publisher)
     foreach (var check in new[] { "legacy", "altered bytes", "changed digest", "missing digest" })
         await Verify("picture", "image/png", png, check);
     Console.WriteLine("PASS: PublisherStudio reconstructed PNG, MP4 and WAV delivery chunks, accepted legacy receipts and rejected altered bytes or inconsistent SHA-256.");
+}
+
+public class WorkbookStatusFixture : DispatchProxy
+{
+    public object? Request { get; private set; }
+    public string? Peer { get; private set; }
+
+    protected override object? Invoke(MethodInfo? method, object?[]? arguments)
+    {
+        if (method?.Name != "SendAsync" || arguments is not [string peer, { } request, CancellationToken])
+            throw new InvalidOperationException($"Unexpected workbook status call {method?.Name}.");
+        Peer = peer;
+        Request = request;
+        return Task.FromResult(true);
+    }
 }
 
 public class MediaWireFixture : DispatchProxy

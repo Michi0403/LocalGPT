@@ -495,8 +495,10 @@ public sealed class ProposePublisherTextFunction(
 /// <summary>Reads the eventual result of a queued organic operation without reissuing it.</summary>
 /// <param name="spooler">One wire work spooler dependency used by the read organic plugin work result function workflow to provide the corresponding application capability.</param>
 /// <param name="organicSupport">Organic devexpress function support dependency used by the read organic plugin work result function workflow to provide the corresponding application capability.</param>
+/// <param name="workbookDelivery">Requests fresh evidence for the original approved workbook after reconnect.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
-public sealed class ReadOrganicPluginWorkResultFunction(IOneWireWorkSpooler spooler, IOrganicDxFunctionSupport organicSupport, ILogger<ReadOrganicPluginWorkResultFunction> logger) : IDxAiFunctionHandler
+public sealed class ReadOrganicPluginWorkResultFunction(IOneWireWorkSpooler spooler, IOrganicDxFunctionSupport organicSupport,
+    ZergWorkbookDelivery workbookDelivery, ILogger<ReadOrganicPluginWorkResultFunction> logger) : IDxAiFunctionHandler
 {
     /// <summary>
     /// Gets the descriptor value that forms part of the read organic plugin work result function state consumed or produced by the surrounding workflow.
@@ -506,16 +508,16 @@ public sealed class ReadOrganicPluginWorkResultFunction(IOneWireWorkSpooler spoo
         Name: "organic.plugin.work.read",
         Method: "GET",
         Route: "/api/onewire/work/{workItemId}",
-        Purpose: "Reads status/result/error for a previously queued organic plugin operation such as spreadsheet inspection.",
-        Parameters: "workItemId",
-        SafetyNotes: "Read-only LocalGPT spool inspection.",
+        Purpose: "Reads a queued organic result. To recover a typed workbook after reconnect, set reconcile to query the original receiver.",
+        Parameters: "workItemId, reconcile",
+        SafetyNotes: "Read-only spool inspection and optional authenticated status query for the original workbook operation.",
         IsReadOnly: true,
         AvailableToAi: true,
         RequiresHumanConfirmation: false,
         SupportsDirectInvocation: true,
         SupportsAutomaticInvocation: true,
         Source: "OneWire",
-        ParameterSchemaJson: """{"type":"object","required":["workItemId"],"properties":{"workItemId":{"type":"string","format":"uuid"}}}""",
+        ParameterSchemaJson: """{"type":"object","required":["workItemId"],"properties":{"workItemId":{"type":"string","format":"uuid"},"reconcile":{"type":"boolean"}}}""",
         IsCoordinationOnly: true,
         SupportsDeferredApprovalRequest: false,
         ApprovalRequiredBeforeCompletion: false);
@@ -526,25 +528,30 @@ public sealed class ReadOrganicPluginWorkResultFunction(IOneWireWorkSpooler spoo
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
-    public Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
+    public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
     try
     {
             logger.LogInformation("Organic work-result read DXFunction started.");
             if (!Guid.TryParse(organicSupport.GetString(request.Parameters, "workItemId"), out var id))
-                return Task.FromResult(organicSupport.Invalid("A valid workItemId is required."));
+                return organicSupport.Invalid("A valid workItemId is required.");
             var item = spooler.Get(id);
             if (item?.DocumentConversationId is Guid owner && request.ConversationId != owner)
-                return Task.FromResult(organicSupport.Invalid("This document belongs to a different LocalGPT conversation."));
-            return Task.FromResult(item is null
+                return organicSupport.Invalid("This document belongs to a different LocalGPT conversation.");
+            bool? reconciliationRequested = null;
+            if (item?.ApprovedWorkbookParametersSha256 is not null &&
+                request.Parameters.TryGetProperty("reconcile", out var reconcile) && reconcile.ValueKind == JsonValueKind.True)
+                reconciliationRequested = await workbookDelivery.ReconcileAsync(item, cancellationToken).ConfigureAwait(false);
+            return item is null
                 ? new DxAiFunctionInvocationResult { Status = "NotFound", Error = "The 1-Wire work item was not found or expired." }
                 : new DxAiFunctionInvocationResult
                 {
                     Succeeded = item.Status == OneWireWorkStatus.Completed,
                     Status = item.Status.ToString(),
                     Error = item.Error,
-                    Value = new { item.Id, item.CorrelationId, item.CapabilityKey, item.Status, item.ResultJson, item.Error, item.CreatedUtc, item.UpdatedUtc }
-                });
+                    Value = new { item.Id, item.CorrelationId, item.CapabilityKey, item.Status, item.ResultJson, item.Error,
+                        item.CreatedUtc, item.UpdatedUtc, ReconciliationRequested = reconciliationRequested }
+                };
     
     }
     catch (Exception __serviceMethodException)
