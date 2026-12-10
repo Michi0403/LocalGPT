@@ -69,7 +69,7 @@ public sealed partial class ModelTrainingService
         var attemptId = Guid.NewGuid();
         var attempt = Path.Combine(root, $"image-lora-{attemptId:N}", "attempts", attemptId.ToString("N"));
         Directory.CreateDirectory(root);
-        EnsureRegularMediaPath(userRoot, root, expectDirectory: true);
+        imageDeployments.EnsureRegular(userRoot, root, expectDirectory: true);
         Directory.CreateDirectory(attempt);
         var ownerId = Guid.NewGuid();
         using var ownerLease = new FileStream(Path.Combine(attempt, $"owner-{ownerId:N}.lock"), FileMode.CreateNew,
@@ -122,7 +122,7 @@ public sealed partial class ModelTrainingService
                 var trainerHash = await HashTrainingFileAsync(trainer, token).ConfigureAwait(false);
                 var workerHash = await HashTrainingFileAsync(worker, token).ConfigureAwait(false);
                 var configHash = await HashTrainingFileAsync(configPath, token).ConfigureAwait(false);
-                var baseFiles = await InspectImageCheckpointAsync(model.LocalPath, token).ConfigureAwait(false);
+                var baseFiles = await imageDeployments.InspectCheckpointAsync(model.LocalPath, token).ConfigureAwait(false);
                 var timeout = TimeSpan.FromSeconds(runtimePolicy.GetInt("ModelTrainingTrainTimeoutSeconds"));
                 var training = await RunTrainerAsync(["train-image-lora", configPath], timeout,
                     "ModelTrainingTrainTimeoutSeconds", token, report, offline: true).ConfigureAwait(false);
@@ -132,7 +132,7 @@ public sealed partial class ModelTrainingService
                     throw new InvalidOperationException("The trained image adapter and optimizer step count could not be verified.");
 
                 var adapterFile = Path.Combine(output, "pytorch_lora_weights.safetensors");
-                EnsureRegularMediaPath(output, adapterFile, expectDirectory: false);
+                imageDeployments.EnsureRegular(output, adapterFile, expectDirectory: false);
                 var adapterHash = await HashTrainingFileAsync(adapterFile, token).ConfigureAwait(false);
                 report(new PythonTrainingProgress("Reloading the saved adapter against the pinned checkpoint", null, null));
                 var verification = await RunTrainerAsync(["verify-image-lora", configPath], timeout,
@@ -151,13 +151,13 @@ public sealed partial class ModelTrainingService
                     var adapted = $"adapted-{index + 1}.png";
                     var baselinePath = Path.Combine(output, baseline);
                     var adaptedPath = Path.Combine(output, adapted);
-                    EnsureRegularMediaPath(output, baselinePath, expectDirectory: false);
-                    EnsureRegularMediaPath(output, adaptedPath, expectDirectory: false);
+                    imageDeployments.EnsureRegular(output, baselinePath, expectDirectory: false);
+                    imageDeployments.EnsureRegular(output, adaptedPath, expectDirectory: false);
                     renders.Add(new(options.Seed + index, new(baseline, await HashTrainingFileAsync(baselinePath, token).ConfigureAwait(false)),
                         new(adapted, await HashTrainingFileAsync(adaptedPath, token).ConfigureAwait(false))));
                 }
 
-                if (!baseFiles.SequenceEqual(await InspectImageCheckpointAsync(model.LocalPath, token).ConfigureAwait(false))
+                if (!baseFiles.SequenceEqual(await imageDeployments.InspectCheckpointAsync(model.LocalPath, token).ConfigureAwait(false))
                     || adapterHash != await HashTrainingFileAsync(adapterFile, token).ConfigureAwait(false)
                     || configHash != await HashTrainingFileAsync(configPath, token).ConfigureAwait(false)
                     || trainerHash != await HashTrainingFileAsync(trainer, token).ConfigureAwait(false)
@@ -222,7 +222,7 @@ public sealed partial class ModelTrainingService
         try
         {
             var manifest = Path.Combine(model.LocalPath, "model_index.json");
-            EnsureRegularMediaPath(model.LocalPath, manifest, expectDirectory: false);
+            imageDeployments.EnsureRegular(model.LocalPath, manifest, expectDirectory: false);
             var file = new FileInfo(manifest);
             if (file.Length is <= 0 or > 65_536) return "The pipeline manifest is outside the supported metadata bounds.";
             using var index = JsonDocument.Parse(File.ReadAllText(manifest));
@@ -237,7 +237,7 @@ public sealed partial class ModelTrainingService
             foreach (var name in new[] { "unet", "vae", "text_encoder" })
             {
                 var folder = Path.Combine(model.LocalPath, name);
-                EnsureRegularMediaPath(model.LocalPath, folder, expectDirectory: true);
+                imageDeployments.EnsureRegular(model.LocalPath, folder, expectDirectory: true);
                 if (!Directory.EnumerateFiles(folder, "*.safetensors").Any())
                     return "The pipeline requires safe local weights for the UNet, VAE and text encoder.";
             }
@@ -257,19 +257,6 @@ public sealed partial class ModelTrainingService
     private bool IsHexDigest(string? hash, int length) =>
         hash?.Length == length && hash.All(Uri.IsHexDigit);
 
-    private void EnsureRegularMediaPath(string root, string path, bool expectDirectory)
-    {
-        if (!platform.IsSameOrDescendantPath(root, path) || !(expectDirectory ? Directory.Exists(path) : File.Exists(path)))
-            throw new InvalidOperationException("An approved media file or directory is outside its expected workspace.");
-        for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
-        {
-            if (File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
-                throw new InvalidOperationException("Image training paths cannot traverse filesystem links.");
-            if (platform.PathsEqual(root, current)) return;
-        }
-        throw new InvalidOperationException("An approved media path left its workspace.");
-    }
-
     private async Task<string> StageImageInputAsync(string workspace, ModelTrainingImageLoraSample sample, string inputs,
         int index, long maximumBytes, CancellationToken cancellationToken)
     {
@@ -277,7 +264,7 @@ public sealed partial class ModelTrainingService
             sample.RelativePath.Split('/').Any(piece => piece is "" or "." or ".."))
             throw new InvalidOperationException("Approved images require a workspace-relative file path.");
         var source = Path.GetFullPath(Path.Combine(workspace, sample.RelativePath));
-        EnsureRegularMediaPath(workspace, source, expectDirectory: false);
+        imageDeployments.EnsureRegular(workspace, source, expectDirectory: false);
         var length = new FileInfo(source).Length;
         if (length <= 0 || length > maximumBytes)
             throw new InvalidOperationException("An approved image falls outside the configured upload size.");
@@ -298,26 +285,5 @@ public sealed partial class ModelTrainingService
             sample.ImageSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The bytes of an approved image changed before training.");
         return destination;
-    }
-
-    private async Task<IReadOnlyList<CheckpointFileReceipt>> InspectImageCheckpointAsync(string root, CancellationToken cancellationToken)
-    {
-        var manifest = Path.Combine(root, "model_index.json");
-        var candidates = new List<string> { manifest };
-        foreach (var component in new[] { "unet", "vae", "text_encoder", "tokenizer", "scheduler", "feature_extractor", "safety_checker" })
-        {
-            var folder = Path.Combine(root, component);
-            if (!Directory.Exists(folder)) continue;
-            EnsureRegularMediaPath(root, folder, expectDirectory: true);
-            candidates.AddRange(Directory.EnumerateFiles(folder).Where(file => Path.GetExtension(file) is ".json" or ".txt" or ".safetensors"));
-        }
-        var receipts = new List<CheckpointFileReceipt>();
-        foreach (var file in candidates.OrderBy(file => file, StringComparer.Ordinal))
-        {
-            EnsureRegularMediaPath(root, file, expectDirectory: false);
-            receipts.Add(new(Path.GetRelativePath(root, file).Replace('\\', '/'),
-                await HashTrainingFileAsync(file, cancellationToken).ConfigureAwait(false)));
-        }
-        return receipts;
     }
 }

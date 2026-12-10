@@ -102,11 +102,34 @@ def _release_device_cache(torch=None) -> None:
         pass
 
 
-def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool, memory_strategy: str = "native"):
+def _load_graft_image_lora(pipe, graft: dict) -> None:
+    import hashlib
+    from diffusers import StableDiffusionPipeline
+
+    if type(pipe) is not StableDiffusionPipeline:
+        raise ValueError("This approved adapter requires the original Stable Diffusion pipeline.")
+    path = Path(graft["adapter_path"])
+    if path.name != "pytorch_lora_weights.safetensors" or path.is_symlink() or not path.is_file():
+        raise ValueError("The approved image adapter safetensors is not available.")
+    with path.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual.casefold() != graft["adapter_sha256"].casefold():
+        raise ValueError("The approved image adapter bytes changed.")
+    pipe.load_lora_weights(path.parent, weight_name=path.name, local_files_only=True, use_safetensors=True)
+
+
+def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool,
+                          memory_strategy: str = "native", graft_image_lora: dict | None = None):
     import torch
     if memory_strategy not in ("native", "model_cpu_offload", "sequential_cpu_offload", "balanced"):
         raise ValueError("Unrecognized Diffusers memory strategy.")
     key = _cache_key(kind, model_path, trust_remote_code, device, memory_strategy)
+    if graft_image_lora is not None:
+        if kind != "image" or trust_remote_code:
+            raise ValueError("An approved image adapter is restricted to local Stable Diffusion generation.")
+        key += "|graft:" + ":".join(graft_image_lora[field] for field in
+                                    ("deployment_id", "adapter_sha256", "checkpoint_sha256"))
+
     if cache_models and key in _MODEL_CACHE:
         return _MODEL_CACHE[key], torch
 
@@ -126,10 +149,14 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
             pipe = DiffusionPipeline.from_pretrained(
                 model_path, torch_dtype=dtype, use_safetensors=True,
                 local_files_only=True, trust_remote_code=bool(trust_remote_code), device_map="balanced")
+            if graft_image_lora is not None:
+                _load_graft_image_lora(pipe, graft_image_lora)
         else:
             pipe = DiffusionPipeline.from_pretrained(
                 model_path, torch_dtype=dtype, use_safetensors=True,
                 local_files_only=True, trust_remote_code=bool(trust_remote_code))
+            if graft_image_lora is not None:
+                _load_graft_image_lora(pipe, graft_image_lora)
             if memory_strategy == "native":
                 pipe = pipe.to(device)
             else:
@@ -319,7 +346,9 @@ def _image_generate(parameters: dict, cancel_path: str) -> dict:
     cache_models = bool(parameters.get("cache_models", True))
     import torch
     device = _auto_device(torch, str(parameters.get("device", "auto")))
-    pipe, torch = _get_or_load_pipeline("image", model_path, trust_remote_code, device, cache_models, str(parameters.get("memory_strategy", "native")))
+    graft = parameters.get("graft_image_lora")
+    pipe, torch = _get_or_load_pipeline("image", model_path, trust_remote_code, device, cache_models,
+                                        str(parameters.get("memory_strategy", "native")), graft)
     kwargs = {
         "prompt": prompt,
         "num_inference_steps": int(parameters.get("steps", 28)),
@@ -332,7 +361,7 @@ def _image_generate(parameters: dict, cancel_path: str) -> dict:
         kwargs["negative_prompt"] = negative_prompt
     seed = parameters.get("seed")
     if seed is not None:
-        kwargs["generator"] = torch.Generator(device=device).manual_seed(int(seed))
+        kwargs["generator"] = torch.Generator(device="cpu" if graft is not None else device).manual_seed(int(seed))
     try:
         import inspect
         if "callback_on_step_end" in inspect.signature(pipe.__call__).parameters:
@@ -350,7 +379,11 @@ def _image_generate(parameters: dict, cancel_path: str) -> dict:
     if not cache_models:
         del pipe
         _release_device_cache(torch)
-    return {"status": "Completed", "artifact_path": str(target), "metadata": {"device": device}}
+    metadata = {"device": device}
+    if graft is not None:
+        metadata.update({"graft_deployment_id": graft["deployment_id"], "graft_adapter_sha256": graft["adapter_sha256"],
+                         "graft_checkpoint_sha256": graft["checkpoint_sha256"]})
+    return {"status": "Completed", "artifact_path": str(target), "metadata": metadata}
 
 
 def _image_edit(parameters: dict, cancel_path: str) -> dict:
