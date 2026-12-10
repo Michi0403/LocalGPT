@@ -33,7 +33,7 @@ foreach ($kind in $formats.Keys) {
 }
 
 foreach ($contract in @(
-    'ValidateReturnedDocument\(kind, bytes\);\s*item\.DocumentKind = kind;',
+    'ValidateReturnedDocument\(kind, bytes\);\s*VerifyTypedWorkbook\(item, bytes\);\s*item\.DocumentKind = kind;',
     '"%PDF-"u8', '@"\{\\rtf"u8',
     'case "doc":\s*case "xls":[\s\S]*?0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1',
     'case "html":\s*case "txt":\s*case "csv":[\s\S]*?throwOnInvalidBytes: true',

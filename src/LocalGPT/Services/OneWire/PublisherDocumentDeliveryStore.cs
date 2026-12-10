@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text.Json;
+using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.WireProtocol;
 using Microsoft.AspNetCore.DataProtection;
@@ -16,18 +18,23 @@ public sealed class PublisherDocumentDeliveryStore
     private readonly Dictionary<Guid, List<TaskCompletionSource<Receipt>>> queries = [];
     private readonly string directory;
     private readonly IDataProtector protector;
+    private readonly AcornWorkbookPolicy workbookPolicy;
     private readonly ILogger<PublisherDocumentDeliveryStore> logger;
 
     /// <summary>Uses the user's persistent application data protection keys and delivery directory.</summary>
     /// <param name="protection">Application data protection provider.</param>
     /// <param name="logger">Reports receipt metadata and storage errors.</param>
-    public PublisherDocumentDeliveryStore(IDataProtectionProvider protection, ILogger<PublisherDocumentDeliveryStore> logger)
-        : this(protection, logger, LocalGptApplicationDataPaths.ResolveUserPath("OneWire", "PublisherDocumentDeliveries")) { }
+    /// <param name="workbookPolicy">Selects the workbook verification contract.</param>
+    public PublisherDocumentDeliveryStore(IDataProtectionProvider protection, ILogger<PublisherDocumentDeliveryStore> logger,
+        AcornWorkbookPolicy workbookPolicy)
+        : this(protection, logger, LocalGptApplicationDataPaths.ResolveUserPath("OneWire", "PublisherDocumentDeliveries"), workbookPolicy) { }
 
-    internal PublisherDocumentDeliveryStore(IDataProtectionProvider protection, ILogger<PublisherDocumentDeliveryStore> logger, string directory)
+    internal PublisherDocumentDeliveryStore(IDataProtectionProvider protection, ILogger<PublisherDocumentDeliveryStore> logger, string directory,
+        AcornWorkbookPolicy? workbookPolicy = null)
     {
         this.directory = Path.GetFullPath(directory);
         this.logger = logger;
+        this.workbookPolicy = workbookPolicy ?? new AcornWorkbookPolicy();
         protector = protection.CreateProtector("LocalGPT.OneWire.PublisherDocumentDeliveries.v1");
     }
 
@@ -49,15 +56,37 @@ public sealed class PublisherDocumentDeliveryStore
             (!Guid.TryParse(value, out requestedSession) || requestedSession == Guid.Empty))
             throw new InvalidDataException("A document creation requires a valid requested editor session.");
 
-        var expected = new Delivery(request.MessageId, request.CorrelationId, peerId, requestedSession, null);
+        var decision = workbookPolicy.TryGetWorkbook(parameters, out var workbook)
+            ? workbookPolicy.Decide(request.MessageId, peerId, workbook)
+            : null;
+        var attempt = decision is null ? null : new ZergAttempt(request.MessageId, decision.Id, null,
+            "delivery", "dispatched", DateTimeOffset.UtcNow);
+        var expected = new Delivery(request.MessageId, request.CorrelationId, peerId, requestedSession, null,
+            decision, attempt, decision is null ? null : workbookPolicy.Hash(parameters));
         lock (gate)
         {
             var existing = Read(request.MessageId);
             if (existing is null)
                 Write(expected, overwrite: false);
             else if (existing.CorrelationId != expected.CorrelationId || existing.RequestedSessionId != requestedSession ||
+                existing.ApprovedPayloadSha256 != expected.ApprovedPayloadSha256 ||
                 !string.Equals(existing.PeerId, peerId, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The original document creation request already has a different owner.");
+        }
+    }
+
+    internal bool TryReadWorkbookDispatch(string peerId, OneWireEnvelope request, out Guid requestedSessionId)
+    {
+        lock (gate)
+        {
+            var existing = Read(request.MessageId);
+            requestedSessionId = existing?.RequestedSessionId ?? Guid.Empty;
+            if (existing is null)
+                return false;
+            if (!Matches(existing, peerId, request.CorrelationId, requestedSessionId) || existing.Decision is null ||
+                existing.ApprovedPayloadSha256 != workbookPolicy.Hash(request.Properties!["Parameters"]))
+                throw new InvalidOperationException("The approved workbook operation already has different parameters or a different destination.");
+            return true;
         }
     }
 
@@ -82,13 +111,14 @@ public sealed class PublisherDocumentDeliveryStore
             {
                 var expected = Read(requestId);
                 if (expected is null || !Matches(expected, authenticatedPeerId, receipt.CorrelationId, receipt.RequestedSessionId) ||
-                    (expected.Receipt is not null && expected.Receipt != receipt))
+                    (expected.Receipt is not null && expected.Receipt != receipt) ||
+                    (expected.Decision is null ? receipt.Workbook is not null :
+                        response.SecurityMode != OneWireSecurityMode.EncryptedAndSigned || !MatchesWorkbook(expected.Decision, receipt)))
                     return false;
                 if (expected.Receipt is null)
                     Write(expected with { Receipt = receipt }, overwrite: true);
-                if (queries.TryGetValue(requestId, out var waiters))
-                    foreach (var waiter in waiters)
-                        waiter.TrySetResult(receipt);
+                if (expected.Decision is null || expected.WorkbookFileVerified)
+                    Notify(requestId, receipt);
                 return true;
             }
         }
@@ -125,6 +155,7 @@ public sealed class PublisherDocumentDeliveryStore
         Guid correlationId, Guid requestedSessionId, CancellationToken cancellationToken)
     {
         TaskCompletionSource<Receipt>? query = null;
+        bool typedWorkbook;
         try
         {
             lock (gate)
@@ -132,28 +163,16 @@ public sealed class PublisherDocumentDeliveryStore
                 var expected = Read(requestId);
                 if (expected is null || !Matches(expected, peerId, correlationId, requestedSessionId))
                     return null;
-                if (expected.Receipt is not null)
+                if (expected.Receipt is not null && (expected.Decision is null || expected.WorkbookFileVerified))
                     return expected.Receipt;
+                typedWorkbook = expected.Decision is not null;
                 if (!queries.TryGetValue(requestId, out var waiters))
                     queries.Add(requestId, waiters = []);
                 query = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 waiters.Add(query);
             }
 
-            var request = new OneWireEnvelope
-            {
-                MessageType = OneWireMessageType.WorkStatusRequest,
-                SourcePeerId = "localgpt",
-                TargetPeerId = peerId,
-                CorrelationId = correlationId,
-                CapabilityKey = Capability,
-                Properties = new Dictionary<string, JsonElement>
-                {
-                    ["OriginalRequestMessageId"] = JsonSerializer.SerializeToElement(requestId),
-                    ["RequestedSessionId"] = JsonSerializer.SerializeToElement(requestedSessionId)
-                }
-            };
-            if (!await connections.SendAsync(peerId, request, cancellationToken).ConfigureAwait(false))
+            if (!await RequestStatusAsync(connections, peerId, requestId, correlationId, requestedSessionId, typedWorkbook, cancellationToken).ConfigureAwait(false))
                 return null;
             return await query.Task.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
         }
@@ -174,6 +193,64 @@ public sealed class PublisherDocumentDeliveryStore
             }
         }
     }
+
+    internal Task<bool> RequestStatusAsync(IOneWireConnectionRegistry connections, string peerId, Guid requestId,
+        Guid correlationId, Guid requestedSessionId, bool typedWorkbook, CancellationToken cancellationToken)
+    {
+        var status = new OneWireEnvelope
+        {
+            MessageType = OneWireMessageType.WorkStatusRequest,
+            SourcePeerId = "localgpt",
+            TargetPeerId = peerId,
+            CorrelationId = correlationId,
+            CapabilityKey = Capability,
+            Properties = new Dictionary<string, JsonElement>
+            {
+                ["OriginalRequestMessageId"] = JsonSerializer.SerializeToElement(requestId),
+                ["RequestedSessionId"] = JsonSerializer.SerializeToElement(requestedSessionId)
+            }
+        };
+        if (typedWorkbook)
+            status.Properties["TypedWorkbook"] = JsonSerializer.SerializeToElement(true);
+        return connections.SendAsync(peerId, status, cancellationToken);
+    }
+
+    /// <summary>Closes a typed delivery only after the actual downloadable bytes match its authenticated readback.</summary>
+    internal bool VerifyWorkbookFile(Guid requestId, byte[] bytes)
+    {
+        lock (gate)
+        {
+            var delivery = Read(requestId);
+            if (delivery?.Decision is null || delivery.Receipt is not { Workbook: { } workbook } receipt ||
+                !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), workbook.Sha256, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!delivery.WorkbookFileVerified)
+                Write(delivery with
+                {
+                    WorkbookFileVerified = true,
+                    Attempt = delivery.Attempt is null ? null : delivery.Attempt with
+                    {
+                        Stage = "readback", State = "verified", FinishedUtc = DateTimeOffset.UtcNow
+                    }
+                }, overwrite: true);
+            Notify(requestId, receipt);
+            return true;
+        }
+    }
+
+    private void Notify(Guid requestId, Receipt receipt)
+    {
+        if (queries.TryGetValue(requestId, out var waiters))
+            foreach (var waiter in waiters)
+                waiter.TrySetResult(receipt);
+    }
+
+    private bool MatchesWorkbook(AcornDecision decision, Receipt receipt) =>
+        receipt.Kind == "spreadsheet" &&
+        receipt.Workbook is { RowCount: > 0, ColumnCount: > 0, PopulatedCellCount: > 0, FormulaCount: >= 0 } workbook &&
+        workbook.Verifier == decision.Contract.Verifier && !string.IsNullOrWhiteSpace(workbook.SheetName) &&
+        workbook.Sha256 is { Length: 64 } && workbook.Sha256.All(char.IsAsciiHexDigit) &&
+        string.Equals(workbook.ContentSha256, decision.Contract.InputSha256, StringComparison.OrdinalIgnoreCase);
 
     private bool Matches(Delivery expected, string peerId, Guid correlationId, Guid sessionId) =>
         expected.CorrelationId == correlationId && expected.RequestedSessionId == sessionId &&
@@ -218,7 +295,13 @@ public sealed class PublisherDocumentDeliveryStore
     }
 
     internal sealed record Receipt(Guid RequestMessageId, Guid CorrelationId, string PeerId, Guid RequestedSessionId,
-        Guid SessionId, Guid PublicationId, Guid PageId, Guid ObjectId, string Kind, int Page, string Presentation);
+        Guid SessionId, Guid PublicationId, Guid PageId, Guid ObjectId, string Kind, int Page, string Presentation,
+        WorkbookReadback? Workbook = null);
 
-    private sealed record Delivery(Guid RequestMessageId, Guid CorrelationId, string PeerId, Guid RequestedSessionId, Receipt? Receipt);
+    internal sealed record WorkbookReadback(string SheetName, int RowCount, int ColumnCount, int PopulatedCellCount,
+        int FormulaCount, string Sha256, string ContentSha256, string Verifier);
+
+    private sealed record Delivery(Guid RequestMessageId, Guid CorrelationId, string PeerId, Guid RequestedSessionId,
+        Receipt? Receipt, AcornDecision? Decision = null, ZergAttempt? Attempt = null, string? ApprovedPayloadSha256 = null,
+        bool WorkbookFileVerified = false);
 }

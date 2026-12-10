@@ -435,7 +435,9 @@ public sealed class OneWireReplayGuard(
 /// Represents an one wire work spooler application type, grouping the state and behavior that belong to that domain concept.
 /// </summary>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
-public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOneWireWorkSpooler
+/// <param name="documentDeliveries">Authenticates workbook readback before publishing downloads.</param>
+/// <param name="workbookPolicy">Recognizes typed workbook operations and binds their parameters.</param>
+public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, PublisherDocumentDeliveryStore? documentDeliveries = null, AcornWorkbookPolicy? workbookPolicy = null) : IOneWireWorkSpooler
 {
     /// <summary>
     /// Stores the in-memory work items collection maintained internally by <see cref="OneWireWorkSpooler"/> for its current workflow state.
@@ -472,8 +474,8 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOn
             var awaitsPeer = string.Equals(envelope.SourcePeerId, "localgpt", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(envelope.TargetPeerId)
                 && !string.Equals(envelope.TargetPeerId, "localgpt", StringComparison.OrdinalIgnoreCase);
-            var approvedDocumentKind = envelope.CapabilityKey == "publisher.document.create" &&
-                envelope.Properties?.TryGetValue("Parameters", out var parameters) == true &&
+            var parameters = envelope.Properties?.GetValueOrDefault("Parameters") ?? default;
+            var approvedDocumentKind = envelope.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
                 parameters.ValueKind == JsonValueKind.Object &&
                 parameters.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String
                 ? kind.GetString()
@@ -489,9 +491,26 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOn
                 Request = envelope,
                 DocumentConversationId = documentConversationId,
                 ApprovedDocumentKind = approvedDocumentKind,
+                ApprovedWorkbookParametersSha256 = approvedDocumentKind == "spreadsheet" &&
+                    workbookPolicy?.TryGetWorkbook(parameters, out _) == true ? workbookPolicy.Hash(parameters) : null,
                 Status = awaitsPeer ? OneWireWorkStatus.Running : OneWireWorkStatus.Queued
             };
-            workItems[item.Id] = item;
+            if (awaitsPeer && IsTypedWorkbook(item))
+            {
+                item.Id = envelope.MessageId;
+                var stored = workItems.GetOrAdd(item.Id, item);
+                if (stored != item)
+                {
+                    if (!IsTypedWorkbook(stored) || stored.CorrelationId != item.CorrelationId ||
+                        stored.DocumentConversationId != item.DocumentConversationId ||
+                        !string.Equals(stored.Request.TargetPeerId, envelope.TargetPeerId, StringComparison.OrdinalIgnoreCase) ||
+                        stored.ApprovedWorkbookParametersSha256 != item.ApprovedWorkbookParametersSha256)
+                        throw new InvalidOperationException("The approved workbook operation already has different parameters or a different destination.");
+                    return stored;
+                }
+            }
+            else
+                workItems[item.Id] = item;
             if (!awaitsPeer)
             {
                 queue.Enqueue(item.Id);
@@ -733,7 +752,22 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOn
                 resultJson = ReadDocumentResult(item, resultJson);
             else if (item.CapabilityKey.StartsWith("publisher.", StringComparison.OrdinalIgnoreCase))
                 resultJson = ReadPeerFileResult(item, resultJson);
-            Complete(item.Id, resultJson);
+            if (IsTypedWorkbook(item) && item.DocumentBytes is null)
+            {
+                if (item.DocumentTransferId is null)
+                {
+                    Fail(item.Id, "PublisherStudio did not return a verified workbook file.");
+                    ExternalResultApplied?.Invoke(item.Id);
+                    return;
+                }
+                Mutate(item.Id, current =>
+                {
+                    current.Status = OneWireWorkStatus.Running;
+                    current.ResultJson = resultJson;
+                });
+            }
+            else
+                Complete(item.Id, resultJson);
             if (item.DocumentBytes is not null && item.DocumentConversationId is Guid conversationId)
                 DocumentAvailable?.Invoke(conversationId);
             if (item.DocumentBytes is null && item.DocumentTransferId is not null)
@@ -808,6 +842,14 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOn
             throw new InvalidDataException($"The returned file does not contain the expected {kind} document parts.");
     }
 
+    private bool IsTypedWorkbook(OneWireWorkItem item) => item.ApprovedWorkbookParametersSha256 is not null;
+
+    private void VerifyTypedWorkbook(OneWireWorkItem item, byte[] bytes)
+    {
+        if (IsTypedWorkbook(item) && documentDeliveries?.VerifyWorkbookFile(item.Request.MessageId, bytes) != true)
+            throw new InvalidDataException("The workbook file does not match the authenticated readback for the approved workbook.");
+    }
+
     /// <summary>Extracts a completed PublisherStudio document before storing model-visible metadata.</summary>
     /// <param name="item">The correlated outgoing work item.</param>
     /// <param name="resultJson">The paired peer's result.</param>
@@ -837,6 +879,7 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOn
             {
                 var bytes = Convert.FromBase64String(encoded);
                 ValidateReturnedDocument(kind, bytes);
+                VerifyTypedWorkbook(item, bytes);
                 item.DocumentKind = kind;
                 item.DocumentBytes = bytes;
                 result["downloadUrl"] = $"/api/onewire/work/{item.Id:D}/document";
@@ -939,8 +982,11 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOn
                 ValidateReturnedDocument(documentKind, bytes);
             else
                 ValidateReturnedPeerFile(mimeType, bytes);
+            VerifyTypedWorkbook(item, bytes);
             Mutate(id, current =>
             {
+                if (IsTypedWorkbook(current))
+                    current.Status = OneWireWorkStatus.Completed;
                 current.DocumentBytes = bytes;
                 current.DocumentTransferId = null;
                 if (JsonNode.Parse(current.ResultJson) is JsonObject result)
@@ -953,6 +999,8 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOn
             logger.LogInformation("Verified the chunked {Kind} file ({Bytes} bytes) for work {WorkItemId}.", item.DocumentKind, bytes.Length, id);
             if (item.DocumentConversationId is Guid conversationId)
                 DocumentAvailable?.Invoke(conversationId);
+            if (IsTypedWorkbook(item))
+                ExternalResultApplied?.Invoke(id);
         }
         catch (Exception exception)
         {
@@ -969,6 +1017,11 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger) : IOn
             Mutate(id, current =>
             {
                 current.DocumentTransferId = null;
+                if (IsTypedWorkbook(current))
+                {
+                    current.Status = OneWireWorkStatus.Failed;
+                    current.Error = "The verified workbook transfer failed.";
+                }
                 var result = JsonNode.Parse(string.IsNullOrWhiteSpace(current.ResultJson) ? "{}" : current.ResultJson) as JsonObject ?? new JsonObject();
                 result.Remove("downloadPending");
                 result["downloadError"] = reason;

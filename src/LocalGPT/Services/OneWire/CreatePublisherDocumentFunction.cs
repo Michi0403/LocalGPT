@@ -13,12 +13,16 @@ namespace LocalGPT.Services.OneWire;
 /// <param name="connections">One wire connection registry dependency used to select a connected peer and send the request.</param>
 /// <param name="peers">One wire peer registry dependency used to enumerate known peers.</param>
 /// <param name="spooler">One wire work spooler dependency used to record the queued request.</param>
+/// <param name="workbookPolicy">Selects and validates the advertised typed workbook capability.</param>
+/// <param name="workbookDelivery">Dispatches or recovers the approved typed workbook operation.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed class CreatePublisherDocumentFunction(
     IOrganicDxFunctionSupport organicSupport,
     IOneWireConnectionRegistry connections,
     IOneWirePeerRegistry peers,
     IOneWireWorkSpooler spooler,
+    AcornWorkbookPolicy workbookPolicy,
+    ZergWorkbookDelivery workbookDelivery,
     ILogger<CreatePublisherDocumentFunction> logger) : IDxAiFunctionHandler
 {
     /// <summary>
@@ -34,8 +38,8 @@ public sealed class CreatePublisherDocumentFunction(
         Name: "publisher.document.create.request",
         Method: "POST",
         Route: "/api/onewire/peers/connected/documents/create",
-        Purpose: "Creates an approved PublisherStudio document and returns a download in Chat. Use kind spreadsheet (XLSX) or csv with CSV content; for documents send plain text with kind text (DOCX), rtf, html or txt. Omit sessionId when there is one editor. If the peer reports multiple editors, call publisher.sessions.list. Read the result through organic.plugin.work.read and use its downloadUrl.",
-        Parameters: "kind, title, content, presentation, page, sessionId, peerId, workOrderKey",
+        Purpose: "Creates an approved PublisherStudio document and returns a download in Chat. For XLSX prefer kind spreadsheet and a workbook object with sheetName and typed rows when the receiver supports it. Legacy spreadsheet and csv requests accept CSV content; for documents send plain text with kind text (DOCX), rtf, html or txt. Omit sessionId when there is one editor. If the peer reports multiple editors, call publisher.sessions.list. Read the result through organic.plugin.work.read and use its downloadUrl.",
+        Parameters: "kind, title, content or workbook, presentation, page, sessionId, peerId, workOrderKey",
         SafetyNotes: "Requires fresh LocalGPT approval and a fresh PublisherStudio approval for every request. Content is validated by PublisherStudio before anything is inserted; the insertion is undoable.",
         IsReadOnly: false,
         AvailableToAi: false,
@@ -44,7 +48,7 @@ public sealed class CreatePublisherDocumentFunction(
         SupportsAutomaticInvocation: false,
         Source: "OneWire",
         ParameterSchemaJson: """
-        {"type":"object","required":["kind","content"],"properties":{"kind":{"type":"string","enum":["spreadsheet","text","rtf","html","txt","csv"]},"title":{"type":"string","maxLength":120},"content":{"type":"string","description":"CSV for spreadsheet and csv; plain text for every document kind."},"presentation":{"type":"string","enum":["visible","silent"]},"page":{"type":"integer","minimum":1},"sessionId":{"type":"string","description":"Only when several PublisherStudio editors are open; take it from publisher.sessions.list."},"peerId":{"type":"string"},"workOrderKey":{"type":"string"}},"additionalProperties":false}
+        {"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["spreadsheet","text","rtf","html","txt","csv"]},"title":{"type":"string","maxLength":120},"content":{"type":"string","description":"CSV or plain text for legacy requests. Omit for a typed workbook."},"workbook":{"type":"object","required":["sheetName","rows"],"properties":{"sheetName":{"type":"string","minLength":1,"maxLength":31},"rows":{"type":"array","minItems":1,"items":{"type":"array"}}},"additionalProperties":false,"description":"Typed workbook rows use text, finite numbers, booleans, null and same-sheet SUM ranges such as an object with sum B2:B3."},"presentation":{"type":"string","enum":["visible","silent"]},"page":{"type":"integer","minimum":1},"sessionId":{"type":"string","description":"Only when several PublisherStudio editors are open; take it from publisher.sessions.list."},"peerId":{"type":"string"},"workOrderKey":{"type":"string"}},"additionalProperties":false}
         """,
         IsCoordinationOnly: true,
         SupportsDeferredApprovalRequest: true,
@@ -66,8 +70,13 @@ public sealed class CreatePublisherDocumentFunction(
             var content = organicSupport.GetString(request.Parameters, "content");
             if (kind is not ("spreadsheet" or "text" or "rtf" or "html" or "txt" or "csv"))
                 return organicSupport.Invalid("kind must be 'spreadsheet', 'text' (Word), 'rtf', 'html', 'txt', or 'csv'.");
-            if (string.IsNullOrWhiteSpace(content))
-                return organicSupport.Invalid("content is required (CSV text for a spreadsheet, plain text for a text document).");
+            var hasWorkbook = workbookPolicy.TryGetWorkbook(request.Parameters, out var workbook);
+            if (request.Parameters.TryGetProperty("workbook", out _) && (!hasWorkbook || kind != "spreadsheet" || !string.IsNullOrEmpty(content)))
+                return organicSupport.Invalid("A typed workbook requires kind spreadsheet and a workbook object. Omit content.");
+            if (!hasWorkbook && string.IsNullOrWhiteSpace(content))
+                return organicSupport.Invalid("Supply content for a legacy document or a typed workbook for an XLSX spreadsheet.");
+            if (hasWorkbook && (!request.UserConfirmed || request.OperationId is null || request.OperationId == Guid.Empty))
+                return new DxAiFunctionInvocationResult { Status = "HumanConfirmationRequired", Error = "Approve the exact workbook before dispatch." };
             var presentation = organicSupport.GetString(request.Parameters, "presentation", "visible").Trim().ToLowerInvariant();
             if (presentation is not ("visible" or "silent"))
                 return organicSupport.Invalid("presentation must be 'visible' or 'silent'.");
@@ -95,15 +104,12 @@ public sealed class CreatePublisherDocumentFunction(
             }
 
             var capability = organicSupport.FindCapability(peer, CapabilityKey)!;
-            var payload = JsonSerializer.SerializeToElement(new
-            {
-                kind,
-                title,
-                content,
-                presentation,
-                page,
-                sessionId = sessionId.Length == 0 ? null : sessionId
-            });
+            if (hasWorkbook && !workbookPolicy.SupportsWorkbook(capability))
+                return new DxAiFunctionInvocationResult { Status = "CapabilityUnavailable", Error = "The selected PublisherStudio does not advertise typed workbook construction." };
+
+            var payload = hasWorkbook
+                ? JsonSerializer.SerializeToElement(new { kind, title, workbook, presentation, page, sessionId = sessionId.Length == 0 ? null : sessionId })
+                : JsonSerializer.SerializeToElement(new { kind, title, content, presentation, page, sessionId = sessionId.Length == 0 ? null : sessionId });
             var envelope = organicSupport.CreateInvokeEnvelope(
                 peer.PeerId,
                 capability,
@@ -113,11 +119,15 @@ public sealed class CreatePublisherDocumentFunction(
                 null,
                 request.UserConfirmed,
                 payload.GetRawText());
+            if (hasWorkbook)
+                return await workbookDelivery.DispatchAsync(envelope, request, cancellationToken).ConfigureAwait(false);
+
             var work = spooler.Enqueue(envelope, request.ConversationId);
             if (!await connections.SendAsync(peer.PeerId, envelope, cancellationToken).ConfigureAwait(false))
             {
-                spooler.Fail(work.Id, "PublisherStudio disconnected before the document creation request was sent.");
-                return new DxAiFunctionInvocationResult { Status = "Failed", Error = "PublisherStudio disconnected before the document creation request was sent." };
+                const string error = "PublisherStudio disconnected before the document creation request was sent.";
+                spooler.Fail(work.Id, error);
+                return new DxAiFunctionInvocationResult { Status = "Failed", Error = error };
             }
             logger.LogInformation("Queued {Kind} document creation request {WorkItemId} for PublisherStudio peer {PeerId}.", kind, work.Id, peer.PeerId);
             return organicSupport.Queued(work, peer.PeerId, CapabilityKey);

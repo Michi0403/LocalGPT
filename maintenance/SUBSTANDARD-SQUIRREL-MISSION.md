@@ -1,6 +1,8 @@
 # Operation Substandard Squirrel
 ## Final NUTS Implementation, Integration and Release Qualification
 
+For the expanded ACORN and ZERG work, see the [operation specification](ACORN-ZERG-SPECIFICATION.md) and [implementation checkpoint](validation/ACORN-ZERG-CHECKPOINT.md).
+
 ### Mission
 
 Bring LocalGPT and PublisherStudio to the **Substandard Squirrel** milestone of the Undersuperiority Series.

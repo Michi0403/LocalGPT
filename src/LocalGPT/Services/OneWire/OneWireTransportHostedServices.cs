@@ -124,12 +124,17 @@ public sealed class OneWireTcpHostedService(
                     var frame = string.Empty;
                     try
                     {
+                        var typedWorkbook = message.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+                            (message.MessageType == OneWireMessageType.WorkStatusRequest && message.Properties?.ContainsKey("TypedWorkbook") == true ||
+                                message.MessageType == OneWireMessageType.Invoke &&
+                                message.Properties?.TryGetValue("Parameters", out var parameters) == true &&
+                                parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("workbook", out _));
                         await security.ProtectOutgoingAsync(message, token).ConfigureAwait(false);
-                        if (!isLoopback && transportSecurityPolicy.RequiresProtectedTransport(message.MessageType) &&
+                        if ((!isLoopback || typedWorkbook) && transportSecurityPolicy.RequiresProtectedTransport(message.MessageType) &&
                             !transportSecurityPolicy.IsProtected(message))
                         {
                             throw new System.Security.Cryptography.CryptographicException(
-                                "A non-loopback 1-Wire connection requires MFA-verified message protection before application data can be sent.");
+                                "This 1-Wire operation requires MFA-verified message protection before application data can be sent.");
                         }
                         frame = codec.Serialize(message);
                         await writeGate.WaitAsync(token).ConfigureAwait(false);

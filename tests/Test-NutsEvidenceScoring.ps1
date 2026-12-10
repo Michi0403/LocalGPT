@@ -434,7 +434,7 @@ if (args.Length > 2 && args[2] != "-")
     var refreshDocument = documentDeliveryType.GetMethod("RefreshAsync", storyMethods)!;
     object OpenDocumentDelivery() => Activator.CreateInstance(documentDeliveryType, storyMethods, binder: null,
         args: [DataProtectionProvider.Create(storyProtectionKeys), CreateLogger(documentDeliveryType),
-            Path.Combine(storyFixtureRoot, "document-deliveries")], culture: null)!;
+            Path.Combine(storyFixtureRoot, "document-deliveries"), null], culture: null)!;
 
     const string documentCapability = "publisher.document.create";
     if (documentSession == Guid.Empty)
@@ -454,10 +454,15 @@ if (args.Length > 2 && args[2] != "-")
     });
     var documentStore = OpenDocumentDelivery();
     bool JoinDocument(JsonElement payload, string authenticatedPeer = storyPublisherPeer, string source = storyPublisherPeer,
-        string capability = documentCapability, Guid? reply = null, Guid? correlationId = null)
+        string capability = documentCapability, Guid? reply = null, Guid? correlationId = null, bool protectedWorkbook = true)
     {
         var response = StoryEnvelope("WorkResult", source, "localgpt", capability, reply ?? documentRequestId);
         storyEnvelopeType.GetProperty("CorrelationId")!.SetValue(response, correlationId ?? documentCorrelation);
+        if (reply is not null && protectedWorkbook)
+        {
+            var mode = storyEnvelopeType.GetProperty("SecurityMode")!;
+            mode.SetValue(response, Enum.Parse(mode.PropertyType, "EncryptedAndSigned"));
+        }
         return (bool)receiveDocument.Invoke(documentStore, [authenticatedPeer, response, payload])!;
     }
 
@@ -492,6 +497,101 @@ if (args.Length > 2 && args[2] != "-")
     Require((Guid)joinedDocument.GetType().GetProperty("ObjectId")!.GetValue(joinedDocument)! == documentPayload.GetProperty("objectId").GetGuid(),
         "The exact PublisherStudio object identity can be restored after LocalGPT restarts.");
     Console.WriteLine("PASS: compiled LocalGPT delivery joined the exact PublisherStudio creation receipt and recovered it after restart.");
+
+    var workbookId = Guid.NewGuid();
+    var workbook = JsonSerializer.SerializeToElement(new
+    {
+        sheetName = "Inventory",
+        rows = new object[][] { new object[] { "Item", "Quantity" }, new object[] { "Squirrel", 18 },
+            new object[] { "Chipmunk", 2 }, new object[] { "Total", new { sum = "B2:B3" } } }
+    });
+    static string Digest(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+    using var workbookArchiveStream = new MemoryStream();
+    using (var workbookArchive = new System.IO.Compression.ZipArchive(workbookArchiveStream,
+        System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+    {
+        workbookArchive.CreateEntry("[Content_Types].xml");
+        workbookArchive.CreateEntry("xl/workbook.xml");
+    }
+    var workbookBytes = workbookArchiveStream.ToArray();
+    var workbookOutbound = StoryEnvelope("Invoke", "localgpt", storyPublisherPeer, documentCapability);
+    storyEnvelopeType.GetProperty("MessageId")!.SetValue(workbookOutbound, workbookId);
+    storyEnvelopeType.GetProperty("CorrelationId")!.SetValue(workbookOutbound, workbookId);
+    void SetWorkbookRequest(string title) => storyEnvelopeType.GetProperty("Properties")!.SetValue(workbookOutbound,
+        new Dictionary<string, JsonElement>
+        {
+            ["Parameters"] = JsonSerializer.SerializeToElement(new { kind = "spreadsheet", title, sessionId = documentSession, workbook })
+        });
+    SetWorkbookRequest("Inventory");
+    var workbookPublication = Guid.NewGuid();
+    var workbookPage = Guid.NewGuid();
+    var workbookObject = Guid.NewGuid();
+    JsonElement WorkbookReceipt(string contentDigest) => JsonSerializer.SerializeToElement(new
+    {
+        requestMessageId = workbookId, correlationId = workbookId, peerId = "localgpt",
+        requestedSessionId = documentSession, sessionId = documentSession, publicationId = workbookPublication,
+        pageId = workbookPage, objectId = workbookObject, kind = "spreadsheet", page = 1, presentation = "silent",
+        workbook = new { sheetName = "Inventory", rowCount = 4, columnCount = 2, populatedCellCount = 8,
+            formulaCount = 1, sha256 = Digest(workbookBytes), contentSha256 = contentDigest, verifier = "publisherstudio.xlsx-typed-v1" }
+    });
+    var workbookReceipt = WorkbookReceipt(Digest(JsonSerializer.SerializeToUtf8Bytes(workbook)));
+    Require(!JoinDocument(workbookReceipt, reply: workbookId, correlationId: workbookId),
+        "Typed workbook readback before dispatch is unverified.");
+    recordOutgoingDocument.Invoke(documentStore, [storyPublisherPeer, workbookOutbound]);
+    recordOutgoingDocument.Invoke(documentStore, [storyPublisherPeer, workbookOutbound]);
+    SetWorkbookRequest("Changed title outside the original approval");
+    bool changedRequestRejected = false;
+    try { recordOutgoingDocument.Invoke(documentStore, [storyPublisherPeer, workbookOutbound]); }
+    catch (TargetInvocationException exception) when (exception.InnerException is InvalidOperationException)
+    { changedRequestRejected = true; }
+    Require(changedRequestRejected, "The same workbook operation cannot be reused with changed parameters.");
+    documentStore = OpenDocumentDelivery();
+    Require(!JoinDocument(workbookReceipt, reply: workbookId, correlationId: workbookId, protectedWorkbook: false) &&
+        !JoinDocument(workbookReceipt, "wrong-peer", "wrong-peer", reply: workbookId, correlationId: workbookId) &&
+        !JoinDocument(WorkbookReceipt(Digest("different workbook"u8.ToArray())), reply: workbookId, correlationId: workbookId) &&
+        JoinDocument(workbookReceipt, reply: workbookId, correlationId: workbookId),
+        "Workbook readback needs the authenticated peer and the original structured input digest.");
+    async Task<object?> RefreshWorkbook()
+    {
+        var task = (Task)refreshDocument.Invoke(documentStore,
+            [null, storyPublisherPeer, workbookId, workbookId, documentSession, CancellationToken.None])!;
+        await task;
+        return task.GetType().GetProperty("Result")!.GetValue(task);
+    }
+    var verifyWorkbook = documentDeliveryType.GetMethod("VerifyWorkbookFile", storyMethods)!;
+    Require(await RefreshWorkbook() is null &&
+        !(bool)verifyWorkbook.Invoke(documentStore, [workbookId, "different bytes"u8.ToArray()])! &&
+        await RefreshWorkbook() is null,
+        "An authenticated worksheet receipt stays incomplete while its returned bytes are missing or different.");
+    var spoolerType = localGpt.GetType("LocalGPT.Services.OneWire.OneWireWorkSpooler", throwOnError: true)!;
+    var workbookPolicyType = localGpt.GetType("LocalGPT.Services.OneWire.AcornWorkbookPolicy", throwOnError: true)!;
+    var workbookSpooler = Activator.CreateInstance(spoolerType,
+        [CreateLogger(spoolerType), documentStore, Activator.CreateInstance(workbookPolicyType)])!;
+    SetWorkbookRequest("Inventory");
+    var queuedWorkbook = spoolerType.GetMethod("Enqueue")!.Invoke(workbookSpooler, [workbookOutbound, documentSession])!;
+    // Envelope protection clears these in the production sender. The spool must retain verification requirements.
+    storyEnvelopeType.GetProperty("Properties")!.SetValue(workbookOutbound, null);
+    var applyExternalResult = spoolerType.GetMethod("ApplyExternalResult")!;
+    var statusProperty = queuedWorkbook.GetType().GetProperty("Status")!;
+    string WorkbookResult(byte[] bytes) => JsonSerializer.Serialize(new
+    {
+        kind = "spreadsheet", documentBytes = Convert.ToBase64String(bytes), documentCreation = workbookReceipt
+    });
+    byte[] wrongWorkbookBytes = [.. workbookBytes, 0];
+    applyExternalResult.Invoke(workbookSpooler, [workbookId, storyPublisherPeer, WorkbookResult(wrongWorkbookBytes), "", null]);
+    Require(statusProperty.GetValue(queuedWorkbook)?.ToString() == "Failed" && await RefreshWorkbook() is null,
+        "The queued operation still rejects mismatched bytes after the wire sender sealed its request.");
+    applyExternalResult.Invoke(workbookSpooler, [workbookId, storyPublisherPeer, WorkbookResult(workbookBytes), "", null]);
+    Require(statusProperty.GetValue(queuedWorkbook)?.ToString() == "Completed" &&
+        queuedWorkbook.GetType().GetProperty("DocumentBytes")!.GetValue(queuedWorkbook) is byte[] download &&
+        download.SequenceEqual(workbookBytes), "The matching bytes make the workbook available through the normal download path.");
+    documentStore = OpenDocumentDelivery();
+    var joinedWorkbook = await RefreshWorkbook();
+    Require(joinedWorkbook is not null &&
+        (Guid)joinedWorkbook.GetType().GetProperty("ObjectId")!.GetValue(joinedWorkbook)! == workbookObject &&
+        JoinDocument(workbookReceipt, reply: workbookId, correlationId: workbookId),
+        "A verified workbook effect is reopened and an exact replay preserves its native object identity.");
+    Console.WriteLine("PASS: compiled LocalGPT workbook delivery requires the approved input digest and the verified download digest.");
 
     string Format(params string[] chunks)
     {

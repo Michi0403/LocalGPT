@@ -64,6 +64,9 @@ public sealed class OneWireWorkItem
     /// <value>The result JSON value exposed by <see cref="OneWireWorkItem"/>.</value>
     public string ResultJson { get; set; } = string.Empty;
 
+    // Envelope protection clears Parameters in-place after the work item is queued.
+    internal string? ApprovedWorkbookParametersSha256 { get; set; }
+
     /// <summary>Identifies the LocalGPT conversation that queued document creation.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Guid? DocumentConversationId { get; set; }

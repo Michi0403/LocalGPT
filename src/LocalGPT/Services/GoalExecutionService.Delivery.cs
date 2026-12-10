@@ -293,14 +293,17 @@ public sealed partial class GoalExecutionService
                 if (checkpoint.SaveToMemory && observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
                     item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
                     await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
-                        "publisher.document.created", $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}",
+                        native.Workbook is null ? "publisher.document.created" : "publisher.workbook.readback-v1",
+                        $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}",
                         DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
                 if (receipt.Evidence.Any(item => item.Kind == DocumentCreationOutcome && item.DeliveryDispatch == result.Dispatch))
                     continue;
                 receipt.Evidence.Add(new GoalExecutionEvidence
                 {
                     Kind = DocumentCreationOutcome,
-                    Source = $"PublisherStudio created object {native.ObjectId:D} on page {native.PageId:D} in publication {native.PublicationId:D}, editor {native.SessionId:D}.",
+                    Source = native.Workbook is { } workbook
+                        ? $"PublisherStudio saved workbook object {native.ObjectId:D}. Verified XLSX readback matches the approved workbook and received file SHA-256 {workbook.Sha256}."
+                        : $"PublisherStudio created object {native.ObjectId:D} on page {native.PageId:D} in publication {native.PublicationId:D}, editor {native.SessionId:D}.",
                     Succeeded = true,
                     CapabilityKey = PublisherDocumentDeliveryStore.Capability,
                     DeliveryDispatch = result.Dispatch,

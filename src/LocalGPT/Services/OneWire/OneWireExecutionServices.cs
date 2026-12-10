@@ -602,8 +602,12 @@ public sealed class OneWireMessageDispatcher(
                     if (envelope.Properties?.TryGetValue(PublisherDocumentDeliveryStore.ReceiptProperty, out var documentReceipt) == true)
                     {
                         if (context.IsInternal || !documentDeliveries.TryRecordResult(context.AuthenticatedPeerId, envelope, documentReceipt))
+                        {
                             logger.LogWarning("Ignored a document creation status receipt that did not match an authenticated delivery.");
-                        return null;
+                            return null;
+                        }
+                        if (string.IsNullOrEmpty(resultJson))
+                            return null;
                     }
                     if (envelope.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
                         documentDeliveries.ReadResultReceipt(resultJson) is { } native &&

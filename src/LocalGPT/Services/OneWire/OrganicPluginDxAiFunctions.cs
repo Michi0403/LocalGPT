@@ -15,6 +15,8 @@ namespace LocalGPT.Services.OneWire;
 /// <param name="peers">One wire peer registry dependency used by the invoke organic plugin function workflow to provide the corresponding application capability.</param>
 /// <param name="spooler">One wire work spooler dependency used by the invoke organic plugin function workflow to provide the corresponding application capability.</param>
 /// <param name="uploads">Provides original attachments scoped to the invoking Chat.</param>
+/// <param name="workbookPolicy">Recognizes the advertised typed workbook contract.</param>
+/// <param name="workbookDelivery">Dispatches or recovers an approved workbook operation.</param>
 /// <param name="options">Determines the active wire frame budget.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed class InvokeOrganicPluginFunction(
@@ -24,6 +26,8 @@ public sealed class InvokeOrganicPluginFunction(
     IOneWireWorkSpooler spooler,
     IChatUploadWorkspaceService uploads,
     IOptionsMonitor<OneWireOptions> options,
+    AcornWorkbookPolicy workbookPolicy,
+    ZergWorkbookDelivery workbookDelivery,
     ILogger<InvokeOrganicPluginFunction> logger) : IDxAiFunctionHandler, IDxAiFunctionPayloadSchema
 {
     /// <summary>
@@ -219,6 +223,12 @@ public sealed class InvokeOrganicPluginFunction(
                 DateTimeOffset.TryParse(organicSupport.GetString(request.Parameters, "notBeforeUtc"), out var notBefore) ? notBefore : null,
                 request.UserConfirmed,
                 interactionValue);
+            if (envelope.CapabilityKey == PublisherDocumentDeliveryStore.Capability && workbookPolicy.TryGetWorkbook(payload, out _))
+            {
+                if (!workbookPolicy.SupportsWorkbook(capability))
+                    return organicSupport.Invalid("The receiver did not advertise typed workbook verification.");
+                return await workbookDelivery.DispatchAsync(envelope, request, cancellationToken).ConfigureAwait(false);
+            }
             return await QueueAndSendAsync(envelope, request.ConversationId, cancellationToken).ConfigureAwait(false);
     
     }

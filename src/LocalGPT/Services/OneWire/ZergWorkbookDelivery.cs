@@ -1,0 +1,52 @@
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+using LocalGPT.WireProtocol;
+using System.Text.Json;
+
+namespace LocalGPT.Services.OneWire;
+
+/// <summary>Executes one approved workbook effect and reconciles the original request following an uncertain send.</summary>
+/// <param name="spooler">Owns work and downloadable result state.</param>
+/// <param name="connections">Sends tasks and status queries to connected peers.</param>
+/// <param name="deliveries">Joins results to the original approved operation.</param>
+/// <param name="organicSupport">Produces ordinary invocation status responses.</param>
+public sealed class ZergWorkbookDelivery(
+    IOneWireWorkSpooler spooler,
+    IOneWireConnectionRegistry connections,
+    PublisherDocumentDeliveryStore deliveries,
+    IOrganicDxFunctionSupport organicSupport)
+{
+    internal async Task<DxAiFunctionInvocationResult> DispatchAsync(OneWireEnvelope envelope,
+        DxAiFunctionInvocationRequest invocation, CancellationToken cancellationToken)
+    {
+        if (!invocation.UserConfirmed || invocation.OperationId is not { } operationId || operationId == Guid.Empty ||
+            envelope.NotBeforeUtc is not null ||
+            envelope.ExecutionMode is not (OneWireExecutionMode.Once or OneWireExecutionMode.SequentialSpool) ||
+            envelope.Properties?["Parameters"] is not { } parameters ||
+            !parameters.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String ||
+            kind.GetString() != "spreadsheet" || parameters.TryGetProperty("content", out _))
+            return organicSupport.Invalid("A typed workbook requires one approved spreadsheet operation with structured cells and no CSV content.");
+
+        envelope.MessageId = operationId;
+        envelope.CorrelationId = operationId;
+        envelope.WorkOrderKey = $"workbook:{operationId:N}";
+        var peerId = envelope.TargetPeerId;
+        var work = spooler.Enqueue(envelope, invocation.ConversationId);
+
+        if (deliveries.TryReadWorkbookDispatch(peerId, envelope, out var requestedSessionId))
+        {
+            if (work.DocumentBytes is not null || await deliveries.RequestStatusAsync(connections, peerId, operationId,
+                    envelope.CorrelationId, requestedSessionId, typedWorkbook: true, cancellationToken).ConfigureAwait(false))
+                return organicSupport.Queued(work, peerId, envelope.CapabilityKey);
+        }
+        else if (!ReferenceEquals(work.Request, envelope) ||
+            await connections.SendAsync(peerId, envelope, cancellationToken).ConfigureAwait(false))
+        {
+            return organicSupport.Queued(work, peerId, envelope.CapabilityKey);
+        }
+
+        const string error = "PublisherStudio did not acknowledge the workbook. Recover the original operation before requesting another workbook.";
+        spooler.Fail(work.Id, error);
+        return new DxAiFunctionInvocationResult { Status = "Failed", Error = error };
+    }
+}
