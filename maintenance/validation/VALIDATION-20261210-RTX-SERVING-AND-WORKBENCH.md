@@ -35,4 +35,19 @@ I converted both checkpoints with llama.cpp revision `10e9780154365b191fb43ca483
 
 ## Live qualification
 
-The matched RTX serving and held-out comparisons are running as a separate test. The pilot has no production activation. PublisherStudio discovered the installed LocalGPT peer, but the reconnect result confirmed that saved 1-Wire trust had expired. Cross-app delivery requires fresh reciprocal pairing with MFA. Full NUTS qualification also requires independently held-out task families and a durable, approved ordinary Council activation.
+The verified Q4_K_M baseline and candidate served HTTP 200 on the RTX using Ollama 0.40.21. Ollama advertised the exact uploaded layer for both. All 120 matched calls returned HTTP 200 across seeds 173, 257, and 389. The base passed 0 of 60 strict JSON routing cases. The candidate passed 15 of 60. All five sorting examples passed in every repeat. The other three case families failed. The Windows host was powered down before its Chat completion could be confirmed from the installed Mac app. The app did enumerate both new tags from the configured RTX route. The historical tags were preserved.
+
+| RTX tag | Advertised model revision |
+| --- | --- |
+| `codex-nuts-rtx-20261210:base` | `fa9c20edc101396887d8b9d45422aee6a6551f146b70bdccca131ceea4f3dbd1` |
+| `codex-nuts-rtx-20261210:lora` | `42592e1a5a2128563f92d70afe774d90f7d88c6b04e021e694d3e082f511aa0b` |
+
+An isolated Mac llama.cpp test of the exact Q4_K_M files also reproduced 0 of 20 for the base and 5 of 20 for the candidate with unconstrained decoding. Repeating the test with JSON-object decoding gave 0 of 20 for the base and 20 of 20 for the candidate. The earlier raw F16 test yielded 3 of 20 and 5 of 20, respectively. All 15 unconstrained candidate failures were invalid JSON, and all 20 constrained base failures were incorrect values in valid JSON. Run the same frozen comparison in the deployed provider’s supported structured output mode and retain both decoding profiles in the evidence. Full qualification still requires fresh task families, an independent evaluator, and approved ordinary use after activation and restart.
+
+I ran a separate four-case exact-answer assessment in installed LocalGPT’s Benchmark Council for inventory balance, architecture selection, loop arithmetic, and serial scheduling. The completed transcript recorded one shared profile of 4,096 context and 384 output tokens. Inkling 2 Mini passed 4 of 4 and Qwen2.5 0.5B passed 0 of 4. Ollama reported Inkling as a local nvfp4 MLX model. The assessment was left in the application and the original model and Council selections were restored. The installed app enumerated 110 Mac model tags. The saved Steam Deck Ollama address timed out, so the Deck contributed no observations.
+
+PublisherStudio initially reported expired 1-Wire trust. I also used the wrong LocalGPT browser tab to check the identity, which was a disposable QA profile. The installed LocalGPT identity remained unchanged. After the owner reconnected the two installed apps, PublisherStudio logs recorded saved MFA-verified trust and a TCP peer connection. Each saved public fingerprint matched the other installed identity. The LocalGPT reciprocal MFA expiry still read expired when inspected, so an MFA-gated round-trip delivery and ordinary learning receipt remain unverified.
+
+## Follow-up compiler diagnostic
+
+The hosted starter built an unsigned .NET package when the validated SDK was selected. It originally returned only a generic failure when the form used a nonexistent default SDK. Commit `c9b0d950` returns the specific toolchain diagnostic in the plugin dialog and retains the generic message for unrelated exceptions. I reproduced the missing-default path on that commit. A fresh compile using the project’s DevExpress license preflight succeeded with four existing nullable warnings and zero errors. The topic workflow passed Linux, Windows x64, and Apple silicon packaging for `53d605df` before the diagnostic follow-up. [Topic branch package workflow](https://github.com/Michi0403/LocalGPT/actions/runs/48571487211)
