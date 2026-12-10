@@ -322,8 +322,13 @@ public sealed partial class GoalExecutionService(
     }
 
     /// <inheritdoc />
-    public Task<GoalExecutionCheckpoint?> GetCheckpointAsync(Guid goalId, CancellationToken cancellationToken = default) =>
-        ledger.LoadAsync(goalId, cancellationToken);
+    public async Task<GoalExecutionCheckpoint?> GetCheckpointAsync(Guid goalId, CancellationToken cancellationToken = default)
+    {
+        var checkpoint = await ledger.LoadAsync(goalId, cancellationToken).ConfigureAwait(false);
+        return checkpoint is not null && IsWorkbookOnlyVerificationPending(checkpoint)
+            ? await ReconcileVerifiedWorkbookGoalAsync(goalId, cancellationToken).ConfigureAwait(false)
+            : checkpoint;
+    }
 
     /// <inheritdoc />
     public async Task<GoalExecutionResult> ResumeAsync(Guid goalId, bool confirmInterruptedRetry, CancellationToken cancellationToken = default)

@@ -19,15 +19,20 @@ public sealed class PublisherDocumentDeliveryStore
     private readonly string directory;
     private readonly IDataProtector protector;
     private readonly AcornWorkbookPolicy workbookPolicy;
+    private readonly WorkbookGoalReconciliationService? workbookReconciliation;
     private readonly ILogger<PublisherDocumentDeliveryStore> logger;
 
     /// <summary>Uses the user's persistent application data protection keys and delivery directory.</summary>
     /// <param name="protection">Application data protection provider.</param>
     /// <param name="logger">Reports receipt metadata and storage errors.</param>
     /// <param name="workbookPolicy">Selects the workbook verification contract.</param>
+    /// <param name="workbookReconciliation">Schedules local Goal verification after the workbook file check.</param>
     public PublisherDocumentDeliveryStore(IDataProtectionProvider protection, ILogger<PublisherDocumentDeliveryStore> logger,
-        AcornWorkbookPolicy workbookPolicy)
-        : this(protection, logger, LocalGptApplicationDataPaths.ResolveUserPath("OneWire", "PublisherDocumentDeliveries"), workbookPolicy) { }
+        AcornWorkbookPolicy workbookPolicy, WorkbookGoalReconciliationService? workbookReconciliation = null)
+        : this(protection, logger, LocalGptApplicationDataPaths.ResolveUserPath("OneWire", "PublisherDocumentDeliveries"), workbookPolicy)
+    {
+        this.workbookReconciliation = workbookReconciliation;
+    }
 
     internal PublisherDocumentDeliveryStore(IDataProtectionProvider protection, ILogger<PublisherDocumentDeliveryStore> logger, string directory,
         AcornWorkbookPolicy? workbookPolicy = null)
@@ -275,6 +280,7 @@ public sealed class PublisherDocumentDeliveryStore
                 !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), workbook.Sha256, StringComparison.OrdinalIgnoreCase))
                 return false;
             if (!delivery.WorkbookFileVerified)
+            {
                 Write(delivery with
                 {
                     WorkbookFileVerified = true,
@@ -283,8 +289,26 @@ public sealed class PublisherDocumentDeliveryStore
                         Stage = "readback", State = "verified", FinishedUtc = DateTimeOffset.UtcNow
                     }
                 }, overwrite: true);
+                if (delivery.WorkbookOwnerRecorded && delivery.CorrelationId == requestId)
+                    workbookReconciliation?.Request(requestId);
+            }
             Notify(requestId, receipt);
             return true;
+        }
+    }
+
+    internal Receipt? ReadVerifiedGoalWorkbook(Guid goalId, string peerId, Guid sessionId)
+    {
+        lock (gate)
+        {
+            var delivery = Read(goalId);
+            if (delivery is not { WorkbookOwnerRecorded: true, WorkbookFileVerified: true, Decision: { } decision,
+                    Receipt: { Workbook: not null } receipt } ||
+                !Matches(delivery, peerId, goalId, sessionId) || receipt.RequestMessageId != goalId ||
+                receipt.CorrelationId != goalId || receipt.RequestedSessionId != sessionId || receipt.SessionId != sessionId ||
+                !MatchesWorkbook(decision, receipt))
+                return null;
+            return receipt;
         }
     }
 

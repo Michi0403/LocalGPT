@@ -32,13 +32,19 @@ if (args.Length == 0)
     }
 }
 
-var root = Path.GetFullPath(args.Single());
+var workbookRecoveryOnly = args.Length == 2 && args[0] == "--workbook-goal-recovery";
+var root = Path.GetFullPath(workbookRecoveryOnly ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
     Environment.SpecialFolderOption.DoNotVerify);
 if (!UnderProfile(root, profileRoot))
     throw new InvalidOperationException("The operating system did not select the disposable test profile.");
 
 await using var app = LocalGPT.Program.BuildWebApp([]);
+if (workbookRecoveryOnly)
+{
+    await new WorkbookGoalRecovery().VerifyAsync(app.Services);
+    return 0;
+}
 var security = app.Services.GetRequiredService<IOneWireRuntimeSecurityService>();
 var codec = app.Services.GetRequiredService<IOneWireEnvelopeCodec>();
 var status = await security.GetStatusAsync();

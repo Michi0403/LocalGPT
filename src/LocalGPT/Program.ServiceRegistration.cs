@@ -408,6 +408,8 @@ namespace LocalGPT
                 builder.Services.AddSingleton<PublisherStoryDeliveryStore>();
                 builder.Services.AddSingleton<AcornWorkbookPolicy>();
                 builder.Services.AddSingleton<ZergWorkbookDelivery>();
+                builder.Services.AddSingleton<WorkbookGoalReconciliationService>();
+                builder.Services.AddHostedService(provider => provider.GetRequiredService<WorkbookGoalReconciliationService>());
                 builder.Services.AddSingleton<PublisherDocumentDeliveryStore>();
                 builder.Services.AddSingleton<IOneWireConnectionRegistry, OneWireConnectionRegistry>();
                 builder.Services.AddSingleton<IOneWireReplayPolicyDataService, OneWireReplayPolicyDataService>();
