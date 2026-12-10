@@ -3,12 +3,15 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.Controller;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using LocalGPT.Services.OneWire;
 using LocalGPT.WireProtocol;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 internal sealed class WorkbookGoalRecovery
 {
@@ -115,6 +118,46 @@ internal sealed class WorkbookGoalRecovery
             Require((await goals.GetCheckpointAsync(cold.Goal, token))?.State == GoalExecutionState.Completed, "cold checkpoint read did not reconcile");
         }
 
+        var unreadable = await PrepareAsync();
+        await MarkDispatchedAsync(unreadable.Deferred, unreadable.Goal);
+        VerifyBytes(unreadable.Goal);
+        var userData = services.GetRequiredService<ILocalGptApplicationPathService>().GetLayout().UserDataRoot;
+        var proofFile = Path.Combine(userData, "OneWire", "PublisherDocumentDeliveries", $"{unreadable.Goal:N}.delivery");
+        var protectedProof = await File.ReadAllBytesAsync(proofFile, token);
+        var damagedProof = protectedProof.ToArray();
+        damagedProof[^1] ^= 0x80;
+
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var goals = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+            var controller = new GoalExecutionController(goals, NullLogger<GoalExecutionController>.Instance);
+            async Task ConfirmPendingAsync(string control)
+            {
+                var response = await controller.InspectAsync(unreadable.Goal, token);
+                Require(response is IStatusCodeHttpResult { StatusCode: 200 } &&
+                    response is IValueHttpResult { Value: GoalExecutionCheckpoint { State: GoalExecutionState.NeedsVerification } checkpoint } &&
+                    checkpoint.Receipts.Single().Evidence is [{ Kind: "ApprovalGatedRequestPending" }],
+                    $"{control} did not retain the old pending checkpoint with HTTP 200");
+            }
+
+            try
+            {
+                await File.WriteAllBytesAsync(proofFile, damagedProof, token);
+                await ConfirmPendingAsync("Invalid ciphertext");
+                File.Delete(proofFile);
+                Directory.CreateDirectory(proofFile);
+                await ConfirmPendingAsync("Unreadable file path");
+            }
+            finally
+            {
+                if (Directory.Exists(proofFile))
+                    Directory.Delete(proofFile);
+                await File.WriteAllBytesAsync(proofFile, protectedProof, CancellationToken.None);
+            }
+            Require((await goals.GetCheckpointAsync(unreadable.Goal, token))?.State == GoalExecutionState.Completed,
+                "restored readable proof did not complete the exact pending goal");
+        }
+
         var firstFile = await PrepareAsync();
         var firstDispatch = await PrepareAsync();
         var wrongPeer = await PrepareAsync("unrelated-peer");
@@ -155,7 +198,7 @@ internal sealed class WorkbookGoalRecovery
         {
             await hosted.StopAsync(CancellationToken.None);
         }
-        Console.WriteLine("Passed cold workbook Goal read, both exact verification/dispatch orders, and wrong peer and operation controls.");
+        Console.WriteLine("Passed cold workbook Goal read, both exact verification/dispatch orders, unreadable-proof HTTP 200, and wrong peer and operation controls.");
     }
 
     private object? Call(object target, string name, params object?[] args) =>

@@ -301,7 +301,7 @@ public sealed class PublisherDocumentDeliveryStore
     {
         lock (gate)
         {
-            var delivery = Read(goalId);
+            var delivery = ReadWorkbookProof(goalId);
             if (delivery is not { WorkbookOwnerRecorded: true, WorkbookFileVerified: true, Decision: { } decision,
                     Receipt: { Workbook: not null } receipt } ||
                 !Matches(delivery, peerId, goalId, sessionId) || receipt.RequestMessageId != goalId ||
@@ -318,7 +318,7 @@ public sealed class PublisherDocumentDeliveryStore
             return false;
         lock (gate)
         {
-            var delivery = Read(requestId);
+            var delivery = ReadWorkbookProof(requestId);
             if (delivery is not { WorkbookFileVerified: true, Attempt: { } attempt } ||
                 !Matches(delivery, peerId, correlationId, sessionId))
                 return false;
@@ -326,6 +326,21 @@ public sealed class PublisherDocumentDeliveryStore
                 return originalRun == councilRunId;
             Write(delivery with { Attempt = attempt with { CouncilRunId = councilRunId } }, overwrite: true);
             return true;
+        }
+    }
+
+    private Delivery? ReadWorkbookProof(Guid requestId)
+    {
+        try
+        {
+            return Read(requestId);
+        }
+        catch (Exception exception) when (exception is CryptographicException or JsonException or InvalidDataException
+            or IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Could not read protected workbook evidence for operation {RequestMessageId} ({ErrorType}).",
+                requestId, exception.GetType().Name);
+            return null;
         }
     }
 
