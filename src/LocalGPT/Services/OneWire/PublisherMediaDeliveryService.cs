@@ -135,18 +135,22 @@ public sealed class PublisherMediaDeliveryService
         try
         {
             PublisherGraftMediaProvenance? graft = null;
-            if (job.Metadata.ContainsKey("graft_deployment_id") || job.Metadata.ContainsKey("graft_checkpoint_sha256") ||
-                job.Metadata.ContainsKey("graft_adapter_sha256"))
+            var hasImageAdapter = job.Metadata.ContainsKey("graft_deployment_id") || job.Metadata.ContainsKey("graft_checkpoint_sha256")
+                || job.Metadata.ContainsKey("graft_adapter_sha256");
+            var hasEditTest = job.Metadata.ContainsKey("graft_edit_test_deployment_id") || job.Metadata.ContainsKey("graft_edit_test_checkpoint_sha256")
+                || job.Metadata.ContainsKey("graft_edit_test_adapter_sha256") || job.Metadata.ContainsKey("graft_edit_test_approval_sha256");
+            if (hasImageAdapter || hasEditTest)
             {
-                var checkpointHash = job.Metadata.GetValueOrDefault("graft_checkpoint_sha256");
-                var adapterHash = job.Metadata.GetValueOrDefault("graft_adapter_sha256");
-                if (result.FunctionName != "localai.image.generate" ||
-                    !Guid.TryParseExact(job.Metadata.GetValueOrDefault("graft_deployment_id"), "N", out var deploymentId) || deploymentId == Guid.Empty ||
-                    checkpointHash is not { Length: 64 } || !checkpointHash.All(char.IsAsciiHexDigit) ||
-                    adapterHash is not { Length: 64 } || !adapterHash.All(char.IsAsciiHexDigit) ||
-                    job.ArtifactSha256 is not { Length: 64 } || !job.ArtifactSha256.All(char.IsAsciiHexDigit))
-                    throw new InvalidDataException("The trained image generation receipt is missing verified deployment or artifact identity.");
-                graft = new PublisherGraftMediaProvenance(deploymentId, checkpointHash, adapterHash);
+                var prefix = hasEditTest ? "graft_edit_test_" : "graft_";
+                var checkpointHash = job.Metadata.GetValueOrDefault(prefix + "checkpoint_sha256");
+                var adapterHash = job.Metadata.GetValueOrDefault(prefix + "adapter_sha256");
+                var expectedFunction = hasEditTest ? "localai.image.edit.workspace" : "localai.image.generate";
+                if ((hasImageAdapter && hasEditTest) || result.FunctionName != expectedFunction
+                    || (hasEditTest && !IsSha256(job.Metadata.GetValueOrDefault("graft_edit_test_approval_sha256")))
+                    || !Guid.TryParseExact(job.Metadata.GetValueOrDefault(prefix + "deployment_id"), "N", out var deploymentId)
+                    || deploymentId == Guid.Empty || !IsSha256(checkpointHash) || !IsSha256(adapterHash) || !IsSha256(job.ArtifactSha256))
+                    throw new InvalidDataException("The trained image delivery receipt is missing verified deployment or artifact identity.");
+                graft = new PublisherGraftMediaProvenance(deploymentId, checkpointHash!, adapterHash!);
             }
             var artifact = artifacts.Resolve(job.ArtifactId, job.ArtifactFileName);
             if (artifact?.ContentType != contentType || artifact.Length <= 0) return;
@@ -166,6 +170,8 @@ public sealed class PublisherMediaDeliveryService
             logger.LogWarning(error, "Could not associate a generated asset with Council run {RunId}.", runId);
         }
     }
+
+    private bool IsSha256(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
 
     internal async Task<PublisherMediaReadResult> ReadAsync(string peerId, PublisherMediaReadRequest request, CancellationToken cancellationToken)
     {

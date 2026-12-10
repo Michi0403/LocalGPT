@@ -23,8 +23,14 @@ def _device(torch, requested):
     return requested
 
 
+def _editing(cfg):
+    return cfg.get("recipe") == "instruct-pix2pix-unet-lora-v1"
+
+
 def _load_pipeline(torch, cfg, device):
-    from diffusers import StableDiffusionPipeline, UNet2DConditionModel
+    from diffusers import StableDiffusionInstructPix2PixPipeline, StableDiffusionPipeline, UNet2DConditionModel
+
+    pipeline_type = StableDiffusionInstructPix2PixPipeline if _editing(cfg) else StableDiffusionPipeline
 
     root = Path(cfg["base_model"])
     metadata = json.loads((root / "model_index.json").read_text(encoding="utf-8"))
@@ -42,52 +48,78 @@ def _load_pipeline(torch, cfg, device):
     supported_schedulers = {"PNDMScheduler", "DDIMScheduler", "LMSDiscreteScheduler", "EulerDiscreteScheduler",
                             "EulerAncestralDiscreteScheduler", "DPMSolverMultistepScheduler"}
     scheduler = metadata.get("scheduler")
-    if (metadata.get("_class_name") != "StableDiffusionPipeline"
+    if (metadata.get("_class_name") != pipeline_type.__name__
             or any(metadata.get(name) != expected for name, expected in required.items())
             or any(name in metadata and metadata[name] not in choices for name, choices in optional.items())
             or not isinstance(scheduler, list) or len(scheduler) != 2 or scheduler[0] != "diffusers"
             or scheduler[1] not in supported_schedulers):
-        raise ImageLoraError("Only the maintained local StableDiffusionPipeline configuration with a Diffusers conditional UNet is supported.")
-    pipe = StableDiffusionPipeline.from_pretrained(
+        raise ImageLoraError("The checkpoint does not match the maintained Diffusers pipeline for this image training recipe.")
+    pipe = pipeline_type.from_pretrained(
         root, torch_dtype=torch.float32, local_files_only=True, use_safetensors=True,
     ).to(device)
     if type(pipe.unet) is not UNet2DConditionModel:
         raise ImageLoraError("The loaded denoiser is outside the maintained image training architecture.")
+    if _editing(cfg) and (pipe.unet.config.in_channels != 8 or pipe.unet.config.out_channels != 4
+                          or pipe.vae.config.latent_channels != 4):
+        raise ImageLoraError("InstructPix2Pix requires eight UNet input, four output, and four VAE latent channels.")
     return pipe
 
 
-def _sample_inputs(cfg, sample, pipe, torch, device):
-    import numpy as np
+def _admitted_image(path, maximum_pixels):
     from PIL import Image, ImageOps
 
     with warnings.catch_warnings():
         warnings.simplefilter("error", Image.DecompressionBombWarning)
-        with Image.open(sample["image"]) as opened:
+        with Image.open(path) as opened:
             if (opened.format not in {"PNG", "JPEG"} or getattr(opened, "n_frames", 1) != 1
-                    or opened.width * opened.height > cfg["maximum_decoded_pixels"]):
+                    or opened.width * opened.height > maximum_pixels):
                 raise ImageLoraError("An approved image is not a bounded single-frame PNG or JPEG.")
-            image = ImageOps.fit(ImageOps.exif_transpose(opened).convert("RGB"),
-                                 (cfg["resolution"], cfg["resolution"]), Image.Resampling.BICUBIC)
-        pixels = torch.from_numpy(np.asarray(image, dtype=np.float32) / 127.5 - 1)
-    pixels = pixels.permute(2, 0, 1).unsqueeze(0).to(device)
+            return ImageOps.exif_transpose(opened).convert("RGB")
+
+
+def _fit(image, resolution):
+    from PIL import Image, ImageOps
+
+    return ImageOps.fit(image, (resolution, resolution), Image.Resampling.BICUBIC)
+
+
+def _sample_inputs(cfg, sample, pipe, torch, device, generator):
+    import numpy as np
+
+    source = _admitted_image(sample["image"], cfg["maximum_decoded_pixels"])
+    target = _admitted_image(sample["target"], cfg["maximum_decoded_pixels"]) if _editing(cfg) else source
+    if source.size != target.size:
+        raise ImageLoraError("An approved original and edited target must share the same dimensions.")
+
+    def to_latent(image):
+        pixels = torch.from_numpy(np.asarray(_fit(image, cfg["resolution"]), dtype=np.float32) / 127.5 - 1)
+        return pipe.vae.encode(pixels.permute(2, 0, 1).unsqueeze(0).to(device)).latent_dist
+
     tokens = pipe.tokenizer(
         sample["caption"], padding="max_length", max_length=pipe.tokenizer.model_max_length,
         truncation=True, return_tensors="pt",
     ).input_ids.to(device)
     with torch.no_grad():
-        encoded = pipe.vae.encode(pixels).latent_dist.mode() * pipe.vae.config.scaling_factor
+        distribution = to_latent(target)
+        if _editing(cfg):
+            encoded = distribution.sample(generator)
+            original = to_latent(source).mode()
+        else:
+            encoded = distribution.mode()
+            original = None
         conditioning = pipe.text_encoder(tokens)[0]
-    return encoded, conditioning
+    return encoded * pipe.vae.config.scaling_factor, conditioning, original
 
 
 def _objective(pipe, scheduler, torch, inputs, generator):
-    latent, conditioning = inputs
+    latent, conditioning, original = inputs
     noise = torch.randn(latent.shape, generator=generator, dtype=latent.dtype).to(latent.device)
     timestep = torch.randint(scheduler.config.num_train_timesteps, (latent.shape[0],),
                              generator=generator).to(latent.device)
     noisy = scheduler.add_noise(latent, noise, timestep)
     target = noise if scheduler.config.prediction_type == "epsilon" else scheduler.get_velocity(latent, noise, timestep)
-    predicted = pipe.unet(noisy, timestep, conditioning).sample
+    model_input = torch.cat((noisy, original), dim=1) if original is not None else noisy
+    predicted = pipe.unet(model_input, timestep, conditioning).sample
     return torch.nn.functional.mse_loss(predicted.float(), target.float())
 
 
@@ -110,7 +142,7 @@ def _train(cfg, torch, pipe, scheduler, device, emit):
     samples = [sample for sample in cfg["samples"] if not sample["evaluation"]]
     generator = torch.Generator(device="cpu").manual_seed(cfg["seed"])
     for step in range(cfg["max_steps"]):
-        inputs = _sample_inputs(cfg, samples[step % len(samples)], pipe, torch, device)
+        inputs = _sample_inputs(cfg, samples[step % len(samples)], pipe, torch, device, generator)
         optimizer.zero_grad(set_to_none=True)
         loss = _objective(pipe, scheduler, torch, inputs, generator)
         if not torch.isfinite(loss).item():
@@ -151,14 +183,18 @@ def _verify(cfg, torch, pipe, scheduler, device):
             seed = comparisons[index]["seed"]
             generator = torch.Generator(device="cpu").manual_seed(seed)
             with torch.no_grad():
-                inputs = _sample_inputs(cfg, sample, pipe, torch, device)
+                inputs = _sample_inputs(cfg, sample, pipe, torch, device, generator)
                 loss = _objective(pipe, scheduler, torch, inputs, generator).item()
                 if not math.isfinite(loss):
                     raise ImageLoraError("The held-out denoising score is not finite.")
+            if _editing(cfg):
+                original = _fit(_admitted_image(sample["image"], cfg["maximum_decoded_pixels"]), cfg["resolution"])
+                inputs = {"image": original, "image_guidance_scale": cfg["image_guidance_scale"]}
+            else:
+                inputs = {"width": cfg["resolution"], "height": cfg["resolution"]}
             result = pipe(
-                prompt=sample["caption"], width=cfg["resolution"], height=cfg["resolution"],
-                guidance_scale=cfg["guidance_scale"], num_inference_steps=cfg["verification_steps"],
-                generator=torch.Generator(device="cpu").manual_seed(seed),
+                prompt=sample["caption"], guidance_scale=cfg["guidance_scale"], num_inference_steps=cfg["verification_steps"],
+                generator=torch.Generator(device="cpu").manual_seed(seed), **inputs,
             )
             if result.nsfw_content_detected and any(result.nsfw_content_detected):
                 raise ImageLoraError("The inference safety checker withheld a verification image.")
@@ -171,7 +207,7 @@ def _verify(cfg, torch, pipe, scheduler, device):
         raise ImageLoraError("The reloaded adapter did not change any fixed-seed verification image.")
     with adapter.open("rb") as stream:
         adapter_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
-    return {"status": "media_adapter_render_verified", "comparisons": comparisons,
+    return {"status": "media_adapter_edit_verified" if _editing(cfg) else "media_adapter_render_verified", "comparisons": comparisons,
             "adapter_sha256": adapter_sha256}
 
 
@@ -188,13 +224,15 @@ def run_image_lora(config_path, verify, emit):
             ) from error
         cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
         device = _device(torch, cfg["device"])
+        if _editing(cfg) and device == "cpu":
+            torch.set_num_threads(cfg["cpu_threads"])
         torch.manual_seed(cfg["seed"])
         pipe = _load_pipeline(torch, cfg, device)
         pipe.set_progress_bar_config(disable=True)
         scheduler = DDPMScheduler.from_config(pipe.scheduler.config)
         if scheduler.config.prediction_type not in {"epsilon", "v_prediction"}:
             raise ImageLoraError("The checkpoint's prediction objective is outside the supported epsilon and velocity modes.")
-        emit("loading", stage="Stable Diffusion UNet LoRA")
+        emit("loading", stage="InstructPix2Pix UNet LoRA" if _editing(cfg) else "Stable Diffusion UNet LoRA")
         result = _verify(cfg, torch, pipe, scheduler, device) if verify else _train(cfg, torch, pipe, scheduler, device, emit)
         runtime = {name: version(name) for name in ("torch", "diffusers", "transformers", "peft",
                                                      "accelerate", "safetensors", "pillow")}

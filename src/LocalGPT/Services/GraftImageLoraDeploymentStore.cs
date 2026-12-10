@@ -11,40 +11,61 @@ public sealed class GraftImageLoraDeploymentStore(ILocalGptApplicationPathServic
     ILocalGptRuntimePolicyDataService policy, IPlatformRuntimeService platform)
 {
     internal sealed record FileDigest(string FileName, string Sha256);
-    internal sealed record ServingAdapter(Guid DeploymentId, string AdapterPath, string AdapterSha256, string CheckpointSha256);
+    internal sealed record EditRenderPolicy(int Resolution, int Steps, double GuidanceScale, double ImageGuidanceScale);
+    internal sealed record ServingAdapter(Guid DeploymentId, string AdapterPath, string AdapterSha256, string CheckpointSha256,
+        string? SourceSha256 = null, string? InstructionSha256 = null, string? ApprovalPath = null, string? ApprovalSha256 = null,
+        IReadOnlyList<FileDigest>? CheckpointFiles = null, EditRenderPolicy? EditPolicy = null, int? EditSeed = null);
     private sealed record Deployment(Guid AttemptId, string CheckpointInstallationId, string CheckpointRevision,
-        string AdapterSha256, string CheckpointSha256, bool Active, DateTimeOffset UpdatedAtUtc);
+        string AdapterSha256, string CheckpointSha256, bool Active, DateTimeOffset UpdatedAtUtc,
+        string? SourceSha256 = null, string? InstructionSha256 = null, EditRenderPolicy? EditPolicy = null, int? EditSeed = null);
 
     private readonly SemaphoreSlim mutations = new(1, 1);
 
     /// <summary>Applies an approved change to the optional adapter route associated with one training attempt.</summary>
-    public async Task ChangeAsync(GraftImageLoraDeploymentRequest request, LocalAiModelInstallation? model,
-        bool userConfirmed, CancellationToken cancellationToken)
+    public Task ChangeAsync(GraftImageLoraDeploymentRequest request, LocalAiModelInstallation? model,
+        bool userConfirmed, CancellationToken cancellationToken) => ChangeCoreAsync(request, model, userConfirmed,
+            editing: false, null, null, cancellationToken);
+
+    /// <summary>Approves or revokes the exact verified original and instruction for an opt-in edit test.</summary>
+    public Task ChangeEditTestAsync(GraftImageEditLoraTestRequest request, LocalAiModelInstallation? model,
+        bool userConfirmed, CancellationToken cancellationToken) => ChangeCoreAsync(new()
+        {
+            AttemptId = request.AttemptId, CheckpointInstallationId = request.CheckpointInstallationId,
+            CheckpointRevision = request.CheckpointRevision, AdapterSha256 = request.AdapterSha256, Active = request.Active
+        }, model, userConfirmed, editing: true, request.HeldOutSourceSha256, request.InstructionSha256, cancellationToken);
+
+    private async Task ChangeCoreAsync(GraftImageLoraDeploymentRequest request, LocalAiModelInstallation? model,
+        bool userConfirmed, bool editing, string? sourceSha, string? instructionSha, CancellationToken cancellationToken)
     {
         if (!userConfirmed)
             throw new InvalidOperationException("Deploying or rolling back an image adapter requires human approval.");
         if (request.AttemptId == Guid.Empty || request.AdapterSha256 is not { Length: 64 } || !request.AdapterSha256.All(Uri.IsHexDigit))
             throw new InvalidOperationException("Specify the completed training attempt and exact adapter SHA-256.");
+        if (editing && (!IsDigest(sourceSha) || !IsDigest(instructionSha)))
+            throw new InvalidOperationException("Provide the exact held-out source and instruction SHA-256 for the edit test.");
+        sourceSha = sourceSha?.ToUpperInvariant();
+        instructionSha = instructionSha?.ToUpperInvariant();
         var selectedSha = request.AdapterSha256.ToUpperInvariant();
         await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var directory = ResolveAttempt(request.AttemptId);
+            var directory = ResolveAttempt(request.AttemptId, RecipeFamily(editing));
             var activePath = Path.Combine(directory, "graft-deployment.json");
-            var existing = await ReadOptionalDeploymentAsync(directory, activePath, cancellationToken).ConfigureAwait(false);
+            var (existing, _) = await ReadOptionalDeploymentAsync(directory, activePath, cancellationToken).ConfigureAwait(false);
             Deployment record;
             if (request.Active)
             {
                 if (model is null || model.InstallationId != request.CheckpointInstallationId || model.Revision != request.CheckpointRevision)
                     throw new InvalidOperationException("The selected base installation and exact revision must still be registered.");
-                var approved = await VerifyAsync(request.AttemptId, model, selectedSha, cancellationToken).ConfigureAwait(false);
+                var approved = await VerifyAsync(request.AttemptId, model, selectedSha, editing, sourceSha, instructionSha, cancellationToken).ConfigureAwait(false);
                 record = new(request.AttemptId, model.InstallationId, model.Revision, selectedSha,
-                    approved.CheckpointSha256, true, DateTimeOffset.UtcNow);
+                    approved.CheckpointSha256, true, DateTimeOffset.UtcNow, sourceSha, instructionSha, approved.EditPolicy, approved.EditSeed);
             }
             else
             {
                 if (existing is null || existing.AttemptId != request.AttemptId || existing.AdapterSha256 != selectedSha ||
-                    existing.CheckpointInstallationId != request.CheckpointInstallationId || existing.CheckpointRevision != request.CheckpointRevision)
+                    existing.CheckpointInstallationId != request.CheckpointInstallationId || existing.CheckpointRevision != request.CheckpointRevision
+                    || existing.SourceSha256 != sourceSha || existing.InstructionSha256 != instructionSha)
                     throw new InvalidOperationException("The deployment identity does not match the rollback request.");
                 record = existing with { Active = false, UpdatedAtUtc = DateTimeOffset.UtcNow };
             }
@@ -66,44 +87,75 @@ public sealed class GraftImageLoraDeploymentStore(ILocalGptApplicationPathServic
         }
     }
 
-    internal async Task<ServingAdapter> ResolveActiveAsync(Guid attemptId, LocalAiModelInstallation model, CancellationToken cancellationToken)
+    internal Task<ServingAdapter> ResolveActiveAsync(Guid attemptId, LocalAiModelInstallation model, CancellationToken cancellationToken)
+        => ResolveAsync(attemptId, model, editing: false, cancellationToken);
+
+    internal Task<ServingAdapter> ResolveEditTestAsync(Guid attemptId, LocalAiModelInstallation model, CancellationToken cancellationToken)
+        => ResolveAsync(attemptId, model, editing: true, cancellationToken);
+
+    private async Task<ServingAdapter> ResolveAsync(Guid attemptId, LocalAiModelInstallation model, bool editing,
+        CancellationToken cancellationToken)
     {
-        var directory = ResolveAttempt(attemptId);
-        var record = await ReadOptionalDeploymentAsync(directory, Path.Combine(directory, "graft-deployment.json"), cancellationToken)
-            .ConfigureAwait(false);
+        var directory = ResolveAttempt(attemptId, RecipeFamily(editing));
+        var approval = Path.Combine(directory, "graft-deployment.json");
+        var (record, approvalSha) = await ReadOptionalDeploymentAsync(directory, approval, cancellationToken).ConfigureAwait(false);
         if (record is not { Active: true } || record.AttemptId != attemptId ||
             record.CheckpointInstallationId != model.InstallationId || record.CheckpointRevision != model.Revision)
             throw new InvalidOperationException("The selected image adapter deployment is unavailable for this model revision.");
-        var serving = await VerifyAsync(attemptId, model, record.AdapterSha256, cancellationToken).ConfigureAwait(false);
-        if (serving.CheckpointSha256 != record.CheckpointSha256)
+        var serving = await VerifyAsync(attemptId, model, record.AdapterSha256, editing, record.SourceSha256,
+            record.InstructionSha256, cancellationToken).ConfigureAwait(false);
+        if (serving.CheckpointSha256 != record.CheckpointSha256 || serving.EditPolicy != record.EditPolicy || serving.EditSeed != record.EditSeed)
             throw new InvalidOperationException("The active image adapter checkpoint has changed since approval.");
-        return serving;
+        return editing ? serving with { ApprovalPath = approval, ApprovalSha256 = approvalSha } : serving;
+    }
+
+    internal async Task EnsureEditApprovalUnchangedAsync(ServingAdapter adapter, CancellationToken cancellationToken)
+    {
+        var directory = ResolveAttempt(adapter.DeploymentId, RecipeFamily(editing: true));
+        var (record, digest) = await ReadOptionalDeploymentAsync(directory, adapter.ApprovalPath!, cancellationToken).ConfigureAwait(false);
+        if (record is not { Active: true } || digest != adapter.ApprovalSha256)
+            throw new InvalidOperationException("The exact held-out edit test was revoked or replaced while running.");
     }
 
     private async Task<ServingAdapter> VerifyAsync(Guid attemptId, LocalAiModelInstallation model, string selectedSha,
-        CancellationToken cancellationToken)
+        bool editing, string? sourceSha, string? instructionSha, CancellationToken cancellationToken)
     {
-        if (model.TrustRemoteCode || !model.Capabilities.Contains(LocalAiCapability.ImageGeneration))
-            throw new InvalidOperationException("Use an existing verified Stable Diffusion image installation with remote code disabled.");
-        var directory = ResolveAttempt(attemptId);
+        if (model.TrustRemoteCode || !model.Capabilities.Contains(editing ? LocalAiCapability.ImageEditing : LocalAiCapability.ImageGeneration))
+            throw new InvalidOperationException("Use an existing verified image installation for this recipe with remote code disabled.");
+        var directory = ResolveAttempt(attemptId, RecipeFamily(editing));
         var attemptState = await ReadRecordAsync(directory, "attempt.json", cancellationToken).ConfigureAwait(false);
         var receipt = await ReadRecordAsync(directory, "provenance.json", cancellationToken).ConfigureAwait(false);
         var output = Path.Combine(directory, "output");
         var adapter = Path.Combine(output, "pytorch_lora_weights.safetensors");
         EnsureRegular(directory, adapter, expectDirectory: false);
         if (attemptState["attemptId"]?.GetValue<Guid>() != attemptId || attemptState["status"]?.GetValue<string>() != "completed" ||
-            receipt["AttemptId"]?.GetValue<Guid>() != attemptId || receipt["Recipe"]?.GetValue<string>() != "stable-diffusion-unet-lora-v1" ||
+            receipt["AttemptId"]?.GetValue<Guid>() != attemptId || receipt["Recipe"]?.GetValue<string>() != (editing ? "instruct-pix2pix-unet-lora-v1" : "stable-diffusion-unet-lora-v1") ||
             receipt["InstallationId"]?.GetValue<string>() != model.InstallationId || receipt["Revision"]?.GetValue<string>() != model.Revision ||
-            receipt["IndependentVerification"]?["status"]?.GetValue<string>() != "media_adapter_render_verified" ||
+            receipt["IndependentVerification"]?["status"]?.GetValue<string>() != (editing ? "media_adapter_edit_verified" : "media_adapter_render_verified") ||
             receipt["Adapter"]?["Sha256"]?.GetValue<string>() != selectedSha ||
             await HashAsync(adapter, cancellationToken).ConfigureAwait(false) != selectedSha)
             throw new InvalidOperationException("The selected adapter does not match a completed reload receipt and its exact bytes.");
+        EditRenderPolicy? editPolicy = null;
+        int? editSeed = null;
+        if (editing)
+        {
+            var heldOut = (receipt["Inputs"] as JsonArray)?.Where(pair => pair?["Evaluation"]?.GetValue<bool>() == true).ToArray() ?? [];
+            var index = Array.FindIndex(heldOut, pair => pair?["ImageSha256"]?.GetValue<string>() == sourceSha
+                && pair?["CaptionSha256"]?.GetValue<string>() == instructionSha);
+            editPolicy = receipt["EditPolicy"]?.Deserialize<EditRenderPolicy>();
+            if (!IsDigest(sourceSha) || !IsDigest(instructionSha) || index < 0 || receipt["Renders"] is not JsonArray renders
+                || renders.Count != heldOut.Length || editPolicy is not { Resolution: >= 64 and <= 1024, Steps: >= 1 and <= 60,
+                    GuidanceScale: >= 1 and <= 20, ImageGuidanceScale: >= 1 and <= 3 })
+                throw new InvalidOperationException("The exact source and instruction must come from the same independently tested held-out pair.");
+            editSeed = renders[index]?["Seed"]?.GetValue<int>()
+                ?? throw new InvalidOperationException("The held-out edit verification has no recorded seed.");
+        }
         var expected = receipt["BaseFiles"]?.Deserialize<FileDigest[]>();
         var actual = await InspectCheckpointAsync(model.LocalPath, cancellationToken).ConfigureAwait(false);
         if (expected is null || !expected.SequenceEqual(actual))
             throw new InvalidOperationException("The selected image checkpoint differs from the base verified during training.");
         var checkpointSha = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(actual)));
-        return new(attemptId, adapter, selectedSha, checkpointSha);
+        return new(attemptId, adapter, selectedSha, checkpointSha, sourceSha, instructionSha, CheckpointFiles: editing ? actual : null, EditPolicy: editPolicy, EditSeed: editSeed);
     }
 
     internal async Task<IReadOnlyList<FileDigest>> InspectCheckpointAsync(string root, CancellationToken cancellationToken)
@@ -125,7 +177,9 @@ public sealed class GraftImageLoraDeploymentStore(ILocalGptApplicationPathServic
         return receipts;
     }
 
-    private string ResolveAttempt(Guid attemptId) => ResolveAttempt(attemptId, "image-lora");
+    private string RecipeFamily(bool editing) => editing ? "image-edit-lora" : "image-lora";
+
+    private bool IsDigest(string? hash) => hash is { Length: 64 } && hash.All(Uri.IsHexDigit);
 
     internal string ResolveAttempt(Guid attemptId, string family)
     {
@@ -138,13 +192,18 @@ public sealed class GraftImageLoraDeploymentStore(ILocalGptApplicationPathServic
         return attempt;
     }
 
-    private async Task<Deployment?> ReadOptionalDeploymentAsync(string directory, string path, CancellationToken cancellationToken)
+    private async Task<(Deployment? Record, string? Digest)> ReadOptionalDeploymentAsync(string directory, string path, CancellationToken cancellationToken)
     {
-        if (!File.Exists(path)) return null;
+        if (!File.Exists(path)) return (null, null);
         EnsureRegular(directory, path, expectDirectory: false);
         if (new FileInfo(path).Length is <= 0 or > 16_384)
             throw new InvalidOperationException("The stored GRAFT deployment record is invalid.");
-        return JsonSerializer.Deserialize<Deployment>(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        if (stream.Length is <= 0 or > 16_384)
+            throw new InvalidOperationException("The stored GRAFT deployment record is invalid.");
+        var bytes = new byte[stream.Length];
+        await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+        return (JsonSerializer.Deserialize<Deployment>(bytes), Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
     internal async Task<JsonObject> ReadRecordAsync(string directory, string name, CancellationToken cancellationToken)

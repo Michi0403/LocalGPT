@@ -61,3 +61,28 @@ public sealed class GraftWhisperLoraTestDeploymentRequest
     public string HeldOutAudioSha256 { get; set; } = string.Empty;
     public bool Active { get; set; }
 }
+
+/// <summary>One reviewed original, instruction and edited target with separate exact byte identities.</summary>
+public sealed record ModelTrainingImageEditLoraSample(string SourceRelativePath, string SourceSha256,
+    string Instruction, string TargetRelativePath, string TargetSha256, string Family, bool Evaluation);
+
+/// <summary>Exact inputs for one approved offline InstructPix2Pix edit LoRA attempt.</summary>
+public sealed class ModelTrainingImageEditLoraRequest
+{
+    public string CheckpointInstallationId { get; set; } = string.Empty;
+    public string CheckpointRevision { get; set; } = string.Empty;
+    public string WorkspaceName { get; set; } = string.Empty;
+    public IReadOnlyList<ModelTrainingImageEditLoraSample> Samples { get; set; } = [];
+}
+
+/// <summary>Authorizes or revokes the exact held-out source and instruction on a verified edit adapter.</summary>
+public sealed class GraftImageEditLoraTestRequest
+{
+    public Guid AttemptId { get; set; }
+    public string CheckpointInstallationId { get; set; } = string.Empty;
+    public string CheckpointRevision { get; set; } = string.Empty;
+    public string AdapterSha256 { get; set; } = string.Empty;
+    public string HeldOutSourceSha256 { get; set; } = string.Empty;
+    public string InstructionSha256 { get; set; } = string.Empty;
+    public bool Active { get; set; }
+}
