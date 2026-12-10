@@ -27,6 +27,7 @@ namespace LocalGPT.Services;
 /// <param name="knowledge">Council knowledge service that provides reviewed source revisions for training.</param>
 /// <param name="providerModels">Discovers and identifies exact served model revisions.</param>
 /// <param name="functions">Validates approved DX fixtures and dispatches exact, automatic-safe held-out calls.</param>
+/// <param name="imageDeployments">Verifies checkpoint files for image adapter training and serving.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed partial class ModelTrainingService(
     ILocalGptRuntimePolicyDataService runtimePolicy,
@@ -42,6 +43,7 @@ public sealed partial class ModelTrainingService(
     ICouncilKnowledgeService knowledge,
     IProviderModelRuntimeService providerModels,
     IDxAiFunctionRegistry functions,
+    GraftImageLoraDeploymentStore imageDeployments,
     ILogger<ModelTrainingService> logger) : IModelTrainingService
 {
     /// <summary>

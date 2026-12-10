@@ -24,6 +24,7 @@ namespace LocalGPT.Services;
 /// <param name="environment">Web host environment dependency used by the local AI runtime workflow to provide the corresponding application capability.</param>
 /// <param name="runtimePolicy">Local gpt runtime policy data service dependency used by the local AI runtime workflow to provide the corresponding application capability.</param>
 /// <param name="console">Publishes setup progress to LocalGPT's operator console.</param>
+/// <param name="imageDeployments">Validates approved optional Stable Diffusion adapters before inference.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed partial class LocalAiRuntimeService(
     IOptionsMonitor<LocalGptConfigurationRoot> options,
@@ -39,6 +40,7 @@ public sealed partial class LocalAiRuntimeService(
     IWebHostEnvironment environment,
     ILocalGptRuntimePolicyDataService runtimePolicy,
     IConsoleCommandService console,
+    GraftImageLoraDeploymentStore imageDeployments,
     ILogger<LocalAiRuntimeService> logger) : ILocalAiRuntimeService
 {
     /// <summary>
@@ -987,26 +989,51 @@ public sealed partial class LocalAiRuntimeService(
             if (string.IsNullOrWhiteSpace(request.Prompt) || request.Prompt.Length > 16000)
                 throw new ArgumentException("Image prompt must contain between 1 and 16000 characters.", nameof(request));
             var config = CurrentConfig();
+            var parameters = new Dictionary<string, object?>
+            {
+                ["model_path"] = model.LocalPath,
+                ["trust_remote_code"] = model.TrustRemoteCode,
+                ["cache_models"] = config.CacheModels,
+                ["device"] = config.DefaultDevice,
+                ["memory_strategy"] = config.DefaultMemoryStrategy,
+                ["prompt"] = request.Prompt,
+                ["negative_prompt"] = request.NegativePrompt,
+                ["width"] = Math.Clamp(request.Width, Parameters.MinimumImageDimension, Parameters.MaximumImageDimension),
+                ["height"] = Math.Clamp(request.Height, Parameters.MinimumImageDimension, Parameters.MaximumImageDimension),
+                ["steps"] = Math.Clamp(request.Steps, Parameters.MinimumGenerationSteps, Parameters.MaximumGenerationSteps),
+                ["guidance_scale"] = Math.Clamp(request.GuidanceScale, Parameters.MinimumGuidanceScale, Parameters.MaximumGuidanceScale),
+                ["seed"] = request.Seed
+            };
+            var adapter = request.GraftImageLoraDeploymentId is Guid deploymentId
+                ? await imageDeployments.ResolveActiveAsync(deploymentId, model, cancellationToken).ConfigureAwait(false)
+                : null;
+            if (adapter is not null)
+            {
+                parameters["graft_image_lora"] = new Dictionary<string, string>
+                {
+                    ["deployment_id"] = adapter.DeploymentId.ToString("N"),
+                    ["adapter_path"] = adapter.AdapterPath,
+                    ["adapter_sha256"] = adapter.AdapterSha256,
+                    ["checkpoint_sha256"] = adapter.CheckpointSha256
+                };
+            }
+
             var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
             {
                 Operation = "image_generate",
                 ModelInstallationId = model.InstallationId,
-                Parameters = new Dictionary<string, object?>
-                {
-                    ["model_path"] = model.LocalPath,
-                    ["trust_remote_code"] = model.TrustRemoteCode,
-                    ["cache_models"] = config.CacheModels,
-                    ["device"] = config.DefaultDevice,
-                    ["memory_strategy"] = config.DefaultMemoryStrategy,
-                    ["prompt"] = request.Prompt,
-                    ["negative_prompt"] = request.NegativePrompt,
-                    ["width"] = Math.Clamp(request.Width, Parameters.MinimumImageDimension, Parameters.MaximumImageDimension),
-                    ["height"] = Math.Clamp(request.Height, Parameters.MinimumImageDimension, Parameters.MaximumImageDimension),
-                    ["steps"] = Math.Clamp(request.Steps, Parameters.MinimumGenerationSteps, Parameters.MaximumGenerationSteps),
-                    ["guidance_scale"] = Math.Clamp(request.GuidanceScale, Parameters.MinimumGuidanceScale, Parameters.MaximumGuidanceScale),
-                    ["seed"] = request.Seed
-                }
+                Parameters = parameters
             }, cancellationToken).ConfigureAwait(false);
+            if (result.Succeeded && adapter is not null &&
+                (!string.Equals(result.Metadata.GetValueOrDefault("graft_adapter_sha256"), adapter.AdapterSha256, StringComparison.OrdinalIgnoreCase) ||
+                 !string.Equals(result.Metadata.GetValueOrDefault("graft_checkpoint_sha256"), adapter.CheckpointSha256, StringComparison.OrdinalIgnoreCase) ||
+                 !string.Equals(result.Metadata.GetValueOrDefault("graft_deployment_id"), adapter.DeploymentId.ToString("N"), StringComparison.Ordinal)))
+            {
+                var stage = LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "Staging", result.JobId.ToString("N"));
+                if (result.Metadata.GetValueOrDefault("artifactPath") is { } path && platform.IsSameOrDescendantPath(stage, path))
+                    TryDeleteDirectory(stage);
+                throw new InvalidOperationException("The generated image did not return the approved adapter and checkpoint identity.");
+            }
             return await PublishGeneratedArtifactAsync(result, "localgpt-image.png", cancellationToken).ConfigureAwait(false);
     
     }

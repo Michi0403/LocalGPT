@@ -27,3 +27,13 @@ public sealed class ModelTrainingImageLoraRequest
     public string WorkspaceName { get; set; } = string.Empty;
     public IReadOnlyList<ModelTrainingImageLoraSample> Samples { get; set; } = [];
 }
+
+/// <summary>Reviews one opt-in image serving deployment or revokes it without modifying the base model.</summary>
+public sealed class GraftImageLoraDeploymentRequest
+{
+    public Guid AttemptId { get; set; }
+    public string CheckpointInstallationId { get; set; } = string.Empty;
+    public string CheckpointRevision { get; set; } = string.Empty;
+    public string AdapterSha256 { get; set; } = string.Empty;
+    public bool Active { get; set; }
+}

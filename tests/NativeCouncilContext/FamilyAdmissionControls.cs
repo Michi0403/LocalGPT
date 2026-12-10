@@ -84,7 +84,7 @@ internal static class FamilyAdmissionControls
             _ => throw new UnexpectedMethodException(name)
         });
         var service = new ModelTrainingService(policy, paths, null!, null!, null!, null!, null!, null!, null!, null!, knowledge,
-            null!, registry, NullLogger<ModelTrainingService>.Instance);
+            null!, registry, null!, NullLogger<ModelTrainingService>.Instance);
         var dx = Enumerable.Range(1, 3).Select(i => new ModelTrainingDxCase($"case {i}", $"fixture prompt {i}", descriptor.Name,
             JsonSerializer.SerializeToElement(new { index = i, mode = 1 }), i == 3, null, $"reviewed family {i}")).ToArray();
         Task RejectDx(ModelTrainingDxCase replacement) => RejectAsync(() => service.BuildDxDatasetAsync("fixture", [dx[0], dx[1], replacement]));

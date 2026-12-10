@@ -424,6 +424,15 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
                 using var gil = AcquireGil();
                 ExecuteFixedPython($"import sys\np={JsonSerializer.Serialize(sitePackages)}\nif p not in sys.path: sys.path.insert(0,p)");
             }
+            // Embedded CPython otherwise treats the .NET launcher as the executable for multiprocessing helpers.
+            var childPython = platform.ToolchainPlatform == ToolchainPlatformKind.Windows
+                ? Path.Combine(config.VirtualEnvironmentPath, "Scripts", "python.exe")
+                : Path.Combine(config.VirtualEnvironmentPath, "bin", "python");
+            if (File.Exists(childPython) && platform.IsCompatiblePythonBinary(childPython))
+            {
+                using var gil = AcquireGil();
+                ExecuteFixedPython($"import multiprocessing\nmultiprocessing.set_executable({JsonSerializer.Serialize(Path.GetFullPath(childPython))})");
+            }
             initializedFingerprint = fingerprint;
             initialized = true;
             restartRequired = false;

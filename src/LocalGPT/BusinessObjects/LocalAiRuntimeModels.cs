@@ -606,6 +606,10 @@ public sealed class LocalAiImageGenerationRequest
     /// </summary>
     /// <value>The model installation identifier value exposed by <see cref="LocalAiImageGenerationRequest"/>.</value>
     public string ModelInstallationId { get; set; } = string.Empty;
+
+    /// <summary>Optional approved GRAFT deployment associated with the selected base image model.</summary>
+    public Guid? GraftImageLoraDeploymentId { get; set; }
+
     /// <summary>
     /// Gets or sets the prompt value that forms part of the local AI image generation state consumed or produced by the surrounding workflow.
     /// </summary>
