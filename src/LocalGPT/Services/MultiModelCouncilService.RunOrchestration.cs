@@ -671,7 +671,8 @@ namespace LocalGPT.Services
                                 cancellationToken,
                                 progressMessage: request.ProgressMessage,
                                 enableAutomaticTools: !request.PrepareVerifiedWorkbook,
-                                automaticFunctionAllowList: legacyToolPolicy.AutomaticFunctionAllowList).ConfigureAwait(false);
+                                automaticFunctionAllowList: legacyToolPolicy.AutomaticFunctionAllowList,
+                                preferVisibleAnswer: request.PrepareVerifiedWorkbook).ConfigureAwait(false);
                         }
                         ArgumentNullException.ThrowIfNull(consensusStep);
                         liveCouncilSessions.SetParticipantActivityResult(

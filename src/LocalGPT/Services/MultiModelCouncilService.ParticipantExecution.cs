@@ -43,6 +43,7 @@ namespace LocalGPT.Services
         /// <param name="finalAnswerRecoveryEnabled">Whether a separate provider turn may recover a missing final answer after streamed thinking/tool activity.</param>
         /// <param name="finalAnswerRecoveryMaxOutputTokens">Maximum output-token budget for the optional final-answer recovery turn.</param>
         /// <param name="requestOutputCeiling">Optional output limit for this unit of work, applied after acquiring the live hardware road.</param>
+        /// <param name="preferVisibleAnswer">Request a visible-answer-first response when the provider supports it.</param>
         /// <returns>The multi model council step produced by the operation.</returns>
         private async Task<MultiModelCouncilStep?> RunParticipantAsync(
             string baseUri,
@@ -69,7 +70,8 @@ namespace LocalGPT.Services
             int roleComplianceRetryCount = 1,
             bool finalAnswerRecoveryEnabled = true,
             int finalAnswerRecoveryMaxOutputTokens = 8192,
-            int? requestOutputCeiling = null)
+            int? requestOutputCeiling = null,
+            bool preferVisibleAnswer = false)
         {
             CouncilContextDelivery? projectContext = null;
             try
@@ -332,7 +334,13 @@ namespace LocalGPT.Services
                                 new ChatOptions
                                 {
                                     MaxOutputTokens = Math.Clamp(maxOutputTokens, catalog.MinOutputTokens, catalog.MaxOutputTokens),
-                                    Temperature = 0.2f
+                                    Temperature = 0.2f,
+                                    AdditionalProperties = preferVisibleAnswer
+                                        ? new AdditionalPropertiesDictionary
+                                        {
+                                            [OllamaThinkingChatClient.PreferVisibleAnswerOption] = true
+                                        }
+                                        : null
                                 },
                                 streamCts.Token).WithCancellation(streamCts.Token).ConfigureAwait(false))
                             {

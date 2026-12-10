@@ -13,8 +13,8 @@ public sealed class AcornWorkbookPolicy
     internal const string ProposalInstruction = """
         Prepare the final workbook cells for LocalGPT to validate and send for human review.
         Answer with exactly one JSON object with two properties, sheetName and rows.
-        Rows is an array of arrays. Put headers in the first array and preserve numeric cell types.
-        A same-sheet SUM is a cell object like {"sum":"B2:B3"}.
+        Rows is an array of arrays. The header occupies Excel row 1 and the first data row is Excel row 2. Preserve numeric cell types.
+        A same-sheet SUM is a cell object like {"sum":"B2:B3"} when its two input values are in column B on Excel rows 2 and 3.
         Example of the format: {"sheetName":"Inventory","rows":[["Item","Count"],["A",2],["B",3],["Total",{"sum":"B2:B3"}]]}.
         Use the user request's actual values. Return the JSON alone. The application handles the editor, tool calls and approvals.
         """;
