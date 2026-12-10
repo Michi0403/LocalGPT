@@ -87,7 +87,7 @@ public sealed class PublishWhisperTranscriptFunction(ILocalAiRuntimeService runt
                 kind = "text", content, title, sessionId, publicationId, page, transcript = source
             }, transcriptJson);
             var envelope = support.CreateInvokeEnvelope(peerId, capability, payload, OneWireExecutionMode.SequentialSpool,
-                $"verified-transcript:{operationId:N}", null, request.UserConfirmed, null);
+                $"verified-transcript:{operationId:N}", null, request.UserConfirmed, string.Empty);
             envelope.MessageId = operationId;
             envelope.CorrelationId = operationId;
             if (deliveries.RecordApprovedTranscript(peerId, envelope, request.ConversationId))
