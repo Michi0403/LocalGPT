@@ -77,6 +77,8 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
     /// Stores the internal initialized state used by <see cref="PythonNetRuntimeCoordinator"/> while executing its surrounding workflow.
     /// </summary>
     private volatile bool initialized;
+    // Set on the serialized queue after macOS rejects loading the configured library.
+    private bool useMacManagedWorker;
     /// <summary>
     /// Stores the internal restart required state used by <see cref="PythonNetRuntimeCoordinator"/> while executing its surrounding workflow.
     /// </summary>
@@ -294,9 +296,29 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
 
             try
             {
-                if (request.ManagedWorkerExecutable is { } executable)
+                var executable = request.ManagedWorkerExecutable;
+                if (executable is null && !useMacManagedWorker)
+                    EnsureInitialized();
+
+                var macManagedWorker = executable is null && useMacManagedWorker;
+                if (macManagedWorker)
                 {
-                    var exitCode = await RunManagedWorkerAsync(executable, requestPath, resultPath, cancelPath, cancellationToken).ConfigureAwait(false);
+                    var managedEnvironment = options.CurrentValue.PythonCore?.VirtualEnvironmentPath;
+                    var candidate = string.IsNullOrWhiteSpace(managedEnvironment) ? null
+                        : Path.GetFullPath(Path.Combine(managedEnvironment, "bin", "python"));
+                    if (candidate is null || !File.Exists(candidate) || !platform.IsCompatiblePythonBinary(candidate))
+                        return new LocalAiRuntimeJobResult
+                        {
+                            JobId = jobId,
+                            Status = "RuntimeUnavailable",
+                            Message = "macOS blocked embedded Python. Create a compatible managed Python environment in Install → Toolchains and probe the runtime again."
+                        };
+                    executable = candidate;
+                }
+
+                if (executable is not null)
+                {
+                    var exitCode = await RunManagedWorkerAsync(executable, requestPath, resultPath, cancelPath, cancellationToken, macManagedWorker).ConfigureAwait(false);
                     if (!File.Exists(resultPath))
                     {
                         logger.LogWarning("Managed Python inference worker exited with code {ExitCode} without a result.", exitCode);
@@ -310,12 +332,13 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
                 }
                 else
                 {
-                    EnsureInitialized();
                     using var gil = AcquireGil();
                     ExecuteBridge(requestPath, resultPath, cancelPath);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 var result = ReadResult(jobId, resultPath);
+                if (macManagedWorker)
+                    result.Metadata["executionMode"] = "managed-python-process";
                 if (result.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
                     throw new OperationCanceledException("The Python job was cancelled.", cancellationToken);
 
@@ -347,7 +370,7 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
 }
 
     /// <summary>Runs a fixed bridge job in the configured managed interpreter and waits for its exit.</summary>
-    private async Task<int> RunManagedWorkerAsync(string executable, string requestPath, string resultPath, string cancelPath, CancellationToken cancellationToken)
+    private async Task<int> RunManagedWorkerAsync(string executable, string requestPath, string resultPath, string cancelPath, CancellationToken cancellationToken, bool useIsolatedPython)
     {
         var bridgePath = Path.Combine(environment.ContentRootPath, "Runtime", "Python", "localgpt_runtime_bridge.py");
         var startInfo = new ProcessStartInfo(executable)
@@ -357,6 +380,8 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
+        if (useIsolatedPython)
+            startInfo.ArgumentList.Add("-I");
         foreach (var argument in new[] { bridgePath, requestPath, resultPath, cancelPath })
             startInfo.ArgumentList.Add(argument);
 
@@ -441,7 +466,15 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
             initialized = true;
             restartRequired = false;
             logger.LogInformation("Initialized the serialized LocalGPT Python.NET interpreter lane; runtime and environment paths were omitted from logs.");
-    
+    }
+    catch (Exception exception) when (OperatingSystem.IsMacOS() &&
+        exception.GetBaseException() is DllNotFoundException failure &&
+        failure.Message.Contains("have different Team IDs", StringComparison.Ordinal))
+    {
+        // Keep library validation enabled in the host. Future jobs use the configured venv
+        // executable and the same packaged and allow-listed bridge.
+        useMacManagedWorker = true;
+        logger.LogInformation("macOS library validation blocked embedded CPython. Continuing through the managed Python worker.");
     }
     catch (Exception __serviceMethodException)
     {
@@ -621,7 +654,7 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
         if (__serviceMethodException is OperationCanceledException)
             logger.LogDebug(__serviceMethodException, $"Service method {nameof(PythonNetRuntimeCoordinator)}.{nameof(InvokeOptionalStatic)} was canceled.");
         else
-            logger.LogError(__serviceMethodException, $"Service method {nameof(PythonNetRuntimeCoordinator)}.{nameof(InvokeOptionalStatic)} failed.");
+            logger.LogError("{ExceptionType} in {Method}; runtime paths omitted.", __serviceMethodException.GetType().Name, nameof(InvokeOptionalStatic));
         throw;
     }
 }

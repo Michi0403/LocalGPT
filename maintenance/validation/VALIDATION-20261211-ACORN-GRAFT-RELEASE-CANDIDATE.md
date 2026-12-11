@@ -70,3 +70,15 @@ Installed PublisherStudio 5.2.9 reconnected to its remembered installed LocalGPT
 ## Version gate
 
 LocalGPT 8.4.0 is the requested version after qualification. PublisherStudio 5.3.0 is the proposed paired version. Release versions and Git tags require the learned improvement test and end-to-end media acceptance, followed by verification of the exact paired sources and standard release builds. The qualification branches can carry tests and results while that gate is open.
+
+## Follow-up on installed LocalGPT 8.4.0 and PublisherStudio 5.3.0
+
+After reciprocal MFA renewal by the owner, PublisherStudio reconnected to the existing LocalGPT identity from the normal UI using discovery. The installed pair passed 1-Wire 2.1 Ping/Pong with 261 negotiated LocalGPT capabilities. The workbench exposed the approved Whisper transcript delivery function and refused an incomplete preview before approval. Chat saved all six synthetic WAVs with their expected SHA-256 digests.
+
+The installed Python runtime probe failed because macOS library validation rejected the configured Python.org 3.14 library's different signing team. Both the installed app and its nested arm64 apphost passed strict signature verification. The configured 3.14 managed environment also lacked PyTorch, and the installed specialized model inventory listed Qwen but no Whisper checkpoint.
+
+A disposable SSD test paired the unchanged hardened and signed apphost with the updated managed assembly and an existing QA 3.12 environment. The ordinary Install page detected the library validation error and completed two runtime probes through the fixed bridge in the managed Python process. The UI reported Metal and each completed job recorded the managed process as its execution lane. A Release build passed with four existing nullable warnings and zero errors. The test did not require a change to the installed apps or their signatures.
+
+Saved-peer renewal and longer durations passed isolated release-build regression checks on both applications. LocalGPT preserved the pinned keys across seven-day renewal and rejected invalid MFA, a changed fingerprint and renewal after revocation. PublisherStudio renewed an expired saved binding for 30 days, reloaded both expiries and the original keys, and rejected the same negative cases.
+
+Signed trained-transcript insertion and native reopen on the installed pair remain open. The next installed test needs a working managed PyTorch environment and the pinned Whisper checkpoint.
