@@ -467,7 +467,7 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
             restartRequired = false;
             logger.LogInformation("Initialized the serialized LocalGPT Python.NET interpreter lane; runtime and environment paths were omitted from logs.");
     }
-    catch (Exception exception) when (OperatingSystem.IsMacOS() &&
+    catch (Exception exception) when (platform.ToolchainPlatform == ToolchainPlatformKind.MacOS &&
         exception.GetBaseException() is DllNotFoundException failure &&
         failure.Message.Contains("have different Team IDs", StringComparison.Ordinal))
     {
