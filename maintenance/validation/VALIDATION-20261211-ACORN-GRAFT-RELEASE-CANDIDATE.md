@@ -59,6 +59,14 @@ Chat created workspace `chat-upload-20261211-024551-sample-5-wav-edf72c3f`. All 
 
 The workbench initially omitted transcript delivery because its selector used AI discovery. After upgrading and restarting the test profile, the action appeared in the interactive workbench. Its approved negative control executed from a deferred record with the correct operator origin. The licensed Release build passed with four existing nullable warnings and zero errors. The three-process Whisper fixture passed on the actual app-installed Python environment, including direct-dispatch refusal, absence from AI discovery, independent reload, approved transcript production through fixture transport, duplicate suppression and persistent revocation. The disposable PublisherStudio profile reported no trusted peer. Signed positive delivery still needs reciprocal pairing in the test profiles, exact receiver approval, native Story reopen and replay.
 
+## 1-Wire layout and installed-pair verification
+
+The pairing handoff opened the disposable LocalGPT profile on web port 49612 and 1-Wire port 51292. The owner's installed LocalGPT uses web port 49574 and 1-Wire port 51140. The test profile showed an uninitialized identity. The previous request to pair that profile was stopped.
+
+The test host had moved a build output whose static-web-assets manifest still pointed to the old intermediate directory for `LocalGPT.styles.css`. Deleting that directory left the test stylesheet response empty. The private Apple silicon publish from `b152ea97` carries a physical stylesheet in `wwwroot`. The repaired test endpoint returned 367,641 bytes as `text/css`. At 1,280 pixels, the 1-Wire page computed as a grid, the security card had its defined padding, the actions wrapped in a flex container, and the pairing section showed no horizontal overflow. Existing operation receipts remain evidence for the test transactions. Layout verification uses the published payload.
+
+Installed PublisherStudio 5.2.9 reconnected to its remembered installed LocalGPT 8.3.9 peer on 51140. The existing connection negotiated 261 capabilities and passed PublisherStudio's normal 1-Wire 2.1 Ping/Pong check. Installed LocalGPT's workbench exposed ordinary workspace transcription and lacked the candidate's Whisper LoRA delivery action. A positive signed Whisper delivery still requires a deployed candidate build.
+
 ## Version gate
 
 LocalGPT 8.4.0 is the requested version after qualification. PublisherStudio 5.3.0 is the proposed paired version. Release versions and Git tags require the learned improvement test and end-to-end media acceptance, followed by verification of the exact paired sources and standard release builds. The qualification branches can carry tests and results while that gate is open.
