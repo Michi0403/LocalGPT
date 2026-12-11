@@ -215,7 +215,7 @@
                         </label>
                         <div class="onewire-security-inline">
                             <label>Current LocalGPT MFA code <DxTextBox @bind-Text="_mfaCode" MaxLength="8" /></label>
-                            <label>Validity in minutes <DxSpinEdit @bind-Value="_validForMinutes" MinValue="5" MaxValue="525600" /></label>
+                            <label>Validity in minutes <DxSpinEdit @bind-Value="_validForMinutes" MinValue="5" MaxValue="525600" /> <small>5 minutes to 365 days</small></label>
                         </div>
                         <DxButton Text="Verify MFA and trust peer" Click="EstablishTrustAsync" RenderStyle="ButtonRenderStyle.Primary" />
                         <p>Trust is reciprocal. Repeat the process in the remote application with LocalGPT's public ticket. Private material never crosses the wire.</p>
@@ -277,7 +277,13 @@
                                     <span>@peer.PeerId</span>
                                     <small>@peer.TrustLevel · valid until @(peer.ValidUntilUtc?.LocalDateTime.ToString("g") ?? "manual revocation")</small>
                                 </div>
-                                <DxButton Text="Revoke" Click="() => RevokeAsync(peer.PeerId)" RenderStyle="ButtonRenderStyle.Danger" />
+                                <div class="onewire-security-actions">
+                                    @if (peer.TrustLevel == OneWireTrustLevel.MfaVerified)
+                                    {
+                                        <DxButton Text="Renew trust" Click="() => BeginTrustRenewal(peer)" />
+                                    }
+                                    <DxButton Text="Revoke" Click="() => RevokeAsync(peer.PeerId)" RenderStyle="ButtonRenderStyle.Danger" />
+                                </div>
                             </div>
                         }
                     }
@@ -295,6 +301,30 @@
     </Template>
     </DxFormLayoutItem>
 </DxFormLayout>
+
+@if (_peerToRenew is { } reviewedPeer)
+{
+    <DxPopup Visible="true" HeaderText="Renew saved 1-Wire trust" Width="480px" MaxHeight="80dvh"
+             ShowCloseButton="false" CloseOnOutsideClick="false" CloseOnEscape="false">
+        <BodyContentTemplate>
+            <div class="onewire-security-card">
+                <p>Renew <strong>@reviewedPeer.DisplayName</strong> (@reviewedPeer.PeerId) using its saved public keys.</p>
+                <p>Renew trust on the other application too if its local approval has expired.</p>
+                <label>Current LocalGPT MFA code <DxTextBox @bind-Text="_renewMfaCode" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" /></label>
+                <label>Trust validity in minutes <DxSpinEdit @bind-Value="_renewForMinutes" MinValue="5" MaxValue="525600" /> <small>5 minutes to 365 days</small></label>
+                <div class="onewire-security-actions">
+                    <DxButton Text="7 days" Click="() => _renewForMinutes = 10080" Enabled="@(!_renewingTrust)" />
+                    <DxButton Text="30 days" Click="() => _renewForMinutes = 43200" Enabled="@(!_renewingTrust)" />
+                </div>
+                <div class="onewire-security-actions">
+                    <DxButton Text="Verify MFA and renew" Click="RenewTrustAsync" RenderStyle="ButtonRenderStyle.Primary"
+                              Enabled="@(!_renewingTrust && !string.IsNullOrWhiteSpace(_renewMfaCode))" />
+                    <DxButton Text="Cancel" Click="CancelTrustRenewal" Enabled="@(!_renewingTrust)" />
+                </div>
+            </div>
+        </BodyContentTemplate>
+    </DxPopup>
+}
 <DxPopup @bind-Visible="_showMfaVerification" HeaderText="Verify authenticator enrollment"
          Width="400px" MaxHeight="80dvh" CloseOnOutsideClick="false">
     <BodyContentTemplate>
@@ -382,6 +412,10 @@
     /// Stores the internal valid for minutes state used by <see cref="OneWireSecurity"/> while executing its surrounding workflow.
     /// </summary>
     private int _validForMinutes = 1440;
+    private OneWireTrustedPeerDescriptor? _peerToRenew;
+    private string _renewMfaCode = string.Empty;
+    private int _renewForMinutes = 10080;
+    private bool _renewingTrust;
     /// <summary>
     /// Stores the internal allow reset state used by <see cref="OneWireSecurity"/> while executing its surrounding workflow.
     /// </summary>
@@ -845,6 +879,52 @@
         }
     }
 
+    /// <summary>Opens the renewal form for a saved peer.</summary>
+    /// <param name="peer">The reviewed binding and its pinned keys.</param>
+    private void BeginTrustRenewal(OneWireTrustedPeerDescriptor peer)
+    {
+        _renewMfaCode = string.Empty;
+        _renewForMinutes = 10080;
+        _peerToRenew = peer;
+    }
+
+    /// <summary>Closes the renewal form and clears the authenticator code.</summary>
+    private void CancelTrustRenewal()
+    {
+        _renewMfaCode = string.Empty;
+        _peerToRenew = null;
+    }
+
+    /// <summary>Renews the reviewed binding after verification of the current local authenticator code.</summary>
+    /// <returns>A task that completes after the renewal and UI refresh.</returns>
+    private async Task RenewTrustAsync()
+    {
+        if (_peerToRenew is not { } peer || _renewingTrust)
+            return;
+
+        _renewingTrust = true;
+        var code = _renewMfaCode.Trim();
+        _renewMfaCode = string.Empty;
+        try
+        {
+            await RunAsync(async cancellationToken =>
+            {
+                if (!await Security.RenewTrustAsync(peer.PeerId, peer.Fingerprint, code, _renewForMinutes, cancellationToken))
+                {
+                    Notifier.ShowWarning("OneWireSecurityToasts", "Check the current LocalGPT MFA code and refresh the saved peer before retrying.", "1-Wire trust");
+                    return;
+                }
+
+                _peerToRenew = null;
+                Notifier.ShowSuccess("OneWireSecurityToasts", $"Renewed trust for {peer.DisplayName}.", "1-Wire trust");
+            }, "RenewTrust", "Could not renew the saved 1-Wire trust binding.");
+        }
+        finally
+        {
+            _renewingTrust = false;
+        }
+    }
+
     /// <summary>
     /// Performs revoke for <see cref="OneWireSecurity"/>, keeping the operation consistent with the state and invariants of the surrounding one wire security workflow.
     /// </summary>
@@ -974,7 +1054,7 @@
         new("identity", "Identity", "Create, rotate and inspect the local runtime identity.", _status.HasSecret ? "ready" : "new"),
         new("protocol", "Protocol surface", "Browse LocalGPT and peer methods without crowding the trust controls.", _localCapabilities.Count.ToString()),
         new("pairing", "Pairing & trust", "Generate QR material and establish encrypted remote trust."),
-        new("peers", "Trusted peers", "Review and revoke stored peer trust.", _trustedPeers.Count.ToString()),
+        new("peers", "Trusted peers", "Review, renew and revoke stored peer trust.", _trustedPeers.Count.ToString()),
         new("traffic", "Traffic", "Every packet sent and received over 1-Wire, with payload and raw frame.")
     ];
         }
