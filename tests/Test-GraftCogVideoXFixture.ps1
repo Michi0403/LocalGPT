@@ -68,7 +68,10 @@ def prepare(root):
     corpus.write_text("\n".join(sentences), encoding="utf-8")
     spm.SentencePieceTrainer.train(input=str(corpus), model_prefix=str(root / "spm"), vocab_size=32,
                                    pad_id=0, eos_id=1, unk_id=2, bos_id=-1, hard_vocab_limit=False, num_threads=1)
-    tokenizer = T5Tokenizer(str(root / "spm.model"), model_max_length=32, extra_ids=0)
+    tokenizer_path = root / "tokenizer"
+    tokenizer_path.mkdir()
+    (root / "spm.model").replace(tokenizer_path / "spiece.model")
+    tokenizer = T5Tokenizer.from_pretrained(tokenizer_path, local_files_only=True, model_max_length=32, extra_ids=0)
     samples = []
     for index, caption in enumerate(sentences):
         clip, source = root / f"clip-{index}.mp4", root / f"source-{index}.png"
