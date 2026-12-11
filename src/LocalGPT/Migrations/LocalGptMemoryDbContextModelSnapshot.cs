@@ -1467,6 +1467,9 @@ namespace LocalGPT.Migrations
                     b.Property<bool>("LocalWebAssemblyOperator")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("LocalWorkbenchOperator")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("OperationId")
                         .HasColumnType("TEXT");
 

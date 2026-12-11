@@ -28,8 +28,11 @@ public sealed partial class DxAiFunctionCatalogService
     try
     {
             ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
+            var workbenchOnly = registry.GetFunctions().Where(function => function.WorkbenchOnly)
+                .Select(function => function.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             return (await GetEntriesAsync(cancellationToken).ConfigureAwait(false))
-                .Where(item => item.IsAvailable && item.IsEnabled && item.ExposeToOneWire && item.AllowsPeer(peerId))
+                .Where(item => item.IsAvailable && item.IsEnabled && item.ExposeToOneWire && item.AllowsPeer(peerId) &&
+                    !workbenchOnly.Contains(item.FunctionName))
                 .OrderBy(item => item.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
     
@@ -101,8 +104,8 @@ public sealed partial class DxAiFunctionCatalogService
                 IsAvailable = true,
                 IsEnabled = true,
                 ExposeToAiChat = function.AvailableToAi,
-                ExposeToOneWire = function.SupportsDirectInvocation,
-                AllowRemoteInvocation = function.SupportsDirectInvocation,
+                ExposeToOneWire = function.SupportsDirectInvocation && !function.WorkbenchOnly,
+                AllowRemoteInvocation = function.SupportsDirectInvocation && !function.WorkbenchOnly,
                 RequiresFrontendConfirmation = function.RequiresHumanConfirmation || (!function.IsReadOnly && !function.IsCoordinationOnly),
                 InteractionEditor = InferEditor(function.Name, function.ParameterSchemaJson,
                     function.RequiresHumanConfirmation || (!function.IsReadOnly && !function.IsCoordinationOnly)),

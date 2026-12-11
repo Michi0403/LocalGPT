@@ -16,6 +16,7 @@ const string Installation = "whisper-fixture";
 const string Revision = "169d4a4341b33bc18d8881c4b69c2e104e1cc0af";
 const string Peer = "publisher-whisper-fixture";
 const string Capability = "publisher.document.create";
+const string Publish = "localgpt.training.whisper-lora.publish-transcript";
 var model = new LocalAiModelInstallation
 {
     InstallationId = Installation, ModelId = "openai/whisper-tiny", SourceProvider = "Hugging Face Hub",
@@ -34,6 +35,16 @@ await services.GetRequiredService<IDatabaseInitializationService>().InitializeAs
 var runtime = services.GetRequiredService<ILocalAiRuntimeService>();
 Check(runtime.GetInstalledModels().Single().InstallationId == Installation, "exact pinned installed checkpoint");
 var handlers = services.GetServices<IDxAiFunctionHandler>().ToDictionary(handler => handler.Descriptor.Name);
+var catalog = services.GetRequiredService<IDxAiFunctionCatalogService>();
+Check(!(await catalog.GetAiFunctionsAsync()).Any(row => row.Function.Name == Publish),
+    "operator transcript delivery is absent from AI discovery");
+var directPreview = await services.GetRequiredService<IDxAiFunctionRegistry>().InvokeAsync(Publish, new()
+{
+    PreviewOnly = true,
+    Parameters = JsonSerializer.SerializeToElement(new { })
+});
+Check(!directPreview.Succeeded && directPreview.Status == "DisabledByUserPolicy",
+    "the ordinary function dispatcher does not admit operator transcript delivery");
 var workspace = Path.Combine(services.GetRequiredService<IChatUploadWorkspaceService>().WorkspaceRoot, "graft-whisper-fixture");
 Check(workspace.StartsWith(profile + Path.DirectorySeparatorChar, StringComparison.Ordinal), "workspace isolation");
 Directory.CreateDirectory(workspace);
@@ -49,7 +60,6 @@ var samples = data.RootElement.GetProperty("samples").EnumerateArray().Select(ro
 }).ToArray();
 const string Training = "localgpt.training.whisper-lora.run";
 const string Deploy = "localgpt.training.whisper-lora.deploy-test";
-const string Publish = "localgpt.training.whisper-lora.publish-transcript";
 var proofFile = Path.Combine(scratch, "managed-whisper-proof.json");
 GraftWhisperLoraTestDeploymentRequest deployment;
 if (phase == "train")

@@ -8,11 +8,30 @@ namespace LocalGPT.Services;
 /// <param name="client">Devexpress ai function service client dependency used by the DevExpress AI function workbench workflow to provide the corresponding application capability.</param>
 /// <param name="audit">Devexpress ai function invocation audit service dependency used by the DevExpress AI function workbench workflow to provide the corresponding application capability.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
+/// <param name="registry">Runtime descriptors and the trusted operator invocation path.</param>
+/// <param name="catalog">Persisted function availability and exposure policies.</param>
 public sealed class DxAiFunctionWorkbenchService(
     IDxAiFunctionServiceClient client,
     IDxAiFunctionInvocationAuditService audit,
-    ILogger<DxAiFunctionWorkbenchService> logger) : IDxAiFunctionWorkbenchService
+    ILogger<DxAiFunctionWorkbenchService> logger,
+    IDxAiFunctionRegistry registry,
+    IDxAiFunctionCatalogService catalog) : IDxAiFunctionWorkbenchService
 {
+    internal async Task<IReadOnlyList<string>> GetInteractiveFunctionNamesAsync(CancellationToken cancellationToken = default)
+    {
+        var policies = await catalog.GetEntriesAsync(cancellationToken).ConfigureAwait(false);
+        var functions = registry.GetFunctions();
+        var snapshot = new RuntimeCapabilityDirectorySnapshot { Functions = functions, CatalogEntries = policies };
+        var available = policies.Where(row => row.IsAvailable && row.IsEnabled &&
+                row.CatalogKey.StartsWith("dx:", StringComparison.OrdinalIgnoreCase))
+            .Select(row => row.FunctionName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var operatorNames = functions.Where(function => function.WorkbenchOnly && available.Contains(function.Name));
+        return snapshot.GetAiExposedFunctions().Select(row => row.Function).Concat(operatorNames)
+            .Where(function => function.SupportsDirectInvocation)
+            .Select(function => function.Name)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     /// <summary>
     /// Performs preview as part of the DevExpress AI function workbench service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
@@ -20,19 +39,26 @@ public sealed class DxAiFunctionWorkbenchService(
     /// <param name="parametersJson">Parameters json value supplied to the DevExpress AI function workbench operation and used when producing its result.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
-    public async Task<DxAiFunctionInvocationResult> PreviewAsync(string functionName, string parametersJson, CancellationToken cancellationToken = default)
+    public Task<DxAiFunctionInvocationResult> PreviewAsync(string functionName, string parametersJson, CancellationToken cancellationToken = default) =>
+        PreviewCoreAsync(functionName, parametersJson, false, cancellationToken);
+
+    internal Task<DxAiFunctionInvocationResult> PreviewInteractiveAsync(string functionName, string parametersJson,
+        CancellationToken cancellationToken = default) => PreviewCoreAsync(functionName, parametersJson, true, cancellationToken);
+
+    private async Task<DxAiFunctionInvocationResult> PreviewCoreAsync(string functionName, string parametersJson,
+        bool interactive, CancellationToken cancellationToken)
     {
         try
         {
             if (!TryParameters(parametersJson, out var parameters, out var error))
                 return Invalid(functionName, error);
-            return await client.CallAsync(functionName, new DxAiFunctionInvocationRequest
+            return await CallAsync(functionName, new DxAiFunctionInvocationRequest
             {
                 Parameters = parameters,
                 PreviewOnly = true,
                 AutomaticInvocation = false,
                 UserConfirmed = false
-            }, cancellationToken).ConfigureAwait(false);
+            }, interactive, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -49,8 +75,16 @@ public sealed class DxAiFunctionWorkbenchService(
     /// <param name="previewFingerprint">Preview fingerprint value supplied to the DevExpress AI function workbench operation and used when producing its result.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
-    public async Task<DxAiFunctionInvocationResult> ExecuteAsync(string functionName, string parametersJson,
-        string previewFingerprint, CancellationToken cancellationToken = default)
+    public Task<DxAiFunctionInvocationResult> ExecuteAsync(string functionName, string parametersJson,
+        string previewFingerprint, CancellationToken cancellationToken = default) =>
+        ExecuteCoreAsync(functionName, parametersJson, previewFingerprint, false, cancellationToken);
+
+    internal Task<DxAiFunctionInvocationResult> ExecuteInteractiveAsync(string functionName, string parametersJson,
+        string previewFingerprint, CancellationToken cancellationToken = default) =>
+        ExecuteCoreAsync(functionName, parametersJson, previewFingerprint, true, cancellationToken);
+
+    private async Task<DxAiFunctionInvocationResult> ExecuteCoreAsync(string functionName, string parametersJson,
+        string previewFingerprint, bool interactive, CancellationToken cancellationToken)
     {
         try
         {
@@ -58,14 +92,14 @@ public sealed class DxAiFunctionWorkbenchService(
                 return Invalid(functionName, "Preview this exact call before attempting execution.");
             if (!TryParameters(parametersJson, out var parameters, out var error))
                 return Invalid(functionName, error);
-            return await client.CallAsync(functionName, new DxAiFunctionInvocationRequest
+            return await CallAsync(functionName, new DxAiFunctionInvocationRequest
             {
                 Parameters = parameters,
                 PreviewOnly = false,
                 ExpectedPreviewFingerprint = previewFingerprint,
                 UserConfirmed = false,
                 AutomaticInvocation = false
-            }, cancellationToken).ConfigureAwait(false);
+            }, interactive, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -96,6 +130,16 @@ public sealed class DxAiFunctionWorkbenchService(
     /// <inheritdoc />
     public Task<DxAiFunctionInvocationAuditEntry?> GetOperationAsync(Guid operationId, CancellationToken cancellationToken = default) =>
         audit.GetOperationAsync(operationId, cancellationToken);
+
+    private Task<DxAiFunctionInvocationResult> CallAsync(string functionName, DxAiFunctionInvocationRequest request,
+        bool interactive, CancellationToken cancellationToken)
+    {
+        if (interactive && registry is DxAiFunctionRegistry localRegistry &&
+            registry.GetFunctions().Any(function => function.WorkbenchOnly &&
+                string.Equals(function.Name, functionName, StringComparison.OrdinalIgnoreCase)))
+            return localRegistry.InvokeFromOperatorWorkbenchAsync(functionName, request, cancellationToken);
+        return client.CallAsync(functionName, request, cancellationToken);
+    }
 
     /// <summary>
     /// Attempts to parameters as part of the DevExpress AI function workbench service workflow, applying the service's runtime policy, state management, and diagnostics as required.

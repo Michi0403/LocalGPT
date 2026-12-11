@@ -3,7 +3,7 @@
 @attribute [LocalGptUiLayoutSurface("page", "DX Functions & 1-Wire", "/dx-functions", CanHide = false)]
 @attribute [LocalGptUiLayoutSurface("workbench", "DX Functions · workbench", "/dx-functions")]
 @inject IDxAiFunctionCatalogService Catalog
-@inject IDxAiFunctionWorkbenchService FunctionWorkbench
+@inject DxAiFunctionWorkbenchService FunctionWorkbench
 @inject ILocalGptVocabularyService Vocabulary
 @inject ILogger<DxFunctionCatalog> Logger
 @inject IComponentActivityService ComponentActivity
@@ -914,22 +914,8 @@
     {
         try
         {
-            var functions = new List<DxAiFunctionDiscoveryItem>();
-            var offset = 0;
-            do
-            {
-                var page = await Catalog.DiscoverForAiAsync(new DxAiFunctionDiscoveryRequest
-                {
-                    Skip = offset, Take = 50, IncludeSchemas = false
-                }).ConfigureAwait(true);
-                functions.AddRange(page.Functions);
-                offset += page.Functions.Count;
-                if (offset >= page.Total || page.Functions.Count == 0) break;
-            }
-            while (true);
-            _workbenchFunctionOptions = functions
-                .OrderBy(item => item.FunctionName, StringComparer.OrdinalIgnoreCase)
-                .Select(item => new LocalGptSelectionOption<string>(item.FunctionName, item.FunctionName)).ToList();
+            var functions = await FunctionWorkbench.GetInteractiveFunctionNamesAsync().ConfigureAwait(true);
+            _workbenchFunctionOptions = functions.Select(name => new LocalGptSelectionOption<string>(name, name)).ToList();
             if (!_workbenchFunctionOptions.Any(item => item.Value == _workbenchFunctionName))
                 _workbenchFunctionName = _workbenchFunctionOptions.FirstOrDefault()?.Value ?? string.Empty;
         }
@@ -951,7 +937,7 @@
             _workbenchOutcome = null;
             var functionName = _workbenchFunctionName;
             var parametersJson = _workbenchParametersJson;
-            _workbenchPreview = await FunctionWorkbench.PreviewAsync(functionName, parametersJson).ConfigureAwait(true);
+            _workbenchPreview = await FunctionWorkbench.PreviewInteractiveAsync(functionName, parametersJson).ConfigureAwait(true);
             _workbenchPreviewFunctionName = functionName;
             _workbenchPreviewParameters = parametersJson;
         }
@@ -976,7 +962,7 @@
                 !string.Equals(_workbenchPreviewFunctionName, _workbenchFunctionName, StringComparison.Ordinal) ||
                 !string.Equals(_workbenchPreviewParameters, _workbenchParametersJson, StringComparison.Ordinal))
                 throw new InvalidOperationException("Validate and preview this exact request before execution.");
-            _workbenchExecution = await FunctionWorkbench.ExecuteAsync(_workbenchFunctionName, _workbenchParametersJson,
+            _workbenchExecution = await FunctionWorkbench.ExecuteInteractiveAsync(_workbenchFunctionName, _workbenchParametersJson,
                 preview.PreviewFingerprint).ConfigureAwait(true);
             _workbenchPreview = null;
         }

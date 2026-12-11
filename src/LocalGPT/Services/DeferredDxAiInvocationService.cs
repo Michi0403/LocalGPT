@@ -38,14 +38,23 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <param name="localWebAssemblyOperator">Whether the trusted local terminal originated this WebAssembly request.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
-    public async Task QueueAsync(
+    public Task QueueAsync(
         string functionName,
         DxAiFunctionInvocationRequest request,
         Guid approvalRequestId,
         string correlationId,
         Guid? councilRunId,
         CancellationToken cancellationToken = default,
-        bool localWebAssemblyOperator = false)
+        bool localWebAssemblyOperator = false) => QueueCoreAsync(functionName, request, approvalRequestId,
+            correlationId, councilRunId, localWebAssemblyOperator, false, cancellationToken);
+
+    internal Task QueueFromWorkbenchAsync(string functionName, DxAiFunctionInvocationRequest request,
+        Guid approvalRequestId, string correlationId, CancellationToken cancellationToken) =>
+        QueueCoreAsync(functionName, request, approvalRequestId, correlationId, null, false, true, cancellationToken);
+
+    private async Task QueueCoreAsync(string functionName, DxAiFunctionInvocationRequest request, Guid approvalRequestId,
+        string correlationId, Guid? councilRunId, bool localWebAssemblyOperator, bool localWorkbenchOperator,
+        CancellationToken cancellationToken)
     {
     try
     {
@@ -74,6 +83,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                     ApprovalRequestId = approvalRequestId,
                     CouncilRunId = councilRunId,
                     LocalWebAssemblyOperator = localWebAssemblyOperator,
+                    LocalWorkbenchOperator = localWorkbenchOperator,
                     OperationId = request.OperationId ?? Guid.NewGuid(),
                     CorrelationId = Limit(correlationId, 180),
                     FunctionName = Limit(functionName, 180),
@@ -412,9 +422,14 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                 ProjectVersionId = candidate.ProjectVersionId,
                 ApplicationVersion = candidate.ApplicationVersion
             };
-            result = candidate.LocalWebAssemblyOperator && registry is DxAiFunctionRegistry localRegistry
-                ? await localRegistry.InvokeWebAssemblyFromOperatorAsync(candidate.FunctionName, request, cancellationToken).ConfigureAwait(false)
-                : await registry.InvokeAsync(candidate.FunctionName, request, cancellationToken).ConfigureAwait(false);
+            result = await ((registry, candidate.LocalWebAssemblyOperator, candidate.LocalWorkbenchOperator) switch
+            {
+                (DxAiFunctionRegistry localRegistry, true, false) =>
+                    localRegistry.InvokeWebAssemblyFromOperatorAsync(candidate.FunctionName, request, cancellationToken),
+                (DxAiFunctionRegistry localRegistry, false, true) =>
+                    localRegistry.InvokeFromOperatorWorkbenchAsync(candidate.FunctionName, request, cancellationToken),
+                _ => registry.InvokeAsync(candidate.FunctionName, request, cancellationToken)
+            }).ConfigureAwait(false);
             scope.ServiceProvider.GetRequiredService<OneWire.PublisherMediaDeliveryService>().Record(candidate.CouncilRunId, result);
         }
         catch (Exception ex)
@@ -585,6 +600,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
         ApprovalRequestId = value.ApprovalRequestId,
         CouncilRunId = value.CouncilRunId,
         LocalWebAssemblyOperator = value.LocalWebAssemblyOperator,
+        LocalWorkbenchOperator = value.LocalWorkbenchOperator,
         OperationId = value.OperationId,
         CorrelationId = value.CorrelationId,
         FunctionName = value.FunctionName,

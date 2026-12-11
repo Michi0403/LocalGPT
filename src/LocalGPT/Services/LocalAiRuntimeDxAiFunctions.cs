@@ -529,6 +529,10 @@ public sealed class LocalAiSpeechRecognitionFunction(ILocalAiRuntimeService runt
             return json.FromMediaJob(await runtime.TranscribeWorkspaceAudioAsync(binding.Value, cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) { throw; }
+        catch (LocalAiModelVerificationException exception)
+        {
+            return new DxAiFunctionInvocationResult { Succeeded = false, Status = "Failed", Error = exception.Message };
+        }
         catch (Exception ex) { logger.LogError("Local AI speech recognition failed with {ExceptionType}; exception text, media, transcript, model identity and paths were omitted.", ex.GetType().Name); return new DxAiFunctionInvocationResult { Succeeded = false, Status = "Failed", Error = "Local speech recognition failed. Review LocalGPT logs." }; }
     }
 }

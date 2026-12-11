@@ -35,4 +35,8 @@ public sealed record DxaichatFunctionInfo(
     string ParameterSchemaJson = "{\"type\":\"object\",\"properties\":{}}",
     bool IsCoordinationOnly = false,
     bool SupportsDeferredApprovalRequest = false,
-    bool ApprovalRequiredBeforeCompletion = false);
+    bool ApprovalRequiredBeforeCompletion = false)
+{
+    /// <summary>Limits the function to the interactive DX workbench and its exact approval.</summary>
+    internal bool WorkbenchOnly { get; init; }
+}

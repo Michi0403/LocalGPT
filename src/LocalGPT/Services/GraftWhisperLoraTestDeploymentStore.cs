@@ -75,7 +75,7 @@ public sealed class GraftWhisperLoraTestDeploymentStore(GraftImageLoraDeployment
         var (record, approvalHash) = await ReadAuthorizationAsync(directory, path, cancellationToken).ConfigureAwait(false);
         if (!record.Active || record.AttemptId != attemptId || record.CheckpointInstallationId != model.InstallationId
             || record.CheckpointRevision != model.Revision)
-            throw new InvalidOperationException("The selected Whisper serving test is unavailable for this model revision.");
+            throw new LocalAiModelVerificationException("The selected Whisper serving test is unavailable for this model revision.");
         var verified = await VerifyAsync(directory, attemptId, model, record.AdapterSha256, record.HeldOutAudioSha256, cancellationToken)
             .ConfigureAwait(false);
         if (record.AdapterConfigSha256 != verified.AdapterConfigSha256 || record.CheckpointSha256 != verified.CheckpointSha256
@@ -89,7 +89,7 @@ public sealed class GraftWhisperLoraTestDeploymentStore(GraftImageLoraDeployment
         var directory = files.ResolveAttempt(test.AttemptId, "whisper-lora");
         var (record, hash) = await ReadAuthorizationAsync(directory, test.ApprovalFile, cancellationToken).ConfigureAwait(false);
         if (!record.Active || hash != test.ApprovalSha256)
-            throw new InvalidOperationException("The approved Whisper serving test was revoked or replaced while transcribing.");
+            throw new LocalAiModelVerificationException("The approved Whisper serving test was revoked or replaced while transcribing.");
     }
 
     private async Task<ServingTest> VerifyAsync(string directory, Guid attemptId, LocalAiModelInstallation model,

@@ -104,13 +104,19 @@ public sealed class DxAiFunctionRegistry(
     internal Task<DxAiFunctionInvocationResult> InvokeWebAssemblyFromOperatorAsync(string functionName,
         DxAiFunctionInvocationRequest request, CancellationToken cancellationToken) => InvokeAuditedAsync(functionName, request, true, cancellationToken);
 
+    internal Task<DxAiFunctionInvocationResult> InvokeFromOperatorWorkbenchAsync(string functionName,
+        DxAiFunctionInvocationRequest request, CancellationToken cancellationToken) =>
+        InvokeAuditedAsync(functionName, request, false, cancellationToken, localWorkbenchOperator: true);
+
     private async Task<DxAiFunctionInvocationResult> InvokeAuditedAsync(string functionName,
-        DxAiFunctionInvocationRequest request, bool localWebAssemblyOperator, CancellationToken cancellationToken)
+        DxAiFunctionInvocationRequest request, bool localWebAssemblyOperator, CancellationToken cancellationToken,
+        bool localWorkbenchOperator = false)
     {
         var context = ambientContext.Current;
         try
         {
-            var result = await InvokeCoreAsync(functionName, request, localWebAssemblyOperator, cancellationToken).ConfigureAwait(false);
+            var result = await InvokeCoreAsync(functionName, request, localWebAssemblyOperator, localWorkbenchOperator,
+                cancellationToken).ConfigureAwait(false);
             result.HandlerDispatched ??= false;
             if (!request.PreviewOnly)
                 await audit.RecordAsync(result, request, context, CancellationToken.None).ConfigureAwait(false);
@@ -134,12 +140,14 @@ public sealed class DxAiFunctionRegistry(
     /// <param name="functionName">Function name value supplied to the DevExpress AI function operation and used when producing its result.</param>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
     /// <param name="localWebAssemblyOperator">Allows the local terminal to select a WASM tool hidden from the AI catalog.</param>
+    /// <param name="localWorkbenchOperator">Identifies the server-owned workbench route for operator-only functions.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
     private async Task<DxAiFunctionInvocationResult> InvokeCoreAsync(
         string functionName,
         DxAiFunctionInvocationRequest request,
         bool localWebAssemblyOperator,
+        bool localWorkbenchOperator,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(functionName);
@@ -191,6 +199,12 @@ public sealed class DxAiFunctionRegistry(
                 Error = "This function is discoverable but cannot be invoked through the generic dispatcher."
             };
         }
+        if (descriptor.WorkbenchOnly != localWorkbenchOperator || (localWorkbenchOperator && request.AutomaticInvocation))
+            return new DxAiFunctionInvocationResult
+            {
+                FunctionName = functionName, OperationId = operationId, Status = "DisabledByUserPolicy",
+                Error = "This function requires an interactive operator request from the DX Function workbench."
+            };
         DxAiFunctionCatalogEntry? catalogPolicy = null;
         try
         {
@@ -217,7 +231,8 @@ public sealed class DxAiFunctionRegistry(
         var localWebAssembly = runtimeSource == "RuntimePlugin" &&
             runtimePluginDefinitionSupport.HasWebAssemblyContentBinding(descriptor.ParameterSchemaJson);
         if ((localWebAssemblyOperator && !localWebAssembly) || (catalogPolicy is not null &&
-            (!catalogPolicy.IsAvailable || !catalogPolicy.IsEnabled || (!localWebAssemblyOperator && !catalogPolicy.ExposeToAiChat))))
+            (!catalogPolicy.IsAvailable || !catalogPolicy.IsEnabled ||
+                (!localWebAssemblyOperator && !localWorkbenchOperator && !catalogPolicy.ExposeToAiChat))))
         {
             logger.LogInformation("Rejected DXAIFunction {FunctionName} because the user-owned catalog policy disables AI-chat invocation.", functionName);
             return new DxAiFunctionInvocationResult
@@ -350,14 +365,13 @@ public sealed class DxAiFunctionRegistry(
                 if ((request.AutomaticInvocation || descriptor.SupportsDeferredApprovalRequest) &&
                     gate.RequestId is Guid pendingApprovalRequestId)
                 {
-                    await deferredInvocations.QueueAsync(
-                        functionName,
-                        request,
-                        pendingApprovalRequestId,
-                        gate.CorrelationId,
-                        ambientContext.Current.CouncilRunId,
-                        cancellationToken,
-                        localWebAssemblyOperator).ConfigureAwait(false);
+                    if (localWorkbenchOperator && deferredInvocations is DeferredDxAiInvocationService localDeferred)
+                        await localDeferred.QueueFromWorkbenchAsync(functionName, request, pendingApprovalRequestId,
+                            gate.CorrelationId, cancellationToken).ConfigureAwait(false);
+                    else
+                        await deferredInvocations.QueueAsync(functionName, request, pendingApprovalRequestId,
+                            gate.CorrelationId, ambientContext.Current.CouncilRunId, cancellationToken,
+                            localWebAssemblyOperator).ConfigureAwait(false);
                 }
 
                 logger.LogInformation("DXAIFunction {FunctionName} is queued for non-blocking human review as request {RequestId}.", functionName, gate.RequestId);

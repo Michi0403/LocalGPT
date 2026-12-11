@@ -37,7 +37,7 @@ public sealed class PublishWhisperTranscriptFunction(ILocalAiRuntimeService runt
           },
           "additionalProperties":false
         }
-        """);
+        """) { WorkbenchOnly = true };
 
     /// <inheritdoc />
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request,

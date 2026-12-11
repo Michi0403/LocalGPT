@@ -355,7 +355,8 @@ namespace LocalGPT
                 builder.Services.AddSingleton<DxAiFunctionCatalogSynchronizationGate>();
                 builder.Services.AddScoped<IDxAiFunctionCatalogService, DxAiFunctionCatalogService>();
                 builder.Services.AddScoped<IDxAiFunctionInvocationAuditService, DxAiFunctionInvocationAuditService>();
-                builder.Services.AddScoped<IDxAiFunctionWorkbenchService, DxAiFunctionWorkbenchService>();
+                builder.Services.AddScoped<DxAiFunctionWorkbenchService>();
+                builder.Services.AddScoped<IDxAiFunctionWorkbenchService>(services => services.GetRequiredService<DxAiFunctionWorkbenchService>());
                 builder.Services.AddScoped<ICouncilDxFunctionOrchestrator, CouncilDxFunctionOrchestrator>();
                 builder.Services.AddScoped<IPublicServiceMethodInvoker, PublicServiceMethodInvoker>();
                 builder.Services.AddScoped<IPublicServiceMethodDirectoryService, PublicServiceMethodDirectoryService>();
