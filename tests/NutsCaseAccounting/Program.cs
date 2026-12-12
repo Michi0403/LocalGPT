@@ -125,6 +125,7 @@ else if (args is ["--guest-outcomes", var outcomeDirectory])
     await new GuestOutcomeQualification().RunAsync(Path.GetFullPath(outcomeDirectory));
 else if (args.Length == 0)
 {
+    await new TrainingFeedbackQualification().VerifyAsync();
     var faultDirectory = Directory.CreateTempSubdirectory("nuts-stream-faults-");
     try { await new BenchmarkFaultQualification(faultDirectory.FullName).VerifyAsync(); }
     finally { faultDirectory.Delete(recursive: true); }

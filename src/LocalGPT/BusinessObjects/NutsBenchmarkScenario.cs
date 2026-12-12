@@ -83,4 +83,16 @@ public sealed record NutsRoleEvidence(
 
     /// <summary>Total elapsed time for all passed cases in this role and profile.</summary>
     public long? PassedCaseMilliseconds { get; init; }
+
+    /// <summary>Subset of capability gaps with unusable JSON. Null when the report predates this distinction.</summary>
+    public IReadOnlyList<string>? InvalidFormatCases { get; init; }
+
+    /// <summary>Subset of capability gaps where a JSON object was scored and failed its content check.</summary>
+    public IReadOnlyList<string>? WrongContentCases { get; init; }
+
+    /// <summary>A same-run alternative to retest on fresh cases. This never changes the assigned route.</summary>
+    public NutsFormatRecovery? FormatRecovery { get; init; }
 }
+
+/// <summary>Matched malformed cases solved under another budget without losing an existing success.</summary>
+public sealed record NutsFormatRecovery(string ProfileName, int ContextTokens, int OutputTokens, int RecoveredCases);
