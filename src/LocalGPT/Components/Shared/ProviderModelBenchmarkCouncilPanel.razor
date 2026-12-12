@@ -42,7 +42,14 @@
         <label>Held-out reviewer qualification run ID (optional)
             <DxTextBox @bind-Text="nativeQualificationId" />
         </label>
-        <DxButton Enabled="@(!isBusy && Models.Count > 0)" Click="RunNativeAsync">Run scenario through native Council</DxButton>
+        @{
+            var nativeSubjectCount = Models.Count(model => model.CanRunNativeAssessment);
+        }
+        @if (nativeSubjectCount < Models.Count)
+        {
+            <p>@nativeSubjectCount of @Models.Count selected models can participate in native Council. The assessment lists the excluded routes in its summary.</p>
+        }
+        <DxButton Enabled="@(!isBusy && nativeSubjectCount > 0)" Click="RunNativeAsync">Run scenario through native Council</DxButton>
         <label>Stored native assessment ID
             <DxTextBox @bind-Text="nativeLookupId" />
         </label>

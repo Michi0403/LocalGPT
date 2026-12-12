@@ -25,6 +25,8 @@ The installed PublisherStudio AI Assist sent an ordinary verified Excel workbook
 
 The RTX Goal produced the exact expected sheet name, headers, counts and SUM(B2:B3). Its ordinary send approval ends in `45FD7A65`. This passes proposal inspection. Crediting a completed user task still requires signed delivery and reopen of that exact workbook. The owner-profile pinned Whisper installation has approval ID ending in `445B3227` and operation ID ending in `42DB61F4`.
 
+The corrected local 7B run also produced the two expected numeric quantities and SUM. Its separate send approval ends in `BE00644E`. One send to the named QA editor is sufficient for the delivery check.
+
 The new workbook integration records parser outcomes only when a unique error-free Council step supplied the final proposal and learning is permitted. The regression exercised both outcomes, attributed the exact route, deduplicated replay, honored opt-out, trained an approved candidate, and refused promotion with a code-output evaluator. The Release build and the Council learning suite passed. A live, held-out comparison of ordinary orchestration, fixed guidance and learned routing with equal budgets remains open. [ACORN workbook evidence integration](https://github.com/Michi0403/LocalGPT/commit/f719c560)
 
 ## NUTS model coverage
@@ -44,6 +46,10 @@ Both apps passed their individual release checksums. The two releases contain di
 ## All-host workbook proposal scenario
 
 The [two-case scenario](NUTS-ACORN-WORKBOOK-STOCK-V1.json) was committed before dispatch. It tests opposite stock movements with exact typed cells, row order and a native SUM descriptor. The expected values stay in the scorer. The installed Chat UI selected all 171 routes and submitted the scenario with one profile per admitted route, 4,096 context and 256 output tokens. Run `8fd6323b-fdeb-48b8-961e-d1cd8747578f` admitted 160 routes for 320 case slots. This is a development screen of proposals. Full receiver acceptance requires signed delivery and independent readback.
+
+The installed **Run scenario through native Council** action rejected the selection of 171 routes as a whole. Removing all 11 specialist-only routes in the model picker allowed assessment `d64a969f-bca5-41d6-a060-c70353ee2f4a` to start with 160 selected routes. Both cases failed before any provider turn. The transcript identified the missing workflow role `Every council member` in the supplied Spreadsheet Team. The native summary recorded all 320 outcomes as unmeasured. These are configuration failures, so they contribute no model answer or evidence of learned improvement.
+
+The earlier release workflow passed all three jobs, including Windows setup and the unsigned Apple silicon DMG/PKG. The combined source has a [separate release workflow](https://github.com/Michi0403/LocalGPT/actions/runs/48907571504).
 
 ## Completed RTX 3060 roster
 

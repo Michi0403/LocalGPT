@@ -94,6 +94,8 @@ public sealed class ProviderModelReference
     public bool CanParticipateInChat =>
         !ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) ||
         Capabilities.Length == 0 || Capabilities.Contains("completion", StringComparer.OrdinalIgnoreCase);
+
+    internal bool CanRunNativeAssessment => SupportsBenchmark && CanParticipateInChat;
     /// <summary>
     /// Gets or sets the details value that forms part of the provider model reference state consumed or produced by the surrounding workflow.
     /// </summary>

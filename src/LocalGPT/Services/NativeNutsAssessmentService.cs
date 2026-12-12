@@ -31,8 +31,10 @@ public sealed class NativeNutsAssessmentService(
     private sealed record Manifest(int Schema, string Execution, Guid AssessmentId, NutsBenchmarkScenarioIdentity NutsScenarioIdentity,
         NutsBenchmarkScenario Scenario, Dictionary<string, OrganicCouncilTeamDefinition> Teams, List<CaseRun> Cases,
         string[] SubjectRoutes, string[] ReviewerRoutes, Guid? QualificationRun, int MaximumReviewers, int RequiredIndependentReviews,
-        int ContextTokens, int OutputTokens, int TimeoutSeconds, Dictionary<string, string>? RouteRevisions = null);
-
+        int ContextTokens, int OutputTokens, int TimeoutSeconds, Dictionary<string, string>? RouteRevisions = null)
+    {
+        public string[] ExcludedSubjectRoutes { get; init; } = [];
+    }
 
     internal async Task<Result> LoadAsync(Guid id, CancellationToken token)
     {
@@ -89,8 +91,11 @@ public sealed class NativeNutsAssessmentService(
         IReadOnlyList<ProviderModelReference> reviewers, Guid? qualificationRun, int maxReviewers, int requiredReviews,
         int context, int output, int timeout, Func<CaseRun, Task> onStart, CancellationToken cancellationToken)
     {
-        if (subjects.Count == 0 || subjects.Any(model => !model.SupportsBenchmark || !model.CanParticipateInChat))
-            throw new ArgumentException("Select chat-capable provider routes for every native participant.");
+        var excluded = subjects.Where(model => !model.CanRunNativeAssessment).Select(model => model.SelectionKey).ToArray();
+        subjects = subjects.Where(model => model.CanRunNativeAssessment).ToArray();
+        if (subjects.Count == 0)
+            throw new ArgumentException("Select at least one chat-capable benchmark model for native Council.");
+        reviewers = reviewers.Where(model => model.CanRunNativeAssessment).ToArray();
         var metadata = new ProviderModelBenchmarkReport();
         var scenario = assessment.Freeze(definition, metadata);
         await assessment.ValidateRolesAsync(scenario, cancellationToken).ConfigureAwait(false);
@@ -115,7 +120,7 @@ public sealed class NativeNutsAssessmentService(
         }
         var manifest = new Manifest(2, "NativeCouncil", id, metadata.NutsScenarioIdentity!, scenario, frozenTeams, plan,
             subjects.Select(model => model.SelectionKey).ToArray(), reviewers.Select(model => model.SelectionKey).ToArray(),
-            qualificationRun, maxReviewers, requiredReviews, context, output, timeout, revisions);
+            qualificationRun, maxReviewers, requiredReviews, context, output, timeout, revisions) { ExcludedSubjectRoutes = excluded };
         await WriteOnceAsync(folder, "manifest", manifest, cancellationToken).ConfigureAwait(false);
         return await ExecuteAsync(manifest, subjects, reviewers, calibration, onStart, cancellationToken).ConfigureAwait(false);
     }
@@ -149,9 +154,10 @@ public sealed class NativeNutsAssessmentService(
             await JsonSerializer.SerializeAsync(stream, new
             {
                 SchemaVersion = 1, manifest.Execution, manifest.AssessmentId, manifest.NutsScenarioIdentity,
-                manifest.SubjectRoutes, manifest.ReviewerRoutes, manifest.RouteRevisions, manifest.QualificationRun, manifest.MaximumReviewers,
+                manifest.SubjectRoutes, manifest.ExcludedSubjectRoutes, manifest.ReviewerRoutes, manifest.RouteRevisions, manifest.QualificationRun, manifest.MaximumReviewers,
                 manifest.RequiredIndependentReviews, manifest.ContextTokens, manifest.OutputTokens, manifest.TimeoutSeconds,
                 PlannedCases = manifest.Cases.Count, PlannedSubjectCases = planned, MeasuredSubjectCases = measured,
+                ExcludedSubjectCases = (long)manifest.ExcludedSubjectRoutes.Length * manifest.Cases.Count,
                 UnmeasuredSubjectCases = planned - measured, result.Cases
             }, cancellationToken: token).ConfigureAwait(false);
             stream.Position = 0;
