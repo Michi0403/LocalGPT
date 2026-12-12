@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 12:29 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 12:32 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 3,621 / 56,800 | 1 | 1361 Correct, 13 ProviderHttpFailure, 103 RepetitionStopped, 5 TimedOut, 2139 WrongAnswer |
+| Full NUTS | 3,784 / 56,800 | 0 | 1457 Correct, 13 ProviderHttpFailure, 103 RepetitionStopped, 5 TimedOut, 2206 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -29,7 +29,7 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `functiongemma:270m` | 0 | 355 | 0 | 0 | 0 | 355 |
 | Mac | `gemma2:27b` | 290 | 65 | 0 | 0 | 0 | 355 |
 | Mac | `gemma2:2b` | 150 | 204 | 1 | 0 | 0 | 355 |
-| Mac | `gemma2:9b` | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma2:9b` | 139 | 95 | 0 | 0 | 0 | 234 |
 
 ## Full NUTS by requested profile
 
@@ -88,6 +88,9 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `gemma2:2b` | 25088 | 800 | 30 | 41 | 0 | 0 | 0 | 71 |
 | Mac | `gemma2:2b` | 32768 | 1024 | 30 | 40 | 1 | 0 | 0 | 71 |
 | Mac | `gemma2:9b` | 2048 | 128 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma2:9b` | 9728 | 352 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma2:9b` | 17408 | 576 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma2:9b` | 25088 | 800 | 10 | 11 | 0 | 0 | 0 | 21 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
