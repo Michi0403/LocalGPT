@@ -271,3 +271,11 @@ The audit found 20 exact answers, 42 responses without one usable JSON object, o
 For the next held-out ACORN comparison, measure schema validity, arithmetic, formula representation and signed receiver acceptance separately. A targeted retry can explain which structural check failed without disclosing the expected quantities. Keep its extra provider call in the budget. The above results give a baseline for testing that intervention. They do not establish learned improvement.
 
 At that checkpoint, the two still-running native assessments had 279 logged request assemblies including recovery, all at 2,662 context tokens. Neither case had a final receipt. Both owner actions were still pending.
+
+## Native proposal evaluation completed on both hosts
+
+The [native per-route audit](VALIDATION-20261212-NUTS-NATIVE-RESULTS.md) reconciled both completed transcripts and all 257 answer digests. The 320 route cases yielded 6 correct, 108 incorrect, 143 invalid and 63 unmeasured outcomes. All six correct proposals were for outgoing stock. Neither coordinator returned a qualifying result. The original interrupted incoming dispatch remains unscored. No learned improvement or delivery is credited.
+
+The [direct snapshot](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md) at 04:31 UTC reached 160 of 320 workbook cases and 168 of 297 Mac comparison cases. Five Mac routes solved both workbook cases, including `qwen3.8:27b`. Native and direct results use different effective budgets.
+
+The full NUTS run finished all 355 cases for Mac `deepscaler:1.5b-preview-q4_K_M`. It recorded 22 correct, 307 wrong, 12 repetition stops, one timeout and 13 HTTP failures. All 13 failures occurred in tasks 59–71 of the 25,088 context and 800 output profile. The installed launcher log showed 13 consecutive Ollama HTTP 500 compute errors for that model. The first request began at 03:42:19.536 UTC and the last completed within the same second. The next 32,768 context and 1,024 output profile had no HTTP failures. The evidence does not establish a memory failure for this incident. Keep this burst separate from the earlier explicit Metal memory error. For future sweeps, test a bounded per-host backoff on consecutive server errors, preserving the original failures and recording any retries separately.
