@@ -3,6 +3,11 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LocalGPT.Interfaces;
+using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.Logging;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using LocalGPT.WireProtocol;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,6 +48,7 @@ await using var app = LocalGPT.Program.BuildWebApp([]);
 if (workbookRecoveryOnly)
 {
     await new WorkbookGoalRecovery().VerifyAsync(app.Services);
+    await CheckFinalLogAsync(app.Services);
     return 0;
 }
 var security = app.Services.GetRequiredService<IOneWireRuntimeSecurityService>();
@@ -109,7 +115,25 @@ if (!await security.RevokeTrustAsync(ticket.PeerId) ||
     await security.RenewTrustAsync(ticket.PeerId, ticket.Fingerprint, Totp(encodedSeed), 10080))
     throw new InvalidOperationException("Revoked trust could be restored by renewal.");
 Console.WriteLine("Passed saved-key 1-Wire renewal, seven-day validity, and rejection of invalid MFA, changed fingerprints and revoked trust.");
+await CheckFinalLogAsync(app.Services);
 return 0;
+
+static async Task CheckFinalLogAsync(IServiceProvider services)
+{
+    const string category = "QA.OneWire.FinalFlush";
+    var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(category);
+    var drain = services.GetServices<IHostedService>().OfType<DatabaseLoggerShutdown>().Single();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    var marker = Guid.NewGuid().ToString("N");
+    logger.LogWarning("Final test record {Marker}", marker);
+    await drain.StopAsync(timeout.Token);
+    await drain.StopAsync(timeout.Token);
+    await using var db = await services.GetRequiredService<IDbContextFactory<LocalGptMemoryDbContext>>()
+        .CreateDbContextAsync(timeout.Token);
+    if (await db.ApplicationLogs.CountAsync(row => row.Category == category && row.Message.Contains(marker), timeout.Token) != 1)
+        throw new InvalidOperationException("The final queued record was missing or duplicated after shutdown.");
+    Console.WriteLine("Passed database logger final record persistence and repeated shutdown.");
+}
 
 static bool UnderProfile(string root, string path)
 {
