@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 13:36 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 14:32 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 6,458 / 56,800 | 1 | 2731 Correct, 13 ProviderHttpFailure, 103 RepetitionStopped, 5 TimedOut, 3606 WrongAnswer |
+| Full NUTS | 6,801 / 56,800 | 1 | 2969 Correct, 13 ProviderHttpFailure, 106 RepetitionStopped, 5 TimedOut, 3708 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -37,7 +37,8 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `gemma3:4b` | 215 | 140 | 0 | 0 | 0 | 355 |
 | Mac | `gemma3n:e2b` | 150 | 205 | 0 | 0 | 0 | 355 |
 | Mac | `gemma3n:e4b` | 190 | 165 | 0 | 0 | 0 | 355 |
-| Mac | `gemma4:12b` | 48 | 20 | 0 | 0 | 0 | 68 |
+| Mac | `gemma4:12b` | 247 | 105 | 3 | 0 | 0 | 355 |
+| Mac | `gemma4:26b` | 39 | 17 | 0 | 0 | 0 | 56 |
 
 ## Full NUTS by requested profile
 
@@ -135,7 +136,12 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `gemma3n:e4b` | 17408 | 576 | 38 | 33 | 0 | 0 | 0 | 71 |
 | Mac | `gemma3n:e4b` | 25088 | 800 | 38 | 33 | 0 | 0 | 0 | 71 |
 | Mac | `gemma3n:e4b` | 32768 | 1024 | 38 | 33 | 0 | 0 | 0 | 71 |
-| Mac | `gemma4:12b` | 2048 | 128 | 48 | 20 | 0 | 0 | 0 | 68 |
+| Mac | `gemma4:12b` | 2048 | 128 | 50 | 21 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:12b` | 9728 | 352 | 50 | 20 | 1 | 0 | 0 | 71 |
+| Mac | `gemma4:12b` | 17408 | 576 | 48 | 23 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:12b` | 25088 | 800 | 50 | 20 | 1 | 0 | 0 | 71 |
+| Mac | `gemma4:12b` | 32768 | 1024 | 49 | 21 | 1 | 0 | 0 | 71 |
+| Mac | `gemma4:26b` | 2048 | 128 | 39 | 17 | 0 | 0 | 0 | 56 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -179,6 +185,20 @@ The ten Mac routes for Gemma 2, Gemma 3 and Gemma 3n completed 3,550 scored case
 Gemma 3 12B and 27B both solved 56 of 71 per profile. Their summed task times over 355 cases each were 11.73 and 24.67 minutes respectively. The 12B route is a reasonable starting point for a future held-out comparison, with 27B as a verifier candidate. Six recoveries are possible in hindsight in each direction. These timing observations include other activity on the Mac. No learned selector was exercised.
 
 The installed launcher reported 71 provider usage entries per requested context for each of those two Gemma 3 models. At 2,048 context both hit the 128 output limit once. At 32,768 context their largest outputs were 872 and 313 respectively, with no change in correct sets. For Gemma 4 12B the first 63 logged calls at 2,048 allocated context included 62 outputs above the nominal visible limit of 128, three at 2,176. The installed policy adds a 2,048 thinking reserve on that route. These are aggregate provider counts without task IDs. They cannot establish visible answer length or individual causes of failure. Keep the separately observed native Council turn context of 2,662 distinct from its 4,096 maximum and these direct profiles.
+
+### Gemma 4 12B on the Mac
+
+All 355 planned cases have final verdicts. The same 47 of 71 task ordinals passed at all five settings, and 50 passed at least once. None of the larger requested profiles recovered a missed case from the smallest profile. Two profiles lost previously correct answers. There is no measured reason here to escalate the budget on this route.
+
+| Requested context / visible output | Correct | Repetition stopped | Attempts | Summed minutes | Provider usage records | Median output | At combined limit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,048 / 128 | 50 | 0 | 72 | 10.89 | 71 | 203 | 3 at 2,176 |
+| 9,728 / 352 | 50 | 1 | 72 | 10.00 | 70 | 202 | 3 at 2,400 |
+| 17,408 / 576 | 48 | 0 | 71 | 10.42 | 71 | 217 | 4 at 2,624 |
+| 25,088 / 800 | 50 | 1 | 72 | 11.30 | 70 | 200 | 3 at 2,848 |
+| 32,768 / 1,024 | 49 | 1 | 74 | 13.23 | 70 | 200 | 3 at 3,072 |
+
+Attempts and elapsed time come from the task files. Each row has 71 final verdicts. The installed launcher reported 352 aggregate usage records for this model across these contexts, compared with 361 recorded task attempts. These populations cannot be joined per task. The first 71 provider records at 2,048 allocated context included 70 outputs above the nominal visible limit of 128, consistent with the separate thinking allowance. Provider output counts alone cannot diagnose a format error or determine which task reached a limit. Keep the native Council results separate.
 
 ### Candidate packaging checkpoint
 
