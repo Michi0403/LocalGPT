@@ -19,6 +19,11 @@ internal static class WorkbookProposalReceipts
         var workbookFlag = typeof(MultiModelCouncilRequest).GetProperty("PrepareVerifiedWorkbook", members)!;
         var dataset = new List<NutsDatasetSelection>();
         string[] texts = ["""{ "sheetName":"Inventory", "rows":[["Oak",3]] }""", "Cells are ready.", """{ "sheetName":"Hours", "rows":[["Mon",8]] }"""];
+        bool Accepts(string answer) => (bool)parse.Invoke(policy, [new MultiModelCouncilResult { FinalAnswer = answer }, null])!;
+        if (!Accepts($"``` JSON  \r\n{texts[0]}\r\n  ```") || Accepts("```json\n```") ||
+            Accepts($"```python\n{texts[0]}\n```") || Accepts($"Here is the result\n{texts[0]}") ||
+            Accepts($"```json\n{texts[0]}\n```\n```json\n{texts[2]}\n```"))
+            throw new InvalidDataException("A workbook proposal must be one complete object or one unambiguous JSON fence.");
         for (var index = 0; index < texts.Length; index++)
         {
             var model = index == 1 ? "B" : "A";

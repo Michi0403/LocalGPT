@@ -61,9 +61,18 @@ public sealed class AcornWorkbookPolicy
         if (string.IsNullOrWhiteSpace(answer))
             return false;
         var text = answer.Trim();
-        var firstLineEnd = text.IndexOf('\n');
-        if (firstLineEnd > 0 && text[..firstLineEnd].TrimEnd('\r') is "```json" or "```" && text.EndsWith("\n```", StringComparison.Ordinal))
-            text = text[(firstLineEnd + 1)..^4];
+        if (text.StartsWith("```", StringComparison.Ordinal))
+        {
+            var firstLineEnd = text.IndexOf('\n');
+            var lastLineStart = text.LastIndexOf('\n');
+            if (firstLineEnd < 3 || lastLineStart <= firstLineEnd ||
+                text[(lastLineStart + 1)..].Trim() != "```")
+                return false;
+            var language = text[3..firstLineEnd].Trim();
+            if (language.Length != 0 && !language.Equals("json", StringComparison.OrdinalIgnoreCase))
+                return false;
+            text = text[(firstLineEnd + 1)..lastLineStart];
+        }
 
         try
         {
