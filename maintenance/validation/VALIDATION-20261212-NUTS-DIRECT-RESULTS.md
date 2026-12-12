@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 22:42 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 23:46 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 13,935 / 56,800 | 1 | 7057 Correct, 13 ProviderHttpFailure, 109 RepetitionStopped, 5 TimedOut, 6751 WrongAnswer |
+| Full NUTS | 14,232 / 56,800 | 1 | 7319 Correct, 13 ProviderHttpFailure, 109 RepetitionStopped, 5 TimedOut, 6786 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -58,7 +58,8 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `mistral:7b` | 190 | 165 | 0 | 0 | 0 | 355 |
 | Mac | `ornith-1.5:35b` | 290 | 65 | 0 | 0 | 0 | 355 |
 | Mac | `ornith-1.5:9b` | 295 | 60 | 0 | 0 | 0 | 355 |
-| Mac | `ornith:35b` | 79 | 11 | 0 | 0 | 0 | 90 |
+| Mac | `ornith:35b` | 315 | 40 | 0 | 0 | 0 | 355 |
+| Mac | `ornith:9b` | 26 | 6 | 0 | 0 | 0 | 32 |
 
 ## Full NUTS by requested profile
 
@@ -262,7 +263,11 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `ornith-1.5:9b` | 25088 | 800 | 59 | 12 | 0 | 0 | 0 | 71 |
 | Mac | `ornith-1.5:9b` | 32768 | 1024 | 59 | 12 | 0 | 0 | 0 | 71 |
 | Mac | `ornith:35b` | 2048 | 128 | 63 | 8 | 0 | 0 | 0 | 71 |
-| Mac | `ornith:35b` | 9728 | 352 | 16 | 3 | 0 | 0 | 0 | 19 |
+| Mac | `ornith:35b` | 9728 | 352 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `ornith:35b` | 17408 | 576 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `ornith:35b` | 25088 | 800 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `ornith:35b` | 32768 | 1024 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `ornith:9b` | 2048 | 128 | 26 | 6 | 0 | 0 | 0 | 32 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -450,6 +455,14 @@ Across five profiles, `ornith-1.5:35b` solved the same 58 of 71 tasks each time 
 The launcher recorded 71 calls per allocated context for each model. Median output stayed at 91 tokens for 35B and 92 for 9B. At each of the four larger settings three 35B calls reached the combined output limit including thinking. The 9B maximum stayed at 464. These are aggregate measurements without task attribution.
 
 Applying the earlier format rule to saved 35B replies selected tasks 1, 3, 17 and 50 at every setting. On those four, 9B recovered two and Inkling 2 Mini recovered all four. That gives 60/71 and 62/71 respectively in offline replay, with no correct answers displaced. At 9,728 / 352 the recorded task times sum to 5.58 minutes for 35B alone, 6.27 with 9B fallback and 6.93 with Inkling fallback. Live switching and queue costs remain unmeasured. Test this rule on independent tasks before attributing a gain to ACORN. The five profiles repeat the same four opportunities.
+
+### Ornith 35B on the Mac
+
+At the first 40 complete routes, `ornith:35b` led the direct test with 315/355, followed by `inkling-2-mini:latest` with 300/355. These are five runs of the same 71 tasks. Ornith solved the same 63 in every profile and took 80.05 minutes summed across all 355 attempts. Compared with `ornith-1.5:35b` at 28.10 minutes, 56 tasks passed on both, seven only on Ornith, two only on Ornith 1.5 and six on neither. The separate workbook assessment recorded invalid format on both Ornith 35B cases. Keep task-specific qualification separate.
+
+The launcher recorded 71 calls at each allocated context, with 624 median output tokens throughout. Peak output was 1,925 at 2,048 context. At the four larger allocations, respectively two, one, one and one calls reached the combined generation limit including thinking. The aggregates do not identify individual tasks.
+
+Of 40 wrong answers, seven failed the format check and 33 passed it. Task 14 failed the check at every setting. Task 45 failed it only at 2,048 / 128 and 9,728 / 352. The larger profiles returned well-formed wrong answers for task 45. An offline replay that consulted Inkling only after an invalid format therefore recovered two tasks at each smaller setting and one at each larger setting. This gives 65/71 using two fallback calls or 64/71 using one. A lower format error count hid a content error and removed a useful retry opportunity. Include this case when testing a semantic verifier. Keep the 63/71 direct scores unchanged and reserve independent cases for measuring learned decisions.
 
 ### Candidate packaging checkpoint
 
