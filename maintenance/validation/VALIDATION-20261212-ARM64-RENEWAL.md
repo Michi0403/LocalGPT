@@ -255,3 +255,19 @@ At 02:24 UTC the [direct route tables](VALIDATION-20261212-NUTS-DIRECT-RESULTS.m
 At the same snapshot both native cases still lacked final receipts. The 201 logged request assemblies all used 2,662 context tokens. Alongside the 12 earlier RTX provider failures, one Mac `gemma4:e4b` attempt reported HTTP 500 because the MLX Metal command buffer ran out of memory. A later host sample showed roughly 8 GiB of swap in use on this 32 GiB Mac. Memory pressure subsequently returned to normal with the original apps and test process still running. This observation establishes an allocation failure, without identifying which concurrent workload triggered it. Compare smaller and larger candidates at matched effective budgets and track peak memory alongside task outcomes.
 
 The two Ornith results are development data. They establish candidates for a held-out comparison only. The owner-profile pinned Whisper installation and the one corrected RTX workbook send still awaited approval. There is no fresh signed receipt, verified reopen or promotion of a learned routing policy from this checkpoint.
+
+## Workbook failure analysis across 64 Mac routes
+
+The 03:23 UTC [snapshot](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md) covers 128 direct proposals. Four routes solved both movements. The newly verified `qwen2.5-coder:14b` and `qwen3-coder:30b` joined both Ornith 1.5 routes. Each new pair took one attempt per case and independently matched the frozen sheet names, rows, numeric quantities and typed SUM range. Across all 64 routes, 6 incoming and 14 outgoing cases passed. The two prompts differ in wording as well as movement direction, so the difference cannot be attributed to movement direction alone.
+
+The audit found 20 exact answers, 42 responses without one usable JSON object, one repetition stop and 65 wrong objects. The table assigns each wrong object to the first failing row check. Other mistakes, including incorrect sheet names, can coexist.
+
+| First row check that failed | Objects | Detail |
+| --- | ---: | --- |
+| Required four-row shape | 40 | 17 lacked the rows property, 15 had fewer rows and 8 had extra rows. |
+| Aster and Poppy rows | 16 | All had quantity errors. Aster was wrong in 4 and Poppy in 14, with 2 wrong on both. |
+| Total row | 9 | Eight matched everything except the last row. Four of those eight used SUM formula text directly or inside the sum field. |
+
+For the next held-out ACORN comparison, measure schema validity, arithmetic, formula representation and signed receiver acceptance separately. A targeted retry can explain which structural check failed without disclosing the expected quantities. Keep its extra provider call in the budget. The above results give a baseline for testing that intervention. They do not establish learned improvement.
+
+At that checkpoint, the two still-running native assessments had 279 logged request assemblies including recovery, all at 2,662 context tokens. Neither case had a final receipt. Both owner actions were still pending.
