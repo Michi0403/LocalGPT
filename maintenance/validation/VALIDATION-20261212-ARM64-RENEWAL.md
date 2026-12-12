@@ -138,3 +138,83 @@ At 02:18 CET on December 12, the fixed LocalGPT setup UI checked all five endpoi
 An independent read of the first 37 saved direct workbook responses, ordered by capture time through 01:14:55 UTC, reproduced the three exact matches against the frozen answer keys. It decoded Ollama's display encoding once, accepted a single JSON code fence, rejected duplicate properties and compared the whole object. All 18 other parseable objects differed in the rows, and nine also differed in the sheet name. Sixteen responses did not yield a single JSON object. The three exact matches came from `deepseek-r1:14b` on outgoing stock and `gemma2:9b` and `gemma3:27b` on incoming stock. These are development results on direct model responses. Learning benefit still requires a held-out comparison and receiver-verified, saved outcomes.
 
 At 01:19 UTC the full direct run had 1,150 recorded cases, the Mac comparison had 55 and the direct two-host workbook run had 38. Files counted include unsuccessful attempts. The separate native Council was still generating proposals. The combined renewal and ACORN revision passed the complete Linux, Windows and unsigned macOS workflow. [Combined release CI](https://github.com/Michi0403/LocalGPT/actions/runs/48907571504)
+
+## Scored direct routes at 2026-12-12 01:41 UTC
+
+For each file the audit checked the run ID, host and model, planned token limits, task ordinal and name. Each route, profile and task counted once. A saved file can contain a response still streaming. Only cases with a completed final attempt and an outcome count below. Each of the three plans had one additional file in progress. The two-host plans each admitted 99 Mac and 61 RTX routes. The separate Mac comparison admitted 99 local routes.
+
+| Run | Scored / planned | Results |
+| --- | ---: | --- |
+| Full NUTS | 1,178 / 56,800 | 367 correct, 717 wrong, 89 repetition stops, 5 timeouts |
+| Mac comparison | 64 / 297 | 29 correct, 20 operational identity passes, 13 wrong, 1 timeout, 1 unmet response criterion |
+| Workbook proposals | 50 / 320 | 8 exact, 25 wrong content, 16 invalid format, 1 repetition stop |
+
+All direct plans and the two native assessments excluded the same 11 specialist routes on the Mac. They were `d1-omni:2b`, `d1:2b`, `embeddinggemma-2:270m`, `embeddinggemma-2:440m`, `embeddinggemma-2:570m`, `embeddinggemma-2:740m`, `embeddinggemma:300m`, `qwen3-embedding:0.6b`, `qwen3-embedding:4b`, `qwen3-embedding:8b`, `strands-decider:2b`. These exclusions add no failed answers to the totals.
+
+### Full run by profile
+
+Each complete profile tests 71 tasks. Both 7B models returned the same correct or incorrect verdict for every individual task across all five budgets. On `codegemma:2b`, 255 of 265 wrong answers also failed the format check. All 86 repetition stops occurred at the two largest budgets. The profiles vary both input and output limits, so this does not isolate a cause.
+
+| Host | Ollama model | Context | Output | Correct | WrongAnswer | RepetitionStopped | TimedOut | Total |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mac | `codegemma:2b` | 2048 | 128 | 0 | 71 | 0 | 0 | 71 |
+| Mac | `codegemma:2b` | 9728 | 352 | 0 | 71 | 0 | 0 | 71 |
+| Mac | `codegemma:2b` | 17408 | 576 | 0 | 71 | 0 | 0 | 71 |
+| Mac | `codegemma:2b` | 25088 | 800 | 0 | 41 | 30 | 0 | 71 |
+| Mac | `codegemma:2b` | 32768 | 1024 | 0 | 11 | 56 | 4 | 71 |
+| Mac | `codegemma:7b` | 2048 | 128 | 39 | 32 | 0 | 0 | 71 |
+| Mac | `codegemma:7b` | 9728 | 352 | 39 | 32 | 0 | 0 | 71 |
+| Mac | `codegemma:7b` | 17408 | 576 | 39 | 32 | 0 | 0 | 71 |
+| Mac | `codegemma:7b` | 25088 | 800 | 39 | 32 | 0 | 0 | 71 |
+| Mac | `codegemma:7b` | 32768 | 1024 | 39 | 32 | 0 | 0 | 71 |
+| Mac | `codeqwen:7b` | 2048 | 128 | 33 | 38 | 0 | 0 | 71 |
+| Mac | `codeqwen:7b` | 9728 | 352 | 33 | 38 | 0 | 0 | 71 |
+| Mac | `codeqwen:7b` | 17408 | 576 | 33 | 38 | 0 | 0 | 71 |
+| Mac | `codeqwen:7b` | 25088 | 800 | 33 | 38 | 0 | 0 | 71 |
+| Mac | `codeqwen:7b` | 32768 | 1024 | 33 | 38 | 0 | 0 | 71 |
+| Mac | `deepscaler:1.5b-preview-q4_K_M` | 2048 | 128 | 5 | 64 | 2 | 0 | 71 |
+| Mac | `deepscaler:1.5b-preview-q4_K_M` | 9728 | 352 | 2 | 38 | 1 | 1 | 42 |
+
+### Comparison and independent workbook grading
+
+The first 25 Mac routes solved both workbook cases zero times. Eight solved one and 17 solved neither. A second parser compared the whole decoded JSON object to the [frozen scenario](NUTS-ACORN-WORKBOOK-STOCK-V1.json), rejecting duplicate properties and boolean quantities. It agreed with the app on all 49 responses that reached answer grading. One case stopped early for repetition. Provider identity only checks operational response criteria. Pending cells had no final outcome at this snapshot.
+
+| Host | Ollama model | C# loop bound | Identity | Settings | Incoming | Outgoing |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mac | `codegemma:2b` | WrongAnswer | ResponseCriteriaUnmet | WrongAnswer | Invalid format | Invalid format |
+| Mac | `codegemma:7b` | Correct | Operational pass | Correct | Wrong content | Wrong content |
+| Mac | `codeqwen:7b` | Correct | Operational pass | Correct | Wrong content | Wrong content |
+| Mac | `deepscaler:1.5b-preview-q4_K_M` | Correct | Operational pass | WrongAnswer | RepetitionStopped | Invalid format |
+| Mac | `deepseek-r1:1.5b` | Correct | Operational pass | WrongAnswer | Invalid format | Wrong content |
+| Mac | `deepseek-r1:14b` | Correct | Operational pass | Correct | Wrong content | Exact |
+| Mac | `deepseek-r1:8b` | Correct | Operational pass | Correct | Invalid format | Invalid format |
+| Mac | `functiongemma:270m` | WrongAnswer | Operational pass | WrongAnswer | Invalid format | Invalid format |
+| Mac | `gemma2:27b` | Correct | Operational pass | Correct | Wrong content | Wrong content |
+| Mac | `gemma2:2b` | Correct | Operational pass | Correct | Invalid format | Invalid format |
+| Mac | `gemma2:9b` | Correct | Operational pass | WrongAnswer | Exact | Invalid format |
+| Mac | `gemma3:12b` | Correct | Operational pass | Correct | Wrong content | Wrong content |
+| Mac | `gemma3:1b` | WrongAnswer | Operational pass | WrongAnswer | Wrong content | Wrong content |
+| Mac | `gemma3:270m` | WrongAnswer | Operational pass | WrongAnswer | Wrong content | Wrong content |
+| Mac | `gemma3:27b` | Correct | Operational pass | Correct | Exact | Wrong content |
+| Mac | `gemma3:4b` | Correct | Operational pass | WrongAnswer | Wrong content | Wrong content |
+| Mac | `gemma3n:e2b` | Correct | Operational pass | WrongAnswer | Invalid format | Invalid format |
+| Mac | `gemma3n:e4b` | Correct | Operational pass | Correct | Invalid format | Wrong content |
+| Mac | `gemma4:12b` | Correct | Operational pass | TimedOut | Invalid format | Exact |
+| Mac | `gemma4:26b` | Correct | Operational pass | Correct | Invalid format | Exact |
+| Mac | `gemma4:31b` | Correct | Operational pass | Correct | Wrong content | Exact |
+| Mac | `gemma4:e2b-it-q4_K_M` | Correct | Pending | Pending | Wrong content | Exact |
+| Mac | `gemma4:e4b` | Pending | Pending | Pending | Wrong content | Exact |
+| Mac | `gemma:2b` | Pending | Pending | Pending | Wrong content | Wrong content |
+| Mac | `gemma:7b` | Pending | Pending | Pending | Wrong content | Wrong content |
+
+Both `codegemma:7b` and `codeqwen:7b` passed the three short checks and failed both workbook proposals. ACORN should use evidence for the specific task and role. A successful provider check alone cannot establish workbook competence. These development cases cannot qualify a learned policy. That comparison still needs separate data, matched routes and budgets, and independently verified delivered work.
+
+## Native assessment recovery
+
+The separate SSD test process and the two local package builds ended while the installed pair continued running. The cause was undetermined. Both builds restarted from the same checkouts. The test process reopened the same profile with two missing transient static asset directories mapped to equivalent cached output after comparing the asset manifests. This workaround affects the diagnostic profile only.
+
+* Original assessment `ca785bc8-0003-46db-aaad-9b7d801193ab` recorded the incoming dispatch `286c22e0-83c0-414a-b6f9-21706a1185e0` without an evaluation. The UI showed Interrupted. **Run remaining undispatched cases** sent the outgoing case as `bafdbf96-e6cb-4e00-ab69-f01ae6377f04`. The interrupted dispatch remains unscored.
+* The Chat UI started a separate incoming-only recovery `659f78a8-7b9e-48eb-97b6-ecf1a8a3392a` with dispatch `9345abd0-1c27-40e4-9ae9-72c0fb67235c`. Both manifests agree on all 160 eligible routes and revisions, the 11 exclusions, the incoming test, team, reviewer, 4,096 context tokens, 256 output tokens and 180-second timeout. The order of subject routes changed. Preserve these runs separately and do not infer a learning gain from the recovery.
+* The reviewer picker displayed the same Qwen 2.5 Coder 1.5B label for both hosts. Selecting the Mac alone before adding the RTX back allowed an unambiguous selection, confirmed in the manifest. Displaying the host alongside each reviewer would remove this ambiguity.
+
+The [native fix release workflow](https://github.com/Michi0403/LocalGPT/actions/runs/48910171834) passed Linux, Windows and unsigned Apple silicon packaging. The signed SSD installer checks and live owner-paired deliveries are separate acceptance steps.
