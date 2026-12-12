@@ -20,7 +20,10 @@ The installed PublisherStudio AI Assist sent an ordinary verified Excel workbook
 
 * The automatic local `codegemma:2b` run reached six Council steps without a usable final proposal. The Goal required review and its step failed. PublisherStudio displayed Completed for the wire exchange even though there was no verified workbook (`5c3694e2-cfc3-4f3d-a4e7-bdf318c20307`).
 * A second run actually used local `codegemma:7b` because the edited model preference had not been saved. Its Goal reached NeedsVerification (`dd195389-0024-469c-9565-63a21fd3d02e`).
-* A third submission saved and used the explicit RTX `gemma4:12b` route (`b26a1ade-75ec-4f7b-b9d0-608a335feee3`). The original preference was restored after dispatch. Record the received artifact, typed cells and formula before crediting delivery.
+* A third submission saved and used the explicit RTX `gemma4:12b` route (`b26a1ade-75ec-4f7b-b9d0-608a335feee3`). Both the 7B and 12B proposals contained Aster 11, Poppy 10 and SUM(B2:B3). Both stayed unapproved. The tester intended Poppy 14, but “two were delivered” can mean either incoming or outgoing stock. These trials therefore cannot identify an arithmetic error.
+* The repeat explicitly specified receipt from the supplier and no outgoing stock, with the same frozen expectation of 11, 14 and total 25. The RTX submission was `c073f548-a048-4efe-a686-6d9ecb7d54df` and the Mac submission was `f7e98ed9-1fae-4c6d-9083-e4d83c6adf68`. The preferences were restored after dispatch. [PublisherStudio status fix and receiver test](https://github.com/Michi0403/BlazorPublisher/commit/785c8fc0)
+
+The RTX Goal produced the exact expected sheet name, headers, counts and SUM(B2:B3). Its ordinary send approval ends in `45FD7A65`. This passes proposal inspection. Crediting a completed user task still requires signed delivery and reopen of that exact workbook. The owner-profile pinned Whisper installation has approval ID ending in `445B3227` and operation ID ending in `42DB61F4`.
 
 The new workbook integration records parser outcomes only when a unique error-free Council step supplied the final proposal and learning is permitted. The regression exercised both outcomes, attributed the exact route, deduplicated replay, honored opt-out, trained an approved candidate, and refused promotion with a code-output evaluator. The Release build and the Council learning suite passed. A live, held-out comparison of ordinary orchestration, fixed guidance and learned routing with equal budgets remains open. [ACORN workbook evidence integration](https://github.com/Michi0403/LocalGPT/commit/f719c560)
 
@@ -32,13 +35,21 @@ The NUTS live-attachment fix registered the session before attaching the Chat vi
 
 The dedicated RTX base/LoRA check `d4e0aa6b-7403-41b9-9d26-2a77db949103` completed all six calls. The LoRA fixed the loop-bound answer on this comparison. Both served the identity request and missed the settings task. The two archived all57 tags still failed at provider load with HTTP 500 and `unordered_map::at: key not found`. Record the serving tag with every result.
 
-## Package identity follow-up
+## Combined build and package identity
+
+The regular Release compile check passed for the combined NUTS, ACORN, renewal and Python changes on Apple silicon. The app retained four nullable warnings and the installer console compiled without warnings. The hosted release check on the earlier release candidate passed the Linux documentation/package and Windows setup/application jobs. [Release workflow](https://github.com/Michi0403/LocalGPT/actions/runs/48902911000)
 
 Both apps passed their individual release checksums. The two releases contain different bytes under the same NuGet identities for LocalGPT.ReleasePackaging 1.1.3 and LocalGPT.WireProtocolVersion 2.1.1. The packaging helper nuspecs identify different source commits and the packaged PDFsharp dependencies have different recorded versions. Compare the source and build inputs and publish one immutable package per identity before treating the two feeds as interchangeable. No installation failure was established from that difference.
+
+## All-host workbook proposal scenario
+
+The [two-case scenario](NUTS-ACORN-WORKBOOK-STOCK-V1.json) was committed before dispatch. It tests opposite stock movements with exact typed cells, row order and a native SUM descriptor. The expected values stay in the scorer. The installed Chat UI selected all 171 routes and submitted the scenario with one profile per admitted route, 4,096 context and 256 output tokens. Run `8fd6323b-fdeb-48b8-961e-d1cd8747578f` admitted 160 routes for 320 case slots. This is a development screen of proposals. Full receiver acceptance requires signed delivery and independent readback.
 
 ## Completed RTX 3060 roster
 
 Run `1919ddb8-1b90-4a00-88b8-cedb389c7a2a` completed all 183 cases on December 12 at 00:21 UTC. The single profile used a 4,096-token context and 256 output tokens for each of the 61 routes. There were 73 correct answers, 55 operational passes, 43 wrong answers, three responses below the required criteria and nine provider HTTP failures. The identity task measures whether the provider responds. It does not grade the truth of an identity claim.
+
+Of the 61 routes, 43 answered the C# question correctly and 30 returned the expected settings. All nine HTTP failures came from three routes: both archived all57 tags and `llama3.2-vision:11b`. [Earlier diagnosis and working RTX export identities](VALIDATION-20261210-RTX-SERVING-AND-WORKBENCH.md)
 
 | Ollama model | C# loop bound | Provider identity | Structured settings |
 | --- | --- | --- | --- |
