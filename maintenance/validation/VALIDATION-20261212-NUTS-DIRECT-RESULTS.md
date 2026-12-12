@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 17:40 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 18:39 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 9,345 / 56,800 | 1 | 4527 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 4692 WrongAnswer |
+| Full NUTS | 9,568 / 56,800 | 1 | 4702 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 4740 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -45,7 +45,7 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `gemma:2b` | 65 | 290 | 0 | 0 | 0 | 355 |
 | Mac | `gemma:7b` | 170 | 185 | 0 | 0 | 0 | 355 |
 | Mac | `gpt-oss:20b` | 285 | 70 | 0 | 0 | 0 | 355 |
-| Mac | `granite4.2:8b` | 90 | 25 | 0 | 0 | 0 | 115 |
+| Mac | `granite4.2:8b` | 265 | 73 | 0 | 0 | 0 | 338 |
 
 ## Full NUTS by requested profile
 
@@ -184,7 +184,10 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `gpt-oss:20b` | 25088 | 800 | 57 | 14 | 0 | 0 | 0 | 71 |
 | Mac | `gpt-oss:20b` | 32768 | 1024 | 57 | 14 | 0 | 0 | 0 | 71 |
 | Mac | `granite4.2:8b` | 2048 | 128 | 56 | 15 | 0 | 0 | 0 | 71 |
-| Mac | `granite4.2:8b` | 9728 | 352 | 34 | 10 | 0 | 0 | 0 | 44 |
+| Mac | `granite4.2:8b` | 9728 | 352 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `granite4.2:8b` | 17408 | 576 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `granite4.2:8b` | 25088 | 800 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `granite4.2:8b` | 32768 | 1024 | 41 | 13 | 0 | 0 | 0 | 54 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -291,6 +294,14 @@ GPT-OSS and both original Gemma routes preserved their respective correct sets a
 For GPT-OSS and E4B the 2,048-context estimates included 2,176 output tokens with the thinking allowance. The observed outputs exceeded the nominal visible limit of 128 in 30 and 10 of the 71 usage records respectively. No observed output reached 2,176. These are aggregate provider observations, independent of the native Council's turn budgeting.
 
 At 9,728 / 352, GPT-OSS and DeepSeek R1 8B passed 54 tasks in common. Three more passed only on GPT-OSS, nine only on DeepSeek, and five on neither. A perfect choice in hindsight would yield 66 of 71. Test a selective fallback on held-out families with an independent verifier, charging for both generation and review. A second call on every task could spend much more for at most three extra correct answers over DeepSeek on this development set.
+
+### Granite 4.2 8B on the Mac
+
+Across its first four complete profiles, from 2,048 / 128 through 25,088 / 800, Granite 4.2 8B solved the same 56 of 71 tasks in each profile. The 284 task receipts have one attempt each. The 32,768 / 1,024 profile is excluded from this matched comparison until complete.
+
+The launcher recorded 71 provider calls for each of the four allocated contexts. Median output stayed at 291 tokens. Two calls per context hit the combined generation limit, respectively 2,176, 2,400, 2,624 and 2,848 tokens. These usage records include thinking. They cannot establish which individual tasks hit a limit.
+
+At each of the four settings, Gemma 3 12B also scored 56 of 71. The two routes passed 45 tasks in common. Each solved 11 that the other missed, leaving four unsolved by either. Choosing the better answer in hindsight covers 67 of 71. To test that opportunity, evaluate a verifier on new task families and charge both routes against the same budget. No model selection or learned gain is credited here.
 
 ### Candidate packaging checkpoint
 
