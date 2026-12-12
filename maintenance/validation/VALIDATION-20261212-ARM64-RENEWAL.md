@@ -232,3 +232,26 @@ At 01:50 UTC, 12 provider failures in the recovered process came from three RTX 
 The second LocalGPT package used [checkout fa656806](https://github.com/Michi0403/LocalGPT/commit/fa6568064aaaf46e2373ce3e7ccdd54e01314065) with the native roster fix. The arm64 app in the installer passed deep, strict code-signature verification. The version was 8.4.1 and its source stamp matched `58f439387358bcacfa1465ef063c21d37b476a06839f7a25cb77435bfefe0285`. The app contained the Hyperlight runtime manifest. The SHA-256 of LocalGPT.dll was `3a607bf06bffd874fb324e0f2831e3d321b4b6aa6e68fcd9f77f4576d0d753aa`. This payload check preceded ticket stapling.
 
 The equivalent check on the [workbook status build of PublisherStudio 5.3.1](https://github.com/Michi0403/BlazorPublisher/blob/0e1016ccebe5b120159ffad69b8dfe9296efee6f/maintenance/validation/VALIDATION-20261212-ARM64-WHISPER-RENEWAL.md) passed after notarization. Both installers had arm64 launchers. Every regular app file in the corresponding portable tar archive matched by relative path, length and SHA-256. LocalGPT matched 4,225 files and PublisherStudio matched 2,128. Neither installer added regular app files. The temporary extractions were removed.
+
+## Final signed 8.4.1 Apple silicon artifacts
+
+The release script finished under `artifacts/.renewal-rc/final-release/8.4.1` on December 12. This is the build from `fa656806` with the native roster fix. The earlier 8.4.1 package near the top of this report predates that fix.
+
+| Artifact | Accepted Apple submission | Final SHA-256 |
+| --- | --- | --- |
+| LocalGPT-8.4.1-osx-arm64-full.dmg | `c6c8a828-18c7-4217-9190-f243f4920b2e` | `c33b04680c24e764ed3651abd10e0b51137f4eb79a82015f373aad8d855527e3` |
+| LocalGPT-8.4.1-osx-arm64-full.pkg | `b8cb75c9-8683-4d5a-8671-61d441ffed86` | `c63ec50e68050e55d3b97e8cb3242b9f83e6338a16d2eb2062463b6f7679be40` |
+
+An independent check of the final directory matched all 16 SHA-256 entries. Both stapled tickets validated and the disk image passed strict signature verification. Gatekeeper accepted the installer as Notarized Developer ID. The installer service reported a trusted signing timestamp and notarization.
+
+The Hyperlight 0.19.1 Apple silicon NuGet, portable ZIP and signed app each matched their own runtime manifest for the CLI and all eight guest images. The images cover Python, .NET JIT, PowerShell, Node, QuickJS, PHP, Java and Bash. The CLI digest changed during signing and the signed app recorded the corresponding digest. All eight guest images matched across the three distributions. This verifies package integrity. It leaves guest execution as a separate test.
+
+The shared NuGet identity discrepancy persists in the final releases. The two ReleasePackaging 1.1.3 source commits have identical project trees (`8e833f35`), but differ in repository-wide build properties, targets and SDK configuration. The two WireProtocolVersion 2.1.1 project trees are also identical (`cbcd173e`). Their packaged assemblies still differ. Preserve the individual release manifests, and select one verified immutable build per package identity before publishing to a shared feed.
+
+## First direct workbook pairs and host pressure
+
+At 02:24 UTC the [direct route tables](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md) showed 15 exact proposals in 78 scored cases. The first 39 Mac routes produced four exact incoming and 11 exact outgoing proposals. Only `ornith-1.5:35b` and `ornith-1.5:9b` passed both. Each of the four saved responses completed in one attempt. A separate check parsed them, compared their entire typed objects to the frozen answers and recalculated the quantities independently. Incoming had 11 and 14, giving 25. Outgoing had 11 and 10, giving 21. All four specified the SUM range B2:B3. The totals are calculated expectations. No native workbook was opened from these direct responses.
+
+At the same snapshot both native cases still lacked final receipts. The 201 logged request assemblies all used 2,662 context tokens. Alongside the 12 earlier RTX provider failures, one Mac `gemma4:e4b` attempt reported HTTP 500 because the MLX Metal command buffer ran out of memory. A later host sample showed roughly 8 GiB of swap in use on this 32 GiB Mac. Memory pressure subsequently returned to normal with the original apps and test process still running. This observation establishes an allocation failure, without identifying which concurrent workload triggered it. Compare smaller and larger candidates at matched effective budgets and track peak memory alongside task outcomes.
+
+The two Ornith results are development data. They establish candidates for a held-out comparison only. The owner-profile pinned Whisper installation and the one corrected RTX workbook send still awaited approval. There is no fresh signed receipt, verified reopen or promotion of a learned routing policy from this checkpoint.
