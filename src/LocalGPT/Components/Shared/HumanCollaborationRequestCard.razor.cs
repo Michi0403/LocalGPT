@@ -20,6 +20,10 @@ public partial class HumanCollaborationRequestCard
     [Parameter]
     public EventCallback DecisionSaved { get; set; }
 
+    /// <summary>The saved participant displayed by the inbox. Chat can omit this when it has no profile editor.</summary>
+    [Parameter]
+    public string? ExpectedReviewer { get; set; }
+
     /// <summary>Local per-card response draft.</summary>
     private string response = string.Empty;
     /// <summary>Local per-card human decision reason.</summary>
@@ -116,9 +120,16 @@ public partial class HumanCollaborationRequestCard
         try
         {
             var profile = await Collaboration.GetProfileAsync().ConfigureAwait(false);
+            var reviewer = string.IsNullOrWhiteSpace(profile.DisplayName) ? "Human User" : profile.DisplayName.Trim();
+            if (ExpectedReviewer is not null && !string.Equals(reviewer, ExpectedReviewer, StringComparison.Ordinal))
+            {
+                statusText = "The saved participant changed. Review the current name before submitting again.";
+                await DecisionSaved.InvokeAsync().ConfigureAwait(false);
+                return;
+            }
             using var scope = HumanAmbientContext.PushHumanInteraction(
                 RuntimePolicy.GetGuid("LocalHumanProfileId"),
-                string.IsNullOrWhiteSpace(profile.DisplayName) ? "Human User" : profile.DisplayName,
+                reviewer,
                 nameof(HumanCollaborationRequestCard),
                 Request.CorrelationId,
                 Request.CouncilRunId,

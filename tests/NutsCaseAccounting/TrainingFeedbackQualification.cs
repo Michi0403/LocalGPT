@@ -64,6 +64,29 @@ internal sealed class TrainingFeedbackQualification
             throw new InvalidDataException("An ambiguous legacy receipt supplied a training signal.");
         Console.WriteLine("Passed NUTS paired recovery, regression, held-out, legacy receipt and rendered audit checks.");
         VerifyWhisperMetrics();
+        await VerifyChangedReviewerAsync();
+    }
+
+    private async Task VerifyChangedReviewerAsync()
+    {
+        var card = new LocalGPT.Components.Shared.HumanCollaborationRequestCard();
+        var type = card.GetType();
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        var reads = 0;
+        var service = FaultProxy.For<LocalGPT.Interfaces.IHumanCollaborationService>((method, _) =>
+        {
+            if (method.Name != "GetProfileAsync")
+                throw new InvalidDataException("A stale participant must never reach decision storage.");
+            reads++;
+            return Task.FromResult(new HumanCouncilParticipantProfile { DisplayName = "Second reviewer" });
+        });
+        type.GetProperty("Collaboration", flags)!.SetValue(card, service);
+        type.GetProperty("ExpectedReviewer", flags)!.SetValue(card, "First reviewer");
+        await (Task)type.GetMethod("SubmitAsync", flags)!.Invoke(card, [true])!;
+        var message = (string)type.GetField("statusText", flags)!.GetValue(card)!;
+        if (reads != 1 || !message.Contains("participant changed", StringComparison.Ordinal))
+            throw new InvalidDataException("The changed participant was not surfaced for review.");
+        Console.WriteLine("Passed stale reviewer check before any approval or deferred action.");
     }
 
     private void VerifyWhisperMetrics()

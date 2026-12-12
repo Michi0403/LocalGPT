@@ -165,13 +165,20 @@
         <Template Context="formItemContext005">
         <div class="human-inbox-section">
             <h3>Open requests (@PendingCount)</h3>
+            <p class="human-inbox-note" role="status">
+                Decisions are recorded as <strong>@SavedReviewerName</strong>.
+                @if (profileDirty && !string.Equals(profile.DisplayName?.Trim(), SavedReviewerName, StringComparison.Ordinal))
+                {
+                    <span>Save the participant profile to use the edited name for new decisions.</span>
+                }
+            </p>
             @if (PendingRequests.Count == 0)
             {
                 <p class="human-inbox-note">No approval or feedback request is waiting.</p>
             }
             @foreach (var request in PendingRequests)
             {
-                <HumanCollaborationRequestCard @key="request.Id" Request="@request" DecisionSaved="RefreshAsync" />
+                <HumanCollaborationRequestCard @key="request.Id" Request="@request" ExpectedReviewer="@SavedReviewerName" DecisionSaved="RefreshAsync" />
             }
         </div>
     </Template>
@@ -220,6 +227,10 @@
                             @if (!string.IsNullOrWhiteSpace(request.ParameterFingerprint))
                             {
                                 <dt>Exact request</dt><dd>@FingerprintPrefix(request.ParameterFingerprint)</dd>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(request.DecisionBy))
+                            {
+                                <dt>Recorded by</dt><dd>@request.DecisionBy</dd>
                             }
                             <dt>Decision version</dt><dd>@request.DecisionVersion</dd>
                             <dt>Updated</dt><dd>@request.UpdatedAtUtc.ToLocalTime()</dd>
@@ -405,6 +416,8 @@
     /// Stores the internal snapshot state used by <see cref="HumanCollaborationInbox"/> while executing its surrounding workflow.
     /// </summary>
     private HumanCollaborationSnapshot snapshot = new(new HumanCouncilParticipantProfile(), [], [], []);
+    private string SavedReviewerName => string.IsNullOrWhiteSpace(snapshot.Profile.DisplayName)
+        ? "Human User" : snapshot.Profile.DisplayName.Trim();
     /// <summary>
     /// Stores the internal profile state used by <see cref="HumanCollaborationInbox"/> while executing its surrounding workflow.
     /// </summary>
@@ -703,9 +716,16 @@
         var editor = GetEditor(request);
         await RunHumanUiOperationAsync("ResolveRequest", async () =>
         {
+            var saved = await Collaboration.GetProfileAsync().ConfigureAwait(false);
+            var reviewer = string.IsNullOrWhiteSpace(saved.DisplayName) ? "Human User" : saved.DisplayName.Trim();
+            if (!string.Equals(reviewer, SavedReviewerName, StringComparison.Ordinal))
+            {
+                statusText = "The saved participant changed. Review the current name before submitting again.";
+                return;
+            }
             using var scope = HumanAmbientContext.PushHumanInteraction(
                 RuntimePolicy.GetGuid("LocalHumanProfileId"),
-                profile.DisplayName,
+                reviewer,
                 nameof(HumanCollaborationInbox),
                 request.CorrelationId,
                 request.CouncilRunId);
