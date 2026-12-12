@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 10:27 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 10:55 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 2,331 / 56,800 | 1 | 741 Correct, 13 ProviderHttpFailure, 102 RepetitionStopped, 5 TimedOut, 1470 WrongAnswer |
+| Full NUTS | 2,387 / 56,800 | 1 | 791 Correct, 13 ProviderHttpFailure, 102 RepetitionStopped, 5 TimedOut, 1476 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -25,7 +25,7 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `deepscaler:1.5b-preview-q4_K_M` | 22 | 307 | 12 | 1 | 13 | 355 |
 | Mac | `deepseek-r1:1.5b` | 55 | 296 | 4 | 0 | 0 | 355 |
 | Mac | `deepseek-r1:14b` | 185 | 170 | 0 | 0 | 0 | 355 |
-| Mac | `deepseek-r1:8b` | 119 | 82 | 0 | 0 | 0 | 201 |
+| Mac | `deepseek-r1:8b` | 169 | 88 | 0 | 0 | 0 | 257 |
 
 ## Full NUTS by requested profile
 
@@ -65,7 +65,8 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `deepseek-r1:14b` | 32768 | 1024 | 37 | 34 | 0 | 0 | 0 | 71 |
 | Mac | `deepseek-r1:8b` | 2048 | 128 | 4 | 67 | 0 | 0 | 0 | 71 |
 | Mac | `deepseek-r1:8b` | 9728 | 352 | 63 | 8 | 0 | 0 | 0 | 71 |
-| Mac | `deepseek-r1:8b` | 17408 | 576 | 52 | 7 | 0 | 0 | 0 | 59 |
+| Mac | `deepseek-r1:8b` | 17408 | 576 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `deepseek-r1:8b` | 25088 | 800 | 39 | 5 | 0 | 0 | 0 | 44 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -75,8 +76,9 @@ At 11:27 CET on December 12, the first two profiles had both completed the same 
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 2,048 / 128 | 4 | 0 | 67 | 81.2 min | 67 of 71 at 2,176 |
 | 9,728 / 352 | 63 | 7 | 1 | 32.1 min | 1 of 71 at 2,400 |
+| 17,408 / 576 | 63 | 7 | 1 | 33.8 min | 1 of 71 at 2,624 |
 
-The installed policy adds a 2,048-token thinking reserve. The usage counts come from the installed launcher log for this model and context. They are aggregate observations without a per-task identifier. Among the first 59 tasks also measured at 17,408 / 576, every correctness and format verdict matched 9,728 / 352. Both larger profiles got 52 of those 59 right.
+The installed policy adds a 2,048-token thinking reserve. The usage counts come from the installed launcher log for this model and context. They are aggregate observations without a per-task identifier. All 71 tasks have now completed at 17,408 / 576. Each correctness and format verdict matched 9,728 / 352. The larger profile took 100.82 seconds longer in total. The [compiled feedback replay](https://github.com/Michi0403/LocalGPT/blob/358357730a1f0ebea41aab955db6adae17e25a6e/maintenance/validation/VALIDATION-20261212-ACORN-GRAFT-NUTS-FEEDBACK.md) independently checked how the updated app reports these saved verdicts.
 
 The 9,728 / 352 profile is a strong candidate for a held-out test on this route. Context and visible output changed together, task order was fixed and system load varied. These are development results. They cannot isolate the cause, establish a universal preset or demonstrate an improvement from training or learned routing.
 
