@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 18:39 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 19:44 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 9,568 / 56,800 | 1 | 4702 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 4740 WrongAnswer |
+| Full NUTS | 9,945 / 56,800 | 1 | 5021 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 4798 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -45,7 +45,9 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `gemma:2b` | 65 | 290 | 0 | 0 | 0 | 355 |
 | Mac | `gemma:7b` | 170 | 185 | 0 | 0 | 0 | 355 |
 | Mac | `gpt-oss:20b` | 285 | 70 | 0 | 0 | 0 | 355 |
-| Mac | `granite4.2:8b` | 265 | 73 | 0 | 0 | 0 | 338 |
+| Mac | `granite4.2:8b` | 280 | 75 | 0 | 0 | 0 | 355 |
+| Mac | `inkling-2-mini:latest` | 300 | 55 | 0 | 0 | 0 | 355 |
+| Mac | `lfm3:1.7b` | 4 | 1 | 0 | 0 | 0 | 5 |
 
 ## Full NUTS by requested profile
 
@@ -187,7 +189,13 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `granite4.2:8b` | 9728 | 352 | 56 | 15 | 0 | 0 | 0 | 71 |
 | Mac | `granite4.2:8b` | 17408 | 576 | 56 | 15 | 0 | 0 | 0 | 71 |
 | Mac | `granite4.2:8b` | 25088 | 800 | 56 | 15 | 0 | 0 | 0 | 71 |
-| Mac | `granite4.2:8b` | 32768 | 1024 | 41 | 13 | 0 | 0 | 0 | 54 |
+| Mac | `granite4.2:8b` | 32768 | 1024 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `inkling-2-mini:latest` | 2048 | 128 | 60 | 11 | 0 | 0 | 0 | 71 |
+| Mac | `inkling-2-mini:latest` | 9728 | 352 | 60 | 11 | 0 | 0 | 0 | 71 |
+| Mac | `inkling-2-mini:latest` | 17408 | 576 | 60 | 11 | 0 | 0 | 0 | 71 |
+| Mac | `inkling-2-mini:latest` | 25088 | 800 | 60 | 11 | 0 | 0 | 0 | 71 |
+| Mac | `inkling-2-mini:latest` | 32768 | 1024 | 60 | 11 | 0 | 0 | 0 | 71 |
+| Mac | `lfm3:1.7b` | 2048 | 128 | 4 | 1 | 0 | 0 | 0 | 5 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -297,11 +305,31 @@ At 9,728 / 352, GPT-OSS and DeepSeek R1 8B passed 54 tasks in common. Three more
 
 ### Granite 4.2 8B on the Mac
 
-Across its first four complete profiles, from 2,048 / 128 through 25,088 / 800, Granite 4.2 8B solved the same 56 of 71 tasks in each profile. The 284 task receipts have one attempt each. The 32,768 / 1,024 profile is excluded from this matched comparison until complete.
+Across all five complete profiles, from 2,048 / 128 through 32,768 / 1,024, Granite 4.2 8B solved the same 56 of 71 tasks in each profile. All 355 task receipts have one attempt each.
 
-The launcher recorded 71 provider calls for each of the four allocated contexts. Median output stayed at 291 tokens. Two calls per context hit the combined generation limit, respectively 2,176, 2,400, 2,624 and 2,848 tokens. These usage records include thinking. They cannot establish which individual tasks hit a limit.
+The launcher recorded 71 provider calls for each of the five allocated contexts. Median output stayed at 291 tokens. Two calls per context hit the combined generation limit, respectively 2,176, 2,400, 2,624, 2,848 and 3,072 tokens. These usage records include thinking. They cannot establish which individual tasks hit a limit.
 
-At each of the four settings, Gemma 3 12B also scored 56 of 71. The two routes passed 45 tasks in common. Each solved 11 that the other missed, leaving four unsolved by either. Choosing the better answer in hindsight covers 67 of 71. To test that opportunity, evaluate a verifier on new task families and charge both routes against the same budget. No model selection or learned gain is credited here.
+At each of the five settings, Gemma 3 12B also scored 56 of 71. The two routes passed 45 tasks in common. Each solved 11 that the other missed, leaving four unsolved by either. Choosing the better answer in hindsight covers 67 of 71. To test that opportunity, evaluate a verifier on new task families and charge both routes against the same budget. No model selection or learned gain is credited here.
+
+### Inkling 2 Mini and format-based fallback on the Mac
+
+The installed `inkling-2-mini:latest` route solved the same 60 of 71 tasks in each of five profiles. All 355 receipts have a single attempt. At every setting it produced 10 well-formed wrong replies and one invalid format per 71 tasks. More output tokens did not recover any misses. Across 71 provider records per allocated context, median output was 219 tokens. One call at each setting reached the combined limit including thinking. The output count exceeded the nominal visible budget on 70, 14, 6, 3 and 2 calls respectively. Those are provider aggregates without task IDs.
+
+#### Offline replay using the saved direct responses
+
+For each profile, match by task ordinal. Keep the primary reply when its installed `nutsResponseFormatValid` flag is true. Otherwise take the paired fallback reply. Check correctness only after selecting. Each profile repeats the same 71 tasks.
+
+| Primary | Fallback | Primary correct | Fallback calls per 71 | Correct after replay | Previously correct answers lost |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Inkling 2 Mini | Gemma 3 12B | 60 | 1 | 61 | 0 |
+| Gemma 3 12B, first four profiles | Inkling 2 Mini | 56 | 2 | 58 | 0 |
+| Gemma 3 12B, largest profile | Inkling 2 Mini | 56 | 1 | 57 | 0 |
+
+At 9,728 / 352, summed task minutes were 11.88 for Inkling alone and 11.91 with the one fallback. Gemma alone took 2.09 minutes and 2.49 with its two fallbacks. Replay adds the recorded time for requested fallback calls only and cannot measure model loading, changeover or queue delays in a live Council.
+
+A stricter experiment accepted only a bare JSON object after one HTML decode, rejecting duplicate fields. This would send 70 Gemma responses to Inkling at every setting, discarding 55 correct primary replies and losing nine of their successes even though the total rose to 61. Keep support for single valid JSON fences. Score lost successes and extra calls separately.
+
+In hindsight the two models cover 70 tasks. DeepSeek R1 8B also solved the remaining task at 9,728 / 352 and above. This three-model union uses known answers. No selector has demonstrated 71 successes. The one-call recovery is a development result for a fixed rule selected after inspecting the data. Test it against single-model and learned routing on independent tasks with equal total budgets and ordinary application delivery before attributing a gain to ACORN or ZERG.
 
 ### Candidate packaging checkpoint
 
