@@ -582,7 +582,9 @@ public enum ProviderBenchmarkTaskFailure
     RepetitionStopped,
     ProviderHttpFailure,
     ProviderConnectionFailure,
-    ProviderFailure
+    ProviderFailure,
+    /// <summary>The visible answer did not supply the required JSON object. No content claim was evaluated.</summary>
+    InvalidResponseFormat
 }
 
 /// <summary>One actual subject request and its observed outcome before any same-case retry.</summary>

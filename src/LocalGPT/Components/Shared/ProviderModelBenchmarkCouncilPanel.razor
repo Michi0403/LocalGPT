@@ -211,9 +211,27 @@
                             {
                                 <span> · @TimeSpan.FromMilliseconds(passedMilliseconds).TotalSeconds.ToString("0.00") s for passed cases</span>
                             }
-                            @if (evidence.CapabilityGaps.Count > 0)
+                            @if (evidence.InvalidFormatCases is { } invalid && evidence.WrongContentCases is { } wrong &&
+                                invalid.Count + wrong.Count == evidence.CapabilityGaps.Count)
+                            {
+                                @if (invalid.Count > 0)
+                                {
+                                    <span> · Invalid JSON object in @CouncilText.FormatJoinedList(invalid, ", ")</span>
+                                }
+                                @if (wrong.Count > 0)
+                                {
+                                    <span> · Wrong content in @CouncilText.FormatJoinedList(wrong, ", ")</span>
+                                }
+                            }
+                            else if (evidence.CapabilityGaps.Count > 0)
                             {
                                 <span> · Check failed: @CouncilText.FormatJoinedList(evidence.CapabilityGaps, ", ")</span>
+                            }
+                            @if (evidence.FormatRecovery is { } alternative)
+                            {
+                                <span> · @alternative.ProfileName (@alternative.ContextTokens.ToString("N0") context,
+                                    @alternative.OutputTokens.ToString("N0") output) solved @alternative.RecoveredCases
+                                    previously malformed cases and retained every pass. Retest on fresh cases before changing defaults.</span>
                             }
                             @if (evidence.UnmeasuredCases.Count > 0)
                             {

@@ -108,6 +108,22 @@ def _words(text):
     return re.findall(r"[^\W_]+(?:['’][^\W_]+)*", normalized)
 
 
+def _validate_transcript_split(train, held_out):
+    # Compare exactly what the word-error scorer will see, before loading weights or optimizing.
+    seen = set()
+    for sample in train:
+        words = tuple(_words(sample["transcript"]))
+        if not words:
+            raise WhisperLoraError("Each training transcript needs at least one scorable word.")
+        seen.add(words)
+    for sample in held_out:
+        words = tuple(_words(sample["transcript"]))
+        if not words:
+            raise WhisperLoraError("Each held-out transcript needs at least one scorable word.")
+        if words in seen:
+            raise WhisperLoraError("Training and held-out transcripts match after word-error normalization.")
+
+
 def _edit_distance(reference, prediction):
     row = list(range(len(prediction) + 1))
     for index, word in enumerate(reference, start=1):
@@ -157,13 +173,14 @@ def _verify(cfg, model, processor, held_out, torch):
 
 def run_whisper_lora(config_path, verify, emit):
     try:
-        import torch
-
         cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
         train = [sample for sample in cfg["samples"] if not sample["evaluation"]]
         held_out = [sample for sample in cfg["samples"] if sample["evaluation"]]
         if len(train) < 2 or not held_out or cfg["max_steps"] < len(train):
             raise WhisperLoraError("Use at least two training pairs, a held-out pair, and a sufficient step budget.")
+        _validate_transcript_split(train, held_out)
+        import torch
+
         torch.manual_seed(cfg["seed"])
         torch.set_num_threads(cfg["cpu_threads"])
         model, processor = _load_base(cfg)

@@ -25,9 +25,11 @@ internal sealed class BenchmarkFaultQualification(string directory)
 
     public async Task VerifyAsync()
     {
+        VerifyReviewerDiagnostics();
         foreach (var (fault, failure, calls) in new[]
         {
-            ("malformed", ProviderBenchmarkTaskFailure.WrongAnswer, 1),
+            ("malformed", ProviderBenchmarkTaskFailure.InvalidResponseFormat, 1),
+            ("wrong", ProviderBenchmarkTaskFailure.WrongAnswer, 1),
             ("status", ProviderBenchmarkTaskFailure.NoAnswer, 1),
             ("http", ProviderBenchmarkTaskFailure.ProviderHttpFailure, 1),
             ("connection", ProviderBenchmarkTaskFailure.ProviderConnectionFailure, 1),
@@ -38,7 +40,8 @@ internal sealed class BenchmarkFaultQualification(string directory)
         })
         {
             var task = await RunCaseAsync(fault, Guid.NewGuid());
-            if (task.Failure != failure || task.AnswerCorrect != (fault == "malformed" ? false : null) ||
+            if (task.Failure != failure || task.AnswerCorrect != (fault is "malformed" or "wrong" ? false : null) ||
+                task.NutsResponseFormatValid != (fault switch { "malformed" => false, "wrong" => true, _ => (bool?)null }) ||
                 task.AttemptCount != calls || task.Attempts?.Count != calls || task.Attempts.Where((item, index) =>
                     !item.Completed || item.Ordinal != index + 1 || item.Failure != failure).Any())
                 throw new InvalidDataException($"Fault {fault}: expected {failure}/{calls}, observed {task.Failure}/{task.AttemptCount}.");
@@ -93,6 +96,29 @@ internal sealed class BenchmarkFaultQualification(string directory)
         if (summary.Contains("No unresolved attempted", StringComparison.Ordinal))
             throw new InvalidDataException("Recovered audit summary falsely reported no unresolved targets.");
         Console.WriteLine("Killed an outstanding provider call; reopened and exported one unresolved route and two unmeasured cases. Compiled audit summary showed 0/1 recommended and the exact unresolved route.");
+    }
+
+    private void VerifyReviewerDiagnostics()
+    {
+        var service = Service("review");
+        var parse = serviceType.GetMethod("TryReadIndependentReview", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        const string valid = """{"qualityScore":90,"reliabilityScore":70,"recommendedContextTokens":2048,"recommendedOutputTokens":128,"rationale":"sensitive-example"}""";
+        var review = new ProviderModelCouncilReview();
+        bool Read(string answer) => (bool)parse.Invoke(service, [answer, 512, 4096, 64, 1024, review])!;
+        foreach (var (answer, category) in new[]
+        {
+            (" ", "no visible"), (new string('x', 8193), "8192"), (" ```json\n" + valid + "\n```", "Markdown"),
+            (valid[..^1], "complete JSON"), ("[]", "JSON object"), ("{}", "five fields"),
+            (valid.Replace("90", "101"), "qualityScore"), (valid.Replace("70", "false"), "reliabilityScore"),
+            (valid.Replace("2048", "5000"), "recommendedContextTokens"), (valid.Replace("128", "128.5"), "recommendedOutputTokens"),
+            (valid.Replace("sensitive-example", " "), "rationale"), (valid.Replace("qualityScore", "reliabilityScore"), "unique fields")
+        })
+            if (Read(answer) || !review.Error.Contains(category, StringComparison.Ordinal) ||
+                review.Error.Contains("sensitive-example", StringComparison.Ordinal))
+                throw new InvalidDataException($"Missing or unsafe reviewer diagnostic for {category}.");
+        if (!Read(valid) || review.Error.Length != 0 || review.QualityScore != 90)
+            throw new InvalidDataException("A valid reviewer response was lost.");
+        Console.WriteLine("Passed 12 privacy-preserving reviewer failure checks and a valid control.");
     }
 
     public async Task<ProviderModelBenchmarkTaskResult> RunCaseAsync(string fault, Guid id)
@@ -194,6 +220,7 @@ internal sealed class BenchmarkFaultQualification(string directory)
             "status" => "<p class=\"localgpt-stream-status\">fixture</p>",
             "refusal" => "As an AI, I cannot execute tasks.",
             "recover" => "{\"sum\":15}",
+            "wrong" => "{\"sum\":14}",
             _ => "{\"sum\":15,\"sum\":15}"
         };
         yield return new ChatResponseUpdate(ChatRole.Assistant, content);

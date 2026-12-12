@@ -62,7 +62,7 @@ internal sealed class TrainingQualification
             NullLogger<PythonTaskOrchestrationService>.Instance, history ?? History(paths));
         ModelTrainingService Training(IPythonJobOrchestrationService jobs) => new(policy, paths, runtime, jobs,
             platform, host, null!, null!, null!, null!, null!, null!, null!,
-            NullLogger<ModelTrainingService>.Instance);
+            new GraftImageLoraDeploymentStore(paths, policy, platform), NullLogger<ModelTrainingService>.Instance);
         using var jobs = Jobs();
         var training = Training(jobs);
         FileInfo[] Attempts() => Directory.Exists(Path.Combine(job, "attempts"))

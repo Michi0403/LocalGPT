@@ -112,12 +112,9 @@ public sealed partial class ModelTrainingService
                 var evaluationCount = inputReceipts.Count(sample => sample.Evaluation);
                 if (verified["status"]?.GetValue<string>() != "whisper_adapter_reload_verified"
                     || !string.Equals(verified["adapter_sha256"]?.GetValue<string>(), adapterHash, StringComparison.OrdinalIgnoreCase)
-                    || !JsonNode.DeepEquals(trained["runtime"], verified["runtime"])
-                    || verified["baseline"]?["examples"]?.GetValue<int>() != evaluationCount
-                    || verified["adapted"]?["examples"]?.GetValue<int>() != evaluationCount
-                    || verified["baseline"]?["reference_words"]?.GetValue<int>() is not > 0
-                    || !JsonNode.DeepEquals(verified["baseline"]?["reference_words"], verified["adapted"]?["reference_words"]))
+                    || trained["runtime"] is not JsonObject { Count: > 0 } || !JsonNode.DeepEquals(trained["runtime"], verified["runtime"]))
                     throw new InvalidOperationException("Independent Whisper reload did not return matching adapter, runtime and held-out evidence.");
+                var comparison = checkpointEvidence.Compare(verified, evaluationCount);
                 if (!baseFiles.SequenceEqual(await checkpointEvidence.InspectAsync(model.LocalPath, options.WeightsSha256, token).ConfigureAwait(false))
                     || adapterHash != await HashTrainingFileAsync(adapterFile, token).ConfigureAwait(false)
                     || adapterConfigHash != await HashTrainingFileAsync(adapterConfig, token).ConfigureAwait(false)
@@ -134,7 +131,7 @@ public sealed partial class ModelTrainingService
                     Inputs = inputReceipts, ConfigurationSha256 = configHash, TrainerSha256 = trainerHash, WorkerSha256 = workerHash,
                     Adapter = new CheckpointFileReceipt(Path.GetFileName(adapterFile), adapterHash),
                     AdapterConfiguration = new CheckpointFileReceipt(Path.GetFileName(adapterConfig), adapterConfigHash),
-                    Training = trained, IndependentVerification = verified, Assessment = "QualityUnqualified"
+                    Training = trained, IndependentVerification = verified, Comparison = comparison, Assessment = "QualityUnqualified"
                 });
                 var provenance = Path.Combine(job.Folder, "provenance.json");
                 await File.WriteAllTextAsync(provenance + ".tmp", receipt, token).ConfigureAwait(false);
@@ -143,7 +140,7 @@ public sealed partial class ModelTrainingService
                 {
                     attemptId = job.Id, status = "whisper_adapter_reload_verified", model.ModelId, model.Revision, language,
                     adapterPath = adapterFile, adapterSha256 = adapterHash, baseline = verified["baseline"], adapted = verified["adapted"],
-                    evidenceFolder = job.Folder, quality = "unqualified"
+                    comparison, evidenceFolder = job.Folder, quality = "unqualified"
                 });
             }, cancellationToken).ConfigureAwait(false);
     }

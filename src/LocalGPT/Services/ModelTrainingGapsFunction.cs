@@ -13,7 +13,7 @@ public sealed class ModelTrainingGapsFunction(IProviderModelBenchmarkService ben
         "localgpt.training.gaps.list", "POST", "/api/dxai/functions/localgpt.training.gaps.list/invoke",
         "List observable model answer gaps from recent Council steps and measured gaps from one saved NUTS benchmark run. Recoveries and benchmark misses are evidence for review and may require new guidance or a fresh test.",
         "Optional benchmarkRunId (UUID) for exact NUTS evidence.",
-        "Read-only summary of model, team, role, case names and run IDs. Omits transcripts and provider failures.",
+        "Read-only summary of model, team, role, case names and run IDs. InvalidFormatCases and WrongContentCases are subsets of CapabilityGaps. Check FormatRecovery on fresh data before proposing training. Omits transcripts and provider failures.",
         IsReadOnly: true, AvailableToAi: true, RequiresHumanConfirmation: false, SupportsDirectInvocation: true,
         SupportsAutomaticInvocation: true, Source: "DIHandler",
         ParameterSchemaJson: """{"type":"object","properties":{"benchmarkRunId":{"type":"string","format":"uuid"}},"additionalProperties":false}""");
