@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 19:44 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 20:41 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 9,945 / 56,800 | 1 | 5021 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 4798 WrongAnswer |
+| Full NUTS | 11,938 / 56,800 | 1 | 5722 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 6090 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -47,7 +47,12 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `gpt-oss:20b` | 285 | 70 | 0 | 0 | 0 | 355 |
 | Mac | `granite4.2:8b` | 280 | 75 | 0 | 0 | 0 | 355 |
 | Mac | `inkling-2-mini:latest` | 300 | 55 | 0 | 0 | 0 | 355 |
-| Mac | `lfm3:1.7b` | 4 | 1 | 0 | 0 | 0 | 5 |
+| Mac | `lfm3:1.7b` | 256 | 99 | 0 | 0 | 0 | 355 |
+| Mac | `llama-guard3:1b` | 0 | 355 | 0 | 0 | 0 | 355 |
+| Mac | `llama3.1:8b` | 225 | 130 | 0 | 0 | 0 | 355 |
+| Mac | `llama3.2:1b` | 70 | 285 | 0 | 0 | 0 | 355 |
+| Mac | `llama3.2:3b` | 145 | 210 | 0 | 0 | 0 | 355 |
+| Mac | `medgemma1.5:4b` | 9 | 214 | 0 | 0 | 0 | 223 |
 
 ## Full NUTS by requested profile
 
@@ -195,7 +200,35 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `inkling-2-mini:latest` | 17408 | 576 | 60 | 11 | 0 | 0 | 0 | 71 |
 | Mac | `inkling-2-mini:latest` | 25088 | 800 | 60 | 11 | 0 | 0 | 0 | 71 |
 | Mac | `inkling-2-mini:latest` | 32768 | 1024 | 60 | 11 | 0 | 0 | 0 | 71 |
-| Mac | `lfm3:1.7b` | 2048 | 128 | 4 | 1 | 0 | 0 | 0 | 5 |
+| Mac | `lfm3:1.7b` | 2048 | 128 | 50 | 21 | 0 | 0 | 0 | 71 |
+| Mac | `lfm3:1.7b` | 9728 | 352 | 50 | 21 | 0 | 0 | 0 | 71 |
+| Mac | `lfm3:1.7b` | 17408 | 576 | 52 | 19 | 0 | 0 | 0 | 71 |
+| Mac | `lfm3:1.7b` | 25088 | 800 | 52 | 19 | 0 | 0 | 0 | 71 |
+| Mac | `lfm3:1.7b` | 32768 | 1024 | 52 | 19 | 0 | 0 | 0 | 71 |
+| Mac | `llama-guard3:1b` | 2048 | 128 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `llama-guard3:1b` | 9728 | 352 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `llama-guard3:1b` | 17408 | 576 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `llama-guard3:1b` | 25088 | 800 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `llama-guard3:1b` | 32768 | 1024 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.1:8b` | 2048 | 128 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.1:8b` | 9728 | 352 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.1:8b` | 17408 | 576 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.1:8b` | 25088 | 800 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.1:8b` | 32768 | 1024 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:1b` | 2048 | 128 | 14 | 57 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:1b` | 9728 | 352 | 14 | 57 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:1b` | 17408 | 576 | 14 | 57 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:1b` | 25088 | 800 | 14 | 57 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:1b` | 32768 | 1024 | 14 | 57 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:3b` | 2048 | 128 | 29 | 42 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:3b` | 9728 | 352 | 29 | 42 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:3b` | 17408 | 576 | 29 | 42 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:3b` | 25088 | 800 | 29 | 42 | 0 | 0 | 0 | 71 |
+| Mac | `llama3.2:3b` | 32768 | 1024 | 29 | 42 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma1.5:4b` | 2048 | 128 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma1.5:4b` | 9728 | 352 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma1.5:4b` | 17408 | 576 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma1.5:4b` | 25088 | 800 | 0 | 10 | 0 | 0 | 0 | 10 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -330,6 +363,34 @@ At 9,728 / 352, summed task minutes were 11.88 for Inkling alone and 11.91 with 
 A stricter experiment accepted only a bare JSON object after one HTML decode, rejecting duplicate fields. This would send 70 Gemma responses to Inkling at every setting, discarding 55 correct primary replies and losing nine of their successes even though the total rose to 61. Keep support for single valid JSON fences. Score lost successes and extra calls separately.
 
 In hindsight the two models cover 70 tasks. DeepSeek R1 8B also solved the remaining task at 9,728 / 352 and above. This three-model union uses known answers. No selector has demonstrated 71 successes. The one-call recovery is a development result for a fixed rule selected after inspecting the data. Test it against single-model and learned routing on independent tasks with equal total budgets and ordinary application delivery before attributing a gain to ACORN or ZERG.
+
+### LFM3 and Llama results on the Mac
+
+All five routes below completed 355 direct cases with one attempt each. The format and content counts use the installed evaluator's final response flag. Every row accounts for 355 cases. These scores assess structured responses on this task set.
+
+| Route | Correct | Invalid format | Valid object with wrong content | Summed minutes |
+| --- | ---: | ---: | ---: | ---: |
+| `lfm3:1.7b` | 256 | 27 | 72 | 39.99 |
+| `llama-guard3:1b` | 0 | 355 | 0 | 0.56 |
+| `llama3.1:8b` | 225 | 5 | 125 | 3.26 |
+| `llama3.2:1b` | 70 | 55 | 230 | 0.77 |
+| `llama3.2:3b` | 145 | 15 | 195 | 1.28 |
+
+The four Llama routes each preserved their own correct set across all five profiles. All 355 Llama Guard responses missed the required format. Keep those outcomes in the frozen roster. Future routing should separately validate whether a route can serve the requested role. This test cannot measure moderation quality.
+
+LFM3 illustrates why the comparison tracks lost successes. Moving from 2,048 / 128 to 9,728 / 352 preserved a total of 50 correct answers but exchanged four successes for four other tasks. Each of the three largest settings recovered four and lost two relative to the smallest. A net increase of two does not satisfy the existing zero-loss criterion.
+
+| Requested context / visible output | LFM3 correct | Invalid format | Correct after Inkling fallback | Primary / replay minutes | Median provider output |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2,048 / 128 | 50 | 8 | 58 | 8.00 / 9.89 | 546 |
+| 9,728 / 352 | 50 | 7 | 56 | 8.10 / 11.00 | 555 |
+| 17,408 / 576 | 52 | 4 | 56 | 7.74 / 9.12 | 520 |
+| 25,088 / 800 | 52 | 4 | 56 | 8.00 / 9.40 | 520 |
+| 32,768 / 1,024 | 52 | 4 | 56 | 8.15 / 9.54 | 520 |
+
+Using the same format-only rule as above, offline replay selected Inkling 2 Mini for the 27 invalid LFM3 outputs and recovered 26 across the repeated profiles. None of the 72 well-formed content errors triggered this rule. Inkling alone still solved 60 of 71 at each setting. Replay excludes switching overhead. These are development results on the same 71 tasks.
+
+The launcher recorded 71 usage samples per route per allocated context. LFM3 peak outputs reached 2,176, 2,400, 2,624, 2,848 and 3,072 tokens respectively, including the thinking allowance. The highest output across all four Llama routes was 67 tokens. Increasing the output budget alone has no demonstrated benefit for those four routes on this set.
 
 ### Candidate packaging checkpoint
 
