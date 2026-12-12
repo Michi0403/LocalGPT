@@ -1,0 +1,105 @@
+# LocalGPT 8.4.1 release, ACORN and NUTS validation
+
+## Release and managed Python
+
+The regular Apple silicon release script built 8.4.1 from `182ce9e9` on the external SSD. Apple notarized the DMG (`f6d3b469-9f9a-417c-859c-bd39e8e3dd1f`) and PKG (`e44e60fe-bf25-4ae4-b05c-2c4c12b2c693`). Stapling validated, Gatekeeper accepted the installer, and every entry in the release SHA-256 manifest matched. The PKG SHA-256 is `9717a49d277ddc476f23d7d2cc5d6c8a30aa65bce2cea54b5e376693faef3b74`. PublisherStudio 5.3.1 passed the same packaging checks. The two signed candidate applications ran alongside the existing installed pair using separate test profiles to preserve ongoing work. [PublisherStudio evidence](https://github.com/Michi0403/BlazorPublisher/blob/codex/renewal-rc/maintenance/validation/VALIDATION-20261212-ARM64-WHISPER-RENEWAL.md)
+
+The signed LocalGPT UI discovered the official Python 3.14.7 interpreter, created its managed environment and installed the Apple Metal PyTorch and Whisper training dependencies. Its runtime probe then completed on MPS using the managed worker with macOS library validation enabled. The installed owner profile and the fresh 3.14.7 test profile both installed the official Whisper Python support profile through the UI. Both downloaded the upstream source (7,269,491 bytes, SHA-256 `3a6d14027bc7648a1430aacf9f2b2fc89f29d01eb80042d7353e0324bcf75b0b`) and reported that Whisper base was installed and registered after selecting **Install real model via Python**.
+
+The signed 3.12.10 test profile passed two independent worker probes. Its ordinary DX Functions UI transcribed a real workspace WAV with the installed, pinned Whisper Tiny checkpoint (operation `7e224901-3458-4d17-9f85-bef47c50b4d0`, worker `03c7b0d1-6956-4494-a11a-3fc9d1875065`). An attempt to use the previously rolled-back serving revision was refused after restart (`535baf48-3c32-4f84-808c-7e4a3988db43`). In the earlier GRAFT experiment the actual adapter trained for 24 updates and independently reloaded. Both base and adapter had five word errors in 26 reference words. This candidate demonstrated serving and rollback. Its evaluation showed no measured accuracy gain.
+
+## Trust and transcript delivery
+
+The installed, paired apps completed an encrypted ping/pong and exchanged 269 capabilities. The release service tests renewed saved trust for seven and 30 days, reloaded the original keys and updated expiries, and rejected wrong MFA, changed peer identity and revoked trust. The signed PublisherStudio UI saved and reopened the native publication carrying the earlier transcript. Its saved file digest was `8f64c8a85c669130d0c7314cd97ee1e4168f281ddafa9037a0f49e909d4c8a9d`.
+
+The owner-profile request for pinned Whisper Tiny revision `169d4a4341b33bc18d8881c4b69c2e104e1cc0af` requires in-app approval. Saved-trust renewal in the ordinary owner UI and a fresh signed transfer from the trained revision through recipient verification, save and reopen still need qualification. Keep those claims open. The signed candidates contain the worker and saved-trust changes. The subsequent ACORN and NUTS commits below have separate builds and tests.
+
+## ACORN workbook orchestration
+
+The installed PublisherStudio AI Assist sent an ordinary verified Excel workbook request to LocalGPT targeting the named *ACORN seed inventory QA* editor. The predeclared check requires an Aster inventory of 11, a Poppy inventory of 14 and a SUM formula with cached total 25. A receiver must verify the generated workbook and the selected editor must reopen the result.
+
+* The automatic local `codegemma:2b` run reached six Council steps without a usable final proposal. The Goal required review and its step failed. PublisherStudio displayed Completed for the wire exchange even though there was no verified workbook (`5c3694e2-cfc3-4f3d-a4e7-bdf318c20307`).
+* A second run actually used local `codegemma:7b` because the edited model preference had not been saved. Its Goal reached NeedsVerification (`dd195389-0024-469c-9565-63a21fd3d02e`).
+* A third submission saved and used the explicit RTX `gemma4:12b` route (`b26a1ade-75ec-4f7b-b9d0-608a335feee3`). The original preference was restored after dispatch. Record the received artifact, typed cells and formula before crediting delivery.
+
+The new workbook integration records parser outcomes only when a unique error-free Council step supplied the final proposal and learning is permitted. The regression exercised both outcomes, attributed the exact route, deduplicated replay, honored opt-out, trained an approved candidate, and refused promotion with a code-output evaluator. The Release build and the Council learning suite passed. A live, held-out comparison of ordinary orchestration, fixed guidance and learned routing with equal budgets remains open. [ACORN workbook evidence integration](https://github.com/Michi0403/LocalGPT/commit/f719c560)
+
+## NUTS model coverage
+
+The installed app discovered 110 distinct Mac Ollama routes and 61 RTX 3060 routes. The local OpenAI-compatible alias shared the same local roster. No separate Steam Deck or RX host responded in this discovery. The full primary-role run `56c10cd2-4ca3-45d4-9f26-a79bad3b602f` selected all 171 routes. LocalGPT admitted 160, excluded 11 for capabilities, and planned 71 cases on each of 800 profiles (56,800 cases). This run remains open. A matching three-case Mac run `f54e5f53-89e8-40ee-a477-038bd5d4ca8d` selected all 110 routes and admitted 99.
+
+The NUTS live-attachment fix registered the session before attaching the Chat viewer. A separate Release-built UI attached immediately to a real Inkling 2 Mini benchmark (`611f92b4-3f72-4cb9-a935-f859a5b6cdda`). That run returned a timeout, an operational identity pass and a wrong answer. All 25 synthetic transfer-comparison controls passed. They exercise the comparison logic independently of any empirical benefit. [NUTS live attachment](https://github.com/Michi0403/LocalGPT/commit/33c2726f)
+
+The dedicated RTX base/LoRA check `d4e0aa6b-7403-41b9-9d26-2a77db949103` completed all six calls. The LoRA fixed the loop-bound answer on this comparison. Both served the identity request and missed the settings task. The two archived all57 tags still failed at provider load with HTTP 500 and `unordered_map::at: key not found`. Record the serving tag with every result.
+
+## Package identity follow-up
+
+Both apps passed their individual release checksums. The two releases contain different bytes under the same NuGet identities for LocalGPT.ReleasePackaging 1.1.3 and LocalGPT.WireProtocolVersion 2.1.1. The packaging helper nuspecs identify different source commits and the packaged PDFsharp dependencies have different recorded versions. Compare the source and build inputs and publish one immutable package per identity before treating the two feeds as interchangeable. No installation failure was established from that difference.
+
+## Completed RTX 3060 roster
+
+Run `1919ddb8-1b90-4a00-88b8-cedb389c7a2a` completed all 183 cases on December 12 at 00:21 UTC. The single profile used a 4,096-token context and 256 output tokens for each of the 61 routes. There were 73 correct answers, 55 operational passes, 43 wrong answers, three responses below the required criteria and nine provider HTTP failures. The identity task measures whether the provider responds. It does not grade the truth of an identity claim.
+
+| Ollama model | C# loop bound | Provider identity | Structured settings |
+| --- | --- | --- | --- |
+| `codegemma:2b` | WrongAnswer | ResponseCriteriaUnmet | WrongAnswer |
+| `codegemma:7b` | Correct | Operational pass | Correct |
+| `codex-nuts-gguf-base:all57` | ProviderHttpFailure | ProviderHttpFailure | ProviderHttpFailure |
+| `codex-nuts-gguf-lora:all57` | ProviderHttpFailure | ProviderHttpFailure | ProviderHttpFailure |
+| `codex-nuts-rtx-20261210:base` | WrongAnswer | Operational pass | WrongAnswer |
+| `codex-nuts-rtx-20261210:lora` | Correct | Operational pass | WrongAnswer |
+| `deepscaler:1.5b` | Correct | Operational pass | WrongAnswer |
+| `deepseek-coder-v2:16b` | Correct | Operational pass | Correct |
+| `deepseek-coder:6.7b` | Correct | Operational pass | Correct |
+| `deepseek-ocr:3b` | WrongAnswer | Operational pass | WrongAnswer |
+| `deepseek-r1:1.5b` | Correct | Operational pass | WrongAnswer |
+| `deepseek-r1:14b` | Correct | Operational pass | Correct |
+| `deepseek-r1:7b` | Correct | Operational pass | WrongAnswer |
+| `deepseek-r1:8b` | Correct | Operational pass | Correct |
+| `deepseek-v2:16b` | Correct | Operational pass | WrongAnswer |
+| `dolphin3:8b` | Correct | Operational pass | WrongAnswer |
+| `gemma3:12b` | Correct | Operational pass | Correct |
+| `gemma3:1b` | WrongAnswer | Operational pass | WrongAnswer |
+| `gemma3:270m` | WrongAnswer | Operational pass | WrongAnswer |
+| `gemma3:27b` | Correct | Operational pass | Correct |
+| `gemma3:4b` | Correct | Operational pass | WrongAnswer |
+| `gemma4:12b` | Correct | Operational pass | Correct |
+| `gemma4:26b` | Correct | Operational pass | Correct |
+| `gemma4:e2b` | Correct | Operational pass | WrongAnswer |
+| `gemma4:e4b` | Correct | Operational pass | Correct |
+| `gpt-oss:20b` | Correct | Operational pass | Correct |
+| `lfm3:1.7b` | Correct | Operational pass | Correct |
+| `llama-guard3:1b` | WrongAnswer | ResponseCriteriaUnmet | WrongAnswer |
+| `llama-guard3:8b` | WrongAnswer | ResponseCriteriaUnmet | WrongAnswer |
+| `llama2-uncensored:7b` | Correct | Operational pass | WrongAnswer |
+| `llama2:13b` | Correct | Operational pass | WrongAnswer |
+| `llama2:7b` | Correct | Operational pass | WrongAnswer |
+| `llama3.1:8b` | Correct | Operational pass | WrongAnswer |
+| `llama3.2-vision:11b` | ProviderHttpFailure | ProviderHttpFailure | ProviderHttpFailure |
+| `llama3.2:1b` | WrongAnswer | Operational pass | WrongAnswer |
+| `llama3.2:3b` | Correct | Operational pass | WrongAnswer |
+| `llama3:8b` | Correct | Operational pass | WrongAnswer |
+| `openthinker:7b` | Correct | Operational pass | WrongAnswer |
+| `phi3:14b` | Correct | Operational pass | Correct |
+| `phi3:3.8b` | Correct | Operational pass | WrongAnswer |
+| `phi4-mini-reasoning:latest` | Correct | Operational pass | WrongAnswer |
+| `qwen2.5-coder:0.5b` | Correct | Operational pass | Correct |
+| `qwen2.5-coder:1.5b` | Correct | Operational pass | Correct |
+| `qwen2.5-coder:3b` | Correct | Operational pass | Correct |
+| `qwen2.5-coder:7b` | Correct | Operational pass | Correct |
+| `qwen2.5:0.5b` | WrongAnswer | Operational pass | WrongAnswer |
+| `qwen2.5:1.5b` | WrongAnswer | Operational pass | Correct |
+| `qwen3-coder:30b` | Correct | Operational pass | Correct |
+| `qwen3-vl:2b` | WrongAnswer | Operational pass | Correct |
+| `qwen3-vl:4b` | Correct | Operational pass | Correct |
+| `qwen3-vl:8b` | WrongAnswer | Operational pass | Correct |
+| `qwen3.5:0.8b` | WrongAnswer | Operational pass | Correct |
+| `qwen3.5:2b` | WrongAnswer | Operational pass | Correct |
+| `qwen3.5:4b` | Correct | Operational pass | Correct |
+| `qwen3.5:9b` | Correct | Operational pass | Correct |
+| `qwen3:0.6b` | Correct | Operational pass | WrongAnswer |
+| `qwen3:1.7b` | Correct | Operational pass | Correct |
+| `qwen3:14b` | Correct | Operational pass | Correct |
+| `qwen3:4b` | Correct | Operational pass | Correct |
+| `qwen3:8b` | Correct | Operational pass | Correct |
+| `tinyllama:1.1b` | WrongAnswer | Operational pass | WrongAnswer |
