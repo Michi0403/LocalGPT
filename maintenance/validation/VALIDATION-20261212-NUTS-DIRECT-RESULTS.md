@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 06:35 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 07:33 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 1,867 / 56,800 | 1 | 489 Correct, 13 ProviderHttpFailure, 102 RepetitionStopped, 5 TimedOut, 1258 WrongAnswer |
+| Full NUTS | 2,039 / 56,800 | 1 | 577 Correct, 13 ProviderHttpFailure, 102 RepetitionStopped, 5 TimedOut, 1342 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -24,7 +24,7 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `codeqwen:7b` | 165 | 190 | 0 | 0 | 0 | 355 |
 | Mac | `deepscaler:1.5b-preview-q4_K_M` | 22 | 307 | 12 | 1 | 13 | 355 |
 | Mac | `deepseek-r1:1.5b` | 55 | 296 | 4 | 0 | 0 | 355 |
-| Mac | `deepseek-r1:14b` | 52 | 40 | 0 | 0 | 0 | 92 |
+| Mac | `deepseek-r1:14b` | 140 | 124 | 0 | 0 | 0 | 264 |
 
 ## Full NUTS by requested profile
 
@@ -58,7 +58,9 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `deepseek-r1:1.5b` | 25088 | 800 | 11 | 59 | 1 | 0 | 0 | 71 |
 | Mac | `deepseek-r1:1.5b` | 32768 | 1024 | 11 | 59 | 1 | 0 | 0 | 71 |
 | Mac | `deepseek-r1:14b` | 2048 | 128 | 37 | 34 | 0 | 0 | 0 | 71 |
-| Mac | `deepseek-r1:14b` | 9728 | 352 | 15 | 6 | 0 | 0 | 0 | 21 |
+| Mac | `deepseek-r1:14b` | 9728 | 352 | 37 | 34 | 0 | 0 | 0 | 71 |
+| Mac | `deepseek-r1:14b` | 17408 | 576 | 37 | 34 | 0 | 0 | 0 | 71 |
+| Mac | `deepseek-r1:14b` | 25088 | 800 | 29 | 22 | 0 | 0 | 0 | 51 |
 
 ## Mac and RTX comparisons and direct workbook proposals
 
