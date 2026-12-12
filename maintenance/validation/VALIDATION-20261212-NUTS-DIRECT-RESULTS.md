@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 15:31 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 16:39 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 7,147 / 56,800 | 1 | 3218 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 3803 WrongAnswer |
+| Full NUTS | 8,011 / 56,800 | 0 | 3828 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 4057 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -39,7 +39,9 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `gemma3n:e4b` | 190 | 165 | 0 | 0 | 0 | 355 |
 | Mac | `gemma4:12b` | 247 | 105 | 3 | 0 | 0 | 355 |
 | Mac | `gemma4:26b` | 252 | 101 | 2 | 0 | 0 | 355 |
-| Mac | `gemma4:31b` | 36 | 11 | 0 | 0 | 0 | 47 |
+| Mac | `gemma4:31b` | 284 | 71 | 0 | 0 | 0 | 355 |
+| Mac | `gemma4:e2b-it-q4_K_M` | 250 | 105 | 0 | 0 | 0 | 355 |
+| Mac | `gemma4:e4b` | 112 | 89 | 0 | 0 | 0 | 201 |
 
 ## Full NUTS by requested profile
 
@@ -147,7 +149,19 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `gemma4:26b` | 17408 | 576 | 49 | 22 | 0 | 0 | 0 | 71 |
 | Mac | `gemma4:26b` | 25088 | 800 | 50 | 20 | 1 | 0 | 0 | 71 |
 | Mac | `gemma4:26b` | 32768 | 1024 | 52 | 18 | 1 | 0 | 0 | 71 |
-| Mac | `gemma4:31b` | 2048 | 128 | 36 | 11 | 0 | 0 | 0 | 47 |
+| Mac | `gemma4:31b` | 2048 | 128 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:31b` | 9728 | 352 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:31b` | 17408 | 576 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:31b` | 25088 | 800 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:31b` | 32768 | 1024 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e2b-it-q4_K_M` | 2048 | 128 | 50 | 21 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e2b-it-q4_K_M` | 9728 | 352 | 50 | 21 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e2b-it-q4_K_M` | 17408 | 576 | 50 | 21 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e2b-it-q4_K_M` | 25088 | 800 | 50 | 21 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e2b-it-q4_K_M` | 32768 | 1024 | 50 | 21 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e4b` | 2048 | 128 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e4b` | 9728 | 352 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e4b` | 17408 | 576 | 32 | 27 | 0 | 0 | 0 | 59 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -221,6 +235,22 @@ The 26B route completed 355 cases in 365 attempts. Of 71 task ordinals, 49 passe
 The installed launcher reported 353 aggregate usage records. The counts include thinking and cannot be linked to specific attempts. At 2,048 allocated context all 71 logged outputs exceeded the nominal 128 visible tokens. At 32,768 allocated context four of 70 reached the combined generation limit. These counts do not identify the reason for the recovery.
 
 At the largest profile the 12B and 26B models solved 46 tasks in common. Three passed only on 12B, six only on 26B and 16 on neither. In hindsight the union covered 55 tasks. Demonstrating a learned gain requires independent selection and verification under the same total budget on new tasks.
+
+### Matched Gemma 4 31B and E2B results on the Mac
+
+Each route finished 355 cases with one attempt per case. The 31B route solved 57 tasks at the smallest profile. One of those tasks failed at 9,728 / 352. The remaining profiles restored the same 57 successes. The quantized `gemma4:e2b-it-q4_K_M` route solved exactly the same 50 tasks at every profile. Neither route gained a new correct task over its smallest profile.
+
+| Requested context / visible output | 31B correct | E2B correct | Both | Only 31B | Only E2B | Neither |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,048 / 128 | 57 | 50 | 46 | 11 | 4 | 10 |
+| 9,728 / 352 | 56 | 50 | 45 | 11 | 5 | 10 |
+| 17,408 / 576 | 57 | 50 | 46 | 11 | 4 | 10 |
+| 25,088 / 800 | 57 | 50 | 46 | 11 | 4 | 10 |
+| 32,768 / 1,024 | 57 | 50 | 46 | 11 | 4 | 10 |
+
+The launcher reported 71 provider usage records per route and allocated context. Median output stayed at 158 tokens on 31B and 264 on E2B across all profiles. At 2,048 context, 55 of 71 and 71 of 71 respectively exceeded the visible 128-token target. Neither reached the combined 2,176-token limit. These counts include the thinking allowance and are aggregate observations.
+
+E2B also merits testing as a first choice alongside 12B. Across all profiles, E2B scored 250 of 355 in 21.54 summed task minutes and 12B scored 247 in 55.85 minutes. Both scored 50 of 71 at 2,048 / 128, yet only 39 of those successes overlapped. Each solved 11 that the other missed. A blanket replacement would lose successes. Test a fallback decision on fresh task families with independent verification, a fixed total budget and the same retry allowance. The five profiles reuse the same 71 tasks, and timing includes concurrent work. No learned routing benefit is established by this comparison.
 
 ### Candidate packaging checkpoint
 
