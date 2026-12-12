@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 21:46 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 22:42 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 13,421 / 56,800 | 1 | 6626 Correct, 13 ProviderHttpFailure, 109 RepetitionStopped, 5 TimedOut, 6668 WrongAnswer |
+| Full NUTS | 13,935 / 56,800 | 1 | 7057 Correct, 13 ProviderHttpFailure, 109 RepetitionStopped, 5 TimedOut, 6751 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -56,7 +56,9 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `medgemma:27b` | 290 | 65 | 0 | 0 | 0 | 355 |
 | Mac | `medgemma:4b` | 185 | 170 | 0 | 0 | 0 | 355 |
 | Mac | `mistral:7b` | 190 | 165 | 0 | 0 | 0 | 355 |
-| Mac | `ornith-1.5:35b` | 233 | 53 | 0 | 0 | 0 | 286 |
+| Mac | `ornith-1.5:35b` | 290 | 65 | 0 | 0 | 0 | 355 |
+| Mac | `ornith-1.5:9b` | 295 | 60 | 0 | 0 | 0 | 355 |
+| Mac | `ornith:35b` | 79 | 11 | 0 | 0 | 0 | 90 |
 
 ## Full NUTS by requested profile
 
@@ -253,7 +255,14 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `ornith-1.5:35b` | 9728 | 352 | 58 | 13 | 0 | 0 | 0 | 71 |
 | Mac | `ornith-1.5:35b` | 17408 | 576 | 58 | 13 | 0 | 0 | 0 | 71 |
 | Mac | `ornith-1.5:35b` | 25088 | 800 | 58 | 13 | 0 | 0 | 0 | 71 |
-| Mac | `ornith-1.5:35b` | 32768 | 1024 | 1 | 1 | 0 | 0 | 0 | 2 |
+| Mac | `ornith-1.5:35b` | 32768 | 1024 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:9b` | 2048 | 128 | 59 | 12 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:9b` | 9728 | 352 | 59 | 12 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:9b` | 17408 | 576 | 59 | 12 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:9b` | 25088 | 800 | 59 | 12 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:9b` | 32768 | 1024 | 59 | 12 | 0 | 0 | 0 | 71 |
+| Mac | `ornith:35b` | 2048 | 128 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `ornith:35b` | 9728 | 352 | 16 | 3 | 0 | 0 | 0 | 19 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -433,6 +442,14 @@ For MedGemma 1.5 4B, 51 of 71 logged calls at 2,048 / 128 reached the requested 
 For MedGemma 27B the launcher reported a median output of 17 and a maximum of 27 tokens at every allocated context. Mistral's median was 12, with peaks of 128, 352, 454, 454 and 454. Across its five profiles Mistral produced 152 valid objects with incorrect content and only 13 malformed replies. Format repair alone would leave most failures untouched.
 
 At each requested profile, MedGemma 27B and Inkling 2 Mini solved 49 tasks in common. Nine passed only on MedGemma and 11 only on Inkling. Both missed two. This comparison uses the known outcomes, so it provides no measured gain from learned routing.
+
+### Ornith 1.5 on the Mac
+
+Across five profiles, `ornith-1.5:35b` solved the same 58 of 71 tasks each time and `ornith-1.5:9b` solved the same 59. Each route made 355 attempts. Both solved 55 tasks per profile, 35B alone solved three, 9B alone solved four and both missed nine. All 60 wrong 9B replies passed the format check. For 35B, 45 wrong replies passed it and 20 failed it.
+
+The launcher recorded 71 calls per allocated context for each model. Median output stayed at 91 tokens for 35B and 92 for 9B. At each of the four larger settings three 35B calls reached the combined output limit including thinking. The 9B maximum stayed at 464. These are aggregate measurements without task attribution.
+
+Applying the earlier format rule to saved 35B replies selected tasks 1, 3, 17 and 50 at every setting. On those four, 9B recovered two and Inkling 2 Mini recovered all four. That gives 60/71 and 62/71 respectively in offline replay, with no correct answers displaced. At 9,728 / 352 the recorded task times sum to 5.58 minutes for 35B alone, 6.27 with 9B fallback and 6.93 with Inkling fallback. Live switching and queue costs remain unmeasured. Test this rule on independent tasks before attributing a gain to ACORN. The five profiles repeat the same four opportunities.
 
 ### Candidate packaging checkpoint
 
