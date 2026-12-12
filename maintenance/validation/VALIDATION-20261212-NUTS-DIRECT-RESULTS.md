@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 09:32 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 10:27 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 2,217 / 56,800 | 1 | 641 Correct, 13 ProviderHttpFailure, 102 RepetitionStopped, 5 TimedOut, 1456 WrongAnswer |
+| Full NUTS | 2,331 / 56,800 | 1 | 741 Correct, 13 ProviderHttpFailure, 102 RepetitionStopped, 5 TimedOut, 1470 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -25,7 +25,7 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `deepscaler:1.5b-preview-q4_K_M` | 22 | 307 | 12 | 1 | 13 | 355 |
 | Mac | `deepseek-r1:1.5b` | 55 | 296 | 4 | 0 | 0 | 355 |
 | Mac | `deepseek-r1:14b` | 185 | 170 | 0 | 0 | 0 | 355 |
-| Mac | `deepseek-r1:8b` | 19 | 68 | 0 | 0 | 0 | 87 |
+| Mac | `deepseek-r1:8b` | 119 | 82 | 0 | 0 | 0 | 201 |
 
 ## Full NUTS by requested profile
 
@@ -64,7 +64,21 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `deepseek-r1:14b` | 25088 | 800 | 37 | 34 | 0 | 0 | 0 | 71 |
 | Mac | `deepseek-r1:14b` | 32768 | 1024 | 37 | 34 | 0 | 0 | 0 | 71 |
 | Mac | `deepseek-r1:8b` | 2048 | 128 | 4 | 67 | 0 | 0 | 0 | 71 |
-| Mac | `deepseek-r1:8b` | 9728 | 352 | 15 | 1 | 0 | 0 | 0 | 16 |
+| Mac | `deepseek-r1:8b` | 9728 | 352 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `deepseek-r1:8b` | 17408 | 576 | 52 | 7 | 0 | 0 | 0 | 59 |
+
+### Matched DeepSeek R1 8B tasks on the Mac
+
+At 11:27 CET on December 12, the first two profiles had both completed the same 71 tasks with one attempt each. The 9,728 context and 352 output profile solved 59 additional tasks and retained all four earlier successes. Summed task time fell by about 60%.
+
+| Requested context / visible output | Correct | Wrong object | Invalid format | Summed time | Calls at combined generation limit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2,048 / 128 | 4 | 0 | 67 | 81.2 min | 67 of 71 at 2,176 |
+| 9,728 / 352 | 63 | 7 | 1 | 32.1 min | 1 of 71 at 2,400 |
+
+The installed policy adds a 2,048-token thinking reserve. The usage counts come from the installed launcher log for this model and context. They are aggregate observations without a per-task identifier. Among the first 59 tasks also measured at 17,408 / 576, every correctness and format verdict matched 9,728 / 352. Both larger profiles got 52 of those 59 right.
+
+The 9,728 / 352 profile is a strong candidate for a held-out test on this route. Context and visible output changed together, task order was fixed and system load varied. These are development results. They cannot isolate the cause, establish a universal preset or demonstrate an improvement from training or learned routing.
 
 ## Mac and RTX comparisons and direct workbook proposals
 
