@@ -10,6 +10,19 @@ public partial class ProviderModelBenchmarkCouncilPanel
     private string nativeLookupId = string.Empty;
     private List<NativeNutsAssessmentService.CaseReceipt> nativeCases = [];
 
+    private async Task JoinRegisteredBenchmarkAsync(Guid runId)
+    {
+        try
+        {
+            if (!isDisposed)
+                await InvokeAsync(() => BenchmarkStarted.InvokeAsync(runId)).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "The benchmark {RunId} could not open its Chat attachment in the originating circuit.", runId);
+        }
+    }
+
     private Task RunNativeAsync() => ExecuteNativeAsync(resume: false);
     private Task ResumeNativeAsync() => ExecuteNativeAsync(resume: true);
 

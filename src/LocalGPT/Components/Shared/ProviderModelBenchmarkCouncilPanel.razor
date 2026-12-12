@@ -569,9 +569,10 @@
         {
             await using var runScope = ScopeFactory.CreateAsyncScope();
             var benchmark = runScope.ServiceProvider.GetRequiredService<IProviderModelBenchmarkService>();
-            var benchmarkTask = benchmark.RunAsync(new ProviderModelBenchmarkRequest
+            var completedReport = await benchmark.RunAsync(new ProviderModelBenchmarkRequest
             {
                 RunId = runId,
+                LiveSessionStarted = JoinRegisteredBenchmarkAsync,
                 Targets = Models.ToList(),
                 CouncilReviewers = Models.Where(model => reviewerSelectionKeys.Contains(model.SelectionKey)).ToList(),
                 MaxProfilesPerModel = Math.Max(1, maxProfiles),
@@ -589,17 +590,7 @@
                 MaximumContextTokens = maximumContext,
                 MaximumOutputTokens = maximumOutput,
                 IncludeCouncilReview = maxCouncilReviewers > 0 && reviewerSelectionKeys.Count > 0
-            }, runCancellation.Token);
-            try
-            {
-                if (!isDisposed)
-                    await InvokeAsync(() => BenchmarkStarted.InvokeAsync(runId)).ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                Logger.LogWarning(exception, "The benchmark {RunId} could not open its Chat attachment in the originating circuit.", runId);
-            }
-            var completedReport = await benchmarkTask.ConfigureAwait(false);
+            }, runCancellation.Token).ConfigureAwait(false);
             HardwarePerformancePreset? savedPerformancePreset = null;
             if (scenario is null && completedReport.Targets.Any(target => string.IsNullOrWhiteSpace(target.Error) &&
                 !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName) && target.Recommendation.IndependentReviewRequirementMet != false))
