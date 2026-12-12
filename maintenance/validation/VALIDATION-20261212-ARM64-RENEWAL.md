@@ -279,3 +279,39 @@ The [native per-route audit](VALIDATION-20261212-NUTS-NATIVE-RESULTS.md) reconci
 The [direct snapshot](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md) at 04:31 UTC reached 160 of 320 workbook cases and 168 of 297 Mac comparison cases. Five Mac routes solved both workbook cases, including `qwen3.8:27b`. Native and direct results use different effective budgets.
 
 The full NUTS run finished all 355 cases for Mac `deepscaler:1.5b-preview-q4_K_M`. It recorded 22 correct, 307 wrong, 12 repetition stops, one timeout and 13 HTTP failures. All 13 failures occurred in tasks 59–71 of the 25,088 context and 800 output profile. The installed launcher log showed 13 consecutive Ollama HTTP 500 compute errors for that model. The first request began at 03:42:19.536 UTC and the last completed within the same second. The next 32,768 context and 1,024 output profile had no HTTP failures. The evidence does not establish a memory failure for this incident. Keep this burst separate from the earlier explicit Metal memory error. For future sweeps, test a bounded per-host backoff on consecutive server errors, preserving the original failures and recording any retries separately.
+
+## Complete direct workbook screen on both hosts
+
+The installed UI run `8fd6323b-fdeb-48b8-961e-d1cd8747578f` completed at 05:44:23 UTC on December 12. The terminal report SHA-256 is `7af85ae079ce9678c29029b58f4e85fa26ec3e3b620fbffa62c5f9f4371c81f8`. All 320 linked task files matched the report's route, task, attempt count, completion and verdict fields. The [per-route table](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md) includes the same 11 Mac exclusions as the [native assessment](VALIDATION-20261212-NUTS-NATIVE-RESULTS.md). A separate strict parser checked both typed rows and the SUM descriptor against the frozen scenario. It independently recomputed 11 and 14 for incoming stock, 11 and 10 for outgoing stock. All 43 exact responses succeeded on the first attempt. Five other cases retried after repetition, for 325 attempts overall.
+
+| Host | Routes | Incoming exact | Outgoing exact | Both | One | Neither |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| M1 Max | 99 | 9 | 23 | 6 | 20 | 73 |
+| RTX 3060 | 61 | 2 | 9 | 1 | 9 | 51 |
+| Total | 160 | 11 | 32 | 7 | 29 | 124 |
+
+The 320 cases produced 43 exact proposals, 121 wrong objects, 147 invalid responses, 7 HTTP failures and 2 final repetition stops. Of the 121 wrong objects, 73 first failed the four-row layout, 32 had incorrect detail rows and 16 had correct detail rows but an incorrect total row. The RTX failures covered both cases for the two archived all57 tags and `llama3.2-vision:11b`. The remaining HTTP failure was the Mac `qwq:32b` outgoing case. The installed log recorded an Ollama HTTP 500 compute error for that model.
+
+### Routes that solved both cases
+
+| Host | Ollama model | Combined elapsed milliseconds |
+| --- | --- | ---: |
+| RTX 3060 | `qwen3-coder:30b` | 29,515 |
+| M1 Max | `translategemma:27b` | 100,332 |
+| M1 Max | `qwen3-coder:30b` | 120,054 |
+| M1 Max | `qwen2.5-coder:14b` | 124,684 |
+| M1 Max | `ornith-1.5:35b` | 176,419 |
+| M1 Max | `qwen3.8:27b` | 226,159 |
+| M1 Max | `ornith-1.5:9b` | 234,675 |
+
+The direct report selected RTX `qwen3-coder:30b` for the formula specialist role. Its two cases were the fastest of the seven qualifying pairs in this run. Other jobs overlapped and the host rosters differed. These timings describe the observed calls and do not establish relative hardware speed.
+
+The direct report's 160 model digests matched their native manifest entries. There were 131 distinct digests. Of 29 tags with the same digest on both hosts, 26 had matching exact-answer outcomes in both directions. The three differences were outgoing only. The RTX passed `qwen3-vl:4b` and `qwen3:4b` where the Mac failed, and the Mac passed `qwen3-vl:8b` where the RTX failed. This was a development run. The separate before-and-after revision verification for held-out runs was inactive.
+
+### Independent review and orchestration limits
+
+LocalGPT produced 36 profile recommendations for routes with at least one successful case. Each requested two Mac reviews, both linked to the correct task files. **Zero of 72 reviews validated.** CodeGemma 2B returned 36 invalid reviews. CodeGemma 7B returned 35 invalid reviews and one timeout. The configured minimums of 2,048 context and 128 output fit within the requested 4,096 and 256. The review parser rejects invalid JSON, duplicate or unknown fields, invalid scores or token limits and missing or oversized explanations. The report preserved a combined validation error, so the exact reason for each rejection is unknown.
+
+All 36 recommendations showed the independent review requirement as met because the configured minimum review count was zero. Keep that eligibility flag separate from actual independent verification. Record the rejection category without logging review contents. Require successful reviewer qualification and held-out delivery evidence before crediting a routing gain.
+
+Across matched route and movement identities, 5 proposals were exact in both paths, 38 only in direct execution and 1 only in the native specialist step (RTX `qwen3.5:9b`, outgoing). The remaining 276 include failed and unmeasured steps. Direct profiles specified 4,096 context and 256 output. All native turns used 2,662 and 256. The direct and native prompts, retry opportunities and role instructions also differ. Neither coordinator produced a correct workbook, and no signed delivery follows from this comparison.
