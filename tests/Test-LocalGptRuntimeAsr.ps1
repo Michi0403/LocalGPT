@@ -35,6 +35,25 @@ bridge = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bridge)
 
 
+WHISPER = importlib.util.spec_from_file_location("localgpt_whisper_lora", BRIDGE.with_name("localgpt_whisper_lora.py"))
+whisper = importlib.util.module_from_spec(WHISPER)
+WHISPER.loader.exec_module(whisper)
+
+
+class WhisperSplitTests(unittest.TestCase):
+    def test_scored_transcript_overlap_rejected_before_training(self):
+        for other in ("Hello, world!", "HELLO  WORLD", "Ｈｅｌｌｏ World", "hello-world"):
+            with self.subTest(other=other), self.assertRaisesRegex(whisper.WhisperLoraError, "normalization"):
+                whisper._validate_transcript_split([{"transcript": "Hello world"}], [{"transcript": other}])
+
+    def test_each_clip_needs_words_and_distinct_sentences_are_allowed(self):
+        words, punctuation = {"transcript": "one"}, {"transcript": "..."}
+        for train, held in (([punctuation], [words]), ([words], [{"transcript": "two"}, punctuation])):
+            with self.assertRaisesRegex(whisper.WhisperLoraError, "scorable word"):
+                whisper._validate_transcript_split(train, held)
+        whisper._validate_transcript_split([words], [{"transcript": "one more"}])
+
+
 class SpeechRecognitionTests(unittest.TestCase):
     def setUp(self):
         self.stack = ExitStack()
