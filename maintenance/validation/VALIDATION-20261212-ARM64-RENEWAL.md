@@ -51,6 +51,16 @@ The installed **Run scenario through native Council** action rejected the select
 
 The earlier release workflow passed all three jobs, including Windows setup and the unsigned Apple silicon DMG/PKG. The combined source has a [separate release workflow](https://github.com/Michi0403/LocalGPT/actions/runs/48907571504).
 
+## Live native Council regression on the fixed source
+
+The [mixed-roster and Spreadsheet Team changes](https://github.com/Michi0403/LocalGPT/commit/f4ec1fd0) built on the external SSD with four existing warnings and zero errors. The native Council regression suite passed, including mixed eligible/ineligible selection, an ineligible-only selection, excluded review routes, frozen route identity, restart and export. The new supplied team gives each of its four declared roles a real step. The regular seed update retains user-owned copies.
+
+The fixed Chat UI selected a real local Qwen 2.5 Coder 1.5B route and EmbeddingGemma 300M. Before launch it displayed one eligible model out of two. Assessment `1c2b7553-f0a2-4b92-8d7a-e981b30ad164` retained the embedding route in its exclusion list. Both stock cases completed all four provider turns. The specialist's first proposal scored Incorrect and the second scored InvalidFormat. The eight successful calls verify the orchestration fix. They produced zero correct specialist proposals in this sample.
+
+The fixed setup UI also discovered the RTX 3060 host and all 61 of its Ollama routes. Selecting it and the Mac in Chat showed 160 eligible routes out of 171. Native assessment `ca785bc8-0003-46db-aaad-9b7d801193ab` froze all 160 eligible routes and all 11 exclusions. The first case advanced from preparation to the proposal round. Its final independent outcomes and signed workbook delivery remain open. [Release verification on the exact native fix](https://github.com/Michi0403/LocalGPT/actions/runs/48910171834)
+
+At 01:02 UTC the installed direct runs had written 1,134 of 56,800 full-suite cases, 43 of 297 Mac comparison cases and 29 of 320 two-host workbook cases. These are counts of recorded case files, including failed cases. The native assessment above has a separate case journal.
+
 ## Completed RTX 3060 roster
 
 Run `1919ddb8-1b90-4a00-88b8-cedb389c7a2a` completed all 183 cases on December 12 at 00:21 UTC. The single profile used a 4,096-token context and 256 output tokens for each of the 61 routes. There were 73 correct answers, 55 operational passes, 43 wrong answers, three responses below the required criteria and nine provider HTTP failures. The identity task measures whether the provider responds. It does not grade the truth of an identity claim.
