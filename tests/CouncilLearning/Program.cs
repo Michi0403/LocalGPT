@@ -159,6 +159,7 @@ try
         item.ExecutionConditionsSha256 == null) == 1, "An ambiguous author transmission qualified.");
     await NativeToolReceipts.VerifyAsync(factory, service, controls, result, route);
     await ManifestAdmissionReceipts.VerifyAsync(factory, service, policy);
+    await WorkbookProposalReceipts.VerifyAsync(factory, service);
     Console.WriteLine("PASS Codex testing: persisted draft admission, idempotent replay, uncertain gateway results, candidate attribution and scoped ranker training.");
     Console.WriteLine("PASS Codex testing: SQLite journal ownership, attribution, restart/deduplication, triage/reminders, consent-bound reconciliation, receiver readback, input-fingerprint admission, native DX schema recovery and rendered evidence digest labels.");
 }
