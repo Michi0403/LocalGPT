@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 12:32 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 13:36 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 3,784 / 56,800 | 0 | 1457 Correct, 13 ProviderHttpFailure, 103 RepetitionStopped, 5 TimedOut, 2206 WrongAnswer |
+| Full NUTS | 6,458 / 56,800 | 1 | 2731 Correct, 13 ProviderHttpFailure, 103 RepetitionStopped, 5 TimedOut, 3606 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -29,7 +29,15 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `functiongemma:270m` | 0 | 355 | 0 | 0 | 0 | 355 |
 | Mac | `gemma2:27b` | 290 | 65 | 0 | 0 | 0 | 355 |
 | Mac | `gemma2:2b` | 150 | 204 | 1 | 0 | 0 | 355 |
-| Mac | `gemma2:9b` | 139 | 95 | 0 | 0 | 0 | 234 |
+| Mac | `gemma2:9b` | 215 | 140 | 0 | 0 | 0 | 355 |
+| Mac | `gemma3:12b` | 280 | 75 | 0 | 0 | 0 | 355 |
+| Mac | `gemma3:1b` | 20 | 335 | 0 | 0 | 0 | 355 |
+| Mac | `gemma3:270m` | 15 | 340 | 0 | 0 | 0 | 355 |
+| Mac | `gemma3:27b` | 280 | 75 | 0 | 0 | 0 | 355 |
+| Mac | `gemma3:4b` | 215 | 140 | 0 | 0 | 0 | 355 |
+| Mac | `gemma3n:e2b` | 150 | 205 | 0 | 0 | 0 | 355 |
+| Mac | `gemma3n:e4b` | 190 | 165 | 0 | 0 | 0 | 355 |
+| Mac | `gemma4:12b` | 48 | 20 | 0 | 0 | 0 | 68 |
 
 ## Full NUTS by requested profile
 
@@ -90,7 +98,44 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `gemma2:9b` | 2048 | 128 | 43 | 28 | 0 | 0 | 0 | 71 |
 | Mac | `gemma2:9b` | 9728 | 352 | 43 | 28 | 0 | 0 | 0 | 71 |
 | Mac | `gemma2:9b` | 17408 | 576 | 43 | 28 | 0 | 0 | 0 | 71 |
-| Mac | `gemma2:9b` | 25088 | 800 | 10 | 11 | 0 | 0 | 0 | 21 |
+| Mac | `gemma2:9b` | 25088 | 800 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma2:9b` | 32768 | 1024 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:12b` | 2048 | 128 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:12b` | 9728 | 352 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:12b` | 17408 | 576 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:12b` | 25088 | 800 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:12b` | 32768 | 1024 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:1b` | 2048 | 128 | 4 | 67 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:1b` | 9728 | 352 | 4 | 67 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:1b` | 17408 | 576 | 4 | 67 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:1b` | 25088 | 800 | 4 | 67 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:1b` | 32768 | 1024 | 4 | 67 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:270m` | 2048 | 128 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:270m` | 9728 | 352 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:270m` | 17408 | 576 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:270m` | 25088 | 800 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:270m` | 32768 | 1024 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:27b` | 2048 | 128 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:27b` | 9728 | 352 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:27b` | 17408 | 576 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:27b` | 25088 | 800 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:27b` | 32768 | 1024 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:4b` | 2048 | 128 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:4b` | 9728 | 352 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:4b` | 17408 | 576 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:4b` | 25088 | 800 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3:4b` | 32768 | 1024 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e2b` | 2048 | 128 | 30 | 41 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e2b` | 9728 | 352 | 30 | 41 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e2b` | 17408 | 576 | 30 | 41 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e2b` | 25088 | 800 | 30 | 41 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e2b` | 32768 | 1024 | 30 | 41 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e4b` | 2048 | 128 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e4b` | 9728 | 352 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e4b` | 17408 | 576 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e4b` | 25088 | 800 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `gemma3n:e4b` | 32768 | 1024 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:12b` | 2048 | 128 | 48 | 20 | 0 | 0 | 0 | 68 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -120,6 +165,24 @@ The complete matched set has 71 task ordinals, each scored at five requested pro
 - Both Gemma models kept their respective correct sets across all five profiles. Exactly 26 tasks passed on both models, 32 only on 27B, four only on 2B and nine on neither. The four unique 2B passes were ordinals 3, 4, 6 and 44. Taking the best response in hindsight would yield 62 of 71. A real selection policy still has to identify those cases before seeing scores.
 - Test smaller-model fallback with an independent verifier on new task families and a fixed total budget. Compare it with the same base route, the configured rules and the learned selection policy. Freeze the criteria first, separate retries from extra verified completions, and require no lost successes. Do not encode the four ordinals in routing.
 - The [installed workbook retest](https://github.com/Michi0403/LocalGPT/blob/4cc938ebcd037ef7f34eccbdc7fd4927d9344138/maintenance/validation/VALIDATION-20261212-APPROVAL-RETRY.md) also passed the ordinary spreadsheet editor check after reopening. It showed both inputs, the correct sheet tab and Total 25. This separate delivery does not change the frozen workbook scores.
+
+### Matched Gemma profiles and provider budgets
+
+The ten Mac routes for Gemma 2, Gemma 3 and Gemma 3n completed 3,550 scored cases across five requested profiles. Within each route, **the same task ordinals passed at all five settings**. There were no gained or lost passes when increasing both budgets. The repeated cases share the same 71 tasks.
+
+| Mac pair | Both correct | First only | Second only | Both missed |
+| --- | ---: | ---: | ---: | ---: |
+| Gemma 3 12B and Gemma 3 27B | 50 | 6 | 6 | 9 |
+| Gemma 2 27B and Gemma 3 27B | 50 | 8 | 6 | 7 |
+| Gemma 2 9B and Gemma 3 4B | 34 | 9 | 9 | 19 |
+
+Gemma 3 12B and 27B both solved 56 of 71 per profile. Their summed task times over 355 cases each were 11.73 and 24.67 minutes respectively. The 12B route is a reasonable starting point for a future held-out comparison, with 27B as a verifier candidate. Six recoveries are possible in hindsight in each direction. These timing observations include other activity on the Mac. No learned selector was exercised.
+
+The installed launcher reported 71 provider usage entries per requested context for each of those two Gemma 3 models. At 2,048 context both hit the 128 output limit once. At 32,768 context their largest outputs were 872 and 313 respectively, with no change in correct sets. For Gemma 4 12B the first 63 logged calls at 2,048 allocated context included 62 outputs above the nominal visible limit of 128, three at 2,176. The installed policy adds a 2,048 thinking reserve on that route. These are aggregate provider counts without task IDs. They cannot establish visible answer length or individual causes of failure. Keep the separately observed native Council turn context of 2,662 distinct from its 4,096 maximum and these direct profiles.
+
+### Candidate packaging checkpoint
+
+[LocalGPT release verification 48974047641](https://github.com/Michi0403/LocalGPT/actions/runs/48974047641) passed all three jobs on `4cc938eb`. GitHub returned the documentation and verification artifacts for Linux x64, Windows x64 setup and application, and unsigned Apple silicon DMG and PKG. This check covers LocalGPT only. Installed candidate checks, release signing and media acceptance remain open.
 
 ## Mac and RTX comparisons and direct workbook proposals
 
