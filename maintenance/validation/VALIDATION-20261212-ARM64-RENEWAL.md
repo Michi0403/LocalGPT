@@ -130,3 +130,11 @@ Of the 61 routes, 43 answered the C# question correctly and 30 returned the expe
 | `qwen3:4b` | Correct | Operational pass | Correct |
 | `qwen3:8b` | Correct | Operational pass | Correct |
 | `tinyllama:1.1b` | WrongAnswer | Operational pass | WrongAnswer |
+
+## Five-host connectivity and independent workbook comparison
+
+At 02:18 CET on December 12, the fixed LocalGPT setup UI checked all five endpoints from the acceptance roster in the separate SSD test profile. The M1 Max returned 110 Ollama models and the RTX 3060 returned 61. The Steam Deck, MacBook Neo and RX 7900 XTX addresses each reached the UI's three-second timeout. The local OpenAI-compatible endpoint returned the same 110-tag catalog as local Ollama. Two distinct hosts supplied the 171 routes in the running assessment. These observations establish availability from the Mac at that time.
+
+An independent read of the first 37 saved direct workbook responses, ordered by capture time through 01:14:55 UTC, reproduced the three exact matches against the frozen answer keys. It decoded Ollama's display encoding once, accepted a single JSON code fence, rejected duplicate properties and compared the whole object. All 18 other parseable objects differed in the rows, and nine also differed in the sheet name. Sixteen responses did not yield a single JSON object. The three exact matches came from `deepseek-r1:14b` on outgoing stock and `gemma2:9b` and `gemma3:27b` on incoming stock. These are development results on direct model responses. Learning benefit still requires a held-out comparison and receiver-verified, saved outcomes.
+
+At 01:19 UTC the full direct run had 1,150 recorded cases, the Mac comparison had 55 and the direct two-host workbook run had 38. Files counted include unsuccessful attempts. The separate native Council was still generating proposals. The combined renewal and ACORN revision passed the complete Linux, Windows and unsigned macOS workflow. [Combined release CI](https://github.com/Michi0403/LocalGPT/actions/runs/48907571504)
