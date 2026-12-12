@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 20:41 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 21:46 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 11,938 / 56,800 | 1 | 5722 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 6090 WrongAnswer |
+| Full NUTS | 13,421 / 56,800 | 1 | 6626 Correct, 13 ProviderHttpFailure, 109 RepetitionStopped, 5 TimedOut, 6668 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -52,7 +52,11 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `llama3.1:8b` | 225 | 130 | 0 | 0 | 0 | 355 |
 | Mac | `llama3.2:1b` | 70 | 285 | 0 | 0 | 0 | 355 |
 | Mac | `llama3.2:3b` | 145 | 210 | 0 | 0 | 0 | 355 |
-| Mac | `medgemma1.5:4b` | 9 | 214 | 0 | 0 | 0 | 223 |
+| Mac | `medgemma1.5:4b` | 15 | 339 | 1 | 0 | 0 | 355 |
+| Mac | `medgemma:27b` | 290 | 65 | 0 | 0 | 0 | 355 |
+| Mac | `medgemma:4b` | 185 | 170 | 0 | 0 | 0 | 355 |
+| Mac | `mistral:7b` | 190 | 165 | 0 | 0 | 0 | 355 |
+| Mac | `ornith-1.5:35b` | 233 | 53 | 0 | 0 | 0 | 286 |
 
 ## Full NUTS by requested profile
 
@@ -228,7 +232,28 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `medgemma1.5:4b` | 2048 | 128 | 3 | 68 | 0 | 0 | 0 | 71 |
 | Mac | `medgemma1.5:4b` | 9728 | 352 | 3 | 68 | 0 | 0 | 0 | 71 |
 | Mac | `medgemma1.5:4b` | 17408 | 576 | 3 | 68 | 0 | 0 | 0 | 71 |
-| Mac | `medgemma1.5:4b` | 25088 | 800 | 0 | 10 | 0 | 0 | 0 | 10 |
+| Mac | `medgemma1.5:4b` | 25088 | 800 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma1.5:4b` | 32768 | 1024 | 3 | 67 | 1 | 0 | 0 | 71 |
+| Mac | `medgemma:27b` | 2048 | 128 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:27b` | 9728 | 352 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:27b` | 17408 | 576 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:27b` | 25088 | 800 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:27b` | 32768 | 1024 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:4b` | 2048 | 128 | 37 | 34 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:4b` | 9728 | 352 | 37 | 34 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:4b` | 17408 | 576 | 37 | 34 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:4b` | 25088 | 800 | 37 | 34 | 0 | 0 | 0 | 71 |
+| Mac | `medgemma:4b` | 32768 | 1024 | 37 | 34 | 0 | 0 | 0 | 71 |
+| Mac | `mistral:7b` | 2048 | 128 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `mistral:7b` | 9728 | 352 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `mistral:7b` | 17408 | 576 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `mistral:7b` | 25088 | 800 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `mistral:7b` | 32768 | 1024 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:35b` | 2048 | 128 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:35b` | 9728 | 352 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:35b` | 17408 | 576 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:35b` | 25088 | 800 | 58 | 13 | 0 | 0 | 0 | 71 |
+| Mac | `ornith-1.5:35b` | 32768 | 1024 | 1 | 1 | 0 | 0 | 0 | 2 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -391,6 +416,23 @@ LFM3 illustrates why the comparison tracks lost successes. Moving from 2,048 / 1
 Using the same format-only rule as above, offline replay selected Inkling 2 Mini for the 27 invalid LFM3 outputs and recovered 26 across the repeated profiles. None of the 72 well-formed content errors triggered this rule. Inkling alone still solved 60 of 71 at each setting. Replay excludes switching overhead. These are development results on the same 71 tasks.
 
 The launcher recorded 71 usage samples per route per allocated context. LFM3 peak outputs reached 2,176, 2,400, 2,624, 2,848 and 3,072 tokens respectively, including the thinking allowance. The highest output across all four Llama routes was 67 tokens. Increasing the output budget alone has no demonstrated benefit for those four routes on this set.
+
+### MedGemma and Mistral on the Mac
+
+Each route below completed five profiles of 71 tasks. Each preserved its own set of correct answers across all five. The scores measure structured replies to the Council baseline. They provide no evidence of clinical accuracy.
+
+| Model | Correct | Invalid format | Valid object with wrong content | Repetition stopped | Attempts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `medgemma1.5:4b` | 15 | 324 | 15 | 1 | 356 |
+| `medgemma:27b` | 290 | 5 | 60 | 0 | 355 |
+| `medgemma:4b` | 185 | 16 | 154 | 0 | 355 |
+| `mistral:7b` | 190 | 13 | 152 | 0 | 355 |
+
+For MedGemma 1.5 4B, 51 of 71 logged calls at 2,048 / 128 reached the requested output limit, compared with one of 70 at 32,768 / 1,024. The count of correct responses stayed at three per profile. Of the 324 invalid replies, 39 contained a single fenced JSON object surrounded by extra text under a conservative offline check. The check required exactly two fence markers, an empty or JSON label, unique object fields, standard JSON numbers and no braces or brackets outside the fence. It did not establish the correct values. Retain the original failures and test an explicit request for a corrected response before considering broader format acceptance.
+
+For MedGemma 27B the launcher reported a median output of 17 and a maximum of 27 tokens at every allocated context. Mistral's median was 12, with peaks of 128, 352, 454, 454 and 454. Across its five profiles Mistral produced 152 valid objects with incorrect content and only 13 malformed replies. Format repair alone would leave most failures untouched.
+
+At each requested profile, MedGemma 27B and Inkling 2 Mini solved 49 tasks in common. Nine passed only on MedGemma and 11 only on Inkling. Both missed two. This comparison uses the known outcomes, so it provides no measured gain from learned routing.
 
 ### Candidate packaging checkpoint
 
