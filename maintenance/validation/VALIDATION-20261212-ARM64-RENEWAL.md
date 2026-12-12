@@ -218,3 +218,17 @@ The separate SSD test process and the two local package builds ended while the i
 * The reviewer picker displayed the same Qwen 2.5 Coder 1.5B label for both hosts. Selecting the Mac alone before adding the RTX back allowed an unambiguous selection, confirmed in the manifest. Displaying the host alongside each reviewer would remove this ambiguity.
 
 The [native fix release workflow](https://github.com/Michi0403/LocalGPT/actions/runs/48910171834) passed Linux, Windows and unsigned Apple silicon packaging. The signed SSD installer checks and live owner-paired deliveries are separate acceptance steps.
+
+## Effective Council budgets and live provider failures
+
+The 4,096 context and 256 output settings in the native manifest are requested ceilings. Both completed small-roster receipts recorded **2,662 context and 256 output** on each of their four actual turns. Through 01:50 UTC the two active assessments also logged 2,662 context on all 118 request assemblies, including recovery work. In the native path `MultiModelCouncilRequest` defaults to 30% load. The hardware planner interpolates from the route minimum toward its maximum. With 2,048 and 4,096 the result rounds to 2,662. This is a material difference from simply reading the maximum in the editor.
+
+Compare actual per-turn budgets, model revisions and task identities before attributing an outcome to routing. Show the effective limits next to the requested maximum in the assessment UI. Preserve host resource limits. A transport estimate above the allotted context is a warning. Without a provider response or receipt it cannot identify why a model failed.
+
+At 01:50 UTC, 12 provider failures in the recovered process came from three RTX routes. Both archived `codex-nuts-gguf-base:all57` and `codex-nuts-gguf-lora:all57` returned HTTP 500 with `unordered_map::at: key not found` four times each. The four failures for `llama3.2-vision:11b` reported unknown model architecture `mllama`. This reproduces the earlier provider failures through native orchestration. The working export pair in the dedicated comparison has different identities. There were also 22 member warnings about no visible answer. These are counts of attempts across concurrent cases, including recovery. Neither all-host case had a final evaluation yet.
+
+## Apple silicon installer payload comparison
+
+The second LocalGPT package used [checkout fa656806](https://github.com/Michi0403/LocalGPT/commit/fa6568064aaaf46e2373ce3e7ccdd54e01314065) with the native roster fix. The arm64 app in the installer passed deep, strict code-signature verification. The version was 8.4.1 and its source stamp matched `58f439387358bcacfa1465ef063c21d37b476a06839f7a25cb77435bfefe0285`. The app contained the Hyperlight runtime manifest. The SHA-256 of LocalGPT.dll was `3a607bf06bffd874fb324e0f2831e3d321b4b6aa6e68fcd9f77f4576d0d753aa`. This payload check preceded ticket stapling.
+
+The equivalent check on the [workbook status build of PublisherStudio 5.3.1](https://github.com/Michi0403/BlazorPublisher/blob/0e1016ccebe5b120159ffad69b8dfe9296efee6f/maintenance/validation/VALIDATION-20261212-ARM64-WHISPER-RENEWAL.md) passed after notarization. Both installers had arm64 launchers. Every regular app file in the corresponding portable tar archive matched by relative path, length and SHA-256. LocalGPT matched 4,225 files and PublisherStudio matched 2,128. Neither installer added regular app files. The temporary extractions were removed.
