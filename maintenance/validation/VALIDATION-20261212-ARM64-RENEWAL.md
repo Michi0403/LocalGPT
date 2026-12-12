@@ -315,3 +315,31 @@ LocalGPT produced 36 profile recommendations for routes with at least one succes
 All 36 recommendations showed the independent review requirement as met because the configured minimum review count was zero. Keep that eligibility flag separate from actual independent verification. Record the rejection category without logging review contents. Require successful reviewer qualification and held-out delivery evidence before crediting a routing gain.
 
 Across matched route and movement identities, 5 proposals were exact in both paths, 38 only in direct execution and 1 only in the native specialist step (RTX `qwen3.5:9b`, outgoing). The remaining 276 include failed and unmeasured steps. Direct profiles specified 4,096 context and 256 output. All native turns used 2,662 and 256. The direct and native prompts, retry opportunities and role instructions also differ. Neither coordinator produced a correct workbook, and no signed delivery follows from this comparison.
+
+## Completed Mac comparison and matched RTX routes
+
+The installed Mac comparison `f54e5f53-89e8-40ee-a477-038bd5d4ca8d` finished on December 12 at 06:21:40 UTC. Its report SHA-256 is `c39aa9655e132ef6f8fb417d37ecab7ee7e41eeb423cdb87a1a1736b10456baa`. All 297 files matched the terminal report. The [per-route table](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md) also includes the 183 cases from the earlier RTX comparison `1919ddb8-1b90-4a00-88b8-cedb389c7a2a`. Each of the 480 cases had one attempt. The two comparisons used the same three task prompts and the same requested 4,096 context and 256 output token limits.
+
+| Host | Routes | Correct loop | Operational identity response | Correct settings | All three passed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| M1 Max | 99 | 73 | 91 | 60 | 53 |
+| RTX 3060 | 61 | 43 | 55 | 30 | 25 |
+
+A separate parser checked the final C# loop header against the fixed exercise and the settings object against the required positive integers, output limit and explanation. The parser agreed with all 310 recorded answer verdicts across both hosts. This check assessed loop semantics without compiling arbitrary responses. Identity success measures response criteria only. The Mac recorded 61 wrong answers, six identity responses below criteria, four timeouts and two empty answers. Both empty answers came from `qwen3-vl:8b`.
+
+### Same model digest on both hosts
+
+The stored digests matched the native roster for all 160 routes. Of the 131 distinct digests, 29 appeared on both hosts with the same model tag. Twenty-two of those 29 pairs returned the same three verdicts, including ten pairs passing all three. The table counts only the 29 shared digests. The runs happened at different times under different loads, so differences cannot be attributed to hardware alone.
+
+| Check | Both passed | Mac alone | RTX alone | Neither passed |
+| --- | ---: | ---: | ---: | ---: |
+| Loop bound | 16 | 1 | 3 | 9 |
+| Identity response | 26 | 0 | 1 | 2 |
+| Settings | 14 | 1 | 2 | 12 |
+| All three | 10 | 2 | 3 | 14 |
+
+### Implications for ACORN selection
+
+Of the 78 routes that passed all three short checks, 7 solved both direct workbook tasks, 25 solved one and 46 solved neither. All seven routes that solved both workbook tasks passed the three short checks. These are development results on the same roster. A short-check pass alone offers little assurance that a route will deliver a correct workbook.
+
+The Mac comparison made 185 reviewer calls linked to the correct task files for 93 proposed profiles. CodeGemma 2B returned 93 invalid reviews. CodeGemma 7B returned 89 invalid reviews and timed out three times. The earlier RTX comparison had 54 invalid reviews. Across both comparisons and the separate direct workbook run, 307 reviews failed validation and 4 timed out. No valid review was recorded in 311 calls. The profile settings required zero valid reviews, explaining why the UI could still show the requirement as met. Report the valid review count separately and test reviewer qualification before relying on peer feedback. These runs establish no independent approval of a learned route.
