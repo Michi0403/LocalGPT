@@ -16,7 +16,7 @@ public sealed class AcornWorkbookPolicy
         Rows is an array of arrays. The header occupies Excel row 1 and the first data row is Excel row 2. Preserve numeric cell types.
         A same-sheet SUM is a cell object like {"sum":"B2:B3"} when its two input values are in column B on Excel rows 2 and 3.
         Example of the format: {"sheetName":"Inventory","rows":[["Item","Count"],["A",2],["B",3],["Total",{"sum":"B2:B3"}]]}.
-        Use the user request's actual values. Return the JSON alone. The application handles the editor, tool calls and approvals.
+        Preserve the user's exact worksheet name, including spaces and capitalization. Use the user request's actual values. Return the JSON alone. The application handles the editor, tool calls and approvals.
         """;
 
     internal string Hash(JsonElement value) =>
@@ -91,6 +91,24 @@ public sealed class AcornWorkbookPolicy
         {
             return false;
         }
+    }
+
+    // The operator owns the optional tab name. Keep the model's cells intact and bind
+    // the final name before the first approval, input hash or delivery is created.
+    internal bool TryBindWorksheetName(JsonElement context, JsonElement proposed, out JsonElement workbook)
+    {
+        workbook = proposed;
+        if (!context.TryGetProperty("ExactWorksheetName", out var value))
+            return true;
+        if (value.ValueKind != JsonValueKind.String ||
+            context.EnumerateObject().Count(p => p.NameEquals("ExactWorksheetName")) != 1)
+            return false;
+        var name = value.GetString()!;
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 31 || name.StartsWith('\'') || name.EndsWith('\'') ||
+            name.IndexOfAny(['\\', '/', '?', ':', '*', '[', ']']) >= 0 || name.Any(char.IsControl))
+            return false;
+        workbook = JsonSerializer.SerializeToElement(new { sheetName = name, rows = proposed.GetProperty("rows") });
+        return true;
     }
 
     internal bool TryGetWorkbook(JsonElement parameters, out JsonElement workbook)

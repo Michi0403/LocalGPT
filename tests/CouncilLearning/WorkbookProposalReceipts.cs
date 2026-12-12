@@ -15,6 +15,24 @@ internal static class WorkbookProposalReceipts
         var scope = new NutsPolicyScope("Workbook QA", "Writer", Guid.NewGuid(), Guid.NewGuid(), evaluator, "1");
         var policy = new AcornWorkbookPolicy();
         var parse = typeof(AcornWorkbookPolicy).GetMethod("TryReadResultCandidate", members)!;
+        var bind = typeof(AcornWorkbookPolicy).GetMethod("TryBindWorksheetName", members)!;
+        var proposed = JsonSerializer.SerializeToElement(new { sheetName = "SeedInventory",
+            rows = new object[][] { ["Variety", "Available"], ["Aster", 11], ["Poppy", 14], ["Total", new { sum = "B2:B3" }] } });
+        void Bind(JsonElement context, bool allowed, string expected = "SeedInventory")
+        {
+            object?[] parameters = [context, proposed, null];
+            if ((bool)bind.Invoke(policy, parameters)! != allowed ||
+                allowed && (parameters[2] is not JsonElement result || result.GetProperty("sheetName").GetString() != expected ||
+                    result.GetProperty("rows").GetRawText() != proposed.GetProperty("rows").GetRawText()))
+                throw new InvalidOperationException("The worksheet binding changed a typed cell, ignored a name or accepted invalid context.");
+        }
+        Bind(JsonSerializer.SerializeToElement(new { WorkbookTitle = "Separate document title" }), true);
+        Bind(JsonSerializer.SerializeToElement(new { ExactWorksheetName = "Seed inventory" }), true, "Seed inventory");
+        foreach (object? invalid in new object?[] { null, 2, " ", "a/b", "'sheet", "tab\tname", new string('a', 32) })
+            Bind(JsonSerializer.SerializeToElement(new { ExactWorksheetName = invalid }), false);
+        using var duplicate = JsonDocument.Parse("""{"ExactWorksheetName":"A","ExactWorksheetName":"B"}""");
+        Bind(duplicate.RootElement, false);
+        Console.WriteLine("Passed exact worksheet name, legacy title, typed SUM and invalid binding checks.");
         var observe = typeof(CouncilLearningCandidateService).GetMethod("ObserveWorkbookProposalAsync", members)!;
         var workbookFlag = typeof(MultiModelCouncilRequest).GetProperty("PrepareVerifiedWorkbook", members)!;
         var dataset = new List<NutsDatasetSelection>();

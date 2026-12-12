@@ -64,6 +64,12 @@ public sealed partial class GoalExecutionService
             return false;
         }
 
+        if (!workbookPolicy.TryBindWorksheetName(context.RootElement, workbook, out var boundWorkbook))
+        {
+            logger.LogWarning("Goal {GoalId} has an invalid exact worksheet name. No approval was requested.", checkpoint.GoalId);
+            return false;
+        }
+        workbook = boundWorkbook;
         var requestedTitle = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookTitle");
         var title = string.IsNullOrWhiteSpace(requestedTitle) ? workbook.GetProperty("sheetName").GetString() : requestedTitle;
         var ambient = services.GetRequiredService<IAmbientLocalGptContext>();
