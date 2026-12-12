@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-12 16:39 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-12 17:40 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 8,011 / 56,800 | 0 | 3828 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 4057 WrongAnswer |
+| Full NUTS | 9,345 / 56,800 | 1 | 4527 Correct, 13 ProviderHttpFailure, 108 RepetitionStopped, 5 TimedOut, 4692 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -41,7 +41,11 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `gemma4:26b` | 252 | 101 | 2 | 0 | 0 | 355 |
 | Mac | `gemma4:31b` | 284 | 71 | 0 | 0 | 0 | 355 |
 | Mac | `gemma4:e2b-it-q4_K_M` | 250 | 105 | 0 | 0 | 0 | 355 |
-| Mac | `gemma4:e4b` | 112 | 89 | 0 | 0 | 0 | 201 |
+| Mac | `gemma4:e4b` | 201 | 154 | 0 | 0 | 0 | 355 |
+| Mac | `gemma:2b` | 65 | 290 | 0 | 0 | 0 | 355 |
+| Mac | `gemma:7b` | 170 | 185 | 0 | 0 | 0 | 355 |
+| Mac | `gpt-oss:20b` | 285 | 70 | 0 | 0 | 0 | 355 |
+| Mac | `granite4.2:8b` | 90 | 25 | 0 | 0 | 0 | 115 |
 
 ## Full NUTS by requested profile
 
@@ -161,7 +165,26 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `gemma4:e2b-it-q4_K_M` | 32768 | 1024 | 50 | 21 | 0 | 0 | 0 | 71 |
 | Mac | `gemma4:e4b` | 2048 | 128 | 40 | 31 | 0 | 0 | 0 | 71 |
 | Mac | `gemma4:e4b` | 9728 | 352 | 40 | 31 | 0 | 0 | 0 | 71 |
-| Mac | `gemma4:e4b` | 17408 | 576 | 32 | 27 | 0 | 0 | 0 | 59 |
+| Mac | `gemma4:e4b` | 17408 | 576 | 41 | 30 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e4b` | 25088 | 800 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `gemma4:e4b` | 32768 | 1024 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:2b` | 2048 | 128 | 13 | 58 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:2b` | 9728 | 352 | 13 | 58 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:2b` | 17408 | 576 | 13 | 58 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:2b` | 25088 | 800 | 13 | 58 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:2b` | 32768 | 1024 | 13 | 58 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:7b` | 2048 | 128 | 34 | 37 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:7b` | 9728 | 352 | 34 | 37 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:7b` | 17408 | 576 | 34 | 37 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:7b` | 25088 | 800 | 34 | 37 | 0 | 0 | 0 | 71 |
+| Mac | `gemma:7b` | 32768 | 1024 | 34 | 37 | 0 | 0 | 0 | 71 |
+| Mac | `gpt-oss:20b` | 2048 | 128 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `gpt-oss:20b` | 9728 | 352 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `gpt-oss:20b` | 17408 | 576 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `gpt-oss:20b` | 25088 | 800 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `gpt-oss:20b` | 32768 | 1024 | 57 | 14 | 0 | 0 | 0 | 71 |
+| Mac | `granite4.2:8b` | 2048 | 128 | 56 | 15 | 0 | 0 | 0 | 71 |
+| Mac | `granite4.2:8b` | 9728 | 352 | 34 | 10 | 0 | 0 | 0 | 44 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -251,6 +274,23 @@ Each route finished 355 cases with one attempt per case. The 31B route solved 57
 The launcher reported 71 provider usage records per route and allocated context. Median output stayed at 158 tokens on 31B and 264 on E2B across all profiles. At 2,048 context, 55 of 71 and 71 of 71 respectively exceeded the visible 128-token target. Neither reached the combined 2,176-token limit. These counts include the thinking allowance and are aggregate observations.
 
 E2B also merits testing as a first choice alongside 12B. Across all profiles, E2B scored 250 of 355 in 21.54 summed task minutes and 12B scored 247 in 55.85 minutes. Both scored 50 of 71 at 2,048 / 128, yet only 39 of those successes overlapped. Each solved 11 that the other missed. A blanket replacement would lose successes. Test a fallback decision on fresh task families with independent verification, a fixed total budget and the same retry allowance. The five profiles reuse the same 71 tasks, and timing includes concurrent work. No learned routing benefit is established by this comparison.
+
+### GPT-OSS 20B, Gemma 4 E4B and original Gemma routes on the Mac
+
+Each route finished all 355 cases with a single attempt each. Correctness is matched by task ordinal. Time sums the task receipts while other jobs were also using the Mac. The last column uses the installed provider's 71 observed usage records at 2,048 allocated context for each model.
+
+| Ollama route | Correct per 71 at the five ascending profiles | Summed minutes | Median / peak output at 2,048 |
+| --- | --- | ---: | ---: |
+| `gpt-oss:20b` | 57, 57, 57, 57, 57 | 24.32 | 122 / 1,149 |
+| `gemma4:e4b` | 40, 40, 41, 40, 40 | 5.17 | 7 / 621 |
+| `gemma:2b` | 13, 13, 13, 13, 13 | 1.35 | 12 / 111 |
+| `gemma:7b` | 34, 34, 34, 34, 34 | 3.87 | 16 / 31 |
+
+GPT-OSS and both original Gemma routes preserved their respective correct sets across every profile. For E4B the second profile gained one task but lost one, despite its unchanged score. The third profile gained one without losing any against the first. The last two profiles reverted to the original correct set.
+
+For GPT-OSS and E4B the 2,048-context estimates included 2,176 output tokens with the thinking allowance. The observed outputs exceeded the nominal visible limit of 128 in 30 and 10 of the 71 usage records respectively. No observed output reached 2,176. These are aggregate provider observations, independent of the native Council's turn budgeting.
+
+At 9,728 / 352, GPT-OSS and DeepSeek R1 8B passed 54 tasks in common. Three more passed only on GPT-OSS, nine only on DeepSeek, and five on neither. A perfect choice in hindsight would yield 66 of 71. Test a selective fallback on held-out families with an independent verifier, charging for both generation and review. A second call on every task could spend much more for at most three extra correct answers over DeepSeek on this development set.
 
 ### Candidate packaging checkpoint
 
