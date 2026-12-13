@@ -4,6 +4,23 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### Verified packages and pinned replay
+
+GitHub completed the Linux x64 and documentation, Windows x64 setup and application, and unsigned Apple silicon DMG and PKG checks for all four integrated versions. Each run retained its three platform verification records and documentation. These are source and packaging checks. The installed pair remained on 8.4.0 and 5.3.0.
+
+| Version | Tested revision | Verification |
+| --- | --- | --- |
+| 8.4.2 | `86cd98fc` | [Passed](https://github.com/Michi0403/LocalGPT/actions/runs/49056141013) |
+| 8.4.3 | `3241734f` | [Passed](https://github.com/Michi0403/LocalGPT/actions/runs/49057325009) |
+| 8.4.4 | `c8d1835a` | [Passed](https://github.com/Michi0403/LocalGPT/actions/runs/49058026276) |
+| 8.4.5 | `2fea6c71` | [Passed](https://github.com/Michi0403/LocalGPT/actions/runs/49058665114) |
+
+Additional local 8.4.5 checks passed for the eight native Hyperlight outcomes and two restart controls, Council consent and revision checks, 96 same-name routes, resume with frozen attachments, the PublisherStudio scenario round trip and six invalid scenario packages. The workspace fixture preserved five reviewed files, built the valid solution and rejected the broken reference. The single-worker run passed after an earlier build timeout.
+
+The test-only follow-up pins the original saved plan bytes. At 03:32:55 UTC the pinned replay found 22,953/56,800 completed cases and one in progress, with 11,881 correct, 2,866 invalid format, 8,047 wrong content, 141 repetition stops, 13 HTTP failures and five timeouts. Of 162 additional calls, one recovered a correct answer. The separate 320-case stock run still reconciled with its terminal report. The synthetic replay tests include a held-out marker change, route and profile changes, a missing case in both terminal sources, duplicate identity and a changed plan. The complete NutsCaseAccounting suite passed against the 8.4.5 application assembly.
+
+On the next check use the [pinned commands](#direct-evidence) and compare the terminal report when available. Preserve the digest recorded here if the plan changes and investigate the difference. Continue the [ordinary workflow steps](#next-actions) separately.
+
 ### 8.4.5 retry audit
 
 The [8.4.4 main commit](https://github.com/Michi0403/LocalGPT/commit/c8d1835afd7b55783999f7095328e7e9de69ae9a) started [its own verification](https://github.com/Michi0403/LocalGPT/actions/runs/49058026276). The [8.4.5 candidate](../changelogs/CHANGELOG-v8.4.5.md) on `codex/nuts-retry-evidence` includes the implementation and tests at `a004db23`. At 02:52 UTC the 8.4.2 Linux job had passed. Its Apple silicon and Windows jobs and the 8.4.3 and 8.4.4 package runs were still active.
@@ -36,8 +53,8 @@ From the LocalGPT checkout after the Release application build, replay either ru
 dotnet build tests/NutsCaseAccounting/NutsCaseAccounting.csproj -c Release
 evidence="$HOME/Library/Application Support/LocalGPT/BenchmarkEvidence"
 suite=tests/NutsCaseAccounting/bin/Release/net10.0/NutsCaseAccounting.dll
-dotnet "$suite" --replay-direct "$evidence/56c10cd24ca345d49f26a79bad3b602f" NUTS-DEFAULT-TEAMS-SCENARIO.json
-dotnet "$suite" --replay-direct "$evidence/8fd6323bfdeb48b8961ed1cd8747578f" maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V1.json
+dotnet "$suite" --replay-direct "$evidence/56c10cd24ca345d49f26a79bad3b602f" NUTS-DEFAULT-TEAMS-SCENARIO.json --plan-sha256 ae99a1652449a8bd1681cb373da95c4d1af075a4d841673bae880f79ee78d7bc
+dotnet "$suite" --replay-direct "$evidence/8fd6323bfdeb48b8961ed1cd8747578f" maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V1.json --plan-sha256 d88b6fb538239012436e8d031d4fb2124cc34fb5d7f6c6be050d89b90abd5c97
 ```
 
 An intact terminal copy passed. Separate temporary copies failed as expected for a stale schema, a running disposition in a terminal report, a changed role, one missing receipt and one case removed from both the report and the directory. Until the full run has a reconciled terminal report its counts are provisional.

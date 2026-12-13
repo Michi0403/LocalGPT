@@ -1,9 +1,11 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 
-if (args is ["--replay-direct", var runDirectory, var scenarioFile])
+if (args is ["--replay-direct", ..])
 {
-    new DirectEvidenceReplay().Verify(Path.GetFullPath(runDirectory), Path.GetFullPath(scenarioFile));
+    if (args.Length != 3 && args is not [_, _, _, "--plan-sha256", _])
+        throw new ArgumentException("Supply --replay-direct RUN_DIRECTORY SCENARIO_FILE [--plan-sha256 DIGEST].");
+    new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]), args.Length == 5 ? args[4] : null);
     return;
 }
 
@@ -72,6 +74,7 @@ Require(new ProviderModelBenchmarkCoverageSnapshot(new()).PlannedCases is null, 
 Console.WriteLine("Passed 8 planned cases, 6 calls, 3 rejected receipts and legacy unknown-plan controls.");
 
 await RetryQualification.VerifyAsync(model, small);
+DirectReplayQualification.Verify();
 
 var faultCases = new[]
 {

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LocalGPT.BusinessObjects;
@@ -8,14 +9,14 @@ using LocalGPT.Services.OneWire;
 using Microsoft.Extensions.Logging.Abstractions;
 
 // Read-only qualification of schema 4 direct Ollama runs. Keep responses, prompts and endpoints out of output.
-internal sealed class DirectEvidenceReplay
+internal sealed class DirectEvidenceReplay(TextWriter output)
 {
     private readonly JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
     {
         AllowDuplicateProperties = false, Converters = { new JsonStringEnumConverter() }
     };
 
-    public void Verify(string directory, string scenarioFile)
+    public void Verify(string directory, string scenarioFile, string? planSha256 = null)
     {
         const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
         var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
@@ -31,11 +32,12 @@ internal sealed class DirectEvidenceReplay
         typeof(NutsBenchmarkAssessment).GetMethod("Freeze", methods)!.Invoke(assessment, [scenario, frozen]);
         var tasks = (IReadOnlyList<ProviderModelBenchmarkTaskDefinition>)typeof(NutsBenchmarkAssessment)
             .GetMethod("CreateTasks", methods)!.Invoke(assessment, [scenario])!;
-        var plan = Read<ProviderModelBenchmarkEvidenceArchive>(Path.Combine(directory, "plan.json"));
+        var plan = Read<ProviderModelBenchmarkEvidenceArchive>(Path.Combine(directory, "plan.json"), planSha256);
         var run = plan.Report;
-        if (plan.SchemaVersion != 4 || run.ExecutionKind != "DirectProvider" ||
+        if (plan.SchemaVersion != 4 || run.ExecutionKind != "DirectProvider" || run.Disposition != ProviderBenchmarkRunDisposition.Running ||
             run.RunId == Guid.Empty || !Guid.TryParse(Path.GetFileName(Path.TrimEndingDirectorySeparator(directory)), out var id) ||
             run.RunId != id || frozen.NutsScenarioIdentity != run.NutsScenarioIdentity ||
+            frozen.NutsScenarioName != run.NutsScenarioName || frozen.NutsHeldOutScenarioSha256 != run.NutsHeldOutScenarioSha256 ||
             run.PlannedTasksPerProfile?.SequenceEqual(tasks.Select(t => t.Name)) != true ||
             run.NutsCalibrationCases?.SequenceEqual(frozen.NutsCalibrationCases!) != true ||
             run.PlannedProfiles is not { Count: > 0 } profiles || profiles.Distinct().Count() != profiles.Count ||
@@ -49,7 +51,11 @@ internal sealed class DirectEvidenceReplay
             terminal.Disposition is not (ProviderBenchmarkRunDisposition.Completed or ProviderBenchmarkRunDisposition.Cancelled
                 or ProviderBenchmarkRunDisposition.Failed) ||
             terminal.RunId != id || terminal.ExecutionKind != run.ExecutionKind || terminal.UnlinkedTasks is { Count: > 0 } ||
-            terminal.NutsScenarioIdentity != run.NutsScenarioIdentity ||
+            terminal.StartedAtUtc != run.StartedAtUtc || terminal.NutsScenarioIdentity != run.NutsScenarioIdentity ||
+            terminal.NutsScenarioName != run.NutsScenarioName || terminal.NutsHeldOutScenarioSha256 != run.NutsHeldOutScenarioSha256 ||
+            !SameRoutes(terminal.RequestedTargets, run.RequestedTargets) ||
+            !SameRoutes(terminal.EffectiveTargets, run.EffectiveTargets) ||
+            !SameRoutes(terminal.BlockedTargets, run.BlockedTargets) ||
             terminal.NutsCalibrationCases?.SequenceEqual(run.NutsCalibrationCases!) != true ||
             terminal.PlannedProfiles?.SequenceEqual(profiles) != true ||
             terminal.PlannedTasksPerProfile?.SequenceEqual(run.PlannedTasksPerProfile) != true))
@@ -85,6 +91,7 @@ internal sealed class DirectEvidenceReplay
             if (attempts.Count > 0 && (attempts[^1].Failure != t.Failure || attempts[^1].AnswerCorrect != t.AnswerCorrect))
                 throw new InvalidDataException("The last attempt disagrees with the task verdict.");
             if (linked is not null && (!linked.Remove((profile, t.TaskOrdinal), out var saved) ||
+                saved.PlannedProfile != profile ||
                 saved.EvidenceArtifactId != $"{id:N}/{Path.GetFileName(file)}" || saved.TaskName != t.TaskName ||
                 saved.Failure != t.Failure || saved.AttemptCount != t.AttemptCount || saved.ResponseCompleted != t.ResponseCompleted ||
                 saved.AnswerCorrect != t.AnswerCorrect || saved.Succeeded != t.Succeeded || saved.NutsAnswerCorrect != t.NutsAnswerCorrect ||
@@ -140,20 +147,30 @@ internal sealed class DirectEvidenceReplay
         if (linked is { Count: > 0 } || terminal is not null && unfinished != 0 ||
             terminal?.Disposition == ProviderBenchmarkRunDisposition.Completed && seen.Count != profiles.Count * tasks.Count)
             throw new InvalidDataException("The terminal report has missing or unfinished receipts.");
-        Console.WriteLine($"{terminal?.Disposition.ToString() ?? "Snapshot"} through {latest:O}: {totals.Values.Sum()}/{profiles.Count * tasks.Count} final, {unfinished} unfinished, {calls} calls on final cases.");
-        Console.WriteLine(string.Join(", ", totals.Select(pair => $"{pair.Key} {pair.Value}")));
+        output.WriteLine($"{terminal?.Disposition.ToString() ?? "Snapshot"} through {latest:O}: {totals.Values.Sum()}/{profiles.Count * tasks.Count} final, {unfinished} unfinished, {calls} calls on final cases.");
+        output.WriteLine(string.Join(", ", totals.Select(pair => $"{pair.Key} {pair.Value}")));
         var effort = new ProviderBenchmarkRetryEvidence(retries);
         if (effort.RetriedCases > 0)
-            Console.WriteLine($"Retries: {effort.ComparableCases}/{effort.RetriedCases} comparable, {effort.RecoveredCases} recovered, {effort.LostCases} lost, {effort.ExtraCalls} extra calls, {effort.ExtraMilliseconds} ms summed on comparable cases.");
+            output.WriteLine($"Retries: {effort.ComparableCases}/{effort.RetriedCases} comparable, {effort.RecoveredCases} recovered, {effort.LostCases} lost, {effort.ExtraCalls} extra calls, {effort.ExtraMilliseconds} ms summed on comparable cases.");
         if (envelopes > 0)
-            Console.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
+            output.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
     }
 
-    private T Read<T>(string path)
+    private bool SameRoutes(List<string>? actual, List<string>? planned) =>
+        planned is null ? actual is null : actual?.SequenceEqual(planned, StringComparer.Ordinal) == true;
+
+    private T Read<T>(string path, string? expectedSha256 = null)
     {
         if (new FileInfo(path).LinkTarget != null)
             throw new InvalidDataException("Expected a regular evidence file.");
         using var stream = File.OpenRead(path);
+        if (expectedSha256 is not null)
+        {
+            // A self-consistent subset of a run could otherwise pass if its plan and terminal report both changed.
+            if (!string.Equals(Convert.ToHexString(SHA256.HashData(stream)), expectedSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The saved benchmark plan differs from the pinned SHA-256.");
+            stream.Position = 0;
+        }
         return JsonSerializer.Deserialize<T>(stream, options) ?? throw new InvalidDataException("Empty evidence file.");
     }
 }
