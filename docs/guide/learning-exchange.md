@@ -4,7 +4,7 @@ Use **Install → Learning exchange** to review individual adapters and training
 
 ## Share a folder
 
-1. Choose **Prepare folders and refresh**. This creates `LearningExchange/incoming`, `library`, `archive`, `outgoing` and `locks` in your private application data folder.
+1. Choose **Prepare folders and refresh**. This creates `LearningExchange/incoming`, `library`, `archive`, `outgoing`, `reviews` and `locks` in your private application data folder.
 2. Place one reviewed package in its own folder under `incoming`. Choose a name of at most 80 ASCII letters, digits, hyphens or underscores. Use ordinary files without links or subfolders. Leave archives, logs, source images, held-out samples and job records outside.
 3. Refresh and select the installed model. It must have a pinned 40-character commit, local safetensors weights and remote code disabled. Select **manifest** for a package from another operator. For a new package choose the matching format and supply the author, license and origin. These declarations will be shared. Exclude credentials and private paths.
 4. Preview the package. Verify the SHA-256 through a trusted channel, confirm the origin and license, and check what each file contains. A digest identifies bytes. It cannot certify who made them or whether the output is appropriate.
@@ -45,6 +45,29 @@ Each examples row must contain only nonempty `prompt` and `completion` strings. 
 
 The new file keeps the first line for each exact pair, in input order, with LF line endings. Case, whitespace inside strings and alternate answers are preserved. The original file stays untouched. Saving a version does not copy it to outgoing, qualify it for training or establish that your evaluation tasks are independent. Export requires a separate review and confirmation.
 
+## Prepare a private text dataset
+
+1. Choose an active **examples** package for a registered text checkpoint with local safetensors weights and a model configuration. Select **Review for use or export** and **Review for text training**. The package supplies all training rows. Use 2–255 distinct rows. Remove exact repeats first.
+2. Choose **Create blank review file**. If you already have one, edit it in place. The file lives in `LearningExchange/reviews/<package ID>.json` under your private application data folder. Keep the generated schema and package ID. Review the package contents and permission to use them before continuing.
+3. Fill in one entry in `trainingFamilies` per training row, in file order. Give equivalent tasks the same family. Add one or more fresh tasks to `evaluation`. Include a family, prompt and completion for each. Keep the evaluation text and the review file private. The following example illustrates the format for two training rows. Keep your own full package ID.
+
+```json
+{
+  "schema": 1,
+  "packageId": "<keep the generated package ID>",
+  "trainingFamilies": ["currency conversion", "unit conversion"],
+  "evaluation": [
+    { "family": "calendar", "prompt": "Which month follows June?", "completion": "July" }
+  ]
+}
+```
+
+4. Choose **Check private split**. Each normalized prompt must be unique. Training and evaluation must use separate families. Review any shared answers and check for paraphrases by hand. The combined limit is 256 rows. The private file can contain at most 16 MiB. Family labels allow 120 characters, prompts 8,000 and answers 32,000.
+5. Check the counts and file hash. Confirm the private copy and choose **Confirm private dataset**. The job folder contains training and evaluation files, their task families and a receipt. Repeating preparation with identical inputs rechecks the same folder and leaves its attempts intact.
+6. To start training separately, use **DX Functions** and `localgpt.training.run`. Enter the displayed `jobFolder` and `checkpointInstallationId`. Review the request and its resource use before granting approval. Keep the package active, the model registered and the review file unchanged while the request waits. An archived package, changed review or incompatible checkpoint prevents launch.
+
+The exchange copies only the portable package to outgoing. Never share the private job folder or review file. Back up the review file before editing it. To reuse an earlier job, restore its exact package, review bytes and checkpoint. A changed review produces a different job identity. A successful preparation does not establish model quality or deploy an adapter.
+
 ## Render, improve and roll back
 
 Choose **Review for use or export** for an installed Stable Diffusion UNet package. Select up to four different adapters for the same base. Each is applied at strength 1.0 in the displayed order. **Confirm and render once** loads a dedicated pipeline for the image. Remove individual selections or clear them all. The ordinary base model and previously approved GRAFT deployments remain separate. This panel supports Diffusers UNet attention pairs in the maintained `.lora.down.weight` and `.lora.up.weight` format. A different architecture, a malformed tensor or incompatible dimensions can prevent loading.
@@ -57,7 +80,7 @@ Keep equivalent tasks in the same family. Reserve separate families for evaluati
 
 When you start an approved Knowledge or DX job with a family manifest, LocalGPT reads both files again. It checks each prompt, answer, row position within its split and source revision. Knowledge answers must still match current approved content. DX calls must match the current parameter schema fingerprint and the held-out answer key must agree with the evaluation rows. This review invokes no DX handler.
 
-If the check fails, go back to the original reviewed sources, correct the split and prepare a fresh job. Keep the old folder for comparison. Updating a checksum cannot repair inconsistent records. A successful check alone cannot establish that two differently worded tasks are independent. Historical jobs without family records remain unverified. Importing examples never assigns reviewed families or grants permission to train.
+If the check fails, go back to the original reviewed sources, correct the split and prepare a fresh job. Keep the old folder for comparison. Updating a checksum cannot repair inconsistent records. A successful check alone cannot establish that two differently worded tasks are independent. Historical jobs without family records remain unverified. Importing examples never assigns reviewed families or grants permission to train. Use the private split workflow above to prepare an exchange dataset.
 
 ## File contract v1
 

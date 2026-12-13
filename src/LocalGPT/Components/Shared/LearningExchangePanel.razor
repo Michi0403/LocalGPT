@@ -1,5 +1,6 @@
 @using PackageAction = LocalGPT.Services.LearningExchange.Operation
 @inject LearningExchange Exchange
+@inject IModelTrainingService Training
 @inject ILocalAiRuntimeService Runtime
 @inject ILogger<LearningExchangePanel> Logger
 @inject INotificationService Notifier
@@ -43,7 +44,7 @@
                 </DxFormLayoutItem>
                 <DxFormLayoutItem Caption="Library package" ColSpanMd="12">
                     <DxComboBox Data="@library" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Id)"
-                                @bind-Value="package" Enabled="@(!busy && library.Count > 0)" />
+                                @bind-Value="package" @bind-Value:after="ClearReview" Enabled="@(!busy && library.Count > 0)" />
                     <p>@libraryStatus</p>
                     @if (archived)
                     {
@@ -57,6 +58,12 @@
                 </DxFormLayoutItem>
             }
         </DxFormLayout>
+        @if (preparedFolder is not null)
+        {
+            <p>Private dataset ready. To train, review and approve <code>localgpt.training.run</code> separately.</p>
+            <p>jobFolder <code>@preparedFolder</code></p>
+            <p>checkpointInstallationId <code>@modelId</code></p>
+        }
         @if (review is { } item)
         {
             var source = item.Package.Source;
@@ -98,14 +105,47 @@
                     <p>New package <code>@next</code></p>
                     <p>New examples file · @file.Bytes bytes · <code>@file.Sha256</code></p>
                 }
-                <DxCheckBox @key="item.Action" @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve this operation on the training data.</DxCheckBox>
+                @if (preparing)
+                {
+                    <h4>Private training split</h4>
+                    <p>Review every training row locally. Fill in <code>trainingFamilies</code> in row order and add independent tasks to <code>evaluation</code>. Use up to 256 rows in total. The private file stays outside the package.</p>
+                    <p><code>LearningExchange/reviews/@(item.Id).json</code></p>
+                    @if (split is null)
+                    {
+                        <DxButton Text="Create blank review file" Click="CreateTemplateAsync" Enabled="@(!busy)" />
+                        <DxButton Text="Check private split" Click="CheckSplitAsync" Enabled="@(!busy)" />
+                    }
+                    else
+                    {
+                        <p>Training rows · @split.TrainSamples · Families · @split.TrainFamilies</p>
+                        <p>Evaluation rows · @split.EvalSamples · Families · @split.EvalFamilies</p>
+                        <p>Private file SHA-256 <code>@split.ReviewSha256</code></p>
+                        @if (split.SharedAnswers > 0)
+                        {
+                            <p>Shared normalized answers · @split.SharedAnswers. Check these for possible overlap.</p>
+                        }
+                        <DxCheckBox @bind-Checked="preparationConsent" Enabled="@(!busy)">I reviewed every row and family and approve a private copy for this checkpoint. Training needs separate approval.</DxCheckBox>
+                        <DxButton Text="Confirm private dataset" Click="PrepareDatasetAsync" Enabled="@(!busy && preparationConsent)" />
+                    }
+                }
+                else
+                {
+                    @if (item.Action == PackageAction.Export && rows is { Rows: >= 2 and <= 255, Repeats: 0 } && Selected?.Capabilities.Count == 0)
+                    {
+                        <DxButton Text="Review for text training" Click="BeginPreparation" Enabled="@(!busy)" />
+                    }
+                    <DxCheckBox @key="item.Action" @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve this operation on the training data.</DxCheckBox>
+                }
             }
             @if (item.Action == PackageAction.Export && source.Format == "sd-unet")
             {
                 <DxButton Text="Select for image rendering" Click="SelectLayerAsync" Enabled="@(!busy && layers.Count < 4)" />
             }
-            <DxButton Text="@Confirmation(item.Action)"
-                      Click="CommitAsync" Enabled="@(!busy && (source.Format != "examples" || consent))" />
+            @if (!preparing)
+            {
+                <DxButton Text="@Confirmation(item.Action)"
+                          Click="CommitAsync" Enabled="@(!busy && (source.Format != "examples" || consent))" />
+            }
             <DxButton Text="Cancel review" Click="ClearReview" Enabled="@(!busy)" />
         }
         @if (layers.Count > 0)
@@ -136,7 +176,9 @@
     private IReadOnlyList<string> incoming = [];
     private string libraryStatus = "";
     private LearningExchange.Preview? review;
-    private bool busy, consent, archived;
+    private bool busy, consent, archived, preparing, preparationConsent;
+    private ModelTrainingExchangeReview? split;
+    private string? preparedFolder;
 
     private string Confirmation(PackageAction action) => action switch
     {
@@ -214,6 +256,52 @@
         status = "Check the identity with the author. A digest alone cannot establish trust.";
     });
 
+    private void BeginPreparation()
+    {
+        consent = preparationConsent = false;
+        split = null;
+        preparing = true;
+        status = "Use an existing private review or create a blank file. No training starts here.";
+    }
+
+    private Task CreateTemplateAsync() => RunAsync(async () =>
+    {
+        try
+        {
+            await Exchange.CreateReviewTemplateAsync(Selected!, review!.Id, lifetime.Token);
+            status = "Created a blank file. Fill it in locally, then check the split.";
+        }
+        catch (IOException)
+        {
+            status = "The private file already exists or could not be written. Check the existing file and permissions.";
+        }
+    });
+
+    private Task CheckSplitAsync() => RunAsync(async () =>
+    {
+        preparationConsent = false;
+        split = null;
+        try
+        {
+            split = await Training.ReviewExchangeAsync(modelId!, review!.Id, lifetime.Token);
+            status = "Verify that evaluation tasks are independent, including paraphrases.";
+        }
+        catch (InvalidOperationException exception)
+        {
+            status = exception.Message;
+        }
+    });
+
+    private Task PrepareDatasetAsync() => RunAsync(async () =>
+    {
+        if (!preparing || split is null || !preparationConsent || split.PackageId != review?.Id || split.InstallationId != modelId)
+            throw new InvalidOperationException("Review the selected data before preparing a dataset.");
+        var folder = await Training.PrepareExchangeAsync(split, preparationConsent, lifetime.Token);
+        ClearReview();
+        preparedFolder = folder;
+        status = "Prepared a private dataset. No training or export occurred.";
+    });
+
     private Task CommitAsync() => RunAsync(async () =>
     {
         var item = review!;
@@ -262,7 +350,13 @@
         if (result.Succeeded) artifact = result.ArtifactUrl;
     });
 
-    private void ClearReview() { review = null; consent = false; }
+    private void ClearReview()
+    {
+        review = null;
+        split = null;
+        preparedFolder = null;
+        consent = preparing = preparationConsent = false;
+    }
     private void Reset() { ClearReview(); layers.Clear(); artifact = null; prompt = ""; status = ""; }
     private void RemoveLayer(string layer) { layers.Remove(layer); artifact = null; status = ""; }
 

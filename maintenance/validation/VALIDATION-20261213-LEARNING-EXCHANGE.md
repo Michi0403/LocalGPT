@@ -25,6 +25,16 @@ The exercise used a small seeded Stable Diffusion checkpoint and two different r
 
 This establishes repeatable loading and unloading on the tested stack. It says nothing about quality or whether an untrusted author is safe. Other package formats remain storage and exchange only. The new panel compiled and passed Razor contract checks. Browser-driven operation against an installed model remains to be verified.
 
+### 8.6.7 private text dataset preparation
+
+Use the [private split workflow](../../docs/guide/learning-exchange.md#prepare-a-private-text-dataset) with a disposable text checkpoint and synthetic examples. The portable `tests/LearningExchange` executable verifies template creation without copying example text, refusal to overwrite, cancellation, stale package IDs, incomplete data, unexpected approval fields, normalized prompt and family overlap, shared answers, archive and restore, and export isolation. The Unix exercise also refused a linked review file.
+
+The Release build passed with four existing warnings. The compiled `tests/NativeCouncilContext/ExchangePreparationControls.cs` exercise used the panel, training service, a private database fixture and a fake worker queue. It verified that changing from export to preparation clears consent, refusal writes no job, and an identical review after restart reuses the same receipt without replacing damaged evidence. It rejected a folder-only base, changed checkpoint, linked attempts directory on macOS and altered receipt. A change to the review while waiting for the worker prevented trainer startup. The unconfirmed DX request created no attempt. The exchange regressions, five synthetic CPU renders and 16 runtime tests also passed.
+
+A temporary Blazor host displayed two training rows in two families, one held-out row in a third family and one shared normalized answer. The private copy required fresh consent. At 1280 and 390 pixels the page stayed within the viewport. The completed copy displayed the job and installation identifiers. Switching checkpoints removed both. Browser errors numbered zero. The host was stopped. Independent readback verified the job folder digest, private review hash, family and file receipts. The packaged Python trainer's JSONL reader counted two training rows and one evaluation row. The browser fixture had zero attempts and an empty outgoing directory.
+
+This verifies preparation, isolation and refusal. It does not measure learned quality, establish the independence of human-assigned families or authorize training. The next exercise needs a fresh synthetic checkpoint, an isolated compatible trainer and an independent adapter reload. Retain the original inputs and compare held-out outcomes with the base.
+
 ### 8.6.6 reviewed training splits
 
 With the 8.6.5 service assembly from `5a54ece0`, a synthetic DX job passed inspection after its held-out family was replaced by a training family and the manifest checksum in the receipt was updated. The preparation step had rejected this overlap. Reopening the prepared job checked hashes but did not repeat the family check. This reproduction only inspected disposable files and never launched training.

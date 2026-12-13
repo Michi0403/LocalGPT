@@ -32,6 +32,12 @@ public interface IModelTrainingService
     /// <returns>The new job folder and the number of training and evaluation samples written.</returns>
     Task<(string JobFolder, int TrainSamples, int EvalSamples)> BuildIdentityDatasetAsync(string modelKey, CancellationToken cancellationToken = default);
 
+    /// <summary>Checks an active exchange package and the operator's separate, local evaluation split.</summary>
+    Task<ModelTrainingExchangeReview> ReviewExchangeAsync(string installationId, string packageId, CancellationToken cancellationToken = default);
+
+    /// <summary>Stages only the exact reviewed data after consent. Training requires separate approval.</summary>
+    Task<string> PrepareExchangeAsync(ModelTrainingExchangeReview review, bool consent, CancellationToken cancellationToken = default);
+
     /// <summary>Prepares a LoRA dataset from exact, user-verified knowledge revisions and a separate evaluation split.</summary>
     /// <param name="modelKey">Name used for the new training job.</param>
     /// <param name="samples">Approved prompts, knowledge IDs, content hashes and split assignments.</param>

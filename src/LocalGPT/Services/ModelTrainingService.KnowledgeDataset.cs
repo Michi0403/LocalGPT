@@ -12,6 +12,8 @@ public sealed partial class ModelTrainingService
     private sealed record DatasetReceipt(string Kind, string TrainSha256, string EvaluationSha256, string? KnowledgeRevisionsSha256,
         string? DxEvaluationSha256 = null, string? FamiliesSha256 = null)
     {
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public ModelTrainingExchangeReview? Exchange { get; init; }
         public string FamilyQualification => FamiliesSha256 == null ? "Unverified" : "OperatorReviewed";
     }
 
@@ -109,7 +111,8 @@ public sealed partial class ModelTrainingService
     }
 
     private async Task WritePreparedDatasetAsync(string folder, IEnumerable<string> train, IEnumerable<string> evaluation,
-        string? revisionsFile, CancellationToken cancellationToken, string? dxFixtureFile = null, List<FamilyRow>? families = null)
+        string? revisionsFile, CancellationToken cancellationToken, string? dxFixtureFile = null, List<FamilyRow>? families = null,
+        ModelTrainingExchangeReview? exchangeReview = null)
     {
         var encoding = new UTF8Encoding(false);
         string? familiesSha256 = null;
@@ -129,6 +132,7 @@ public sealed partial class ModelTrainingService
             await HashTrainingFileAsync(pendingEvaluationFile, cancellationToken).ConfigureAwait(false),
             revisionsFile is null ? null : await HashTrainingFileAsync(revisionsFile, cancellationToken).ConfigureAwait(false),
             dxFixtureFile is null ? null : await HashTrainingFileAsync(dxFixtureFile, cancellationToken).ConfigureAwait(false), familiesSha256);
+        if (exchangeReview is not null) receipt = receipt with { Kind = "learning-exchange", Exchange = exchangeReview };
         await File.WriteAllTextAsync(Path.Combine(folder, "dataset.json"), JsonSerializer.Serialize(receipt), encoding, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         File.Move(pendingEvaluationFile, evaluationFile);
@@ -148,13 +152,22 @@ public sealed partial class ModelTrainingService
             hasRevisions ? await HashTrainingFileAsync(revisionsPath, cancellationToken).ConfigureAwait(false) : null,
             hasDxFixture ? await HashTrainingFileAsync(dxFixturePath, cancellationToken).ConfigureAwait(false) : null,
             File.Exists(familyPath) ? await HashTrainingFileAsync(familyPath, cancellationToken).ConfigureAwait(false) : null);
+        var exchangeDigest = ExchangeJobDigest(folder);
         if (!File.Exists(receiptPath))
         {
-            if (hasRevisions || hasDxFixture || actual.FamiliesSha256 != null)
+            if (exchangeDigest is not null || hasRevisions || hasDxFixture || actual.FamiliesSha256 != null)
                 throw new InvalidOperationException("Prepare the dataset again to record its reviewed split before training.");
             return actual with { Kind = "legacy-unverified" };
         }
-        var prepared = await ReadProofAsync<DatasetReceipt>(receiptPath, null, cancellationToken).ConfigureAwait(false);
+        var prepared = await ReadProofAsync<DatasetReceipt>(receiptPath, exchangeDigest, cancellationToken).ConfigureAwait(false);
+        if (exchangeDigest is not null || prepared.Exchange is not null)
+        {
+            if (exchangeDigest is null || hasRevisions || hasDxFixture || prepared.Exchange is not { } review ||
+                prepared != (actual with { Kind = "learning-exchange", Exchange = review }))
+                throw InvalidSplit();
+            await VerifyExchangeSourceAsync(prepared, cancellationToken).ConfigureAwait(false);
+            return prepared;
+        }
         if (actual != prepared || hasDxFixture && hasRevisions)
             throw new InvalidOperationException("The prepared dataset or its source receipt has changed. Prepare the approved dataset again.");
         List<KnowledgeRevision>? revisions = null;

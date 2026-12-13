@@ -8,6 +8,10 @@ internal sealed record ModelTrainingExample(
     [property: JsonPropertyName("prompt")] string Prompt,
     [property: JsonPropertyName("completion")] string Completion);
 
+/// <summary>Identities and aggregate counts for an offline review. Contains no training or held-out text.</summary>
+public sealed record ModelTrainingExchangeReview(string InstallationId, string PackageId, string CheckpointSha256,
+    string ReviewSha256, int TrainSamples, int EvalSamples, int TrainFamilies, int EvalFamilies, int SharedAnswers);
+
 /// <summary>One served route or registered checkpoint and the next step for text LoRA.</summary>
 public sealed record ModelTrainingCatalogEntry(string Model, string Provider, string? Endpoint, string? SelectionKey,
     string? ProviderRevision, string? CheckpointInstallationId, string? CheckpointRevision, string Status, string Detail,

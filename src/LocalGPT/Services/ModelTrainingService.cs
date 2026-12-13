@@ -29,6 +29,7 @@ namespace LocalGPT.Services;
 /// <param name="functions">Validates approved DX fixtures and dispatches exact, automatic-safe held-out calls.</param>
 /// <param name="imageDeployments">Verifies checkpoint files for image adapter training and serving.</param>
 /// <param name="videoDeployments">Verifies pinned CogVideoX checkpoint files and modes.</param>
+/// <param name="exchange">Verifies local example packages and operator-supplied evaluation data.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 public sealed partial class ModelTrainingService(
     ILocalGptRuntimePolicyDataService runtimePolicy,
@@ -45,7 +46,8 @@ public sealed partial class ModelTrainingService(
     IProviderModelRuntimeService providerModels,
     IDxAiFunctionRegistry functions,
     GraftImageLoraDeploymentStore imageDeployments,
-    ILogger<ModelTrainingService> logger, GraftVideoLoraDeploymentStore? videoDeployments = null) : IModelTrainingService
+    ILogger<ModelTrainingService> logger, GraftVideoLoraDeploymentStore? videoDeployments = null,
+    LearningExchange? exchange = null) : IModelTrainingService
 {
     /// <summary>
     /// Runs the trainer probe and returns its single JSON object.
@@ -246,6 +248,7 @@ public sealed partial class ModelTrainingService(
                 throw new InvalidOperationException("baseModelFolder does not exist.");
             if (platform.IsSameOrDescendantPath(root, baseFolder) || platform.IsSameOrDescendantPath(baseFolder, root))
                 throw new InvalidOperationException("baseModelFolder must be outside the training root and must not contain it (runtime value ModelTrainingRootFolderName); the base model is never modified.");
+            if (ExchangeJobDigest(job) is not null) CheckExchangePath(Path.Combine(job, "attempts"));
             var attemptId = Guid.NewGuid();
             var attemptFolder = Path.Combine(job, "attempts", attemptId.ToString("N"));
             Directory.CreateDirectory(attemptFolder);
@@ -288,6 +291,8 @@ public sealed partial class ModelTrainingService(
             try
             {
                 var dataset = await InspectDatasetAsync(job, trainFile, evalFile, cancellationToken).ConfigureAwait(false);
+                if (dataset.Exchange is { } reviewed)
+                    RequireExchangeBase(reviewed, source, baseFolder);
                 if (dataset.FamiliesSha256 != null)
                 {
                     var snapshot = Path.Combine(attemptFolder, "families.json");
@@ -311,6 +316,18 @@ public sealed partial class ModelTrainingService(
                 var configSha256 = await HashTrainingFileAsync(configFile, cancellationToken).ConfigureAwait(false);
                 var result = await pythonJobs.RunPackagedTrainingAsync(async (report, token) =>
                 {
+                    // Recheck after waiting for a worker. Archiving the package invalidates a queued attempt.
+                    using var lease = dataset.Exchange is { } queued ? Exchange.HoldPackage(queued.PackageId) : null;
+                    if (dataset.Exchange is { } selected)
+                    {
+                        RequireExchangeBase(selected, source, baseFolder);
+                        await VerifyExchangeSourceAsync(dataset, token).ConfigureAwait(false);
+                        if (await HashTrainingFileAsync(trainSnapshot, token).ConfigureAwait(false) != dataset.TrainSha256
+                            || await HashTrainingFileAsync(evalSnapshot, token).ConfigureAwait(false) != dataset.EvaluationSha256
+                            || await HashTrainingFileAsync(Path.Combine(attemptFolder, "families.json"), token).ConfigureAwait(false) != dataset.FamiliesSha256
+                            || await HashTrainingFileAsync(configFile, token).ConfigureAwait(false) != configSha256)
+                            throw InvalidSplit();
+                    }
                     startedAtUtc = DateTime.UtcNow;
                     await WriteStateAsync("running").ConfigureAwait(false);
                     var trainerScript = ResolveTrainerScript();

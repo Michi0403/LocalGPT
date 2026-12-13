@@ -12,6 +12,7 @@ internal static class NativeAssessmentRecovery
     internal static async Task RunAsync()
     {
         await FamilyAdmissionControls.RunAsync();
+        await ExchangePreparationControls.RunAsync();
         await VerifyLargeSelectionAsync();
         var workbookTeam = new OrganicCouncilBlueprintSeedDataService(NullLogger<OrganicCouncilBlueprintSeedDataService>.Instance)
             .CreateDefaultTeams().Single(team => team.Key == "spreadsheet-team");

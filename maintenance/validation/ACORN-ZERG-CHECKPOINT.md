@@ -2,6 +2,16 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 private training preparation
+
+### LocalGPT 8.6.7 at 00:37 CET
+
+[8.6.5](https://github.com/Michi0403/LocalGPT/actions/runs/49173550770) on `5a54ece0` and [8.6.6](https://github.com/Michi0403/LocalGPT/actions/runs/49174679175) on `33f0d1a4` passed Linux x64, Windows x64 and unsigned Apple Silicon verification. The separate lock and example tests passed on all six jobs. Each workflow retained four artifacts. Both paired suites passed with PublisherStudio `3ee900f7` including EF review recovery, guest replay and signed Story readback. The independent three-draft comparison remains incomplete.
+
+The [8.6.7 checks](VALIDATION-20261213-LEARNING-EXCHANGE.md#867-private-text-dataset-preparation) cover preparing private training and evaluation rows, binding a job to the reviewed package and checkpoint, reuse after restart and refusal after a queued source change. No installed model was trained, activated or replaced. Verify the integrated commit and paired suite. Continue with a synthetic local adapter and independent reload through the approved path. Keep real training, serving and release decisions separate. Continue the [remaining work](#next-actions).
+
+At 23:37:14 UTC on December 13, the 320-case stock replay matched. The active benchmark had 25,185 of 56,800 finals, including 13,478 correct and 18 operational failures. There were 9,959 missing locally, one active locally and 21,655 assigned to the network host. Snapshot `2b82e10db30aa21d86af06b4341d8a070c70cf13f3bff7422a2a3f27a170e66e` passed independent replay. Typed EF found ten ungraded observations, no neural records and no learning decisions. The parent still has no terminal report. Leave it running without dispatching postponed cases.
+
 ## December 13 recovery and qualification
 
 ### LocalGPT 8.6.6 reviewed training sources

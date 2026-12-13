@@ -17,7 +17,7 @@ public sealed partial class LearningExchange
     }
 
     private async Task<(Part File, ExampleSummary Summary)> InspectExamplesAsync(
-        string path, Stream? output, CancellationToken token)
+        string path, Stream? output, CancellationToken token, List<ModelTrainingExample>? training = null)
     {
         var bytes = await ReadLimitedAsync(path, 16 * 1024 * 1024, token);
         var original = new Part("examples.jsonl", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
@@ -34,6 +34,10 @@ public sealed partial class LearningExchange
             var row = JsonSerializer.Deserialize<ModelTrainingExample>(line, json);
             if (row is null || string.IsNullOrWhiteSpace(row.Prompt) || string.IsNullOrWhiteSpace(row.Completion))
                 throw new InvalidDataException("Use only prompt and completion strings.");
+
+            if (training is { Count: >= 255 })
+                throw new InvalidOperationException("Reserve at least one of the 256 examples for local evaluation.");
+            training?.Add(row);
 
             // Keep distinct spelling and every alternative answer. NUTS normalization is diagnostic only.
             if (!seen.Add(row)) continue;

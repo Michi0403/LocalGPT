@@ -57,7 +57,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
 
     internal void Prepare()
     {
-        foreach (var area in new[] { "incoming", "library", "outgoing", "archive", "locks" }) Area(area, create: true);
+        foreach (var area in new[] { "incoming", "library", "outgoing", "archive", "locks", "reviews" }) Area(area, create: true);
     }
 
     private string Folder(string area, string name)
@@ -191,7 +191,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     }
 
     private async Task<(string Id, Manifest Package, ExampleSummary? Examples)> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
-        bool stored, Source? raw, CancellationToken token)
+        bool stored, Source? raw, CancellationToken token, List<ModelTrainingExample>? training = null)
     {
         var original = stored || raw is null ? await ReadManifestAsync(root, token) : null;
         if (original is not null && (original.Model != model.ModelId || original.Revision != model.Revision ||
@@ -225,7 +225,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             Check(path, false);
             if (source.Format == "examples")
             {
-                var inspected = await InspectExamplesAsync(path, null, token);
+                var inspected = await InspectExamplesAsync(path, null, token, training);
                 examples = inspected.Summary;
                 files.Add(inspected.File);
             }

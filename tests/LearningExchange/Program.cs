@@ -126,6 +126,55 @@ try
     await Commit(await Review(next, Action.Restore), consent: true);
     Require(File.ReadAllText(Dataset(next)) == after, "Restore changed the result.");
     Console.WriteLine("Passed aggregate-only review, consent, cancellation, stale input, output pinning, stable order, lineage and rollback.");
+
+    model.Capabilities = [];
+    File.WriteAllText(Path.Combine(model.LocalPath, "config.json"), """{"model_type":"fixture"}""");
+    File.WriteAllText(file, first + "\n" + last);
+    var text = await Review("review", Action.Import, "examples");
+    await Commit(text, consent: true);
+    var local = Folder("reviews", text.Id + ".json");
+    await service.CreateReviewTemplateAsync(model, text.Id, default);
+    var template = File.ReadAllText(local);
+    Require(template.Contains(text.Id) && !template.Contains("Fictional"), "Template copied example text.");
+    await Reject<IOException>(() => service.CreateReviewTemplateAsync(model, text.Id, default), "Overwrote private review.");
+    Task<LearningExchange.TrainingInputs> Split() => service.ReadTrainingInputsAsync(model, text.Id, default);
+    await Reject<InvalidOperationException>(Split, "Incomplete template.");
+    string ReviewText(string family = "fresh", string prompt = "Separate question", string? pin = null) =>
+        JsonSerializer.Serialize(new
+        {
+            schema = 1, packageId = pin ?? text.Id, trainingFamilies = new[] { "numbers", "facts" },
+            evaluation = new[] { new { family, prompt, completion = "ALPHA" } }
+        });
+    foreach (var invalid in new[] { ReviewText("ＮＵＭＢＥＲＳ "), ReviewText(prompt: "Ｆictional probe"),
+        ReviewText(pin: next), ReviewText().Replace("[\"numbers\",", "[") })
+    {
+        File.WriteAllText(local, invalid);
+        await Reject<InvalidOperationException>(Split, "Missing, stale or overlapping split.");
+    }
+    File.WriteAllText(local, ReviewText().Replace("{", "{\"approved\":true,"));
+    await Reject<JsonException>(Split, "Review file included approval.");
+    File.WriteAllText(local, ReviewText());
+    var split = await Split();
+    Require(split.Summary is { TrainSamples: 2, EvalSamples: 1, TrainFamilies: 2, EvalFamilies: 1, SharedAnswers: 1 }
+        && !JsonSerializer.Serialize(split.Summary).Contains("Separate"), "Private review counts or privacy.");
+    await Reject<OperationCanceledException>(() => service.ReadTrainingInputsAsync(model, text.Id, new(true)), "Cancelled local review.");
+    var export = await Review(text.Id, Action.Export);
+    await Commit(export, consent: true);
+    var outgoing = Folder("outgoing", text.Id);
+    Require(Directory.GetFiles(outgoing).Length == 2 && File.ReadAllText(Path.Combine(outgoing, "examples.jsonl")) == first + "\n" + last
+        && !File.ReadAllText(Path.Combine(outgoing, "manifest.json")).Contains(split.Summary.ReviewSha256), "Private evaluation was exported.");
+    await Commit(await Review(text.Id, Action.Archive), consent: true);
+    await Reject<IOException>(Split, "Archived package supplied training rows.");
+    await Commit(await Review(text.Id, Action.Restore), consent: true);
+    Require((await Split()).Summary == split.Summary, "Restore lost private split identity.");
+    if (!OperatingSystem.IsWindows())
+    {
+        var saved = local + ".saved";
+        File.Move(local, saved);
+        File.CreateSymbolicLink(local, saved);
+        await Reject<InvalidDataException>(Split, "Linked private review.");
+    }
+    Console.WriteLine("Passed private review template, package pin, family and prompt isolation, cancellation, archive and export separation.");
 }
 finally { temp.Delete(true); }
 
