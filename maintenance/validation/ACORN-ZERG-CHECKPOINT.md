@@ -4,6 +4,12 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### Website activation and continuation at 21:00 UTC
+
+[Site 1.2.0](VALIDATION-20261213-PAIRED-SITE.md#website-120-on-december-13) passed HTTPS readback after the switch. The public snapshot remains fixed at 20:32 UTC.
+
+The last final at 20:58:16 UTC brought the active benchmark to 25,088 of 56,800, including 13,405 correct. Of 31,712 remaining, 10,056 were missing locally, one local case was active and 21,655 were assigned to the network host. The last three hours contained 126 completions and the last day contained 12,902. The 13 HTTP failures and five timeouts are already terminal. The independently checked continuation digest was `917e7c42686c43f58210e697a86e780360bfb65f638e4bbdab2e6c25e2e028a4`. No additional dispatch occurred. The terminal report is still outstanding. Continue the [remaining work](#next-actions).
+
 ### Product galleries and Council results at 20:38 UTC
 
 Public site 1.2.0 adds two feature galleries, 15 reviewed application captures, two static previews of PublisherStudio templates and a filterable Council table. The images use built-in templates, a generated A4 tone, a synthetic arithmetic replay and app controls. Private chats, user paths, approval payloads and server credentials are excluded. The saved TinyLlama example answered 48 instead of 60. The video view shows setup before import, the media converter reported missing FFmpeg and no live stream was started. The sample previews are static adaptations, not exports from the running editor.

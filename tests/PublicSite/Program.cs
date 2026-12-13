@@ -24,6 +24,12 @@ if (args is ["--check-paired", var release, var origin])
 }
 
 if (args.Length != 0 || OperatingSystem.IsWindows()) throw new ArgumentException("Run from the checkout root on Linux or macOS.");
+Require(PairedReleaseCheck.MatchesMediaType("text/javascript", "text/javascript") &&
+    PairedReleaseCheck.MatchesMediaType("text/javascript", "application/javascript") &&
+    !PairedReleaseCheck.MatchesMediaType("text/javascript", "text/html") &&
+    !PairedReleaseCheck.MatchesMediaType("text/javascript", null) &&
+    !PairedReleaseCheck.MatchesMediaType("application/json", "application/javascript"),
+    "Only the JavaScript assets may use the proxy's JavaScript content type.");
 var temp = Directory.CreateTempSubdirectory("public-site-");
 try
 {

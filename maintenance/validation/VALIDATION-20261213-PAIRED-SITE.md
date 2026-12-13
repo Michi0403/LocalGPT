@@ -1,4 +1,15 @@
-# LocalGPT and PublisherStudio public website 1.1.0
+# LocalGPT and PublisherStudio public website
+
+## Website 1.2.0 on December 13
+
+The new package contains 225 files. Its SHA-256 is `30C51E85D949C127DBFAB20EE2AAF7ABFCE5FF78529C35C9CD51F3467D1DBA84`. The previous package remains available for rollback. Only the dedicated subdomain changed. The application, startup file and public directory were switched together.
+
+- The published [feature galleries and Council results](ACORN-ZERG-CHECKPOINT.md#product-galleries-and-council-results-at-2038-utc) use a reviewed snapshot from 20:32 UTC. The live page rendered 160 configurations across 35 columns, with 5,600 result cells in total.
+- The paired HTTPS test compared 15 screenshots, both static sample websites, seven DocFX documents, the Council JSON, scripts, theme and icon with the release. All matched. The proxy uses `application/javascript` where the local server uses `text/javascript`. The test permits either for scripts, rejects an HTML response and still compares every byte.
+- Both product pages returned the expected security headers. Their stylesheets, including the DevExpress theme, matched the packaged copies. The 14 installer links and digests agreed with the two release catalogs. Following those links verified response sizes only. The private catalog and application assembly returned HTTP 404.
+- The local publication and rollback suite passed, including write refusal, wrong-project links, archive traversal, duplicate entries and tampering. The desktop applications and public installers did not change.
+
+## Website 1.1.0
 
 This release changes the separate website, packaging, operator instructions and verification. The LocalGPT desktop application remains 8.6.2. The public website uses .NET 10, ASP.NET Core Razor components with static rendering and DevExpress Blazor. It is independent of both application hosts.
 

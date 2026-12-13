@@ -6,6 +6,11 @@ using System.Text.Json;
 
 internal sealed class PairedReleaseCheck
 {
+    // Kestrel and the Plesk static file handler label the same JavaScript bytes differently.
+    internal static bool MatchesMediaType(string expected, string? actual) =>
+        string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase) ||
+        (expected == "text/javascript" && string.Equals(actual, "application/javascript", StringComparison.OrdinalIgnoreCase));
+
     // Use fixed public paths. Do not follow redirects, forward cookies, or fetch installer URLs.
     internal async Task VerifyAsync(string release, string origin)
     {
@@ -24,8 +29,8 @@ internal sealed class PairedReleaseCheck
         async Task<byte[]> Read(string path, string media)
         {
             using var response = await client.GetAsync(path);
-            if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentType?.MediaType != media)
-                throw new InvalidDataException($"Incorrect response for {path} (HTTP {(int)response.StatusCode}).");
+            if (response.StatusCode != HttpStatusCode.OK || !MatchesMediaType(media, response.Content.Headers.ContentType?.MediaType))
+                throw new InvalidDataException($"Incorrect response for {path} (HTTP {(int)response.StatusCode}, expected {media}).");
             return await response.Content.ReadAsByteArrayAsync();
         }
 
