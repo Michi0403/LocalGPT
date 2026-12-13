@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 internal sealed partial class WorkbookGoalRecovery
 {
     private sealed record ReceiverFixture(Guid Operation, Guid Session, JsonElement Workbook, JsonElement Receipt, byte[] Bytes,
-        string Source, bool EncodedOverride);
+        string Source, bool EncodedOverride, string? BalanceContext, bool Revised);
 
     // Capture only the request for review. Never invoke a peer or return a confirmation.
     private sealed class ReviewCapture(IAmbientLocalGptContext ambient, Guid run, Guid operation) : IDxAiFunctionRegistry
@@ -37,7 +38,7 @@ internal sealed partial class WorkbookGoalRecovery
     }
 
     // Transport and Council output are fixtures. The receipt and XLSX come from the separate native receiver.
-    private async Task<ReceiverFixture> ReadReceiverAsync(string directory, bool encodedOverride)
+    private async Task<ReceiverFixture> ReadReceiverAsync(string directory, string variant)
     {
         using var result = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(directory, "workbook-result.json")));
         var receipt = result.RootElement.GetProperty("DocumentCreation").Clone();
@@ -58,13 +59,25 @@ internal sealed partial class WorkbookGoalRecovery
             }
         });
         var source = JsonSerializer.Serialize(workbook);
+        var encodedOverride = variant == "encoded-override";
+        var context = variant.StartsWith("balance-", StringComparison.Ordinal)
+            ? await File.ReadAllTextAsync(Path.Combine(directory, "balance-context.json")) : null;
+        if (variant == "balance-revise")
+        {
+            var wrong = JsonNode.Parse(source)!;
+            wrong["rows"]![1]![1] = 0;
+            wrong["rows"]![2]![1] = 9;
+            wrong["rows"]![3]![1]!["sum"] = "B2:B2";
+            source = wrong.ToJsonString();
+        }
         if (encodedOverride)
         {
             var proposal = new { sheetName = "Proposed", rows = workbook.GetProperty("rows") };
             var json = JsonSerializer.Serialize(proposal, new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" });
             source = "```json\r\n" + json + "\r\n```";
         }
-        return new(operation, receipt.GetProperty("SessionId").GetGuid(), workbook, receipt, bytes, source, encodedOverride);
+        return new(operation, receipt.GetProperty("SessionId").GetGuid(), workbook, receipt, bytes, source, encodedOverride,
+            context, variant == "balance-revise");
     }
 
     private async Task<JsonElement> CaptureProposalAsync(IServiceProvider services, Guid run, ReceiverFixture paired,
@@ -72,6 +85,8 @@ internal sealed partial class WorkbookGoalRecovery
     {
         var learning = services.GetRequiredService<CouncilLearningCandidateService>();
         Require(learning.Enabled, "isolated learning service was disabled");
+        if (paired.BalanceContext is not null && request.SaveToMemory && paired.Revised)
+            CheckBalanceInputs(services.GetRequiredService<AcornWorkbookPolicy>(), paired);
         typeof(MultiModelCouncilRequest).GetProperty("PrepareVerifiedWorkbook", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(request, true);
         var route = new ProviderModelReference
@@ -92,6 +107,7 @@ internal sealed partial class WorkbookGoalRecovery
             FinalAnswer = step.VisibleContent, StartedAtUtc = step.CompletedAtUtc
         };
         await (Task)Call(learning, "RememberRunAsync", request, result, token)!;
+        checkpoint.Receipts.Single().Answer = result.FinalAnswer;
         var ambient = services.GetRequiredService<IAmbientLocalGptContext>();
         var capture = new ReviewCapture(ambient, run, paired.Operation);
         await using var review = new ServiceCollection()
@@ -101,6 +117,25 @@ internal sealed partial class WorkbookGoalRecovery
         var goals = ActivatorUtilities.CreateInstance<GoalExecutionService>(services, review.GetRequiredService<IServiceScopeFactory>());
         Task<bool> Handoff(MultiModelCouncilRequest input, MultiModelCouncilResult answer) =>
             (Task<bool>)Call(goals, "RequestWorkbookHandoffAsync", checkpoint, input, answer, token)!;
+        if (paired.Revised)
+        {
+            var bad = JsonSerializer.Deserialize<GoalExecutionCheckpoint>(JsonSerializer.Serialize(checkpoint))!;
+            bad.GoalId = Guid.NewGuid();
+            var facts = JsonNode.Parse(bad.ExternalProjectContextJson)!;
+            facts["WorkbookBalanceRows"]![0]![0] = "Different item";
+            bad.ExternalProjectContextJson = facts.ToJsonString();
+            Require(!await (Task<bool>)Call(goals, "RequestWorkbookHandoffAsync", bad,
+                new MultiModelCouncilRequest { SaveToMemory = false }, result, token)!,
+                "changed row identity requested approval");
+            var rejected = await services.GetRequiredService<IGoalExecutionLedgerService>().LoadAsync(bad.GoalId, token);
+            var refusal = rejected!.Receipts.Single().Evidence.Single();
+            var reviewState = new GoalKeyaccountReview { Complete = true, NextObjective = "repeat" };
+            Call(goals, "ApplyApprovalGatedDeliveryRule", rejected, reviewState);
+            Require(!refusal.Succeeded && refusal.BalanceCheck is { ReviewSha256: null } &&
+                !reviewState.Complete && reviewState.NeedsHumanReview && reviewState.NextObjective.Length == 0 &&
+                capture.Payload.ValueKind == JsonValueKind.Undefined, "unresolved movement replayed after recovery");
+            Console.WriteLine("Passed rejected balance check after recovery without a review request or delivery retry.");
+        }
         if (paired.EncodedOverride)
         {
             var control = new MultiModelCouncilRequest { SaveToMemory = false };
@@ -119,6 +154,17 @@ internal sealed partial class WorkbookGoalRecovery
         }
         Require(await Handoff(request, result),
             "the ordinary Goal did not request review of the proposed workbook");
+        if (paired.BalanceContext is not null)
+        {
+            var restored = await services.GetRequiredService<IGoalExecutionLedgerService>().LoadAsync(checkpoint.GoalId, token);
+            Require(restored?.Receipts.Single().Answer == paired.Source && !await Handoff(request, result),
+                "repeated balance handoff or missing original answer");
+            var pending = new GoalKeyaccountReview { Complete = true, NextObjective = "repeat" };
+            Call(goals, "ApplyApprovalGatedDeliveryRule", restored!, pending);
+            Require(!pending.Complete && pending.NeedsHumanReview && pending.NextObjective.Length == 0,
+                "uncertain approval was replayed after the check");
+            CheckBalanceProof(goals, restored!, run, paired);
+        }
         return capture.Payload;
     }
 
@@ -146,7 +192,7 @@ internal sealed partial class WorkbookGoalRecovery
             Console.WriteLine("Passed native workbook Goal recovery with learning opted out.");
             return;
         }
-        Require(evidence.Length == 4, "expected only consent, two proposal checks and the delivery observation");
+        Require(evidence.Length == (paired.BalanceContext is null ? 4 : 5), "unexpected number of proposal observations");
         var consent = evidence.Single(item => item.EvidenceKind == "RunConsent");
         var effect = evidence.Single(item => item.EvidenceKind == "BusinessEffect");
         var worksheet = proof.Decision.Contract.ExpectedWorksheetSha256;
@@ -161,7 +207,16 @@ internal sealed partial class WorkbookGoalRecovery
             effect.RouteKey.Length == 0 && effect.ModelRevision.Length == 0,
             "receiver evidence was duplicated, misattributed or converted into a model grade");
         var source = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(paired.Source)));
-        Require((source != input) == paired.EncodedOverride, "the source and approved workbook digests have the wrong relationship");
+        Require((source != input) == (paired.EncodedOverride || paired.Revised), "the source and approved workbook digests have the wrong relationship");
+        if (paired.BalanceContext is not null)
+        {
+            var balance = evidence.Single(item => item.Evaluator == "acorn.workbook.balance-v1");
+            var facts = JsonSerializer.Deserialize<JsonElement>(paired.BalanceContext).GetProperty("WorkbookBalanceRows");
+            Require(balance.Passed == !paired.Revised && balance.SourceSha256 == source &&
+                balance.RelatedSourceSha256 == Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(facts))),
+                "the arithmetic repair changed the author's grade or lost movement provenance");
+            Console.WriteLine("Passed original balance attribution, separate correction and ungraded native delivery.");
+        }
         foreach (var evaluator in new[] { "acorn.workbook.proposal-envelope", "acorn.workbook.typed-cells" })
         {
             var proposal = evidence.Single(item => item.Evaluator == evaluator);

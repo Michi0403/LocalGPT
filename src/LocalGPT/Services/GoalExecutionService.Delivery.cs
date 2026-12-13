@@ -306,6 +306,8 @@ public sealed partial class GoalExecutionService
                 VerifiedWorkbookExecution? execution = null;
                 if (native.Workbook is not null)
                 {
+                    if (requiresTypedWorkbook && !MatchesWorkbookReview(checkpoint, receipt, native.Workbook.ContentSha256))
+                        continue;
                     if (result.Dispatch.RequestMessageId != native.RequestMessageId || result.Dispatch.CorrelationId != native.CorrelationId)
                         continue;
                     execution = documentDeliveries.AttributeVerifiedWorkbook(native, receipt.CouncilRunId,
@@ -413,7 +415,8 @@ public sealed partial class GoalExecutionService
             if (!receipts.Any(receipt => receipt.CouncilRunId != Guid.Empty && receipt.Evidence.Any(outcome =>
                 outcome.Kind == outcomeKind && outcome.Succeeded && outcome.CouncilRunId == receipt.CouncilRunId &&
                 (!needsProof || verifiedWorkbook is not null && outcome.WorkbookExecution == verifiedWorkbook &&
-                    verifiedWorkbook.Attempt.CouncilRunId == receipt.CouncilRunId) &&
+                    verifiedWorkbook.Attempt.CouncilRunId == receipt.CouncilRunId &&
+                    MatchesWorkbookReview(checkpoint, receipt, verifiedWorkbook.Decision.Contract.InputSha256)) &&
                 string.Equals(outcome.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&
                 outcome.DeliveryDispatch is { RequestMessageId: { } messageId } dispatch && messageId != Guid.Empty &&
                 (!needsProof || IsGoalDispatch(checkpoint, dispatch)) &&
@@ -456,6 +459,16 @@ public sealed partial class GoalExecutionService
             var recorded = checkpoint.Receipts.SelectMany(item => item.Evidence)
                 .LastOrDefault(IsDeliveryRequestObservation);
             review.Complete = false;
+            if (recorded is null && checkpoint.Receipts.SelectMany(item => item.Evidence)
+                .LastOrDefault(item => item.BalanceCheck is not null) is { } check)
+            {
+                review.NeedsHumanReview = true;
+                review.NextObjective = string.Empty;
+                review.Reason = check.Succeeded
+                    ? "The balance check finished. Check the approval inbox before requesting another delivery."
+                    : check.Source;
+                return;
+            }
             review.NeedsHumanReview = recorded is not null;
             review.NextObjective = recorded is null ? BuildDeliveryObjective(checkpoint) : string.Empty;
             review.Reason = recorded?.Kind switch

@@ -20,7 +20,7 @@ internal sealed partial class WorkbookGoalRecovery
     private const string Broker = "organic.plugin.invoke";
 
     public async Task VerifyAsync(IServiceProvider services, string? receiverDirectory = null, bool saveToMemory = true,
-        bool encodedOverride = false)
+        string variant = "")
     {
         await using (var startup = services.CreateAsyncScope())
             await startup.ServiceProvider.GetRequiredService<IDatabaseInitializationService>().InitializeAsync();
@@ -30,7 +30,7 @@ internal sealed partial class WorkbookGoalRecovery
         var ledger = services.GetRequiredService<IGoalExecutionLedgerService>();
         var hosted = services.GetRequiredService<WorkbookGoalReconciliationService>();
         var vocabulary = services.GetRequiredService<ILocalGptVocabularyService>().Get();
-        var paired = receiverDirectory is null ? null : await ReadReceiverAsync(receiverDirectory, encodedOverride);
+        var paired = receiverDirectory is null ? null : await ReadReceiverAsync(receiverDirectory, variant);
         var session = paired?.Session ?? Guid.NewGuid();
         var workbook = paired?.Workbook ?? JsonSerializer.SerializeToElement(new { sheetName = "Packing", rows = new object[][] { ["Item", "Quantity"], ["Cedar", 9] } });
         var workbookBytes = paired?.Bytes ?? TypedWorksheetFixture.Create(packing: true);
@@ -53,20 +53,23 @@ internal sealed partial class WorkbookGoalRecovery
                 ["SessionId"] = session, ["Page"] = 1, ["WorkbookTitle"] = title,
                 ["WorkbookDeliveryBoundary"] = "VerifiedTypedWorkbook"
             };
-            if (encodedOverride) context["ExactWorksheetName"] = "Inventory & costs";
+            if (paired?.EncodedOverride is true) context["ExactWorksheetName"] = "Inventory & costs";
             var goalRequest = new GoalExecutionRequest
             {
                 RequiredCapabilities = [Capability],
                 CouncilRequest = new MultiModelCouncilRequest
                 {
                     RunId = goal, Prompt = "Fixture inventory workbook", IncludeMemory = false, SaveToMemory = saveToMemory,
-                    ExternalProjectContextJson = JsonSerializer.Serialize(context)
+                    ExternalProjectContextJson = paired?.BalanceContext ?? JsonSerializer.Serialize(context)
                 }
             };
             typeof(GoalExecutionRequest).GetProperty("RequestingPeerId", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(goalRequest, checkpointPeer);
             var plan = new GoalExecutionResult { PlanSteps = [new GoalExecutionPlanStep { Key = "workbook" }] };
             var checkpoint = (GoalExecutionCheckpoint)Call(goals, "CreateCheckpoint", goalRequest, plan)!;
+            var step = new GoalExecutionStepReceipt { StepKey = "workbook", CouncilRunId = run,
+                State = GoalExecutionState.Running, Answer = title };
+            checkpoint.Receipts.Add(step);
             var expected = JsonSerializer.SerializeToElement(new { kind = "spreadsheet", title, sessionId = session, page = 1, workbook });
             var payload = paired is null ? expected : await CaptureProposalAsync(scope.ServiceProvider, run, paired,
                 goalRequest.CouncilRequest, checkpoint, token);
@@ -100,11 +103,8 @@ internal sealed partial class WorkbookGoalRecovery
             };
             Require((bool)Call(deliveries, "TryRecordResult", Peer, response, receipt)!, "could not record isolated verified-workbook receipt");
             checkpoint.State = GoalExecutionState.NeedsVerification;
-            checkpoint.Receipts.Add(new GoalExecutionStepReceipt
-            {
-                StepKey = "workbook", CouncilRunId = run, State = GoalExecutionState.NeedsVerification, Answer = title,
-                Evidence = [new GoalExecutionEvidence { Kind = "ApprovalGatedRequestPending", CapabilityKey = Capability, CouncilRunId = run }]
-            });
+            step.State = GoalExecutionState.NeedsVerification;
+            step.Evidence.Add(new GoalExecutionEvidence { Kind = "ApprovalGatedRequestPending", CapabilityKey = Capability, CouncilRunId = run });
             await ledger.SaveAsync(checkpoint, token);
             await using var db = await factory.CreateDbContextAsync(token);
             var row = new DeferredDxAiInvocation

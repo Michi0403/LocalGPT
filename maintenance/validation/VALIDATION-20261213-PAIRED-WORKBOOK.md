@@ -33,6 +33,14 @@ The second input was an indented, fenced proposal displayed with HTML encoding. 
 
 The receiver passed native save, restart and concurrent replay. Independent ZIP and XML inspection matched all 14 typed cells, both absent cells and the recalculated total. Independent SQLite checks of four new sender profiles found exactly four observations with memory enabled and zero with memory disabled for each input. Neither input created a neural record. The team-level effect remained ungraded. This verifies the known fixture through recovery. A live signed handoff, the reasoning behind a new workbook and model transfer still need independent evaluation.
 
+## 8.5.0 and 5.3.3 stock balance checks
+
+The December 13 run used a captured AI Assist request from PublisherStudio 5.3.3. The sender read two sets of stock movements from the independent editor context. The fixture supplied an original answer with quantities 0 and 9 and a total over B2 alone. ACORN recorded the failed original, revised only B2, B3 and B4 to 18, 2 and a sum over B2 through B3, and submitted the checked worksheet for review without confirmation. The matching control required no change. Neither path used benchmark plans, answer keys or grades.
+
+The receiver independently created, saved and reopened the native XLSX. Its SHA-256 for this run was `28488E5293A13CFDA389D005C07866DE8DC840E356D6CDE8127D6630A9EF6E56`. LocalGPT checked the proposed review payload against that receiver input. All eight combinations of canonical, encoded with exact name, matching balances and revised balances with memory on and off passed. Enabled learning recorded two proposal checks and, for the balance variants, the verdict on the original quantities. The team-level receiver observation remained ungraded. Disabled learning stored none.
+
+The tests rejected 19 malformed movement or worksheet combinations and 15 mismatched native readbacks. An incompatible item stopped before review and stayed stopped after recovery. Missing, duplicate or altered evidence, a different run, changed answer, task facts or reviewed input failed the binding checks. Loopback startup probes were blocked in the sandbox. The repeat with port checks enabled completed without startup or database errors. The transport, model output and approval history remain fixtures. This is a recovery and arithmetic check, with no measured improvement in an installed model.
+
 ## Reproduce the paired test
 
 Use the two neighboring checkouts on macOS. Run from LocalGPT after building each application and its harness in Release. This sequence creates fresh profiles and keeps the fixture for inspection.
@@ -57,11 +65,13 @@ for mode in memory no-memory; do
   CFFIXED_USER_HOME="$sender" HOME="$sender" LocalGptDatabase__Path="$sender/qa.db" \
     dotnet tests/OneWireInteraction/bin/Release/net10.0/OneWireInteraction.dll \
       --paired-workbook-goal "$sender" "$receiver" "$mode"
-  sender="$trial/$mode-encoded"
-  mkdir "$sender"
-  CFFIXED_USER_HOME="$sender" HOME="$sender" LocalGptDatabase__Path="$sender/qa.db" \
-    dotnet tests/OneWireInteraction/bin/Release/net10.0/OneWireInteraction.dll \
-      --paired-workbook-goal "$sender" "$receiver" "$mode" encoded-override
+  for variant in encoded-override balance-match balance-revise; do
+    sender="$trial/$mode-$variant"
+    mkdir "$sender"
+    CFFIXED_USER_HOME="$sender" HOME="$sender" LocalGptDatabase__Path="$sender/qa.db" \
+      dotnet tests/OneWireInteraction/bin/Release/net10.0/OneWireInteraction.dll \
+        --paired-workbook-goal "$sender" "$receiver" "$mode" "$variant"
+  done
 done
 ```
 

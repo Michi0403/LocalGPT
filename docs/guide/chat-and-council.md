@@ -191,6 +191,19 @@ If a transfer is incomplete, recover the original operation. If LocalGPT reports
 
 This check establishes that the file contains the cells you approved. A mistake in the original proposal can still reach the worksheet. Compare the proposed numbers with your source material. A verified delivery does not grant training approval or a correct-answer grade.
 
+### Checking stock balances
+
+In PublisherStudio 5.3.3 or later, choose **Spreadsheet / verified Excel workbook** and enter movements under **Check stock balances**. The field appears when the linked LocalGPT supports it. For each item, enter its name, opening quantity, additions and removals in that order. Use whole numbers of zero or more.
+
+```text
+Pencils | 20 | 5 | 7
+Folders | 12 | 0 | 3
+```
+
+Ask for one header row, item names in column A, closing quantities in column B and a labeled total row. In this example the two balances should be 18 and 9, with a SUM of 27. Make sure the name and order of each item agree with the source. Extra columns remain as authored.
+
+LocalGPT checks these movements separately from the proposed cells. If only quantities or the numeric total need correcting, LocalGPT prepares one revision and requests review. A changed item, missing row or text in place of a number stops this handoff. Review the original inputs and the corrected cells before approving. The check cannot detect errors in the quantities you entered.
+
 ## Reviewing Council learning
 
 In **Chat configuration → AI Council → Benchmark Council → NUTS role assessment**, save the assessment ID when you run a frozen scenario through the native Council. Enter that ID under **Open native assessment** to see each case and rejoin its Chat. **Export native assessment summary JSON** downloads the route selections, case IDs, scored answers by digest, independent review counts and recorded provider turns. The planned and unmeasured totals include subjects whose case never ran. Use the linked Chat to inspect the conversation.

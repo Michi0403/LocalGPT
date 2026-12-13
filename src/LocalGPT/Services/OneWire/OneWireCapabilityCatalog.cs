@@ -156,7 +156,7 @@ public sealed class OneWireCapabilityCatalog(ILocalGptVocabularyService vocabula
                 Skills = (await councilBlueprints.GetTeamsAsync(cancellationToken).ConfigureAwait(false)).Select(team => team.Key).ToList(),
                 RequiredSkillKeys = ["council", "planning"],
                 UiActivationKeys = ["localgpt.council.run", "publisherstudio.council.run", "localgpt.council.verified-typed-workbook",
-                    "localgpt.council.exact-workbook-sheet-v1"],
+                    "localgpt.council.exact-workbook-sheet-v1", "localgpt.council.workbook-balances-v1"],
                 IsReadOnly = false, RequiresHumanConfirmation = true, RequiresHumanInteractionOnTargetSystem = true,
                 RequiresFrontendUserConfirmation = true, SupportsScheduling = true, IsExposedToPeer = true, AllowPeerInvocation = true,
                 InteractionEditor = OneWireInteractionEditor.RichText, ConfigurationKey = "builtin:council.run", Source = "LocalGPT"

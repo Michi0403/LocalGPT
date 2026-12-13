@@ -19,6 +19,13 @@ public enum GoalExecutionState
     NeedsApproval
 }
 
+/// <summary>Links a balance check to the original request, authored answer and exact worksheet sent for review.</summary>
+/// <param name="ContextSha256">Digest of the original request context including the operator's movements.</param>
+/// <param name="AnswerSha256">Digest of the unmodified Council answer kept in the step receipt.</param>
+/// <param name="ReviewSha256">Digest of the checked input, absent when the check failed.</param>
+/// <param name="ChangedCells">Addresses changed in the single arithmetic revision, empty on the first pass.</param>
+public sealed record WorkbookBalanceCheck(string ContextSha256, string AnswerSha256, string? ReviewSha256, string[] ChangedCells);
+
 /// <summary>Provenance for an observed Council step, artifact or verified workspace read.</summary>
 public sealed class GoalExecutionEvidence
 {
@@ -41,6 +48,9 @@ public sealed class GoalExecutionEvidence
     /// <summary>Decision, attempt and native destination of a verified workbook outcome, when available.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public VerifiedWorkbookExecution? WorkbookExecution { get; set; }
+    /// <summary>Optional check of balances against the requesting editor's separate movement rows.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WorkbookBalanceCheck? BalanceCheck { get; set; }
 }
 
 /// <summary>Typed user goal and requested constraints, with the existing Council request as the execution payload.</summary>

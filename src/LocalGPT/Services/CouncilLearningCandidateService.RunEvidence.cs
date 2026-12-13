@@ -17,17 +17,32 @@ public sealed partial class CouncilLearningCandidateService
             !string.IsNullOrEmpty(result.FailureCode) || string.IsNullOrWhiteSpace(result.FinalAnswer))
             return;
 
-        var answer = result.FinalAnswer.Trim();
-        var authors = result.Steps.Where(step => !step.IsInfrastructureFailure && !step.RepetitionWatchdogStopped &&
-            string.IsNullOrWhiteSpace(step.Error) &&
-            !string.IsNullOrWhiteSpace(step.ProviderModelName) &&
-            string.Equals(step.VisibleContent.Trim(), answer, StringComparison.Ordinal)).Take(2).ToArray();
-        if (authors is not [var author]) return;
+        if (WorkbookAuthor(result) is not { } author) return;
         await ObserveAsync(request, result, author, "StructuredResponse", WorkbookProposalEvaluator,
             cellsAccepted.HasValue, token).ConfigureAwait(false);
         if (cellsAccepted.HasValue)
             await ObserveAsync(request, result, author, "StructuredResponse", WorkbookCellsEvaluator,
                 cellsAccepted.Value, token).ConfigureAwait(false);
+    }
+
+    private MultiModelCouncilStep? WorkbookAuthor(MultiModelCouncilResult result)
+    {
+        var answer = result.FinalAnswer.Trim();
+        var authors = result.Steps.Where(step => !step.IsInfrastructureFailure && !step.RepetitionWatchdogStopped &&
+            string.IsNullOrWhiteSpace(step.Error) &&
+            !string.IsNullOrWhiteSpace(step.ProviderModelName) &&
+            string.Equals(step.VisibleContent.Trim(), answer, StringComparison.Ordinal)).Take(2).ToArray();
+        return authors is [var author] ? author : null;
+    }
+
+    internal Task ObserveWorkbookBalanceAsync(MultiModelCouncilRequest request, MultiModelCouncilResult result,
+        string movementsSha256, bool matches, CancellationToken token)
+    {
+        if (!Enabled || !request.SaveToMemory || !request.PrepareVerifiedWorkbook || !string.IsNullOrEmpty(result.FailureCode)
+            || string.IsNullOrWhiteSpace(result.FinalAnswer) || WorkbookAuthor(result) is not { } author)
+            return Task.CompletedTask;
+        return ObserveAsync(request, result, author, "StructuredResponse", "acorn.workbook.balance-v1", matches, token,
+            relatedSource: movementsSha256);
     }
 
     internal async Task ObservePublisherEffectAsync(Guid runId, DeferredDeliveryDispatch dispatch, string evaluator,

@@ -4,6 +4,12 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.5.0 and 5.3.3 local qualification
+
+The [paired workbook checks](VALIDATION-20261213-PAIRED-WORKBOOK.md#850-and-533-stock-balance-checks) now cover an optional operator-supplied stock ledger, one bounded arithmetic revision before approval and cold verification of the exact reviewed input. PublisherStudio and LocalGPT passed the eight memory and proposal combinations in isolated profiles. The native receiver reopened the same object on replay. The model, transport and approvals were simulated. The signed installed trial remains outstanding.
+
+Both Release builds and version checks passed, with four nullable warnings in LocalGPT. The 23 paired evidence checks, workbook recovery, CouncilLearning, NutsNeural, NutsCaseAccounting, 25 transfer controls and LargeFunctionCatalog passed. No live training, routing, installation or approval changed. Direct replay through 08:32:41 UTC counted 23,715 final cases and one unfinished case. No terminal report was present.
+
 ### 8.4.9 package verification, stock diagnosis and NUTS at 08:21 UTC
 
 [LocalGPT 8.4.9](https://github.com/Michi0403/LocalGPT/commit/8635f46ce9733a3a979dd349b2c7cf75d43dbf67) merged into main and passed [all three package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49083521802). GitHub retained verification for Linux x64, Windows x64, unsigned macOS arm64 DMG and PKG, and the documentation artifact. PublisherStudio remains at [5.3.2](https://github.com/Michi0403/BlazorPublisher/commit/9e8d2ec74e5d986cc382dec1feabcac7778925ce). The subsequent tests and qualification records leave product sources unchanged. Nothing was installed, activated, tagged or published.

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
@@ -63,7 +65,8 @@ public sealed partial class GoalExecutionService
         if (result.RunId == Guid.Empty || !string.IsNullOrEmpty(result.FailureCode) ||
             !IsVerifiedWorkbookGoal(checkpoint.ExternalProjectContextJson, checkpoint.RequestingPeerId, checkpoint.RequiredCapabilities) ||
             !Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"), out var sessionId) || sessionId == Guid.Empty ||
-            checkpoint.Receipts.Any(receipt => receipt.Evidence.Any(evidence => evidence.Kind is PendingDeliveryRequest or DispatchedDeliveryRequest &&
+            checkpoint.Receipts.Any(receipt => receipt.Evidence.Any(evidence => evidence.BalanceCheck is not null ||
+                evidence.Kind is PendingDeliveryRequest or DispatchedDeliveryRequest &&
                 evidence.CapabilityKey == PublisherDocumentDeliveryStore.Capability)))
             return false;
 
@@ -99,6 +102,55 @@ public sealed partial class GoalExecutionService
             logger.LogWarning("Goal {GoalId} contains unsupported workbook cells or SUM references. No approval was requested.", checkpoint.GoalId);
             return false;
         }
+        var requestedBy = "ACORN verified workbook handoff";
+        var checks = context.RootElement.EnumerateObject().Where(field =>
+            field.Name.Equals("WorkbookBalanceRows", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (checks.Length != 0)
+        {
+            if (checks.Length != 1 || !checks[0].NameEquals("WorkbookBalanceRows") ||
+                checkpoint.Receipts.SelectMany(row => row.Evidence).Any(item =>
+                    item.CapabilityKey == PublisherDocumentDeliveryStore.Capability && IsDeliveryRequestObservation(item)) ||
+                checkpoint.Receipts.Where(row => row.CouncilRunId == result.RunId).ToArray() is not [var step] ||
+                step.Answer != result.FinalAnswer || step.State != GoalExecutionState.Running)
+                return false;
+
+            var movements = checks[0].Value;
+            var ready = workbookPolicy.TryReviewBalances(movements, workbook, out var reviewed, out var changes);
+            var contextHash = WorkbookSourceDigest(checkpoint.ExternalProjectContextJson);
+            var answerHash = WorkbookSourceDigest(step.Answer);
+            var matched = ready && changes.Length == 0;
+            step.Evidence.Add(new GoalExecutionEvidence
+            {
+                Kind = "WorkbookBalanceCheck", CouncilRunId = result.RunId, Succeeded = matched,
+                Source = matched ? "The proposed balances and total matched the supplied movements." :
+                    ready ? "The proposed balances or total require correction." :
+                    "Check the supplied movements, row labels, row order and numeric column. No workbook was submitted.",
+                BalanceCheck = new(contextHash, answerHash, matched ? workbookPolicy.Hash(reviewed) : null, [])
+            });
+            if (ready && !matched)
+            {
+                requestedBy = changes.Length <= 12 ? "ACORN workbook review after correcting " + string.Join(", ", changes)
+                    : $"ACORN workbook review after correcting {changes.Length} cells in column B";
+                step.Evidence.Add(new GoalExecutionEvidence
+                {
+                    Kind = "WorkbookBalanceRevision", CouncilRunId = result.RunId, Succeeded = true,
+                    Source = requestedBy, BalanceCheck = new(contextHash, answerHash, workbookPolicy.Hash(reviewed), changes)
+                });
+                result.Warnings.Add(requestedBy + ". Review the corrected worksheet before approving delivery.");
+            }
+            // Write the original verdict and the exact review input before contacting the approval broker.
+            await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+            if (!ready)
+            {
+                result.Warnings.Add(step.Evidence[^1].Source);
+                return false;
+            }
+            if (request.SaveToMemory)
+                await services.GetRequiredService<CouncilLearningCandidateService>()
+                    .ObserveWorkbookBalanceAsync(request, result, workbookPolicy.Hash(movements), matched, cancellationToken)
+                    .ConfigureAwait(false);
+            workbook = reviewed;
+        }
         var requestedTitle = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookTitle");
         var title = string.IsNullOrWhiteSpace(requestedTitle) ? workbook.GetProperty("sheetName").GetString() : requestedTitle;
         var ambient = services.GetRequiredService<IAmbientLocalGptContext>();
@@ -107,7 +159,7 @@ public sealed partial class GoalExecutionService
         var proposed = await registry.InvokeAsync(DeferredDxAiInvocationService.OrganicBrokerFunction, new DxAiFunctionInvocationRequest
         {
             OperationId = checkpoint.GoalId,
-            RequestedBy = "ACORN verified workbook handoff",
+            RequestedBy = requestedBy,
             Parameters = JsonSerializer.SerializeToElement(new
             {
                 peerId = checkpoint.RequestingPeerId,
@@ -118,5 +170,26 @@ public sealed partial class GoalExecutionService
         logger.LogInformation("Structured workbook proposal for Goal {GoalId} returned {Status}; the requested cells were omitted.",
             checkpoint.GoalId, proposed.Status);
         return proposed.Status == "HumanApprovalPending" || proposed.Succeeded;
+    }
+
+    private string WorkbookSourceDigest(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    private bool MatchesWorkbookReview(GoalExecutionCheckpoint checkpoint, GoalExecutionStepReceipt step, string inputSha256)
+    {
+        using var context = JsonDocument.Parse(checkpoint.ExternalProjectContextJson);
+        var checks = step.Evidence.Where(item => item.BalanceCheck is not null).ToArray();
+        var fields = context.RootElement.EnumerateObject().Where(field =>
+            field.Name.Equals("WorkbookBalanceRows", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (fields.Length == 0) return checks.Length == 0;
+        if (fields.Length != 1 || !fields[0].NameEquals("WorkbookBalanceRows") ||
+            checks is not ([{ Kind: "WorkbookBalanceCheck", Succeeded: true }] or
+                [{ Kind: "WorkbookBalanceCheck", Succeeded: false }, { Kind: "WorkbookBalanceRevision", Succeeded: true }]))
+            return false;
+        var contextHash = WorkbookSourceDigest(checkpoint.ExternalProjectContextJson);
+        var answerHash = WorkbookSourceDigest(step.Answer);
+        return string.Equals(checks[^1].BalanceCheck!.ReviewSha256, inputSha256, StringComparison.OrdinalIgnoreCase) && checks.All(item =>
+            item.CouncilRunId == step.CouncilRunId && item.BalanceCheck!.ContextSha256 == contextHash &&
+            item.BalanceCheck.AnswerSha256 == answerHash);
     }
 }
