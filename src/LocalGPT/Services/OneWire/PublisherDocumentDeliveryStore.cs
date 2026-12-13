@@ -342,20 +342,29 @@ public sealed class PublisherDocumentDeliveryStore
         }
     }
 
-    internal bool TryAttributeVerifiedWorkbook(Guid requestId, Guid councilRunId, string peerId, Guid correlationId, Guid sessionId)
+    internal VerifiedWorkbookExecution? AttributeVerifiedWorkbook(Receipt native, Guid councilRunId, string peerId,
+        Guid sessionId, bool requireOwner)
     {
-        if (councilRunId == Guid.Empty)
-            return false;
+        if (councilRunId == Guid.Empty || native.Workbook is not { } workbook)
+            return null;
         lock (gate)
         {
-            var delivery = ReadWorkbookProof(requestId);
-            if (delivery is not { WorkbookFileVerified: true, Attempt: { } attempt } ||
-                !Matches(delivery, peerId, correlationId, sessionId))
-                return false;
-            if (attempt.CouncilRunId is Guid originalRun)
-                return originalRun == councilRunId;
-            Write(delivery with { Attempt = attempt with { CouncilRunId = councilRunId } }, overwrite: true);
-            return true;
+            var delivery = ReadWorkbookProof(native.RequestMessageId);
+            if (delivery is not { WorkbookFileVerified: true, Decision: { } decision,
+                    Attempt: { Stage: "readback", State: "verified", FinishedUtc: not null } attempt } ||
+                (requireOwner && !delivery.WorkbookOwnerRecorded) || delivery.Receipt != native ||
+                !Matches(delivery, peerId, native.CorrelationId, sessionId) ||
+                decision.Id != native.RequestMessageId || decision.Contract.Id != decision.Id ||
+                attempt.DecisionId != decision.Id || !MatchesWorkbook(decision, native) ||
+                attempt.CouncilRunId is Guid originalRun && originalRun != councilRunId)
+                return null;
+            // Return the same attributed attempt on replay, retaining both original timestamps.
+            if (attempt.CouncilRunId is null)
+            {
+                attempt = attempt with { CouncilRunId = councilRunId };
+                Write(delivery with { Attempt = attempt }, overwrite: true);
+            }
+            return new(decision, attempt, native.PublicationId, native.PageId, native.ObjectId, workbook.Sha256);
         }
     }
 

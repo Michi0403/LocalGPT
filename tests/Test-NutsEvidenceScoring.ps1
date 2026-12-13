@@ -669,15 +669,32 @@ if (args.Length > 2 && args[2] != "-")
         (Guid)joinedWorkbook.GetType().GetProperty("ObjectId")!.GetValue(joinedWorkbook)! == workbookObject &&
         JoinDocument(workbookReceipt, reply: workbookId, correlationId: workbookId),
         "A verified workbook effect is reopened and an exact replay preserves its native object identity.");
-    var attributeWorkbook = documentDeliveryType.GetMethod("TryAttributeVerifiedWorkbook", storyMethods)!;
+    var attributeWorkbook = documentDeliveryType.GetMethod("AttributeVerifiedWorkbook", storyMethods)!;
     var owningCouncilRun = Guid.NewGuid();
-    Require(!(bool)attributeWorkbook.Invoke(documentStore, [workbookId, owningCouncilRun, storyPublisherPeer, workbookId, Guid.NewGuid()])! &&
-        (bool)attributeWorkbook.Invoke(documentStore, [workbookId, owningCouncilRun, storyPublisherPeer, workbookId, documentSession])!,
-        "The verified effect may be attributed only to the same approved receiver scope.");
+    object? Attribute(object? receipt, Guid run, Guid target, bool requireOwner = false) =>
+        attributeWorkbook.Invoke(documentStore, [receipt, run, storyPublisherPeer, target, requireOwner]);
+    var alteredWorkbook = WorkbookReceipt(Digest("changed"u8.ToArray())).Deserialize(
+        joinedWorkbook!.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    Require(Attribute(joinedWorkbook, owningCouncilRun, Guid.NewGuid()) is null &&
+        Attribute(alteredWorkbook, Guid.NewGuid(), documentSession) is null &&
+        Attribute(joinedWorkbook, Guid.NewGuid(), documentSession, requireOwner: true) is null,
+        "An unrelated editor, altered receipt or missing required owner cannot claim the verified workbook.");
+    var execution = Attribute(joinedWorkbook, owningCouncilRun, documentSession);
+    Require(execution is not null, "The original workbook must have an attributable execution.");
+    var proof = JsonSerializer.SerializeToElement(execution);
+    Require(proof.GetProperty("ObjectId").GetGuid() == workbookObject &&
+        proof.GetProperty("PublicationId").GetGuid() == workbookPublication &&
+        proof.GetProperty("PageId").GetGuid() == workbookPage &&
+        proof.GetProperty("FileSha256").GetString() == Digest(workbookBytes) &&
+        proof.GetProperty("Attempt").GetProperty("CouncilRunId").GetGuid() == owningCouncilRun &&
+        proof.GetProperty("Decision").GetProperty("Contract").GetProperty("InputSha256").GetString() ==
+            Digest(JsonSerializer.SerializeToUtf8Bytes(workbook)) &&
+        !proof.GetRawText().Contains("Chipmunk", StringComparison.Ordinal),
+        "The execution must link the exact input, readback and native object without retaining cells.");
     documentStore = OpenDocumentDelivery();
-    Require((bool)attributeWorkbook.Invoke(documentStore, [workbookId, owningCouncilRun, storyPublisherPeer, workbookId, documentSession])! &&
-        !(bool)attributeWorkbook.Invoke(documentStore, [workbookId, Guid.NewGuid(), storyPublisherPeer, workbookId, documentSession])!,
-        "Restart and repeated observation preserve the originally attributed Council run.");
+    Require(Equals(execution, Attribute(joinedWorkbook, owningCouncilRun, documentSession)) &&
+        Attribute(joinedWorkbook, Guid.NewGuid(), documentSession) is null,
+        "Restart and repeated observation preserve the originally attributed Council run and attempt.");
     var confirmWorkbookOwner = documentDeliveryType.GetMethod("RecordApprovedWorkbook", storyMethods)!;
     var restoreWorkbook = documentDeliveryType.GetMethod("ReadWorkbookForReconciliation", storyMethods)!;
     SetWorkbookRequest("Inventory");
@@ -686,6 +703,8 @@ if (args.Length > 2 && args[2] != "-")
     Require((bool)confirmWorkbookOwner.Invoke(documentStore, [storyPublisherPeer, workbookOutbound, documentSession])!,
         "An exact approved replay can bind the existing request to its authorized conversation.");
     documentStore = OpenDocumentDelivery();
+    Require(Equals(execution, Attribute(joinedWorkbook, owningCouncilRun, documentSession, requireOwner: true)),
+        "An exact owner binding preserves the verified execution.");
     Require(restoreWorkbook.Invoke(documentStore, [workbookId, Guid.NewGuid()]) is null &&
         restoreWorkbook.Invoke(documentStore, [workbookId, null]) is null,
         "After restart, a workbook cannot be recovered into a different or unspecified conversation.");
@@ -1144,20 +1163,20 @@ if (args.Length > 2 && args[2] != "-")
         DeliveryCheckpoint(proposalOutcome, storyBoundary: "Unknown")
     };
     foreach (var incomplete in incompleteGoals)
-        Require(!(bool)completeVerifiedDelivery.Invoke(goal, [incomplete])! &&
+        Require(!(bool)completeVerifiedDelivery.Invoke(goal, [incomplete, null])! &&
             Convert.ToInt32(checkpointType.GetProperty("State")!.GetValue(incomplete)) == 1,
             "A partial, unrelated, failed or pending receiver outcome must preserve the verification checkpoint.");
 
     var verifiedGoal = DeliveryCheckpoint(storyOutcome);
-    Require((bool)completeVerifiedDelivery.Invoke(goal, [verifiedGoal])! &&
+    Require((bool)completeVerifiedDelivery.Invoke(goal, [verifiedGoal, null])! &&
         Convert.ToInt32(checkpointType.GetProperty("State")!.GetValue(verifiedGoal)) == 2 &&
         (string)checkpointType.GetProperty("KeyaccountPendingObjective")!.GetValue(verifiedGoal)! == string.Empty,
         "Both separately scoped receiving effects must close the same goal and clear its follow-up.");
     var reopenedGoal = JsonSerializer.Deserialize(JsonSerializer.Serialize(verifiedGoal), checkpointType)!;
-    Require(!(bool)completeVerifiedDelivery.Invoke(goal, [reopenedGoal])! &&
+    Require(!(bool)completeVerifiedDelivery.Invoke(goal, [reopenedGoal, null])! &&
         Convert.ToInt32(checkpointType.GetProperty("State")!.GetValue(reopenedGoal)) == 2,
         "Rejoining an already completed durable goal must keep the same result without another transition.");
-    Require((bool)completeVerifiedDelivery.Invoke(goal, [DeliveryCheckpoint(proposalOutcome, storyBoundary: "ReviewableProposal")])!,
+    Require((bool)completeVerifiedDelivery.Invoke(goal, [DeliveryCheckpoint(proposalOutcome, storyBoundary: "ReviewableProposal"), null])!,
         "The native request's explicit proposal boundary can close with a reviewable receiver receipt.");
     Console.WriteLine("PASS: PublisherStudio goal completion requires every exact authenticated receiving effect and survives rejoin.");
 

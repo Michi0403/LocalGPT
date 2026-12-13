@@ -32,6 +32,7 @@ internal sealed class WorkbookGoalRecovery
         var session = Guid.NewGuid();
         var workbook = JsonSerializer.SerializeToElement(new { sheetName = "Packing", rows = new object[][] { ["Item", "Quantity"], ["Cedar", 9] } });
         var workbookBytes = "isolated workbook bytes"u8.ToArray();
+        var objectIds = new Dictionary<Guid, Guid>();
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = limit.Token;
 
@@ -48,11 +49,12 @@ internal sealed class WorkbookGoalRecovery
             };
             Call(deliveries, "RecordApprovedWorkbook", Peer, request, null);
             var contentHash = (string)Call(new AcornWorkbookPolicy(), "Hash", workbook)!;
+            objectIds[goal] = Guid.NewGuid();
             var receipt = JsonSerializer.SerializeToElement(new
             {
                 RequestMessageId = goal, CorrelationId = goal, PeerId = "localgpt",
                 RequestedSessionId = session, SessionId = session, PublicationId = Guid.NewGuid(),
-                PageId = Guid.NewGuid(), ObjectId = Guid.NewGuid(), Kind = "spreadsheet", Page = 1, Presentation = "visible",
+                PageId = Guid.NewGuid(), ObjectId = objectIds[goal], Kind = "spreadsheet", Page = 1, Presentation = "visible",
                 Workbook = new
                 {
                     Verifier = "publisherstudio.xlsx-typed-v1", SheetName = "Packing", RowCount = 2,
@@ -154,15 +156,33 @@ internal sealed class WorkbookGoalRecovery
                     Directory.Delete(proofFile);
                 await File.WriteAllBytesAsync(proofFile, protectedProof, CancellationToken.None);
             }
-            Require((await goals.GetCheckpointAsync(unreadable.Goal, token))?.State == GoalExecutionState.Completed,
+            var completed = (await goals.GetCheckpointAsync(unreadable.Goal, token))!;
+            Require(completed.State == GoalExecutionState.Completed,
                 "restored readable proof did not complete the exact pending goal");
+            var savedExecution = completed.Receipts.Single().Evidence.Single(item => item.WorkbookExecution is not null).WorkbookExecution;
+            completed.State = completed.Receipts.Single().State = GoalExecutionState.NeedsVerification;
+            try
+            {
+                await File.WriteAllBytesAsync(proofFile, damagedProof, token);
+                await (Task)Call(goals, "RefreshApprovalGatedRequestsAsync", completed, token, null)!;
+                Require(completed.State == GoalExecutionState.NeedsVerification,
+                    "a retained execution without a readable protected receipt completed a pending Goal");
+            }
+            finally
+            {
+                await File.WriteAllBytesAsync(proofFile, protectedProof, CancellationToken.None);
+            }
+            await (Task)Call(goals, "RefreshApprovalGatedRequestsAsync", completed, token, null)!;
+            Require(completed.State == GoalExecutionState.Completed &&
+                completed.Receipts.Single().Evidence.Single(item => item.WorkbookExecution is not null).WorkbookExecution == savedExecution,
+                "rechecking the restored receipt changed or duplicated the saved execution");
         }
 
         var firstFile = await PrepareAsync();
         var firstDispatch = await PrepareAsync();
         var wrongPeer = await PrepareAsync("unrelated-peer");
-        var wrongOperation = Guid.NewGuid();
-        var wrongDispatch = await PrepareAsync(otherDispatch: wrongOperation);
+        var other = await PrepareAsync();
+        var wrongDispatch = await PrepareAsync(otherDispatch: other.Goal);
         await hosted.StartAsync(token);
         try
         {
@@ -176,19 +196,41 @@ internal sealed class WorkbookGoalRecovery
             VerifyBytes(wrongPeer.Goal);
             await MarkDispatchedAsync(wrongPeer.Deferred, wrongPeer.Goal);
             VerifyBytes(wrongDispatch.Goal);
-            await MarkDispatchedAsync(wrongDispatch.Deferred, wrongOperation);
+            VerifyBytes(other.Goal);
+            await MarkDispatchedAsync(wrongDispatch.Deferred, other.Goal);
             await WaitForCompletedAsync(firstFile.Goal);
             await WaitForCompletedAsync(firstDispatch.Goal);
 
             await using var scope = services.CreateAsyncScope();
             var goals = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
-            foreach (var goal in new[] { firstFile.Goal, firstDispatch.Goal, cold.Goal })
+            // Normal refresh must not claim another Goal's genuine protected receipt on the same editor.
+            var unrelated = (await ledger.LoadAsync(wrongDispatch.Goal, token))!;
+            await (Task)Call(goals, "RefreshApprovalGatedRequestsAsync", unrelated, token, null)!;
+            Require(unrelated.State == GoalExecutionState.NeedsVerification &&
+                unrelated.Receipts.Single().Evidence.All(item => item.WorkbookExecution is null &&
+                    item.Kind != "PublisherDocumentCreationOutcome"), "a different verified operation was claimed");
+            await MarkDispatchedAsync(other.Deferred, other.Goal);
+            await WaitForCompletedAsync(other.Goal);
+            foreach (var goal in new[] { firstFile.Goal, firstDispatch.Goal, cold.Goal, other.Goal })
             {
                 var checkpoint = await goals.GetCheckpointAsync(goal, token);
                 Require(checkpoint?.Receipts.Single().Evidence.Count(item => item.Kind == "PublisherDocumentCreationOutcome") == 1 &&
                     checkpoint.Receipts.Single().State == GoalExecutionState.Completed &&
                     checkpoint.Receipts.Single().Evidence.All(item => item.Kind != "ApprovalGatedRequestPending"),
                     "verified Goal lost exact or duplicate-free evidence");
+                var step = checkpoint!.Receipts.Single();
+                var execution = step.Evidence.Single(item => item.Kind == "PublisherDocumentCreationOutcome").WorkbookExecution;
+                Require(execution is { Decision: { AttemptLimit: 1 }, Attempt: { Stage: "readback", State: "verified", FinishedUtc: not null } } &&
+                    execution.Decision.Id == goal && execution.Decision.Contract.Id == goal && execution.Attempt.Id == goal &&
+                    execution.Attempt.DecisionId == execution.Decision.Id && execution.Attempt.CouncilRunId == step.CouncilRunId &&
+                    execution.Decision.Contract.Consumer == Peer && execution.Decision.Contract.Capability == Capability &&
+                    execution.Decision.Contract.InputSha256 == (string)Call(new AcornWorkbookPolicy(), "Hash", workbook)! &&
+                    execution.FileSha256 == Convert.ToHexString(SHA256.HashData(workbookBytes)) && execution.ObjectId == objectIds[goal],
+                    "the Goal lost the ACORN decision, ZERG attempt or native delivery binding");
+                var reopened = (await ledger.LoadAsync(goal, token))!;
+                Require(reopened.Receipts.Single().Evidence.Single(item => item.WorkbookExecution is not null).WorkbookExecution == execution &&
+                    !JsonSerializer.Serialize(execution).Contains("Cedar", StringComparison.Ordinal),
+                    "the reopened Goal changed the execution or retained cell text");
             }
             Require((await goals.GetCheckpointAsync(wrongPeer.Goal, token))?.State == GoalExecutionState.NeedsVerification &&
                     (await goals.GetCheckpointAsync(wrongDispatch.Goal, token))?.State == GoalExecutionState.NeedsVerification,
@@ -199,6 +241,7 @@ internal sealed class WorkbookGoalRecovery
             await hosted.StopAsync(CancellationToken.None);
         }
         Console.WriteLine("Passed cold workbook Goal read, both exact verification/dispatch orders, unreadable-proof HTTP 200, and wrong peer and operation controls.");
+        Console.WriteLine("Passed durable ACORN decision, ZERG attempt and exact workbook receipt linkage across Goal recovery.");
     }
 
     private object? Call(object target, string name, params object?[] args) =>

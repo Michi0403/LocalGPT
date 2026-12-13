@@ -200,6 +200,8 @@ public sealed partial class GoalExecutionService
         var reviewableProposal = RequestsReviewableStoryProposal(checkpoint);
         var hasDocumentTarget = Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"),
             out var documentTarget) && documentTarget != Guid.Empty;
+        var requiresTypedWorkbook = RequestsTypedWorkbook(checkpoint);
+        VerifiedWorkbookExecution? verifiedThisRefresh = null;
         foreach (var receipt in checkpoint.Receipts.Where(receipt => receipt.CouncilRunId != Guid.Empty))
         {
             var existing = receipt.Evidence.Where(IsDeliveryRequestObservation).ToArray();
@@ -208,9 +210,7 @@ public sealed partial class GoalExecutionService
             {
                 observed = observed.Where(item => item.Kind == DispatchedDeliveryRequest &&
                     item.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
-                    item.DeliveryDispatch is { RequestMessageId: { } messageId } dispatch &&
-                    messageId == checkpoint.GoalId && dispatch.WorkItemId == checkpoint.GoalId &&
-                    dispatch.CorrelationId == checkpoint.GoalId).ToList();
+                    item.DeliveryDispatch is { } dispatch && IsGoalDispatch(checkpoint, dispatch)).ToList();
                 // The verified file can arrive before its deferred invocation has saved the dispatch.
                 if (observed.Count != 1)
                     continue;
@@ -289,7 +289,8 @@ public sealed partial class GoalExecutionService
 
             var documentDispatches = observed.Where(item =>
                 string.Equals(item.CapabilityKey, PublisherDocumentDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase)
-                && item.DeliveryDispatch?.RequestMessageId is not null)
+                && item.DeliveryDispatch?.RequestMessageId is not null &&
+                (!requiresTypedWorkbook || item.Kind == DispatchedDeliveryRequest && IsGoalDispatch(checkpoint, item.DeliveryDispatch)))
                 .Select(item => item.DeliveryDispatch!).DistinctBy(item => item.RequestMessageId);
             var documents = await Task.WhenAll(documentDispatches.Select(async dispatch =>
             {
@@ -298,15 +299,20 @@ public sealed partial class GoalExecutionService
                 return (Dispatch: dispatch, Native: native);
             })).ConfigureAwait(false);
 
-            var requiresTypedWorkbook = string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookDeliveryBoundary"),
-                "VerifiedTypedWorkbook", StringComparison.Ordinal);
             foreach (var result in documents)
             {
                 if (result.Native is not { } native || (requiresTypedWorkbook && native.Workbook is null))
                     continue;
-                if (native.Workbook is not null && !documentDeliveries.TryAttributeVerifiedWorkbook(native.RequestMessageId,
-                        receipt.CouncilRunId, checkpoint.RequestingPeerId, native.CorrelationId, documentTarget))
-                    continue;
+                VerifiedWorkbookExecution? execution = null;
+                if (native.Workbook is not null)
+                {
+                    if (result.Dispatch.RequestMessageId != native.RequestMessageId || result.Dispatch.CorrelationId != native.CorrelationId)
+                        continue;
+                    execution = documentDeliveries.AttributeVerifiedWorkbook(native, receipt.CouncilRunId,
+                        checkpoint.RequestingPeerId, documentTarget, requireOwner: requiresTypedWorkbook);
+                    if (execution is null) continue;
+                    verifiedThisRefresh = execution;
+                }
                 if (checkpoint.SaveToMemory && observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
                     item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
                 {
@@ -317,8 +323,12 @@ public sealed partial class GoalExecutionService
                         native.Workbook is null ? "publisher.document.created" : "publisher.workbook.readback-v1",
                         nativeIdentity, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
                 }
-                if (receipt.Evidence.Any(item => item.Kind == DocumentCreationOutcome && item.DeliveryDispatch == result.Dispatch))
+                var existingDocument = receipt.Evidence.Find(item => item.Kind == DocumentCreationOutcome && item.DeliveryDispatch == result.Dispatch);
+                if (existingDocument is not null && (execution is null || existingDocument.WorkbookExecution == execution &&
+                    existingDocument.CouncilRunId == receipt.CouncilRunId && existingDocument.Succeeded))
                     continue;
+                if (existingDocument is not null)
+                    receipt.Evidence.Remove(existingDocument);
                 receipt.Evidence.Add(new GoalExecutionEvidence
                 {
                     Kind = DocumentCreationOutcome,
@@ -328,12 +338,13 @@ public sealed partial class GoalExecutionService
                     Succeeded = true,
                     CapabilityKey = PublisherDocumentDeliveryStore.Capability,
                     DeliveryDispatch = result.Dispatch,
+                    WorkbookExecution = execution,
                     CouncilRunId = receipt.CouncilRunId
                 });
                 changed = true;
             }
         }
-        if (CompleteVerifiedDeliveryGoal(checkpoint) || changed)
+        if (CompleteVerifiedDeliveryGoal(checkpoint, verifiedThisRefresh) || changed)
             await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
     }
 
@@ -348,7 +359,15 @@ public sealed partial class GoalExecutionService
         _ => false
     };
 
-    private bool CompleteVerifiedDeliveryGoal(GoalExecutionCheckpoint checkpoint)
+    private bool RequestsTypedWorkbook(GoalExecutionCheckpoint checkpoint) =>
+        string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookDeliveryBoundary"),
+            "VerifiedTypedWorkbook", StringComparison.Ordinal);
+
+    private bool IsGoalDispatch(GoalExecutionCheckpoint checkpoint, DeferredDeliveryDispatch dispatch) =>
+        dispatch.RequestMessageId == checkpoint.GoalId && dispatch.WorkItemId == checkpoint.GoalId &&
+        dispatch.CorrelationId == checkpoint.GoalId;
+
+    private bool CompleteVerifiedDeliveryGoal(GoalExecutionCheckpoint checkpoint, VerifiedWorkbookExecution? verifiedWorkbook)
     {
         if (checkpoint.State != GoalExecutionState.NeedsVerification || checkpoint.Steps.Count == 0 ||
             checkpoint.KeyaccountExpectedArtifacts > 0 || checkpoint.RequiredFunctions.Count != 0 ||
@@ -379,10 +398,15 @@ public sealed partial class GoalExecutionService
             }
 
             hasDelivery = true;
+            // Only a freshly verified readback for the selected step can close a pending workbook Goal.
+            var needsProof = outcomeKind == DocumentCreationOutcome && RequestsTypedWorkbook(checkpoint);
             if (!receipts.Any(receipt => receipt.CouncilRunId != Guid.Empty && receipt.Evidence.Any(outcome =>
                 outcome.Kind == outcomeKind && outcome.Succeeded && outcome.CouncilRunId == receipt.CouncilRunId &&
+                (!needsProof || verifiedWorkbook is not null && outcome.WorkbookExecution == verifiedWorkbook &&
+                    verifiedWorkbook.Attempt.CouncilRunId == receipt.CouncilRunId) &&
                 string.Equals(outcome.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&
                 outcome.DeliveryDispatch is { RequestMessageId: { } messageId } dispatch && messageId != Guid.Empty &&
+                (!needsProof || IsGoalDispatch(checkpoint, dispatch)) &&
                 dispatch.WorkItemId != Guid.Empty && dispatch.CorrelationId != Guid.Empty && receipt.Evidence.Any(request =>
                     request.Kind == DispatchedDeliveryRequest && request.CouncilRunId == receipt.CouncilRunId &&
                     string.Equals(request.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&

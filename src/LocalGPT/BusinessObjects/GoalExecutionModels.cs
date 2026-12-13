@@ -38,6 +38,9 @@ public sealed class GoalExecutionEvidence
     public string CapabilityKey { get; set; } = string.Empty;
     /// <summary>Stored local dispatch references for reconciling an external result after restart.</summary>
     public DeferredDeliveryDispatch? DeliveryDispatch { get; set; }
+    /// <summary>Decision, attempt and native destination of a verified workbook outcome, when available.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public VerifiedWorkbookExecution? WorkbookExecution { get; set; }
 }
 
 /// <summary>Typed user goal and requested constraints, with the existing Council request as the execution payload.</summary>

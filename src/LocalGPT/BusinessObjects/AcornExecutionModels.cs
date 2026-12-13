@@ -13,3 +13,7 @@ public sealed record AcornDeliveryContract(
 public sealed record ZergAttempt(
     Guid Id, Guid DecisionId, Guid? CouncilRunId, string Stage, string State,
     DateTimeOffset StartedUtc, DateTimeOffset? FinishedUtc = null);
+
+/// <summary>Verified workbook delivery from the protected sender journal. Contains no cell data or document bytes.</summary>
+public sealed record VerifiedWorkbookExecution(
+    AcornDecision Decision, ZergAttempt Attempt, Guid PublicationId, Guid PageId, Guid ObjectId, string FileSha256);
