@@ -45,8 +45,8 @@ var planningOutcome = args is ["--planning-outcome", _];
 var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-trial-decline" or "--draft-trial-declined"
     or "--handoff-review" or "--handoff-card" or "--handoff-resume" or "--handoff-refuse"
     or "--handoff-used" or "--handoff-conflict", _];
-var graftVideo = args is ["--graft-video-create" or "--graft-video-replay", _];
-var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftVideo ? args[1] : args.Single());
+var graftWire = args is ["--graft-video-create" or "--graft-video-replay" or "--story-status-read" or "--story-status-replay", _];
+var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
     Environment.SpecialFolderOption.DoNotVerify);
 if (!UnderProfile(root, profileRoot))
@@ -65,9 +65,10 @@ if (planningOutcome)
     await CheckFinalLogAsync(app.Services);
     return 0;
 }
-if (graftVideo)
+if (graftWire)
 {
-    await GraftVideoSender.VerifyAsync(app.Services, root, args[0] == "--graft-video-replay", Totp);
+    await GraftWireSender.VerifyAsync(app.Services, root, args[0].EndsWith("-replay", StringComparison.Ordinal), Totp,
+        args[0].StartsWith("--story-status-", StringComparison.Ordinal));
     await CheckFinalLogAsync(app.Services);
     return 0;
 }

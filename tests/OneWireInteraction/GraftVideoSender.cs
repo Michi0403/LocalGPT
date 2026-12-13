@@ -8,7 +8,7 @@ using LocalGPT.WireProtocol;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
-internal static class GraftVideoSender
+internal static partial class GraftWireSender
 {
     private sealed record Clip(string Mode, string Function, Guid Correlation, Guid Deployment,
         string Checkpoint, string Adapter, string Sha256);
@@ -28,7 +28,8 @@ internal static class GraftVideoSender
             "A881352041DCA01B52002868A15BDA908145F0D81833F5262B485533A050A225")
     ];
 
-    internal static async Task VerifyAsync(IServiceProvider services, string root, bool replay, Func<string, string> totp)
+    internal static async Task VerifyAsync(IServiceProvider services, string root, bool replay, Func<string, string> totp,
+        bool storyStatus = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
@@ -53,6 +54,13 @@ internal static class GraftVideoSender
         }
         Check((await security.GetTrustedPeersAsync()).Single().PeerId == peer, "Wrong fixture peer.");
         var codec = services.GetRequiredService<IOneWireEnvelopeCodec>();
+        if (storyStatus)
+        {
+            await VerifyStoryStatusAsync(services, root, exchange, security, codec, peer, token);
+            if (replay) Check(await security.RevokeTrustAsync(peer), "Fixture trust cleanup failed.");
+            Console.WriteLine($"PASS GRAFT Story sender replay={replay}, one signed status read and exact Whisper provenance.");
+            return;
+        }
         var service = services.GetRequiredService<PublisherMediaDeliveryService>();
         const string capability = "localgpt.media.delivery.read";
         var catalog = services.GetRequiredService<IOneWireCapabilityCatalog>();
