@@ -1,17 +1,43 @@
+using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using LocalGPT.Services.OneWire;
 using Microsoft.Extensions.DependencyInjection;
 
 internal sealed partial class WorkbookGoalRecovery
 {
-    private sealed record ReceiverFixture(Guid Operation, Guid Session, JsonElement Workbook, JsonElement Receipt, byte[] Bytes);
+    private sealed record ReceiverFixture(Guid Operation, Guid Session, JsonElement Workbook, JsonElement Receipt, byte[] Bytes,
+        string Source, bool EncodedOverride);
+
+    // Capture only the request for review. Never invoke a peer or return a confirmation.
+    private sealed class ReviewCapture(IAmbientLocalGptContext ambient, Guid run, Guid operation) : IDxAiFunctionRegistry
+    {
+        public JsonElement Payload { get; private set; }
+
+        public IReadOnlyList<DxaichatFunctionInfo> GetFunctions() => [];
+
+        public Task<DxAiFunctionInvocationResult> InvokeAsync(string functionName, DxAiFunctionInvocationRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Payload.ValueKind != JsonValueKind.Undefined || functionName != Broker ||
+                request.OperationId != operation || ambient.Current.CouncilRunId != run ||
+                request.AutomaticInvocation || request.UserConfirmed || request.ConfirmationSummaryHash is not null ||
+                request.Parameters.GetProperty("peerId").GetString() != Peer ||
+                request.Parameters.GetProperty("capabilityKey").GetString() != Capability)
+                throw new InvalidDataException("Expected one unconfirmed review request for the original Goal and Council run.");
+            Payload = request.Parameters.GetProperty("payload").Clone();
+            return Task.FromResult(new DxAiFunctionInvocationResult { OperationId = operation, Status = "HumanApprovalPending" });
+        }
+    }
 
     // Transport and Council output are fixtures. The receipt and XLSX come from the separate native receiver.
-    private async Task<ReceiverFixture> ReadReceiverAsync(string directory)
+    private async Task<ReceiverFixture> ReadReceiverAsync(string directory, bool encodedOverride)
     {
         using var result = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(directory, "workbook-result.json")));
         var receipt = result.RootElement.GetProperty("DocumentCreation").Clone();
@@ -31,15 +57,21 @@ internal sealed partial class WorkbookGoalRecovery
                 ["Total", new { sum = "B2:B3" }, null, "=HYPERLINK literal"]
             }
         });
-        return new(operation, receipt.GetProperty("SessionId").GetGuid(), workbook, receipt, bytes);
+        var source = JsonSerializer.Serialize(workbook);
+        if (encodedOverride)
+        {
+            var proposal = new { sheetName = "Proposed", rows = workbook.GetProperty("rows") };
+            var json = JsonSerializer.Serialize(proposal, new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" });
+            source = "```json\r\n" + json + "\r\n```";
+        }
+        return new(operation, receipt.GetProperty("SessionId").GetGuid(), workbook, receipt, bytes, source, encodedOverride);
     }
 
-    private async Task RecordProposalAsync(IServiceProvider services, Guid run, JsonElement workbook, bool saveToMemory,
-        CancellationToken token)
+    private async Task<JsonElement> CaptureProposalAsync(IServiceProvider services, Guid run, ReceiverFixture paired,
+        MultiModelCouncilRequest request, GoalExecutionCheckpoint checkpoint, CancellationToken token)
     {
         var learning = services.GetRequiredService<CouncilLearningCandidateService>();
         Require(learning.Enabled, "isolated learning service was disabled");
-        var request = new MultiModelCouncilRequest { Prompt = "Fixture inventory workbook", SaveToMemory = saveToMemory };
         typeof(MultiModelCouncilRequest).GetProperty("PrepareVerifiedWorkbook", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(request, true);
         var route = new ProviderModelReference
@@ -51,19 +83,43 @@ internal sealed partial class WorkbookGoalRecovery
         {
             Role = "Author", Phase = "Consensus", ModelName = route.SelectionKey, ProviderName = route.ProviderName,
             ProviderEndpoint = route.Endpoint, ProviderModelName = route.ModelName,
-            VisibleContent = JsonSerializer.Serialize(workbook), CompletedAtUtc = DateTime.UtcNow
+            VisibleContent = paired.EncodedOverride ? WebUtility.HtmlEncode(paired.Source) : paired.Source,
+            VisibleContentHtmlEncoded = paired.EncodedOverride, CompletedAtUtc = DateTime.UtcNow
         };
         var result = new MultiModelCouncilResult
         {
             RunId = run, CouncilTeamKey = "spreadsheet-team", ModelSelections = [route], Steps = [step],
             FinalAnswer = step.VisibleContent, StartedAtUtc = step.CompletedAtUtc
         };
-        var policy = new AcornWorkbookPolicy();
-        object?[] candidate = [result, null];
-        Require((bool)Call(policy, "TryReadResultCandidate", candidate)! &&
-            (bool)Call(policy, "CanSubmitCells", candidate[1])!, "paired proposal failed preflight");
         await (Task)Call(learning, "RememberRunAsync", request, result, token)!;
-        await (Task)Call(learning, "ObserveWorkbookProposalAsync", request, result, true, token)!;
+        var ambient = services.GetRequiredService<IAmbientLocalGptContext>();
+        var capture = new ReviewCapture(ambient, run, paired.Operation);
+        await using var review = new ServiceCollection()
+            .AddSingleton(services.GetRequiredService<AcornWorkbookPolicy>())
+            .AddSingleton(learning).AddSingleton(ambient)
+            .AddSingleton<IDxAiFunctionRegistry>(capture).BuildServiceProvider();
+        var goals = ActivatorUtilities.CreateInstance<GoalExecutionService>(services, review.GetRequiredService<IServiceScopeFactory>());
+        Task<bool> Handoff(MultiModelCouncilRequest input, MultiModelCouncilResult answer) =>
+            (Task<bool>)Call(goals, "RequestWorkbookHandoffAsync", checkpoint, input, answer, token)!;
+        if (paired.EncodedOverride)
+        {
+            var control = new MultiModelCouncilRequest { SaveToMemory = false };
+            step.VisibleContentHtmlEncoded = false;
+            Require(!await Handoff(control, result), "unmarked presentation encoding reached review");
+            step.VisibleContentHtmlEncoded = true;
+            var context = checkpoint.ExternalProjectContextJson;
+            checkpoint.ExternalProjectContextJson = JsonSerializer.Serialize(new
+            {
+                SessionId = paired.Session, Page = 1, WorkbookDeliveryBoundary = "VerifiedTypedWorkbook",
+                ExactWorksheetName = "not/allowed"
+            });
+            Require(!await Handoff(control, result), "invalid operator name reached review");
+            checkpoint.ExternalProjectContextJson = context;
+            Require(capture.Payload.ValueKind == JsonValueKind.Undefined, "rejected proposals reached the broker");
+        }
+        Require(await Handoff(request, result),
+            "the ordinary Goal did not request review of the proposed workbook");
+        return capture.Payload;
     }
 
     private async Task CheckReceiverAsync(IServiceProvider services, ReceiverFixture paired, GoalExecutionCheckpoint checkpoint,
@@ -90,6 +146,7 @@ internal sealed partial class WorkbookGoalRecovery
             Console.WriteLine("Passed native workbook Goal recovery with learning opted out.");
             return;
         }
+        Require(evidence.Length == 4, "expected only consent, two proposal checks and the delivery observation");
         var consent = evidence.Single(item => item.EvidenceKind == "RunConsent");
         var effect = evidence.Single(item => item.EvidenceKind == "BusinessEffect");
         var targetIdentity = $"{paired.Session:D}/{proof.PublicationId:D}/{proof.PageId:D}/{proof.ObjectId:D}/" +
@@ -100,13 +157,17 @@ internal sealed partial class WorkbookGoalRecovery
             effect.SourceSha256 == Convert.ToHexString(SHA256.HashData(expectedSource)) && effect.Passed is null &&
             effect.RouteKey.Length == 0 && effect.ModelRevision.Length == 0,
             "receiver evidence was duplicated, misattributed or converted into a model grade");
+        var source = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(paired.Source)));
+        Require((source != input) == paired.EncodedOverride, "the source and approved workbook digests have the wrong relationship");
         foreach (var evaluator in new[] { "acorn.workbook.proposal-envelope", "acorn.workbook.typed-cells" })
         {
             var proposal = evidence.Single(item => item.Evaluator == evaluator);
-            Require(proposal.Passed == true && proposal.ModelRevision == "fixture-inventory-v1" && proposal.SourceSha256 == input &&
+            Require(proposal.Passed == true && proposal.ModelRevision == "fixture-inventory-v1" && proposal.SourceSha256 == source &&
                 proposal.PromptSha256 == consent.PromptSha256 && proposal.CandidateId != effect.CandidateId,
                 "attributed proposal and receiver evidence lost their distinct scopes");
         }
+        if (paired.EncodedOverride)
+            Console.WriteLine("Passed separate decoded proposal and operator-renamed workbook digests across Goal recovery.");
         Console.WriteLine("Passed native XLSX, ACORN decision, ZERG attempt, two NUTS proposal observations and one ungraded receiver effect.");
     }
 }

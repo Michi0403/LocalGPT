@@ -19,7 +19,8 @@ internal sealed partial class WorkbookGoalRecovery
     private const string Peer = "publisher-workbook-test";
     private const string Broker = "organic.plugin.invoke";
 
-    public async Task VerifyAsync(IServiceProvider services, string? receiverDirectory = null, bool saveToMemory = true)
+    public async Task VerifyAsync(IServiceProvider services, string? receiverDirectory = null, bool saveToMemory = true,
+        bool encodedOverride = false)
     {
         await using (var startup = services.CreateAsyncScope())
             await startup.ServiceProvider.GetRequiredService<IDatabaseInitializationService>().InitializeAsync();
@@ -29,7 +30,7 @@ internal sealed partial class WorkbookGoalRecovery
         var ledger = services.GetRequiredService<IGoalExecutionLedgerService>();
         var hosted = services.GetRequiredService<WorkbookGoalReconciliationService>();
         var vocabulary = services.GetRequiredService<ILocalGptVocabularyService>().Get();
-        var paired = receiverDirectory is null ? null : await ReadReceiverAsync(receiverDirectory);
+        var paired = receiverDirectory is null ? null : await ReadReceiverAsync(receiverDirectory, encodedOverride);
         var session = paired?.Session ?? Guid.NewGuid();
         var workbook = paired?.Workbook ?? JsonSerializer.SerializeToElement(new { sheetName = "Packing", rows = new object[][] { ["Item", "Quantity"], ["Cedar", 9] } });
         var workbookBytes = paired?.Bytes ?? "isolated workbook bytes"u8.ToArray();
@@ -42,9 +43,31 @@ internal sealed partial class WorkbookGoalRecovery
         {
             var goal = paired?.Operation ?? Guid.NewGuid();
             var run = Guid.NewGuid();
-            if (paired is not null)
-                await RecordProposalAsync(services, run, workbook, saveToMemory, token);
-            var payload = JsonSerializer.SerializeToElement(new { kind = "spreadsheet", title, sessionId = session, page = 1, workbook });
+            await using var scope = services.CreateAsyncScope();
+            var goals = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+            var context = new Dictionary<string, object>
+            {
+                ["SessionId"] = session, ["Page"] = 1, ["WorkbookTitle"] = title,
+                ["WorkbookDeliveryBoundary"] = "VerifiedTypedWorkbook"
+            };
+            if (encodedOverride) context["ExactWorksheetName"] = "Inventory & costs";
+            var goalRequest = new GoalExecutionRequest
+            {
+                RequiredCapabilities = [Capability],
+                CouncilRequest = new MultiModelCouncilRequest
+                {
+                    RunId = goal, Prompt = "Fixture inventory workbook", IncludeMemory = false, SaveToMemory = saveToMemory,
+                    ExternalProjectContextJson = JsonSerializer.Serialize(context)
+                }
+            };
+            typeof(GoalExecutionRequest).GetProperty("RequestingPeerId", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(goalRequest, checkpointPeer);
+            var plan = new GoalExecutionResult { PlanSteps = [new GoalExecutionPlanStep { Key = "workbook" }] };
+            var checkpoint = (GoalExecutionCheckpoint)Call(goals, "CreateCheckpoint", goalRequest, plan)!;
+            var expected = JsonSerializer.SerializeToElement(new { kind = "spreadsheet", title, sessionId = session, page = 1, workbook });
+            var payload = paired is null ? expected : await CaptureProposalAsync(scope.ServiceProvider, run, paired,
+                goalRequest.CouncilRequest, checkpoint, token);
+            Require(JsonElement.DeepEquals(expected, payload), "the proposal changed the requested workbook or destination");
             var parameters = JsonSerializer.Serialize(new { peerId = Peer, capabilityKey = Capability, payload });
             var request = new OneWireEnvelope
             {
@@ -73,21 +96,6 @@ internal sealed partial class WorkbookGoalRecovery
                 SecurityMode = OneWireSecurityMode.EncryptedAndSigned
             };
             Require((bool)Call(deliveries, "TryRecordResult", Peer, response, receipt)!, "could not record isolated verified-workbook receipt");
-            await using var scope = services.CreateAsyncScope();
-            var goals = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
-            var goalRequest = new GoalExecutionRequest
-            {
-                RequiredCapabilities = [Capability],
-                CouncilRequest = new MultiModelCouncilRequest
-                {
-                    RunId = goal, IncludeMemory = false, SaveToMemory = saveToMemory,
-                    ExternalProjectContextJson = JsonSerializer.Serialize(new { SessionId = session, WorkbookDeliveryBoundary = "VerifiedTypedWorkbook" })
-                }
-            };
-            typeof(GoalExecutionRequest).GetProperty("RequestingPeerId", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .SetValue(goalRequest, checkpointPeer);
-            var plan = new GoalExecutionResult { PlanSteps = [new GoalExecutionPlanStep { Key = "workbook" }] };
-            var checkpoint = (GoalExecutionCheckpoint)Call(goals, "CreateCheckpoint", goalRequest, plan)!;
             checkpoint.State = GoalExecutionState.NeedsVerification;
             checkpoint.Receipts.Add(new GoalExecutionStepReceipt
             {
@@ -155,6 +163,8 @@ internal sealed partial class WorkbookGoalRecovery
                     "the cold read did not respect the original memory choice");
                 await (Task)Call(goals, "RefreshApprovalGatedRequestsAsync", checkpoint!, token, null)!;
                 await CheckReceiverAsync(services, paired, (await ledger.LoadAsync(cold.Goal, token))!, saveToMemory, token);
+                await using var db = await factory.CreateDbContextAsync(token);
+                Require(!await db.NutsNeuralRecords.AnyAsync(token), "workbook readback created a neural record");
                 return;
             }
         }

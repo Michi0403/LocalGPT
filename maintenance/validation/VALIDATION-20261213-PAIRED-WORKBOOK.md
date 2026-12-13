@@ -19,6 +19,20 @@ An initial test used a manually assembled legacy remote checkpoint. Recovery cor
 
 The transport, approval records and Council response are simulated. The receiver, native spreadsheet, sender verification and isolated evidence stores are real. This test covers a canonical JSON proposal with no worksheet override. The same source digest cannot be assumed for fenced, reformatted or operator-renamed workbooks. A signed installed trial, semantic grading and transfer to new task families remain separate requirements.
 
+## 8.4.7 proposal and review boundary
+
+The follow-up used [LocalGPT 8.4.7](https://github.com/Michi0403/LocalGPT/commit/f93d8eb497669347db5cdb178f45da1d3c355e9c) and the same PublisherStudio revision. The sender now invokes the production Goal handoff. A test registry intercepts the request for review and returns `HumanApprovalPending`. It checks that the original operation, Council run, peer and capability are present and that the request has no automatic invocation or confirmation. The receiver and the later simulated approval records remain isolated from this request.
+
+The second input was an indented, fenced proposal displayed with HTML encoding. Its proposed tab name was `Proposed`. The Goal specified the exact name `Inventory & costs`. Unmarked encoding and an invalid operator name each stopped before review. The valid case preserved every original cell. The captured payload matched the expected receiver request, including the operator's worksheet name. The two proposal observations retained the digest of the decoded, still fenced source. The delivery contract retained the digest of the reviewed typed input.
+
+| Fixture value | SHA-256 |
+| --- | --- |
+| Decoded fenced response | `83DED8B4EB79EE196FCE68AB3821C77A8C678073C7355395564AFDBE2E206D21` |
+| Bound input and canonical control | `E9DC5AC046CDA3B9E7FA96EA2465DA13EF4B672BF7575B8F34F9C5D80984C499` |
+| New 3,544-byte receiver file | `47E9B8C4F383A4AAEF0A64413CB59166627127804EE6C556F85EB75B7AA866AC` |
+
+The receiver passed native save, restart and concurrent replay. Independent ZIP and XML inspection matched all 14 typed cells, both absent cells and the recalculated total. Independent SQLite checks of four new sender profiles found exactly four observations with memory enabled and zero with memory disabled for each input. Neither input created a neural record. The team-level effect remained ungraded. This verifies the known fixture through recovery. A live signed handoff, the reasoning behind a new workbook and model transfer still need independent evaluation.
+
 ## Reproduce the paired test
 
 Use the two neighboring checkouts on macOS. Run from LocalGPT after building each application and its harness in Release. This sequence creates fresh profiles and keeps the fixture for inspection.
@@ -43,6 +57,11 @@ for mode in memory no-memory; do
   CFFIXED_USER_HOME="$sender" HOME="$sender" LocalGptDatabase__Path="$sender/qa.db" \
     dotnet tests/OneWireInteraction/bin/Release/net10.0/OneWireInteraction.dll \
       --paired-workbook-goal "$sender" "$receiver" "$mode"
+  sender="$trial/$mode-encoded"
+  mkdir "$sender"
+  CFFIXED_USER_HOME="$sender" HOME="$sender" LocalGptDatabase__Path="$sender/qa.db" \
+    dotnet tests/OneWireInteraction/bin/Release/net10.0/OneWireInteraction.dll \
+      --paired-workbook-goal "$sender" "$receiver" "$mode" encoded-override
 done
 ```
 

@@ -37,7 +37,8 @@ if (args.Length == 0)
     }
 }
 
-var pairedWorkbook = args is ["--paired-workbook-goal", _, _, "memory" or "no-memory"];
+var pairedWorkbook = args is ["--paired-workbook-goal", _, _, "memory" or "no-memory"] or
+    ["--paired-workbook-goal", _, _, "memory" or "no-memory", "encoded-override"];
 var workbookRecoveryOnly = pairedWorkbook || args is ["--workbook-goal-recovery", _];
 var root = Path.GetFullPath(workbookRecoveryOnly ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
@@ -49,7 +50,7 @@ await using var app = LocalGPT.Program.BuildWebApp([]);
 if (workbookRecoveryOnly)
 {
     await new WorkbookGoalRecovery().VerifyAsync(app.Services, pairedWorkbook ? args[2] : null,
-        saveToMemory: !pairedWorkbook || args[3] == "memory");
+        saveToMemory: !pairedWorkbook || args[3] == "memory", encodedOverride: pairedWorkbook && args.Length == 5);
     await CheckFinalLogAsync(app.Services);
     return 0;
 }
