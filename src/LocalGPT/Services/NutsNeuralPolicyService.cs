@@ -28,9 +28,11 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
     {
         var row = new NutsNeuralRecord { Key = key, Scope = scope, Kind = kind, Payload = JsonSerializer.Serialize(payload) };
         db.NutsNeuralRecords.Add(row);
-        if (kind is "claim" or "effect" or "guest-training-effect" or "planning-input" or "decision" ||
+        if (kind is "claim" or "effect" or "guest-training-effect" or "planning-input" or "decision" or
+            "guest-proposal" or "guest-proposal-end" or "guest-revision" ||
             payload is NutsPolicySelection { GuestExperimentId: not null } ||
-            payload is ApprovedOperation approval && approval.Result.TryGetProperty("ContractSha256", out _))
+            payload is ApprovedOperation approval && (approval.Result.TryGetProperty("ContractSha256", out _) ||
+                approval.Result.TryGetProperty("StrategyEvidenceSha256", out _)))
             SealGuestRecord(db, row);
     }
 
@@ -88,6 +90,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         {
             var replay = Read<ApprovedOperation>(prior);
             if (replay.InputDigest != inputDigest) throw new InvalidOperationException("This approval already identifies another action.");
+            if (replay.Result.TryGetProperty("StrategyPlanSha256", out var pin) && pin.ValueKind == JsonValueKind.String &&
+                !Issued(db, prior)) throw new InvalidOperationException("This profile cannot verify the original strategy approval.");
             return replay.Result;
         }
         var scope = command.Scope ?? throw new InvalidOperationException("Supply the exact policy scope.");
@@ -189,8 +193,12 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
     {
         var policy = LoadPolicy(db, command.Policy);
         var spec = command.Trial ?? throw new InvalidOperationException("Supply the frozen functional trial specification.");
+        var strategies = spec.Comparison == GuestStrategies;
+        if (strategies ? spec.SandboxProviderId != "hyperlight-unikraft" || spec.MinimumGain < 0.1 ||
+            spec.StrategyMaxMilliseconds is not (>= 1000 and <= 86400000) : spec.StrategyMaxMilliseconds.HasValue)
+            throw new InvalidOperationException("Only a three-strategy Hyperlight trial accepts an elapsed time budget. Freeze at least 0.10 gain and 1000 to 86400000 milliseconds.");
         if (scope != policy.Scope || !CurrentProvenance(db, policy) || !ranker.IsDigest(spec.ConditionsSha256) || !double.IsFinite(spec.MinimumGain) ||
-            spec.Comparison is not (null or PlannerComparison) || spec.SourceSelection != policy.SourceSelection ||
+            spec.Comparison is not (null or PlannerComparison or GuestStrategies) || spec.SourceSelection != policy.SourceSelection ||
             spec.MinimumGain is <= 0 or > 1 || spec.Repetitions is < 3 or > 100 ||
             string.IsNullOrWhiteSpace(spec.SandboxProviderId) || string.IsNullOrWhiteSpace(spec.LanguageKey) ||
             string.IsNullOrWhiteSpace(spec.Runtime) || spec.Families is not { Count: >= 51 and <= 10000 } ||
@@ -223,13 +231,14 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         if (!Records<NutsPolicySelection>(db, "selection", key).Any(x => x.TrialId == null && x.Revision == Baseline &&
             x.Eligible != null && x.Eligible.ToHashSet().SetEquals(policy.Routes) && EqualDigest(x.ConditionsSha256, spec.ConditionsSha256)))
             throw new InvalidOperationException("Use the conditions from an observed ordinary single-member Council with the candidate's exact eligible routes.");
-        var manifest = new NutsTransferManifest(1, operation, DateTimeOffset.UtcNow, Baseline, command.Policy!,
+        var manifest = new NutsTransferManifest(strategies ? 2 : 1, operation, DateTimeOffset.UtcNow, Baseline, command.Policy!,
             spec.ConditionsSha256, spec.MinimumGain, spec.Repetitions, families);
         var trial = new NutsPolicyTrial(manifest, spec);
+        if (strategies) trial = trial with { StrategyPlanSha256 = PinStrategies(trial) };
         Append(db, "trial:" + operation, key, "trial", trial);
         Append(db, "decision:" + operation, key, "decision", new NutsPolicyDecision(Baseline, Baseline, operation, spec.ConditionsSha256, "freeze"));
         return new { TrialId = operation, Candidate = command.Policy, ContractSha256 = ranker.Hash(trial),
-            PlannedRuns = 2L * families.Length * spec.Repetitions };
+            trial.StrategyPlanSha256, trial.PlannedRuns };
     }
 
     private object Rollback(LocalGptMemoryDbContext db, string key, NutsApprovedPolicyCommand command, Guid operation)
@@ -255,7 +264,11 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         if (trained.Scope != scope || !CurrentProvenance(db, trained)) throw new InvalidOperationException("The candidate scope or source evidence changed.");
         if (trial.Manifest.Id != decision.TrialId || !EqualDigest(trial.Manifest.ConditionsSha256, decision.ConditionsSha256))
             throw new InvalidOperationException("The selected trial differs from the current decision.");
+        if (trial.Specification.Comparison == GuestStrategies && command.Action == "activate")
+            throw new InvalidOperationException("Three-strategy trials are evaluation only. No activation is available.");
         var audit = AuditTrial(db, key, trial, trained, token);
+        if (trial.Specification.Comparison == GuestStrategies)
+            return AssessStrategies(db, key, trial, audit, token);
         var receipts = audit.Receipts;
         var choices = audit.Choices;
         var plannerComparison = trial.Specification.Comparison == PlannerComparison;
@@ -318,7 +331,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
 
     internal async Task<object> InspectAsync(NutsPolicyScope scope, int page, CancellationToken token, string? revision = null, Guid? trialId = null)
     {
-        if (!learning.Enabled || page is < 0 or > 10000) throw new InvalidOperationException("Enable Council learning and choose a valid page.");
+        if (!learning.Enabled || page is < 0 or > 60000) throw new InvalidOperationException("Enable Council learning and choose a valid page.");
         await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
         var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
         if (revision != null && trialId.HasValue) throw new InvalidOperationException("Select one policy revision or frozen trial.");
@@ -359,6 +372,9 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                 trial.Manifest.CandidateRevision, trial.Manifest.ConditionsSha256, trial.Manifest.MinimumGain, trial.Manifest.Repetitions,
                 trial.Specification.SandboxProviderId, trial.Specification.LanguageKey, trial.Specification.Runtime,
                 trial.Specification.Comparison, trial.Specification.SourceSelection, Page = page,
+                trial.PlannedRuns, trial.StrategyPlanSha256, trial.Specification.StrategyMaxMilliseconds,
+                StrategyEvidence = trial.Specification.Comparison == GuestStrategies
+                    ? InspectStrategies(db, key, trial, audit, page, token) : null,
                 FamilyCount = trial.Specification.Families.Count, Families = trial.Specification.Families.Skip(page * 50).Take(50),
                 audit.ContractCurrent, audit.UnmatchedRecords, audit.RuntimeChanged, audit.EvidenceSha256,
                 JoinedGuestRuns = audit.Receipts.Count, ChoiceCount = audit.Choices.Length,
@@ -367,7 +383,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                     var receipt = audit.Receipts.GetValueOrDefault(choice.RunId);
                     return new
                     {
-                        choice.RunId, choice.Family, choice.Repetition, choice.Candidate, choice.StartedUtc, choice.Revision,
+                        choice.RunId, choice.Family, choice.Repetition, choice.Candidate, choice.StrategyArm, choice.StartedUtc, choice.Revision,
                         choice.Selected, receipt?.Binding.GuestRunId, receipt?.Binding.SourceReceiptId, receipt?.Binding.SourceSha256,
                         receipt?.Binding.Launch, receipt?.CompletedUtc, receipt?.RuntimeIdentity, receipt?.EvaluatorRevision,
                         receipt?.OutcomeEvaluatorRevision, receipt?.Passed

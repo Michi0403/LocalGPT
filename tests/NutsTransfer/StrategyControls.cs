@@ -1,3 +1,5 @@
+using LocalGPT.Services;
+using LocalGPT.Services.NutsComparison;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -24,7 +26,7 @@ internal sealed class StrategyControls
             throw new InvalidOperationException(description);
         }
 
-        var evaluator = new StrategyComparison();
+        var evaluator = new StrategyComparison(new NutsTransferEvaluation());
         string Pin(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
         string Hash(string value) => Pin(Encoding.UTF8.GetBytes(value));
         var families = Enumerable.Range(0, 51).Select(i =>
@@ -42,6 +44,33 @@ internal sealed class StrategyControls
                         plan.Policy(strategy), Hash($"choice-{strategy}"), 4, 400,
                         family.NegativeControl || strategy == Strategy.Learned ? Delivery.Verified : Delivery.Incorrect)).ToArray();
         StrategyReport Evaluate(StrategyReceipt[] input) => evaluator.Evaluate(raw, pin, input);
+        var folder = Directory.CreateTempSubdirectory("strategy-pages-");
+        try
+        {
+            var evidencePin = evaluator.EvidencePin(pin, rows);
+            var pages = Enumerable.Range(0, 10).Select(i => evaluator.Export(plan, pin, rows, i)).ToArray();
+            void Save(int index, StrategyPage value) => File.WriteAllBytes(Path.Combine(folder.FullName, $"{index}.json"),
+                JsonSerializer.SerializeToUtf8Bytes(value, evaluator.Json));
+            for (var index = 0; index < pages.Length; index++) Save(index, pages[index]);
+            StrategyReport ReadPages() => evaluator.EvaluatePages(folder.FullName, pin, evidencePin);
+            Require(ReadPages() is { MeetsThresholds: true, Observed: 459, ChangedDecisions: 150 }, "protected page replay");
+            Reject(() => evaluator.EvaluatePages(folder.FullName, Hash("wrong plan"), evidencePin), "wrong independent plan pin");
+            Reject(() => evaluator.EvaluatePages(folder.FullName, pin, Hash("wrong evidence")), "wrong independent evidence pin");
+            Save(1, pages[0]);
+            Reject(() => ReadPages(), "reused page");
+            Save(1, pages[1] with { Plan = pages[1].Plan with { MaxActions = 9 } });
+            Reject(() => ReadPages(), "different header on a later page");
+            Save(1, pages[1] with { Plan = pages[1].Plan with { Families = [families[50] with { Id = "renamed" }] } });
+            Reject(() => ReadPages(), "changed family despite unchanged approval pins");
+            Save(1, pages[1]);
+            Save(9, pages[9] with { Receipts = pages[9].Receipts.Reverse().ToArray() });
+            Reject(() => ReadPages(), "reordered approved measurements");
+            Save(9, pages[9] with { Receipts = pages[9].Receipts.Select(x => x with { Actions = 3 }).ToArray() });
+            Reject(() => ReadPages(), "changed effort despite unchanged approval pins");
+            File.Delete(Path.Combine(folder.FullName, "9.json"));
+            Reject(() => ReadPages(), "missing final page");
+        }
+        finally { folder.Delete(recursive: true); }
         var valid = Evaluate(JsonSerializer.Deserialize<StrategyReceipt[]>(
             JsonSerializer.SerializeToUtf8Bytes(rows.Reverse(), evaluator.Json), evaluator.Json)!);
         Require(valid is { MeetsThresholds: true, Planned: 459, Observed: 459, ChangedDecisions: 150,

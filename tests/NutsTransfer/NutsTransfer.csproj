@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/LocalGPT/Services/NutsStrategyComparison.cs" Link="NutsStrategyComparison.cs" />
     <Compile Include="../../src/LocalGPT/BusinessObjects/NutsTransferModels.cs" Link="NutsTransferModels.cs" />
     <Compile Include="../../src/LocalGPT/Services/NutsTransferEvaluation.cs" Link="NutsTransferEvaluation.cs" />
   </ItemGroup>

@@ -8,7 +8,8 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Requests a proposed change to an eligible guest without launching it or disclosing its stdout check.</summary>
-public sealed class GuestRevisionService(ISessionSandboxExecutionService sandbox, IMultiModelCouncilService council)
+public sealed class GuestRevisionService(ISessionSandboxExecutionService sandbox, IMultiModelCouncilService council,
+    NutsNeuralPolicyService? policies = null)
 {
     /// <summary>An in-memory review copy. Only its attribution can be saved on a later execution.</summary>
     public sealed class Draft
@@ -41,18 +42,28 @@ public sealed class GuestRevisionService(ISessionSandboxExecutionService sandbox
         var prompt = JsonSerializer.Serialize(new { task, runtime = original.Runtime, failedSource = source,
             feedback = "The program ran but its output did not match. " + original.RepairGuidance });
         var id = Guid.NewGuid();
-        var step = await council.DraftGuestSourceAsync(id, author, prompt, token).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-        if (step is null || !string.IsNullOrWhiteSpace(step.Error) || step.IsInfrastructureFailure ||
-            step.RepetitionWatchdogStopped || step.ModelName != author.SelectionKey ||
-            step.ExecutionRoute != new NutsRouteRevision(author.SelectionKey, author.RevisionDigest) ||
-            step.ProviderModelName != author.ModelName || step.ProviderName != author.Provider || step.ProviderEndpoint != author.Endpoint)
-            throw new InvalidOperationException("The selected author did not return a usable response.");
-        var answer = step.VisibleContentHtmlEncoded ? WebUtility.HtmlDecode(step.VisibleContent) : step.VisibleContent;
-        var revised = ReadSingleBlock(answer.Trim(), original.Runtime);
-        if (revised.Trim() == source.Trim() || Eligible() != original)
-            throw new InvalidOperationException("The draft is unchanged or the original check is no longer available.");
-        return new(revised, new(originalId, id, Hash(task), Hash(author.SelectionKey), Hash(author.RevisionDigest), Hash(revised)));
+        var proposal = policies?.ReserveStrategyProposal(original, id, task, new(author.SelectionKey, author.RevisionDigest));
+        GuestRevisionEvidence? attribution = null;
+        try
+        {
+            var step = await council.DraftGuestSourceAsync(id, author, prompt, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (step is null || !string.IsNullOrWhiteSpace(step.Error) || step.IsInfrastructureFailure ||
+                step.RepetitionWatchdogStopped || step.ModelName != author.SelectionKey ||
+                step.ExecutionRoute != new NutsRouteRevision(author.SelectionKey, author.RevisionDigest) ||
+                step.ProviderModelName != author.ModelName || step.ProviderName != author.Provider || step.ProviderEndpoint != author.Endpoint)
+                throw new InvalidOperationException("The selected author did not return a usable response.");
+            var answer = step.VisibleContentHtmlEncoded ? WebUtility.HtmlDecode(step.VisibleContent) : step.VisibleContent;
+            var revised = ReadSingleBlock(answer.Trim(), original.Runtime);
+            if (revised.Trim() == source.Trim() || Eligible() != original)
+                throw new InvalidOperationException("The draft is unchanged or the original check is no longer available.");
+            attribution = new(originalId, id, Hash(task), Hash(author.SelectionKey), Hash(author.RevisionDigest), Hash(revised));
+            return new(revised, attribution);
+        }
+        finally
+        {
+            if (proposal != null) policies!.FinishStrategyProposal(proposal, attribution, token.IsCancellationRequested);
+        }
 
         SessionSandboxRunSnapshot Eligible()
         {

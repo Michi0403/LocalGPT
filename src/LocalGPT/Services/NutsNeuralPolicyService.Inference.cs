@@ -57,6 +57,7 @@ public sealed partial class NutsNeuralPolicyService
         var revision = Baseline;
         Guid? trialId = null;
         string? family = null;
+        string? arm = null;
         var reason = "No active trial or qualified policy";
         var candidate = false;
         int repetition = 0;
@@ -79,7 +80,7 @@ public sealed partial class NutsNeuralPolicyService
                     if (state.Action == "activate")
                     {
                         reason = "Qualification evidence changed or is incomplete";
-                        if (state.Policy == trial.Manifest.CandidateRevision &&
+                        if (trial.Specification.Comparison != GuestStrategies && state.Policy == trial.Manifest.CandidateRevision &&
                             ranker.IsDigest(state.EvidenceSha256) &&
                             AuditTrial(db, scope, trial, policy, CancellationToken.None).EvidenceSha256 == state.EvidenceSha256)
                         {
@@ -95,15 +96,24 @@ public sealed partial class NutsNeuralPolicyService
                         {
                             var allocated = Records<NutsPolicySelection>(db, "selection", scope)
                                 .Count(x => x.TrialId == state.TrialId && x.Family == frozen.Id);
-                            if (allocated < 2 * trial.Manifest.Repetitions)
+                            var perBlock = trial.Specification.Comparison == GuestStrategies ? 3 : 2;
+                            if (allocated < perBlock * trial.Manifest.Repetitions)
                             {
                                 trialId = state.TrialId;
                                 family = frozen.Id;
-                                repetition = allocated / 2 + 1;
-                                var firstCandidate = Convert.ToInt32(ranker.Hash(new { state.TrialId, frozen.Id, repetition })[..2], 16) % 2 == 0;
-                                candidate = allocated % 2 == 0 ? firstCandidate : !firstCandidate;
+                                repetition = allocated / perBlock + 1;
+                                if (perBlock == 3)
+                                {
+                                    arm = StrategySlot(state.TrialId, frozen.Id, repetition, allocated % perBlock);
+                                    candidate = arm == "Learned";
+                                }
+                                else
+                                {
+                                    var firstCandidate = Convert.ToInt32(ranker.Hash(new { state.TrialId, frozen.Id, repetition })[..2], 16) % 2 == 0;
+                                    candidate = allocated % 2 == 0 ? firstCandidate : !firstCandidate;
+                                }
                                 if (candidate) revision = trial.Manifest.CandidateRevision;
-                                reason = candidate ? "Assigned candidate arm" : "Assigned baseline arm";
+                                reason = arm != null ? $"Assigned {arm} strategy" : candidate ? "Assigned candidate arm" : "Assigned baseline arm";
                             }
                         }
                     }
@@ -120,6 +130,7 @@ public sealed partial class NutsNeuralPolicyService
             selected.Select(x => new NutsRouteRevision(x, catalog[x].RevisionDigest)).ToArray(), baseline, scores,
             trialId, family, repetition, candidate, routes, reason)
         {
+            StrategyArm = arm,
             TrainingPlanId = trialId is null && revision == Baseline
                 ? Records<NutsGuestTrainingPlan>(db, "guest-training-plan", scope).SingleOrDefault(plan =>
                     EqualDigest(plan.Specification.ConditionsSha256, conditions) &&
@@ -157,7 +168,7 @@ public sealed partial class NutsNeuralPolicyService
         var choice = Read<NutsPolicySelection>(row);
         if (choice.TrialId is not Guid trialId || choice.Selected.Single() != route) return;
         var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + trialId));
-        if (trial.Specification.Comparison != PlannerComparison) return;
+        if (trial.Specification.Comparison is not (PlannerComparison or GuestStrategies)) return;
         var key = "planning-input:" + choice.RunId;
         if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
         var otherRoles = ranker.Hash(assignments.Where(x => !x.Key.Equals(role, StringComparison.OrdinalIgnoreCase))
@@ -171,7 +182,12 @@ public sealed partial class NutsNeuralPolicyService
     internal void ObserveSandbox(SessionSandboxRunSnapshot guest)
     {
         // A reviewed revision cannot stand in for the trial's original committed source.
-        if (guest.GuestExecution?.Previous is not null || guest.RunId == Guid.Empty || guest.SessionId == Guid.Empty) return;
+        if (guest.GuestExecution?.Previous is not null)
+        {
+            if (learning.Enabled && guest.CompletedUtc.HasValue) ObserveStrategyRevision(guest);
+            return;
+        }
+        if (guest.RunId == Guid.Empty || guest.SessionId == Guid.Empty) return;
         if (!learning.Enabled || guest.OutputEvaluatorRevision != SessionSandboxRunSnapshot.StdoutEvaluatorRevision ||
             !ranker.IsDigest(guest.ExpectedOutputSha256) || !ranker.IsDigest(guest.SourceSha256)) return;
         if (guest.ProviderId == "hyperlight-unikraft" &&

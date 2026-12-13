@@ -159,6 +159,162 @@ try
         nativeGuest ? "hyperlight-python" : "fixture-language", nativeGuest ? "python" : "fixture-runtime", families)
         { Comparison = plannerComparison ? "source-planning-input-v1" : null };
     var trialId = Guid.NewGuid();
+    if (args is ["--guest-strategies"] or ["--native-guest-strategies"] or ["--guest-strategies", _] or
+        ["--native-guest-strategies", _] or ["--strategy-limits"])
+    {
+        var native = args[0] == "--native-guest-strategies";
+        var limits = args[0] == "--strategy-limits";
+        var fixture = new GuestStrategyFixture(Path.Combine(keyDirectory.FullName, "strategies"), Open, native);
+        families[0] = families[0] with { ExpectedOutputSha256 = ExactHash("20") };
+        var spec = trial with { SandboxProviderId = "hyperlight-unikraft", Runtime = "python", LanguageKey = "hyperlight-python",
+            Comparison = "guest-revision-v1", StrategyMaxMilliseconds = 600000 };
+        object FreezeStrategies(NutsTrialSpecification value) => new { action = "freeze", scope, policy = candidate, trial = value };
+        Check(!(await Act(FreezeStrategies(spec), confirmed: false)).Succeeded &&
+            !(await Act(FreezeStrategies(spec with { StrategyMaxMilliseconds = null }))).Succeeded &&
+            !(await Act(FreezeStrategies(spec with { MinimumGain = .01 }))).Succeeded &&
+            !(await Act(FreezeStrategies(spec with { SandboxProviderId = "unverified" }))).Succeeded &&
+            !(await Act(FreezeStrategies(spec with { Comparison = null }))).Succeeded, "Invalid strategy freeze was accepted.");
+        var frozen = Value(await Act(FreezeStrategies(spec), trialId));
+        Check(frozen.GetProperty("PlannedRuns").GetInt32() == 459 &&
+            frozen.GetProperty("StrategyPlanSha256").GetString()?.Length == 64 &&
+            frozen.GetRawText() == Value(await Act(FreezeStrategies(spec), trialId)).GetRawText(),
+            "The 459-slot plan changed on approval replay.");
+        Check(!(await Act(new { action = "activate", scope, trialId })).Succeeded, "A strategy trial accepted activation.");
+        for (int family = 0; family < (native || limits ? 1 : families.Length); family++)
+        {
+            var prompt = "task " + family;
+            for (int rep = 1; rep <= (native ? 1 : 3); rep++)
+            {
+                var allocated = new HashSet<string>();
+                for (int slot = 0; slot < 3; slot++)
+                {
+                    var run = Guid.NewGuid();
+                    var choice = Select(run, prompt);
+                    Check(Select(run, prompt).Reason == choice.Reason, "Replay changed a strategy slot.");
+                    var arm = new[] { "Ordinary", "Fixed", "Learned" }.Single(x => choice.Reason.Contains($"Assigned {x} strategy"));
+                    var index = Array.IndexOf(routes, choice.Models.Single());
+                    Check(allocated.Add(arm) && index == (arm == "Learned" ? 0 : 1), "A block reused an arm or served the wrong policy.");
+                    var planning = new MultiModelCouncilStep
+                    {
+                        ProjectContext = new("test", [], [new(200, Digest("wire request " + run), [])
+                            { InputConditionsSha256 = Digest(limits && rep == 2 && slot == 1 ? "changed planner inputs" : $"planner input {family}/{rep}") }])
+                    };
+                    typeof(MultiModelCouncilStep).GetProperty("ExecutionRoute", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .SetValue(planning, new NutsRouteRevision(routes[index], models[index].RevisionDigest));
+                    planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, planning, assignments]);
+                    var commit = Source("strategy-source-" + run, run, index, null, prompt);
+                    commit.EvidenceKind = "CommittedSource";
+                    commit.Evaluator = "council.source.commit";
+                    commit.RelatedRouteKey = routes[index];
+                    commit.RelatedSourceSha256 = native ? ExactHash(GuestStrategyFixture.Miss) : Digest("fixture file " + run);
+                    commit.ExecutionConditionsSha256 = Digest("wire " + run);
+                    Persist(commit);
+                    if (native)
+                    {
+                        await fixture.RunBlockMember(run, scope.ProjectId, prompt, arm, models[index]);
+                        policies = Open();
+                        continue;
+                    }
+                    var initial = Checked(new SessionSandboxRunSnapshot
+                    {
+                        RunId = Guid.NewGuid(), SessionId = run, ProjectId = commit.ProjectId,
+                        ProviderId = spec.SandboxProviderId, LanguageKey = spec.LanguageKey, Runtime = spec.Runtime, Status = "Queued",
+                        StartedUtc = DateTimeOffset.UtcNow, SourceSha256 = commit.RelatedSourceSha256,
+                        ExpectedOutputSha256 = families[family].ExpectedOutputSha256,
+                        OutputEvaluatorRevision = SessionSandboxRunSnapshot.StdoutEvaluatorRevision
+                    });
+                    Issue(initial);
+                    var pass = arm == "Learned" || families[family].NegativeControl;
+                    var mismatch = limits && rep == 3 && arm == "Fixed";
+                    var late = limits && rep == 1 && slot == 1;
+                    Issue(Checked(initial with
+                    {
+                        RuntimeIdentity = fixtureRuntime, Status = pass || mismatch ? "Completed" : "Timed out",
+                        CompletedUtc = late ? initial.StartedUtc.AddMinutes(11) : DateTimeOffset.UtcNow,
+                        ExitCode = pass || mismatch ? 0 : null, ObservedOutputSha256 = pass ? initial.ExpectedOutputSha256 :
+                            mismatch ? Digest("mismatch") : null,
+                        Outcome = pass ? SessionSandboxOutcomeKind.Verified :
+                            mismatch ? SessionSandboxOutcomeKind.OutputMismatch : SessionSandboxOutcomeKind.TimedOut,
+                        OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision
+                    }));
+                    if (family == 0 && slot == 1) policies = Open();
+                }
+            }
+        }
+        var assessment = Value(await Act(new { action = "assess", scope, trialId }));
+        var report = assessment.GetProperty("StrategyEvaluation");
+        var detail = (await Inspect(new { scope, trialId })).GetProperty("StrategyEvidence");
+        if (limits)
+        {
+            Check(assessment.GetProperty("OverBudget").GetInt32() == 1 && assessment.GetProperty("UnmatchedBlocks").GetInt32() == 1 &&
+                assessment.GetProperty("RecordedActions").GetInt32() == 18 && assessment.GetProperty("RecordedMilliseconds").GetInt64() >= 660000 &&
+                report.GetProperty("Observed").GetInt32() == 8 && !report.GetProperty("MeetsThresholds").GetBoolean() &&
+                report.GetProperty("Totals").EnumerateArray().Sum(x => x.GetProperty("Unmeasured").GetInt32()) == 4,
+                "Budget overrun, mismatched planning block or pending preview got credit.");
+            Console.WriteLine("PASS elapsed budget, unmatched planner input and pending revision retained separately.");
+            return;
+        }
+        Check(report.GetProperty("Observed").GetInt32() == (native ? 3 : 459) &&
+            report.GetProperty("MeetsThresholds").GetBoolean() == !native && !assessment.GetProperty("Activated").GetBoolean() &&
+            assessment.GetProperty("StrategyPlanSha256").GetString() == frozen.GetProperty("StrategyPlanSha256").GetString() &&
+            assessment.GetProperty("UnmatchedBlocks").GetInt32() == 0, "Incorrect assessment or changed plan: " + assessment);
+        if (native)
+        {
+            var paths = detail.GetProperty("Paths").EnumerateArray().ToDictionary(x => x.GetProperty("Strategy").GetString()!);
+            Check(assessment.GetProperty("ReviewedRevisions").GetInt32() == 2 &&
+                paths["Ordinary"].GetProperty("Actions").GetInt32() == 2 &&
+                paths["Ordinary"].GetProperty("Delivery").GetString() == "Incorrect" &&
+                paths["Fixed"].GetProperty("Actions").GetInt32() == 4 &&
+                paths["Fixed"].GetProperty("Delivery").GetString() == "Incorrect" &&
+                paths["Learned"].GetProperty("Actions").GetInt32() == 4 &&
+                paths["Learned"].GetProperty("Delivery").GetString() == "Verified" &&
+                paths.Values.All(x => x.GetProperty("Milliseconds").GetInt64() > 0),
+                "The native comparison lost the original, revised outcome or effort.");
+        }
+        else
+        {
+            Check(report.GetProperty("ChangedDecisions").GetInt32() == 150 &&
+                report.GetProperty("Totals").EnumerateArray().All(x => x.GetProperty("Actions").GetInt32() == 306) &&
+                detail.GetProperty("ReceiptCount").GetInt32() == 459 &&
+                (await Inspect(new { scope, trialId, page = 9 })).GetProperty("StrategyEvidence").GetProperty("Export").GetProperty("Receipts").GetArrayLength() == 9,
+                "Wrong action totals, changed decisions or inspection coverage.");
+            Check(Select(Guid.NewGuid(), "task 0").Models.Single() == routes[1], "A completed family allocated another experiment role.");
+        }
+        Check(!(await Act(new { action = "activate", scope, trialId })).Succeeded, "Assessment bypassed the activation boundary.");
+        if (args.Length == 2)
+        {
+            var directory = Directory.CreateDirectory(args[1]);
+            if (directory.EnumerateFileSystemInfos().Any()) throw new IOException("Use an empty fixture directory.");
+            var pages = detail.GetProperty("Export").GetProperty("PageCount").GetInt32();
+            for (int page = 0; page < pages; page++)
+            {
+                var export = (await Inspect(new { scope, trialId, page })).GetProperty("StrategyEvidence").GetProperty("Export");
+                Check(export.GetProperty("EvidenceSha256").GetString() == assessment.GetProperty("StrategyEvidenceSha256").GetString(),
+                    "Page digest differs from approved assessment.");
+                using var output = new FileStream(Path.Combine(directory.FullName, $"{page}.json"), FileMode.CreateNew);
+                JsonSerializer.Serialize(output, export);
+            }
+            Console.WriteLine("Fixture plan " + frozen.GetProperty("StrategyPlanSha256").GetString());
+            Console.WriteLine("Fixture evidence " + assessment.GetProperty("StrategyEvidenceSha256").GetString());
+        }
+        using (var db = factory.CreateDbContext())
+        {
+            var changed = db.NutsNeuralRecords.First(x => x.Kind == (native ? "guest-revision" : "planning-input"));
+            changed.Payload += " ";
+            db.SaveChanges();
+        }
+        policies = Open();
+        var rejected = Value(await Act(new { action = "assess", scope, trialId }));
+        Check(!rejected.GetProperty("StrategyEvaluation").GetProperty("MeetsThresholds").GetBoolean() &&
+            (native ? rejected.GetProperty("ReviewedRevisions").GetInt32() == 1 :
+                rejected.GetProperty("StrategyEvaluation").GetProperty("Observed").GetInt32() < 459),
+            "Replacement evidence was accepted.");
+        Value(await Act(new { action = "rollback", scope, trialId }));
+        Check(!(await Act(new { action = "assess", scope, trialId })).Succeeded, "A rolled back trial stayed open.");
+        Console.WriteLine(native ? "PASS three protected strategies, five native guests, two reviewed fixture drafts, action counts, tamper rejection and rollback." :
+            "PASS 459 protected synthetic slots, timeout costs, matching inputs, approvals, restart, tamper rejection and rollback.");
+        return;
+    }
     var freeze = new { action = "freeze", scope, policy = candidate, trial };
     Check(Value(await Act(freeze, trialId)).GetProperty("PlannedRuns").GetInt32() == 306, "Incomplete plan.");
     Check((await Inspect(new { scope, trialId, page = 1 })).GetProperty("Families").GetArrayLength() == 1, "Frozen trial contracts were not inspectable.");

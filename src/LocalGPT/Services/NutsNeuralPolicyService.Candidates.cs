@@ -46,6 +46,7 @@ public sealed partial class NutsNeuralPolicyService
             {
                 "activate" when decision.Policy == revision => "Activation approved",
                 "rollback" => "Trial or activation rolled back",
+                "freeze" when trial?.Specification.Comparison == GuestStrategies => "Three-strategy evaluation only. Inspect the trial for measurements.",
                 "freeze" => "Held-out trial approved",
                 _ when IsWorkbookProposal(scope) => "Trained on workbook proposals only. Activation unavailable.",
                 _ => "Training approved, activation pending"
@@ -53,7 +54,7 @@ public sealed partial class NutsNeuralPolicyService
             var validation = policy.Examples.Count(example => example.Validation);
             result.Add(new(revision, status, trial?.Manifest.Id, policy.DatasetSha256, policy.Examples.Count - validation,
                 validation, policy.Routes.Count, policy.ValidationLogLoss,
-                trial == null ? null : 2L * trial.Manifest.Families.Count * trial.Manifest.Repetitions,
+                trial?.PlannedRuns,
                 trial == null ? null : assessments.GetValueOrDefault(trial.Manifest.Id)));
         }
         return result;

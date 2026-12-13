@@ -48,10 +48,20 @@ public sealed record NutsTrialSpecification(string ConditionsSha256, double Mini
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public string? Comparison { get; init; }
 
+    /// <summary>Wall time from role selection through the last approved guest, including operator review.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int? StrategyMaxMilliseconds { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public string? SourceSelection { get; init; }
 }
-internal sealed record NutsPolicyTrial(NutsTransferManifest Manifest, NutsTrialSpecification Specification);
+internal sealed record NutsPolicyTrial(NutsTransferManifest Manifest, NutsTrialSpecification Specification)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? StrategyPlanSha256 { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long PlannedRuns => (StrategyPlanSha256 == null ? 2L : 3L) * Manifest.Families.Count * Manifest.Repetitions;
+}
 internal sealed record NutsPolicyDecision(string Policy, string Previous, Guid TrialId, string ConditionsSha256, string Action)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -64,6 +74,8 @@ internal sealed record NutsPolicySelection(Guid RunId, DateTimeOffset StartedUtc
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public Guid? TrainingPlanId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? StrategyArm { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public Guid? GuestExperimentId => TrialId ?? TrainingPlanId;
 }

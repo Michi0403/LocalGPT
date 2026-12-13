@@ -131,7 +131,7 @@ public sealed partial class NutsNeuralPolicyService
             foreach (var source in db.CouncilLearningEvidence.AsNoTracking().Where(x => ids.Contains(x.Id)))
                 sources.Add(source.Id, source);
         }
-        var planner = spec.Comparison == PlannerComparison;
+        var planner = spec.Comparison is PlannerComparison or GuestStrategies;
         var families = spec.Families.ToDictionary(x => x.Id);
         var runs = choices.Select(x => x.RunId).ToHashSet();
         var unmatched = claims.Count(x => x.Key != "claim:" + x.Binding.CouncilRunId || !runs.Contains(x.Binding.CouncilRunId)) +
@@ -167,15 +167,18 @@ public sealed partial class NutsNeuralPolicyService
             if (!current || Find<NutsSandboxBinding>("claim", run) != binding ||
                 terminal.Key != "effect:" + binding.GuestRunId || !Issued(db, terminal, rows) ||
                 !Issued(db, rows["claim:" + run], rows) ||
-                planner && planning.ContainsKey(run) && !Issued(db, rows["planning-input:" + run], rows) ||
+                planner && planning.ContainsKey(run) && (!Issued(db, rows["planning-input:" + run], rows) ||
+                    rows["planning-input:" + run].Sequence <= selection.Sequence ||
+                    rows["planning-input:" + run].Sequence >= rows["claim:" + run].Sequence) ||
                 terminal.Sequence <= rows["claim:" + run].Sequence || rows["claim:" + run].Sequence <= selection.Sequence ||
-                VerifiedGrade(effect) is null || !MatchesSource(choice, contract, binding, sources.GetValueOrDefault(binding.SourceReceiptId),
+                (spec.Comparison == GuestStrategies ? GuestDelivery(effect) == null : VerifiedGrade(effect) is null) ||
+                !MatchesSource(choice, contract, binding, sources.GetValueOrDefault(binding.SourceReceiptId),
                     Find<NutsDraftProjectBinding>("draft-project", run), Find<NutsTerminalSource>("terminal-source", run))) continue;
             receipts.TryAdd(run, effect);
         }
         var changed = receipts.Values.Select(x => x.RuntimeIdentity).Distinct().Skip(1).Any();
         if (changed || unmatched != 0) receipts.Clear();
-        var complete = current && choices.Length == 2L * families.Count * spec.Repetitions && receipts.Count == choices.Length &&
+        var complete = current && spec.Comparison != GuestStrategies && choices.Length == trial.PlannedRuns && receipts.Count == choices.Length &&
             (!planner || planning.Count == choices.Length);
         // Keep the approved set exact across process restarts without serializing an entire trial into a single buffer.
         var stamp = complete ? ranker.Hash(new { contractHash, Rows = choices.Select(x =>

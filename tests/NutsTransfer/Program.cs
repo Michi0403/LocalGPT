@@ -1,3 +1,4 @@
+using LocalGPT.Services.NutsComparison;
 using System.Security.Cryptography;
 using System.Text;
 using LocalGPT.BusinessObjects;
@@ -5,7 +6,7 @@ using LocalGPT.Services;
 
 if (args.Length != 0)
 {
-    Environment.ExitCode = new StrategyComparison().Run(args);
+    Environment.ExitCode = new StrategyComparison(new NutsTransferEvaluation()).Run(args);
     return;
 }
 

@@ -226,6 +226,16 @@ In DX Functions, open `localgpt.nuts.inspect` with the original scope, `trialId`
 
 New Councils return to configured routing if an activated trial loses its evidence. Restore the original profile and keys to recheck the same approval, or use **rollback** to close the trial. A new comparison requires fresh families and approval.
 
+### Comparing three guest strategies
+
+Use this evaluation when the same single-member Council role plans and authors the source. Keep the approved model pool and settings fixed. Choose a Hyperlight task with one source file and a complete stdout check. The original task must fit the revision editor's 2,000-character limit. Keep the check private from the author.
+
+1. In `localgpt.nuts.policy`, approve **freeze** for the exact trained revision and new families. Set `trial.comparison` to `guest-revision-v1`, `sandboxProviderId` to `hyperlight-unikraft`, and `strategyMaxMilliseconds` between 1,000 and 86,400,000. Allow time for human review. Set the minimum gain to at least 0.10. Preserve the trial ID and `StrategyPlanSha256` from approval.
+2. Run the same task three times per repetition. Each block contains one ordinary, one fixed and one learned assignment in a reproducible order. Use the original committed source and the predeclared check. The ordinary result ends at the first guest measurement.
+3. For a fixed or learned mismatch, request one Council revision with the original task and the assigned model revision. Review the proposed code. Only an unchanged draft submitted with separate approval can count as a revised result. You can decline. A pending review or manual change leaves that comparison incomplete. A failed author call consumes the proposal.
+4. Use **assess** to check coverage, controls, effort and the gain attributable to changed model decisions. Preserve `StrategyEvidenceSha256` from this approval. Open `localgpt.nuts.inspect` for the same scope and trial. Review `GuestEvidence` for first attempts and `StrategyEvidence.Paths` for task outcomes. Each source Council and guest counts as one action. A revision request and its guest add up to two more. Elapsed time starts at role selection and includes review.
+5. The comparison is for evaluation only. Use **rollback** to close it. A policy activation requires its own eligible comparison and approval.
+
 ## Reading MLX adapter results
 
 For a new MLX text training attempt, compare `baseline_eval_loss` and `eval_loss` in the output’s `metrics.json`. These measure the base model and the reloaded adapter on the same validation examples. Lower loss means the model gave the reference tokens higher probability on average when supplied with the correct preceding tokens. Longer completions contribute more targets. The score includes the chat template’s closing tokens and excludes the prompt and padding.
