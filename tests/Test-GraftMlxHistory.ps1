@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Python = 'python',
-    [ValidateSet('Controls', 'Verify', 'Score')][string]$Mode = 'Controls',
+    [ValidateSet('Controls', 'Verify', 'Score', 'Tokenization')][string]$Mode = 'Controls',
     [string]$ProfileRoot
 )
 
@@ -373,6 +373,27 @@ if sys.argv[2] == "Controls":
 else:
     root = Path(sys.argv[3])
     audit(root)
+    if sys.argv[2] == "Tokenization":
+        import importlib.util
+        import os
+        os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1")
+        from mlx_lm.utils import load_tokenizer
+        spec = importlib.util.spec_from_file_location("trainer", Path(sys.argv[1]) / "src/LocalGPT/Runtime/Python/localgpt_lora_trainer.py")
+        trainer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(trainer)
+        model = root / "LocalAiRuntime/Models/5f2612cdbdc0b0d84d05"
+        raw = Tokenizer.from_file(str(model / "tokenizer.json"))
+        tokenizer = load_tokenizer(model, {"trust_remote_code": False, "local_files_only": True})
+        for kind, attempt, *_ in ATTEMPTS:
+            folder, = (root / "ModelTraining").glob("qa-qwen25-05b-r3-*/attempts/" + attempt)
+            rows = targets = 0
+            for line in (folder / "eval.jsonl").read_bytes().splitlines():
+                row = json.loads(line)
+                reference = encode(raw, row)
+                require(trainer._mlx_completion(row, tokenizer, 512) == reference, "different chat sequence or completion boundary")
+                rows += 1
+                targets += len(reference[0]) - reference[1]
+            print(f"{kind}: {rows} rows and {targets} targets agree with the independent encoding")
     if sys.argv[2] == "Score":
         require(HAS_SCORER, "Scoring needs NumPy and tokenizers.")
         for kind, attempt, *_ in ATTEMPTS:

@@ -18,6 +18,10 @@ Training-loop progress uses a different mask and runs before the last update. On
 
 The managed harness also rejected ten individually modified receipt fields. The ten Python checks cover score reproduction, truncation on the second row, empty answer content despite template markers, wrong validation inputs, cancellation, broken adapter, nonfinite output, changed weights, different tokenization and paired DX generation. DX generation here checks output structure only. It dispatches no functions.
 
+A separate packaged CLI run used one iteration with an accumulation interval of one. Its single in-loop observation was 3.318. The measured base and final losses were 3.0777806 and 2.8955948. The same one-iteration recipe with an interval of two failed preflight before writing output because it could not update the model.
+
+The read-only tokenizer check compared the trainer's actual MLX chat rendering with the earlier explicit encoding. All token IDs and prompt boundaries matched on four archived identity examples (89 targets) and two reviewed-knowledge examples (14 targets). This check loaded the tokenizer alone. No archived model ran or changed. With the archived profile available, use `pwsh -NoProfile -File tests/Test-GraftMlxHistory.ps1 -Mode Tokenization -Python "$p" -ProfileRoot "$HOME/Library/Application Support/LocalGPT"` from the checkout.
+
 The first candidate build caught three standalone historical Python checks added after the 8.4.8 product commit. Consolidating them into the optional PowerShell entry point restored the repository build guard. Its four controls passed and a new historical score report matched the earlier output byte for byte. The Release build then passed with the four known nullable warnings. No build rule was changed.
 
 ## Reproduction on a Mac with MLX
