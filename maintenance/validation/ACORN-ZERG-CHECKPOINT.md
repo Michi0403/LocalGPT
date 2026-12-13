@@ -4,11 +4,23 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.5.1 balance candidate admission
+
+The [three-strategy evaluator](VALIDATION-20261213-NUTS-STRATEGIES.md) at `183c8de6` passed 33 new controls alongside 25 existing paired controls. Its independent arithmetic replay used synthetic rows. The operational export, fresh families, approved trial and demonstrated benefit remain outstanding.
+
+The 8.5.1 test used a disposable SQLite profile and fixture approvals. Three independent candidate targets trained from the original author observations. The new balance candidate used one correct and one corrected example for training and a third family for validation. A changed movement digest invalidated provenance after reopening the policy. Missing digests, mixed evaluators, identical movements split across new or historical datasets, unconfirmed training, attempted freeze and activation were rejected. No learned candidate was served.
+
+The Release build and version checks passed with the same four nullable warnings. CouncilLearning, NutsNeural, NutsCaseAccounting, both transfer suites, LargeFunctionCatalog and 23 paired evidence checks passed. All eight [workbook paths](VALIDATION-20261213-PAIRED-WORKBOOK.md#850-and-533-stock-balance-checks) and separate cold recovery controls passed again against PublisherStudio 5.3.3. The receiver workbook SHA-256 for this repeat was `1B7E9D4104370E7D2DBFE0D7F72D2AB8D37EFF5D0D7AC83CBCA51EE36FF905B0`.
+
 ### 8.5.0 and 5.3.3 local qualification
 
 The [paired workbook checks](VALIDATION-20261213-PAIRED-WORKBOOK.md#850-and-533-stock-balance-checks) now cover an optional operator-supplied stock ledger, one bounded arithmetic revision before approval and cold verification of the exact reviewed input. PublisherStudio and LocalGPT passed the eight memory and proposal combinations in isolated profiles. The native receiver reopened the same object on replay. The model, transport and approvals were simulated. The signed installed trial remains outstanding.
 
 Both Release builds and version checks passed, with four nullable warnings in LocalGPT. The 23 paired evidence checks, workbook recovery, CouncilLearning, NutsNeural, NutsCaseAccounting, 25 transfer controls and LargeFunctionCatalog passed. No live training, routing, installation or approval changed. Direct replay through 08:32:41 UTC counted 23,715 final cases and one unfinished case. No terminal report was present.
+
+[LocalGPT 8.5.0](https://github.com/Michi0403/LocalGPT/commit/bc88ae2b0aa101e255b0e0646ece4bc2f89a2775) and [PublisherStudio 5.3.3](https://github.com/Michi0403/BlazorPublisher/commit/155711b0c85e4596f29c900848f6cdc43eb5326a) reached main by fast-forward. PublisherStudio has only a documentation snapshot workflow and this change did not trigger it. Its isolated receiver also passed the real exit-97 crash boundary, concurrent recovery to one workbook, the PNG fixture and both archived managed Whisper transcripts with native Story replay.
+
+The 8.5.0 Hyperlight fixture passed eight outcomes and two restart controls. Revision `eddabee7-cc9c-2b47-c51c-dfb4a1fed9c2` followed mismatch `34efe4bc-b63e-43aa-a803-db243d09ea43` under the frozen check and separate fixture approval. The MLX fixture initially refused to train with 985 MiB available against a 1,001 MiB estimate. A fresh attempt after Hyperlight finished passed normal admission, training, ten modified receipt checks and ten Python tests. Independent CPU losses of 3.0777807 and 2.7133022 agreed with the respective base and saved adapter measurements of 3.0777806 and 2.7133021. These were synthetic tasks.
 
 ### 8.4.9 package verification, stock diagnosis and NUTS at 08:21 UTC
 

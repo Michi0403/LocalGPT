@@ -48,6 +48,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             EqualDigest(x.PromptSha256, item.PromptSha256) && policy.Scope.Role == item.Role && policy.Scope.TeamKey == item.TeamKey &&
             policy.Scope.ProjectId == item.ProjectId && policy.Scope.ProjectRevisionId == item.ProjectRevisionId &&
             policy.Scope.Evaluator == item.Evaluator && policy.Scope.EvaluatorRevision == item.EvaluatorRevision &&
+            (policy.Scope.Evaluator != CouncilLearningCandidateService.WorkbookBalanceEvaluator ||
+                ranker.IsDigest(x.WorkbookMovementsSha256) && EqualDigest(x.WorkbookMovementsSha256, item.RelatedSourceSha256)) &&
             (policy.Scope.Evaluator != GuestEvaluator || GuestTrainingFamily(db, policy.Scope, item) is { } family &&
                 family.Family.Id == x.Family && family.Family.Validation == x.Validation && family.SourceSelection == policy.SourceSelection));
     }
@@ -60,7 +62,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
 
     private bool IsWorkbookProposal(NutsPolicyScope scope) =>
         scope.Evaluator is CouncilLearningCandidateService.WorkbookProposalEvaluator
-            or CouncilLearningCandidateService.WorkbookCellsEvaluator;
+            or CouncilLearningCandidateService.WorkbookCellsEvaluator
+            or CouncilLearningCandidateService.WorkbookBalanceEvaluator;
 
     internal async Task<JsonElement> ApplyAsync(Guid operation, NutsApprovedPolicyCommand command, CancellationToken token)
     {
@@ -115,6 +118,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var ids = dataset.Select(x => x.EvidenceId).ToArray();
         var sources = db.CouncilLearningEvidence.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionary(x => x.Id);
         var rows = new List<NutsTrainingExample>();
+        var balance = scope.Evaluator == CouncilLearningCandidateService.WorkbookBalanceEvaluator;
         var sourceSelections = new HashSet<string?>();
         foreach (var selection in dataset)
         {
@@ -131,12 +135,19 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                     throw new InvalidOperationException("Use the live guest verdict with its preregistered family and split.");
                 sourceSelections.Add(frozen.SourceSelection);
             }
+            if (balance && !ranker.IsDigest(item.RelatedSourceSha256))
+                throw new InvalidOperationException("Each balance verdict needs the digest of the independently supplied movements.");
             rows.Add(new(item.Id, item.RunId, selection.Family, selection.Validation, new(item.RouteKey, item.ModelRevision),
-                item.PromptSha256, item.SourceSha256, passed, item.EvidenceKind));
+                item.PromptSha256, item.SourceSha256, passed, item.EvidenceKind)
+                { WorkbookMovementsSha256 = balance ? item.RelatedSourceSha256 : null });
         }
         var reserved = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families);
         RejectOverlap(rows, reserved);
         var priorExamples = Records<NutsTrainedPolicy>(db, "policy").SelectMany(x => x.Examples).ToArray();
+        if (balance && rows.Concat(priorExamples).Where(x => x.WorkbookMovementsSha256 is not null)
+            .GroupBy(x => x.WorkbookMovementsSha256, StringComparer.OrdinalIgnoreCase)
+            .Any(group => group.Select(x => x.Validation).Distinct().Count() > 1))
+            throw new InvalidOperationException("Keep the same stock movements in one split, including earlier balance training.");
         foreach (var group in rows.GroupBy(x => x.Validation))
         {
             var otherSplit = priorExamples.Where(x => x.Validation != group.Key).ToArray();
@@ -308,6 +319,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                     GuestEvaluator => "Probability of matching the predeclared isolated guest stdout",
                     CouncilLearningCandidateService.WorkbookProposalEvaluator => "Probability of producing a readable workbook proposal",
                     CouncilLearningCandidateService.WorkbookCellsEvaluator => "Probability that a readable proposal passes cell type and SUM range checks",
+                    CouncilLearningCandidateService.WorkbookBalanceEvaluator => "Probability that the original balances and total match the supplied stock movements",
                     _ => "Probability of passing the reviewed versioned structured-response evaluator"
                 },
                 ProvenanceCurrent = CurrentProvenance(db, policy), Page = page, ExampleCount = policy.Examples.Count,
@@ -344,6 +356,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         {
             var family = scope.Evaluator == GuestEvaluator ? GuestTrainingFamily(db, scope, x) : null;
             return new { x.Id, x.RunId, x.RouteKey, x.ModelRevision, x.PromptSha256, x.SourceSha256, x.Passed, x.ObservedUtc,
+                WorkbookMovementsSha256 = scope.Evaluator == CouncilLearningCandidateService.WorkbookBalanceEvaluator
+                    ? x.RelatedSourceSha256 : null,
                 Family = family?.Family.Id, Validation = family?.Family.Validation, SourceSelection = family?.SourceSelection };
         }).ToArray(), History = journal.Select(x => new
         {

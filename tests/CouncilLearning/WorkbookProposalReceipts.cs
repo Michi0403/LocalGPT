@@ -13,6 +13,7 @@ internal static class WorkbookProposalReceipts
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         const string evaluator = "acorn.workbook.proposal-envelope";
         const string typed = "acorn.workbook.typed-cells";
+        const string balance = "acorn.workbook.balance-v1";
         var scope = new NutsPolicyScope("Workbook QA", "Writer", Guid.NewGuid(), Guid.NewGuid(), evaluator, "1");
         var policy = new AcornWorkbookPolicy();
         var parse = typeof(AcornWorkbookPolicy).GetMethod("TryReadResultCandidate", members)!;
@@ -134,8 +135,21 @@ internal static class WorkbookProposalReceipts
         var rejected = await function.InvokeAsync(mixed);
         if (rejected.Succeeded || rejected.Error?.Contains("exact scope", StringComparison.Ordinal) != true)
             throw new InvalidDataException("Cell training accepted a structure-only observation.");
+        var balanceScope = scope with { Evaluator = balance };
+        var movements = await BalanceReceiptsAsync(balanceScope, learning, policy);
+        var balanceDataset = movements.Take(3).ToList();
+        async Task RejectBalanceAsync(List<NutsDatasetSelection> selection, string reason)
+        {
+            var attempted = TrainingRequest(balanceScope, selection);
+            attempted.UserConfirmed = true;
+            var response = await function.InvokeAsync(attempted);
+            if (response.Succeeded || response.Error?.Contains(reason, StringComparison.Ordinal) != true)
+                throw new InvalidDataException("A mixed or leaking balance dataset was not rejected as expected. " + response.Error);
+        }
+        await RejectBalanceAsync([cellDataset[0], .. balanceDataset.Skip(1)], "exact scope");
+        await RejectBalanceAsync([.. balanceDataset, movements[3]], "same stock movements");
         var revisions = new HashSet<string>();
-        foreach (var (target, examples) in new[] { (scope, dataset), (cellScope, cellDataset) })
+        foreach (var (target, examples) in new[] { (scope, dataset), (cellScope, cellDataset), (balanceScope, balanceDataset) })
         {
             var command = TrainingRequest(target, examples);
             if ((await function.InvokeAsync(command)).Succeeded)
@@ -153,6 +167,9 @@ internal static class WorkbookProposalReceipts
             var details = JsonSerializer.SerializeToElement(inspection.Value);
             if (details.GetProperty("ExampleCount").GetInt32() != examples.Count ||
                 details.GetProperty("Target").GetString()!.Contains("SUM range", StringComparison.Ordinal) != (target == cellScope) ||
+                details.GetProperty("Target").GetString()!.Contains("stock movements", StringComparison.Ordinal) != (target == balanceScope) ||
+                details.GetProperty("Examples").EnumerateArray().Any(row =>
+                    row.TryGetProperty("WorkbookMovementsSha256", out _) != (target == balanceScope)) ||
                 !details.GetProperty("ProvenanceCurrent").GetBoolean())
                 throw new InvalidDataException("Workbook inspection mixed evaluator targets or lost the dataset provenance.");
             var candidate = (await learning.GetCandidatesAsync()).Single(c =>
@@ -173,7 +190,69 @@ internal static class WorkbookProposalReceipts
                 if (transition.Succeeded || transition.Error?.Contains("workbook delivery outcomes", StringComparison.Ordinal) != true)
                     throw new InvalidOperationException("A proposal-only policy reached delivery qualification.");
             }
+            if (target == balanceScope)
+            {
+                await RejectBalanceAsync([.. balanceDataset.Skip(1), movements[3]], "same stock movements");
+                await using var db = factory.CreateDbContext();
+                var original = db.CouncilLearningEvidence.Single(x => x.Id == balanceDataset[0].EvidenceId);
+                var example = details.GetProperty("Examples").EnumerateArray().Single(x =>
+                    x.GetProperty("EvidenceId").GetString() == original.Id);
+                if (example.GetProperty("WorkbookMovementsSha256").GetString() != original.RelatedSourceSha256)
+                    throw new InvalidDataException("A trained example lost its independent movements.");
+                // Simulate damage in the disposable SQLite profile and inspect through a new service.
+                original.RelatedSourceSha256 = new string('B', 64);
+                await db.SaveChangesAsync();
+                var reopened = new NutsNeuralInspectFunction(new NutsNeuralPolicyService(factory, learning,
+                    new NutsNeuralRanker(), new NutsTransferEvaluation()), json);
+                var stale = await reopened.InvokeAsync(new()
+                {
+                    Parameters = JsonSerializer.SerializeToElement(new { scope = target, policy = value.GetProperty("Revision") }, options)
+                });
+                if (!stale.Succeeded || JsonSerializer.SerializeToElement(stale.Value).GetProperty("ProvenanceCurrent").GetBoolean())
+                    throw new InvalidDataException("Changed movement data retained current provenance.");
+                original.RelatedSourceSha256 = "";
+                await db.SaveChangesAsync();
+                await RejectBalanceAsync(balanceDataset, "digest");
+            }
         }
-        Console.WriteLine("Passed workbook proposal and typed cell attribution, consent, replay and separate NUTS candidate training.");
+        Console.WriteLine("Passed workbook structure, typed cell and balance training, movement provenance, split isolation and activation refusal.");
+    }
+
+    private static async Task<List<NutsDatasetSelection>> BalanceReceiptsAsync(NutsPolicyScope scope,
+        CouncilLearningCandidateService learning, AcornWorkbookPolicy policy)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var review = typeof(AcornWorkbookPolicy).GetMethod("TryReviewBalances", members)!;
+        var observe = typeof(CouncilLearningCandidateService).GetMethod("ObserveWorkbookBalanceAsync", members)!;
+        var selections = new List<NutsDatasetSelection>();
+        for (var index = 0; index < 4; index++)
+        {
+            var model = index == 1 ? "B" : "A";
+            var opening = index == 3 ? 5 : 5 + index;
+            var facts = JsonSerializer.SerializeToElement(new object[][] { ["Pear", opening, 3, 1] });
+            var proposed = JsonSerializer.SerializeToElement(new { sheetName = "Stock",
+                rows = new object[][] { ["Item", "Closing"], ["Pear", index == 1 ? 0 : opening + 2], ["Total", new { sum = "B2:B2" }] } });
+            object?[] args = [facts, proposed, null, null];
+            if (!(bool)review.Invoke(policy, args)! || args[3] is not string[] changes || (changes.Length == 0) != (index != 1))
+                throw new InvalidDataException("Unexpected balance check in the training fixture.");
+            var route = new ProviderModelReference { ModelName = model, ProviderName = "Fixture", Endpoint = "http://localhost:3001",
+                IsReachable = true, RevisionDigest = "tested-" + model };
+            var step = new MultiModelCouncilStep { Role = scope.Role, Phase = "Consensus", ModelName = route.SelectionKey,
+                ProviderName = route.ProviderName, ProviderEndpoint = route.Endpoint, ProviderModelName = model,
+                VisibleContent = proposed.GetRawText(), CompletedAtUtc = DateTime.UtcNow };
+            var run = new MultiModelCouncilResult { RunId = Guid.NewGuid(), ProjectId = scope.ProjectId,
+                ProjectRevisionId = scope.ProjectRevisionId, CouncilTeamKey = scope.TeamKey, ModelSelections = [route],
+                Steps = [step], FinalAnswer = step.VisibleContent };
+            var family = "balance-fixture-" + index;
+            var request = new MultiModelCouncilRequest { Prompt = family, SaveToMemory = true };
+            typeof(MultiModelCouncilRequest).GetProperty("PrepareVerifiedWorkbook", members)!.SetValue(request, true);
+            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(facts)));
+            await (Task)observe.Invoke(learning, [request, run, digest, changes.Length == 0, CancellationToken.None])!;
+            var item = (await learning.GetEvidenceAsync()).Single(x => x.RunId == run.RunId);
+            if (item.Evaluator != scope.Evaluator || item.Passed != (index != 1) || item.RelatedSourceSha256 != digest)
+                throw new InvalidDataException("The corrected worksheet replaced the original verdict.");
+            selections.Add(new(item.Id, family, index >= 2));
+        }
+        return selections;
     }
 }

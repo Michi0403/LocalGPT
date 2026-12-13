@@ -17,7 +17,12 @@ public sealed record NutsRouteRevision(string RouteKey, string ModelRevision);
 /// <summary>The human identifies equivalent task wordings by family. Objective targets and hashes come from the receiver.</summary>
 public sealed record NutsDatasetSelection(string EvidenceId, string Family, bool Validation);
 public sealed record NutsTrainingExample(string EvidenceId, Guid RunId, string Family, bool Validation,
-    NutsRouteRevision Route, string PromptSha256, string SourceSha256, bool Passed, string EvidenceKind);
+    NutsRouteRevision Route, string PromptSha256, string SourceSha256, bool Passed, string EvidenceKind)
+{
+    // Omit the field for pre-existing policies so their saved revision hashes remain valid.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? WorkbookMovementsSha256 { get; init; }
+}
 public sealed record NutsTrainingRecipe(int HiddenUnits, int Epochs, double LearningRate, int Seed);
 public sealed record NutsRankerWeights(double[][] Input, double[] HiddenBias, double[] Output, double OutputBias);
 public sealed record NutsTrainedPolicy(int SchemaVersion, NutsPolicyScope Scope, string DatasetSha256,

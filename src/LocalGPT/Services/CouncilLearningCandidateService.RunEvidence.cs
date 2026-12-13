@@ -8,6 +8,7 @@ public sealed partial class CouncilLearningCandidateService
 {
     internal const string WorkbookProposalEvaluator = "acorn.workbook.proposal-envelope";
     internal const string WorkbookCellsEvaluator = "acorn.workbook.typed-cells";
+    internal const string WorkbookBalanceEvaluator = "acorn.workbook.balance-v1";
 
     /// <summary>Attributes structure and typed rows separately. A malformed envelope has no measurable cells.</summary>
     internal async Task ObserveWorkbookProposalAsync(MultiModelCouncilRequest request, MultiModelCouncilResult result,
@@ -41,7 +42,7 @@ public sealed partial class CouncilLearningCandidateService
         if (!Enabled || !request.SaveToMemory || !request.PrepareVerifiedWorkbook || !string.IsNullOrEmpty(result.FailureCode)
             || string.IsNullOrWhiteSpace(result.FinalAnswer) || WorkbookAuthor(result) is not { } author)
             return Task.CompletedTask;
-        return ObserveAsync(request, result, author, "StructuredResponse", "acorn.workbook.balance-v1", matches, token,
+        return ObserveAsync(request, result, author, "StructuredResponse", WorkbookBalanceEvaluator, matches, token,
             relatedSource: movementsSha256);
     }
 

@@ -204,6 +204,10 @@ Ask for one header row, item names in column A, closing quantities in column B a
 
 LocalGPT checks these movements separately from the proposed cells. If only quantities or the numeric total need correcting, LocalGPT prepares one revision and requests review. A changed item, missing row or text in place of a number stops this handoff. Review the original inputs and the corrected cells before approving. The check cannot detect errors in the quantities you entered.
 
+With learning enabled and the task saved to memory, a measurable balance check can become training evidence. A corrected answer still counts as a miss for its original author. You can inspect the receipt in the exact team, role and project scope using evaluator `acorn.workbook.balance-v1`, revision `1`. The movement digest identifies the supplied quantities without copying the stock list into the training record.
+
+Review the evidence IDs, family assignments, training and validation split and recipe before approving a training request. Keep the same movements in one split even when the request wording changes. Structure and typed cell checks use separate datasets. A trained balance candidate remains inactive. It cannot authorize delivery or change the selected model.
+
 ## Reviewing Council learning
 
 In **Chat configuration → AI Council → Benchmark Council → NUTS role assessment**, save the assessment ID when you run a frozen scenario through the native Council. Enter that ID under **Open native assessment** to see each case and rejoin its Chat. **Export native assessment summary JSON** downloads the route selections, case IDs, scored answers by digest, independent review counts and recorded provider turns. The planned and unmeasured totals include subjects whose case never ran. Use the linked Chat to inspect the conversation.
