@@ -1,31 +1,42 @@
 @page "/"
 @page "/publisherstudio"
+@page "/features"
+@page "/publisherstudio/features"
 @using DevExpress.Blazor
 @inject NavigationManager Navigation
 @inject Products Both
 @{
-    var publisher = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/').Equals("/publisherstudio", StringComparison.OrdinalIgnoreCase);
+    var route = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+    var publisher = route.StartsWith("/publisherstudio", StringComparison.OrdinalIgnoreCase);
+    var features = route.EndsWith("/features", StringComparison.OrdinalIgnoreCase);
+    var home = publisher ? "/publisherstudio" : "/";
+    var currentPage = features ? (publisher ? "/publisherstudio/features" : "/features") : home;
     var product = publisher ? Both.Publisher : Both.Local;
     var catalog = product.Catalog;
     var edition = product.Docs is { } docs ? $"DocFX · {docs.Edition}" : "DocFX · GitHub Pages";
 }
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-product-site="@(publisher ? "publisher" : "localgpt")" data-theme="night">
 <head>
     <meta charset="utf-8" />
+    <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Download LocalGPT and PublisherStudio, read release notes and explore the user guides and API references." />
-    <title>@product.Name · Downloads and documentation</title>
+    <title>@product.Name · @(features ? "Feature gallery" : "Downloads and documentation")</title>
     <link rel="icon" href="/icon.png" />
+    @* The DevExpress preload module registers with Blazor. The read-only site has no interactive circuits. *@
+    <script src="/_framework/blazor.web.js" autostart="false"></script>
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
-    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/site.css?v=1.2.0" />
+    <link rel="stylesheet" href="/sky.css?v=1.2.0" />
+    <script type="module" src="/site.js?v=1.2.0"></script>
 </head>
 <body>
-    <a class="skip" href="#content">Skip to content</a>
+    <a class="skip" href="@(currentPage + "#content")">Skip to content</a>
     <header>
         <nav class="products" aria-label="Products">
-            <a class="brand" href="/" aria-current="@(!publisher ? "page" : null)"><img src="/icon.png" alt="" width="36" height="36" />LocalGPT</a>
-            <a class="brand" href="/publisherstudio" aria-current="@(publisher ? "page" : null)">
+            <a class="brand" href="/" aria-current="@(!publisher ? (features ? "location" : "page") : null)"><img src="/icon.png" alt="" width="36" height="36" />LocalGPT</a>
+            <a class="brand" href="/publisherstudio" aria-current="@(publisher ? (features ? "location" : "page") : null)">
                 <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
                     <rect x="3" y="2" width="26" height="28" rx="6" fill="#584582"/>
                     <path d="M8 3v26M13 10h11m-11 5h8" stroke="#f8e9ff" stroke-width="2"/>
@@ -33,32 +44,57 @@
                 </svg>PublisherStudio
             </a>
         </nav>
-        <nav aria-label="Main"><a href="#downloads">Downloads</a><a href="#news">News</a><a href="#changes">Changelog</a><a href="@product.Guide">Docs ↗</a></nav>
+        <nav aria-label="Main">
+            <a href="@(home + "#downloads")">Downloads</a>
+            <a href="@(product.Prefix + "/features")" aria-current="@(features ? "page" : null)">Features</a>
+            <a href="/#models">Models</a>
+            <a class="wide" href="@(home + "#news")">News</a>
+            <a class="wide" href="@(home + "#changes")">Changelog</a>
+            <a href="@product.Guide">Docs ↗</a>
+        </nav>
+        <div class="tools" hidden>
+            <button type="button" id="theme" aria-label="Day theme" aria-pressed="false" title="Switch between day and night">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
+            </button>
+            <button type="button" id="effects" aria-label="Paw scratches and animated stars" aria-pressed="true" title="Toggle paw scratches and animated stars">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="6" rx="1.8" ry="2.6"/><ellipse cx="15" cy="6" rx="1.8" ry="2.6"/><ellipse cx="4.5" cy="11" rx="1.6" ry="2.2"/><ellipse cx="19.5" cy="11" rx="1.6" ry="2.2"/><path d="M6 17q6-12 12 0c1 4-2 4-6 3-4 1-7 1-6-3Z"/></svg>
+            </button>
+        </div>
     </header>
     <main id="content">
+        @if (features)
+        {
+            <FeatureGallery Publisher="publisher" />
+        }
+        else
+        {
         <section class="hero">
             <div>
                 @if (publisher)
                 {
                     <span class="kicker">PublisherStudio · BlazorPublisher</span>
-                    <h1>From a draft<br />to a publication.</h1>
+                    <h1>From a draft to a <span>publication.</span></h1>
                     <p>Edit documents, lay out stories and turn spreadsheets, images and video into publications. Pair with LocalGPT for AI assistance.</p>
                 }
                 else
                 {
                     <span class="kicker">Local AI workbench</span>
-                    <h1>Run your models<br />locally.</h1>
+                    <h1>Run your models <span>locally.</span></h1>
                     <p>Chat with a local model, compare answers in an AI Council and keep your projects and decisions on your own machine.</p>
                 }
                 <div class="actions">
-                    <a class="primary" href="#downloads">Get @product.Name ↓</a>
-                    <a href="@product.GettingStarted">Getting started ↗</a>
+                    <a class="primary" href="@(home + "#downloads")">Get @product.Name ↓</a>
+                    <a href="@(product.Prefix + "/features")">Explore features →</a>
+                    @if (!publisher)
+                    {
+                        <a href="#models">Compare models ↓</a>
+                    }
                 </div>
             </div>
-            <svg viewBox="0 0 360 330" aria-hidden="true" focusable="false">
+            <svg class="mascot" viewBox="0 0 360 330" aria-hidden="true" focusable="false">
                 @if (publisher)
                 {
-                    <circle cx="180" cy="165" r="141" fill="#352f4d" stroke="#8b8ba8" stroke-dasharray="3 7" />
+                    <circle cx="180" cy="165" r="141" fill="#7751ac" fill-opacity=".12" stroke="#8b8ba8" stroke-dasharray="3 7" />
                     <g transform="rotate(-9 180 165)">
                         <rect x="77" y="49" width="210" height="244" rx="18" fill="#85d4b8"/>
                         <rect x="67" y="39" width="210" height="244" rx="18" fill="#fdf9f0"/>
@@ -93,13 +129,18 @@
         </section>
         <div class="columns">
             <section id="downloads">
-                <h2>Downloads</h2>
-                <p>Choose a build for your operating system and processor. Verify its SHA-256 before installing.</p>
-                <a class="jump" href="@(product.Source + "/releases/latest")">Latest release on GitHub ↗</a>
+                <div class="section-title">
+                    <h2>Downloads</h2>
+                    <a class="jump" href="@(product.Source + "/releases/latest")">GitHub release ↗</a>
+                </div>
+                <p>Choose your system and processor. Check the SHA-256 before installing.</p>
                 @foreach (var download in catalog.Downloads)
                 {
                     <article class="download">
-                        <a class="jump" href="@download.Url(product.Prefix)">@download.Label ↓</a>
+                        <a class="installer" href="@download.Url(product.Prefix)">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+                            @download.Label
+                        </a>
                         <details>
                             <summary>@((download.Bytes / 1048576d).ToString("N1")) MiB · SHA-256</summary>
                             <p>@download.Name · @download.Bytes.ToString("N0") bytes</p>
@@ -112,7 +153,11 @@
                 <h2>Documentation</h2>
                 <span class="kicker edition">@edition</span>
                 <p>@(publisher ? "Create your first publication, explore the editors and connect AI Assist." : "Set up a provider, configure Council roles and explore the application interfaces.")</p>
-                <div class="actions"><a class="jump" href="@product.Guide">Documentation home ↗</a><a class="jump" href="@(product.Guide + "api/index.html")">API reference ↗</a></div>
+                <div class="reading">
+                    <a href="@product.GettingStarted">Getting started <span>↗</span></a>
+                    <a href="@product.Guide">Documentation home <span>↗</span></a>
+                    <a href="@(product.Guide + "api/index.html")">API reference <span>↗</span></a>
+                </div>
                 <aside>
                     <h3>Use the apps together</h3>
                     <p>Connect LocalGPT to PublisherStudio over 1-Wire to work on a document or check a workbook in AI Assist.</p>
@@ -120,6 +165,7 @@
                     <a class="jump" href="@(publisher ? "/" : "/publisherstudio")">@(publisher ? "LocalGPT" : "PublisherStudio") downloads →</a>
                 </aside>
             </section>
+            <div class="updates">
             <section id="news">
                 <h2>Project news</h2>
                 @foreach (var story in catalog.News.OrderByDescending(n => n.Date))
@@ -130,7 +176,7 @@
             </section>
             <section id="changes">
                 <h2>Changelog</h2>
-                <p>Development builds may be ahead of the published installers.</p>
+                <p>Recent development builds</p>
                 @foreach (var entry in catalog.Changes)
                 {
                     <DxGridLayout CssClass="change" ColumnSpacing="1rem">
@@ -144,7 +190,13 @@
                 }
                 <a class="jump" href="@(product.Source + "/tree/main/maintenance/changelogs")">Full history ↗</a>
             </section>
+            </div>
         </div>
+        @if (!publisher)
+        {
+            <CouncilResults />
+        }
+        }
     </main>
     <footer>@product.Name · Michael Fleischer <a href="@product.Source">Source on GitHub ↗</a></footer>
 </body>

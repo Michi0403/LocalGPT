@@ -1,0 +1,61 @@
+<section class="surface" id="models" aria-labelledby="results-title">
+    <div class="section-title">
+        <h2 id="results-title">Council capabilities</h2>
+        <a class="jump" href="/council-results.json" download>Results JSON ↓</a>
+    </div>
+    <p id="snapshot">Local model tests · NUTS benchmark and ACORN stock workbook</p>
+    <div id="matrix" hidden>
+        <div class="filters">
+            <label>Model <input id="find-model" type="search" placeholder="Search model names" /></label>
+            <label>Platform <select id="platform"><option value="">All platforms</option><option>Mac</option><option>RTX</option></select></label>
+            <label>Capability <select id="capability"><option value="">All Council roles and workbook</option></select></label>
+            <label>Show <select id="coverage">
+                <option value="">All models</option><option value="passed">Passed every case in a role</option>
+                <option value="graded">Has graded results</option><option value="pending">Has pending cases</option>
+            </select></label>
+            <button type="button" id="reset">Reset</button>
+        </div>
+        <ul class="legend">
+            <li><b class="direct">✓</b> First try</li><li><b class="retry">↻</b> Needed retry</li>
+            <li><b class="mixed">◐</b> Some passed</li><li><b class="miss">×</b> None passed</li>
+            <li><b class="unknown">!</b> Ungraded cases</li><li><b>…</b> In progress</li><li><b>—</b> Pending</li>
+            <li><b class="trained">◆</b> Gain after training</li>
+        </ul>
+        <div class="section-title status"><span id="showing" role="status"></span>
+            <span>Scroll across for more roles or filter by capability.</span></div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Model results by Council role" aria-describedby="cell-info">
+            <table id="scores"></table>
+        </div>
+        <p id="cell-info" role="status">Select a symbol for the team, role and case counts.</p>
+    </div>
+    <noscript>Use the JSON download for individual scores or enable JavaScript for the interactive table.</noscript>
+    <details class="method">
+        <summary>What counts as a pass?</summary>
+        <p>Each row represents one model on one platform. A check requires every planned case for that role to pass on the first attempt with the installed model. A retry is a second attempt without training. An unfinished set or a service error cannot earn a check. Select a symbol to see partial counts.</p>
+        <p>Roles use short, automatically graded test cases across five settings. The stock workbook has a separate two-case control. Results apply to these tasks and settings. They do not establish that a model can perform the entire job.</p>
+        <a href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261212-NUTS-DIRECT-RESULTS.md">Benchmark method and baseline ↗</a>
+    </details>
+    <h3>What changed after training?</h3>
+    <p>We reserve <b class="trained">◆</b> for a model that failed a task before training and passed the same test with its adapter. No Council role has earned that mark yet. These separate experiments include small synthetic models used to test the training software.</p>
+    <div class="experiments">
+        @foreach (var (model, task, outcome, report) in Experiments)
+        {
+            <article>
+                <span class="kicker">@task</span>
+                <h4><a href="@("https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261213-" + report + ".md")">@model ↗</a></h4>
+                <p>@outcome</p>
+            </article>
+        }
+    </div>
+</section>
+@code {
+    private static readonly (string Model, string Task, string Outcome, string Report)[] Experiments =
+    [
+        ("Qwen2.5 0.5B Instruct", "Text · two adapters", "Loss fell, but neither adapter matched any of six complete answers, even with the correct prefix.", "GRAFT-QWEN-MLX"),
+        ("Whisper Tiny", "Transcription · three clips", "Five errors in 26 reference words before and after training. The transcripts were identical.", "GRAFT-WHISPER-RELOAD"),
+        ("CogVideoX fixtures", "Text and image to video", "Each test decoded nine frames. None passed the color, position and background checks.", "GRAFT-MOTION"),
+        ("InstructPix2Pix fixture", "Image editing", "Both the base and the trained adapter missed the target on a held-out edit.", "GRAFT-EDIT-TASK"),
+        ("Qwen2 fixture", "Text · MLX reload", "Validation loss fell from 3.08 to 2.71 after loading the saved weights. Answer quality remains untested.", "GRAFT-MLX-RELOAD"),
+        ("Stable Diffusion fixture", "Image · adapter exchange", "The imported adapter changed the image. Unloading restored the original output. This checks reversibility.", "LEARNING-EXCHANGE")
+    ];
+}

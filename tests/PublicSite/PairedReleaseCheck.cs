@@ -41,6 +41,21 @@ internal sealed class PairedReleaseCheck
             using var catalog = JsonDocument.Parse(await File.ReadAllBytesAsync(
                 Path.Combine(release, publisher ? "publisherstudio.json" : "catalog.json")));
             var downloads = catalog.RootElement.GetProperty("downloads");
+            var gallery = Encoding.UTF8.GetString(await Read(prefix + "/features", "text/html"));
+            if (!page.Contains($"href=\"{prefix}/features\"") || !gallery.Contains("Feature gallery") || !gallery.Contains("<base href=\"/\"") ||
+                (!publisher && !page.Contains("id=\"models\"")) ||
+                (publisher && (!gallery.Contains("/examples/photo-blog.html") || !gallery.Contains("/examples/business-presentation.html"))))
+                throw new InvalidDataException("Missing gallery, samples or Council grid.");
+            var pictures = gallery.Split("src=\"/gallery/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
+            if (pictures.Distinct().Count() != (publisher ? 12 : 3))
+                throw new InvalidDataException("Unexpected gallery size.");
+            foreach (var picture in pictures)
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(picture, @"\A[a-z-]+\.jpg\z") ||
+                    !(await Read("/gallery/" + picture, "image/jpeg"))
+                        .SequenceEqual(File.ReadAllBytes(Path.Combine(release, "wwwroot", "gallery", picture))))
+                    throw new InvalidDataException("Different gallery screenshot.");
+            }
             var cards = page.Split("<article class=\"download\">").Skip(1).Select(part => part.Split("</article>")[0]).ToArray();
             if (downloads.GetArrayLength() == 0 || cards.Length != downloads.GetArrayLength())
                 throw new InvalidDataException($"Unexpected download count on {product}.");
@@ -69,11 +84,14 @@ internal sealed class PairedReleaseCheck
             }
             Console.WriteLine($"Passed {product} with {downloads.GetArrayLength()} downloads and {pages.Length} DocFX pages.");
         }
-        foreach (var (asset, type) in new[] { ("site.css", "text/css"), ("icon.png", "image/png") })
+        foreach (var (asset, type) in new[] { ("site.css", "text/css"), ("icon.png", "image/png"),
+            ("_framework/blazor.web.js", "text/javascript"), ("sky.css", "text/css"), ("site.js", "text/javascript"), ("docfx-sky.js", "text/javascript"),
+            ("results.js", "text/javascript"), ("council-results.json", "application/json"),
+            ("examples/photo-blog.html", "text/html"), ("examples/business-presentation.html", "text/html") })
         {
             var bytes = await File.ReadAllBytesAsync(Path.Combine(release, "wwwroot", asset));
             if (!(await Read("/" + asset, type)).SequenceEqual(bytes)) throw new InvalidDataException($"Wrong {asset}.");
         }
-        Console.WriteLine("Passed stylesheet and icon readback.");
+        Console.WriteLine("Passed gallery, examples, results, theme and icon readback.");
     }
 }

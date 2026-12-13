@@ -1,6 +1,12 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 
+if (args is ["--public-council-results", var evidenceRoot, var outputFile])
+{
+    new PublicCouncilResults().Export(evidenceRoot, outputFile);
+    return;
+}
+
 if (args is ["--snapshot-direct" or "--check-direct-snapshot", var sourceDirectory, var scenario, "--plan-sha256", var pin, var file])
 {
     new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(sourceDirectory), Path.GetFullPath(scenario), pin,

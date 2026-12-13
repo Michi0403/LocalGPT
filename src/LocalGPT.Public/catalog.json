@@ -3,16 +3,24 @@
   "news": [
     {
       "date": "2026-12-13",
-      "title": "Resuming interrupted benchmarks",
-      "text": "The 8.6.1 test candidate can preview missing cases for an original Ollama model and save the results in a separate run. The published installers are version 8.4.0."
+      "title": "Find adapters for a model",
+      "text": "The 8.6.3 development build groups learning packages by checkpoint. Public installers remain at 8.4.0."
     },
     {
       "date": "2026-12-13",
-      "title": "Council reviews survive a restart",
-      "text": "The 8.5.9 test candidate reconnects an interrupted draft to its original approval card. A saved refusal remains in force."
+      "title": "Council test results",
+      "text": "Compare local models by role, from code review to workbook checks. The benchmark is still running."
     }
   ],
   "changes": [
+    {
+      "version": "8.6.3",
+      "text": "Browse imported learning packages by model and revision."
+    },
+    {
+      "version": "8.6.2",
+      "text": "Keep CPU image tests from starting Metal during cleanup."
+    },
     {
       "version": "8.6.1",
       "text": "Preview missing NUTS cases and retry service failures separately."
@@ -20,14 +28,6 @@
     {
       "version": "8.6.0",
       "text": "Use approved SSH and SFTP actions for configured Ubuntu and Plesk servers."
-    },
-    {
-      "version": "8.5.9",
-      "text": "Recover interrupted Council review requests without duplicating decisions."
-    },
-    {
-      "version": "8.5.8",
-      "text": "Keep a declined draft closed when it is submitted again."
     }
   ],
   "downloads": [

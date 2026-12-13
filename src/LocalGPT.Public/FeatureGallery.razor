@@ -1,0 +1,95 @@
+<section class="intro">
+    <span class="kicker">@(Publisher ? "PublisherStudio" : "LocalGPT") · Feature gallery</span>
+    @if (Publisher)
+    {
+        <h1>From a page to a <span>website.</span></h1>
+        <p>Explore two built-in templates and the studios used to edit them. Open any screenshot for a closer look.</p>
+        <p class="actions">
+            <a class="primary" href="/examples/photo-blog.html">Photo Blog · 4 pages →</a>
+            <a href="/examples/business-presentation.html">Strategy Brief · 5 pages →</a>
+        </p>
+        <p>These static web previews preserve the template layouts. Follow the original project link in each preview to edit the source in PublisherStudio.</p>
+    }
+    else
+    {
+        <h1>Review a model’s <span>work.</span></h1>
+        <p>Reopen a saved answer, inspect the team behind a task and check the local tools before a longer run. Open any screenshot to see the details.</p>
+        <p class="actions"><a class="primary" href="/#models">Compare Council results →</a><a href="/publisherstudio/features">Explore PublisherStudio →</a></p>
+    }
+</section>
+<div class="gallery">
+    @foreach (var card in Publisher ? Studio : Local)
+    {
+        var path = "/gallery/" + card.File + ".jpg";
+        <article>
+            <a href="@path" aria-label="@("Enlarge " + card.Tool + " screenshot")">
+                <img src="@path" alt="@card.Alt" loading="lazy" decoding="async" />
+            </a>
+            <div>
+                <span class="kicker">@card.Tool</span>
+                <h2>@card.Title</h2>
+                <p>@card.Description</p>
+            </div>
+        </article>
+    }
+</div>
+<dialog aria-labelledby="picture-title">
+    <form method="dialog"><strong id="picture-title"></strong><button autofocus>Close ×</button></form>
+    <img alt="" />
+</dialog>
+
+@code {
+    [Parameter] public bool Publisher { get; set; }
+    private sealed record Card(string File, string Tool, string Title, string Alt, string Description);
+    private static readonly Card[] Local =
+    [
+        new("chat", "Chat history", "Catch an incorrect answer",
+            "Recalled arithmetic test with the original TinyLlama response of 48",
+            "The saved test asked for 12 + 18 + 30. TinyLlama answered 48. The correct result is 60. Reopening the conversation shows the original mistake without sending another request."),
+        new("council", "Council teams", "Choose who reviews a task",
+            "The initial setup team selected in a catalog of 34 team configurations",
+            "The setup team checks local tools and hardware. Inspect its roles and rounds, then duplicate a workflow to adapt it while keeping the supplied team intact."),
+        new("test-lab", "Test Lab", "Check the local service",
+            "Frontend API Smoke panel with health, diagnostics, feedback and benchmark controls",
+            "Use the health and diagnostics checks before loading a large model. The same panel offers focused engineering and Minecraft benchmarks.")
+    ];
+    private static readonly Card[] Studio =
+    [
+        new("photo-blog", "Photo Blog", "Lay out a field journal",
+            "Field Notes cover and thumbnails for the feature, gallery and closing pages",
+            "The four-page template starts with a full-width cover. Follow it with a feature story, a three-image gallery and a closing page."),
+        new("strategy", "Business presentation", "Walk through a proposal",
+            "Strategy Brief with five page thumbnails and transition settings",
+            "Move from an agenda to three example metrics, a phased plan and a decision. Adjust the transitions before presenting."),
+        new("website", "Website export", "Prepare a portable site",
+            "Single-file website dialog with image and video options",
+            "Choose whether to preserve the original pictures or compress them. For the Photo Blog, the single-file settings keep the SVG artwork intact."),
+        new("picture", "Picture Studio", "Edit the cover as four layers",
+            "Text, mountain path, circle and rectangle listed as four SVG layers",
+            "Select the title independently of the mountains and sky. Keep the layers for later edits or merge them into one image."),
+        new("audio", "Audio Studio", "Test a sound cue",
+            "A three-second generated A4 tone in the audio waveform and sequence",
+            "Generate a tone, select a range and adjust the playback rate or volume. This test needed no microphone or uploaded recording."),
+        new("video", "Video Studio", "Set up a clip",
+            "Empty video project with time selection, trimming and playback controls",
+            "Choose an import or recording source, then mark the start and end of the sequence to keep. This view shows the editor before import."),
+        new("animation", "Animations and 3D", "Time a moving object",
+            "Generated blue 3D object on the Photo Blog cover with a transition inspector",
+            "Insert an animated 3D object and adjust the timing of the page transition. Preview the page to check the sequence."),
+        new("panel", "Panel Studio", "Build a dashboard strip",
+            "Reusable KPI strip with three sample metrics on the design canvas",
+            "Arrange three indicators as a group, then bind them to publication data and reuse the panel on another page."),
+        new("streaming", "Streaming Studio", "Plan a local recording",
+            "Recording setup with a clean master, container choice and storage estimate",
+            "Check how much space a recording may need. Choose a clean master independently of the version sent to viewers. This setup did not go live."),
+        new("story", "Story Editor", "Edit the text behind a frame",
+            "Strategy Brief headline and subtitle in the document editor",
+            "Change the heading and subtitle together in the DOCX story, then apply the text back to its frame on the slide."),
+        new("page-effects", "Page effects", "Add depth behind the content",
+            "Radial gradient layer with background placement and opacity settings",
+            "Adjust a radial gradient across the page without changing individual images or text frames."),
+        new("converter", "Media Converter Studio", "Check conversion requirements",
+            "Output, codec and filter options with an FFmpeg availability warning",
+            "Review the output format, video codec and audio settings before converting. This test installation reported missing FFmpeg, so no conversion ran.")
+    ];
+}

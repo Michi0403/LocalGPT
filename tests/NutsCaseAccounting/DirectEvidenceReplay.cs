@@ -48,7 +48,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
     }
 
     public void Verify(string directory, string scenarioFile, string? planSha256 = null, string? stockLedgerFile = null,
-        Action<DirectContinuation>? continuation = null)
+        Action<DirectContinuation>? continuation = null, PublicCouncilResults? publication = null)
     {
         if (continuation != null && string.IsNullOrEmpty(planSha256))
             throw new InvalidDataException("A recovery snapshot requires an independently pinned plan.");
@@ -98,6 +98,8 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             terminal.PlannedProfiles?.SequenceEqual(profiles) != true ||
             terminal.PlannedTasksPerProfile?.SequenceEqual(run.PlannedTasksPerProfile) != true))
             throw new InvalidDataException("The terminal report does not match the plan.");
+        if (publication != null && (scenario.HeldOut || string.IsNullOrEmpty(planSha256)))
+            throw new InvalidDataException("Only a pinned calibration may supply public aggregate counts.");
         var planned = profiles.ToHashSet();
         var routes = profiles.Select(p => p.TargetSelectionKey).ToHashSet(StringComparer.Ordinal);
         if (run.EffectiveTargets is not { } effective || !routes.SetEquals(effective) || routes.Count != effective.Count ||
@@ -217,6 +219,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                 or ProviderBenchmarkTaskFailure.Cancelled)
                 transport.Add((profile, t.TaskOrdinal));
             byProfile[profile].Record(profile, t, outcome);
+            publication?.Record(profile, scenario.Cases[i], Array.IndexOf(endpoints, byProfile[profile]), t);
         }
         if (linked is { Count: > 0 } || terminal is not null && unfinished != 0 ||
             terminal?.Disposition == ProviderBenchmarkRunDisposition.Completed && seen.Count != profiles.Count * tasks.Count)

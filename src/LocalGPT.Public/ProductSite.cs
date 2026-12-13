@@ -29,6 +29,7 @@ internal sealed record ProductSite(string Name, string Prefix, string Repository
             return asset is null ? Results.NotFound() : Results.File(asset.FilePath(Prefix), "application/octet-stream", asset.Name,
                 enableRangeProcessing: true);
         });
+        app.MapMethods(Prefix + "/features", ["HEAD"], () => Results.Content(string.Empty, "text/html"));
         app.MapMethods(Prefix.Length == 0 ? "/" : Prefix, ["HEAD"], () => Results.Content(string.Empty, "text/html"));
     }
 }

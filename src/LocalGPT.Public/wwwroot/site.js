@@ -1,0 +1,104 @@
+import {createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline} from './docfx-sky.js?v=1.2.0';
+
+const root = document.documentElement;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const theme = document.getElementById('theme');
+const effects = document.getElementById('effects');
+const read = key => {
+    try { return localStorage.getItem('product-' + key); }
+    catch { return null; }
+};
+let animate = read('effects') !== 'off';
+let day = read('theme') === 'day';
+function update(save) {
+    root.dataset.theme = day ? 'day' : 'night';
+    root.dataset.effects = animate && !reduced.matches ? 'on' : 'off';
+    theme.setAttribute('aria-pressed', String(day));
+    effects.setAttribute('aria-pressed', String(root.dataset.effects === 'on'));
+    effects.disabled = reduced.matches;
+    if (save) {
+        try {
+            localStorage.setItem('product-theme', root.dataset.theme);
+            localStorage.setItem('product-effects', animate ? 'on' : 'off');
+        } catch { /* Continue with tab-local preferences. */ }
+    }
+}
+theme.onclick = () => { day = !day; update(true); };
+effects.onclick = () => { animate = !animate; update(true); };
+reduced.addEventListener('change', () => update(false));
+update(false);
+document.querySelector('.tools').hidden = false;
+
+if (document.getElementById('matrix')) {
+    import('./results.js?v=1.2.0').then(module => module.showResults()).catch(() => {
+        document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
+    });
+}
+const preview = document.querySelector('dialog');
+if (preview?.showModal) {
+    for (const link of document.querySelectorAll('.gallery a')) {
+        link.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const image = preview.querySelector('img');
+            image.src = link.href;
+            image.alt = link.querySelector('img').alt;
+            preview.querySelector('strong').textContent = link.closest('article').querySelector('h2').textContent;
+            preview.showModal();
+        });
+    }
+}
+createKawaiiSky();
+const overlay = document.createElement('div');
+overlay.className = 'paw-overlay';
+overlay.setAttribute('aria-hidden', 'true');
+const paw = document.createElement('div');
+paw.className = 'paw';
+paw.innerHTML = makeKawaiiGalaxyPaw();
+paw.hidden = true;
+overlay.append(paw);
+document.body.append(overlay);
+let drawing;
+let hide;
+function decorative(event) {
+    return event.isPrimary && root.dataset.effects === 'on' &&
+        !event.target.closest('a,button,input,select,label,summary,dialog,table,code,details,.scroll') &&
+        (event.pointerType === 'mouse' || event.target.closest('.mascot'));
+}
+document.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !decorative(event)) return;
+    drawing = {id:event.pointerId, points:[{x:event.clientX, y:event.clientY}]};
+}, {passive:true});
+document.addEventListener('pointermove', event => {
+    if (!decorative(event)) {
+        paw.hidden = true;
+        drawing = null;
+        return;
+    }
+    const x = event.clientX, y = event.clientY;
+    paw.hidden = false;
+    paw.style.transform = 'translate(' + (x + 9) + 'px,' + (y + 10) + 'px) rotate(14deg)';
+    clearTimeout(hide);
+    hide = setTimeout(() => paw.hidden = true, 950);
+    if (drawing?.id === event.pointerId) {
+        const last = drawing.points.at(-1);
+        if (drawing.points.length < 60 && Math.hypot(last.x-x,last.y-y) > 5) drawing.points.push({x,y});
+    }
+}, {passive:true});
+document.addEventListener('pointercancel', () => drawing = null);
+window.addEventListener('blur', () => { drawing = null; paw.hidden = true; });
+document.addEventListener('pointerup', event => {
+    const stroke = drawing;
+    drawing = null;
+    if (stroke?.id !== event.pointerId || !decorative(event) || !getSelection()?.isCollapsed) return;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class','scratch');
+    for (let i=0; i<3; i++) {
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', kawaiiTearOutline(kawaiiTearGeometry(stroke.points, i)));
+        svg.append(path);
+    }
+    if (overlay.childElementCount > 4) overlay.lastElementChild.remove();
+    overlay.insertBefore(svg,paw.nextSibling);
+    setTimeout(() => svg.remove(), 1150);
+}, {passive:true});

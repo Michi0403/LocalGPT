@@ -269,7 +269,7 @@ let localgptKawaiiMeteorTimer = 0;
 
 function createKawaiiShootingStar(sky) {
   try {
-      if (!(sky instanceof HTMLElement) || prefersReducedMotion()) return;
+      if (!(sky instanceof HTMLElement) || prefersReducedMotion() || document.documentElement.dataset.effects === "off") return;
       const compact = window.matchMedia("(max-width: 767.98px)").matches;
       const randomBetween = (minimum, maximum) => minimum + (Math.random() * (maximum - minimum));
       const meteor = document.createElement("span");
@@ -288,6 +288,7 @@ function createKawaiiShootingStar(sky) {
       meteor.style.setProperty("--localgpt-meteor-peak-opacity", `${randomBetween(0.78, 0.98).toFixed(3)}`);
       sky.appendChild(meteor);
       meteor.addEventListener("animationend", () => meteor.remove(), { once: true });
+      window.setTimeout(() => meteor.remove(), 2500);
   } catch (error) {
     reportDocumentationError('createKawaiiShootingStar', error);
     throw error;
@@ -986,9 +987,14 @@ export default {
   start: startKawaiiDocumentation
 };
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", startKawaiiDocumentation, { once: true });
-}
-else {
-  startKawaiiDocumentation();
+// The public product pages share the artwork and geometry without the DocFX navigation or theme manager.
+export { createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline };
+
+if (!document.documentElement.hasAttribute("data-product-site")) {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startKawaiiDocumentation, { once: true });
+  }
+  else {
+    startKawaiiDocumentation();
+  }
 }

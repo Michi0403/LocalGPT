@@ -4,6 +4,16 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### Product galleries and Council results at 20:38 UTC
+
+Public site 1.2.0 adds two feature galleries, 15 reviewed application captures, two static previews of PublisherStudio templates and a filterable Council table. The images use built-in templates, a generated A4 tone, a synthetic arithmetic replay and app controls. Private chats, user paths, approval payloads and server credentials are excluded. The saved TinyLlama example answered 48 instead of 60. The video view shows setup before import, the media converter reported missing FFmpeg and no live stream was started. The sample previews are static adaptations, not exports from the running editor.
+
+The [PublisherStudio fix](https://github.com/Michi0403/BlazorPublisher/commit/3ee900f7ef1080f86f6778d86249e29b4e61449f) restored four SVG layers for the Photo Blog cover. The three Picture Studio tests and a Release build with HTML documentation passed. The tracked Pages archive was preserved and PDF generation was unavailable. The installed editor remained on 5.3.0.
+
+The pinned public projection through 20:32:19 UTC has 25,073 of 56,800 finals, 13,394 correct, 13,392 correct on first attempt and 272 ungraded. The independent stock control had 43 correct and 9 ungraded of 320. A first-pass check requires all planned cases. Retries and paired adapter evidence are distinct. No matched Council task yet demonstrates a training gain. At 20:10 UTC the independently checked continuation snapshot had 10,086 missing local cases, one local case in flight and 21,655 missing network cases. No new run was dispatched.
+
+To refresh, run the Release NutsCaseAccounting utility with `--public-council-results <evidence-root> <new-private-file>` from the repository root. Review the allowlisted model names, counts and timestamp before replacing `src/LocalGPT.Public/wwwroot/council-results.json`. Run `node --test tests/PublicSite/council-results.test.mjs` and the paired site verifier. The [example builder](../../tests/PublicSite/build-examples.mjs) pins the two source hashes. Regenerate with `node tests/PublicSite/build-examples.mjs` from the repository root with the sibling checkout present. Do not copy any raw benchmark directory, profile or editor recovery file to the server.
+
 ### Public verification and 8.6.3 at 18:39 UTC
 
 The [8.6.2 workflow](https://github.com/Michi0403/LocalGPT/actions/runs/49141078550), [two-product site](https://github.com/Michi0403/LocalGPT/actions/runs/49142570797) and [8.6.3 workflow](https://github.com/Michi0403/LocalGPT/actions/runs/49144738484) each passed three jobs and retained four artifacts covering the documentation, Linux and Windows x64, and unsigned Apple silicon verification. The local suite also passed the eight guest outcomes, both restart controls, paired workbook readback, typed EF review recovery across fifteen hosts and two protected Whisper Story status reads. The [compiled panel test](VALIDATION-20261213-LEARNING-EXCHANGE.md#863-model-library) verified that model switches clear the selection. No installed application was replaced or release tagged.
