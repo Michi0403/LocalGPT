@@ -1,9 +1,9 @@
-# LocalGPT 8.4.2 test candidate
+# LocalGPT 8.4.3 test candidate
 
-Pair with PublisherStudio 5.3.2 for qualification. The inbox shows which name will be recorded before you approve a request. AI Assist can preserve an explicit worksheet name while sending the proposed cells for review.
+Pair with PublisherStudio 5.3.2 for qualification. ACORN checks the final worksheet name, typed cells and SUM ranges before asking for approval. PublisherStudio still verifies the actual workbook. On 320 saved proposals the check retained all 43 correct answers and filtered out 34 proposals that passed the earlier structure check.
 
-NUTS separates format failures from incorrect answers and shows which changes in token budget recovered a result. GRAFT checks the separation and scoring of Whisper evaluation data. This build retains saved-peer 1-Wire renewal with local MFA for up to 365 days and the managed Python worker on macOS when library validation blocks embedding.
+NUTS now checks the saved task records for every earlier pass before suggesting another token budget. Reports without a complete comparison still show their available format and content results.
 
 The full NUTS comparison is in progress. Independent learned-routing gains, signed trained-media delivery on the installed pair and final package checks remain open.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.4.2.md) · [Qualification](maintenance/validation/VALIDATION-20261212-APPROVAL-RETRY.md) · [Hyperlight setup and runtime packages](docs/reference/hyperlight-runtime-packages.md)
+[Changes](maintenance/changelogs/CHANGELOG-v8.4.3.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Hyperlight setup and runtime packages](docs/reference/hyperlight-runtime-packages.md)
