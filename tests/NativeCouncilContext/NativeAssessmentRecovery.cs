@@ -13,6 +13,12 @@ internal static class NativeAssessmentRecovery
     {
         await FamilyAdmissionControls.RunAsync();
         await VerifyLargeSelectionAsync();
+        var workbookTeam = new OrganicCouncilBlueprintSeedDataService(NullLogger<OrganicCouncilBlueprintSeedDataService>.Instance)
+            .CreateDefaultTeams().Single(team => team.Key == "spreadsheet-team");
+        var workbookRoles = workbookTeam.Roles.Select(role => role.Role).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Check(workbookTeam.WorkflowSteps.Where(step => step.IsEnabled).Select(step => step.Role).ToHashSet().SetEquals(workbookRoles) &&
+            workbookTeam.WorkflowSteps.Single(step => step.Role == "Formula and data specialist").ExecutionMode == "AllMembersSequentialOnEachAIHostParallel" &&
+            workbookTeam.WorkflowSteps.Count(step => step.ProducesFinalAnswer) == 1, "the native spreadsheet assessment has real specialist turns and one final handoff");
         var temp = Path.GetFullPath(Path.GetTempPath());
         var root = Path.Combine(temp, $"native-council-{Guid.NewGuid():N}");
         var assessmentId = Guid.NewGuid();
@@ -36,6 +42,8 @@ internal static class NativeAssessmentRecovery
             ? archive.GetValueOrDefault((Guid)args![0]!) : throw new UnexpectedMethodException(name));
         using var cancel = new CancellationTokenSource();
         var subjects = routes.Select(candidate => candidate.ToReference()).ToList();
+        var specialist = new ProviderModelReference { ModelName = "embedding-fixture", ProviderName = "Ollama",
+            Endpoint = routes[0].Endpoint, Capabilities = ["embedding"] };
         const string order = """{"order":"F00","units":12}""";
         var councils = FixtureProxy.Create<IMultiModelCouncilService>((name, args) =>
         {
@@ -83,9 +91,19 @@ internal static class NativeAssessmentRecovery
             Expression.Parameter(callbackType.GenericTypeArguments[0])).Compile();
         try
         {
+            var unsupportedId = Guid.NewGuid();
             try
             {
-                await Invoke(run, Service(spooler), assessmentId, scenario, subjects, omitted, null, 0, 1, 4096, 512, 30, callback, cancel.Token);
+                await Invoke(run, Service(spooler), unsupportedId, scenario, new List<ProviderModelReference> { specialist },
+                    omitted, null, 0, 0, 4096, 512, 30, callback, CancellationToken.None);
+                throw new InvalidOperationException("An assessment with only an embedding route started.");
+            }
+            catch (ArgumentException failure) when (failure.Message.Contains("at least one chat-capable", StringComparison.Ordinal)) { }
+            Check(!Directory.Exists(Path.Combine(root, unsupportedId.ToString("N"))), "an ineligible-only request does not create an assessment");
+            try
+            {
+                await Invoke(run, Service(spooler), assessmentId, scenario, subjects.Append(specialist).ToList(),
+                    new List<ProviderModelReference> { specialist }, null, 0, 1, 4096, 512, 30, callback, cancel.Token);
                 throw new InvalidOperationException("Cancellation was lost.");
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
@@ -100,6 +118,8 @@ internal static class NativeAssessmentRecovery
                 var export = summary.RootElement;
                 Check(export.GetProperty("Execution").GetString() == "NativeCouncil" && export.GetProperty("AssessmentId").GetGuid() == assessmentId &&
                     export.GetProperty("PlannedSubjectCases").GetInt64() == 6 && export.GetProperty("MeasuredSubjectCases").GetInt64() == 1 &&
+                    export.GetProperty("ExcludedSubjectCases").GetInt64() == 3 && export.GetProperty("ReviewerRoutes").GetArrayLength() == 0 &&
+                    export.GetProperty("ExcludedSubjectRoutes").EnumerateArray().Single().GetString() == specialist.SelectionKey &&
                     export.GetProperty("UnmeasuredSubjectCases").GetInt64() == 5 && export.GetProperty("Cases")[1].GetProperty("Status").GetString() == "Planned" &&
                     export.GetProperty("SubjectRoutes").EnumerateArray().Select(route => route.GetString()).SequenceEqual(subjects.Select(s => s.SelectionKey)) &&
                     export.GetProperty("RouteRevisions").GetProperty(subjects[0].SelectionKey).GetString() == subjects[0].RevisionDigest &&

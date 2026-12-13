@@ -3,6 +3,7 @@ using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.BusinessObjects.Enums;
 using LocalGPT.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Threading.Channels;
@@ -47,6 +48,7 @@ namespace LocalGPT.Logging
         /// Stores the internal processing task state used by <see cref="DatabaseLoggerProvider"/> while executing its surrounding workflow.
         /// </summary>
         private readonly Task processingTask;
+        private readonly TaskCompletionSource draining = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>
         /// Initializes a new <see cref="DatabaseLoggerProvider"/> instance and captures the dependencies or initial state required by its database logger workflow.
@@ -133,8 +135,11 @@ namespace LocalGPT.Logging
                         break;
 
                     DrainBatch(batch);
-                    if (batch.Count < Math.Clamp(options.CurrentValue.BatchSize, 1, 500))
-                        await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(options.CurrentValue.FlushIntervalSeconds, 1, 30)), stop.Token).ConfigureAwait(false);
+                    if (!draining.Task.IsCompleted && batch.Count < Math.Clamp(options.CurrentValue.BatchSize, 1, 500))
+                    {
+                        var interval = TimeSpan.FromSeconds(Math.Clamp(options.CurrentValue.FlushIntervalSeconds, 1, 30));
+                        await Task.WhenAny(Task.Delay(interval, stop.Token), draining.Task).ConfigureAwait(false);
+                    }
 
                     DrainBatch(batch);
                     await FlushAsync(batch, stop.Token).ConfigureAwait(false);
@@ -219,9 +224,7 @@ namespace LocalGPT.Logging
         /// </summary>
         public void Dispose()
         {
-            channel.Writer.TryComplete();
-            if (!databaseLoggerReadiness.IsReady)
-                stop.Cancel();
+            CompleteQueue();
             try
             {
                 if (!processingTask.Wait(TimeSpan.FromSeconds(2)))
@@ -239,6 +242,30 @@ namespace LocalGPT.Logging
                 stop.Cancel();
                 stop.Dispose();
             }
+        }
+
+        // DI disposal is too late to create a fresh database scope for the last batch.
+        internal Task CompleteQueue()
+        {
+            channel.Writer.TryComplete();
+            draining.TrySetResult();
+            if (!databaseLoggerReadiness.IsReady)
+                stop.Cancel();
+            return processingTask;
+        }
+    }
+
+    /// <summary>Drains the optional database logger while its context factory can still create scopes.</summary>
+    public sealed class DatabaseLoggerShutdown(IEnumerable<ILoggerProvider> providers) : IHostedService
+    {
+        /// <inheritdoc />
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        /// <inheritdoc />
+        public async Task StopAsync(CancellationToken cancellationToken)
+        {
+            foreach (var provider in providers.OfType<DatabaseLoggerProvider>())
+                await provider.CompleteQueue().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 }

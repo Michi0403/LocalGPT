@@ -156,6 +156,15 @@ public interface IOneWireRuntimeSecurityService
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     Task<bool> EstablishTrustAsync(OneWireTrustEstablishmentRequest request, CancellationToken cancellationToken = default);
+    /// <summary>Renews an existing MFA-verified peer binding using the saved key fingerprint and current local authenticator code.</summary>
+    /// <param name="peerId">The saved peer identifier.</param>
+    /// <param name="fingerprint">The peer fingerprint displayed when renewal was selected.</param>
+    /// <param name="mfaCode">The current authenticator code for this application.</param>
+    /// <param name="validForMinutes">The duration to grant from the time of this renewal.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>Whether the reviewed binding still exists and local MFA authorizes its renewal.</returns>
+    Task<bool> RenewTrustAsync(string peerId, string fingerprint, string mfaCode, int validForMinutes, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Performs revoke trust as part of the one wire runtime security service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

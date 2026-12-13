@@ -268,13 +268,14 @@ namespace LocalGPT.Services
                         taskResult.QualityScore >= 0.30d;
                     if (!taskResult.Succeeded)
                         taskResult.Failure = string.IsNullOrWhiteSpace(semanticAnswer) ? ProviderBenchmarkTaskFailure.NoAnswer :
+                            taskResult.NutsResponseFormatValid == false ? ProviderBenchmarkTaskFailure.InvalidResponseFormat :
                             taskResult.AnswerCorrect == false ? ProviderBenchmarkTaskFailure.WrongAnswer :
                             ProviderBenchmarkTaskFailure.ResponseCriteriaUnmet;
                     var compact = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
                     taskResult.ResponsePreview = compact[..Math.Min(compact.Length, BenchmarkParameters.ResponsePreviewCharacters)];
                     publish(taskResult.Succeeded
                         ? $"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} completed for {model.DisplayName} / {profile.Name} in {taskResult.TotalMilliseconds} ms · first provider text {taskResult.FirstProviderTextMilliseconds} ms · quality {taskResult.QualityScore:0.000} · wall-clock {taskResult.TokensPerSecond:0.00} estimated visible tokens/s."
-                        : $"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} returned no contract-compliant response for {model.DisplayName} / {profile.Name}.");
+                        : $"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} failed for {model.DisplayName} / {profile.Name} ({taskResult.Failure}).");
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -426,6 +427,7 @@ namespace LocalGPT.Services
                     task.ResponseCompleted,
                     task.AnswerCorrect,
                     task.NutsAnswerCorrect,
+                    task.NutsResponseFormatValid,
                     task.Failure,
                     task.Succeeded,
                     task.QualityScore,
@@ -485,8 +487,7 @@ namespace LocalGPT.Services
                 BenchmarkParameters.MinimumRecommendedOutputTokens, maximumOutput, review))
             {
                 review.Disposition = ProviderBenchmarkReviewDisposition.InvalidResponse;
-                review.Error = "Reviewer response failed the JSON, field, bounds, or rationale contract.";
-                publish($"- Reviewer {reviewer.DisplayName} returned an invalid review.");
+                publish($"- Reviewer {reviewer.DisplayName} returned an invalid review. {review.Error}");
                 return review;
             }
             review.Disposition = ProviderBenchmarkReviewDisposition.Valid;
@@ -515,28 +516,45 @@ namespace LocalGPT.Services
     internal bool TryReadIndependentReview(string answer, int minimumContext, int maximumContext,
         int minimumOutput, int maximumOutput, ProviderModelCouncilReview review)
     {
-        if (answer.Length > 8_192)
+        // Persist the failed contract check, never the untrusted field names, values or parser exception.
+        bool Reject(string reason)
+        {
+            review.Error = reason;
             return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(answer))
+            return Reject("The reviewer returned no visible final answer.");
+        if (answer.Length > 8_192)
+            return Reject("The review exceeded 8192 characters.");
+        if (answer.TrimStart().StartsWith("```", StringComparison.Ordinal))
+            return Reject("The review used a Markdown fence. The reviewer must return a bare JSON object.");
         try
         {
             using var document = JsonDocument.Parse(answer, new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (document.RootElement.ValueKind != JsonValueKind.Object)
-                return false;
+                return Reject("The review must be a JSON object.");
             var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             foreach (var property in document.RootElement.EnumerateObject())
             {
                 if (!fields.TryAdd(property.Name, property.Value))
-                    return false;
+                    return Reject("The review contains a duplicate field.");
             }
-            if (fields.Count != 5 ||
-                !TryReadScore("qualityScore", out var quality) ||
-                !TryReadScore("reliabilityScore", out var reliability) ||
-                !TryReadTokenCount("recommendedContextTokens", minimumContext, maximumContext, out var context) ||
-                !TryReadTokenCount("recommendedOutputTokens", minimumOutput, maximumOutput, out var output) ||
-                !fields.TryGetValue("rationale", out var rationale) || rationale.ValueKind != JsonValueKind.String ||
+            if (fields.Count != 5)
+                return Reject("The review must contain exactly five fields.");
+            if (!TryReadScore("qualityScore", out var quality))
+                return Reject("The review needs a numeric qualityScore from 0 to 100.");
+            if (!TryReadScore("reliabilityScore", out var reliability))
+                return Reject("The review needs a numeric reliabilityScore from 0 to 100.");
+            if (!TryReadTokenCount("recommendedContextTokens", minimumContext, maximumContext, out var context))
+                return Reject($"The review needs integer recommendedContextTokens from {minimumContext} to {maximumContext}.");
+            if (!TryReadTokenCount("recommendedOutputTokens", minimumOutput, maximumOutput, out var output))
+                return Reject($"The review needs integer recommendedOutputTokens from {minimumOutput} to {maximumOutput}.");
+            if (!fields.TryGetValue("rationale", out var rationale) || rationale.ValueKind != JsonValueKind.String ||
                 rationale.GetString()?.Trim() is not { Length: > 0 and <= 1200 } explanation)
-                return false;
+                return Reject("The review needs a nonempty rationale of at most 1200 characters.");
 
+            review.Error = string.Empty;
             review.QualityScore = quality;
             review.ReliabilityScore = reliability;
             review.RecommendedContextTokens = context;
@@ -560,7 +578,7 @@ namespace LocalGPT.Services
         }
         catch (JsonException)
         {
-            return false;
+            return Reject("The review must contain one complete JSON object with unique fields.");
         }
     }
 

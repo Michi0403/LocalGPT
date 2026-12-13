@@ -187,6 +187,21 @@ Original request:
                 new() { Role = "Hand-eye workflow coordinator", Expertise = "sequential 1-Wire spools and UI action safety", Responsibility = "order screenshot and input packages, \u0061wait results and prevent overlapping gestures/deadlocks" }
             ],
             PreferredCapabilities = ["publisher.sessions.list", "publisher.document.create", "publisher.spreadsheet.inspect", "publisher.screen.capture", "publisher.screen.capture.result", "publisher.input.execute", "publisher.input.result", "publisher.text.insert.propose"],
+            WorkflowSteps =
+            [
+                Step("workbook-inspect", "Inspect workbook requirements", 10, "Preparation", "Workbook analyst",
+                    "Identify the requested sheet, source values, cell types, and intended destination. Use available read-only evidence when an existing workbook is involved.\nUser request:\n{{UserPrompt}}",
+                    "LeaderSingle", canUseOrganicFunctions: true),
+                Step("workbook-proposal", "Calculate and propose cells", 20, "Proposal", "Formula and data specialist",
+                    "Work out the requested values and formulas from the user's evidence. Preserve the requested output format. When asked for typed workbook JSON, return the requested sheetName and rows with numeric cells and native SUM descriptors.\nUser request:\n{{UserPrompt}}\nWorkbook requirements:\n{{Transcript}}",
+                    "AllMembersSequentialOnEachAIHostParallel"),
+                Step("workbook-review", "Review workbook content and layout", 30, "Review", "Visual/layout reviewer",
+                    "Independently check the proposed values, formulas, row order and labels against the request. Identify any ambiguous quantity or unsupported claim.\nUser request:\n{{UserPrompt}}\nProposals:\n{{Transcript}}",
+                    "LeaderSingle"),
+                Step("workbook-handoff", "Return the reviewed result", 40, "Consensus", "Hand-eye workflow coordinator",
+                    "Return the verified proposal in the exact format the user requested. For a typed workbook return only the final JSON object. Preserve the selected destination and required approvals for any requested action. Claim delivery only when the receiver verified it.\nUser request:\n{{UserPrompt}}\nReview:\n{{Transcript}}",
+                    "LeaderSingle", canUseOrganicFunctions: true, producesFinalAnswer: true)
+            ],
             ArchitectureContracts =
             [
                 .. DefaultArchitectureContracts(),

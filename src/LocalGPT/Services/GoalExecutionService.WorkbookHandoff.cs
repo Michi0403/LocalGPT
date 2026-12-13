@@ -35,8 +35,8 @@ public sealed partial class GoalExecutionService
         return checkpoint;
     }
 
-    private async Task<bool> RequestWorkbookHandoffAsync(GoalExecutionCheckpoint checkpoint, MultiModelCouncilResult result,
-        CancellationToken cancellationToken)
+    private async Task<bool> RequestWorkbookHandoffAsync(GoalExecutionCheckpoint checkpoint, MultiModelCouncilRequest request,
+        MultiModelCouncilResult result, CancellationToken cancellationToken)
     {
         if (result.RunId == Guid.Empty || !string.IsNullOrEmpty(result.FailureCode) ||
             !IsVerifiedWorkbookGoal(checkpoint.ExternalProjectContextJson, checkpoint.RequestingPeerId, checkpoint.RequiredCapabilities) ||
@@ -54,12 +54,22 @@ public sealed partial class GoalExecutionService
         await using var configuredScope = scope.ConfigureAwait(false);
         var services = scope.ServiceProvider;
         var workbookPolicy = services.GetRequiredService<AcornWorkbookPolicy>();
-        if (!workbookPolicy.TryReadResultCandidate(result, out var workbook))
+        var accepted = workbookPolicy.TryReadResultCandidate(result, out var workbook);
+        if (request.SaveToMemory)
+            await services.GetRequiredService<CouncilLearningCandidateService>()
+                .ObserveWorkbookProposalAsync(request, result, accepted, cancellationToken).ConfigureAwait(false);
+        if (!accepted)
         {
             logger.LogInformation("Goal {GoalId} did not yield a structured workbook candidate to submit for review.", checkpoint.GoalId);
             return false;
         }
 
+        if (!workbookPolicy.TryBindWorksheetName(context.RootElement, workbook, out var boundWorkbook))
+        {
+            logger.LogWarning("Goal {GoalId} has an invalid exact worksheet name. No approval was requested.", checkpoint.GoalId);
+            return false;
+        }
+        workbook = boundWorkbook;
         var requestedTitle = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookTitle");
         var title = string.IsNullOrWhiteSpace(requestedTitle) ? workbook.GetProperty("sheetName").GetString() : requestedTitle;
         var ambient = services.GetRequiredService<IAmbientLocalGptContext>();

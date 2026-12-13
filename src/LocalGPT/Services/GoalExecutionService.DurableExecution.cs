@@ -324,7 +324,7 @@ public sealed partial class GoalExecutionService
                 if (approvalGatedDelivery)
                 {
                     var approvals = await ObserveApprovalGatedRequestsAsync(checkpoint, councilResult.RunId, cancellationToken).ConfigureAwait(false);
-                    if (approvals.Count == 0 && await RequestWorkbookHandoffAsync(checkpoint, councilResult, cancellationToken).ConfigureAwait(false))
+                    if (approvals.Count == 0 && await RequestWorkbookHandoffAsync(checkpoint, request.CouncilRequest, councilResult, cancellationToken).ConfigureAwait(false))
                         approvals = await ObserveApprovalGatedRequestsAsync(checkpoint, councilResult.RunId, cancellationToken).ConfigureAwait(false);
                     receipt.Evidence.AddRange(approvals);
                 }

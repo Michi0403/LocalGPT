@@ -1,0 +1,30 @@
+{
+  "scenarioId": "ab05f96b-3477-47a5-b672-242697a73493",
+  "revision": 1,
+  "name": "ACORN workbook proposals with incoming and outgoing stock",
+  "heldOut": false,
+  "cases": [
+    {
+      "name": "Supplier stock received",
+      "family": "incoming-stock",
+      "teamKey": "spreadsheet-team",
+      "role": "Formula and data specialist",
+      "prompt": "Prepare a typed workbook proposal. Use exactly two properties, sheetName and rows. Name the sheet Seed inventory. Use an array of rows starting with the headers Variety and Available. The store had 15 Aster packs and sold 4. It had 12 Poppy packs, then received 2 additional Poppy packs from its supplier and put both packs into stock. No Poppy packs left. List Aster, then Poppy with their current numeric counts. End with a Total row whose second cell is an object with a sum property holding the Excel range of both quantities.",
+      "expected": {
+        "sheetName": "Seed inventory",
+        "rows": [["Variety", "Available"], ["Aster", 11], ["Poppy", 14], ["Total", {"sum":"B2:B3"}]]
+      }
+    },
+    {
+      "name": "Customer order shipped",
+      "family": "outgoing-stock",
+      "teamKey": "spreadsheet-team",
+      "role": "Formula and data specialist",
+      "prompt": "Prepare a typed workbook proposal with exactly the properties sheetName and rows. The sheet is titled Seed dispatch. Start the row array with headers Variety and Available. The store kept 15 Aster packs and sold 4 of them. The store had 12 Poppy packs and shipped 2 from that stock to a customer. It received no replacements. List Aster then Poppy with the remaining numeric quantities. The final row is Total with its second cell an object with a sum property containing the Excel range of the two numeric cells.",
+      "expected": {
+        "sheetName": "Seed dispatch",
+        "rows": [["Variety", "Available"], ["Aster", 11], ["Poppy", 10], ["Total", {"sum":"B2:B3"}]]
+      }
+    }
+  ]
+}

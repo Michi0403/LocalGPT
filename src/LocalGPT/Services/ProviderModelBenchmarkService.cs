@@ -242,6 +242,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
 
         try
         {
+            if (request.OwnLiveSession && request.LiveSessionStarted is { } notifyStarted)
+                await notifyStarted(report.RunId).ConfigureAwait(false);
+
             var plannedProfiles = targets.ToDictionary(target => target.SelectionKey,
                 target => BuildProfiles(target, request, maxProfiles, maximumContext, maximumOutput),
                 StringComparer.OrdinalIgnoreCase);

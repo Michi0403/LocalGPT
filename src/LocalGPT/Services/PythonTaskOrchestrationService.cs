@@ -156,6 +156,11 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
             {
                 Start(job);
                 var result = await embedded.ExecuteAsync(request, job.Cancellation.Token).ConfigureAwait(false);
+                if (result.Metadata.GetValueOrDefault("executionMode") == "managed-python-process")
+                {
+                    lock (gate)
+                        job.Snapshot.Lane = "managed-python-process";
+                }
                 Complete(job, result.Succeeded ? "Completed" : result.Status, result.Succeeded);
                 // Return the monitoring identifier so the UI / calling AI can inspect the same job.
                 result.JobId = job.Snapshot.JobId;

@@ -233,7 +233,11 @@ public sealed partial class LocalAiRuntimeService(
             var deviceName = result.Metadata.GetValueOrDefault("device_name", string.Empty);
             var backendLabel = string.IsNullOrWhiteSpace(backend) || backend.Equals(device, StringComparison.OrdinalIgnoreCase) ? device : $"{backend}/{device}";
             status.DeviceSummary = string.IsNullOrWhiteSpace(deviceName) ? backendLabel : $"{backendLabel} · {deviceName}";
-            status.Message = result.Succeeded ? "Embedded Python.NET runtime probe completed." : result.Message;
+            status.Message = result.Message;
+            if (result.Succeeded)
+                status.Message = result.Metadata.GetValueOrDefault("executionMode") == "managed-python-process"
+                    ? "Managed Python worker probe completed. macOS requires this interpreter to run in its own process."
+                    : "Embedded Python.NET runtime probe completed.";
             status.SetupGuidance = status.RestartRequired
                 ? GetRuntimeSetupGuidance(status)
                 : result.Succeeded && !string.Equals(device, "cpu", StringComparison.OrdinalIgnoreCase)

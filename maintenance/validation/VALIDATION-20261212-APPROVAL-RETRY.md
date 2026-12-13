@@ -1,0 +1,30 @@
+# Paired approvals and workbook delivery on Apple silicon
+
+12 December 2026. Installed LocalGPT 8.4.0 and PublisherStudio 5.3.0 stayed running throughout this check. Candidate source was compiled separately on the external SSD. All installed actions used the ordinary user interface. The checks of task, approval and recovery records were read-only.
+
+## Installed user journey
+
+- The linked peer answered a 1-Wire 2.1 ping and reported 269 capabilities. The earlier saved web address was stale. The installed peer identity and trust settings were left in place. A live ping alone cannot prove renewal.
+- The owner authorized Codex tester to handle the test reviews. The first pinned Whisper and corrected workbook decisions each consumed one approval. Their notes identify Codex tester, but 8.4.0 attributed both to the previously saved name, Human User. The profile field contained an unsaved edit. Both records have been preserved.
+- The Whisper installer completed once. The Local AI runtimes inventory showed `openai/whisper-tiny` at revision `169d4a4341b33bc18d8881c4b69c2e104e1cc0af`, transformers-asr, with custom code disabled. This coexists with a separate moving `main` installation. The managed Python 3.14 environment contained torch 2.15.0, peft 0.22.0 and transformers 5.26.0. The installed runtime probe still failed before starting embedded CPython. The loader explicitly reported different Team IDs. See the [earlier signed managed-worker test](VALIDATION-20261212-ARM64-RENEWAL.md) for the fallback included in this branch.
+- The original corrected workbook passed LocalGPT review, reached PublisherStudio and received one explicit creation approval. The editor had unregistered. PublisherStudio showed a green approval toast and logged a failed operation with zero open editors. No workbook was created.
+- After restoring the named QA publication, the first retry returned all requested cells but removed the space from the worksheet name. That request was left pending. The second retry matched the target, worksheet name, header, two numeric cells and sum. Its decision was recorded under the saved Codex tester name. The original participant name was restored with participation disabled. The editor tab had gone into standby and the original session had unregistered again. The second approved creation failed too. Neither failed approval was reused.
+- With the same QA editor kept in front while the Council ran, the next request passed both one-use reviews. LocalGPT recorded Codex tester, and the original profile was restored. PublisherStudio showed the new spreadsheet in the named publication on page 1. LocalGPT recorded a successful PublisherDocumentCreationOutcome and Goal state Completed. The installed PublisherStudio File menu saved the native publication and reopened it from the SSD. The selected layer was again a spreadsheet, with the original title and accent layers retained.
+- Independent readback of that saved file found one spreadsheet object with the identity in the Goal receipt. The 3,445-byte XLSX passed ZIP integrity checks. Its SHA-256 matched the receiver result, `d238487c046ccc2882a8374aff08b41058f4f35ffca35553c60867292ed45b17`. The only sheet was `Seed inventory`. The eight cells contained Variety, Available, Aster, 11, Poppy, 14, Total and `SUM(B2:B3)` with cached value 25. The native publication SHA-256 was `912f896a64e00a7cc0e8d88741019d46478404d53c45b40642d237b5bdc23d7e`.
+- This result used an explicit exact-cell request and a fresh session. It demonstrates delivery and persistence on the installed pair. It does not establish improved model reasoning, autonomous recovery, or end-to-end trained audio delivery.
+
+## Candidate regression checks
+
+| Candidate | Check | Outcome |
+| --- | --- | --- |
+| LocalGPT 8.4.2 | Release application compile, documentation generation disabled | Passed with four existing nullable warnings. Eight Hyperlight guests and WABT verified for osx-arm64. |
+| LocalGPT 8.4.2 | NutsCaseAccounting and CouncilLearning | Passed stale reviewer refusal, independent reviewer diagnostics, interrupted cases, format and content gaps, Whisper scoring, optional name binding and consent-scoped proposal attribution. |
+| LocalGPT 8.4.2 | OneWireInteraction, normal and workbook goal recovery | Both passed. Included saved-key renewal and invalid MFA, fingerprint, revocation and changed approval checks. The first run exposed a disposed service provider at logger shutdown. Repeating after the fix persisted the final marker exactly once in both profiles without a logger shutdown error. |
+| [PublisherStudio 5.3.2](https://github.com/Michi0403/BlazorPublisher/commit/daf5118ac44ec1a6ddb224b11ea78c4188581982) | NativeDelivery Release compile with web project, documentation generation disabled | Passed without warnings. |
+| PublisherStudio 5.3.2 | NativeDelivery across independent processes | Passed exact-name capability negotiation, unavailable editor warning, notification outcomes, native workbook creation, byte and formula checks, interrupted save and receipt recovery, transcript Story and image reopen, duplicate replay and 30-day saved-trust renewal. |
+
+## Remaining gates
+
+At 12:25 UTC the live run had 3,188 of 56,800 scored cases and one in progress. There were 1,162 correct, 1,906 wrong answers, 102 repetitions stopped, 13 provider failures and 5 timeouts. The separate workbook evaluation remains at 43 exact results out of 320. These are development observations.
+
+The two candidates have not been installed over the active apps. Rerun the exact sheet field, editor sleep warning, tester attribution, MFA renewal and signed trained transcript through save and reopen on the installed candidates. Qualify trained image, speech and video outcomes independently. Keep the [ongoing NUTS results](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md), proposal quality, native delivery and independent learned-policy lift separate. Full packaging, native signing and final checks for these exact versions precede any release decision. [Peer build distribution](../../docs/architecture/peer-builds-plan.md) is a later design.

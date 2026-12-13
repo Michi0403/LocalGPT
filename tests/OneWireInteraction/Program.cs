@@ -3,6 +3,11 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LocalGPT.Interfaces;
+using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.Logging;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using LocalGPT.WireProtocol;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,6 +48,7 @@ await using var app = LocalGPT.Program.BuildWebApp([]);
 if (workbookRecoveryOnly)
 {
     await new WorkbookGoalRecovery().VerifyAsync(app.Services);
+    await CheckFinalLogAsync(app.Services);
     return 0;
 }
 var security = app.Services.GetRequiredService<IOneWireRuntimeSecurityService>();
@@ -58,6 +64,21 @@ var encodedSeed = QueryHelpers.ParseQuery(uri.Query)["secret"].ToString();
 var request = new OneWireTrustEstablishmentRequest { Ticket = ticket, MfaCode = Totp(encodedSeed), ValidForMinutes = 5 };
 if (!await security.EstablishTrustAsync(request))
     throw new InvalidOperationException("Fixture enrollment failed.");
+
+var originalTrust = (await security.GetTrustedPeersAsync()).Single();
+if (await security.RenewTrustAsync(ticket.PeerId, ticket.Fingerprint, "invalid", 10080) ||
+    await security.RenewTrustAsync(ticket.PeerId, new string('0', 64), Totp(encodedSeed), 10080))
+    throw new InvalidOperationException("Renewal accepted invalid MFA or a different key fingerprint.");
+if ((await security.GetTrustedPeersAsync()).Single().ValidUntilUtc != originalTrust.ValidUntilUtc)
+    throw new InvalidOperationException("Rejected renewal changed the saved expiry.");
+if (!await security.RenewTrustAsync(ticket.PeerId, ticket.Fingerprint, Totp(encodedSeed), 10080))
+    throw new InvalidOperationException("The saved binding could not be renewed without a new ticket.");
+var renewedTrust = (await security.GetTrustedPeersAsync()).Single();
+if (renewedTrust.ValidUntilUtc < DateTimeOffset.UtcNow.AddDays(6) ||
+    renewedTrust.MfaVerifiedUntilUtc != renewedTrust.ValidUntilUtc ||
+    renewedTrust.KeyAgreementPublicKey != originalTrust.KeyAgreementPublicKey ||
+    renewedTrust.SigningPublicKey != originalTrust.SigningPublicKey)
+    throw new InvalidOperationException("Seven-day renewal did not preserve the saved keys and update both expiries.");
 
 foreach (var (human, automatic, expected) in new[]
 {
@@ -90,7 +111,29 @@ Console.WriteLine("Passed four signed interaction modes. Changed approval reject
 await CouncilSpoolerShutdown.VerifyAsync(app.Services);
 await CouncilResultDisposition.VerifyAsync(app.Services);
 await new CouncilMemoryPreferences().VerifyAsync(app.Services, ticket.PeerId);
+if (!await security.RevokeTrustAsync(ticket.PeerId) ||
+    await security.RenewTrustAsync(ticket.PeerId, ticket.Fingerprint, Totp(encodedSeed), 10080))
+    throw new InvalidOperationException("Revoked trust could be restored by renewal.");
+Console.WriteLine("Passed saved-key 1-Wire renewal, seven-day validity, and rejection of invalid MFA, changed fingerprints and revoked trust.");
+await CheckFinalLogAsync(app.Services);
 return 0;
+
+static async Task CheckFinalLogAsync(IServiceProvider services)
+{
+    const string category = "QA.OneWire.FinalFlush";
+    var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(category);
+    var drain = services.GetServices<IHostedService>().OfType<DatabaseLoggerShutdown>().Single();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    var marker = Guid.NewGuid().ToString("N");
+    logger.LogWarning("Final test record {Marker}", marker);
+    await drain.StopAsync(timeout.Token);
+    await drain.StopAsync(timeout.Token);
+    await using var db = await services.GetRequiredService<IDbContextFactory<LocalGptMemoryDbContext>>()
+        .CreateDbContextAsync(timeout.Token);
+    if (await db.ApplicationLogs.CountAsync(row => row.Category == category && row.Message.Contains(marker), timeout.Token) != 1)
+        throw new InvalidOperationException("The final queued record was missing or duplicated after shutdown.");
+    Console.WriteLine("Passed database logger final record persistence and repeated shutdown.");
+}
 
 static bool UnderProfile(string root, string path)
 {

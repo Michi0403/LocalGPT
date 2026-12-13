@@ -171,6 +171,9 @@ public sealed class ProviderModelBenchmarkRequest
     /// <value><see langword="true"/> for the historical standalone benchmark behavior; otherwise the caller owns live-session presentation and cancellation.</value>
     public bool OwnLiveSession { get; set; } = true;
 
+    /// <summary>Notifies the initiating UI after this standalone run is available for attachment.</summary>
+    internal Func<Guid, Task>? LiveSessionStarted { get; init; }
+
     // Embedded workers forward their evidence to the owner of the shared run archive.
     internal Action<ProviderModelBenchmarkReport>? CollectEvidence { get; init; }
 
@@ -579,7 +582,9 @@ public enum ProviderBenchmarkTaskFailure
     RepetitionStopped,
     ProviderHttpFailure,
     ProviderConnectionFailure,
-    ProviderFailure
+    ProviderFailure,
+    /// <summary>The visible answer did not supply the required JSON object. No content claim was evaluated.</summary>
+    InvalidResponseFormat
 }
 
 /// <summary>One actual subject request and its observed outcome before any same-case retry.</summary>

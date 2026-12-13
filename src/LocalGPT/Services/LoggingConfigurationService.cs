@@ -133,6 +133,7 @@ public sealed class LoggingConfigurationService(
 
             loggingBuilder.AddFilter<DatabaseLoggerProvider>((_, _) => true);
             services.AddSingleton<ILoggerProvider, DatabaseLoggerProvider>();
+            services.AddHostedService<DatabaseLoggerShutdown>();
             logger.LogInformation("Registered the optional database logger provider.");
         }
         catch (Exception exception)

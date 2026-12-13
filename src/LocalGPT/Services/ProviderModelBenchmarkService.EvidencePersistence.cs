@@ -150,6 +150,7 @@ public sealed partial class ProviderModelBenchmarkService
                 return recovered;
             }
             await RecoverUnlinkedTasksAsync(report, cancellationToken).ConfigureAwait(false);
+            nutsAssessment.AnnotateRoleEvidence(report, !string.IsNullOrEmpty(report.NutsHeldOutScenarioSha256));
             return report;
         }
         catch (Exception exception)

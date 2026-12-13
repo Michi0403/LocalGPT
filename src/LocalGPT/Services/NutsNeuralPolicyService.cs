@@ -79,9 +79,11 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             ? scope.EvaluatorRevision == SessionSandboxRunSnapshot.StdoutEvaluatorRevision
             : scope.EvaluatorRevision == "1" && scope.Evaluator is ("council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
                 or "council.dx-call.schema" or "council.artifact-source-plan.schema" or "council.source-repair.schema"
-                or "council.source-file.schema");
+                or "council.source-file.schema" or CouncilLearningCandidateService.WorkbookProposalEvaluator);
         if (string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) || !supportedEvaluator)
             throw new InvalidOperationException("Select a versioned Council evaluator and exact team and role.");
+        if (scope.Evaluator == CouncilLearningCandidateService.WorkbookProposalEvaluator && command.Action != "train")
+            throw new InvalidOperationException("Workbook proposal evidence supports candidate training. Qualification requires independent workbook delivery outcomes.");
         var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
         object outcome = command.Action switch
         {

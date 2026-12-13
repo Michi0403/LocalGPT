@@ -81,6 +81,9 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
     /// <summary>Recorded, deterministic negative verdicts.</summary>
     public int IncorrectTaskCount => MeasurableTaskCount - CorrectTaskCount;
 
+    /// <summary>Subset of failed cases with an explicit negative JSON format check, including older receipts.</summary>
+    public int InvalidFormatTaskCount { get; }
+
     /// <summary>Cases stopped by a recorded cancellation.</summary>
     public int CancelledTaskCount { get; }
 
@@ -201,6 +204,8 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
                 MeasurableTaskCount++;
                 if (disposition == ProviderBenchmarkCaseDisposition.Passed)
                     CorrectTaskCount++;
+                else if (task.NutsResponseFormatValid == false || task.Failure == ProviderBenchmarkTaskFailure.InvalidResponseFormat)
+                    InvalidFormatTaskCount++;
             }
             else if (disposition == ProviderBenchmarkCaseDisposition.Blocked)
             {

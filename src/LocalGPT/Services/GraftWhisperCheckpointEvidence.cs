@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace LocalGPT.Services;
 
 internal sealed class GraftWhisperCheckpointEvidence(GraftImageLoraDeploymentStore files)
@@ -24,4 +26,33 @@ internal sealed class GraftWhisperCheckpointEvidence(GraftImageLoraDeploymentSto
         }
         return receipts;
     }
+
+    internal GraftWhisperComparison Compare(JsonObject verification, int clips)
+    {
+        var baseline = Measure(verification["baseline"]);
+        var adapted = Measure(verification["adapted"]);
+        if (baseline.Words != adapted.Words)
+            throw new InvalidOperationException("Whisper reported different reference word counts for the same held-out split.");
+        return new(clips, baseline.Words, baseline.Errors, adapted.Errors);
+
+        (int Words, int Errors) Measure(JsonNode? value)
+        {
+            // Insertions can legitimately drive word error rate above one.
+            if (clips is < 1 or > 16 || value is not JsonObject row ||
+                row["examples"] is not JsonValue count || !count.TryGetValue<int>(out var examples) || examples != clips ||
+                row["reference_words"] is not JsonValue reference || !reference.TryGetValue<int>(out var words) || words < clips ||
+                row["word_errors"] is not JsonValue mistakes || !mistakes.TryGetValue<int>(out var errors) || errors < 0 ||
+                row["word_error_rate"] is not JsonValue rate || !rate.TryGetValue<double>(out var wer) ||
+                !double.IsFinite(wer) || wer < 0 || Math.Abs(wer - (double)errors / words) > 1e-12)
+                throw new InvalidOperationException("Whisper returned missing or inconsistent held-out word error measurements.");
+            return (words, errors);
+        }
+    }
+}
+
+/// <summary>Paired held-out measurements. A lower error count alone cannot qualify an adapter for deployment.</summary>
+internal sealed record GraftWhisperComparison(int Clips, int ReferenceWords, int BaseErrors, int AdapterErrors)
+{
+    public int ErrorsAvoided => BaseErrors - AdapterErrors;
+    public string WordErrorTrend => ErrorsAvoided switch { > 0 => "Improved", < 0 => "Regressed", _ => "Unchanged" };
 }
