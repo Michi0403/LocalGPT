@@ -121,6 +121,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             scenarioTasks = nutsAssessment.CreateTasks(scenario);
             await nutsAssessment.ValidateRolesAsync(scenario, cancellationToken).ConfigureAwait(false);
         }
+        // A new plan owns its lease until the last terminal write, across processes as well as circuits.
+        using var directWriter = scenario is not null && request.CollectEvidence is null
+            ? OpenDirectWriter(report.RunId, creating: true) : null;
         var requestedTargets = request.Targets
             .Where(model => model is not null && !string.IsNullOrWhiteSpace(model.ModelName))
             .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
@@ -130,6 +133,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             requestedTargets.Concat(request.CouncilReviewers),
             cancellationToken).ConfigureAwait(false);
         var targets = requestedTargets.Where(model => model.SupportsBenchmark).ToList();
+        if (directWriter is not null)
+            report.DirectRouteRevisions = targets.Where(t => !string.IsNullOrWhiteSpace(t.RevisionDigest))
+                .ToDictionary(t => t.SelectionKey, t => t.RevisionDigest, StringComparer.Ordinal);
         report.RequestedTargets = requestedTargets.Select(model => model.SelectionKey).ToList();
         report.EffectiveTargets = targets.Select(model => model.SelectionKey).ToList();
         report.BlockedTargets = requestedTargets.Where(model => !model.SupportsBenchmark).Select(model => model.SelectionKey).ToList();

@@ -345,7 +345,10 @@ namespace LocalGPT.Services
     /// <param name="ContextTokens">Context tokens value supplied to the provider model benchmark operation and used when producing its result.</param>
     /// <param name="OutputTokens">Output tokens value supplied to the provider model benchmark operation and used when producing its result.</param>
     /// <param name="OllamaNumGpu">Ollama num gpu value supplied to the provider model benchmark operation and used when producing its result.</param>
-    private sealed record BenchmarkProfile(string Name, int ContextTokens, int OutputTokens, int? OllamaNumGpu);
+    private sealed record BenchmarkProfile(string Name, int ContextTokens, int OutputTokens, int? OllamaNumGpu)
+    {
+        internal bool IsContinuation { get; init; }
+    }
 
     }
 }

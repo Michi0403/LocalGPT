@@ -1,7 +1,7 @@
-# LocalGPT 8.6.0 test candidate
+# LocalGPT 8.6.1 test candidate
 
-Use the Ubuntu and Plesk operations Council to request a pinned SSH check or a verified SFTP transfer. Every network operation needs a separate Inbox decision. The new read-only website runs as a separate .NET 10 application with DevExpress, release links, news, change history and DocFX.
+Benchmark Council can now recover missing direct NUTS measurements on one original Ollama route. Preview the remaining work, then explicitly confirm either missing cases or operational retries. An active or ambiguous parent stays protected. New results keep their own run IDs and do not change original scores.
 
-This candidate does not configure hosts, publish a site, issue a public release or change the installed benchmark.
+The [8.6.0 SSH and website tools](docs/guide/managed-ssh.md) remain opt-in. The installed benchmark continues on its original application.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.6.0.md) · [Operator guide](docs/guide/managed-ssh.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md)
+[Changes](maintenance/changelogs/CHANGELOG-v8.6.1.md) · [Continuation guide](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md)

@@ -121,13 +121,14 @@ namespace LocalGPT.Services
                     {
                         taskResult.AttemptCount++;
                         attempts.Add(new(taskResult.AttemptCount, attemptStartedUtc, 0, null, null, Completed: false));
+                        // Persist the attempt before a provider can see the call, including after a cold restart.
+                        if (string.IsNullOrEmpty(await SaveTaskEvidenceAsync().ConfigureAwait(false)))
+                            throw new IOException("Cannot record the benchmark attempt before dispatch.");
                         await using var updates = client.GetStreamingResponseAsync(
                             messages,
                             new ChatOptions { MaxOutputTokens = profile.OutputTokens, Temperature = 0f },
                             attemptCts.Token).GetAsyncEnumerator(attemptCts.Token);
                         var next = updates.MoveNextAsync();
-                        // Preserve the started call if the process exits while the provider is still streaming.
-                        await SaveTaskEvidenceAsync().ConfigureAwait(false);
                         while (await next.ConfigureAwait(false))
                         {
                             var update = updates.Current;
@@ -321,6 +322,10 @@ namespace LocalGPT.Services
                 taskResult.ProviderTraceTruncated = traceTruncated;
                 taskResult.EvidenceArtifactId = await SaveTaskEvidenceAsync().ConfigureAwait(false);
             }
+            if (profile.IsContinuation && (string.IsNullOrEmpty(taskResult.EvidenceArtifactId) ||
+                taskResult.Failure is ProviderBenchmarkTaskFailure.ProviderConnectionFailure or
+                ProviderBenchmarkTaskFailure.ProviderHttpFailure or ProviderBenchmarkTaskFailure.ProviderFailure))
+                break;
         }
 
         var successful = result.Tasks.Where(task => task.Succeeded).ToList();

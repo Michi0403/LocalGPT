@@ -18,7 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-internal sealed class BenchmarkFaultQualification(string directory)
+internal sealed partial class BenchmarkFaultQualification(string directory)
 {
     private readonly Type serviceType = typeof(ProviderModelBenchmarkService);
     private readonly ProviderModelReference model = new() { ModelName = "controlled-stream" };
@@ -26,6 +26,7 @@ internal sealed class BenchmarkFaultQualification(string directory)
     public async Task VerifyAsync()
     {
         VerifyReviewerDiagnostics();
+        await VerifyContinuationAsync();
         foreach (var (fault, failure, calls) in new[]
         {
             ("malformed", ProviderBenchmarkTaskFailure.InvalidResponseFormat, 1),
@@ -156,6 +157,8 @@ internal sealed class BenchmarkFaultQualification(string directory)
             "GetString" => "controlled",
             "GetInt" => args[0] switch
             {
+                "MinContextTokens" or "MinOutputTokens" => 1,
+                "MaxContextTokens" or "MaxOutputTokens" => 65536,
                 "ProviderStreamRepetitionMaximumBufferedCharacters" => 4096,
                 "ProviderStreamRepetitionMinimumAnalyzedTokens" or "ProviderStreamRepetitionMinimumObservedCharacters" => 16,
                 "ProviderStreamRepetitionMinimumPeriodicAgreementBasisPoints" or "ProviderStreamRepetitionMinimumLongPeriodAgreementBasisPoints" => 9500,
@@ -164,7 +167,7 @@ internal sealed class BenchmarkFaultQualification(string directory)
             },
             "GetJson" when method.ReturnType == typeof(ModelBenchmarkRuntimeParameters) => new ModelBenchmarkRuntimeParameters
             {
-                EvidenceStreamBufferBytes = 4096, MaximumTaskPromptEvidenceCharacters = 4096, MaximumResponseEvidenceCharacters = 4096,
+                MinimumSecondsPerCall = 1, MaximumSecondsPerCall = 120, EvidenceStreamBufferBytes = 4096, MaximumTaskPromptEvidenceCharacters = 4096, MaximumResponseEvidenceCharacters = 4096,
                 MaximumProviderTraceEvidenceCharacters = 4096, MaximumRepetitionRecoveryAttempts = 1, ResponsePreviewCharacters = 128
             },
             "GetJson" when method.ReturnType == typeof(ProviderModelRuntimeParameters) => new ProviderModelRuntimeParameters(),
@@ -181,8 +184,15 @@ internal sealed class BenchmarkFaultQualification(string directory)
             "Dispose" => null,
             _ => throw new InvalidOperationException(method.Name)
         });
-        var providers = FaultProxy.For<IProviderModelRuntimeService>((_, _) =>
-            fault == "missing" ? throw new FileNotFoundException("Missing fixture provider dependency.") : client);
+        var providers = FaultProxy.For<IProviderModelRuntimeService>((method, _) => method.Name switch
+        {
+            "GetCandidatesAsync" => Task.FromResult<IReadOnlyList<MultiModelCouncilModelCandidate>>(
+                routePresent ? [new(model.ModelName, model.ProviderName, model.Endpoint, true, true, true, null) { RevisionDigest = routeRevision }] : []),
+            "InspectSelectedModelCapabilitiesAsync" => Task.CompletedTask,
+            "CreateChatClient" when fault == "missing" => throw new FileNotFoundException("Missing fixture provider dependency."),
+            "CreateChatClient" => client,
+            _ => throw new InvalidOperationException(method.Name)
+        });
         var service = new ProviderModelBenchmarkService(providers, null!, null!, FaultProxy.For<ICouncilLiveSessionService>((_, _) => null),
             null!, catalog, config, text, runtime, new NutsBenchmarkAssessment(null!, providers, NullLogger<NutsBenchmarkAssessment>.Instance),
             NullLogger<ProviderModelBenchmarkService>.Instance);
@@ -192,6 +202,13 @@ internal sealed class BenchmarkFaultQualification(string directory)
 
     private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(string fault, [EnumeratorCancellation] CancellationToken token)
     {
+        if (fault == "continuation")
+        {
+            continuationCalls++;
+            if (interruptAfterFirst) throw new HttpRequestException("Temporary fixture outage.");
+            yield return new ChatResponseUpdate(ChatRole.Assistant, "{\"sum\":15}");
+            yield break;
+        }
         if (fault is "http" or "connection")
         {
             using var server = new TcpListener(IPAddress.Loopback, 0);

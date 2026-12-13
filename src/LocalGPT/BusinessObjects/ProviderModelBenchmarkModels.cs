@@ -263,6 +263,12 @@ public sealed class ProviderModelBenchmarkFunctionRequest
 /// </summary>
 public sealed class ProviderModelBenchmarkReport
 {
+    /// <summary>Installed revisions recorded under the direct writer lease. Absent for older plans.</summary>
+    public Dictionary<string, string>? DirectRouteRevisions { get; set; }
+
+    /// <summary>Maps this isolated continuation to the original profile and task ordinals.</summary>
+    public DirectBenchmarkParent? DirectParent { get; set; }
+
     /// <summary>The bounded progress transcript retained at the end of a standalone benchmark.</summary>
     public string? LiveTranscript { get; set; }
 

@@ -267,3 +267,15 @@ For a new MLX text training attempt, compare `baseline_eval_loss` and `eval_loss
 Check `AdapterVerification` in the attempt’s `provenance.json` for the example count, scored token count, fingerprints and both scores. The `mlx-chat-completion-v1` evaluator requires every validation example to fit. If an example is too long, review the sequence limit or shorten the example before preparing a new attempt.
 
 Training progress can show a different value because the last validation may precede the final update. Older attempts retain their original readings. To judge improvement, run the base and adapter on independent tasks and check their actual answers. Training completion grants no permission to activate the adapter.
+
+## Continue postponed direct NUTS cases
+
+Use **Benchmark Council** for a saved direct NUTS run. Select exactly one original installed Ollama route. Load the original scenario in **NUTS role assessment**, open **Continue postponed direct cases**, and enter the parent run ID. Preview checks model availability and the plan, scenario and receipt identities. It sends no benchmark cases.
+
+- **Preview missing cases** finds work without a receipt. A completed answer remains final even when its grade was wrong.
+- **Preview operational retries** selects recorded provider failures, timeouts and cancellations for an explicit new attempt. A retry can incur additional compute costs.
+- An unfinished attempt is uncertain. Inspect the original evidence before deciding how to handle it. Neither option repeats it.
+
+Check the model revision, plan digest, timeout and case count. Confirm the selected operation. Each case gets one call at its saved context, output and GPU settings. Host errors stop further dispatch. After cancellation or a restart, preview the same parent again. The service rechecks the approved state, acquires an exclusive writer lease and creates separate child runs with mappings to the original task positions. Keep the entire private BenchmarkEvidence directory, including its Continuations subdirectory, together when backing up.
+
+A legacy parent without a writer lease needs its terminal report. If the original model revision was unavailable, the panel labels that gap. Keep measurements separate. Child runs do not alter original scores, role assignments, presets or learning policy.

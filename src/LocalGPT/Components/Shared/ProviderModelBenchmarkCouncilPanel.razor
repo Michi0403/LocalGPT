@@ -39,6 +39,30 @@
         </DxCheckBox>
         <NutsBenchmarkScenarioEditor @ref="scenarioEditor" InitialJson="@nutsScenarioJson" Disabled="@isBusy"
                                      SaveDefault="@SaveDefaultNutsScenarioAsync" SaveStatus="@scenarioSaveStatus" />
+        <details>
+            <summary>Continue postponed direct cases</summary>
+            <p>Select one original Ollama model and load the original scenario above. Preview checks the installed revision and saved evidence. Choose missing cases or a separate retry of recorded operational failures.</p>
+            <label>Original direct benchmark run ID
+                <DxTextBox @bind-Text="continuationId" Enabled="@(!isBusy)" />
+            </label>
+            <DxButton Enabled="@(!isBusy && Models.Count == 1)" Click="@(() => ContinueCasesAsync(false))">Preview missing cases</DxButton>
+            <DxButton Enabled="@(!isBusy && Models.Count == 1)" Click="@(() => ContinueCasesAsync(false, true))">Preview operational retries</DxButton>
+            @if (continuationPreview is { } preview)
+            {
+                <p>@preview.Route · revision <code>@preview.Revision</code></p>
+                <p>@preview.Missing missing · @preview.Ambiguous uncertain · @preview.OperationalFailures completed operational failures · @preview.TimeoutSeconds seconds per call</p>
+                <p>Original run <code>@preview.Parent</code> · plan SHA-256 <code>@preview.PlanSha256</code></p>
+                @if (!preview.OriginalRevisionKnown)
+                {
+                    <p>The original model revision was not recorded. New measurements stay separate from the original scores.</p>
+                }
+                <p>One call per selected case at its original settings. Graded and uncertain calls stay untouched. No training or preset changes.</p>
+                <DxButton Enabled="@(!isBusy && Models.Count == 1 && preview.Calls > 0)" Click="@(() => ContinueCasesAsync(true, preview.RetryOperational))">
+                    Confirm and @(preview.RetryOperational ? "retry operational failures" : "run missing cases") (@preview.Calls calls)
+                </DxButton>
+            }
+            <p role="status">@continuationStatus</p>
+        </details>
         <label>Held-out reviewer qualification run ID (optional)
             <DxTextBox @bind-Text="nativeQualificationId" />
         </label>
@@ -430,6 +454,56 @@
         finally
         {
             isBusy = false;
+        }
+    }
+
+    private string continuationId = string.Empty;
+    private string continuationStatus = string.Empty;
+    private DirectBenchmarkPreview? continuationPreview;
+
+    private async Task ContinueCasesAsync(bool confirmed, bool retryOperational = false)
+    {
+        if (isBusy || Models.Count != 1) return;
+        var reviewed = confirmed ? continuationPreview : null;
+        continuationPreview = null;
+        if ((confirmed && reviewed is null) || !Guid.TryParse(continuationId, out var parent) || parent == Guid.Empty)
+        {
+            continuationStatus = "Enter the original run ID and preview its remaining work.";
+            return;
+        }
+        var route = Models[0].SelectionKey;
+        using var cancellation = new CancellationTokenSource();
+        benchmarkCts = cancellation;
+        isBusy = true;
+        continuationStatus = confirmed ? "Checking the reviewed work before dispatch…" : "Reconciling this route with the saved plan…";
+        try
+        {
+            var scenario = GetEditedScenario();
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var service = (ProviderModelBenchmarkService)scope.ServiceProvider.GetRequiredService<IProviderModelBenchmarkService>();
+            var result = await service.ContinueDirectAsync(parent, scenario, route, maxSeconds, retryOperational, reviewed, cancellation.Token);
+            if (isDisposed) return;
+            if (confirmed)
+                continuationStatus = $"Saved {result.Children.Length - reviewed!.Children.Length} separate child runs. Preview again to check remaining cases.";
+            else
+            {
+                continuationPreview = result;
+                continuationStatus = $"{result.Children.Length} previous child runs reconciled. No tasks sent.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            continuationStatus = "Stopped. Preview again to recover saved progress.";
+        }
+        catch (Exception error)
+        {
+            Logger.LogWarning("Direct continuation {RunId} stopped ({ExceptionType}).", parent, error.GetType().Name);
+            continuationStatus = "No further cases sent. Check the original scenario, inactive run, saved evidence and exact installed model revision, then refresh.";
+        }
+        finally
+        {
+            isBusy = false;
+            benchmarkCts = null;
         }
     }
 
