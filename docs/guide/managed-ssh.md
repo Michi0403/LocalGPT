@@ -78,6 +78,20 @@ Use [Plesk's local repository workflow](https://docs.plesk.com/en/administrator-
 
 Use a separate ASP.NET Core 10 host for the public site. Verify `Microsoft.AspNetCore.App 10.x` on the target and configure the application root to the selected publish directory, the document root to its `wwwroot` child and startup to `LocalGPT.Public.dll`. Preserve the previous working build and keep unrelated domains untouched. Check HTTPS, the version, a download, DocFX and the read-only HTTP policy after an authorized restart.
 
+### Stage a paired website in Plesk File Manager
+
+When the subscription has no SFTP access, upload the reviewed ZIP to an empty versioned directory outside every document root. Extract there with overwriting disabled. Check for both catalogs, both DocFX archives, `LocalGPT.Public.dll`, its runtime configuration and the `wwwroot` folder. Keep the prior directory and hosting settings for rollback.
+
+Confirm the .NET 10 runtime and application routing on the dedicated subdomain before switching its public directory. If Plesk requires direct nginx hosting, check the effect of retiring Apache rules on that subdomain with the operator first. Leave the existing website and mail services alone. In the .NET extension use the versioned directory as the application root, `LocalGPT.Public.dll` as the entry point, and only its `wwwroot` child as the document root. An inactive ASP.NET application has no static homepage in that directory.
+
+After activation, run the following from the source checkout. Use the local `webapp` folder created by the packaging script for this exact release. Replace the example origin with the authorized HTTPS origin.
+
+```sh
+dotnet run --project tests/PublicSite/PublicSite.csproj -c Release -- --check-paired /private/deployments/release/webapp https://products.example.org/
+```
+
+The check reads both product pages, matches each download link and hash on the same card, compares seven guide and API pages with the two archives, and verifies the icon and stylesheet. It follows no redirects and downloads no installers. For a local trial, supply the loopback origin of the packaged server. If activation or verification fails, restore the previous application, routing and document root, then verify the previous page over HTTPS.
+
 ### Select and recover
 
 On Ubuntu the separate deployment utility runs under a restricted identity with a dedicated directory layout. Install the trusted utility binaries in `/srv/localgpt-site/bin` with the .NET 10 runtime at `/usr/bin/dotnet`. Keep `incoming`, `approved` and `releases` as real directories beside `bin`. Only the transfer account writes to incoming. Only the independent reviewer writes to approved. Only the selector writes to releases. Grant the web account read access solely to the selected content. Use a host-side command restriction to limit each identity to its purpose.

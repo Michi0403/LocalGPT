@@ -1,0 +1,79 @@
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+internal sealed class PairedReleaseCheck
+{
+    // Use fixed public paths. Do not follow redirects, forward cookies, or fetch installer URLs.
+    internal async Task VerifyAsync(string release, string origin)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var address) ||
+            !(address.Scheme == "https" || address is { Scheme: "http", IsLoopback: true }) ||
+            address.UserInfo.Length != 0 || address.PathAndQuery != "/" || address.Fragment.Length != 0)
+            throw new ArgumentException("Supply an HTTPS site origin or HTTP loopback with no credentials, path or query.");
+        using var client = new HttpClient(new HttpClientHandler
+        {
+            AllowAutoRedirect = false, UseCookies = false, UseProxy = false, AutomaticDecompression = DecompressionMethods.All
+        })
+        {
+            BaseAddress = address, Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 4 * 1024 * 1024
+        };
+
+        async Task<byte[]> Read(string path, string media)
+        {
+            using var response = await client.GetAsync(path);
+            if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentType?.MediaType != media)
+                throw new InvalidDataException($"Incorrect response for {path} (HTTP {(int)response.StatusCode}).");
+            return await response.Content.ReadAsByteArrayAsync();
+        }
+
+        foreach (var publisher in new[] { false, true })
+        {
+            var prefix = publisher ? "/publisherstudio" : "";
+            var product = publisher ? "PublisherStudio" : "LocalGPT";
+            var page = Encoding.UTF8.GetString(await Read(publisher ? prefix : "/", "text/html"));
+            if (!page.Contains($"Get {product}") || !page.Contains("dxbl-gridlayout") ||
+                !page.Contains($"href=\"{prefix}/docs/\"") || !page.Contains("articles/localgpt-and-onewire.html") ||
+                !page.Contains("Project news") || !page.Contains("Changelog"))
+                throw new InvalidDataException($"Missing product or guide on {product}.");
+            using var catalog = JsonDocument.Parse(await File.ReadAllBytesAsync(
+                Path.Combine(release, publisher ? "publisherstudio.json" : "catalog.json")));
+            var downloads = catalog.RootElement.GetProperty("downloads");
+            var cards = page.Split("<article class=\"download\">").Skip(1).Select(part => part.Split("</article>")[0]).ToArray();
+            if (downloads.GetArrayLength() == 0 || cards.Length != downloads.GetArrayLength())
+                throw new InvalidDataException($"Unexpected download count on {product}.");
+            foreach (var asset in downloads.EnumerateArray())
+            {
+                var link = asset.TryGetProperty("mirror", out var mirror) && mirror.ValueKind == JsonValueKind.String
+                    ? mirror.GetString() : prefix + "/downloads/" + asset.GetProperty("name").GetString();
+                var target = $"href=\"{WebUtility.HtmlEncode(link)}\"";
+                var hash = $"<code>{asset.GetProperty("sha256").GetString()}</code>";
+                if (cards.Count(card => card.Contains(target) && card.Contains(hash)) != 1)
+                    throw new InvalidDataException($"Wrong download link or digest on {product}.");
+            }
+            using var archive = ZipFile.OpenRead(Path.Combine(release, publisher ? "publisherstudio-docfx.zip" : "docfx.zip"));
+            string[] pages = publisher
+                ? ["index.html", "api/index.html", "articles/getting-started.html", "articles/localgpt-and-onewire.html"]
+                : ["index.html", "api/index.html", "guide/getting-started.html"];
+            foreach (var name in pages)
+            {
+                var path = prefix + "/docs/" + (name == "index.html" ? "" : name);
+                var body = await Read(path, "text/html");
+                var entry = archive.GetEntry(name);
+                if (entry?.Length != body.Length) throw new InvalidDataException($"Different documentation at {path}.");
+                await using var input = entry.Open();
+                if (!(await SHA256.HashDataAsync(input)).SequenceEqual(SHA256.HashData(body)))
+                    throw new InvalidDataException($"Different documentation at {path}.");
+            }
+            Console.WriteLine($"Passed {product} with {downloads.GetArrayLength()} downloads and {pages.Length} DocFX pages.");
+        }
+        foreach (var (asset, type) in new[] { ("site.css", "text/css"), ("icon.png", "image/png") })
+        {
+            var bytes = await File.ReadAllBytesAsync(Path.Combine(release, "wwwroot", asset));
+            if (!(await Read("/" + asset, type)).SequenceEqual(bytes)) throw new InvalidDataException($"Wrong {asset}.");
+        }
+        Console.WriteLine("Passed stylesheet and icon readback.");
+    }
+}

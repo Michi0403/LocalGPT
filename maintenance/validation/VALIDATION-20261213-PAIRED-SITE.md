@@ -9,4 +9,10 @@ This release changes the separate website, packaging, operator instructions and 
 - The independent test harness passed same-name download isolation, wrong-project link rejection, public GET and HEAD, write refusal, byte ranges, private file exclusions, local digest checks, approved release selection and rollback, and unsafe archive rejection.
 - The combined ZIP was 53,607,784 bytes with digest `AB9D625CFDDA63B80C15856107E5BB49323841073FB596794C8E5BDE3593974E`. Its 189 entries matched the locally staged deployment Git tree byte for byte. This checksum belongs to that specific build. ZIP timestamps may change when rebuilding.
 
+### Paired release check
+
+The [read-only check](../../docs/guide/managed-ssh.md#stage-a-paired-website-in-plesk-file-manager) verified the combined package on loopback. It matched each of the 14 installer links to its digest on the same card and compared seven DocFX documents, the stylesheet and icon to the actual build. Substituting incorrect hashes in a disposable reference catalog returned a failure. The separate public site and selector regression tests passed again.
+
+The combined release was staged and extracted privately with replacement disabled. The hosting panel accepted the application root and startup DLL. It reported a routing prerequisite for enabling .NET. The inactive document root returned HTTP 403, so the prior document root was restored and its original page verified over HTTPS. Activation, host runtime compatibility and independent public readback remain outstanding. Keep the separately hosted primary application and mail configuration intact.
+
 See [deployment instructions](../../docs/guide/managed-ssh.md#manual-plesk-git-staging). Keep all site files outside the document root except for `wwwroot` contents. No production settings, keys or host identifiers are included here.

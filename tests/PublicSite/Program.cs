@@ -5,6 +5,18 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+if (args is ["--check-paired", var release, var origin])
+{
+    try { await new PairedReleaseCheck().VerifyAsync(release, origin); }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or UnauthorizedAccessException
+        or OperationCanceledException or ArgumentException or JsonException or KeyNotFoundException or InvalidOperationException)
+    {
+        Console.Error.WriteLine(ex is InvalidDataException ? ex.Message : $"Paired site verification failed ({ex.GetType().Name}).");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args.Length != 0 || OperatingSystem.IsWindows()) throw new ArgumentException("Run from the checkout root on Linux or macOS.");
 var temp = Directory.CreateTempSubdirectory("public-site-");
 try
