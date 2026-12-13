@@ -12,6 +12,23 @@ using LocalGPT.WireProtocol;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
+if (args is ["--learning-counts", var database])
+{
+    await using var db = QualificationDatabase.OpenReadOnly(database);
+    var observations = await db.CouncilLearningEvidence.LongCountAsync();
+    var graded = await db.CouncilLearningEvidence.LongCountAsync(x => x.Passed.HasValue);
+    var records = await db.NutsNeuralRecords.LongCountAsync();
+    var decisions = await db.CouncilLearningDecisions.LongCountAsync();
+    Console.WriteLine($"Observations {observations}, graded {graded}, neural records {records}, learning decisions {decisions}.");
+    return 0;
+}
+
+if (args is ["--handoff-suite", var workspace])
+{
+    await CouncilReviewRecovery.RunAsync(workspace);
+    return 0;
+}
+
 if (args.Length == 0)
 {
     var profile = Directory.CreateTempSubdirectory("localgpt-wire-test-");
@@ -44,7 +61,8 @@ var guestRevision = args is ["--guest-revision" or "--guest-revision-replay", _]
 var planningOutcome = args is ["--planning-outcome", _];
 var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-trial-decline" or "--draft-trial-declined"
     or "--handoff-review" or "--handoff-card" or "--handoff-resume" or "--handoff-refuse"
-    or "--handoff-used" or "--handoff-conflict", _];
+    or "--handoff-used" or "--handoff-conflict" or "--handoff-abort-action" or "--handoff-abort-feedback"
+    or "--handoff-retry", _];
 var graftWire = args is ["--graft-video-create" or "--graft-video-replay" or "--story-status-read" or "--story-status-replay", _];
 var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,

@@ -17,7 +17,8 @@ internal sealed partial class CouncilPlanningOutcome
         if (first ? previous != null || db.HumanCollaborationRequests.Any() :
             previous is not { Status: CodeGenerationReviewStatuses.AwaitingUserDecision, ApprovalConsumed: false, Title: title })
             throw new InvalidDataException("A fresh test review or its exact continuation is required.");
-        if (db.DeferredDxAiInvocations.Any() || db.NutsNeuralRecords.Any())
+        var decisionTest = mode is "--handoff-abort-action" or "--handoff-abort-feedback" or "--handoff-retry";
+        if ((!decisionTest && db.DeferredDxAiInvocations.Any()) || db.NutsNeuralRecords.Any())
             throw new InvalidDataException("Unexpected existing actions or policy.");
         var vocabulary = services.GetRequiredService<ILocalGptVocabularyService>().Get();
         var run = previous?.Id ?? Guid.NewGuid();
@@ -54,20 +55,12 @@ internal sealed partial class CouncilPlanningOutcome
                 });
                 await Coordinate(new { draftOperation = "complete",
                     files = new[] { new { relativePath = "app.py", content = "# Fixture under review.\n" } } });
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE TRIGGER stop_handoff BEFORE INSERT ON HumanCollaborationRequests
-                    WHEN NEW.OperationKey = 'dxai.function.codegen.review.execute'
-                    BEGIN SELECT RAISE(ABORT, 'fixture interrupted before approval'); END
-                    """);
             }
-            else
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE TRIGGER stop_handoff BEFORE INSERT ON DeferredDxAiInvocations
-                    WHEN NEW.FunctionName = 'codegen.review.execute'
-                    BEGIN SELECT RAISE(ABORT, 'fixture interrupted before enqueue'); END
-                    """);
-            try { await Submit(); }
-            finally { await db.Database.ExecuteSqlRawAsync("DROP TRIGGER stop_handoff"); }
+            using (var fault = new HandoffSaveFailure(db, run, mode))
+            {
+                await Submit();
+                fault.Verify(1);
+            }
             var committed = db.CodeGenerationChangeReviews.AsNoTracking().Single();
             if (committed.Status != CodeGenerationReviewStatuses.AwaitingUserDecision || committed.Id != run ||
                 committed.ApprovalConsumed || committed.ReviewHash.Length != 64 || committed.CouncilRunId != run ||
@@ -83,6 +76,31 @@ internal sealed partial class CouncilPlanningOutcome
             card.ApprovalReuseScope != HumanApprovalReuseScope.ExactRequestOnce || card.RequestKind != vocabulary.HumanRequestApproval ||
             card.CorrelationId != "dxai:codegen.review.execute:" + previous!.ReviewHash)
             throw new InvalidDataException("The original review is not awaiting a one-time decision.");
+        if (decisionTest)
+        {
+            var before = db.DeferredDxAiInvocations.AsNoTracking().Single();
+            var feedback = db.HumanCollaborationRequests.AsNoTracking().Where(x => x.OperationKey == "human.decline.feedback");
+            if (before.ApprovalRequestId != card.Id || before.ConfirmationSummaryHash != previous.ReviewHash ||
+                before.Status != vocabulary.DeferredPendingApproval || before.AttemptCount != 0 || feedback.Any())
+                throw new InvalidDataException("Missing the pending test action.");
+            var abort = mode != "--handoff-retry";
+            using (var fault = abort ? new HandoffSaveFailure(db, run, mode) : null)
+            {
+                await DeclineTwiceAsync(services, card, expectWriteFailure: abort);
+                fault?.Verify(2);
+            }
+            var latest = cards.Single();
+            var action = db.DeferredDxAiInvocations.AsNoTracking().Single();
+            if (latest.Id != card.Id || latest.ConsumedAtUtc.HasValue || latest.DecidedAtUtc.HasValue == abort ||
+                latest.Status != (abort ? vocabulary.HumanStatusPending : vocabulary.HumanStatusDeclined) ||
+                latest.DecisionVersion != (abort ? 0 : 1) || feedback.Count() != (abort ? 0 : 1) ||
+                action.Id != before.Id || action.OperationId != before.OperationId || action.AttemptCount != 0 ||
+                action.CompletedAtUtc.HasValue == abort || action.LastAttemptAtUtc != null ||
+                action.Status != (abort ? vocabulary.DeferredPendingApproval : vocabulary.DeferredDeclined))
+                throw new InvalidDataException("Action, card and feedback did not commit or roll back together.");
+            Console.WriteLine(abort ? "Passed interrupted decision rollback." : "Passed cold decline retry.");
+            return;
+        }
         if (mode is "--handoff-used" or "--handoff-conflict")
         {
             if (mode == "--handoff-used")

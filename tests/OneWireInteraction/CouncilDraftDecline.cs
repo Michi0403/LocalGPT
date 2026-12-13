@@ -97,7 +97,7 @@ internal sealed partial class CouncilPlanningOutcome
         if (submit) await DeclineBeforeQueueAsync(services, db);
     }
 
-    private async Task DeclineTwiceAsync(IServiceProvider services, HumanCollaborationRequest human)
+    private async Task DeclineTwiceAsync(IServiceProvider services, HumanCollaborationRequest human, bool expectWriteFailure = false)
     {
         var card = new HumanCollaborationRequestCard();
         var type = card.GetType();
@@ -112,6 +112,9 @@ internal sealed partial class CouncilPlanningOutcome
         var decline = type.GetMethod("SubmitAsync", Internal)!;
         await (Task)decline.Invoke(card, [false])!;
         await (Task)decline.Invoke(card, [false])!;
+        if (expectWriteFailure && type.GetField("statusText", Internal)!.GetValue(card) is not
+            "Unable to save the decision. Review LocalGPT diagnostics.")
+            throw new InvalidDataException("The failed decline was not reported by the review card.");
     }
 
     private async Task CheckExactReviewLookupAsync(IDeferredDxAiInvocationService inbox, DeferredDxAiInvocation row)
