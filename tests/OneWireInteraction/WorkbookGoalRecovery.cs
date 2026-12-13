@@ -13,13 +13,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
-internal sealed class WorkbookGoalRecovery
+internal sealed partial class WorkbookGoalRecovery
 {
     private const string Capability = "publisher.document.create";
     private const string Peer = "publisher-workbook-test";
     private const string Broker = "organic.plugin.invoke";
 
-    public async Task VerifyAsync(IServiceProvider services)
+    public async Task VerifyAsync(IServiceProvider services, string? receiverDirectory = null, bool saveToMemory = true)
     {
         await using (var startup = services.CreateAsyncScope())
             await startup.ServiceProvider.GetRequiredService<IDatabaseInitializationService>().InitializeAsync();
@@ -29,18 +29,22 @@ internal sealed class WorkbookGoalRecovery
         var ledger = services.GetRequiredService<IGoalExecutionLedgerService>();
         var hosted = services.GetRequiredService<WorkbookGoalReconciliationService>();
         var vocabulary = services.GetRequiredService<ILocalGptVocabularyService>().Get();
-        var session = Guid.NewGuid();
-        var workbook = JsonSerializer.SerializeToElement(new { sheetName = "Packing", rows = new object[][] { ["Item", "Quantity"], ["Cedar", 9] } });
-        var workbookBytes = "isolated workbook bytes"u8.ToArray();
+        var paired = receiverDirectory is null ? null : await ReadReceiverAsync(receiverDirectory);
+        var session = paired?.Session ?? Guid.NewGuid();
+        var workbook = paired?.Workbook ?? JsonSerializer.SerializeToElement(new { sheetName = "Packing", rows = new object[][] { ["Item", "Quantity"], ["Cedar", 9] } });
+        var workbookBytes = paired?.Bytes ?? "isolated workbook bytes"u8.ToArray();
+        var title = paired is null ? "Packing" : "Typed workbook fixture";
         var objectIds = new Dictionary<Guid, Guid>();
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = limit.Token;
 
         async Task<(Guid Goal, Guid Deferred)> PrepareAsync(string checkpointPeer = Peer, Guid? otherDispatch = null)
         {
-            var goal = Guid.NewGuid();
+            var goal = paired?.Operation ?? Guid.NewGuid();
             var run = Guid.NewGuid();
-            var payload = JsonSerializer.SerializeToElement(new { kind = "spreadsheet", sessionId = session, title = "Packing", page = 1, workbook });
+            if (paired is not null)
+                await RecordProposalAsync(services, run, workbook, saveToMemory, token);
+            var payload = JsonSerializer.SerializeToElement(new { kind = "spreadsheet", title, sessionId = session, page = 1, workbook });
             var parameters = JsonSerializer.Serialize(new { peerId = Peer, capabilityKey = Capability, payload });
             var request = new OneWireEnvelope
             {
@@ -49,8 +53,8 @@ internal sealed class WorkbookGoalRecovery
             };
             Call(deliveries, "RecordApprovedWorkbook", Peer, request, null);
             var contentHash = (string)Call(new AcornWorkbookPolicy(), "Hash", workbook)!;
-            objectIds[goal] = Guid.NewGuid();
-            var receipt = JsonSerializer.SerializeToElement(new
+            objectIds[goal] = paired?.Receipt.GetProperty("ObjectId").GetGuid() ?? Guid.NewGuid();
+            var receipt = paired?.Receipt ?? JsonSerializer.SerializeToElement(new
             {
                 RequestMessageId = goal, CorrelationId = goal, PeerId = "localgpt",
                 RequestedSessionId = session, SessionId = session, PublicationId = Guid.NewGuid(),
@@ -69,17 +73,28 @@ internal sealed class WorkbookGoalRecovery
                 SecurityMode = OneWireSecurityMode.EncryptedAndSigned
             };
             Require((bool)Call(deliveries, "TryRecordResult", Peer, response, receipt)!, "could not record isolated verified-workbook receipt");
-            await ledger.SaveAsync(new GoalExecutionCheckpoint
+            await using var scope = services.CreateAsyncScope();
+            var goals = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+            var goalRequest = new GoalExecutionRequest
             {
-                GoalId = goal, RequestingPeerId = checkpointPeer, RequiredCapabilities = [Capability],
-                ExternalProjectContextJson = JsonSerializer.Serialize(new { SessionId = session, WorkbookDeliveryBoundary = "VerifiedTypedWorkbook" }),
-                State = GoalExecutionState.NeedsVerification, Steps = [new GoalExecutionPlanStep { Key = "workbook" }],
-                Receipts = [new GoalExecutionStepReceipt
+                RequiredCapabilities = [Capability],
+                CouncilRequest = new MultiModelCouncilRequest
                 {
-                    StepKey = "workbook", CouncilRunId = run, State = GoalExecutionState.NeedsVerification, Answer = "Packing",
-                    Evidence = [new GoalExecutionEvidence { Kind = "ApprovalGatedRequestPending", CapabilityKey = Capability, CouncilRunId = run }]
-                }]
-            }, token);
+                    RunId = goal, IncludeMemory = false, SaveToMemory = saveToMemory,
+                    ExternalProjectContextJson = JsonSerializer.Serialize(new { SessionId = session, WorkbookDeliveryBoundary = "VerifiedTypedWorkbook" })
+                }
+            };
+            typeof(GoalExecutionRequest).GetProperty("RequestingPeerId", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(goalRequest, checkpointPeer);
+            var plan = new GoalExecutionResult { PlanSteps = [new GoalExecutionPlanStep { Key = "workbook" }] };
+            var checkpoint = (GoalExecutionCheckpoint)Call(goals, "CreateCheckpoint", goalRequest, plan)!;
+            checkpoint.State = GoalExecutionState.NeedsVerification;
+            checkpoint.Receipts.Add(new GoalExecutionStepReceipt
+            {
+                StepKey = "workbook", CouncilRunId = run, State = GoalExecutionState.NeedsVerification, Answer = title,
+                Evidence = [new GoalExecutionEvidence { Kind = "ApprovalGatedRequestPending", CapabilityKey = Capability, CouncilRunId = run }]
+            });
+            await ledger.SaveAsync(checkpoint, token);
             await using var db = await factory.CreateDbContextAsync(token);
             var row = new DeferredDxAiInvocation
             {
@@ -113,11 +128,35 @@ internal sealed class WorkbookGoalRecovery
 
         var cold = await PrepareAsync();
         await MarkDispatchedAsync(cold.Deferred, cold.Goal);
+        if (paired is not null)
+        {
+            var altered = workbookBytes.ToArray();
+            altered[^1] ^= 0x80;
+            Require(!(bool)Call(deliveries, "VerifyWorkbookFile", cold.Goal, altered)!, "changed receiver bytes verified");
+            await using var pendingScope = services.CreateAsyncScope();
+            var pendingGoals = pendingScope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+            Require((await pendingGoals.GetCheckpointAsync(cold.Goal, token))?.State == GoalExecutionState.NeedsVerification,
+                "changed receiver bytes completed the Goal");
+            var learning = services.GetRequiredService<CouncilLearningCandidateService>();
+            Require(!(await learning.GetEvidenceAsync(token)).Any(item => item.EvidenceKind == "BusinessEffect"),
+                "delivery attributed before native byte verification");
+        }
         VerifyBytes(cold.Goal);
         await using (var scope = services.CreateAsyncScope())
         {
             var goals = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
-            Require((await goals.GetCheckpointAsync(cold.Goal, token))?.State == GoalExecutionState.Completed, "cold checkpoint read did not reconcile");
+            var checkpoint = await goals.GetCheckpointAsync(cold.Goal, token);
+            Require(checkpoint?.State == GoalExecutionState.Completed, "cold checkpoint read did not reconcile");
+            if (paired is not null)
+            {
+                var learning = services.GetRequiredService<CouncilLearningCandidateService>();
+                var first = await learning.GetEvidenceAsync(token);
+                Require(first.Count(item => item.EvidenceKind == "BusinessEffect") == (saveToMemory ? 1 : 0),
+                    "the cold read did not respect the original memory choice");
+                await (Task)Call(goals, "RefreshApprovalGatedRequestsAsync", checkpoint!, token, null)!;
+                await CheckReceiverAsync(services, paired, (await ledger.LoadAsync(cold.Goal, token))!, saveToMemory, token);
+                return;
+            }
         }
 
         var unreadable = await PrepareAsync();
