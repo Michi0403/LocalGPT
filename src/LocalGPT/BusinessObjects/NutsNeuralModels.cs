@@ -85,6 +85,8 @@ internal sealed record NutsDraftProjectBinding(Guid CouncilRunId,
 internal sealed record NutsTerminalSource(Guid ReviewId, Guid ProjectId, Guid ProjectRevisionId, string RelativePath,
     Guid AssignmentId, string SourceReceiptId, string SourceSha256, bool ArchivedForRepair, DateTimeOffset SealedUtc);
 internal sealed record NutsPlanningInput(Guid CouncilRunId, Guid TrialId, string InputSha256, string OtherRolesSha256);
+internal sealed record NutsCouncilTerminal(Guid Id, Guid CouncilRunId, Guid TrialId, string PlanSha256,
+    string SelectionSha256, string PlanningSha256, DateTimeOffset CompletedUtc, SourcePlanningFailure Failure, int Attempts);
 internal sealed record NutsGuestLaunch(Guid? ProjectId, string ProviderId, string LanguageKey, string Runtime,
     DateTimeOffset StartedUtc, string? CheckedContractSha256);
 internal sealed record NutsSandboxBinding(Guid GuestRunId, Guid CouncilRunId,

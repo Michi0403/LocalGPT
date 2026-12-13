@@ -1019,6 +1019,7 @@ namespace LocalGPT.Services
                 }
 
                 councilSpooler.Complete(result);
+                RecordPlanningStop(request, result, cancellationToken);
 
                 logger.LogInformation(
                     "Multi-model council {RunId} completed with {ParticipantCount} participant(s), {StepCount} step(s), memory {MemoryConversationId}, knowledge {KnowledgeEntryId}, log {LogPath}.",
@@ -1076,6 +1077,8 @@ namespace LocalGPT.Services
                     failedResult.MemoryConversationId = await SaveToMemoryAsync(failedRequest, failedResult, null, CancellationToken.None).ConfigureAwait(false);
                 }
                 councilSpooler.Complete(failedResult, failed: true);
+                if (request != null && ex is not OperationCanceledException)
+                    RecordPlanningStop(request, failedResult, cancellationToken);
                 return failedResult;
             }
             finally
@@ -1089,5 +1092,20 @@ namespace LocalGPT.Services
             }
         }
 
+        private void RecordPlanningStop(MultiModelCouncilRequest request, MultiModelCouncilResult result, CancellationToken token)
+        {
+            if (result.PlanningStop == null || !request.SaveToMemory || !request.IncludeMemory || token.IsCancellationRequested) return;
+            try
+            {
+                neuralPolicies.ObserveCouncilTerminal(request, result, vocabulary.Get(), token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception exception)
+            {
+                // The Council already ended. A journal failure must leave this comparison unmeasured.
+                logger.LogWarning("NUTS could not record the planning stop for Council {RunId} ({FailureType}).",
+                    result.RunId, exception.GetType().Name);
+            }
+        }
     }
 }

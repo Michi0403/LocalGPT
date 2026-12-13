@@ -2,6 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace LocalGPT.BusinessObjects
 {
+    internal enum SourcePlanningFailure { ManifestExhausted, PlannerFailed, PlannerTimedOut }
+    internal sealed record PlannerTransportFailure(NutsRouteRevision Route, string InputSha256, bool TimedOut);
+    internal sealed record SourcePlanningStop(string Team, string Role, int Attempts, SourcePlanningFailure Failure);
+
     /// <summary>
     /// Represents the input contract for multi model council, carrying the values a caller supplies to the corresponding application operation.
     /// </summary>
@@ -501,6 +505,8 @@ namespace LocalGPT.BusinessObjects
         internal bool AllowProjectKnowledge { get; set; }
         internal bool CaptureNativeLearning { get; set; }
         internal HashSet<string> RouteNeutralRoles { get; } = new(StringComparer.Ordinal);
+        // Only a live coordinator can report a stop before a draft operation. Never hydrate it from saved text.
+        internal SourcePlanningStop? PlanningStop { get; set; }
         internal CouncilExecutionIdentity ExecutionIdentity() => new(ChatRunId ?? RunId, ProjectId, ProjectRevisionId)
         {
             ProjectTopicId = ProjectTopicId,
@@ -687,6 +693,7 @@ namespace LocalGPT.BusinessObjects
     {
         public CouncilContextReceipt? ProjectContext { get; set; }
         internal NutsRouteRevision? ExecutionRoute { get; init; }
+        internal PlannerTransportFailure? PlanningTransportFailure { get; init; }
         internal const string ChatUnsupportedDiagnostic = "CouncilModelChatUnsupported;";
 
         /// <summary>Whether the harness reported a context-budget failure rather than a model capability result.</summary>

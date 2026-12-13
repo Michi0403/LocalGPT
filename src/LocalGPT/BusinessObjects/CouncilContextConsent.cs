@@ -16,6 +16,17 @@ public sealed record CouncilContextReceipt(string Policy, List<CouncilContextDec
 /// <summary>Participant-local request preparation. Only the redacted receipt is persisted.</summary>
 public sealed class CouncilContextDelivery(string policy)
 {
+    private int attemptedRequests;
+    private string? attemptedInput;
+
+    // Keep an interrupted request distinct from a successful transmission and from a skipped participant.
+    internal PlannerTransportFailure? TransportFailure(NutsRouteRevision route, bool timedOut)
+    {
+        if (attemptedRequests != 1 || attemptedInput == null || string.IsNullOrWhiteSpace(route.ModelRevision)) return null;
+        if (Receipt.OllamaResponses is [{ Status: 408 or 504 }]) timedOut = true;
+        return new(route, attemptedInput, timedOut);
+    }
+
     internal CouncilNativeToolParticipant? NativeToolParticipant { get; set; }
     internal Dictionary<Guid, string> References { get; } = [];
     public CouncilContextReceipt Receipt { get; } = new(policy, [], []);
@@ -72,6 +83,9 @@ public sealed class CouncilContextDelivery(string policy)
         var conditions = json.RootElement.EnumerateObject().Where(property => property.Name is not ("model" or "stream"))
             .OrderBy(property => property.Name, StringComparer.Ordinal).ToDictionary(property => property.Name, property => property.Value);
         var conditionsHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(conditions)));
+        token.ThrowIfCancellationRequested();
+        attemptedInput = conditionsHash;
+        attemptedRequests++;
         var response = await client.SendAsync(request, completion, token).ConfigureAwait(false);
         Receipt.OllamaResponses.Add(new((int)response.StatusCode, hash, included) { InputConditionsSha256 = conditionsHash });
         return response;

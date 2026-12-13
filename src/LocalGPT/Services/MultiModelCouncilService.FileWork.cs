@@ -33,6 +33,7 @@ public sealed partial class MultiModelCouncilService
         int maxParallelModels, string keepAlive, int? ollamaNumGpu, int maxContextTokens, int modelTimeoutSeconds,
         int firstRound, IReadOnlyDictionary<string, CouncilRoleRuntimeAssignment> roleAssignments, bool existingSourceAvailable, object technicalAuthority, CancellationToken cancellationToken)
     {
+        result.PlanningStop = null;
         try
         {
             var planStep = steps.Single(item => item.Key == policy.PlanStepKey);
@@ -108,6 +109,8 @@ public sealed partial class MultiModelCouncilService
                 var ordinaryRoute = !existingSourceAvailable;
                 var alternativeRouteObserved = false;
                 var planAttempts = Math.Max(1, policy.MaximumPlanAttempts);
+                var measurement = planStep.Role == generateStep.Role && result.RouteNeutralRoles.Contains(planStep.Role)
+                    ? new SourcePlanningAttempts(team.Key, planStep.Role) : null;
                 var manifestRecoveryGuidance = string.Empty;
                 var uncertainBegin = false;
                 for (var attempt = 0; attempt < planAttempts + (policy.EnableManifestRecovery ? 1 : 0); attempt++)
@@ -157,14 +160,17 @@ public sealed partial class MultiModelCouncilService
                     // Never carry malformed or rejected locally validated plans into a fresh architect call.
                     // A useful structurally valid candidate is retained only for a known gateway validation rejection.
                     previousCandidate = string.Empty;
+                    measurement?.Begin();
                     var replies = await RunFileWorkPhaseAsync(result, request, planStep, baseUri, routes, [architect],
                         round++, planStep.Phase, _ => prompt, modelRoutes, maxParallelModels, keepAlive, ollamaNumGpu,
                         maxContextTokens, modelTimeoutSeconds, null, cancellationToken).ConfigureAwait(false);
+                    if (replies.Count != 1) measurement = null;
                     if (attempt == 0 && planStep.Role == generateStep.Role && replies is [var firstPlan])
                         neuralPolicies.ObservePlanningInput(request, result, team.Key, planStep.Role, firstPlan, roleAssignments);
                     var reply = replies.LastOrDefault(item => string.IsNullOrWhiteSpace(item.Error));
                     if (reply is null)
                     {
+                        if (replies is [var failed]) measurement?.Reject(failed, invalidManifest: false);
                         planDiagnostic = replies.LastOrDefault()?.Error ?? runtimePolicy.GetString("CouncilFileWorkNoPlanNotice");
                         continue;
                     }
@@ -220,6 +226,8 @@ public sealed partial class MultiModelCouncilService
                         validatingProposal = false;
                         if (!attemptedManifests.Add(candidate))
                             throw new ArgumentException(runtimePolicy.GetString("CouncilFileWorkRepeatedManifestNotice"));
+                        // Even a failed gateway call may have persisted work or requested approval.
+                        measurement = null;
                         beginAttempted = true;
                         uncertainBegin = true;
                         var created = await InvokeFileWorkFunctionAsync(result, request, round - 1, planStep.Phase,
@@ -257,8 +265,11 @@ public sealed partial class MultiModelCouncilService
                     catch (Exception exception) when (exception is JsonException or ArgumentException)
                     {
                         if (validatingProposal)
+                        {
+                            measurement?.Reject(reply, invalidManifest: true);
                             await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
                                 CouncilLearningCandidateService.ManifestAdmissionEvaluator, false, cancellationToken).ConfigureAwait(false);
+                        }
                         if (!parsedManifestObject)
                             await learningCandidates.ObserveAsync(request, result, reply, "StructuredResponse",
                                 "council.source-manifest.json", false, cancellationToken).ConfigureAwait(false);
@@ -288,6 +299,7 @@ public sealed partial class MultiModelCouncilService
                     }
                     result.SourceManifestRetrySafe = true;
                 }
+                if (progress is null) result.PlanningStop = measurement?.Finish(planAttempts);
             }
             if (progress is null)
                 return runtimePolicy.GetString("CouncilFileWorkNoPlanNotice");

@@ -37,7 +37,7 @@ public sealed partial class NutsNeuralPolicyService
         if (decision == null || !Issued(db, decision) || Read<NutsPolicyDecision>(decision) is not { Action: "freeze" } active ||
             active.TrialId != first.Binding.ExperimentId) return null;
         var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.AsNoTracking().Single(x => x.Scope == scope && x.Key == "trial:" + active.TrialId));
-        if (trial.Specification.Comparison != GuestStrategies || !ApprovedContract(db, scope, active.TrialId, ranker.Hash(trial))) return null;
+        if (!IsGuestStrategy(trial.Specification.Comparison) || !ApprovedContract(db, scope, active.TrialId, ranker.Hash(trial))) return null;
         var selection = db.NutsNeuralRecords.AsNoTracking().Single(x => x.Scope == scope &&
             x.Key == $"selection:{original.SessionId}:{scope}" && x.Kind == "selection");
         if (!Issued(db, selection)) return null;

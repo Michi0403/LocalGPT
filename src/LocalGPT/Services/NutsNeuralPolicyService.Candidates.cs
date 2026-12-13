@@ -46,7 +46,7 @@ public sealed partial class NutsNeuralPolicyService
             {
                 "activate" when decision.Policy == revision => "Activation approved",
                 "rollback" => "Trial or activation rolled back",
-                "freeze" when trial?.Specification.Comparison == GuestStrategies => "Three-strategy evaluation only. Inspect the trial for measurements.",
+                "freeze" when IsGuestStrategy(trial?.Specification.Comparison) => "Three-strategy evaluation only. Inspect the trial for measurements.",
                 "freeze" => "Held-out trial approved",
                 _ when IsWorkbookProposal(scope) => "Trained on workbook proposals only. Activation unavailable.",
                 _ => "Training approved, activation pending"

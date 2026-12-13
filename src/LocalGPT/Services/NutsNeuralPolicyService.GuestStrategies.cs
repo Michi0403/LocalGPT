@@ -10,6 +10,9 @@ namespace LocalGPT.Services;
 public sealed partial class NutsNeuralPolicyService
 {
     private const string GuestStrategies = "guest-revision-v1";
+    private const string GuestStrategiesV2 = "guest-revision-v2";
+
+    private bool IsGuestStrategy(string? comparison) => comparison is GuestStrategies or GuestStrategiesV2;
 
     // One permutation per family and repetition. No scores, output checks or task text influence the order.
     private string StrategySlot(Guid trialId, string family, int repetition, int index) =>
@@ -22,10 +25,10 @@ public sealed partial class NutsNeuralPolicyService
         var manifest = trial.Manifest;
         var conditions = ranker.Hash(new
         {
-            Protocol = GuestStrategies, manifest.ConditionsSha256, spec.SandboxProviderId, spec.LanguageKey, spec.Runtime,
+            Protocol = spec.Comparison, manifest.ConditionsSha256, spec.SandboxProviderId, spec.LanguageKey, spec.Runtime,
             spec.SourceSelection, spec.StrategyMaxMilliseconds, Actions = 4, Allocation = "sha256-block-v1"
         });
-        string Policy(string role, int attempts) => ranker.Hash(new { Protocol = GuestStrategies, role, attempts });
+        string Policy(string role, int attempts) => ranker.Hash(new { Protocol = spec.Comparison, role, attempts });
         return new(1, manifest.Id, manifest.FrozenAtUtc, conditions, Policy(Baseline, 1), Policy(Baseline, 2),
             Policy(manifest.CandidateRevision, 2), 4, spec.StrategyMaxMilliseconds!.Value, manifest.MinimumGain, manifest.Repetitions,
             spec.Families.Select(x => new StrategyFamily(x.Id, x.PromptSha256, ranker.Hash(new
@@ -65,7 +68,8 @@ public sealed partial class NutsNeuralPolicyService
     }
 
     private sealed record GuestPath(Guid RunId, string Strategy, int Actions, long Milliseconds, string Delivery,
-        Guid? OriginalId, Guid? RevisionId, Guid? AuthorCallId, string? DecisionSha256);
+        Guid? OriginalId, Guid? RevisionId, Guid? AuthorCallId, string? DecisionSha256,
+        Guid? CouncilTerminalId = null, string? PlanningFailure = null, int? PlanningAttempts = null);
     private sealed record StrategyAudit(GuestPath[] Paths, StrategyReceipt[] Receipts, int UnmatchedBlocks, int OverBudget);
 
     private StrategyAudit StrategyPaths(LocalGptMemoryDbContext db, string key, NutsPolicyTrial trial, GuestAudit audit,
@@ -95,25 +99,33 @@ public sealed partial class NutsNeuralPolicyService
             for (var index = 0; index < members.Length; index++)
             {
                 var choice = members[index];
+                var stop = audit.PlanningStops.GetValueOrDefault(choice.RunId);
+                var first = audit.Receipts.GetValueOrDefault(choice.RunId);
                 if (choice.Family == null || !families.TryGetValue(choice.Family, out var family) || index >= 3 ||
                     choice.Repetition < 1 || choice.Repetition > plan.Repetitions || choice.StartedUtc <= plan.FrozenAtUtc ||
                     choice.StrategyArm != StrategySlot(plan.TrialId, choice.Family, choice.Repetition, index) ||
                     !Enum.TryParse<Strategy>(choice.StrategyArm, out var arm) || choice.Candidate != (arm == Strategy.Learned) ||
                     choice.Revision != (choice.Candidate ? trial.Manifest.CandidateRevision : Baseline) ||
-                    !audit.Receipts.TryGetValue(choice.RunId, out var first))
+                    (first == null) == (stop == null))
                 {
                     paths.Add(new(choice.RunId, choice.StrategyArm ?? "", 0, 0, "Unmeasured", null, null, null, null));
                     continue;
                 }
-                var original = first.Binding.GuestRunId;
-                var outcome = GuestDelivery(first)!.Value;
-                var finish = first.CompletedUtc!.Value;
-                var actions = 2; // Council and checked guest
+                var original = first?.Binding.GuestRunId;
+                var outcome = stop?.Failure switch
+                {
+                    SourcePlanningFailure.ManifestExhausted => Delivery.Exhausted,
+                    SourcePlanningFailure.PlannerTimedOut => Delivery.TimedOut,
+                    SourcePlanningFailure.PlannerFailed => Delivery.Failed,
+                    _ => GuestDelivery(first!)!.Value
+                };
+                var finish = stop?.CompletedUtc ?? first!.CompletedUtc!.Value;
+                var actions = first == null ? 1 : 2; // The Council is one action, even when its planner retried.
                 Guid? revisionId = null, authorCall = null;
-                if (arm != Strategy.Ordinary && outcome == Delivery.Incorrect)
+                if (first != null && original is Guid initial && arm != Strategy.Ordinary && outcome == Delivery.Incorrect)
                 {
                     outcome = Delivery.Unmeasured;
-                    if (Protected<GuestProposal>("guest-proposal", original) is { } proposal &&
+                    if (Protected<GuestProposal>("guest-proposal", initial) is { } proposal &&
                         proposal.Scope == key && proposal.TrialId == plan.TrialId && proposal.RunId == choice.RunId &&
                         proposal.OriginalId == original && proposal.OriginalReceiptSha256 == ranker.Hash(first) &&
                         proposal.StartedUtc >= finish && authorCalls.Add(proposal.AuthorCallId))
@@ -121,13 +133,13 @@ public sealed partial class NutsNeuralPolicyService
                         actions++;
                         authorCall = proposal.AuthorCallId;
                         finish = proposal.StartedUtc;
-                        if (Protected<GuestProposalEnd>("guest-proposal-end", original) is { } end &&
+                        if (Protected<GuestProposalEnd>("guest-proposal-end", initial) is { } end &&
                             end.AuthorCallId == authorCall && end.CompletedUtc >= finish)
                         {
                             finish = end.CompletedUtc;
                             if (!end.Cancelled && end.Evidence == null) outcome = Delivery.Failed;
                             else if (!end.Cancelled && end.Evidence != null &&
-                                Protected<GuestRevisionResult>("guest-revision", original) is { } revised &&
+                                Protected<GuestRevisionResult>("guest-revision", initial) is { } revised &&
                                 revised.OriginalId == original && revised.Evidence == end.Evidence &&
                                 revised.Measurement.Binding.Launch?.StartedUtc >= finish &&
                                 revised.Measurement.RuntimeIdentity == first.RuntimeIdentity &&
@@ -147,10 +159,11 @@ public sealed partial class NutsNeuralPolicyService
                 var late = elapsed < 0 || elapsed > plan.MaxMilliseconds;
                 if (late) overBudget++;
                 if (!matched || late) outcome = Delivery.Unmeasured;
-                paths.Add(new(choice.RunId, choice.StrategyArm, actions, elapsed, outcome.ToString(), original, revisionId, authorCall, decision));
+                paths.Add(new(choice.RunId, choice.StrategyArm, actions, elapsed, outcome.ToString(), original, revisionId, authorCall,
+                    decision, stop?.Id, stop?.Failure.ToString(), stop?.Attempts));
                 if (!late)
                     receipts.Add(new(trial.StrategyPlanSha256!, family.Id, choice.Repetition, arm, choice.RunId,
-                        revisionId ?? original, choice.StartedUtc, plan.ConditionsSha256, choice.PromptSha256, family.VerifierSha256,
+                        revisionId ?? original ?? stop!.Id, choice.StartedUtc, plan.ConditionsSha256, choice.PromptSha256, family.VerifierSha256,
                         plan.Policy(arm), decision, actions, (int)elapsed, outcome));
             }
         }
@@ -182,7 +195,8 @@ public sealed partial class NutsNeuralPolicyService
             StrategyEvidenceSha256 = evaluator.EvidencePin(trial.StrategyPlanSha256, joined.Receipts),
             audit.RuntimeChanged, audit.UnmatchedRecords, joined.UnmatchedBlocks, joined.OverBudget,
             RecordedActions = joined.Paths.Sum(x => (long)x.Actions), RecordedMilliseconds = joined.Paths.Sum(x => x.Milliseconds),
-            FirstMeasurements = audit.Receipts.Count, ReviewedRevisions = joined.Paths.Count(x => x.RevisionId.HasValue),
+            FirstMeasurements = audit.Receipts.Count, CouncilFailures = audit.PlanningStops.Count,
+            ReviewedRevisions = joined.Paths.Count(x => x.RevisionId.HasValue),
             StrategyEvaluation = JsonSerializer.SerializeToElement(report, evaluator.Json)
         };
     }

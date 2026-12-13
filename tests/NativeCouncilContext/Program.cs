@@ -76,7 +76,7 @@ var endpoint = (IPEndPoint)listener.LocalEndpoint;
 using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
 using var time = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
-async Task<byte[]> Receive()
+async Task<byte[]> Receive(int status)
 {
     using var peer = await listener.AcceptTcpClientAsync(time.Token);
     await using var stream = peer.GetStream();
@@ -92,14 +92,15 @@ async Task<byte[]> Receive()
         .Single(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
     var bytes = new byte[int.Parse(length.Split(':')[1])];
     await stream.ReadExactlyAsync(bytes, time.Token);
-    await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"u8.ToArray(), time.Token);
+    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Fixture\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"), time.Token);
     return bytes;
 }
 
-async Task<CouncilContextTransmission> Send(string model, bool stream, string content, int budget, CouncilContextDelivery? source = null)
+async Task<CouncilContextTransmission> Send(string model, bool stream, string content, int budget,
+    CouncilContextDelivery? source = null, int status = 200)
 {
     source ??= transport;
-    var received = Receive();
+    var received = Receive(status);
     using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{endpoint.Port}/api/chat")
     {
         Content = new StringContent(JsonSerializer.Serialize(new { model, stream, messages = new[] { new { role = "user", content } },
@@ -110,7 +111,7 @@ async Task<CouncilContextTransmission> Send(string model, bool stream, string co
     using var response = await task;
     var bytes = await received;
     var receipt = source.Receipt.OllamaResponses.Last();
-    Check(receipt.Status == 200 && receipt.RequestSha256 == Convert.ToHexString(SHA256.HashData(bytes)), "hash of independently received HTTP body");
+    Check(receipt.Status == status && receipt.RequestSha256 == Convert.ToHexString(SHA256.HashData(bytes)), "hash of independently received HTTP body");
     using var body = JsonDocument.Parse(bytes);
     var actual = body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
     Check(actual == content && !actual.Contains("forbidden-"), "actual provider message");
@@ -132,6 +133,21 @@ var persisted = await NativeDatabaseContext.RunAsync();
 var prepared = (Dictionary<Guid, string>)typeof(CouncilContextDelivery).GetProperty("References", methods)!.GetValue(persisted)!;
 var sent = await Send("fixture", false, prepared.Values.Single(), 4096, persisted);
 Check(sent.IncludedKnowledgeIds.SequenceEqual(prepared.Keys), "exact database-authorized reference observed in independent HTTP body");
-Console.WriteLine($"Passed {count} Council context checks, including five loopback HTTP requests.");
+var failure = typeof(CouncilContextDelivery).GetMethod("TransportFailure", methods)!;
+var route = new NutsRouteRevision("fixture", "fixture-revision");
+Check(failure.Invoke(transport, [route, true]) == null, "ambiguous request history cannot yield a planning failure");
+foreach (var code in new[] { 503, 504 })
+{
+    var rejected = new CouncilContextDelivery("failure fixture");
+    Check(failure.Invoke(rejected, [route, false]) == null, "skipped request cannot be measured");
+    var receipt = await Send("fixture", false, "request without project reference", 4096, rejected, code);
+    var outcome = JsonSerializer.SerializeToElement(failure.Invoke(rejected, [route, false]));
+    Check(receipt.InputConditionsSha256 == omitted.InputConditionsSha256 &&
+        outcome.GetProperty("InputSha256").GetString() == omitted.InputConditionsSha256 &&
+        outcome.GetProperty("TimedOut").GetBoolean() == (code == 504) &&
+        outcome.GetProperty("Route").Deserialize<NutsRouteRevision>() == route, "terminal response preserves input, route and failure type");
+    Check(failure.Invoke(rejected, [route with { ModelRevision = "" }, false]) == null, "unidentified route cannot issue a failure");
+}
+Console.WriteLine($"Passed {count} Council context checks, including seven loopback HTTP requests.");
 
 await NativeAssessmentRecovery.RunAsync();

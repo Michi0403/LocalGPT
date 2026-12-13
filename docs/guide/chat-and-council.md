@@ -230,11 +230,17 @@ New Councils return to configured routing if an activated trial loses its eviden
 
 Use this evaluation when the same single-member Council role plans and authors the source. Keep the approved model pool and settings fixed. Choose a Hyperlight task with one source file and a complete stdout check. The original task must fit the revision editor's 2,000-character limit. Keep the check private from the author.
 
-1. In `localgpt.nuts.policy`, approve **freeze** for the exact trained revision and new families. Set `trial.comparison` to `guest-revision-v1`, `sandboxProviderId` to `hyperlight-unikraft`, and `strategyMaxMilliseconds` between 1,000 and 86,400,000. Allow time for human review. Set the minimum gain to at least 0.10. Preserve the trial ID and `StrategyPlanSha256` from approval.
+1. In `localgpt.nuts.policy`, approve **freeze** for the exact trained revision and new families. Set `trial.comparison` to `guest-revision-v2`, `sandboxProviderId` to `hyperlight-unikraft`, and `strategyMaxMilliseconds` between 1,000 and 86,400,000. Allow time for human review. Set the minimum gain to at least 0.10. Preserve the trial ID and `StrategyPlanSha256` from approval.
 2. Run the same task three times per repetition. Each block contains one ordinary, one fixed and one learned assignment in a reproducible order. Use the original committed source and the predeclared check. The ordinary result ends at the first guest measurement.
 3. For a fixed or learned mismatch, request one Council revision with the original task and the assigned model revision. Review the proposed code. Only an unchanged draft submitted with separate approval can count as a revised result. You can decline. A pending review or manual change leaves that comparison incomplete. A failed author call consumes the proposal.
 4. Use **assess** to check coverage, controls, effort and the gain attributable to changed model decisions. Preserve `StrategyEvidenceSha256` from this approval. Open `localgpt.nuts.inspect` for the same scope and trial. Review `GuestEvidence` for first attempts and `StrategyEvidence.Paths` for task outcomes. Each source Council and guest counts as one action. A revision request and its guest add up to two more. Elapsed time starts at role selection and includes review.
 5. The comparison is for evaluation only. Use **rollback** to close it. A policy activation requires its own eligible comparison and approval.
+
+#### When planning ends before a guest runs
+
+Version 2 can count a Council that exhausts source planning before it submits a draft. If every attempt has a verified rejection, the last rejection determines the outcome. Invalid manifests count as **Exhausted**, an identified transport failure as **Failed** and an identified timeout as **TimedOut**. Each counts as zero completed tasks. The Council uses one action. Its elapsed time includes all planning attempts. There is no guest grade or repair request for that path.
+
+Check `CouncilFailures` in the assessment and `PlanningFailure`, `PlanningAttempts` and `CouncilTerminalId` in the corresponding inspection path. A missing file alone proves nothing. An unresolved approval, cancellation, uncertain draft operation, conflicting source or missing proof can leave the trial incomplete. Investigate the original Council before deciding whether to close the trial. Existing `guest-revision-v1` trials retain their guest-only scoring.
 
 ## Reading MLX adapter results
 

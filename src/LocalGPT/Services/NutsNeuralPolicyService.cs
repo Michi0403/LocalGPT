@@ -29,7 +29,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var row = new NutsNeuralRecord { Key = key, Scope = scope, Kind = kind, Payload = JsonSerializer.Serialize(payload) };
         db.NutsNeuralRecords.Add(row);
         if (kind is "claim" or "effect" or "guest-training-effect" or "planning-input" or "decision" or
-            "guest-proposal" or "guest-proposal-end" or "guest-revision" ||
+            "guest-proposal" or "guest-proposal-end" or "guest-revision" or "council-terminal" ||
             payload is NutsPolicySelection { GuestExperimentId: not null } ||
             payload is ApprovedOperation approval && (approval.Result.TryGetProperty("ContractSha256", out _) ||
                 approval.Result.TryGetProperty("StrategyEvidenceSha256", out _)))
@@ -193,12 +193,12 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
     {
         var policy = LoadPolicy(db, command.Policy);
         var spec = command.Trial ?? throw new InvalidOperationException("Supply the frozen functional trial specification.");
-        var strategies = spec.Comparison == GuestStrategies;
+        var strategies = IsGuestStrategy(spec.Comparison);
         if (strategies ? spec.SandboxProviderId != "hyperlight-unikraft" || spec.MinimumGain < 0.1 ||
             spec.StrategyMaxMilliseconds is not (>= 1000 and <= 86400000) : spec.StrategyMaxMilliseconds.HasValue)
             throw new InvalidOperationException("Only a three-strategy Hyperlight trial accepts an elapsed time budget. Freeze at least 0.10 gain and 1000 to 86400000 milliseconds.");
         if (scope != policy.Scope || !CurrentProvenance(db, policy) || !ranker.IsDigest(spec.ConditionsSha256) || !double.IsFinite(spec.MinimumGain) ||
-            spec.Comparison is not (null or PlannerComparison or GuestStrategies) || spec.SourceSelection != policy.SourceSelection ||
+            spec.Comparison is not (null or PlannerComparison or GuestStrategies or GuestStrategiesV2) || spec.SourceSelection != policy.SourceSelection ||
             spec.MinimumGain is <= 0 or > 1 || spec.Repetitions is < 3 or > 100 ||
             string.IsNullOrWhiteSpace(spec.SandboxProviderId) || string.IsNullOrWhiteSpace(spec.LanguageKey) ||
             string.IsNullOrWhiteSpace(spec.Runtime) || spec.Families is not { Count: >= 51 and <= 10000 } ||
@@ -264,10 +264,10 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         if (trained.Scope != scope || !CurrentProvenance(db, trained)) throw new InvalidOperationException("The candidate scope or source evidence changed.");
         if (trial.Manifest.Id != decision.TrialId || !EqualDigest(trial.Manifest.ConditionsSha256, decision.ConditionsSha256))
             throw new InvalidOperationException("The selected trial differs from the current decision.");
-        if (trial.Specification.Comparison == GuestStrategies && command.Action == "activate")
+        if (IsGuestStrategy(trial.Specification.Comparison) && command.Action == "activate")
             throw new InvalidOperationException("Three-strategy trials are evaluation only. No activation is available.");
         var audit = AuditTrial(db, key, trial, trained, token);
-        if (trial.Specification.Comparison == GuestStrategies)
+        if (IsGuestStrategy(trial.Specification.Comparison))
             return AssessStrategies(db, key, trial, audit, token);
         var receipts = audit.Receipts;
         var choices = audit.Choices;
@@ -373,7 +373,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                 trial.Specification.SandboxProviderId, trial.Specification.LanguageKey, trial.Specification.Runtime,
                 trial.Specification.Comparison, trial.Specification.SourceSelection, Page = page,
                 trial.PlannedRuns, trial.StrategyPlanSha256, trial.Specification.StrategyMaxMilliseconds,
-                StrategyEvidence = trial.Specification.Comparison == GuestStrategies
+                StrategyEvidence = IsGuestStrategy(trial.Specification.Comparison)
                     ? InspectStrategies(db, key, trial, audit, page, token) : null,
                 FamilyCount = trial.Specification.Families.Count, Families = trial.Specification.Families.Skip(page * 50).Take(50),
                 audit.ContractCurrent, audit.UnmatchedRecords, audit.RuntimeChanged, audit.EvidenceSha256,

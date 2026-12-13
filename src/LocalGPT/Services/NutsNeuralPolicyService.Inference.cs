@@ -80,7 +80,7 @@ public sealed partial class NutsNeuralPolicyService
                     if (state.Action == "activate")
                     {
                         reason = "Qualification evidence changed or is incomplete";
-                        if (trial.Specification.Comparison != GuestStrategies && state.Policy == trial.Manifest.CandidateRevision &&
+                        if (!IsGuestStrategy(trial.Specification.Comparison) && state.Policy == trial.Manifest.CandidateRevision &&
                             ranker.IsDigest(state.EvidenceSha256) &&
                             AuditTrial(db, scope, trial, policy, CancellationToken.None).EvidenceSha256 == state.EvidenceSha256)
                         {
@@ -96,7 +96,7 @@ public sealed partial class NutsNeuralPolicyService
                         {
                             var allocated = Records<NutsPolicySelection>(db, "selection", scope)
                                 .Count(x => x.TrialId == state.TrialId && x.Family == frozen.Id);
-                            var perBlock = trial.Specification.Comparison == GuestStrategies ? 3 : 2;
+                            var perBlock = IsGuestStrategy(trial.Specification.Comparison) ? 3 : 2;
                             if (allocated < perBlock * trial.Manifest.Repetitions)
                             {
                                 trialId = state.TrialId;
@@ -156,10 +156,13 @@ public sealed partial class NutsNeuralPolicyService
     internal void ObservePlanningInput(MultiModelCouncilRequest request, MultiModelCouncilResult result, string team,
         string role, MultiModelCouncilStep step, IReadOnlyDictionary<string, CouncilRoleRuntimeAssignment> assignments)
     {
-        if (!learning.Enabled || !request.IncludeMemory || !request.SaveToMemory || !result.RouteNeutralRoles.Contains(role) ||
-            step.ExecutionRoute is not { } route || step.ProjectContext?.OllamaResponses
-                .Where(response => response.Status is >= 200 and < 300).ToArray() is not [{ InputConditionsSha256: var input }] ||
-            !ranker.IsDigest(input)) return;
+        if (!learning.Enabled || !request.IncludeMemory || !request.SaveToMemory || !result.RouteNeutralRoles.Contains(role)) return;
+        var failure = step.PlanningTransportFailure;
+        var route = failure?.Route ?? step.ExecutionRoute;
+        var input = failure?.InputSha256;
+        if (failure == null && step.ProjectContext?.OllamaResponses.Where(x => x.Status is >= 200 and < 300)
+            .ToArray() is [{ InputConditionsSha256: var transmitted }]) input = transmitted;
+        if (route == null || !ranker.IsDigest(input)) return;
         var scope = ScopeKey(team, role, request.ProjectId, request.ProjectRevisionId);
         using var db = database.CreateDbContext();
         using var transaction = db.Database.BeginTransaction();
@@ -168,7 +171,8 @@ public sealed partial class NutsNeuralPolicyService
         var choice = Read<NutsPolicySelection>(row);
         if (choice.TrialId is not Guid trialId || choice.Selected.Single() != route) return;
         var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + trialId));
-        if (trial.Specification.Comparison is not (PlannerComparison or GuestStrategies)) return;
+        if (trial.Specification.Comparison is not (PlannerComparison or GuestStrategies or GuestStrategiesV2)) return;
+        if (failure != null && trial.Specification.Comparison != GuestStrategiesV2) return;
         var key = "planning-input:" + choice.RunId;
         if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
         var otherRoles = ranker.Hash(assignments.Where(x => !x.Key.Equals(role, StringComparison.OrdinalIgnoreCase))
@@ -231,7 +235,8 @@ public sealed partial class NutsNeuralPolicyService
                 !ranker.IsDigest(commit.ExecutionConditionsSha256) || !EqualDigest(commit.RelatedSourceSha256, guest.SourceSha256) ||
                 commit.ObservedUtc < selection.StartedUtc.UtcDateTime || commit.ObservedUtc > guest.StartedUtc.UtcDateTime) return;
             var key = "claim:" + selection.RunId;
-            if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
+            if (db.NutsNeuralRecords.Any(x => x.Key == key || x.Key == "council-terminal:" + selection.RunId ||
+                x.Key == "guest-proof:council-terminal:" + selection.RunId)) return;
             Append(db, key, scope, "claim", new NutsSandboxBinding(guest.RunId, selection.RunId, experiment,
                 commit.Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commit.ExecutionConditionsSha256!, draft)
             {

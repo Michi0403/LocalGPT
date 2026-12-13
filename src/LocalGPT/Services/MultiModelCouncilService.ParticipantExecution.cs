@@ -727,6 +727,8 @@ namespace LocalGPT.Services
                     var timeoutStep = new MultiModelCouncilStep
                     {
                         ProjectContext = projectContext?.Receipt,
+                        PlanningTransportFailure = providerModel.IsReachable
+                            ? projectContext?.TransportFailure(new(providerModel.SelectionKey, providerModel.RevisionDigest), true) : null,
                         Round = round,
                         Phase = phase,
                         ModelName = modelName,
@@ -782,6 +784,9 @@ namespace LocalGPT.Services
                     var failedStep = new MultiModelCouncilStep
                     {
                         ProjectContext = projectContext?.Receipt,
+                        PlanningTransportFailure = providerModel.IsReachable && (ex is HttpRequestException or TimeoutException ||
+                            projectContext?.Receipt.OllamaResponses is [{ Status: >= 400 and <= 599 }])
+                            ? projectContext?.TransportFailure(new(providerModel.SelectionKey, providerModel.RevisionDigest), ex is TimeoutException) : null,
                         Round = round,
                         Phase = phase,
                         ModelName = modelName,
