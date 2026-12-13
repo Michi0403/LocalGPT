@@ -159,6 +159,8 @@ public sealed partial class NutsNeuralPolicyService
     /// <summary>Called only by the live sandbox issuer on queue and terminal transitions, never from imported history or a DX payload.</summary>
     internal void ObserveSandbox(SessionSandboxRunSnapshot guest)
     {
+        // A reviewed revision cannot stand in for the trial's original committed source.
+        if (guest.GuestExecution?.Previous is not null) return;
         if (!learning.Enabled || guest.OutputEvaluatorRevision != SessionSandboxRunSnapshot.StdoutEvaluatorRevision ||
             !ranker.IsDigest(guest.ExpectedOutputSha256) || !ranker.IsDigest(guest.SourceSha256)) return;
         using var db = database.CreateDbContext();

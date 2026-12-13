@@ -147,7 +147,9 @@ public partial class IsolatedCompilerWorkbench : IDisposable
         return Task.CompletedTask;
     }
 
-    private Task StartSandboxExecutionAsync()
+    private Task StartSandboxExecutionAsync() => SubmitSandboxSourceAsync(null);
+
+    private Task SubmitSandboxSourceAsync(Guid? repairOfRunId)
     {
         try
         {
@@ -158,7 +160,11 @@ public partial class IsolatedCompilerWorkbench : IDisposable
                 selectedSandboxLanguage,
                 sandboxSource,
                 sandboxCodeDomDerived && selectedSandboxLanguage == "hyperlight-csharp" ? "CodeDOM-derived" : "Manual",
-                UserConfirmed: true) { ExpectedStandardOutput = checkSandboxOutput ? expectedSandboxOutput : null };
+                UserConfirmed: true)
+            {
+                RepairOfRunId = repairOfRunId,
+                ExpectedStandardOutput = repairOfRunId is null && checkSandboxOutput ? expectedSandboxOutput : null
+            };
             var run = SandboxRuns.Start(request);
             sandboxFeedback = $"Isolated {run.Runtime} run queued for session {run.SessionId.ToString("N")[..8]}. The run continues if you leave this page.";
         }

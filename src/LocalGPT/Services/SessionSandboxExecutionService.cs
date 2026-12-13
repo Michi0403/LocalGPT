@@ -12,7 +12,7 @@ namespace LocalGPT.Services;
 /// Runs explicitly approved snippets in isolated provider processes, independently of Blazor circuits.
 /// Each invocation is a separate disposable micro-VM, not a host-side Python/.NET process.
 /// </summary>
-public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionService, IHostedService, IDisposable
+public sealed partial class SessionSandboxExecutionService : ISessionSandboxExecutionService, IHostedService, IDisposable
 {
     private const int MaximumConcurrentRuns = 3;
     private const int MaximumSourceCharacters = 160_000;
@@ -79,10 +79,11 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
 
     /// <summary>Retrieves runs optionally filtered by their owning session.</summary>
     public IReadOnlyList<SessionSandboxRunSnapshot> ListRuns(Guid? sessionId = null) => runs.Values
-        .Select(state => PublicReceipt(Read(state)))
+        .Select(Read)
         .Where(item => sessionId is null || item.SessionId == sessionId.Value)
         .OrderByDescending(item => item.StartedUtc)
         .Take(MaximumSavedRuns)
+        .Select(item => PublicReceipt(item) with { RepairGuidance = GetRepairGuidance(item) })
         .ToArray();
 
     /// <summary>Queues an explicitly submitted isolated guest run.</summary>
@@ -135,11 +136,16 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                 OutputEvaluatorRevision = request.ExpectedStandardOutput is null ? null : SessionSandboxRunSnapshot.StdoutEvaluatorRevision,
                 ExpectedOutputSha256 = request.ExpectedStandardOutput is { } expected ? OutputDigest(expected) : null
             };
+            snapshot = PrepareCheckedGuest(snapshot, request.RepairOfRunId);
+            // Reserve a repair on disk before launching. A repeated click or a restart cannot spend it twice.
+            if (request.RepairOfRunId.HasValue)
+                Persist(snapshot, reserve: true);
             state = new RunState(snapshot);
             runs[snapshot.RunId] = state;
         }
 
-        Persist(snapshot);
+        if (!request.RepairOfRunId.HasValue)
+            Persist(snapshot);
         ObserveSandbox(snapshot);
         SignalChanged();
         // The execution lifetime belongs to this singleton; never await it in a UI event handler.
@@ -191,6 +197,8 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
             await File.WriteAllTextAsync(sourceFile, source, linked.Token).ConfigureAwait(false);
             var (start, runtimeIdentity) = provider.PrepareIdentifiedLaunch(language, sourceFile, workspace);
             linked.Token.ThrowIfCancellationRequested();
+            if (Read(state).GuestExecution?.Previous is { } prior && runtimeIdentity != prior.RuntimeIdentity)
+                throw new InvalidOperationException("The verified guest or launcher changed. Start a new check with the current runtime.");
             failureOutcome = SessionSandboxOutcomeKind.LaunchFailed;
             using var process = new Process { StartInfo = start };
             if (!process.Start())
@@ -265,6 +273,8 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                             "The launcher exited successfully, but output streams did not close within the collection deadline.",
                         SessionSandboxOutcomeKind.OutputTruncated =>
                             "The launcher exited successfully, but output exceeded the capture limit.",
+                        SessionSandboxOutcomeKind.OutputMismatch =>
+                            "The guest exited successfully, but its complete stdout differed from the saved check.",
                         _ => "Guest completed successfully."
                     }
                 };
@@ -346,7 +356,7 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
     private void Set(RunState state, Func<SessionSandboxRunSnapshot, SessionSandboxRunSnapshot> update)
     {
         SessionSandboxRunSnapshot snapshot;
-        lock (state.Sync) snapshot = state.Snapshot = update(state.Snapshot);
+        lock (state.Sync) snapshot = state.Snapshot = UpdateGuestAttempt(update(state.Snapshot));
         Persist(snapshot);
         if (IsTerminal(snapshot.Status))
         {
@@ -414,7 +424,11 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
                             OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
                             Diagnostic = "LocalGPT exited before the run finished. Sandbox processes are not resumed after restart."
                         };
-                    if (item.Status == "Interrupted") Persist(item);
+                    if (item.Status == "Interrupted")
+                    {
+                        item = UpdateGuestAttempt(item);
+                        Persist(item);
+                    }
                     runs[item.RunId] = new RunState(item);
                 }
                 catch (Exception exception) { logger.LogWarning(exception, "Ignoring invalid sandbox evidence file {Filename}.", filename); }
@@ -423,19 +437,28 @@ public sealed class SessionSandboxExecutionService : ISessionSandboxExecutionSer
         catch (Exception exception) { logger.LogWarning(exception, "Sandbox evidence could not be loaded."); }
     }
 
-    private void Persist(SessionSandboxRunSnapshot snapshot)
+    private void Persist(SessionSandboxRunSnapshot snapshot, bool reserve = false)
     {
         try
         {
             Directory.CreateDirectory(evidenceDirectory);
             var filename = Path.Combine(evidenceDirectory, snapshot.RunId.ToString("N") + ".json");
-            var temporary = filename + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(PublicReceipt(snapshot)));
-            File.Move(temporary, filename, overwrite: true);
+            var temporary = filename + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, JsonSerializer.Serialize(PublicReceipt(snapshot)));
+                File.Move(temporary, filename, overwrite: !reserve);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
         }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Sandbox {SandboxRunId} evidence could not be persisted.", snapshot.RunId);
+            if (reserve)
+                throw new InvalidOperationException("The repair was already reserved or the receipt could not be saved. No guest was started.", exception);
         }
     }
 

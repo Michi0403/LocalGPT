@@ -135,6 +135,8 @@ if (args is ["--guest-fixtures", var directory])
     await new GuestQualification().RunAsync(Path.GetFullPath(directory));
 else if (args is ["--guest-outcomes", var outcomeDirectory])
     await new GuestOutcomeQualification().RunAsync(Path.GetFullPath(outcomeDirectory));
+else if (args is ["--guest-repair", var repairDirectory])
+    await new GuestOutcomeQualification().RunRepairAsync(Path.GetFullPath(repairDirectory));
 else if (args.Length == 0)
 {
     await new TrainingFeedbackQualification().VerifyAsync();

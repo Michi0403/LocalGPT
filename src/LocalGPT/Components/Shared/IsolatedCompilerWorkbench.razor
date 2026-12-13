@@ -114,6 +114,33 @@
                     {
                         <small>Expected stdout check · @(sandbox.OutputMatchesExpected switch { true => "Passed", false => "Failed", null => "Unmeasured" })</small>
                     }
+                    @if (sandbox.GuestExecution?.Previous is { } original)
+                    {
+                        <small>Attempt 2 of 2 · Revised source for run @(original.Attempt.Id.ToString("N")[..8]) · Original stdout check</small>
+                        @if (sandbox.OutputMatchesExpected == false)
+                        {
+                            <p class="memory-status">The revision still produced different output. Both attempts have been used.</p>
+                        }
+                        else if (sandbox.CompletedUtc.HasValue && sandbox.OutputMatchesExpected is null)
+                        {
+                            <p class="memory-status">The revision ended without a measured result. Both attempts have been used.</p>
+                        }
+                    }
+                    @if (sandbox.RepairGuidance is { } guidance)
+                    {
+                        <p class="memory-status">@guidance</p>
+                        @if (sandbox.ConversationId == ConversationId && sandbox.ProjectId == ProjectId &&
+                            sandbox.LanguageKey == selectedSandboxLanguage)
+                        {
+                            <DxButton Text="Run revised source against saved check"
+                                      Enabled="@(!string.IsNullOrWhiteSpace(sandboxSource))"
+                                      Click="@(() => SubmitSandboxSourceAsync(sandbox.RunId))" />
+                        }
+                        else
+                        {
+                            <small>Return to the original conversation, project and @sandbox.Runtime runtime to run a revision.</small>
+                        }
+                    }
                     @if (sandbox.ExitCode is int sandboxExitCode)
                     {
                         <p class="memory-status">Exit code: @sandboxExitCode</p>

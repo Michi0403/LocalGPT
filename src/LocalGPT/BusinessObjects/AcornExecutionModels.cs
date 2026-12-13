@@ -17,3 +17,10 @@ public sealed record ZergAttempt(
 /// <summary>Verified workbook delivery from the protected sender journal. Contains no cell data or document bytes.</summary>
 public sealed record VerifiedWorkbookExecution(
     AcornDecision Decision, ZergAttempt Attempt, Guid PublicationId, Guid PageId, Guid ObjectId, string FileSha256);
+
+/// <summary>Original checked failure retained with a revised submission even after history rolls over.</summary>
+public sealed record GuestOutputMismatch(
+    ZergAttempt Attempt, string SourceSha256, string ObservedOutputSha256, SessionSandboxRuntimeIdentity RuntimeIdentity);
+
+/// <summary>A checked guest attempt and the measured failure it is trying to correct, if any.</summary>
+public sealed record CheckedGuestExecution(AcornDecision Decision, ZergAttempt Attempt, GuestOutputMismatch? Previous = null);

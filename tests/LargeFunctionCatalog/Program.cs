@@ -293,8 +293,10 @@ internal static class LargeFunctionCatalog
         });
         var function = new RunSessionSandboxFunction(backend, json, NullLogger<RunSessionSandboxFunction>.Instance);
         using var schema = JsonDocument.Parse(function.Descriptor.ParameterSchemaJson);
-        Check(schema.RootElement.GetProperty("properties").TryGetProperty("expectedStandardOutput", out _),
-            "The reviewed sandbox function advertises exact stdout checking.");
+        Check(schema.RootElement.GetProperty("properties").TryGetProperty("expectedStandardOutput", out _) &&
+            schema.RootElement.GetProperty("properties").GetProperty("repairOfRunId").GetProperty("format").GetString() == "uuid" &&
+            function.Descriptor.RequiresHumanConfirmation && !function.Descriptor.SupportsAutomaticInvocation,
+            "The reviewed sandbox function advertises gated stdout checks and repairs.");
         var supplied = JsonSerializer.SerializeToElement(new { languageKey = "python", source = "print(10)", expectedStandardOutput = "10" });
         var denied = await function.InvokeAsync(new DxAiFunctionInvocationRequest { Parameters = supplied });
         Check(denied.Status == "HumanApprovalRequired" && requests.Count == 0,
@@ -311,6 +313,20 @@ internal static class LargeFunctionCatalog
         }
         Check(requests.Select(item => item.ExpectedStandardOutput).SequenceEqual(new string?[] { "10", "", null }),
             "The requested check, an empty-output check, and absence of verification stay distinct.");
+        var original = Guid.NewGuid();
+        var session = Guid.NewGuid();
+        var repair = JsonSerializer.SerializeToElement(new
+        {
+            languageKey = "python", source = "print(2 * 5)", sessionId = session, repairOfRunId = original
+        });
+        var blocked = await function.InvokeAsync(new DxAiFunctionInvocationRequest { Parameters = repair });
+        Check(blocked.Status == "HumanApprovalRequired" && requests.Count == 3,
+            "A parent run ID cannot authorize a revised submission.");
+        var approved = await function.InvokeAsync(new DxAiFunctionInvocationRequest { Parameters = repair, UserConfirmed = true });
+        Check(approved.Succeeded && requests.Count == 4 && requests[^1].RepairOfRunId == original &&
+            requests[^1].SessionId == session && requests[^1].ExpectedStandardOutput is null,
+            "The reviewed repair lost its parent or supplied a replacement check.");
+        Console.WriteLine("Passed separate DX approval for a source revision using the original check.");
         Console.WriteLine("Passed Hyperlight DX stdout contract: approval, exact comparison, blank comparison, and unchanged unchecked invocation.");
     }
 

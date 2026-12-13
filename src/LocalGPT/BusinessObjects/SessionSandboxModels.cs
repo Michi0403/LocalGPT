@@ -32,6 +32,8 @@ public sealed record SessionSandboxRunRequest(
 {
     /// <summary>Optional stdout oracle supplied by the operator before running the submitted source.</summary>
     public string? ExpectedStandardOutput { get; init; }
+    /// <summary>Original measured mismatch whose frozen stdout check this newly approved source must satisfy.</summary>
+    public Guid? RepairOfRunId { get; init; }
 }
 
 /// <summary>Runtime file digests verified while preparing the guest invocation.</summary>
@@ -105,6 +107,12 @@ public sealed record SessionSandboxRunSnapshot
     public bool OutputTruncated { get; init; }
     /// <summary>SHA-256 of the submitted code, without persisting executable source.</summary>
     public string SourceSha256 { get; init; } = string.Empty;
+    /// <summary>Decision and bounded attempt for a checked guest. Legacy and unchecked runs omit this.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckedGuestExecution? GuestExecution { get; init; }
+    /// <summary>Current repair guidance computed by the owning service when listing eligible failures.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RepairGuidance { get; init; }
     /// <summary>Verified guest files associated with the actual launch command. Legacy records can omit this.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SessionSandboxRuntimeIdentity? RuntimeIdentity { get; init; }

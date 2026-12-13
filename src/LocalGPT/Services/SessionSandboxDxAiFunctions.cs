@@ -56,12 +56,12 @@ public sealed class RunSessionSandboxFunction(
     public DxaichatFunctionInfo Descriptor { get; } = new(
         "session.sandbox.run", "POST", "/api/dxai/functions/session.sandbox.run/invoke",
         "Runs submitted Python, C#, PowerShell, JavaScript (Node.js or QuickJS), PHP, Java or shell SOURCE inside the configured Hyperlight micro-VM, not on the host. Returns a queued runId to poll with session.sandbox.runs.",
-        "Required languageKey from the registered guests and source; Optional expectedStandardOutput, sessionId, projectId and conversationId. An empty expected value checks for no stdout. Source is a single guest snippet, not a mounted repository tree.",
+        "Supply languageKey and source. Optional expectedStandardOutput, sessionId, projectId and conversationId. An empty expected value checks for no stdout. For a receipt with repairGuidance, set repairOfRunId to its runId and submit revised source with the original session details. The original check stays frozen.",
         "Requires fresh human confirmation. No host interpreter, repository mount, network or automatic execution. An approved stdout check verifies the snippet against the supplied text. Independent benchmark acceptance has its own evaluator. Use the completed receipt to determine the outcome.",
         IsReadOnly: false, AvailableToAi: true, RequiresHumanConfirmation: true,
         SupportsDirectInvocation: true, SupportsAutomaticInvocation: false,
         SupportsDeferredApprovalRequest: true, ApprovalRequiredBeforeCompletion: true, Source: "DIHandler",
-        ParameterSchemaJson: $$"""{"type":"object","required":["languageKey","source"],"properties":{"languageKey":{"type":"string","enum":{{JsonSerializer.Serialize(sandboxes.Languages.Select(language => language.Key))}}},"source":{"type":"string","minLength":1,"maxLength":160000},"expectedStandardOutput":{"type":"string","maxLength":{{SessionSandboxExecutionService.MaximumCapturedCharactersPerStream}}},"sessionId":{"type":["string","null"],"format":"uuid"},"conversationId":{"type":["string","null"],"format":"uuid"},"projectId":{"type":["string","null"],"format":"uuid"} },"additionalProperties":false}""");
+        ParameterSchemaJson: $$"""{"type":"object","required":["languageKey","source"],"properties":{"languageKey":{"type":"string","enum":{{JsonSerializer.Serialize(sandboxes.Languages.Select(language => language.Key))}}},"source":{"type":"string","minLength":1,"maxLength":160000},"expectedStandardOutput":{"type":"string","maxLength":{{SessionSandboxExecutionService.MaximumCapturedCharactersPerStream}}},"repairOfRunId":{"type":"string","format":"uuid"},"sessionId":{"type":["string","null"],"format":"uuid"},"conversationId":{"type":["string","null"],"format":"uuid"},"projectId":{"type":["string","null"],"format":"uuid"} },"additionalProperties":false}""");
 
     /// <summary>Queues execution only after approval; never claims that a queued run has passed.</summary>
     /// <param name="request">Reviewed invocation including its human-approval state.</param>
@@ -81,7 +81,8 @@ public sealed class RunSessionSandboxFunction(
             var run = sandboxes.Start(new SessionSandboxRunRequest(sessionId, p.ConversationId ?? request.ConversationId,
                 p.ProjectId ?? request.ProjectId, p.LanguageKey, p.Source, "Manual", UserConfirmed: true)
             {
-                ExpectedStandardOutput = p.ExpectedStandardOutput
+                ExpectedStandardOutput = p.ExpectedStandardOutput,
+                RepairOfRunId = p.RepairOfRunId
             });
             return Task.FromResult(json.Success(new { run.RunId, run.SessionId, run.Runtime, run.Status,
                 run.SourceSha256, run.ExpectedOutputSha256, Message = "Queued in Hyperlight; use session.sandbox.runs to retrieve the final result before reporting tests as passed." }));
@@ -109,6 +110,8 @@ public sealed class SessionSandboxDxRunParameters
     public string Source { get; set; } = string.Empty;
     /// <summary>Exact stdout to check on completion, supplied with the approved invocation.</summary>
     public string? ExpectedStandardOutput { get; set; }
+    /// <summary>Original checked run for one separately approved revision, if requested.</summary>
+    public Guid? RepairOfRunId { get; set; }
     /// <summary>Optional stable session.</summary>
     public Guid? SessionId { get; set; }
     /// <summary>Optional conversation identifier.</summary>

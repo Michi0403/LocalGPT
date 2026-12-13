@@ -255,6 +255,19 @@ try
             {
                 Issue(queue with { RunId = Guid.NewGuid(), SourceSha256 = Digest("unrelated") });
                 Issue(queue with { RunId = Guid.NewGuid(), ExpectedOutputSha256 = Digest("oracle chosen after generation") });
+                // Even if a later edit matches a committed file, it cannot become the trial's first attempt.
+                var previous = Guid.NewGuid();
+                var revision = Guid.NewGuid();
+                Issue(queue with
+                {
+                    RunId = revision,
+                    GuestExecution = new(new(previous, "acorn/checked-guest-v1", "execute", "reviewed-source-repair", "Fixture",
+                        new(previous, "session.sandbox.run", run.ToString("D"), SessionSandboxRunSnapshot.StdoutEvaluatorRevision,
+                            Digest("binding")), 2), new(revision, previous, null, "execution", "Queued", queue.StartedUtc),
+                        new(new(previous, previous, null, "stdout", "OutputMismatch", queue.StartedUtc.AddSeconds(-2),
+                            queue.StartedUtc.AddSeconds(-1)), Digest("first"), Digest("wrong"),
+                            new("0.19.1", Digest("guest image"), Digest("guest launcher"))))
+                });
                 using var db = factory.CreateDbContext();
                 Check(!db.NutsNeuralRecords.Any(x => x.Kind == "claim"), "A different source was admitted to a trial.");
             }

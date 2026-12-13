@@ -8,7 +8,7 @@ using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 
-internal sealed class GuestOutcomeQualification
+internal sealed partial class GuestOutcomeQualification
 {
     public async Task RunAsync(string directory)
     {
@@ -85,7 +85,7 @@ internal sealed class GuestOutcomeQualification
             RunId = Guid.NewGuid(), SessionId = session, ProviderId = provider.Id, LanguageKey = "hyperlight-python",
             Runtime = "python", Status = "Running", StartedUtc = DateTimeOffset.UtcNow, RuntimeIdentity = receipts[0].RuntimeIdentity
         };
-        var legacy = receipts[0] with { RunId = Guid.NewGuid(), RuntimeIdentity = null, Outcome = null, OutcomeEvaluatorRevision = null };
+        var legacy = receipts[0] with { RunId = Guid.NewGuid(), RuntimeIdentity = null, Outcome = null, OutcomeEvaluatorRevision = null, GuestExecution = null };
         foreach (var saved in new[] { interrupted, legacy })
             await File.WriteAllTextAsync(Path.Combine(storage, "runs", saved.RunId.ToString("N") + ".json"), JsonSerializer.Serialize(saved));
 
