@@ -47,3 +47,26 @@ nice -n 15 pwsh -NoProfile -File tests/Test-GraftMlxHistory.ps1 -Python "$python
 All four controls passed in the managed environment, including changed bytes, duplicate inventory, normalized prompt collisions, BF16 slicing and a dense comparison with the streamed softmax. Two fresh scorer processes gave byte-identical aggregate output with SHA-256 `45b3bf35901ed0f7b80a130c13729ab931a0663d0cd13b1e40ea3b743c8e3768`. For a fingerprint check, use `-Mode Verify` with PowerShell, Python 3.11 or later and Git.
 
 For new MLX jobs, distinguish the last in-loop validation from an independent measurement of the actual saved weights. Score all usable completion targets with explicit counts, including short, empty and truncated controls. Keep the original metric history. Fit, deployment, independent task improvement and permission to activate remain separate decisions.
+
+## Free-running follow-up on December 13
+
+The [CPU verifier](../../tests/Test-GraftMlxHistory.ps1) now also generates from the original chat prefixes. **Neither final adapter produced a single exact reference answer.** The final identity adapter stopped normally four times. The base reached the cap on three of those four requests. For reviewed knowledge, the total token edit distance fell to three across two answers. A small edit can change the substance of an answer. These results establish no semantic or transfer gain.
+
+| Dataset | Weights | Normal stops | Exact texts | Generated tokens | Total token edits | Reference tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Identity | Base | 1/4 | 0/4 | 239 | 220 | 81 |
+| Identity | Iteration 30 | 3/4 | 0/4 | 115 | 105 | 81 |
+| Identity | Final | 4/4 | 0/4 | 72 | 73 | 81 |
+| Reviewed knowledge | Base | 2/2 | 0/2 | 54 | 52 | 10 |
+| Reviewed knowledge | Iteration 30 | 2/2 | 0/2 | 11 | 5 | 10 |
+| Reviewed knowledge | Final | 2/2 | 0/2 | 10 | 3 | 10 |
+
+Each arm used greedy next-token selection, the two end IDs from the pinned generation configuration and a hard limit of 64 steps including the stop. Decoding consumed only the chat prefix followed by its own token choices. The reference stayed outside that loop. Exact text required a stop and equality of decoded content without stripping whitespace or special tokens. Exact token sequences were also zero. Edits sum the minimum token insertions, deletions and substitutions separately per answer, including capped answers. No generated text, prompts or row-level data were printed.
+
+The implementation reuses the audited FP32 forward pass, caches attention keys and values per answer, and checks incremental logits against a full pass after the first generated token. It holds the expanded model in memory, requires at least 6 GiB available at admission and checks for 3 GiB before each example. This test requires the managed NumPy, tokenizers and psutil packages. Use the same single-thread settings and profile as above.
+
+```sh
+pwsh -NoProfile -File tests/Test-GraftMlxHistory.ps1 -Mode Generate -Python "$python" -ProfileRoot "$profile"
+```
+
+All five audit controls passed. Two fresh processes produced byte-identical aggregate output with SHA-256 `cc97e7c6dcf30efcf957b1e2f3ec27f631e5d14ba4de1277e68401b12cc9b814`. The original teacher-forced scorer still reproduced every line. Its standard output alone hashed to `a0e0cc7a3982b60db8550689d11e8b0a07bc1b0a634090fbc8e6d2b18c4e0fc5`. The prior combined log digest above includes a shell warning that the requested process priority was unavailable. Both evaluations used previously exposed validation rows. Neither adapter was installed or activated.

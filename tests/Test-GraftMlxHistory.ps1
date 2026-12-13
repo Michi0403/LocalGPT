@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Python = 'python',
-    [ValidateSet('Controls', 'Verify', 'Score', 'Tokenization')][string]$Mode = 'Controls',
+    [ValidateSet('Controls', 'Verify', 'Score', 'Tokenization', 'Generate')][string]$Mode = 'Controls',
     [string]$ProfileRoot
 )
 
@@ -11,7 +11,7 @@ if ($Mode -ne 'Controls' -and -not (Test-Path -LiteralPath $ProfileRoot -PathTyp
 }
 $repository = Split-Path -Parent $PSScriptRoot
 @'
-"""Audit the two December 5 MLX fixtures offline. No inference, adapter import or dataset output."""
+"""Audit two December 5 MLX fixtures locally. Emit only aggregate measurements and digests."""
 import sys
 import hashlib
 import json
@@ -219,11 +219,12 @@ def norm(x, weight):
     return x * (1 / np.sqrt(np.mean(x * x, axis=-1, keepdims=True) + np.float32(1e-6))) * weight
 
 
-def layers(base, adapter, x, indices):
+def layers(base, adapter, x, indices, cache=None):
     length = x.shape[0]
-    phase = np.outer(np.arange(length), 1_000_000.0 ** (-np.arange(32) / 32))
+    offset = cache[indices[0]][0].shape[1] if cache is not None and indices[0] in cache else 0
+    phase = np.outer(np.arange(offset, offset + length), 1_000_000.0 ** (-np.arange(32) / 32))
     cos, sin = np.cos(phase).astype(np.float32), np.sin(phase).astype(np.float32)
-    future = np.triu(np.ones((length, length), dtype=bool), 1)
+    future = np.triu(np.ones((length, length + offset), dtype=bool), 1 + offset)
 
     def rotate(t):
         a, b = np.split(t, 2, axis=-1)
@@ -243,7 +244,14 @@ def layers(base, adapter, x, indices):
         z = norm(x, base.read(prefix + "input_layernorm.weight"))
         q, k, v = (project(z, "self_attn." + key, True).reshape(length, -1, 64).transpose(1, 0, 2)
                    for key in ("q", "k", "v"))
-        logits = rotate(q) @ np.repeat(rotate(k), 7, axis=0).transpose(0, 2, 1) / 8
+        k = rotate(k)
+        if cache is not None:
+            if offset:
+                previous_k, previous_v = cache[index]
+                k = np.concatenate((previous_k, k), axis=1)
+                v = np.concatenate((previous_v, v), axis=1)
+            cache[index] = k, v
+        logits = rotate(q) @ np.repeat(k, 7, axis=0).transpose(0, 2, 1) / 8
         logits[:, future] = -np.inf
         weights = np.exp(logits - logits.max(axis=-1, keepdims=True))
         weights /= weights.sum(axis=-1, keepdims=True)
@@ -310,7 +318,114 @@ def compare(model, folder):
           sum(b[:-1].mean() < a[:-1].mean() for a, b in zip(values[0], values[-1])), "of", len(values[0]))
 
 
+def generate(next_token, prefix, stop, limit):
+    generated = []
+    step = prefix
+    for _ in range(limit):
+        token = next_token(step)
+        if token in stop:
+            return generated, True
+        generated.append(token)
+        step = [token]
+    return generated, False
+
+
+def distance(actual, expected):
+    costs = list(range(len(expected) + 1))
+    for i, a in enumerate(actual, 1):
+        previous, costs = costs, [i]
+        for j, b in enumerate(expected, 1):
+            costs.append(min(previous[j] + 1, costs[-1] + 1, previous[j - 1] + int(a != b)))
+    return costs[-1]
+
+
+class ResidentTensors(Tensors):
+    # Reuse the expanded FP32 matrices across steps instead of rereading the model per token.
+    def __init__(self, stream, dtype):
+        super().__init__(stream, dtype)
+        self.matrices = {}
+
+    def read(self, key):
+        if key not in self.matrices:
+            self.matrices[key] = super().read(key)
+        return self.matrices[key]
+
+
+def greedy(base, adapter, prefix, stop):
+    memory = {}
+    seen = []
+    embedding = base.read("model.embed_tokens.weight")
+
+    def forward(tokens, cache):
+        x = embedding[tokens]
+        x = layers(base, None, x, range(16), cache)
+        x = layers(base, adapter, x, range(16, 24), cache)
+        logits = norm(x[-1], base.read("model.norm.weight")) @ embedding.T
+        require(np.isfinite(logits).all(), "nonfinite token scores")
+        return logits
+
+    def next_token(step):
+        seen.extend(step)
+        logits = forward(step, memory)
+        if len(seen) == len(prefix) + 1:
+            # Compare incremental attention with the full causal computation on the same generated prefix.
+            reference = forward(seen, None)
+            require(np.max(np.abs(logits - reference)) < .01 and logits.argmax() == reference.argmax(),
+                    "incremental and full-prefix scores disagree")
+        return int(logits.argmax())
+
+    return generate(next_token, prefix, stop, 64)
+
+
+def free_response(root):
+    import psutil
+    model = root / "LocalAiRuntime/Models/5f2612cdbdc0b0d84d05"
+    stop = set(read_json(model / "generation_config.json")["eos_token_id"])
+    require(stop == {151645, 151643}, "unexpected stop contract")
+    tokenizer = Tokenizer.from_file(str(model / "tokenizer.json"))
+    require(psutil.virtual_memory().available >= 6 * 1024**3, "insufficient memory for the offline CPU check")
+    with (model / "model.safetensors").open("rb") as weights:
+        base = ResidentTensors(weights, "BF16")
+        for kind, attempt, *_ in ATTEMPTS:
+            folder, = (root / "ModelTraining").glob("qa-qwen25-05b-r3-*/attempts/" + attempt)
+            rows = [encode(tokenizer, json.loads(line)) for line in (folder / "eval.jsonl").read_bytes().splitlines()]
+            directory = folder / "output/adapter"
+            with (directory / FIRST).open("rb") as early, (directory / FINAL).open("rb") as final:
+                for label, adapter in (("base", None), ("iteration 30", ResidentTensors(early, "F32")),
+                                       ("final", ResidentTensors(final, "F32"))):
+                    exact = same_text = ended = emitted = edits = targets = 0
+                    for ids, offset in rows:
+                        require(psutil.virtual_memory().available >= 3 * 1024**3, "memory pressure during CPU check")
+                        require(offset + 64 <= 512 and len(ids) - offset - 2 < 64, "task exceeds decode budget")
+                        actual, closed = greedy(base, adapter, ids[:offset], stop)
+                        expected = ids[offset:-2]
+                        ended += int(closed)
+                        exact += int(closed and actual == expected)
+                        same_text += int(closed and tokenizer.decode(actual, skip_special_tokens=False) ==
+                                         tokenizer.decode(expected, skip_special_tokens=False))
+                        emitted += len(actual)
+                        edits += distance(actual, expected)
+                        targets += len(expected)
+                    print(f"{kind}, {label}, {exact}/{len(rows)} exact token sequences, "
+                          f"{same_text}/{len(rows)} exact texts, {ended}/{len(rows)} stopped, "
+                          f"{emitted} output tokens, {edits} edits for {targets} reference tokens", flush=True)
+
+
 class AuditControls(unittest.TestCase):
+    def test_free_response(self):
+        seen = []
+        def next_token(step):
+            seen.append(step)
+            return {3: 4, 4: 5, 5: 9}[step[-1]]
+        self.assertEqual(generate(next_token, [2, 3], {8, 9}, 4), ([4, 5], True))
+        self.assertEqual(seen, [[2, 3], [4], [5]])
+        self.assertEqual(generate(lambda _: 8, [2, 3], {8, 9}, 4), ([], True))
+        self.assertEqual(generate(lambda _: 1, [2, 3], {8, 9}, 3), ([1, 1, 1], False))
+        self.assertEqual(distance([1, 2, 3], [1, 2, 3]), 0)
+        self.assertEqual(distance([], [1, 2, 3]), 3)
+        self.assertEqual(distance([1, 2, 3], []), 3)
+        self.assertEqual(distance([1, 3, 5], [1, 2, 3, 4]), 2)
+
     def test_inventory(self):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
@@ -394,6 +509,9 @@ else:
                 rows += 1
                 targets += len(reference[0]) - reference[1]
             print(f"{kind}: {rows} rows and {targets} targets agree with the independent encoding")
+    if sys.argv[2] == "Generate":
+        require(HAS_SCORER, "Generation needs NumPy and tokenizers.")
+        free_response(root)
     if sys.argv[2] == "Score":
         require(HAS_SCORER, "Scoring needs NumPy and tokenizers.")
         for kind, attempt, *_ in ATTEMPTS:
