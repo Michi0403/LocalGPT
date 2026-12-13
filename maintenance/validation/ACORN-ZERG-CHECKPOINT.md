@@ -4,6 +4,18 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### Package verification, GRAFT and NUTS at 07:14 UTC
+
+[LocalGPT 8.4.8](https://github.com/Michi0403/LocalGPT/commit/d93b4a8f9648e72b380e16883c9db77cc90c88d7) merged into main and passed [all three package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49078249068). GitHub retained verification for Linux x64, Windows x64, unsigned macOS arm64 DMG and PKG, plus the release documentation. [PublisherStudio 5.3.2](https://github.com/Michi0403/BlazorPublisher/commit/9e8d2ec74e5d986cc382dec1feabcac7778925ce) remains unchanged. The follow-up at `75091ff5` changes only validation tools and records. There was no installation, activation, tag or publication.
+
+The [historical Qwen MLX audit](VALIDATION-20261213-GRAFT-QWEN-MLX.md) reproduced the two dataset splits, base and adapter fingerprints. The archived training loop measured validation before the last optimizer update. A separate offline CPU calculation measured the saved weights on all six original validation examples. Both adapters reduced loss relative to base, yet neither matched any complete reference answer under teacher forcing. On reviewed knowledge the intermediate checkpoint had lower loss than the final one. These examples cannot establish transfer or select a deployed model.
+
+The 8.4.8 native Hyperlight fixture passed eight outcomes and two restart controls. A separate fixture preserved the failed attempt `d15dd97e-f512-44b6-aff7-17bd85f1d325` through the correct revision `c13fecfc-bcec-40d3-7140-b289dafb3138`. The two-arm 306-execution manifest passed the existing preflight. There was no held-out dispatch.
+
+The [pinned checks](#direct-evidence) through 07:14:11 UTC reconciled 23,625/56,800 final cases with 23,820 calls, one unfinished case and no terminal report. Of the 23,437 graded cases, 12,449 were correct, 2,897 invalid format and 8,091 wrong content. There were 170 repetition stops, 13 HTTP failures and five timeouts. All cases remain on the first endpoint. One of 195 comparable retries recovered a correct answer and none regressed. The stock report matched all 320 cases with 43 exact results. The installed database still had ten ungraded observations, no Council learning decisions and no neural records.
+
+Next, keep checking new receipts and the eventual terminal report against the original plan. For MLX, distinguish intermediate logs from a full masked validation of the saved adapter and matched base. Test padding, truncation, cancellation and reload failures. Keep old metrics interpretable. For ACORN, check workbook proposals against an independent task requirement before review, then exercise a bounded revision without authorizing another delivery. Continue the [remaining work](#next-actions), including independently generated guest revisions and prospective three-arm evaluation.
+
 ### 8.4.8 independent workbook readback
 
 The [8.4.8 candidate](../changelogs/CHANGELOG-v8.4.8.md) includes `d94259fc`. ACORN computes the expected worksheet digest from the approved typed input. LocalGPT opens the returned XLSX and checks the package relationships, worksheet name, dimensions, addresses, cell types and literal values. The supported SUM ranges and cached results must match the sender's own calculation. The receiver protocol remains `publisherstudio.xlsx-typed-v1`. The LocalGPT policy and ungraded receiver observation advance to revision 2. Earlier receipts retain their original scope.
