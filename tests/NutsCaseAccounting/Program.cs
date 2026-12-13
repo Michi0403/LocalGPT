@@ -1,11 +1,20 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 
+if (args is ["--check-stock-revision", ..])
+{
+    if (args.Length != 4)
+        throw new ArgumentException("Supply --check-stock-revision ORIGINAL_SCENARIO REVISED_SCENARIO LEDGER_FILE.");
+    new DirectEvidenceReplay(Console.Out).CheckStockRevision(args[1], args[2], args[3]);
+    return;
+}
+
 if (args is ["--replay-direct", ..])
 {
-    if (args.Length != 3 && args is not [_, _, _, "--plan-sha256", _])
-        throw new ArgumentException("Supply --replay-direct RUN_DIRECTORY SCENARIO_FILE [--plan-sha256 DIGEST].");
-    new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]), args.Length == 5 ? args[4] : null);
+    if (args.Length != 3 && args is not [_, _, _, "--plan-sha256", _] and not [_, _, _, "--plan-sha256", _, "--stock-ledger", _])
+        throw new ArgumentException("Supply --replay-direct RUN_DIRECTORY SCENARIO_FILE [--plan-sha256 DIGEST [--stock-ledger LEDGER_FILE]].");
+    new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]),
+        args.Length >= 5 ? args[4] : null, args.Length == 7 ? Path.GetFullPath(args[6]) : null);
     return;
 }
 

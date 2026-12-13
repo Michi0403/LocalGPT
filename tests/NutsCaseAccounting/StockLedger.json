@@ -1,0 +1,25 @@
+{
+  "scenarioSha256": "57c5d2d163bbd6a7355b9c7b3e4e277f584d6336bda384cc8ce649d8e553f725",
+  "cases": [
+    {
+      "family": "incoming-stock",
+      "sheetName": "Seed inventory",
+      "headers": ["Variety", "Available"],
+      "totalLabel": "Total",
+      "items": [
+        {"item": "Aster", "opening": 15, "received": 0, "issued": 4},
+        {"item": "Poppy", "opening": 12, "received": 2, "issued": 0}
+      ]
+    },
+    {
+      "family": "outgoing-stock",
+      "sheetName": "Seed dispatch",
+      "headers": ["Variety", "Available"],
+      "totalLabel": "Total",
+      "items": [
+        {"item": "Aster", "opening": 15, "received": 0, "issued": 4},
+        {"item": "Poppy", "opening": 12, "received": 0, "issued": 2}
+      ]
+    }
+  ]
+}

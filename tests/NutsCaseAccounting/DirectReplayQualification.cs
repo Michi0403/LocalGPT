@@ -9,9 +9,51 @@ internal static class DirectReplayQualification
 {
     internal static void Verify()
     {
+        VerifyStockCheck();
         var root = Directory.CreateTempSubdirectory("nuts-replay-");
         try { VerifyIn(root.FullName); }
         finally { root.Delete(recursive: true); }
+    }
+
+    private static void VerifyStockCheck()
+    {
+        var sheet = new StockSheet("goods", "Shop", ["Item", "On hand"], "Sum",
+            [new("Pens", 7, 5, 1), new("Paper", 30, 0, 3)]);
+        JsonElement Example(object pens, object paper, string range = "B2:B3", string name = "Shop") =>
+            JsonSerializer.SerializeToElement(new
+            {
+                sheetName = name,
+                rows = new object[][] { ["Item", "On hand"], ["Pens", pens], ["Paper", paper], ["Sum", new { sum = range }] }
+            });
+        var scenario = new NutsBenchmarkScenario { Cases = [new() { Family = "goods" }] };
+        var ledger = new StockLedger("fixture", [sheet]);
+        var diagnostic = new StockLedgerReplay(ledger, scenario);
+        diagnostic.Record(0, Example(11, 27), true);
+        diagnostic.Record(0, Example(3, 27), false);
+        if (sheet.Diagnose(Example(3, 27)) != "row 2 reversed delta"
+            || sheet.Diagnose(Example(0, 27)) != "row 2 zero"
+            || sheet.Diagnose(Example(5, 27)) != "row 2 received amount only"
+            || sheet.Diagnose(Example(11, 30)) != "row 3 unchanged"
+            || sheet.Diagnose(Example("11", 27)) != "row 2 type"
+            || sheet.Diagnose(Example(11, 27, "B2:B2")) != "total formula"
+            || sheet.Diagnose(Example(11, 27, name: "shop")) != "worksheet name"
+            || (sheet with { TotalLabel = "Total" }).Diagnose(Example(11, 27)) != "labels or order"
+            || (sheet with { Items = [sheet.Items[1], sheet.Items[0]] }).Diagnose(Example(27, 11)) != "labels or order"
+            || (sheet with { Items = [sheet.Items[0]] }).Diagnose(Example(11, 27)) != "layout"
+            || sheet.Diagnose(Example(10, 28)) != "row 2 other quantity + row 3 other quantity")
+            throw new InvalidDataException("A stock fault was misclassified.");
+        void MustReject(Action operation)
+        {
+            try { operation(); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidDataException("Accepted inconsistent ledger evidence.");
+        }
+        MustReject(() => diagnostic.Record(0, Example(11, 27), false));
+        MustReject(() => new StockLedgerReplay(ledger, new() { HeldOut = true, Cases = scenario.Cases }));
+        MustReject(() => new StockLedgerReplay(ledger with { Cases = [sheet with { Family = "another" }] }, scenario));
+        MustReject(() => (sheet with { Items = [sheet.Items[0], sheet.Items[0]] }).Validate());
+        MustReject(() => (sheet with { Items = [new("Pens", 7, -5, 1)] }).Validate());
+        Console.WriteLine("Passed independent stock movement, label, formula, calibration and conflicting score controls.");
     }
 
     private static void VerifyIn(string root)

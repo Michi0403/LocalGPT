@@ -2,6 +2,7 @@ using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
@@ -16,7 +17,37 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         AllowDuplicateProperties = false, Converters = { new JsonStringEnumConverter() }
     };
 
-    public void Verify(string directory, string scenarioFile, string? planSha256 = null)
+    public void CheckStockRevision(string original, string revised, string ledgerPath)
+    {
+        const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
+        var freeze = typeof(NutsBenchmarkAssessment).GetMethod("Freeze", methods)!;
+        var ledger = Read<StockLedger>(ledgerPath);
+        if (string.IsNullOrEmpty(ledger.ScenarioSha256)) throw new InvalidDataException("Missing original scenario digest.");
+        var source = Read<NutsBenchmarkScenario>(original, ledger.ScenarioSha256);
+        var variant = Read<NutsBenchmarkScenario>(revised);
+        ProviderModelBenchmarkReport Check(NutsBenchmarkScenario scenario)
+        {
+            var report = new ProviderModelBenchmarkReport();
+            freeze.Invoke(assessment, [scenario, report]);
+            var diagnostic = new StockLedgerReplay(ledger, scenario);
+            for (var i = 0; i < scenario.Cases.Count; i++)
+                diagnostic.Record(i, JsonSerializer.SerializeToElement(scenario.Cases[i].Expected), true);
+            return report;
+        }
+        var before = Check(source);
+        var after = Check(variant);
+        var first = JsonSerializer.SerializeToNode(source, options)!;
+        var second = JsonSerializer.SerializeToNode(variant, options)!;
+        second["revision"] = first["revision"]!.DeepClone();
+        second["cases"]![0]!["prompt"] = first["cases"]![0]!["prompt"]!.DeepClone();
+        if (source.ScenarioId is null || variant.Revision != source.Revision + 1 || !JsonNode.DeepEquals(first, second)
+            || before.NutsCalibrationCases![0].PromptSha256 == after.NutsCalibrationCases![0].PromptSha256)
+            throw new InvalidDataException("The calibration control must change only the revision and the first prompt.");
+        output.WriteLine($"Stock calibration {before.NutsScenarioIdentity!.Sha256} -> {after.NutsScenarioIdentity!.Sha256}. No dispatch.");
+    }
+
+    public void Verify(string directory, string scenarioFile, string? planSha256 = null, string? stockLedgerFile = null)
     {
         const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
         var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
@@ -27,7 +58,11 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         var context = JsonSerializer.SerializeToElement(new { });
         var score = typeof(NutsBenchmarkAssessment).GetMethod("AssessAnswer", methods)!
             .CreateDelegate<Func<string, IReadOnlyDictionary<string, JsonElement>, (bool Format, bool Correct)>>(assessment);
-        var scenario = Read<NutsBenchmarkScenario>(scenarioFile);
+        var ledger = stockLedgerFile is null ? null : Read<StockLedger>(stockLedgerFile);
+        if (ledger is not null && (string.IsNullOrEmpty(ledger.ScenarioSha256) || string.IsNullOrEmpty(planSha256)))
+            throw new InvalidDataException("A stock diagnostic needs both the plan and scenario digests.");
+        var scenario = Read<NutsBenchmarkScenario>(scenarioFile, ledger?.ScenarioSha256);
+        var stock = ledger is null ? null : new StockLedgerReplay(ledger, scenario);
         var frozen = new ProviderModelBenchmarkReport();
         typeof(NutsBenchmarkAssessment).GetMethod("Freeze", methods)!.Invoke(assessment, [scenario, frozen]);
         var tasks = (IReadOnlyList<ProviderModelBenchmarkTaskDefinition>)typeof(NutsBenchmarkAssessment)
@@ -159,6 +194,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                         {
                             ready++;
                             if (correct) exactReady++;
+                            stock?.Record(i, (JsonElement)bound[2]!, correct);
                         }
                     }
                 }
@@ -184,6 +220,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             output.WriteLine($"Retries: {effort.ComparableCases}/{effort.RetriedCases} comparable, {effort.RecoveredCases} recovered, {effort.LostCases} lost, {effort.ExtraCalls} extra calls, {effort.ExtraMilliseconds} ms summed on comparable cases.");
         if (envelopes > 0)
             output.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
+        stock?.Write(output);
     }
 
     private string? Endpoint(string key)
@@ -232,7 +269,8 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         {
             // A self-consistent subset of a run could otherwise pass if its plan and terminal report both changed.
             if (!string.Equals(Convert.ToHexString(SHA256.HashData(stream)), expectedSha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The saved benchmark plan differs from the pinned SHA-256.");
+                throw new InvalidDataException(typeof(T) == typeof(NutsBenchmarkScenario)
+                    ? "The scenario differs from the pinned SHA-256." : "The saved benchmark plan differs from the pinned SHA-256.");
             stream.Position = 0;
         }
         return JsonSerializer.Deserialize<T>(stream, options) ?? throw new InvalidDataException("Empty evidence file.");
