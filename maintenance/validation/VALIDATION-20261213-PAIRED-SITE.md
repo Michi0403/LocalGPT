@@ -13,6 +13,15 @@ This release changes the separate website, packaging, operator instructions and 
 
 The [read-only check](../../docs/guide/managed-ssh.md#stage-a-paired-website-in-plesk-file-manager) verified the combined package on loopback. It matched each of the 14 installer links to its digest on the same card and compared seven DocFX documents, the stylesheet and icon to the actual build. Substituting incorrect hashes in a disposable reference catalog returned a failure. The separate public site and selector regression tests passed again.
 
-The combined release was staged and extracted privately with replacement disabled. The hosting panel accepted the application root and startup DLL. It reported a routing prerequisite for enabling .NET. The inactive document root returned HTTP 403, so the prior document root was restored and its original page verified over HTTPS. Activation, host runtime compatibility and independent public readback remain outstanding. Keep the separately hosted primary application and mail configuration intact.
+The combined release was staged and extracted privately with replacement disabled. The hosting panel accepted the application root and startup DLL. It reported a routing prerequisite for enabling .NET. The inactive document root returned HTTP 403, so the prior document root was restored and its original page verified over HTTPS. After the operator approved the dedicated subdomain change, the proxy setting was saved and independently reopened. The public directory was set to the release's `wwwroot` and the .NET application was enabled. No routing changes were made to the primary website, other subdomains, DNS or mail.
+
+### Public verification on December 13
+
+- The [shared site commit](https://github.com/Michi0403/LocalGPT/actions/runs/49142570797) passed all three jobs with four retained artifacts.
+- The paired HTTPS check succeeded on the live application. Both product pages, the seven expected DocFX pages, the stylesheet and icon returned successfully. The public HTML paired each of the 14 download links with its expected digest. The Office White DevExpress stylesheet and the site stylesheet matched the staged bytes on both pages.
+- Following the installer links for response metadata gave the catalog byte counts for all seven LocalGPT and seven PublisherStudio files. This verified availability and size. The installer bodies were not independently hashed.
+- Direct GET requests for `/LocalGPT.Public.dll` and `/catalog.json` returned 404. The two product pages supplied the configured frame and content type protections.
+- Edge initially displayed a cached placeholder. A hard refresh showed the LocalGPT page. Navigation to PublisherStudio, the bundled LocalGPT and 1-Wire article, and back to the LocalGPT homepage succeeded.
+- The transport was Plesk File Manager. No SSH account or production deployment credentials were configured. The pre-deployment paths and rollback procedure are recorded privately alongside the build.
 
 See [deployment instructions](../../docs/guide/managed-ssh.md#manual-plesk-git-staging). Keep all site files outside the document root except for `wwwroot` contents. No production settings, keys or host identifiers are included here.

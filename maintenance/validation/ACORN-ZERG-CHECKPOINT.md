@@ -4,6 +4,14 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### Public verification and 8.6.3 at 18:39 UTC
+
+The [8.6.2 workflow](https://github.com/Michi0403/LocalGPT/actions/runs/49141078550), [two-product site](https://github.com/Michi0403/LocalGPT/actions/runs/49142570797) and [8.6.3 workflow](https://github.com/Michi0403/LocalGPT/actions/runs/49144738484) each passed three jobs and retained four artifacts covering the documentation, Linux and Windows x64, and unsigned Apple silicon verification. The local suite also passed the eight guest outcomes, both restart controls, paired workbook readback, typed EF review recovery across fifteen hosts and two protected Whisper Story status reads. The [compiled panel test](VALIDATION-20261213-LEARNING-EXCHANGE.md#863-model-library) verified that model switches clear the selection. No installed application was replaced or release tagged.
+
+The [shared website](VALIDATION-20261213-PAIRED-SITE.md#public-verification-on-december-13) was activated and verified over HTTPS on the dedicated subdomain. Its previous settings and verified build were retained separately. The owner requested an adaptive layout and reuse of the DocFX starry sky and cat paw effects. Keep both projects together.
+
+At 18:30:53 UTC the pinned run had 24,986 of 56,800 finals, including 13,323 correct, 3,168 invalid format, 8,223 wrong content, 254 repetition stops, 13 HTTP failures and five timeouts. Of 31,814 remaining, 10,158 were missing locally, one local case was active and 21,655 belong to the network host. There were 121 completions over three hours and 15,447 over 24 hours. Stock replay agreed on all 320. The 289 comparable retries recovered two and lost none. Independent verification matched snapshot `7d29a2f3b665a83ad5fca07a3d59e36e0f05ea20ff3ba33a2be6e6f1ea34cf43`. Typed EF found ten ungraded observations, no neural records and no learning decisions. Continue the [remaining work](#next-actions).
+
 ### Model-specific library and paired website at 18:03 UTC
 
 The [8.6.1 workflow](https://github.com/Michi0403/LocalGPT/actions/runs/49138123602) passed all three jobs with four retained artifacts. Main includes [8.6.2](https://github.com/Michi0403/LocalGPT/actions/runs/49141078550) and the [shared website](https://github.com/Michi0403/LocalGPT/actions/runs/49142570797). See the [8.6.3 library checks](VALIDATION-20261213-LEARNING-EXCHANGE.md#863-model-library) and [paired release check](VALIDATION-20261213-PAIRED-SITE.md#paired-release-check). The two-product bundle is staged. Restore public service only after the dedicated website's routing prerequisite is satisfied and verify the actual HTTPS origin with the paired check. GitLab is deferred.
