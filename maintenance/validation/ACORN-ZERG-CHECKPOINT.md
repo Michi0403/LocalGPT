@@ -4,6 +4,12 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### LocalGPT 8.6.4 at 21:31 UTC
+
+Main was LocalGPT `bece6d21` and PublisherStudio `3ee900f7` before this candidate. All three [website build jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49161782812) passed on `e77241f7` and retained four artifacts. The subsequent verifier and notes changed no application files. The [8.6.4 archive and restore controls](VALIDATION-20261213-LEARNING-EXCHANGE.md#864-reversible-maintenance) passed local builds, the compiled panel exercise, seeded CPU renders and recovery checks. Verify the integrated commit on all three platforms. A separate test process blocked a move until it exited on macOS. Further work includes a disposable browser profile with a pinned checkpoint, Linux and Windows lock checks and the [learning and qualification plan](#next-actions). No application was installed, tagged or published.
+
+The 21:29:59 UTC readback matched the 320-case stock control. It found 25,104 of 56,800 finals, including 13,415 correct. There were 10,040 missing local cases, one local case in flight and 21,655 assigned to the network host. Thirteen HTTP failures and five timeouts remain separate. Snapshot `afe2ff17f39390e586897bcb3b422efeab8cdff878918445d0061e7d788e77f1` passed independent replay. The running parent has no terminal report. Typed EF still found ten ungraded observations, no neural records and no learning decisions. No calls were dispatched against the installed run.
+
 ### Website activation and continuation at 21:00 UTC
 
 [Site 1.2.0](VALIDATION-20261213-PAIRED-SITE.md#website-120-on-december-13) passed HTTPS readback after the switch. The public snapshot remains fixed at 20:32 UTC.

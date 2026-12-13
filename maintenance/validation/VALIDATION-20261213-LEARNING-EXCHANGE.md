@@ -25,6 +25,16 @@ The exercise used a small seeded Stable Diffusion checkpoint and two different r
 
 This establishes repeatable loading and unloading on the tested stack. It says nothing about quality or whether an untrusted author is safe. Other package formats remain storage and exchange only. The new panel compiled and passed Razor contract checks. Browser-driven operation against an installed model remains to be verified.
 
+### 8.6.4 reversible maintenance
+
+[Archive and restore](../../docs/guide/learning-exchange.md#archive-or-restore-a-package) move an immutable package between two private directories. Each move requires its own preview and confirmation. The service revalidates the full checkpoint, payload and source before the move. A reader lock spans the render so a cooperating writer cannot move a layer after selection and before the Python worker reads it. Locks are per package and contain no examples or paths.
+
+The Release build succeeded with the four existing nullable warnings. NutsCaseAccounting compiled without warnings. The isolated exercise on macOS admitted simultaneous readers and rejected a writer using another service instance while both readers were active. A reader in a separate .NET process also blocked the move. Interrupting that test process released the lock. The archive survived service reconstruction. Duplicate import, repeated archive, a conflicting destination, changed revision, altered payload, cancelled move, missing approval and missing independent examples consent were refused. An archived ID could neither be exported nor resolved as one layer of a stack. A second adapter and the original outgoing copy remained available.
+
+The compiled panel removed just the archived layer and cleared its selection when switching views. Restoring it left the remaining adapter selected. The five seeded CPU renders reproduced all three hashes above after restoration. All 16 Python checks passed. Direct NUTS continuation, interrupted provider and stale preview controls passed on the same application build in a separate test profile. The exercise used no installed model, real training data or network transfer.
+
+Next, check the visible archive controls against an isolated model. The macOS process test leaves Windows and Linux file locking to be qualified. Imported training examples remain separate from any approved training queue.
+
 ### 8.6.3 model library
 
 The library now reads bounded manifests and hashes the selected checkpoint once per browse when model and revision match. It only lists matching identities. It displays the format, author, abbreviated ID and declared parent. A refreshed or changed model cannot reuse a review. Listing does not trust or load the weights.

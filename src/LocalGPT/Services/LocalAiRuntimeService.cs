@@ -1017,7 +1017,9 @@ public sealed partial class LocalAiRuntimeService(
                 ["seed"] = request.Seed
             };
             LearningExchange.Stack? stack = null;
-            if (request.ReviewedExchangeIds is { } reviewed)
+            var reviewed = request.ReviewedExchangeIds?.ToArray();
+            using var layers = reviewed is null ? null : exchange?.HoldLayers(reviewed);
+            if (reviewed is not null)
             {
                 if (request.GraftImageLoraDeploymentId is not null || exchange is null)
                     throw new InvalidOperationException("Request the reviewed exchange weights separately.");

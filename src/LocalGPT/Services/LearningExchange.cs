@@ -11,7 +11,8 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     internal sealed record Part(string Name, long Bytes, string Sha256);
     internal sealed record Source(string Format, string Author, string License, string Origin, string? Parent = null);
     internal sealed record Manifest(int Schema, string Model, string Revision, string Checkpoint, Source Source, Part[] Files);
-    internal sealed record Preview(string Folder, string Id, Manifest Package, bool Export, bool Raw);
+    internal enum Operation { Import, Export, Archive, Restore }
+    internal sealed record Preview(string Folder, string Id, Manifest Package, Operation Action, bool Raw);
     internal sealed record LibraryItem(string Id, string Format, string Author, string? Parent);
     internal sealed record LibraryView(IReadOnlyList<LibraryItem> Items, int Unreadable);
     internal sealed record Layer(string Id, string Path, string Hash);
@@ -55,7 +56,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
 
     internal void Prepare()
     {
-        foreach (var area in new[] { "incoming", "library", "outgoing" }) Area(area, create: true);
+        foreach (var area in new[] { "incoming", "library", "outgoing", "archive", "locks" }) Area(area, create: true);
     }
 
     private string Folder(string area, string name)
@@ -68,11 +69,11 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         return path;
     }
 
-    internal IReadOnlyList<string> List(bool installed)
+    internal IReadOnlyList<string> Incoming()
     {
-        var root = Area(installed ? "library" : "incoming");
+        var root = Area("incoming");
         return Directory.EnumerateDirectories(root).Select(Path.GetFileName).OfType<string>()
-            .Where(s => installed ? IsId(s) : s.Length <= 80 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            .Where(s => s.Length <= 80 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
             .Order(StringComparer.Ordinal).ToList();
     }
 
@@ -143,19 +144,20 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     }
 
     // Browsing checks small manifests only. Review, copy and rendering still verify all payload bytes.
-    internal async Task<LibraryView> BrowseAsync(LocalAiModelInstallation model, CancellationToken token)
+    internal async Task<LibraryView> BrowseAsync(LocalAiModelInstallation model, bool archived, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var items = new List<LibraryItem>();
         int unreadable = 0;
         string? checkpoint = null;
-        foreach (var id in List(true))
+        var area = archived ? "archive" : "library";
+        foreach (var id in Directory.EnumerateDirectories(Area(area)).Select(Path.GetFileName).OfType<string>().Where(IsId))
         {
             token.ThrowIfCancellationRequested();
             Manifest entry;
             try
             {
-                entry = await ReadManifestAsync(Folder("library", id), token);
+                entry = await ReadManifestAsync(Folder(area, id), token);
                 if (Digest(entry) != id || !IsId(entry.Checkpoint) || entry.Files is null ||
                     entry.Files.Any(f => f is null || f.Bytes <= 0 || !IsId(f.Sha256)) ||
                     !entry.Files.Select(f => f.Name).SequenceEqual(Members(entry.Source.Format)))
@@ -176,18 +178,20 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             .ThenBy(item => item.Author, StringComparer.Ordinal).ThenBy(item => item.Id, StringComparer.Ordinal).ToList(), unreadable);
     }
 
-    internal async Task<Preview> PreviewAsync(LocalAiModelInstallation model, string name, bool export, Source? raw,
+    internal async Task<Preview> PreviewAsync(LocalAiModelInstallation model, string name, Operation action, Source? raw,
         CancellationToken token)
     {
-        var root = Folder(export ? "library" : "incoming", name);
+        if (action != Operation.Import && raw is not null) throw new InvalidDataException("A stored manifest is required.");
+        var root = Folder(SourceArea(action), name);
         var parts = await CheckpointAsync(model, token);
-        return await InspectAsync(root, name, model, Digest(parts), export, raw, token);
+        var entry = await InspectAsync(root, name, model, Digest(parts), action != Operation.Import, raw, token);
+        return new(name, entry.Id, entry.Package, action, raw is not null);
     }
 
-    private async Task<Preview> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
-        bool export, Source? raw, CancellationToken token)
+    private async Task<(string Id, Manifest Package)> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
+        bool stored, Source? raw, CancellationToken token)
     {
-        var original = export || raw is null ? await ReadManifestAsync(root, token) : null;
+        var original = stored || raw is null ? await ReadManifestAsync(root, token) : null;
         if (original is not null && (original.Model != model.ModelId || original.Revision != model.Revision ||
             original.Checkpoint != checkpoint))
             throw new InvalidDataException("Package model or base checkpoint differs.");
@@ -220,9 +224,9 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         }
         var package = new Manifest(1, model.ModelId, model.Revision, checkpoint, source, files.ToArray());
         var id = Digest(package);
-        if (original is not null && Digest(original) != id || export && id != name)
+        if (original is not null && Digest(original) != id || stored && id != name)
             throw new InvalidDataException("Learning package identity changed.");
-        return new(name, id, package, export, original is null);
+        return (id, package);
     }
 
     internal async Task CommitAsync(LocalAiModelInstallation model, Preview reviewed, bool confirmed, bool consentExamples,
@@ -230,11 +234,23 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     {
         if (!confirmed || reviewed.Package.Source.Format == "examples" && !consentExamples)
             throw new InvalidOperationException("Confirm this specific operation and review examples separately.");
-        var fresh = await PreviewAsync(model, reviewed.Folder, reviewed.Export, reviewed.Raw ? reviewed.Package.Source : null, token);
+        token.ThrowIfCancellationRequested();
+        using var lease = OpenPackageLock(reviewed.Id, exclusive: true);
+        var fresh = await PreviewAsync(model, reviewed.Folder, reviewed.Action, reviewed.Raw ? reviewed.Package.Source : null, token);
         if (fresh.Id != reviewed.Id || fresh.Id != Digest(reviewed.Package))
             throw new InvalidDataException("The selected package changed after preview.");
-        var source = Folder(fresh.Export ? "library" : "incoming", fresh.Folder);
-        var target = Area(fresh.Export ? "outgoing" : "library");
+        var source = Folder(SourceArea(fresh.Action), fresh.Folder);
+        if (fresh.Action is Operation.Archive or Operation.Restore)
+        {
+            var destination = Area(fresh.Action == Operation.Archive ? "archive" : "library");
+            token.ThrowIfCancellationRequested();
+            Directory.Move(source, Path.Combine(destination, fresh.Id));
+            return;
+        }
+
+        if (fresh.Action == Operation.Import && Path.Exists(Path.Combine(Area("archive"), fresh.Id)))
+            throw new InvalidOperationException("Restore the archived package instead of creating a second copy.");
+        var target = Area(fresh.Action == Operation.Export ? "outgoing" : "library");
         var stage = Path.Combine(Area("library"), $".pending-{Guid.NewGuid():N}");
         Directory.CreateDirectory(stage);
         try

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
@@ -9,6 +10,49 @@ internal sealed class LearningExchangeQualification
     private const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic;
     private readonly Type serviceType = typeof(LearningExchange);
 
+    private object ActionType(string action) =>
+        Enum.Parse(serviceType.GetNestedType("Operation", BindingFlags.NonPublic)!, action);
+
+    private LearningExchange Open(string root)
+    {
+        var service = new LearningExchange(FaultProxy.For<ILocalGptApplicationPathService>((_, _) =>
+            new LocalGptApplicationPathLayout { UserDataRoot = root }));
+        serviceType.GetMethod("Prepare", Internal)!.Invoke(service, null);
+        return service;
+    }
+
+    internal async Task HoldFixtureAsync(string path, string id)
+    {
+        if (!Guid.TryParseExact(Path.GetFileName(path), "N", out _) ||
+            !Directory.Exists(Path.Combine(path, "LearningExchange", "library", id)))
+            throw new InvalidDataException("A test library is required.");
+        using var lease = (IDisposable)serviceType.GetMethod("HoldLayers", Internal)!.Invoke(Open(path), [new[] { id }])!;
+        Console.WriteLine("ready");
+        await Console.In.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
+    private async Task CheckReaderAsync(string path, string id, Func<Task> attempt)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true,
+            ArgumentList = { typeof(LearningExchangeQualification).Assembly.Location, "--exchange-fixture-reader", path, id }
+        };
+        using var reader = Process.Start(start) ?? throw new InvalidOperationException("Failed to start test reader.");
+        try
+        {
+            if (await reader.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20)) != "ready")
+                throw new InvalidDataException("Test reader did not acquire the package.");
+            await attempt();
+            if (reader.HasExited) throw new InvalidDataException("Test reader exited early.");
+        }
+        finally
+        {
+            if (!reader.HasExited) reader.Kill();
+            await reader.WaitForExitAsync();
+        }
+    }
+
     internal async Task RunAsync(string fixture)
     {
         var path = Path.Combine(fixture, Guid.NewGuid().ToString("N"));
@@ -17,14 +61,6 @@ internal sealed class LearningExchangeQualification
             LocalPath = Path.Combine(fixture, "checkpoint"), ModelId = "test/seeded", Revision = new string('a', 40),
             Capabilities = [LocalAiCapability.ImageGeneration]
         };
-        LearningExchange Open(string root)
-        {
-            var service = new LearningExchange(FaultProxy.For<ILocalGptApplicationPathService>((_, _) =>
-                new LocalGptApplicationPathLayout { UserDataRoot = root }));
-            serviceType.GetMethod("Prepare", Internal)!.Invoke(service, null);
-            return service;
-        }
-
         object? Property(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value);
         string Id(object preview) => (string)Property(preview, "Id")!;
         var store = Open(path);
@@ -39,13 +75,16 @@ internal sealed class LearningExchangeQualification
             Activator.CreateInstance(serviceType.GetNestedType("Source", BindingFlags.NonPublic)!, format,
                 "Fixture", "test-only", "offline seeded weights", parent)!;
         Task<object> Review(string name, object? source = null, bool installed = false) =>
-            Invoke("PreviewAsync", model, name, installed, source, token);
+            Invoke("PreviewAsync", model, name, ActionType(installed ? "Export" : "Import"), source, token);
+        Task<object> MoveReview(string id, bool restore = false) =>
+            Invoke("PreviewAsync", model, id, ActionType(restore ? "Restore" : "Archive"), null, token);
         Task<object> Save(object preview, bool confirmed = true, bool examples = false) =>
             Invoke("CommitAsync", model, preview, confirmed, examples, token);
         Task<object> Select(params string[] ids) => Invoke("ResolveAsync", model, ids, token);
-        async Task<object[]> Browse(int unreadable, params string[] expected)
+        Task<object[]> Browse(int unreadable, params string[] expected) => CheckArea(false, unreadable, expected);
+        async Task<object[]> CheckArea(bool archived, int unreadable, params string[] expected)
         {
-            var view = await Invoke("BrowseAsync", model, token);
+            var view = await Invoke("BrowseAsync", model, archived, token);
             var items = ((System.Collections.IEnumerable)Property(view, "Items")!).Cast<object>().ToArray();
             if ((int)Property(view, "Unreadable")! != unreadable ||
                 !items.Select(Id).SequenceEqual(expected))
@@ -147,6 +186,58 @@ internal sealed class LearningExchangeQualification
         await Refuse(() => Save(rows), "separate import consent");
         await Save(rows, examples: true);
         await Browse(0, [Id(rows), .. ordered]);
+        var archive = await MoveReview(Id(first));
+        await Refuse(() => Save(archive, false), "unconfirmed archive");
+        token = new CancellationToken(true);
+        await Refuse(() => Save(archive), "cancelled archive");
+        token = CancellationToken.None;
+        var hold = serviceType.GetMethod("HoldLayers", Internal)!;
+        using (var lease = (IDisposable)hold.Invoke(store, [new[] { Id(first) }])!)
+        {
+            using var alsoReading = (IDisposable)hold.Invoke(Open(path), [new[] { Id(first) }])!;
+            store = Open(path);
+            await Refuse(() => Save(archive), "move while render is reading weights");
+            await Select(Id(first));
+        }
+        await CheckReaderAsync(path, Id(first), () =>
+            Refuse(() => Save(archive), "move while a different process holds the adapter"));
+        var archivedFolder = Folder("archive", Id(first));
+        Directory.CreateDirectory(archivedFolder);
+        await Refuse(() => Save(archive), "overwrite archive");
+        Directory.Delete(archivedFolder);
+        await Save(archive);
+        store = Open(path);
+        await Browse(0, Id(rows), Id(second));
+        await CheckArea(true, 0, Id(first));
+        await Refuse(() => Save(archive), "repeated move");
+        await Refuse(() => Save(first), "reimport archived identity");
+        await Refuse(() => Review(Id(first), installed: true), "export archived weights");
+        await Refuse(() => Select(Id(first)), "select archived weights");
+        await Refuse(() => Select(Id(first), Id(second)), "use partial stack");
+        await Select(Id(second));
+        if (!File.ReadAllBytes(Path.Combine(Folder("outgoing", Id(first)), file)).SequenceEqual(original))
+            throw new Exception("Archive affected the outgoing copy.");
+        var restore = await MoveReview(Id(first), restore: true);
+        model.Revision = new string('b', 40);
+        await CheckArea(true, 0);
+        await Refuse(() => Save(restore), "restore to a different checkpoint");
+        model.Revision = new string('a', 40);
+        var archivedWeights = Path.Combine(archivedFolder, file);
+        File.WriteAllBytes(archivedWeights, changed);
+        await Refuse(() => Save(restore), "tampered archive");
+        File.WriteAllBytes(archivedWeights, original);
+        await Refuse(() => Save(restore, false), "unconfirmed restore");
+        await Save(restore);
+        await CheckArea(true, 0);
+        await Browse(0, [Id(rows), .. ordered]);
+        await Select(Id(first), Id(second));
+        var trainingArchive = await MoveReview(Id(rows));
+        await Refuse(() => Save(trainingArchive), "examples archive without consent");
+        await Save(trainingArchive, examples: true);
+        var trainingRestore = await MoveReview(Id(rows), restore: true);
+        await Refuse(() => Save(trainingRestore), "examples restore without consent");
+        await Save(trainingRestore, examples: true);
+        Console.WriteLine("PASS reviewed archive and restore, reader exclusion, restart, duplicate, consent, checkpoint and payload guards.");
         await CheckPanelAsync(store, model, Id(first), Id(second), Id(rows));
         var dataExport = await Review(Id(rows), installed: true);
         await Refuse(() => Save(dataExport), "separate export consent");
@@ -198,13 +289,27 @@ internal sealed class LearningExchangeQualification
         foreach (var id in new[] { first, second })
         {
             Set("package", id);
-            await Invoke("PreviewAsync", true);
+            await Invoke("PreviewAsync", ActionType("Export"));
             await Invoke("SelectLayerAsync");
         }
         if (!((List<string>)Read("layers")!).SequenceEqual([first, second]))
             throw new Exception("Panel changed the reviewed layer order.");
+        Set("package", first);
+        await Invoke("PreviewAsync", ActionType("Archive"));
+        await Invoke("CommitAsync");
+        if (Count("library") != 2 || !((List<string>)Read("layers")!).SequenceEqual([second]))
+            throw new Exception("Archiving one adapter disturbed other layers or retained it.");
+        Set("archived", true);
+        await Invoke("ChangeLibraryAsync");
+        if (Count("library") != 1 || Read("package") is not null || Read("review") is not null)
+            throw new Exception("Archive does not have an independent selection.");
+        Set("package", first);
+        await Invoke("PreviewAsync", ActionType("Restore"));
+        await Invoke("CommitAsync");
+        if (Count("library") != 3 || (bool)Read("archived")! || !((List<string>)Read("layers")!).SequenceEqual([second]))
+            throw new Exception("Restore did not refresh the library or silently reactivated a layer.");
         Set("package", examples);
-        await Invoke("PreviewAsync", true);
+        await Invoke("PreviewAsync", ActionType("Export"));
         if (Read("review") is null) throw new Exception("No pending review to clear.");
         Set("prompt", "test pattern");
         Set("parent", first);

@@ -4,7 +4,7 @@ Use **Install → Learning exchange** to review individual adapters and training
 
 ## Share a folder
 
-1. Choose **Prepare folders and refresh**. This creates `LearningExchange/incoming`, `library` and `outgoing` in your private application data folder.
+1. Choose **Prepare folders and refresh**. This creates `LearningExchange/incoming`, `library`, `archive`, `outgoing` and `locks` in your private application data folder.
 2. Place one reviewed package in its own folder under `incoming`. Choose a name of at most 80 ASCII letters, digits, hyphens or underscores. Use ordinary files without links or subfolders. Leave archives, logs, source images, held-out samples and job records outside.
 3. Refresh and select the installed model. It must have a pinned 40-character commit, local safetensors weights and remote code disabled. Select **manifest** for a package from another operator. For a new package choose the matching format and supply the author, license and origin. These declarations will be shared. Exclude credentials and private paths.
 4. Preview the package. Verify the SHA-256 through a trusted channel, confirm the origin and license, and check what each file contains. A digest identifies bytes. It cannot certify who made them or whether the output is appropriate.
@@ -15,6 +15,14 @@ Use **Install → Learning exchange** to review individual adapters and training
 Selecting a checkpoint filters the library by model ID, pinned revision and the hash of the installed model files. Reading large checkpoints can take time. Each matching entry shows the format, author, first 12 characters of the package ID and any declared parent. Use the review panel to check the full IDs. Changing models clears the selected adapters and the pending review.
 
 The list uses manifests. An unreadable manifest is counted and skipped. A damaged weight file can still appear in the list, but review and use verify the contents again. If a folder is missing, check that its name matches its manifest hash and that the local checkpoint matches the original. Keep a separate backup before repairing a damaged copy.
+
+### Archive or restore a package
+
+1. Select the pinned checkpoint and a library package. Choose **Review for archiving**. Verify the full package ID and source. For examples, review each row and confirm the separate data choice.
+2. Choose **Confirm move to archive**. The private archive keeps the original package folder, manifest, file hashes and parent ID. The panel removes that layer from the current selection and leaves the other layers in order. Other open panels may need a refresh. A request using an archived ID will fail before rendering.
+3. To bring it back, choose **Show archived packages** for the same checkpoint, select the package and choose **Review for restore**. Check the ID and choose **Confirm restore to library**. Select the restored layer again if you want to use it.
+
+An archive is a local move. It does not free storage, revoke outgoing copies, start training or change deployed adapters. The service rechecks the checkpoint and package bytes before moving and refuses to replace an existing directory. Restore an archived package before trying to import the same ID again. If a render holds the selected layer, let it finish and repeat the review. The empty files in `locks` coordinate use across local processes. Leave them in place.
 
 ### Accepted files
 

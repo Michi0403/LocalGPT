@@ -1,3 +1,4 @@
+@using PackageAction = LocalGPT.Services.LearningExchange.Operation
 @inject LearningExchange Exchange
 @inject ILocalAiRuntimeService Runtime
 @inject ILogger<LearningExchangePanel> Logger
@@ -35,19 +36,36 @@
                     </DxFormLayoutItem>
                 }
                 <DxFormLayoutItem ColSpanMd="12">
-                    <DxButton Text="Preview import" Click="@(() => PreviewAsync(false))" Enabled="@(!busy && !string.IsNullOrEmpty(folder))" />
+                    <DxButton Text="Preview import" Click="@(() => PreviewAsync(PackageAction.Import))" Enabled="@(!busy && !string.IsNullOrEmpty(folder))" />
                 </DxFormLayoutItem>
                 <DxFormLayoutItem Caption="Library package" ColSpanMd="12">
+                    <DxCheckBox @bind-Checked="archived" @bind-Checked:after="ChangeLibraryAsync" Enabled="@(!busy)">Show archived packages</DxCheckBox>
                     <DxComboBox Data="@library" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Id)"
                                 @bind-Value="package" Enabled="@(!busy && library.Count > 0)" />
                     <p>@libraryStatus</p>
-                    <DxButton Text="Review for use or export" Click="@(() => PreviewAsync(true))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                    @if (archived)
+                    {
+                        <DxButton Text="Review for restore" Click="@(() => PreviewAsync(PackageAction.Restore))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                    }
+                    else
+                    {
+                        <DxButton Text="Review for use or export" Click="@(() => PreviewAsync(PackageAction.Export))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                        <DxButton Text="Review for archiving" Click="@(() => PreviewAsync(PackageAction.Archive))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                    }
                 </DxFormLayoutItem>
             }
         </DxFormLayout>
         @if (review is { } item)
         {
             var source = item.Package.Source;
+            @if (item.Action == PackageAction.Archive)
+            {
+                <p>Move this package to the private archive and remove it from this selection. Existing outgoing copies stay where they are.</p>
+            }
+            else if (item.Action == PackageAction.Restore)
+            {
+                <p>Return this package to the library. Restoring it leaves adapter selections and training jobs unchanged.</p>
+            }
             <p>@source.Format · @source.Author · @source.License · @source.Origin</p>
             <p>@item.Package.Model · @item.Package.Revision</p>
             <p>Package <code>@item.Id</code></p>
@@ -62,13 +80,13 @@
             }
             @if (source.Format == "examples")
             {
-                <DxCheckBox @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve copying this training data.</DxCheckBox>
+                <DxCheckBox @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve this operation on the training data.</DxCheckBox>
             }
-            @if (item.Export && source.Format == "sd-unet")
+            @if (item.Action == PackageAction.Export && source.Format == "sd-unet")
             {
                 <DxButton Text="Select for image rendering" Click="SelectLayerAsync" Enabled="@(!busy && layers.Count < 4)" />
             }
-            <DxButton Text="@(item.Export ? "Confirm copy to outgoing" : "Confirm import to library")"
+            <DxButton Text="@Confirmation(item.Action)"
                       Click="CommitAsync" Enabled="@(!busy && (source.Format != "examples" || consent))" />
             <DxButton Text="Cancel review" Click="ClearReview" Enabled="@(!busy)" />
         }
@@ -100,7 +118,16 @@
     private IReadOnlyList<string> incoming = [];
     private string libraryStatus = "";
     private LearningExchange.Preview? review;
-    private bool busy, consent;
+    private bool busy, consent, archived;
+
+    private string Confirmation(PackageAction action) => action switch
+    {
+        PackageAction.Import => "Confirm import to library",
+        PackageAction.Export => "Confirm copy to outgoing",
+        PackageAction.Archive => "Confirm move to archive",
+        PackageAction.Restore => "Confirm restore to library",
+        _ => throw new InvalidOperationException()
+    };
     private string? modelId, folder, package, artifact;
     private string author = "", license = "", origin = "", parent = "", prompt = "", format = "manifest", status = "";
     private LocalAiModelInstallation? Selected => Runtime.GetInstalledModels().SingleOrDefault(m => m.InstallationId == modelId);
@@ -111,7 +138,8 @@
         Exchange.Prepare();
         models = Runtime.GetInstalledModels().Where(m => !m.TrustRemoteCode && m.Revision is { Length: 40 } && m.Revision.All(char.IsAsciiHexDigit))
             .Select(m => new Choice(m.InstallationId, $"{m.ModelId} · {m.Revision} · {m.InstallationId}")).OrderBy(m => m.Label).ToList();
-        incoming = Exchange.List(false);
+        incoming = Exchange.Incoming();
+        archived = false;
         library = [];
         libraryStatus = "";
         modelId = package = folder = null;
@@ -125,8 +153,18 @@
         Reset();
         folder = null;
         parent = "";
+        archived = false;
         package = null;
         library = [];
+        libraryStatus = "";
+        if (Selected is { } model) await BrowseAsync(model);
+    });
+
+    private Task ChangeLibraryAsync() => RunAsync(async () =>
+    {
+        ClearReview();
+        library = [];
+        package = null;
         libraryStatus = "";
         if (Selected is { } model) await BrowseAsync(model);
     });
@@ -134,7 +172,7 @@
     private async Task BrowseAsync(LocalAiModelInstallation model)
     {
         status = "Matching package manifests to the installed model files…";
-        var view = await Exchange.BrowseAsync(model, lifetime.Token);
+        var view = await Exchange.BrowseAsync(model, archived, lifetime.Token);
         library = view.Items.Select(item => new Choice(item.Id,
             $"{item.Format} · {item.Author} · {item.Id[..12]}" +
             (item.Parent is { } previous ? $" · parent {previous[..12]}" : ""))).ToList();
@@ -143,12 +181,12 @@
         status = "";
     }
 
-    private Task PreviewAsync(bool export) => RunAsync(async () =>
+    private Task PreviewAsync(PackageAction action) => RunAsync(async () =>
     {
         ClearReview();
-        var raw = export || format == "manifest" ? null : new LearningExchange.Source(format, author.Trim(),
+        var raw = action != PackageAction.Import || format == "manifest" ? null : new LearningExchange.Source(format, author.Trim(),
             license.Trim(), origin.Trim(), string.IsNullOrWhiteSpace(parent) ? null : parent.Trim().ToUpperInvariant());
-        review = await Exchange.PreviewAsync(Selected!, (export ? package : folder)!, export, raw, lifetime.Token);
+        review = await Exchange.PreviewAsync(Selected!, (action == PackageAction.Import ? folder : package)!, action, raw, lifetime.Token);
         status = "Check the identity with the author. A digest alone cannot establish trust.";
     });
 
@@ -158,15 +196,24 @@
         var model = Selected!;
         await Exchange.CommitAsync(model, item, confirmed: true, consent, lifetime.Token);
         ClearReview();
-        if (!item.Export)
+        if (item.Action == PackageAction.Export)
         {
-            library = [];
-            libraryStatus = "Import saved. Refresh the library to see this package.";
-            package = null;
-            await BrowseAsync(model);
+            status = "Copied the reviewed package to outgoing.";
+            return;
         }
+        if (item.Action == PackageAction.Archive && layers.Contains(item.Id)) RemoveLayer(item.Id);
+        if (item.Action != PackageAction.Archive) archived = false;
+        library = [];
+        libraryStatus = "Package saved. Refresh to see the updated list.";
+        package = null;
+        await BrowseAsync(model);
         package = library.Any(choice => choice.Id == item.Id) ? item.Id : null;
-        status = item.Export ? "Copied the reviewed package to outgoing." : "Imported into the library. Nothing was activated.";
+        status = item.Action switch
+        {
+            PackageAction.Archive => "Moved to the private archive. Choose Show archived packages to restore it.",
+            PackageAction.Restore => "Restored to the library. Nothing was activated.",
+            _ => "Imported into the library. Nothing was activated."
+        };
     });
 
     private Task SelectLayerAsync() => RunAsync(async () =>
@@ -204,7 +251,7 @@
         {
             ClearReview();
             Logger.LogWarning("Learning exchange failed with {ExceptionType}.", exception.GetType().Name);
-            status = "Check the folder, package contents, model revision and file permissions. Existing packages cannot be overwritten.";
+            status = "Check the folder, package contents, model revision and permissions. Wait for active renders to finish. For archived packages, choose Restore. Existing packages cannot be overwritten.";
             ComponentActivity.RecordFailure(nameof(LearningExchangePanel), nameof(RunAsync), new InvalidOperationException(status));
             Notifier.ShowError("ComponentSafetyToasts", status, "Learning exchange");
         }
