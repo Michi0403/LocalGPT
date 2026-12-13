@@ -5,6 +5,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+if (args is ["--build-examples", var destination])
+{
+    PublisherExamples.Build(destination);
+    return;
+}
+
 if (args is ["--check-paired", var release, var origin])
 {
     try { await new PairedReleaseCheck().VerifyAsync(release, origin); }
@@ -33,6 +39,7 @@ try
         await Run(true, "publish", $"src/LocalGPT.{project}/LocalGPT.{project}.csproj", "--no-restore", "-c", "Release", "-o", output,
             "-p:UseSharedCompilation=false", "-m:1");
     await Run(true, app, "--verify");
+    PublicScores.Check(Path.Combine(site, "wwwroot", "council-results.json"));
     var companion = Path.Combine(site, "publisherstudio.json");
     var publisher = JsonNode.Parse(await File.ReadAllTextAsync(companion))!.AsObject();
     byte[] otherData = [9, 8, 7];

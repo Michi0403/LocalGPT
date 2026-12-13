@@ -29,6 +29,7 @@ internal sealed class PairedReleaseCheck
             return await response.Content.ReadAsByteArrayAsync();
         }
 
+        PublicScores.Check(Path.Combine(release, "wwwroot", "council-results.json"));
         foreach (var publisher in new[] { false, true })
         {
             var prefix = publisher ? "/publisherstudio" : "";
