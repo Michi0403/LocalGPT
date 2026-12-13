@@ -4,6 +4,18 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.4.7 package checks and NUTS coverage at 06:11 UTC
+
+[LocalGPT 8.4.7 on main](https://github.com/Michi0403/LocalGPT/commit/f93d8eb497669347db5cdb178f45da1d3c355e9c) passed [all three package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49072851352). GitHub retained Linux and Windows x64 verification, unsigned macOS arm64 DMG and PKG verification and the release documentation. The follow-up commits `6329e8e4` and `9f2c162b` change tests and validation records only. [PublisherStudio main](https://github.com/Michi0403/BlazorPublisher/commit/9e8d2ec74e5d986cc382dec1feabcac7778925ce) remains at 5.3.2. The installed pair, model defaults and active policies are unchanged.
+
+The [pinned replay](#direct-evidence) through 06:11:44 UTC counted 23,548/56,800 final cases, one in progress and 23,743 calls on final cases. There were 12,385 correct, 2,890 invalid format, 8,085 wrong content, 170 repetition stops, 13 HTTP failures and five timeouts. One of 195 comparable retries recovered a correct answer and none lost one. All receipts so far belong to the first endpoint. The separate stock report still matched 320/320 receipts with 43 exact results.
+
+The [budget comparison](VALIDATION-20261213-NUTS-PROFILE-COMPARISON.md) matched 4,588 route-task pairs at all five settings across 66 complete routes. One route gained 59 correct answers at the second setting. The other 65 together lost six. Both scenarios are calibration. The installed learning store held eight run consent records, one execution attempt and one business effect. None had a grade. There were no Council learning decisions or neural records. Direct results cannot supply the missing reviewed observations.
+
+The [paired Goal handoff](VALIDATION-20261213-PAIRED-WORKBOOK.md#847-proposal-and-review-boundary) preserved the original response digest separately from the operator-renamed workbook. The production handoff requested review without claiming confirmation. A new native XLSX passed independent readback and replay. Both inputs respected both memory choices through recovery. No neural records were created. The approvals and transport were simulated.
+
+Next, keep replaying the pinned evidence through the terminal report. Exercise independently generated guest revisions with a fixed development budget and fresh approval. For workbooks, test an independently specified task where a valid worksheet carries the wrong value. Separate semantic correctness from verified delivery and keep the original failure visible after an approved repair. Continue the [training, evaluation and GRAFT work](#next-actions) before any claim of learned improvement.
+
 ### 8.4.7 bounded Hyperlight repair
 
 The [8.4.7 candidate](../changelogs/CHANGELOG-v8.4.7.md) includes `cf8ebfee`. The [workbench and session function](../../docs/reference/session-hyperlight-sandboxes.md#correct-a-checked-result) support one reviewed revision after a measured stdout mismatch. Both attempts use the original check, session, project, conversation, language and verified runtime. The service reserves the revision before launch. The original source verdict remains separate in NUTS.
@@ -16,7 +28,7 @@ Release application compilation with documentation generation disabled passed wi
 
 The pinned replay at 05:39:39 UTC showed 23,501/56,800 final cases, one in progress and 23,696 calls on completed cases. There were 12,345 correct, 2,886 invalid format, 8,082 wrong content, 170 repetition stops, 13 HTTP failures and five timeouts. One of 195 retries recovered an answer and none lost a correct answer. The separate stock run still matched all 320 terminal receipts.
 
-Check package jobs on the integrated revision and repeat the [pinned checks](#direct-evidence). Next, bind the original model response to the approved workbook input through presentation decoding and operator name changes. Test that the consumer readback cannot grant correctness or training consent. Extend the guest comparison with independently generated, separately approved revisions and a fixed development budget before freezing any three-arm evaluation. The [remaining work](#next-actions) includes installed acceptance and GRAFT checks by medium.
+The [remaining work](#next-actions) includes installed acceptance, a prospective three-arm evaluation and GRAFT checks by medium.
 
 ### Paired acceptance and package checks at 05:09 UTC
 
