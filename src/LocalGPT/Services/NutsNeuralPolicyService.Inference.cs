@@ -173,6 +173,12 @@ public sealed partial class NutsNeuralPolicyService
         var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + trialId));
         if (trial.Specification.Comparison is not (PlannerComparison or GuestStrategies or GuestStrategiesV2)) return;
         if (failure != null && trial.Specification.Comparison != GuestStrategiesV2) return;
+        if (trial.Specification.Comparison == GuestStrategiesV2 && step.PlanningRetry is { } retry)
+        {
+            // The recovery instruction and resource limits differ from the first planning request.
+            if (retry.InitialFailure is not { } initial || initial.Route != route || !ranker.IsDigest(initial.InputSha256)) return;
+            input = initial.InputSha256;
+        }
         var key = "planning-input:" + choice.RunId;
         if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
         var otherRoles = ranker.Hash(assignments.Where(x => !x.Key.Equals(role, StringComparison.OrdinalIgnoreCase))

@@ -4,6 +4,7 @@ namespace LocalGPT.BusinessObjects
 {
     internal enum SourcePlanningFailure { ManifestExhausted, PlannerFailed, PlannerTimedOut }
     internal sealed record PlannerTransportFailure(NutsRouteRevision Route, string InputSha256, bool TimedOut);
+    internal sealed record PlannerRetry(PlannerTransportFailure? InitialFailure);
     internal sealed record SourcePlanningStop(string Team, string Role, int Attempts, SourcePlanningFailure Failure);
 
     /// <summary>
@@ -694,6 +695,7 @@ namespace LocalGPT.BusinessObjects
         public CouncilContextReceipt? ProjectContext { get; set; }
         internal NutsRouteRevision? ExecutionRoute { get; init; }
         internal PlannerTransportFailure? PlanningTransportFailure { get; init; }
+        internal PlannerRetry? PlanningRetry { get; set; }
         internal const string ChatUnsupportedDiagnostic = "CouncilModelChatUnsupported;";
 
         /// <summary>Whether the harness reported a context-budget failure rather than a model capability result.</summary>

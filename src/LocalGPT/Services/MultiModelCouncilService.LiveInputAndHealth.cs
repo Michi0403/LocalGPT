@@ -69,8 +69,16 @@ namespace LocalGPT.Services
     }
 }
 
+        // A transport retry is still the original assignment. Never restore optional defaults at the second call.
+        private sealed record ParticipantRetryPolicy(bool AutomaticTools, IReadOnlyCollection<string>? AllowedFunctions,
+            int RoleRetries, bool RecoverAnswer, int AnswerTokens, int? OutputCeiling, bool PreferVisible,
+            MultiModelCouncilModelCandidate? PinnedAuthor)
+        {
+            public bool Started { get; set; }
+        }
+
         /// <summary>
-        /// Performs retry participant with safe limits as part of the multi model council service workflow, applying the service's runtime policy, state management, and diagnostics as required.
+        /// Retries one Council participant with the original permissions and bounded recovery resources.
         /// </summary>
         /// <param name="baseUri">Base uri value supplied to the multi model council operation and used when producing its result.</param>
         /// <param name="modelName">Model name value supplied to the multi model council operation and used when producing its result.</param>
@@ -88,6 +96,7 @@ namespace LocalGPT.Services
         /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
         /// <param name="originalFailure">Original failure value supplied to the multi model council operation and used when producing its result.</param>
         /// <param name="executionPlan">The exact run-scoped hardware road used by the failed attempt. Recovery preserves its acceleration policy.</param>
+        /// <param name="policy">Effective permissions and limits of the failed attempt.</param>
         /// <returns>The multi model council step produced by the operation.</returns>
         private async Task<MultiModelCouncilStep?> RetryParticipantWithSafeLimitsAsync(
             string baseUri,
@@ -105,7 +114,8 @@ namespace LocalGPT.Services
             Action<string>? streamUpdate,
             CancellationToken cancellationToken,
             string originalFailure,
-            CouncilHardwareRoadPlan executionPlan)
+            CouncilHardwareRoadPlan executionPlan,
+            ParticipantRetryPolicy policy)
         {
             try
             {
@@ -172,13 +182,16 @@ namespace LocalGPT.Services
                     recoveryContext,
                     recoveryPlan.LaneKey,
                     recoveryPlan.OllamaNumGpu?.ToString() ?? "auto");
+                var recoveryRole = $"{role} (automatic recovery)";
+                var neutral = ambientContext.Current.ExecutionIdentity?.RouteNeutralRoles?.Contains(role) == true;
+                policy.Started = true;
                 var recovered = await RunParticipantAsync(
                     baseUri,
                     modelName,
                     councilMembers,
                     round,
                     phase,
-                    $"{role} (automatic recovery)",
+                    neutral ? role : recoveryRole,
                     prompt + Environment.NewLine + Environment.NewLine +
                     runtimePolicy.GetString("CouncilParticipantRecoveryInstruction"),
                     bootstrap,
@@ -191,9 +204,18 @@ namespace LocalGPT.Services
                     cancellationToken,
                     allowRecovery: false,
                     fallbackPlan: recoveryPlan,
-                    useRunConfiguration: false).ConfigureAwait(false);
+                    useRunConfiguration: false,
+                    enableAutomaticTools: policy.AutomaticTools,
+                    automaticFunctionAllowList: policy.AllowedFunctions,
+                    roleComplianceRetryCount: policy.RoleRetries,
+                    finalAnswerRecoveryEnabled: policy.RecoverAnswer,
+                    finalAnswerRecoveryMaxOutputTokens: policy.AnswerTokens,
+                    requestOutputCeiling: policy.OutputCeiling,
+                    preferVisibleAnswer: policy.PreferVisible,
+                    pinnedAuthor: policy.PinnedAuthor).ConfigureAwait(false);
                 if (recovered is null)
                     return null;
+                recovered.Role = recoveryRole;
                 if (string.IsNullOrWhiteSpace(recovered.Error))
                 {
                     recovered.VisibleContent = $"_Automatic recovery succeeded after: {originalFailure}_" + Environment.NewLine + Environment.NewLine + recovered.VisibleContent;

@@ -9,6 +9,7 @@ internal sealed class SourcePlanningAttempts(string team, string role)
     private SourcePlanningFailure? last;
     private int rejected;
     private int attempts;
+    private int retries;
 
     internal void Begin() => attempts++;
 
@@ -17,6 +18,11 @@ internal sealed class SourcePlanningAttempts(string team, string role)
         var failure = step.PlanningTransportFailure;
         var observed = failure?.Route ?? step.ExecutionRoute;
         if (observed == null || (route != null && observed != route)) return;
+        if (step.PlanningRetry is { } retry)
+        {
+            if (retry.InitialFailure?.Route != observed) return;
+            retries++;
+        }
         if (failure != null && !invalidManifest)
             last = failure.TimedOut ? SourcePlanningFailure.PlannerTimedOut : SourcePlanningFailure.PlannerFailed;
         else if (failure == null && invalidManifest && string.IsNullOrWhiteSpace(step.Error) &&
@@ -30,5 +36,5 @@ internal sealed class SourcePlanningAttempts(string team, string role)
     // One missing or inconclusive response prevents a terminal score, including after a retry.
     internal SourcePlanningStop? Finish(int minimumAttempts) =>
         attempts >= minimumAttempts && attempts == rejected && last.HasValue
-            ? new(team, role, attempts, last.Value) : null;
+            ? new(team, role, attempts + retries, last.Value) : null;
 }

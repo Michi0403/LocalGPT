@@ -1,7 +1,7 @@
-# LocalGPT 8.5.5 test candidate
+# LocalGPT 8.5.6 test candidate
 
-New three-strategy NUTS trials can measure a Council that exhausts its planning attempts before creating a draft. Inspection shows the reason, attempt count and elapsed time. The original guest-only comparison remains available.
+Council participants now keep the original tool permissions and response limits when retrying after a transport failure. A source planner with tools disabled keeps them disabled throughout recovery.
 
-Each verified planning failure counts against task completion. Pending approvals and missing evidence stay unmeasured. No automatic activation is available. A fresh approved trial with ordinary model calls is still required to measure improvement.
+New planning evidence in a version 2 guest comparison includes the initial failed request and the bounded retry. The comparison uses the original planning input. A missing or mismatched first attempt leaves the outcome unmeasured. Earlier receipts are unchanged.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.5.5.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Comparing three strategies](docs/guide/chat-and-council.md#comparing-three-guest-strategies)
+[Changes](maintenance/changelogs/CHANGELOG-v8.5.6.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Comparing three strategies](docs/guide/chat-and-council.md#comparing-three-guest-strategies)

@@ -32,11 +32,11 @@ internal sealed class PlanningStopFixture(TestFactory factory)
         var transmit = typeof(CouncilContextDelivery).GetMethod("SendOllamaAsync", flags)!;
         var failure = typeof(CouncilContextDelivery).GetMethod("TransportFailure", flags)!;
         using var client = new HttpClient(new FixtureHttp(status));
-        async Task Send()
+        async Task Send(string content = "fixture")
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, "http://fixture.invalid/api/chat")
             {
-                Content = JsonContent.Create(new { model = route.RouteKey, messages = new[] { new { role = "user", content = "fixture" } } })
+                Content = JsonContent.Create(new { model = route.RouteKey, messages = new[] { new { role = "user", content } } })
             };
             using var response = await (Task<HttpResponseMessage>)transmit.Invoke(context, [client, request,
                 HttpCompletionOption.ResponseHeadersRead, CancellationToken.None])!;
@@ -44,6 +44,13 @@ internal sealed class PlanningStopFixture(TestFactory factory)
         }
         Require(failure.Invoke(context, [route, true]) == null, "A skipped request was measured.");
         await Send();
+        var firstFailure = failure.Invoke(context, [route, false]);
+        if (status == 503)
+        {
+            // Only this arm retries. Pairing has to use its original request, not the recovery instruction.
+            context = new CouncilContextDelivery("retry");
+            await Send("changed for recovery");
+        }
         var step = new MultiModelCouncilStep
         {
             ProjectContext = context.Receipt with { OllamaResponses = [.. context.Receipt.OllamaResponses] },
@@ -56,6 +63,12 @@ internal sealed class PlanningStopFixture(TestFactory factory)
                 .SetValue(step, failure.Invoke(context, [route, false]));
         if (status != 200)
         {
+            if (status == 503)
+            {
+                var retry = typeof(MultiModelCouncilStep).GetProperty("PlanningRetry", flags)!;
+                retry.SetValue(step, Activator.CreateInstance(retry.PropertyType, [firstFailure]));
+                Require(!JsonSerializer.SerializeToElement(step).TryGetProperty("PlanningRetry", out _), "Retry metadata was serialized.");
+            }
             await Send();
             Require(failure.Invoke(context, [route, false]) == null, "Multiple transmissions collapsed into one failure.");
         }
@@ -98,6 +111,16 @@ internal sealed class PlanningStopFixture(TestFactory factory)
         var stop = finish.Invoke(history, [2]);
         Require(stop?.GetType().GetProperty("Failure")!.GetValue(stop)?.ToString() == kind, "Incorrect live planner disposition.");
         marker.SetValue(result, stop);
+        if (arm == "Fixed")
+        {
+            var retry = typeof(MultiModelCouncilStep).GetProperty("PlanningRetry", flags)!;
+            var original = retry.GetValue(step);
+            retry.SetValue(step, Activator.CreateInstance(retry.PropertyType, new object?[] { null }));
+            begin.Invoke(history, null);
+            reject.Invoke(history, [step, false]);
+            Require(finish.Invoke(history, [2]) == null, "A retry with an unknown first failure received credit.");
+            retry.SetValue(step, original);
+        }
         begin.Invoke(history, null);
         reject.Invoke(history, [new MultiModelCouncilStep { Error = "Timeout" }, false]);
         Require(finish.Invoke(history, [2]) == null, "A plain error string became a transport failure.");
@@ -160,7 +183,8 @@ internal sealed class PlanningStopFixture(TestFactory factory)
             assessment.GetProperty("CouncilFailures").GetInt32() == 3 &&
             assessment.GetProperty("RecordedActions").GetInt64() == 915 &&
             paths.Length == 3 && paths.All(x => x.GetProperty("Actions").GetInt32() == 1 &&
-                x.GetProperty("PlanningAttempts").GetInt32() == 2 && x.GetProperty("Milliseconds").GetInt64() > 0 &&
+                x.GetProperty("PlanningAttempts").GetInt32() == (x.GetProperty("Delivery").GetString() == "Failed" ? 4 : 2) &&
+                x.GetProperty("Milliseconds").GetInt64() > 0 &&
                 (!x.TryGetProperty("OriginalId", out var guest) || guest.ValueKind == JsonValueKind.Null)) &&
             paths.Select(x => x.GetProperty("Delivery").GetString()).ToHashSet().SetEquals(["Exhausted", "Failed", "TimedOut"]),
             "Wrong terminal disposition, time, action or guest count.");

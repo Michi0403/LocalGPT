@@ -57,31 +57,44 @@ internal sealed class CouncilPlanningOutcome
         var assignments = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(roles.GetGenericArguments()));
         var config = services.GetRequiredService<ICouncilRunConfigurationService>();
         var route = author.SelectionKey;
+        var retry = false;
         var recovery = GuestTransport.For<IGoalRecoveryHelperService>((m, _) => m.Name switch
         {
             "AdmitHostAsync" => Task.FromResult(new GoalHostAdmission { Kind = GoalHostAdmissionKind.Allowed }),
-            "HandleHostFailureAsync" => Task.FromResult(new GoalHostFailureDecision { RetryNow = false }),
+            "HandleHostFailureAsync" => Task.FromResult(new GoalHostFailureDecision { RetryNow = retry }),
             "GetHostStatus" => new GoalHostRunStatus(),
             _ => throw new InvalidOperationException(m.Name)
         });
 
-        foreach (var (status, expected, neutral) in new (int, string?, bool)[]
+        foreach (var (status, expected, neutral, attempts) in new (int, string?, bool, int)[]
         {
-            (200, "ManifestExhausted", true), (503, "PlannerFailed", true), (504, "PlannerTimedOut", true),
-            (200, null, false)
+            (200, "ManifestExhausted", true, 2), (503, "PlannerFailed", true, 2), (504, "PlannerTimedOut", true, 2),
+            (200, null, false, 2), (503, "PlannerFailed", true, 4), (504, "PlannerTimedOut", true, 4)
         })
         {
             sends = 0;
+            retry = attempts == 4;
+            var unexpectedTools = 0;
+            var limited = false;
+            string[] permitted = ["fixture.read"];
+            var exposedIdentity = false;
+            IChatClient Client(object?[] args, CouncilContextDelivery delivery)
+            {
+                if (!Equals(args[5], limited) || limited &&
+                    (args[7] is not IReadOnlyCollection<string> names || !names.SequenceEqual(permitted))) unexpectedTools++;
+                return GuestTransport.For<IChatClient>((operation, call) =>
+                {
+                    if (operation.Name == "Dispose") return null;
+                    if (operation.Name != "GetStreamingResponseAsync") throw new InvalidOperationException(operation.Name);
+                    exposedIdentity |= neutral && ((IEnumerable<ChatMessage>)call[0]!).Any(x =>
+                        x.Role == ChatRole.System && x.Text.Contains(route, StringComparison.Ordinal));
+                    return StreamAsync(delivery, status);
+                });
+            }
             var providers = GuestTransport.For<IProviderModelRuntimeService>((m, args) => m.Name switch
             {
                 "ResolveAsync" when (string?)args[0] == route => Task.FromResult(author.ToReference()),
-                "CreateChatClient" when args[5] is false && args[9] is CouncilContextDelivery delivery =>
-                    GuestTransport.For<IChatClient>((operation, _) => operation.Name switch
-                    {
-                        "GetStreamingResponseAsync" => StreamAsync(delivery, status),
-                        "Dispose" => null,
-                        _ => throw new InvalidOperationException(operation.Name)
-                    }),
+                "CreateChatClient" when args[9] is CouncilContextDelivery delivery => Client(args, delivery),
                 _ => throw new InvalidOperationException("Unexpected provider operation or scope " + m.Name)
             });
             var council = ActivatorUtilities.CreateInstance<MultiModelCouncilService>(services, providers, recovery);
@@ -106,15 +119,34 @@ internal sealed class CouncilPlanningOutcome
                     false, new { Kind = "CoordinatorTechnicalEvidence" }, deadline.Token])!;
                 var stop = typeof(MultiModelCouncilResult).GetProperty("PlanningStop", Internal)!.GetValue(result);
                 var actual = stop?.GetType().GetProperty("Failure")!.GetValue(stop)?.ToString();
-                if (sends != 2 || actual != expected || stop != null && !Equals(stop.GetType().GetProperty("Attempts")!.GetValue(stop), 2) ||
+                var measured = stop?.GetType().GetProperty("Attempts")!.GetValue(stop);
+                if (sends != attempts || unexpectedTools != 0 || exposedIdentity || actual != expected || stop != null && !Equals(measured, attempts) ||
                     answer != runtime.GetString("CouncilFileWorkNoPlanNotice") || !result.SourceManifestRetrySafe ||
                     result.Steps.Count(x => x.ProjectContext?.OllamaResponses is [var response] && response.Status == status) != 2 ||
                     JsonSerializer.SerializeToElement(result).TryGetProperty("PlanningStop", out _) ||
                     await services.GetRequiredService<ICodeGenerationWorkflowService>().GetCouncilDraftProgressAsync(request.RunId, deadline.Token) != null)
-                    throw new InvalidDataException($"Planning result {status}, neutral {neutral}, sends {sends}, outcome {actual}, steps {result.Steps.Count}.");
+                    throw new InvalidDataException($"Planning result {status}, neutral {neutral}, sends {sends}, measured {measured}, tools {unexpectedTools}, outcome {actual}.");
+                if (retry && status == 503)
+                {
+                    // A separate tool-enabled phase must keep its exact list on the second request.
+                    limited = true;
+                    var phase = typeof(MultiModelCouncilService).GetMethod("RunPhaseAsync", Internal)!;
+                    object?[] required = [result, author.Endpoint, new[] { route }, 3, "Limited", planner.Role,
+                        (Func<string, string>)(_ => "fixture"), "", 1024, 1, "0", null, 8192, 20, null, null, null,
+                        new Dictionary<string, CouncilHardwareRoadPlan>(), false, deadline.Token];
+                    var optional = phase.GetParameters().Skip(required.Length).Select(p => p.Name switch
+                    {
+                        "automaticFunctionAllowList" => (object)permitted,
+                        "strictAutomaticFunctions" => true,
+                        _ => Type.Missing
+                    });
+                    await (Task)phase.Invoke(council, [.. required, .. optional])!;
+                    if (sends != attempts + 2 || unexpectedTools != 0 || exposedIdentity)
+                        throw new InvalidDataException("A limited phase changed its permissions or route visibility on retry.");
+                }
             }
             finally { config.Complete(request.RunId); }
         }
-        Console.WriteLine("Passed coordinated source planning, invalid manifests, 503, 504 and ordinary routing.");
+        Console.WriteLine("Passed source planning, invalid manifests, 503, 504, ordinary routing, retry counts and tool restrictions.");
     }
 }

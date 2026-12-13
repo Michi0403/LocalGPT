@@ -118,6 +118,21 @@ namespace LocalGPT.Services
                 var initialProviderResponseObserved = false;
                 var startupWaitSeconds = 0;
 
+                async Task<(MultiModelCouncilStep? Step, PlannerTransportFailure? Failure)> RetryAsync(
+                    string message, PlannerTransportFailure? failure)
+                {
+                    var policy = new ParticipantRetryPolicy(enableAutomaticTools, automaticFunctionAllowList,
+                        roleComplianceRetryCount, finalAnswerRecoveryEnabled, finalAnswerRecoveryMaxOutputTokens,
+                        requestOutputCeiling, preferVisibleAnswer, pinnedAuthor);
+                    var step = await RetryParticipantWithSafeLimitsAsync(
+                        baseUri, modelName, councilMembers, round, phase, role, prompt, bootstrap,
+                        maxOutputTokens, keepAlive, maxContextTokens, modelTimeoutSeconds,
+                        streamUpdate, cancellationToken, message, executionPlan, policy).ConfigureAwait(false);
+                    if (step != null) step.PlanningRetry = new(failure);
+                    // A host refusal leaves the original failure intact. A lost retry result leaves a gap.
+                    return (step, policy.Started ? null : failure);
+                }
+
                 try
                 {
                     if (useRunConfiguration && councilRunId is Guid activeRunId)
@@ -715,20 +730,19 @@ namespace LocalGPT.Services
                     streamUpdate?.Invoke($"<p class=\"localgpt-stream-status\"><em>{WebUtility.HtmlEncode(timeoutNotice)}</em></p>\n\n");
                     runtimeLease?.Dispose();
                     runtimeLease = null;
+                    var failure = providerModel.IsReachable
+                        ? projectContext?.TransportFailure(new(providerModel.SelectionKey, providerModel.RevisionDigest), true) : null;
                     if (retryTimedOutMember)
                     {
-                        var recovered = await RetryParticipantWithSafeLimitsAsync(
-                            baseUri, modelName, councilMembers, round, phase, role, prompt, bootstrap,
-                            maxOutputTokens, keepAlive, maxContextTokens, modelTimeoutSeconds,
-                            streamUpdate, cancellationToken, message, executionPlan).ConfigureAwait(false);
+                        var (recovered, remaining) = await RetryAsync(message, failure).ConfigureAwait(false);
                         if (recovered is not null)
                             return recovered;
+                        failure = remaining;
                     }
                     var timeoutStep = new MultiModelCouncilStep
                     {
                         ProjectContext = projectContext?.Receipt,
-                        PlanningTransportFailure = providerModel.IsReachable
-                            ? projectContext?.TransportFailure(new(providerModel.SelectionKey, providerModel.RevisionDigest), true) : null,
+                        PlanningTransportFailure = failure,
                         Round = round,
                         Phase = phase,
                         ModelName = modelName,
@@ -772,21 +786,20 @@ namespace LocalGPT.Services
                     streamUpdate?.Invoke($"<p class=\"localgpt-stream-status\"><em>{WebUtility.HtmlEncode(failureNotice)}</em></p>\n\n");
                     runtimeLease?.Dispose();
                     runtimeLease = null;
+                    var failure = providerModel.IsReachable && (ex is HttpRequestException or TimeoutException ||
+                        projectContext?.Receipt.OllamaResponses is [{ Status: >= 400 and <= 599 }])
+                        ? projectContext?.TransportFailure(new(providerModel.SelectionKey, providerModel.RevisionDigest), ex is TimeoutException) : null;
                     if (retryFailedMember)
                     {
-                        var recovered = await RetryParticipantWithSafeLimitsAsync(
-                            baseUri, modelName, councilMembers, round, phase, role, prompt, bootstrap,
-                            maxOutputTokens, keepAlive, maxContextTokens, modelTimeoutSeconds,
-                            streamUpdate, cancellationToken, ex.Message, executionPlan).ConfigureAwait(false);
+                        var (recovered, remaining) = await RetryAsync(ex.Message, failure).ConfigureAwait(false);
                         if (recovered is not null)
                             return recovered;
+                        failure = remaining;
                     }
                     var failedStep = new MultiModelCouncilStep
                     {
                         ProjectContext = projectContext?.Receipt,
-                        PlanningTransportFailure = providerModel.IsReachable && (ex is HttpRequestException or TimeoutException ||
-                            projectContext?.Receipt.OllamaResponses is [{ Status: >= 400 and <= 599 }])
-                            ? projectContext?.TransportFailure(new(providerModel.SelectionKey, providerModel.RevisionDigest), ex is TimeoutException) : null,
+                        PlanningTransportFailure = failure,
                         Round = round,
                         Phase = phase,
                         ModelName = modelName,

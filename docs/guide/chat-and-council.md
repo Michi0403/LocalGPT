@@ -240,7 +240,9 @@ Use this evaluation when the same single-member Council role plans and authors t
 
 Version 2 can count a Council that exhausts source planning before it submits a draft. If every attempt has a verified rejection, the last rejection determines the outcome. Invalid manifests count as **Exhausted**, an identified transport failure as **Failed** and an identified timeout as **TimedOut**. Each counts as zero completed tasks. The Council uses one action. Its elapsed time includes all planning attempts. There is no guest grade or repair request for that path.
 
-Check `CouncilFailures` in the assessment and `PlanningFailure`, `PlanningAttempts` and `CouncilTerminalId` in the corresponding inspection path. A missing file alone proves nothing. An unresolved approval, cancellation, uncertain draft operation, conflicting source or missing proof can leave the trial incomplete. Investigate the original Council before deciding whether to close the trial. Existing `guest-revision-v1` trials retain their guest-only scoring.
+Check `CouncilFailures` in the assessment and `PlanningFailure`, `PlanningAttempts` and `CouncilTerminalId` in the corresponding inspection path. From 8.5.6, the attempt count includes a bounded participant retry when the initial transport failure and retry are both verified on the same model revision. The comparison matches the initial input across strategies. A retry preserves the workflow's tool restrictions and output ceiling. Earlier receipts keep their original counts. Freeze a new trial when changing builds.
+
+A missing file alone proves nothing. An unresolved approval, cancellation, uncertain draft operation, conflicting source or missing proof can leave the trial incomplete. Investigate the original Council before deciding whether to close the trial. Existing `guest-revision-v1` trials retain their guest-only scoring.
 
 ## Reading MLX adapter results
 
