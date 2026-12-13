@@ -43,7 +43,17 @@ internal sealed class DirectEvidenceReplay
             throw new InvalidDataException("This plan does not match the direct Ollama scenario, task order or run directory.");
 
         var terminalFile = Path.Combine(directory, "report.json");
-        var terminal = File.Exists(terminalFile) ? Read<ProviderModelBenchmarkEvidenceArchive>(terminalFile).Report : null;
+        var archive = File.Exists(terminalFile) ? Read<ProviderModelBenchmarkEvidenceArchive>(terminalFile) : null;
+        var terminal = archive?.Report;
+        if (archive is not null && (archive.SchemaVersion != plan.SchemaVersion || terminal is null ||
+            terminal.Disposition is not (ProviderBenchmarkRunDisposition.Completed or ProviderBenchmarkRunDisposition.Cancelled
+                or ProviderBenchmarkRunDisposition.Failed) ||
+            terminal.RunId != id || terminal.ExecutionKind != run.ExecutionKind || terminal.UnlinkedTasks is { Count: > 0 } ||
+            terminal.NutsScenarioIdentity != run.NutsScenarioIdentity ||
+            terminal.NutsCalibrationCases?.SequenceEqual(run.NutsCalibrationCases!) != true ||
+            terminal.PlannedProfiles?.SequenceEqual(profiles) != true ||
+            terminal.PlannedTasksPerProfile?.SequenceEqual(run.PlannedTasksPerProfile) != true))
+            throw new InvalidDataException("The terminal report does not match the plan.");
         var planned = profiles.ToHashSet();
         var seen = new HashSet<(ProviderBenchmarkPlannedProfile, int)>();
         var totals = new SortedDictionary<string, int>();
@@ -51,10 +61,6 @@ internal sealed class DirectEvidenceReplay
             profile.Tasks.Select((task, i) => (Profile: new ProviderBenchmarkPlannedProfile(target.Model.SelectionKey,
                 profile.ProfileName, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu), Ordinal: i + 1, Task: task))))
             .ToDictionary(item => (item.Profile, item.Ordinal), item => item.Task);
-        if (terminal is not null && (terminal.RunId != id || terminal.NutsScenarioIdentity != run.NutsScenarioIdentity ||
-            terminal.PlannedProfiles?.SequenceEqual(profiles) != true ||
-            terminal.PlannedTasksPerProfile?.SequenceEqual(run.PlannedTasksPerProfile) != true))
-            throw new InvalidDataException("The terminal report does not match the plan.");
 
         int unfinished = 0, calls = 0, envelopes = 0, ready = 0, exactReady = 0;
         var latest = DateTimeOffset.MinValue;
@@ -91,7 +97,10 @@ internal sealed class DirectEvidenceReplay
                 var answer = WebUtility.HtmlDecode(t.ResponseText);
                 var expected = scenario.Cases[i].Expected;
                 var replay = score(answer, expected);
-                if (attempts.Count == 0 || t.ResponseCompleted != true || t.AnswerCorrect != correct ||
+                // Earlier versions stored WrongAnswer for malformed answers as well.
+                var consistent = correct ? t.Failure is null : t.Failure == ProviderBenchmarkTaskFailure.WrongAnswer ||
+                    !replay.Format && t.Failure == ProviderBenchmarkTaskFailure.InvalidResponseFormat;
+                if (!consistent || t.Succeeded != correct || attempts.Count == 0 || t.ResponseCompleted != true || t.AnswerCorrect != correct ||
                     replay.Format != t.NutsResponseFormatValid || replay.Correct != correct)
                     throw new InvalidDataException($"Replay disagrees with ordinal {t.TaskOrdinal}.");
                 outcome = correct ? "Correct" : replay.Format ? "WrongContent" : "InvalidFormat";
@@ -110,13 +119,16 @@ internal sealed class DirectEvidenceReplay
                     }
                 }
             }
-            else if (t.Failure is { } failure && t.AnswerCorrect is null && t.NutsResponseFormatValid is null)
+            else if (!t.Succeeded && t.Failure is { } failure && Enum.IsDefined(failure) &&
+                failure is not (ProviderBenchmarkTaskFailure.WrongAnswer or ProviderBenchmarkTaskFailure.InvalidResponseFormat) &&
+                t.AnswerCorrect is null && t.NutsResponseFormatValid is null)
                 outcome = failure.ToString();
             else
                 throw new InvalidDataException("Unclassified receipt without a final verdict.");
             totals[outcome] = totals.GetValueOrDefault(outcome) + 1;
         }
-        if (linked is { Count: > 0 } || terminal is not null && unfinished != 0)
+        if (linked is { Count: > 0 } || terminal is not null && unfinished != 0 ||
+            terminal?.Disposition == ProviderBenchmarkRunDisposition.Completed && seen.Count != profiles.Count * tasks.Count)
             throw new InvalidDataException("The terminal report has missing or unfinished receipts.");
         Console.WriteLine($"{terminal?.Disposition.ToString() ?? "Snapshot"} through {latest:O}: {totals.Values.Sum()}/{profiles.Count * tasks.Count} final, {unfinished} unfinished, {calls} calls on final cases.");
         Console.WriteLine(string.Join(", ", totals.Select(pair => $"{pair.Key} {pair.Value}")));
