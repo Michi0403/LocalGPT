@@ -160,19 +160,25 @@ try
         { Comparison = plannerComparison ? "source-planning-input-v1" : null };
     var trialId = Guid.NewGuid();
     if (args.Length is 1 or 2 && args[0] is "--guest-strategies" or "--native-guest-strategies" or
-        "--native-guest-strategies-v2" or "--strategy-stops" or "--strategy-limits")
+        "--native-guest-strategies-v2" or "--strategy-stops" or "--strategy-limits" or
+        "--native-guest-strategies-v3" or "--strategy-drafts")
     {
-        var native = args[0] is "--native-guest-strategies" or "--native-guest-strategies-v2";
-        var stops = args[0] == "--strategy-stops";
-        var version2 = stops || args[0] == "--native-guest-strategies-v2";
+        var native = args[0] is "--native-guest-strategies" or "--native-guest-strategies-v2" or "--native-guest-strategies-v3";
+        var stops = args[0] is "--strategy-stops" or "--strategy-drafts";
+        var version3 = args[0] is "--strategy-drafts" or "--native-guest-strategies-v3";
+        var version2 = args[0] is "--strategy-stops" or "--native-guest-strategies-v2";
         var terminalFixture = new PlanningStopFixture(factory);
+        var draftFixture = new DraftStopFixture(factory);
         var limits = args[0] == "--strategy-limits";
         var fixture = new GuestStrategyFixture(Path.Combine(keyDirectory.FullName, "strategies"), Open, native);
         families[0] = families[0] with { ExpectedOutputSha256 = ExactHash("20") };
         var spec = trial with { SandboxProviderId = "hyperlight-unikraft", Runtime = "python", LanguageKey = "hyperlight-python",
-            Comparison = version2 ? "guest-revision-v2" : "guest-revision-v1", StrategyMaxMilliseconds = 600000 };
+            Comparison = version3 ? "guest-revision-v3" : version2 ? "guest-revision-v2" : "guest-revision-v1",
+            StrategyAuthorAssignments = version3 ? 2 : null, StrategyMaxMilliseconds = 600000 };
         object FreezeStrategies(NutsTrialSpecification value) => new { action = "freeze", scope, policy = candidate, trial = value };
         Check(!(await Act(FreezeStrategies(spec), confirmed: false)).Succeeded &&
+            !(await Act(FreezeStrategies(spec with { StrategyAuthorAssignments = version3 ? null : 2 }))).Succeeded &&
+            !(await Act(FreezeStrategies(spec with { StrategyAuthorAssignments = 0 }))).Succeeded &&
             !(await Act(FreezeStrategies(spec with { StrategyMaxMilliseconds = null }))).Succeeded &&
             !(await Act(FreezeStrategies(spec with { MinimumGain = .01 }))).Succeeded &&
             !(await Act(FreezeStrategies(spec with { SandboxProviderId = "unverified" }))).Succeeded &&
@@ -198,7 +204,7 @@ try
                     var index = Array.IndexOf(routes, choice.Models.Single());
                     Check(allocated.Add(arm) && index == (arm == "Learned" ? 0 : 1), "A block reused an arm or served the wrong policy.");
                     var stopped = stops && family == 0 && rep == 1;
-                    var status = stopped ? arm switch { "Fixed" => 503, "Learned" => 504, _ => 200 } : 200;
+                    var status = stopped && !version3 ? arm switch { "Fixed" => 503, "Learned" => 504, _ => 200 } : 200;
                     var route = new NutsRouteRevision(routes[index], models[index].RevisionDigest);
                     var planning = stopped ? await terminalFixture.PlannerAsync(route, status) : new MultiModelCouncilStep
                     {
@@ -208,7 +214,20 @@ try
                     if (!stopped)
                         typeof(MultiModelCouncilStep).GetProperty("ExecutionRoute", BindingFlags.Instance | BindingFlags.NonPublic)!
                             .SetValue(planning, route);
-                    planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, planning, assignments]);
+                    if (version3 && stopped)
+                    {
+                        planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, planning, assignments, 3L]);
+                        using var mismatchDb = factory.CreateDbContext();
+                        Check(!mismatchDb.NutsNeuralRecords.Any(x => x.Key == "planning-input:" + run),
+                            "Wrong source assignment limit was admitted.");
+                    }
+                    planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, planning, assignments, 2L]);
+                    if (version3 && stopped)
+                    {
+                        draftFixture.Exercise(policies, request, lastResult, scope, arm, planning, route);
+                        policies = Open();
+                        continue;
+                    }
                     if (stopped || (!native && !limits && !version2 && family == 0 && rep == 1 && slot == 0))
                     {
                         terminalFixture.Exercise(policies, request, lastResult, scope, stopped ? arm : "Ordinary", !version2, planning);
@@ -312,7 +331,9 @@ try
         }
         if (stops)
         {
-            terminalFixture.CheckAssessment(assessment, detail);
+            if (version3) await draftFixture.CheckAssessmentAsync(assessment, detail,
+                async () => Value(await Act(new { action = "assess", scope, trialId })));
+            else terminalFixture.CheckAssessment(assessment, detail);
             await terminalFixture.CheckConflictsAsync(async () => Value(await Act(new { action = "assess", scope, trialId })));
         }
         using (var db = factory.CreateDbContext())
@@ -329,7 +350,8 @@ try
             "Replacement evidence was accepted.");
         Value(await Act(new { action = "rollback", scope, trialId }));
         Check(!(await Act(new { action = "assess", scope, trialId })).Succeeded, "A rolled back trial stayed open.");
-        Console.WriteLine(stops ? "PASS v2 terminal failures, 456 guest receipts, 915 actions, pending approval, consent, conflicts, tamper and rollback." :
+        Console.WriteLine(stops && version3 ? "PASS v3 exhausted drafts, 456 guest receipts, 915 actions, partial work, approval, consent, late changes and rollback." :
+            stops ? "PASS v2 terminal failures, 456 guest receipts, 915 actions, pending approval, consent, conflicts, tamper and rollback." :
             native ? "PASS three protected strategies, five native guests, two reviewed fixture drafts, action counts, tamper rejection and rollback." :
             "PASS 459 protected synthetic slots, timeout costs, matching inputs, approvals, restart, tamper rejection and rollback.");
         return;
@@ -457,13 +479,13 @@ try
                 };
                 var route = typeof(MultiModelCouncilStep).GetProperty("ExecutionRoute", BindingFlags.Instance | BindingFlags.NonPublic)!;
                 route.SetValue(step, new NutsRouteRevision(routes[index], "stale"));
-                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments, 2L]);
                 using (var db = factory.CreateDbContext())
                     Check(!db.NutsNeuralRecords.Any(x => x.Key == "planning-input:" + run),
                         "A planning request from a different model revision was admitted.");
                 route.SetValue(step, new NutsRouteRevision(routes[index], models[index].RevisionDigest));
-                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
-                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments]);
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments, 2L]);
+                planningMethod.Invoke(policies, [request, lastResult, team.Key, scope.Role, step, assignments, 2L]);
             }
             var commit = Source("commit-" + run, run, index, null, task);
             commit.EvidenceKind = "CommittedSource";

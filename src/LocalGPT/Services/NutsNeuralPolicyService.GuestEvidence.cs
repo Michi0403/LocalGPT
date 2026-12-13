@@ -133,7 +133,7 @@ public sealed partial class NutsNeuralPolicyService
             foreach (var source in db.CouncilLearningEvidence.AsNoTracking().Where(x => ids.Contains(x.Id)))
                 sources.Add(source.Id, source);
         }
-        var planner = spec.Comparison is PlannerComparison or GuestStrategies or GuestStrategiesV2;
+        var planner = spec.Comparison == PlannerComparison || IsGuestStrategy(spec.Comparison);
         var families = spec.Families.ToDictionary(x => x.Id);
         var runs = choices.Select(x => x.RunId).ToHashSet();
         var unmatched = claims.Count(x => x.Key != "claim:" + x.Binding.CouncilRunId || !runs.Contains(x.Binding.CouncilRunId)) +
@@ -143,8 +143,8 @@ public sealed partial class NutsNeuralPolicyService
         var planning = new Dictionary<Guid, NutsPlanningInput>();
         var receipts = new Dictionary<Guid, NutsSandboxObservation>();
         var stops = new Dictionary<Guid, NutsCouncilTerminal>();
-        var terminalScoring = spec.Comparison == GuestStrategiesV2;
-        var conflicts = ConflictingSourceRuns(db, runs.Where(run => terminalScoring && rows.ContainsKey("council-terminal:" + run)), token);
+        var terminalScoring = spec.Comparison is GuestStrategiesV2 or GuestStrategiesV3;
+        var sourceStates = TerminalSources(db, runs.Where(run => terminalScoring && rows.ContainsKey("council-terminal:" + run)), token);
         var inputs = new Dictionary<string, string>();
         var drift = new HashSet<string>();
         foreach (var choice in choices)
@@ -161,12 +161,13 @@ public sealed partial class NutsNeuralPolicyService
                 !EqualDigest(spec.ConditionsSha256, choice.ConditionsSha256)) continue;
 
             if (planner && Find<NutsPlanningInput>("planning-input", run) is { } plan &&
+                plan.AuthorAssignments == spec.StrategyAuthorAssignments &&
                 plan.CouncilRunId == run && plan.TrialId == id && ranker.IsDigest(plan.InputSha256) && ranker.IsDigest(plan.OtherRolesSha256))
                 planning.TryAdd(run, plan);
             var terminalKey = "council-terminal:" + run;
             if (terminalScoring && (rows.ContainsKey(terminalKey) || rows.ContainsKey("guest-proof:" + terminalKey)))
             {
-                if (!current || conflicts.Contains(run) || rows.ContainsKey("draft-project:" + run) ||
+                if (!current ||
                     rows.ContainsKey("terminal-source:" + run) || rows.ContainsKey("claim:" + run) || effects.Contains(run) ||
                     !planning.ContainsKey(run) || !rows.TryGetValue("planning-input:" + run, out var input) ||
                     !Issued(db, input, rows) || input.Sequence <= selection.Sequence ||
@@ -174,7 +175,8 @@ public sealed partial class NutsNeuralPolicyService
                     Find<NutsCouncilTerminal>("council-terminal", run) is not { Attempts: > 0 } stop ||
                     stop.Id == Guid.Empty || stop.CouncilRunId != run || stop.TrialId != id || !Enum.IsDefined(stop.Failure) ||
                     stop.PlanSha256 != trial.StrategyPlanSha256 || stop.SelectionSha256 != JournalDigest(selection) ||
-                    stop.PlanningSha256 != JournalDigest(input) || stop.CompletedUtc <= choice.StartedUtc)
+                    stop.PlanningSha256 != JournalDigest(input) || stop.CompletedUtc <= choice.StartedUtc ||
+                    !ValidTerminalSource(db, spec, stop, rows, sourceStates, input.Sequence, stopped.Sequence))
                     unmatched++;
                 else
                     stops.Add(run, stop);

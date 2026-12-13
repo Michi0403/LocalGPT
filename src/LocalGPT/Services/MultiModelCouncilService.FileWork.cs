@@ -96,6 +96,9 @@ public sealed partial class MultiModelCouncilService
             var requiredTargets = GetExplicitFileWorkTargets(goal);
             var excludeDevExpress = runtimePolicy.GetPattern("runtime.codegen.explicit-no-devexpress").IsMatch(goal);
             var progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
+            SourceDraftAttempts? authoring = null;
+            var authorLimit = Math.Max(1, policy.MaximumFileAttempts) +
+                (long)Math.Max(0, policy.MaximumDraftRecoveryPasses) * Math.Max(0, policy.DraftRecoveryAdditionalAttempts);
             if (progress is null)
             {
                 var planAuthority = result.RouteNeutralRoles.Contains(planStep.Role)
@@ -166,7 +169,7 @@ public sealed partial class MultiModelCouncilService
                         maxContextTokens, modelTimeoutSeconds, null, cancellationToken).ConfigureAwait(false);
                     if (replies.Count != 1) measurement = null;
                     if (attempt == 0 && planStep.Role == generateStep.Role && replies is [var firstPlan])
-                        neuralPolicies.ObservePlanningInput(request, result, team.Key, planStep.Role, firstPlan, roleAssignments);
+                        neuralPolicies.ObservePlanningInput(request, result, team.Key, planStep.Role, firstPlan, roleAssignments, authorLimit);
                     var reply = replies.LastOrDefault(item => string.IsNullOrWhiteSpace(item.Error));
                     if (reply is null)
                     {
@@ -234,7 +237,7 @@ public sealed partial class MultiModelCouncilService
                             "codegen.review.create", beginParameters, cancellationToken).ConfigureAwait(false);
                         // A rejected or interrupted gateway may already have persisted a draft.
                         progress = await codeGenerationWorkflow.GetCouncilDraftProgressAsync(result.RunId, cancellationToken).ConfigureAwait(false);
-                        await learningCandidates.ObserveManifestAdmissionAsync(request, result, reply, created, progress, cancellationToken).ConfigureAwait(false);
+                        var inserted = await learningCandidates.ObserveManifestAdmissionAsync(request, result, reply, created, progress, cancellationToken).ConfigureAwait(false);
                         if (!created.Succeeded)
                         {
                             planDiagnostic = created.Error ?? created.Status;
@@ -257,6 +260,9 @@ public sealed partial class MultiModelCouncilService
                         if (progress is not null)
                         {
                             neuralPolicies.ObserveDraftProject(request, result, team.Key, progress);
+                            if (inserted && attempt == 0 && replies.Count == 1 && planStep.Role == generateStep.Role &&
+                                result.RouteNeutralRoles.Contains(planStep.Role) && request.IncludeMemory && request.SaveToMemory)
+                                authoring = new SourceDraftAttempts(progress, reply);
                             break;
                         }
                         uncertainBegin = true; // Success without persisted state is not a safe replay signal.
@@ -326,6 +332,7 @@ public sealed partial class MultiModelCouncilService
                             attemptAllowance, cancellationToken).ConfigureAwait(false);
                         if (packets.Count > 0)
                         {
+                            if (packets.Count != 1) authoring = null;
                             var byModel = packets.ToDictionary(packet => packet.Assignment.ModelName, StringComparer.OrdinalIgnoreCase);
                             var phase = $"{generateStep.Phase} · X-Round {generation + 1}.{batch + 1}";
                             await RunFileWorkPhaseAsync(result, request, generateStep, baseUri, routes, byModel.Keys.ToList(),
@@ -347,6 +354,7 @@ public sealed partial class MultiModelCouncilService
                                     var packet = byModel[step.ModelName];
                                     var receipt = await codeGenerationWorkflow.CompleteDraftFileAsync(result.RunId, packet.Assignment,
                                         step.ModelName, ReadFileWorkAnswer(step), step.Error, cancellationToken).ConfigureAwait(false);
+                                    authoring?.Observe(step, receipt);
                                     if (receipt.FencedResponseValid is bool valid)
                                         await learningCandidates.ObserveAsync(request, result, step, "StructuredResponse",
                                             "council.source-file.schema", valid, cancellationToken).ConfigureAwait(false);
@@ -476,6 +484,8 @@ public sealed partial class MultiModelCouncilService
                                 continue;
                             }
                         }
+                        if (unresolved.Count == 0)
+                            result.PlanningStop = authoring?.Finish(team.Key, generateStep.Role, progress, authorLimit, attemptAllowance);
                         return FormatIncompleteFileWork(result, progress);
                     }
                     draftRecoveryPass = 0;

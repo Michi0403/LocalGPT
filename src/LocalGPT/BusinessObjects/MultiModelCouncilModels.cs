@@ -2,10 +2,16 @@ using System.Text.Json.Serialization;
 
 namespace LocalGPT.BusinessObjects
 {
-    internal enum SourcePlanningFailure { ManifestExhausted, PlannerFailed, PlannerTimedOut }
+    internal enum SourcePlanningFailure { ManifestExhausted, PlannerFailed, PlannerTimedOut, AuthorExhausted }
     internal sealed record PlannerTransportFailure(NutsRouteRevision Route, string InputSha256, bool TimedOut);
     internal sealed record PlannerRetry(PlannerTransportFailure? InitialFailure);
-    internal sealed record SourcePlanningStop(string Team, string Role, int Attempts, SourcePlanningFailure Failure);
+    internal sealed record SourcePlanningStop(string Team, string Role, int Attempts, SourcePlanningFailure Failure)
+    {
+        internal ExhaustedSourceDraft? Draft { get; init; }
+    }
+    internal sealed record RejectedSourceFile(CodeGenerationDraftAssignment Assignment, string InputSha256, string? FirstFailureSha256);
+    internal sealed record ExhaustedSourceDraft(NutsRouteRevision Route, string ManifestSha256, string Path,
+        string WorkOrder, RejectedSourceFile[] Rejections);
 
     /// <summary>
     /// Represents the input contract for multi model council, carrying the values a caller supplies to the corresponding application operation.

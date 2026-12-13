@@ -9,7 +9,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 // Drive the actual source planner, including phase dispatch and participant failure handling.
-// All provider requests end inside the fixture. The planner can never return a valid draft.
+// All provider requests end inside the fixture. No author can return executable source.
 internal sealed class CouncilPlanningOutcome
 {
     private const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -23,7 +23,7 @@ internal sealed class CouncilPlanningOutcome
     }
 
     private int sends;
-    private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(CouncilContextDelivery delivery, int status)
+    private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(CouncilContextDelivery delivery, int status, bool draft)
     {
         sends++;
         using var http = new HttpClient(new Reply(status));
@@ -35,7 +35,13 @@ internal sealed class CouncilPlanningOutcome
         using var response = await (Task<HttpResponseMessage>)send.Invoke(delivery, [http, request,
             HttpCompletionOption.ResponseHeadersRead, CancellationToken.None])!;
         response.EnsureSuccessStatusCode();
-        yield return new ChatResponseUpdate(ChatRole.Assistant, "Invalid manifest");
+        var answer = draft && sends == 1 ? JsonSerializer.Serialize(new
+        {
+            draftWorkspaceMode = "ReviewedSourceDraft", title = "Planning fixture",
+            draftManifest = new Dictionary<string, string> { ["app.py"] = "Create the requested file." },
+            outputs = new[] { new { kind = "SourceFiles", name = "Fixture", relativeDirectory = "." } }
+        }) : "Invalid manifest";
+        yield return new ChatResponseUpdate(ChatRole.Assistant, answer);
     }
 
     public async Task VerifyAsync(IServiceProvider root)
@@ -52,6 +58,11 @@ internal sealed class CouncilPlanningOutcome
         var generator = steps.Single(x => x.Key == policy.GenerationStepKey);
         policy.EnableManifestRecovery = false;
         policy.MaximumPlanAttempts = 2;
+        policy.MaximumFileAttempts = 2;
+        policy.MaximumDraftRecoveryPasses = 0;
+        var create = services.GetServices<IDxAiFunctionHandler>().Single(h => h.Descriptor.Name == "codegen.review.create");
+        if (create.Descriptor is not { IsCoordinationOnly: true, SupportsAutomaticInvocation: true, RequiresHumanConfirmation: false })
+            throw new InvalidOperationException("The draft gateway is not available for automatic coordination.");
         var method = typeof(MultiModelCouncilService).GetMethod("RunCoordinatedFileWorkAsync", Internal)!;
         var roles = method.GetParameters().Single(p => p.Name == "roleAssignments").ParameterType;
         var assignments = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(roles.GetGenericArguments()));
@@ -69,10 +80,12 @@ internal sealed class CouncilPlanningOutcome
         foreach (var (status, expected, neutral, attempts) in new (int, string?, bool, int)[]
         {
             (200, "ManifestExhausted", true, 2), (503, "PlannerFailed", true, 2), (504, "PlannerTimedOut", true, 2),
-            (200, null, false, 2), (503, "PlannerFailed", true, 4), (504, "PlannerTimedOut", true, 4)
+            (200, null, false, 2), (503, "PlannerFailed", true, 4), (504, "PlannerTimedOut", true, 4),
+            (200, "AuthorExhausted", true, 3)
         })
         {
             sends = 0;
+            var draft = expected == "AuthorExhausted";
             retry = attempts == 4;
             var unexpectedTools = 0;
             var limited = false;
@@ -88,7 +101,7 @@ internal sealed class CouncilPlanningOutcome
                     if (operation.Name != "GetStreamingResponseAsync") throw new InvalidOperationException(operation.Name);
                     exposedIdentity |= neutral && ((IEnumerable<ChatMessage>)call[0]!).Any(x =>
                         x.Role == ChatRole.System && x.Text.Contains(route, StringComparison.Ordinal));
-                    return StreamAsync(delivery, status);
+                    return StreamAsync(delivery, status, draft);
                 });
             }
             var providers = GuestTransport.For<IProviderModelRuntimeService>((m, args) => m.Name switch
@@ -100,12 +113,13 @@ internal sealed class CouncilPlanningOutcome
             var council = ActivatorUtilities.CreateInstance<MultiModelCouncilService>(services, providers, recovery);
             var request = new MultiModelCouncilRequest
             {
-                CouncilTeamKey = team.Key, Prompt = "Planning fixture", IncludeMemory = false, SaveToMemory = false,
+                CouncilTeamKey = team.Key, Prompt = "Planning fixture", IncludeMemory = draft, SaveToMemory = draft,
                 ModelSelections = [author.ToReference()], MaxOutputTokens = 1024
             };
             var result = new MultiModelCouncilResult
             {
-                RunId = request.RunId, CouncilTeamKey = team.Key, Prompt = request.Prompt, CoordinatedSourceWork = true
+                RunId = request.RunId, CouncilTeamKey = team.Key, Prompt = request.Prompt, CoordinatedSourceWork = true,
+                ModelSelections = request.ModelSelections
             };
             if (neutral)
                 ((HashSet<string>)typeof(MultiModelCouncilResult).GetProperty("RouteNeutralRoles", Internal)!.GetValue(result)!).Add(planner.Role);
@@ -114,12 +128,31 @@ internal sealed class CouncilPlanningOutcome
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                var answer = await (Task<string?>)method.Invoke(council, [result, request, team, steps, policy, author.Endpoint,
+                Task<string?> Execute() => (Task<string?>)method.Invoke(council, [result, request, team, steps, policy, author.Endpoint,
                     new[] { route }, new Dictionary<string, CouncilHardwareRoadPlan>(), 1, "0", null, 8192, 20, 1, assignments,
                     false, new { Kind = "CoordinatorTechnicalEvidence" }, deadline.Token])!;
-                var stop = typeof(MultiModelCouncilResult).GetProperty("PlanningStop", Internal)!.GetValue(result);
+                var answer = await Execute();
+                var marker = typeof(MultiModelCouncilResult).GetProperty("PlanningStop", Internal)!;
+                var stop = marker.GetValue(result);
                 var actual = stop?.GetType().GetProperty("Failure")!.GetValue(stop)?.ToString();
                 var measured = stop?.GetType().GetProperty("Attempts")!.GetValue(stop);
+                if (draft)
+                {
+                    var workflow = services.GetRequiredService<ICodeGenerationWorkflowService>();
+                    var saved = await workflow.GetCouncilDraftProgressAsync(request.RunId, deadline.Token, true);
+                    if (sends != attempts || unexpectedTools != 0 || exposedIdentity || actual != expected || !Equals(measured, 1) ||
+                        saved is not { IsDraft: true, MissingPaths: ["app.py"], CompletedFiles.Count: 0,
+                            Paths: [{ Assignments: [{ Attempt: 1 }, { Attempt: 2 }] }] } ||
+                        saved.Paths[0].Assignments.Any(x => !string.IsNullOrEmpty(x.Sha256) || string.IsNullOrEmpty(x.Diagnostic)))
+                        throw new InvalidDataException($"Draft sends {sends}, outcome {actual}, saved {saved != null}, tools {unexpectedTools}.");
+                    await Execute();
+                    var reopened = await workflow.GetCouncilDraftProgressAsync(request.RunId, deadline.Token, true);
+                    if (sends != attempts || marker.GetValue(result) != null || reopened?.ReviewId != saved.ReviewId ||
+                        !saved.Paths[0].Assignments.Select(x => x.Id).SequenceEqual(reopened.Paths[0].Assignments.Select(x => x.Id)))
+                        throw new InvalidDataException("A resumed draft repeated its assignments or issued a terminal marker.");
+                    Console.WriteLine("Passed coordinated begin, two persisted parser rejections, exhausted draft and resume without replay.");
+                    continue;
+                }
                 if (sends != attempts || unexpectedTools != 0 || exposedIdentity || actual != expected || stop != null && !Equals(measured, attempts) ||
                     answer != runtime.GetString("CouncilFileWorkNoPlanNotice") || !result.SourceManifestRetrySafe ||
                     result.Steps.Count(x => x.ProjectContext?.OllamaResponses is [var response] && response.Status == status) != 2 ||

@@ -1,7 +1,7 @@
-# LocalGPT 8.5.6 test candidate
+# LocalGPT 8.5.7 test candidate
 
-Council participants now keep the original tool permissions and response limits when retrying after a transport failure. A source planner with tools disabled keeps them disabled throughout recovery.
+An optional version 3 NUTS comparison can measure a Council that starts a single-file draft but exhausts every author assignment without producing a valid file. Operators freeze the assignment limit before the trial and can inspect the resulting effort and draft digest.
 
-New planning evidence in a version 2 guest comparison includes the initial failed request and the bounded retry. The comparison uses the original planning input. A missing or mismatched first attempt leaves the outcome unmeasured. Earlier receipts are unchanged.
+Incomplete work stays recoverable. A pending review or missing response cannot count as a failed delivery. Later changes to the draft invalidate the measurement. Earlier trial versions retain their existing rules.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.5.6.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Comparing three strategies](docs/guide/chat-and-council.md#comparing-three-guest-strategies)
+[Changes](maintenance/changelogs/CHANGELOG-v8.5.7.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Draft exhaustion](docs/guide/chat-and-council.md#when-a-new-draft-exhausts-its-author-assignments)

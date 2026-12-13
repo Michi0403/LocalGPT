@@ -244,6 +244,14 @@ Check `CouncilFailures` in the assessment and `PlanningFailure`, `PlanningAttemp
 
 A missing file alone proves nothing. An unresolved approval, cancellation, uncertain draft operation, conflicting source or missing proof can leave the trial incomplete. Investigate the original Council before deciding whether to close the trial. Existing `guest-revision-v1` trials retain their guest-only scoring.
 
+#### When a new draft exhausts its author assignments
+
+Choose `guest-revision-v3` at **freeze** to include the planning outcomes above and a failed attempt to author a single reviewed source file. Set `trial.strategyAuthorAssignments` to the configured per-file maximum including every recovery pass. For example, two initial assignments and two passes allowing one extra assignment each give a limit of four. Keep that configuration fixed across all three strategies. A different limit leaves the planning input unmatched.
+
+The Council must start a new draft on its first planning round. Each assignment must return an identifiable response that the local file parser rejects. Every permitted assignment must be used. The result is **Exhausted** with one Council action and zero completed tasks. No guest grade is issued. Review `ExhaustedDrafts` in the assessment and `AuthorAssignments`, `AuthorAttempts` and `DraftSha256` under `StrategyEvidence.Paths`. Author attempts include verified transport retries.
+
+The draft stays available for recovery. A resumed draft, a pending approval, missing evidence or a partially written project cannot establish exhaustion. If the draft changes or source arrives later, assess again. The old outcome can no longer qualify. Version 2 keeps its original planning rules.
+
 ## Reading MLX adapter results
 
 For a new MLX text training attempt, compare `baseline_eval_loss` and `eval_loss` in the output’s `metrics.json`. These measure the base model and the reloaded adapter on the same validation examples. Lower loss means the model gave the reference tokens higher probability on average when supplied with the correct preceding tokens. Longer completions contribute more targets. The score includes the chat template’s closing tokens and excludes the prompt and padding.

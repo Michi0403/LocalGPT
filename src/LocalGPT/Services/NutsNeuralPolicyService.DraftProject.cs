@@ -12,8 +12,7 @@ public sealed partial class NutsNeuralPolicyService
         if (!learning.Enabled || !request.IncludeMemory || !request.SaveToMemory || request.GoalRecoveryCompactContext ||
             result.RouteNeutralRoles.Count == 0 || !progress.IsDraft || progress.ReviewId != result.RunId ||
             request.ProjectId != result.ProjectId || request.ProjectRevisionId != result.ProjectRevisionId ||
-            progress.ProjectId is not Guid project || progress.ProjectRevisionId is not Guid revision ||
-            (project == request.ProjectId && revision == request.ProjectRevisionId)) return;
+            progress.ProjectId is not Guid project || progress.ProjectRevisionId is not Guid revision) return;
 
         using var db = database.CreateDbContext();
         using var transaction = db.Database.BeginTransaction();
@@ -31,6 +30,13 @@ public sealed partial class NutsNeuralPolicyService
         var (scope, choice) = selections[0];
         if (choice.RunId != result.RunId || choice.StartedUtc.UtcDateTime > draft.CreatedAtUtc ||
             ResolveGuestContract(db, scope, choice) is null) return;
+        // A v3 trial also needs proof of begin when the run already owns its newly provisioned project.
+        if (project == request.ProjectId && revision == request.ProjectRevisionId)
+        {
+            var input = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Scope == scope &&
+                x.Key == "planning-input:" + result.RunId);
+            if (input == null || !Issued(db, input) || Read<NutsPlanningInput>(input).AuthorAssignments is not > 0) return;
+        }
 
         Append(db, bindingKey, scope, "draft-project", new NutsDraftProjectBinding(choice.RunId, choice.GuestExperimentId!.Value,
             request.ProjectId, request.ProjectRevisionId, project, revision));

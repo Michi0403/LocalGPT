@@ -154,7 +154,8 @@ public sealed partial class NutsNeuralPolicyService
     }
 
     internal void ObservePlanningInput(MultiModelCouncilRequest request, MultiModelCouncilResult result, string team,
-        string role, MultiModelCouncilStep step, IReadOnlyDictionary<string, CouncilRoleRuntimeAssignment> assignments)
+        string role, MultiModelCouncilStep step, IReadOnlyDictionary<string, CouncilRoleRuntimeAssignment> assignments,
+        long authorLimit)
     {
         if (!learning.Enabled || !request.IncludeMemory || !request.SaveToMemory || !result.RouteNeutralRoles.Contains(role)) return;
         var failure = step.PlanningTransportFailure;
@@ -171,9 +172,12 @@ public sealed partial class NutsNeuralPolicyService
         var choice = Read<NutsPolicySelection>(row);
         if (choice.TrialId is not Guid trialId || choice.Selected.Single() != route) return;
         var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + trialId));
-        if (trial.Specification.Comparison is not (PlannerComparison or GuestStrategies or GuestStrategiesV2)) return;
-        if (failure != null && trial.Specification.Comparison != GuestStrategiesV2) return;
-        if (trial.Specification.Comparison == GuestStrategiesV2 && step.PlanningRetry is { } retry)
+        var comparison = trial.Specification.Comparison;
+        if (comparison != PlannerComparison && !IsGuestStrategy(comparison)) return;
+        if (comparison == GuestStrategiesV3 && trial.Specification.StrategyAuthorAssignments != authorLimit) return;
+        var terminalScoring = comparison is GuestStrategiesV2 or GuestStrategiesV3;
+        if (failure != null && !terminalScoring) return;
+        if (terminalScoring && step.PlanningRetry is { } retry)
         {
             // The recovery instruction and resource limits differ from the first planning request.
             if (retry.InitialFailure is not { } initial || initial.Route != route || !ranker.IsDigest(initial.InputSha256)) return;
@@ -183,7 +187,8 @@ public sealed partial class NutsNeuralPolicyService
         if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
         var otherRoles = ranker.Hash(assignments.Where(x => !x.Key.Equals(role, StringComparison.OrdinalIgnoreCase))
             .OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new { Role = x.Key, x.Value.AiParticipants }));
-        Append(db, key, scope, "planning-input", new NutsPlanningInput(choice.RunId, trialId, input!, otherRoles));
+        Append(db, key, scope, "planning-input", new NutsPlanningInput(choice.RunId, trialId, input!, otherRoles)
+            { AuthorAssignments = trial.Specification.StrategyAuthorAssignments });
         db.SaveChanges();
         transaction.Commit();
     }

@@ -29,7 +29,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var row = new NutsNeuralRecord { Key = key, Scope = scope, Kind = kind, Payload = JsonSerializer.Serialize(payload) };
         db.NutsNeuralRecords.Add(row);
         if (kind is "claim" or "effect" or "guest-training-effect" or "planning-input" or "decision" or
-            "guest-proposal" or "guest-proposal-end" or "guest-revision" or "council-terminal" ||
+            "guest-proposal" or "guest-proposal-end" or "guest-revision" or "council-terminal" or "draft-project" ||
             payload is NutsPolicySelection { GuestExperimentId: not null } ||
             payload is ApprovedOperation approval && (approval.Result.TryGetProperty("ContractSha256", out _) ||
                 approval.Result.TryGetProperty("StrategyEvidenceSha256", out _)))
@@ -194,11 +194,13 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var policy = LoadPolicy(db, command.Policy);
         var spec = command.Trial ?? throw new InvalidOperationException("Supply the frozen functional trial specification.");
         var strategies = IsGuestStrategy(spec.Comparison);
+        if (spec.Comparison == GuestStrategiesV3 ? spec.StrategyAuthorAssignments is not > 0 : spec.StrategyAuthorAssignments.HasValue)
+            throw new InvalidOperationException("Only a version 3 strategy trial requires the positive assignment limit per file including recovery.");
         if (strategies ? spec.SandboxProviderId != "hyperlight-unikraft" || spec.MinimumGain < 0.1 ||
             spec.StrategyMaxMilliseconds is not (>= 1000 and <= 86400000) : spec.StrategyMaxMilliseconds.HasValue)
             throw new InvalidOperationException("Only a three-strategy Hyperlight trial accepts an elapsed time budget. Freeze at least 0.10 gain and 1000 to 86400000 milliseconds.");
         if (scope != policy.Scope || !CurrentProvenance(db, policy) || !ranker.IsDigest(spec.ConditionsSha256) || !double.IsFinite(spec.MinimumGain) ||
-            spec.Comparison is not (null or PlannerComparison or GuestStrategies or GuestStrategiesV2) || spec.SourceSelection != policy.SourceSelection ||
+            spec.Comparison is not (null or PlannerComparison) && !strategies || spec.SourceSelection != policy.SourceSelection ||
             spec.MinimumGain is <= 0 or > 1 || spec.Repetitions is < 3 or > 100 ||
             string.IsNullOrWhiteSpace(spec.SandboxProviderId) || string.IsNullOrWhiteSpace(spec.LanguageKey) ||
             string.IsNullOrWhiteSpace(spec.Runtime) || spec.Families is not { Count: >= 51 and <= 10000 } ||
@@ -372,7 +374,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                 trial.Manifest.CandidateRevision, trial.Manifest.ConditionsSha256, trial.Manifest.MinimumGain, trial.Manifest.Repetitions,
                 trial.Specification.SandboxProviderId, trial.Specification.LanguageKey, trial.Specification.Runtime,
                 trial.Specification.Comparison, trial.Specification.SourceSelection, Page = page,
-                trial.PlannedRuns, trial.StrategyPlanSha256, trial.Specification.StrategyMaxMilliseconds,
+                trial.PlannedRuns, trial.StrategyPlanSha256, trial.Specification.StrategyMaxMilliseconds, trial.Specification.StrategyAuthorAssignments,
                 StrategyEvidence = IsGuestStrategy(trial.Specification.Comparison)
                     ? InspectStrategies(db, key, trial, audit, page, token) : null,
                 FamilyCount = trial.Specification.Families.Count, Families = trial.Specification.Families.Skip(page * 50).Take(50),

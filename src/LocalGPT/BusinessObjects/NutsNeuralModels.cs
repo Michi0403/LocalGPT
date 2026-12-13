@@ -52,6 +52,10 @@ public sealed record NutsTrialSpecification(string ConditionsSha256, double Mini
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int? StrategyMaxMilliseconds { get; init; }
 
+    /// <summary>Maximum assignments per file including all configured source recovery passes in a version 3 trial.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int? StrategyAuthorAssignments { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public string? SourceSelection { get; init; }
 }
@@ -84,9 +88,19 @@ internal sealed record NutsDraftProjectBinding(Guid CouncilRunId,
     Guid? OriginRevisionId, Guid OutputProjectId, Guid OutputRevisionId);
 internal sealed record NutsTerminalSource(Guid ReviewId, Guid ProjectId, Guid ProjectRevisionId, string RelativePath,
     Guid AssignmentId, string SourceReceiptId, string SourceSha256, bool ArchivedForRepair, DateTimeOffset SealedUtc);
-internal sealed record NutsPlanningInput(Guid CouncilRunId, Guid TrialId, string InputSha256, string OtherRolesSha256);
+internal sealed record NutsPlanningInput(Guid CouncilRunId, Guid TrialId, string InputSha256, string OtherRolesSha256)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int? AuthorAssignments { get; init; }
+}
+internal sealed record NutsExhaustedDraft(string BindingSha256, string ReviewSha256, string AttemptsSha256,
+    int Assignments, int AuthorAttempts);
 internal sealed record NutsCouncilTerminal(Guid Id, Guid CouncilRunId, Guid TrialId, string PlanSha256,
-    string SelectionSha256, string PlanningSha256, DateTimeOffset CompletedUtc, SourcePlanningFailure Failure, int Attempts);
+    string SelectionSha256, string PlanningSha256, DateTimeOffset CompletedUtc, SourcePlanningFailure Failure, int Attempts)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public NutsExhaustedDraft? Draft { get; init; }
+}
 internal sealed record NutsGuestLaunch(Guid? ProjectId, string ProviderId, string LanguageKey, string Runtime,
     DateTimeOffset StartedUtc, string? CheckedContractSha256);
 internal sealed record NutsSandboxBinding(Guid GuestRunId, Guid CouncilRunId,

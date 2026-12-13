@@ -11,8 +11,9 @@ public sealed partial class NutsNeuralPolicyService
 {
     private const string GuestStrategies = "guest-revision-v1";
     private const string GuestStrategiesV2 = "guest-revision-v2";
+    private const string GuestStrategiesV3 = "guest-revision-v3";
 
-    private bool IsGuestStrategy(string? comparison) => comparison is GuestStrategies or GuestStrategiesV2;
+    private bool IsGuestStrategy(string? comparison) => comparison is GuestStrategies or GuestStrategiesV2 or GuestStrategiesV3;
 
     // One permutation per family and repetition. No scores, output checks or task text influence the order.
     private string StrategySlot(Guid trialId, string family, int repetition, int index) =>
@@ -28,6 +29,8 @@ public sealed partial class NutsNeuralPolicyService
             Protocol = spec.Comparison, manifest.ConditionsSha256, spec.SandboxProviderId, spec.LanguageKey, spec.Runtime,
             spec.SourceSelection, spec.StrategyMaxMilliseconds, Actions = 4, Allocation = "sha256-block-v1"
         });
+        if (spec.Comparison == GuestStrategiesV3)
+            conditions = ranker.Hash(new { Conditions = conditions, spec.StrategyAuthorAssignments });
         string Policy(string role, int attempts) => ranker.Hash(new { Protocol = spec.Comparison, role, attempts });
         return new(1, manifest.Id, manifest.FrozenAtUtc, conditions, Policy(Baseline, 1), Policy(Baseline, 2),
             Policy(manifest.CandidateRevision, 2), 4, spec.StrategyMaxMilliseconds!.Value, manifest.MinimumGain, manifest.Repetitions,
@@ -69,7 +72,8 @@ public sealed partial class NutsNeuralPolicyService
 
     private sealed record GuestPath(Guid RunId, string Strategy, int Actions, long Milliseconds, string Delivery,
         Guid? OriginalId, Guid? RevisionId, Guid? AuthorCallId, string? DecisionSha256,
-        Guid? CouncilTerminalId = null, string? PlanningFailure = null, int? PlanningAttempts = null);
+        Guid? CouncilTerminalId = null, string? PlanningFailure = null, int? PlanningAttempts = null,
+        int? AuthorAssignments = null, int? AuthorAttempts = null, string? DraftSha256 = null);
     private sealed record StrategyAudit(GuestPath[] Paths, StrategyReceipt[] Receipts, int UnmatchedBlocks, int OverBudget);
 
     private StrategyAudit StrategyPaths(LocalGptMemoryDbContext db, string key, NutsPolicyTrial trial, GuestAudit audit,
@@ -114,7 +118,7 @@ public sealed partial class NutsNeuralPolicyService
                 var original = first?.Binding.GuestRunId;
                 var outcome = stop?.Failure switch
                 {
-                    SourcePlanningFailure.ManifestExhausted => Delivery.Exhausted,
+                    SourcePlanningFailure.ManifestExhausted or SourcePlanningFailure.AuthorExhausted => Delivery.Exhausted,
                     SourcePlanningFailure.PlannerTimedOut => Delivery.TimedOut,
                     SourcePlanningFailure.PlannerFailed => Delivery.Failed,
                     _ => GuestDelivery(first!)!.Value
@@ -160,7 +164,8 @@ public sealed partial class NutsNeuralPolicyService
                 if (late) overBudget++;
                 if (!matched || late) outcome = Delivery.Unmeasured;
                 paths.Add(new(choice.RunId, choice.StrategyArm, actions, elapsed, outcome.ToString(), original, revisionId, authorCall,
-                    decision, stop?.Id, stop?.Failure.ToString(), stop?.Attempts));
+                    decision, stop?.Id, stop?.Failure.ToString(), stop?.Attempts,
+                    stop?.Draft?.Assignments, stop?.Draft?.AuthorAttempts, stop?.Draft?.ReviewSha256));
                 if (!late)
                     receipts.Add(new(trial.StrategyPlanSha256!, family.Id, choice.Repetition, arm, choice.RunId,
                         revisionId ?? original ?? stop!.Id, choice.StartedUtc, plan.ConditionsSha256, choice.PromptSha256, family.VerifierSha256,
@@ -196,6 +201,7 @@ public sealed partial class NutsNeuralPolicyService
             audit.RuntimeChanged, audit.UnmatchedRecords, joined.UnmatchedBlocks, joined.OverBudget,
             RecordedActions = joined.Paths.Sum(x => (long)x.Actions), RecordedMilliseconds = joined.Paths.Sum(x => x.Milliseconds),
             FirstMeasurements = audit.Receipts.Count, CouncilFailures = audit.PlanningStops.Count,
+            ExhaustedDrafts = audit.PlanningStops.Values.Count(x => x.Draft != null),
             ReviewedRevisions = joined.Paths.Count(x => x.RevisionId.HasValue),
             StrategyEvaluation = JsonSerializer.SerializeToElement(report, evaluator.Json)
         };

@@ -8,7 +8,7 @@ public sealed partial class CouncilLearningCandidateService
     internal const string ManifestAdmissionEvaluator = "council.source-manifest.admission";
 
     /// <summary>Correlates the registered begin invocation with its independent database readback.</summary>
-    internal Task ObserveManifestAdmissionAsync(MultiModelCouncilRequest request, MultiModelCouncilResult result,
+    internal async Task<bool> ObserveManifestAdmissionAsync(MultiModelCouncilRequest request, MultiModelCouncilResult result,
         MultiModelCouncilStep step, DxAiFunctionInvocationResult invocation, CodeGenerationDraftProgress? progress,
         CancellationToken token)
     {
@@ -25,6 +25,7 @@ public sealed partial class CouncilLearningCandidateService
                 hash.All(Uri.IsHexDigit) && string.Equals(hash, progress.ManifestSha256, StringComparison.OrdinalIgnoreCase))
                 admitted = true;
         }
-        return ObserveAsync(request, result, step, "StructuredResponse", ManifestAdmissionEvaluator, admitted, token);
+        await ObserveAsync(request, result, step, "StructuredResponse", ManifestAdmissionEvaluator, admitted, token).ConfigureAwait(false);
+        return admitted == true;
     }
 }
