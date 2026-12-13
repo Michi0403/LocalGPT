@@ -1,7 +1,7 @@
-# LocalGPT 8.5.7 test candidate
+# LocalGPT 8.5.8 test candidate
 
-An optional version 3 NUTS comparison can measure a Council that starts a single-file draft but exhausts every author assignment without producing a valid file. Operators freeze the assignment limit before the trial and can inspect the resulting effort and draft digest.
+Declining a pending request closes its unstarted deferred action even when the Council has stopped. A late queue entry preserves the refusal. The current saved decision can still be reconsidered explicitly in the inbox.
 
-Incomplete work stays recoverable. A pending review or missing response cannot count as a failed delivery. Later changes to the draft invalidate the measurement. Earlier trial versions retain their existing rules.
+If the acknowledgement was lost, submitting the same Council draft again in the same conversation preserves its execution request. A retry no longer consumes a one-time refusal and creates a second approval card.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.5.7.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Draft exhaustion](docs/guide/chat-and-council.md#when-a-new-draft-exhausts-its-author-assignments)
+[Changes](maintenance/changelogs/CHANGELOG-v8.5.8.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Draft review recovery](docs/guide/chat-and-council.md#recovering-a-council-draft-review)

@@ -14,8 +14,9 @@ using Microsoft.Extensions.DependencyInjection;
 // The role selector, draft gateway, parser, protected journal and cold inspection use the production services.
 internal sealed partial class CouncilPlanningOutcome
 {
-    internal async Task VerifyTrialAsync(IServiceProvider root, string profile, bool replay)
+    internal async Task VerifyTrialAsync(IServiceProvider root, string profile, string mode)
     {
+        var replay = mode != "--draft-trial";
         await using var lifetime = root.CreateAsyncScope();
         var services = lifetime.ServiceProvider;
         var factory = services.GetRequiredService<IDbContextFactory<LocalGptMemoryDbContext>>();
@@ -133,7 +134,9 @@ internal sealed partial class CouncilPlanningOutcome
         }
         if (replay)
         {
-            await CheckPending(null);
+            if (mode != "--draft-trial-declined") await CheckPending(null);
+            if (mode is "--draft-trial-decline" or "--draft-trial-declined")
+                await VerifyDeclineAsync(services, db, profile, mode == "--draft-trial-decline");
             var trial = db.NutsNeuralRecords.AsNoTracking().Single(x => x.Kind == "trial");
             await CheckPages(Guid.Parse(trial.Key["trial:".Length..]));
             Console.WriteLine("Passed cold inspection of all three exhausted drafts after rollback.");

@@ -183,6 +183,12 @@ The Configuration Steward helps find and fix configuration and data problems wit
   3. request repairs only for findings that survived the review.
 - **Thresholds** are in `ConfigurationStewardPolicyJson`.
 
+## Recovering a Council draft review
+
+If a Council pauses for a source review and the reply is lost, reopen **Approvals & team**. Check the original request, project, revision and review hash. Submitting the same immutable draft again in the same conversation returns the saved review. If the execution request is already on file, this leaves its decision and operation unchanged. A missing request still goes through the normal approval process.
+
+Declining a pending request closes its unstarted deferred action, even when the Council has stopped. A stale card cannot change that decision. To reconsider it, open the current saved decision and check the exact action before using **Save as approved**. This can dispatch work immediately. A decision change does not replay an execution that has already started. Inspect the build and delivery results separately.
+
 ## Checking a PublisherStudio workbook
 
 When requesting a typed workbook from PublisherStudio, check the selected editor, worksheet name, facts and calculations before approving delivery. LocalGPT records the expected worksheet digest and computes the result of each supported SUM from its numeric inputs. PublisherStudio creates and reopens the workbook. LocalGPT then opens the returned XLSX and compares its worksheet, cell addresses, types, values, formula ranges and cached results with the approved request.

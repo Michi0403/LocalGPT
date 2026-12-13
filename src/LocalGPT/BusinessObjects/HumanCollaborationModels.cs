@@ -518,6 +518,15 @@ public sealed record HumanCollaborationSnapshot(
 /// </summary>
 public sealed class DeferredDxAiInvocation
 {
+    /// <summary>Records an explicit refusal without treating a decision as an execution attempt.</summary>
+    internal void RecordDecline(LocalGptVocabularySnapshot vocabulary, DateTime now)
+    {
+        Status = vocabulary.DeferredDeclined;
+        ResultStatus = vocabulary.HumanStatusDeclined;
+        ResultSummary = "The local human declined this exact invocation.";
+        CompletedAtUtc = UpdatedAtUtc = now;
+    }
+
     /// <summary>Preserves the trusted local WebAssembly terminal route across deferred approval.</summary>
     public bool LocalWebAssemblyOperator { get; set; }
     /// <summary>Preserves the server-owned interactive workbench origin across exact approval.</summary>

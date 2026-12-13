@@ -1349,7 +1349,7 @@ public sealed class CreateCodeGenerationReviewFunction(
                 reviewId = review.Id,
                 request = new { expectedReviewHash = review.ReviewHash, buildAfterGeneration = true }
             });
-            var result = await registry.InvokeAsync("codegen.review.execute", new DxAiFunctionInvocationRequest
+            var execution = new DxAiFunctionInvocationRequest
             {
                 Parameters = executeParameters,
                 ConfirmationSummaryHash = review.ReviewHash,
@@ -1358,7 +1358,12 @@ public sealed class CreateCodeGenerationReviewFunction(
                 ProjectId = review.ProjectId,
                 ProjectVersionId = review.ProjectRevisionId,
                 ApplicationVersion = createRequest.ApplicationVersion
-            }, cancellationToken).ConfigureAwait(false);
+            };
+            // A repeated submit acknowledges the same immutable draft. Asking the gate a second time could
+            // consume its one-shot decision. A missing queue entry still requires the ordinary gate.
+            if (review.CouncilRunId is Guid run && await services.GetRequiredService<IDeferredDxAiInvocationService>()
+                .HasReviewExecutionRequestAsync(run, execution, cancellationToken).ConfigureAwait(false)) return;
+            var result = await registry.InvokeAsync("codegen.review.execute", execution, cancellationToken).ConfigureAwait(false);
             logger.LogInformation("Raised codegen.review.execute approval for review {ReviewId}: {Status}.", review.Id, result.Status);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -452,6 +452,9 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
             try
             {
                 using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+                // Queueing and answering the card can happen in either order, even after the Council has stopped.
+                await using var decision = submission.Approved.HasValue
+                    ? await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
                 var request = await db.HumanCollaborationRequests
                     .SingleOrDefaultAsync(item => item.Id == requestId, cancellationToken)
                     .ConfigureAwait(false);
@@ -482,6 +485,8 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                     throw new InvalidOperationException("Feedback and guidance requests require a response.");
 
                 var previousStatus = request.Status;
+                var reconsidered = isApproval && previousStatus == vocabulary.Get().HumanStatusDeclined &&
+                    request.ConsumedAtUtc == null && submission is { Approved: true, ExpectedDecisionVersion: > 0, RequirePending: false };
                 request.UserResponse = NormalizeMultiline(submission.Response, MaxTextLength);
                 request.DecisionReason = NormalizeMultiline(submission.Reason, 2000);
                 if (isApproval && submission.Approved == false && string.IsNullOrWhiteSpace(request.DecisionReason))
@@ -506,8 +511,31 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                         : vocabulary.Get().HumanStatusDeclined
                     : vocabulary.Get().HumanStatusAnswered;
 
+                // Only an explicit edit of the current decision may put never-started work back through the
+                // ordinary approval dispatcher. Neither replaying the source nor opening a stale card can do this.
+                if (reconsidered)
+                {
+                    var declined = vocabulary.Get().DeferredDeclined;
+                    var invocation = await db.DeferredDxAiInvocations.SingleOrDefaultAsync(x =>
+                        x.ApprovalRequestId == request.Id && x.Status == declined && x.ResultStatus == previousStatus &&
+                        x.CorrelationId == request.CorrelationId && x.CouncilRunId == request.CouncilRunId &&
+                        x.AttemptCount == 0 && x.LastAttemptAtUtc == null && x.CompletedAtUtc != null,
+                        cancellationToken).ConfigureAwait(false);
+                    if (invocation != null)
+                    {
+                        invocation.Status = vocabulary.Get().DeferredPendingApproval;
+                        invocation.CompletedAtUtc = null;
+                        invocation.ResultStatus = invocation.ResultSummary = string.Empty;
+                        invocation.UpdatedAtUtc = request.UpdatedAtUtc;
+                    }
+                }
                 if (isApproval && submission.Approved == false && previousStatus != vocabulary.Get().HumanStatusDeclined)
                 {
+                    var pending = vocabulary.Get().DeferredPendingApproval;
+                    var invocation = await db.DeferredDxAiInvocations.SingleOrDefaultAsync(x =>
+                        x.ApprovalRequestId == request.Id && x.Status == pending && x.AttemptCount == 0 &&
+                        x.LastAttemptAtUtc == null && x.CompletedAtUtc == null, cancellationToken).ConfigureAwait(false);
+                    invocation?.RecordDecline(vocabulary.Get(), request.UpdatedAtUtc);
                     db.HumanCollaborationRequests.Add(new HumanCollaborationRequest
                     {
                         CouncilRunId = request.CouncilRunId,
@@ -538,6 +566,7 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                 }
 
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                if (decision != null) await decision.CommitAsync(cancellationToken).ConfigureAwait(false);
                 NotifyChanged();
                 componentActivity.RecordInformation(
                     "HumanCollaboration",

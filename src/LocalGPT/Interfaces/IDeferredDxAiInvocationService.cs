@@ -7,6 +7,10 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface IDeferredDxAiInvocationService
 {
+    /// <summary>Checks for a prior request for these exact review bytes and context. This never grants approval.</summary>
+    Task<bool> HasReviewExecutionRequestAsync(Guid councilRunId, DxAiFunctionInvocationRequest execution,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Performs queue as part of the deferred DevExpress AI invocation service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

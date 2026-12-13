@@ -12,6 +12,23 @@ public sealed partial class DeferredDxAiInvocationService
 {
     internal const string OrganicBrokerFunction = "organic.plugin.invoke";
 
+    /// <inheritdoc />
+    public async Task<bool> HasReviewExecutionRequestAsync(Guid councilRunId, DxAiFunctionInvocationRequest execution,
+        CancellationToken cancellationToken = default)
+    {
+        if (councilRunId == Guid.Empty || execution.Parameters.ValueKind != JsonValueKind.Object ||
+            string.IsNullOrWhiteSpace(execution.ConfirmationSummaryHash)) return false;
+        var parameters = execution.Parameters.GetRawText();
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await db.DeferredDxAiInvocations.AsNoTracking().AnyAsync(x =>
+            x.CouncilRunId == councilRunId && x.FunctionName == "codegen.review.execute" &&
+            x.ProjectId == execution.ProjectId && x.ProjectVersionId == execution.ProjectVersionId &&
+            x.ConversationId == execution.ConversationId && x.ConfirmationSummaryHash == execution.ConfirmationSummaryHash &&
+            x.ParametersJson == parameters && db.HumanCollaborationRequests.Any(h =>
+                h.Id == x.ApprovalRequestId && h.CouncilRunId == councilRunId && h.CorrelationId == x.CorrelationId),
+            cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Lists the approval-gated function requests one Council run recorded, as technical evidence for goal review.
     /// </summary>

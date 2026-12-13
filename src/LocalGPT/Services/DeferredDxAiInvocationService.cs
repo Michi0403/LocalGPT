@@ -65,6 +65,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
             {
                 var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
                 await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 if (await db.DeferredDxAiInvocations.AnyAsync(
                         item => item.ApprovalRequestId == approvalRequestId,
                         cancellationToken).ConfigureAwait(false))
@@ -78,7 +79,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                 if (parametersJson.Length > 64_000)
                     throw new InvalidOperationException("The exact deferred function parameters exceed the 64,000-character local safety limit.");
 
-                db.DeferredDxAiInvocations.Add(new DeferredDxAiInvocation
+                var invocation = new DeferredDxAiInvocation
                 {
                     ApprovalRequestId = approvalRequestId,
                     CouncilRunId = councilRunId,
@@ -97,10 +98,17 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                     Status = vocabulary.Get().DeferredPendingApproval,
                     CreatedAtUtc = DateTime.UtcNow,
                     UpdatedAtUtc = DateTime.UtcNow
-                });
+                };
+                // The card may already have been declined between creating the request and saving its work.
+                var declined = vocabulary.Get().HumanStatusDeclined;
+                if (await db.HumanCollaborationRequests.AsNoTracking().AnyAsync(x =>
+                    x.Id == approvalRequestId && x.Status == declined, cancellationToken).ConfigureAwait(false))
+                    invocation.RecordDecline(vocabulary.Get(), DateTime.UtcNow);
+                db.DeferredDxAiInvocations.Add(invocation);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 logger.LogInformation(
-                    "Queued deferred DXAI invocation for function {FunctionName} under approval request {ApprovalRequestId}; exact parameters were persisted locally and omitted from logs.",
+                    "Stored deferred DXAI invocation for function {FunctionName} under approval request {ApprovalRequestId}.",
                     functionName,
                     approvalRequestId);
             }
@@ -266,13 +274,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                 if (approvalStatus == vocabulary.Get().HumanStatusDeclined)
                 {
                     foreach (var candidate in candidates)
-                    {
-                        candidate.Status = vocabulary.Get().DeferredDeclined;
-                        candidate.ResultStatus = vocabulary.Get().HumanStatusDeclined;
-                        candidate.ResultSummary = "The local human declined this exact invocation.";
-                        candidate.CompletedAtUtc = DateTime.UtcNow;
-                        candidate.UpdatedAtUtc = DateTime.UtcNow;
-                    }
+                        candidate.RecordDecline(vocabulary.Get(), DateTime.UtcNow);
                     await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                     return [];
                 }
@@ -345,11 +347,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                         continue;
                     if (approvalStatus == vocabulary.Get().HumanStatusDeclined)
                     {
-                        candidate.Status = vocabulary.Get().DeferredDeclined;
-                        candidate.ResultStatus = vocabulary.Get().HumanStatusDeclined;
-                        candidate.ResultSummary = "The local human declined this exact invocation.";
-                        candidate.CompletedAtUtc = DateTime.UtcNow;
-                        candidate.UpdatedAtUtc = DateTime.UtcNow;
+                        candidate.RecordDecline(vocabulary.Get(), DateTime.UtcNow);
                         continue;
                     }
                     if (approvalStatus == vocabulary.Get().HumanStatusConsumed)
