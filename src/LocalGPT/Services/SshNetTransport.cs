@@ -5,7 +5,7 @@ using Renci.SshNet;
 
 namespace LocalGPT.Services;
 
-internal sealed class SshNetTransport(SshFilePolicy names) : ISshTransport
+internal sealed class SshNetTransport(SshFilePolicy names, IPlatformRuntimeService platform) : ISshTransport
 {
     internal bool MatchesHostKey(string pin, byte[] presented) =>
         CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(pin[7..] + "="), SHA256.HashData(presented));
@@ -14,7 +14,7 @@ internal sealed class SshNetTransport(SshFilePolicy names) : ISshTransport
     {
         var file = new FileInfo(target.PrivateKeyPath);
         if (!file.Exists || file.Length is < 1 or > 65536 || file.LinkTarget is not null ||
-            (!OperatingSystem.IsWindows() && ((int)File.GetUnixFileMode(file.FullName) & 0x3f) != 0))
+            (platform.ToolchainPlatform != ToolchainPlatformKind.Windows && ((int)file.UnixFileMode & 0x3f) != 0))
             throw new IOException("A private operator key is required.");
         return new PrivateKeyFile(file.FullName);
     }

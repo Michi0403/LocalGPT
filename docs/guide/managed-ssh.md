@@ -45,7 +45,9 @@ The independent .NET 10 project `src/LocalGPT.Public` uses DevExpress Blazor for
 
 Review the versioned `catalog.json` in the website source. News and change entries are plain text rendered by Razor. The default download link follows GitHub Releases. The bundled DocFX content comes from the reviewed Pages ZIP, whose version is displayed independently. The snapshot stays outside the web root and is read without extracting files. Publish only trusted HTML and scripts.
 
-An optional download entry contains `name`, `label`, `bytes`, `sha256` and `mirror`. For a null mirror, put that exact file in the published site's private `downloads` directory. Startup checks its size and digest. Only catalog entries are served, with range support. Use a read-only release directory. For large files set `mirror` to an HTTPS URL ending in the exact file name. Configure a comma-separated `PublicSite__MirrorHosts` allowlist on the website host and during verification. The project's GitHub release download path is accepted by default. Remote links are checked for allowed destinations. Verify the bytes separately on each mirror before advertising them. Avoid query tokens, credentials, private training examples and unreviewed user submissions.
+An optional download entry contains `name`, `label`, `bytes`, `sha256` and `mirror`. For a null mirror, put that exact file in the published site's private `downloads` directory. Startup checks its size and digest. Only catalog entries are served, with range support. Use a read-only release directory.
+
+For large files set `mirror` to an HTTPS URL ending in the exact file name. Configure a comma-separated `PublicSite__MirrorHosts` allowlist on the website host and during verification. The project's GitHub release download path is accepted by default. Remote links are checked for allowed destinations. Verify the bytes separately on each mirror before advertising them. Avoid query tokens, credentials, private training examples and unreviewed user submissions.
 
 ### Build and stage
 

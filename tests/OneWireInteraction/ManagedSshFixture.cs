@@ -24,13 +24,14 @@ internal sealed class ManagedSshFixture : ISshTransport, IStagedSftpSession
         var config = section.GetSection("Ssh:Profiles:fixture");
         config["Host"] = "127.0.0.1";
         config["UserName"] = "fixture";
-        config["PrivateKeyPath"] = Path.Combine(profile, "fixture.key");
-        config["Port"] = File.ReadAllText(Path.Combine(profile, "port"));
+        var fixture = Environment.GetEnvironmentVariable("LocalGptSshFixture") ?? profile;
+        config["PrivateKeyPath"] = Path.Combine(fixture, "fixture.key");
+        config["Port"] = File.ReadAllText(Path.Combine(fixture, "port"));
         config["RemoteRoot"] = "/stage";
         config["AllowUpload"] = config["AllowDownload"] = "true";
-        config["HostKeySha256"] = File.ReadAllText(Path.Combine(profile, "pin"));
+        config["HostKeySha256"] = File.ReadAllText(Path.Combine(fixture, "pin"));
         var policy = new SshFilePolicy();
-        var transport = new SshNetTransport(policy);
+        var transport = new SshNetTransport(policy, scope.ServiceProvider.GetRequiredService<IPlatformRuntimeService>());
         var service = new ManagedSshService(section, paths, transport, policy, NullLogger<ManagedSshService>.Instance);
         const string file = "sample.zip";
         var sample = "public fixture"u8.ToArray();
@@ -84,7 +85,7 @@ internal sealed class ManagedSshFixture : ISshTransport, IStagedSftpSession
         Require(!local.Targets().Any(x => x.Profile == "fixture"), "Unpinned host");
         var pin = "SHA256:" + Convert.ToBase64String(SHA256.HashData("host"u8)).TrimEnd('=');
         section["HostKeySha256"] = pin;
-        var transport = new SshNetTransport(policy);
+        var transport = new SshNetTransport(policy, services.GetRequiredService<IPlatformRuntimeService>());
         Require(transport.MatchesHostKey(pin, "host"u8.ToArray()) && !transport.MatchesHostKey(pin, "other"u8.ToArray()), "Pin check");
         var target = local.Targets().Single(x => x.Profile == "fixture");
         var revision = target.Revision;
