@@ -42,6 +42,7 @@ Memory estimate (used by `probe` and by the `train` pre-flight; deliberately con
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import importlib.util
 import inspect
@@ -1067,8 +1068,120 @@ def parse_mlx_loss(line: str) -> tuple[int, str, float] | None:
     return None
 
 
+def _mlx_file_digest(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest().upper()
+
+
+def _mlx_completion(row: dict, tokenizer, maximum: int) -> tuple[list[int], int]:
+    """Mirror MLX-LM CompletionsDataset with --mask-prompt, without padding or truncation."""
+    messages = [{"role": "user", "content": row["prompt"]},
+                {"role": "assistant", "content": row["completion"]}]
+    tokens = tokenizer.apply_chat_template(messages, tools=row.get("tools"), return_dict=False)
+    prompt = tokenizer.apply_chat_template(messages[:-1], tools=row.get("tools"), return_dict=False,
+                                           add_generation_prompt=True)
+    # A template can still produce role and end markers when it drops all answer text.
+    empty_answer = tokenizer.apply_chat_template([messages[0], {"role": "assistant", "content": ""}],
+                                                 tools=row.get("tools"), return_dict=False)
+    if (not prompt or tokens[:len(prompt)] != prompt or len(tokens) <= len(prompt) or tokens == empty_answer
+            or not tokenizer.encode(row["prompt"], add_special_tokens=False)
+            or any(type(token) is not int or token < 0 for token in tokens)):
+        raise TrainerError("The MLX evaluation template has no consistent prompt and completion boundary.",
+                           "Check the checkpoint's chat template and evaluation examples.", "eval_dataset")
+    if len(tokens) > maximum:
+        raise TrainerError("An MLX validation example exceeds the sequence limit.",
+                           "Increase max_sequence_length or prepare shorter examples and retry.", "max_sequence_length")
+    return tokens, len(prompt)
+
+
+def _score_mlx_checkpoint(cfg: dict, validation: Path, adapter: Path | None) -> tuple[dict, float, list]:
+    import mlx.core as mx
+    import mlx.nn as nn
+    from mlx_lm import load
+
+    _check_cancel(cfg)
+    model, tokenizer = load(cfg["base_model"], adapter_path=str(adapter) if adapter else None)
+    model.eval()
+    digest = hashlib.sha256()
+    examples = scored_tokens = 0
+    loss_sum = 0.0
+    with validation.open(encoding="utf-8") as handle:
+        for line in handle:
+            _check_cancel(cfg)
+            if not line.strip():
+                continue
+            row = json.loads(line, object_pairs_hook=_unique_fields)
+            tokens, offset = _mlx_completion(row, tokenizer, cfg["max_sequence_length"])
+            digest.update(json.dumps([offset, tokens], separators=(",", ":")).encode("ascii") + b"\n")
+            # At position offset - 1 the model predicts the first assistant token.
+            output = model(mx.array([tokens[:-1]]))
+            if max(tokens) >= output.shape[-1]:
+                raise TrainerError("MLX validation tokens fall outside the checkpoint vocabulary.",
+                                   "Check the tokenizer and the model checkpoint.", "base_model")
+            logits = output[0, offset - 1:, :].astype(mx.float32)
+            loss = nn.losses.cross_entropy(logits, mx.array(tokens[offset:]), reduction="sum").item()
+            if not math.isfinite(loss) or loss < 0 or not mx.all(mx.isfinite(output)).item():
+                raise TrainerError("MLX validation produced an invalid loss.",
+                                   "Check the checkpoint and training settings before retrying.")
+            del output, logits
+            loss_sum += loss
+            scored_tokens += len(tokens) - offset
+            examples += 1
+    _check_cancel(cfg)
+    if not scored_tokens or not math.isfinite(loss_sum):
+        raise TrainerError("MLX validation produced no usable score.", "Check the validation split.", "eval_dataset")
+    generations = []
+    if "dx_evaluation_max_new_tokens" in cfg:
+        from mlx_lm import generate
+
+        def generate_tool_call(prompt: str, maximum: int) -> str | None:
+            max_new_tokens = min(maximum, cfg["max_sequence_length"] - len(tokenizer.encode(prompt)))
+            if max_new_tokens <= 0:
+                return None
+            return generate(model, tokenizer, prompt=prompt, max_tokens=max_new_tokens, verbose=False)
+
+        generations = generate_dx_calls({**cfg, "eval_dataset": str(validation)}, generate_tool_call)
+    _check_cancel(cfg)
+    return ({"examples": examples, "scored_tokens": scored_tokens, "tokenization_sha256": digest.hexdigest().upper()},
+            loss_sum / scored_tokens, generations)
+
+
+def _verify_mlx_adapter(cfg: dict, expected_examples: int, validation: Path, adapter: Path) -> dict:
+    import mlx.core as mx
+
+    def fingerprints() -> dict:
+        return {"adapter_sha256": _mlx_file_digest(adapter / "adapters.safetensors"),
+                "adapter_config_sha256": _mlx_file_digest(adapter / "adapter_config.json"),
+                "evaluation_sha256": _mlx_file_digest(validation)}
+
+    try:
+        _check_cancel(cfg)
+        files = fingerprints()
+        if (_mlx_file_digest(Path(cfg["eval_dataset"])) != files["evaluation_sha256"]
+                or _sniff_jsonl(validation, "eval_dataset") != expected_examples):
+            raise TrainerError("The MLX validation split changed.", "Recreate the training attempt.", "eval_dataset")
+        base, baseline, dx_base = _score_mlx_checkpoint(cfg, validation, None)
+        mx.clear_cache()
+        measured, loss, dx_adapter = _score_mlx_checkpoint(cfg, validation, adapter)
+        mx.clear_cache()
+        _check_cancel(cfg)
+        if (base != measured or measured["examples"] != expected_examples or fingerprints() != files
+                or _mlx_file_digest(Path(cfg["eval_dataset"])) != files["evaluation_sha256"]):
+            raise TrainerError("MLX validation inputs or tokenization changed between passes.",
+                               "Check the saved weights, tokenizer and validation split before retrying.")
+        if "dx_evaluation_max_new_tokens" in cfg:
+            save_dx_generations(Path(cfg["output_dir"]), dx_base, dx_adapter)
+        return {"method": "mlx_reload_and_evaluate", "device": "mlx", "evaluator": "mlx-chat-completion-v1",
+                **files, **measured, "baseline_eval_loss": baseline, "eval_loss": loss}
+    except (TrainerError, Cancelled):
+        raise
+    except Exception as error:
+        raise TrainerError(f"MLX checkpoint validation failed ({type(error).__name__}).",
+                           "Check the saved adapter, base model, chat template and validation split.") from None
+
+
 def train_mlx(cfg: dict, info: dict, schedule: dict) -> dict:
-    """Run the MLX-LM LoRA CLI and report the child's observed validation losses."""
+    """Train with MLX-LM and measure the final saved weights separately from the training loop."""
     out = Path(cfg["output_dir"])
     out.mkdir(parents=True)
     data = out / "mlx_data"
@@ -1094,72 +1207,45 @@ def train_mlx(cfg: dict, info: dict, schedule: dict) -> dict:
     env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONUNBUFFERED="1")
     emit("loading_model", backend="mlx")
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, bufsize=1)
-    vals: list[float] = []
-    train_losses: list[float] = []
-    last_reported_step = None
-    tail: list[str] = []
+    validation_losses: dict[int, float] = {}
+    train_loss = last_reported_step = None
     assert proc.stdout is not None
     try:
         for line in proc.stdout:
-            print(line.rstrip(), file=sys.stderr)
-            tail = (tail + [line.rstrip()])[-15:]
             report = parse_mlx_loss(line)
             if report is not None:
                 step, kind, loss = report
-                last_reported_step = max(last_reported_step or 0, step)
                 if not math.isfinite(loss):
-                    proc.kill()
                     raise TrainerError("Training loss became NaN/inf.", "Lower learning_rate or use a smaller model.", "learning_rate")
                 if kind == "train":
-                    train_losses.append(loss)
+                    last_reported_step, train_loss = step, loss
                     emit("progress", step=step, max_steps=cfg["max_steps"], loss=loss)
                 else:
-                    vals.append(loss)
+                    validation_losses[step] = loss
                     emit("eval", step=step, eval_loss=loss)
             _check_cancel(cfg)
-    except Cancelled:
+    except (Exception, KeyboardInterrupt):
         proc.kill()
+        proc.wait()
         raise
+    finally:
+        proc.stdout.close()
     if proc.wait() != 0:
-        raise TrainerError("mlx_lm.lora failed: " + " | ".join(tail[-4:])[:600],
-                           "Check that mlx-lm is installed and recent (pip install -U mlx-lm), that the model architecture is supported, "
-                           "and that this trainer's assumed flags match your mlx-lm version (`python -m mlx_lm.lora --help`).")
-    if not (adapter_dir / "adapters.safetensors").is_file() or len(vals) < 2:
-        raise TrainerError("mlx_lm.lora finished but no adapter or baseline/final validation loss was found.",
-                           "Check the stderr log for the adapter save and the initial/final validation passes.")
+        raise TrainerError("mlx_lm.lora failed. No adapter was verified.",
+                           "Check the MLX-LM installation, model architecture and training settings.")
+    budget = schedule["effective_step_budget"]
+    if last_reported_step != budget or 1 not in validation_losses or budget not in validation_losses:
+        raise TrainerError("MLX-LM did not report the expected training and validation iterations.",
+                           "Check the MLX-LM version and progress format before retrying.")
     _check_cancel(cfg)
     emit("verifying_adapter", backend="mlx")
-    import mlx.core as mx
-    from mlx_lm import load
-    model, tokenizer = load(cfg["base_model"], adapter_path=str(adapter_dir))
-    with open(cfg["eval_dataset"], encoding="utf-8") as handle:
-        sample = json.loads(next(line for line in handle if line.strip()))
-    tokens = tokenizer.encode(sample["prompt"] + sample["completion"])[:cfg["max_sequence_length"]]
-    if not tokens or not mx.all(mx.isfinite(model(mx.array([tokens])))).item():
-        raise TrainerError("The saved MLX adapter did not produce finite evaluation logits.",
-                           "Check the MLX-LM version and base checkpoint, then rerun the training attempt.")
-    if "dx_evaluation_max_new_tokens" in cfg:
-        from mlx_lm import generate
-
-        def generate_for(model, tokenizer):
-            def generate_tool_call(prompt: str, maximum: int) -> str | None:
-                token_count = len(tokenizer.encode(prompt))
-                max_new_tokens = min(maximum, cfg["max_sequence_length"] - token_count)
-                if max_new_tokens <= 0:
-                    return None
-                return generate(model, tokenizer, prompt=prompt, max_tokens=max_new_tokens, verbose=False)
-            return generate_dx_calls(cfg, generate_tool_call)
-
-        dx_adapter = generate_for(model, tokenizer)
-        del model
-        mx.clear_cache()
-        model, tokenizer = load(cfg["base_model"])
-        save_dx_generations(out, generate_for(model, tokenizer), dx_adapter)
-    _check_cancel(cfg)
-    return {"train_loss": train_losses[-1] if train_losses else None, "baseline_eval_loss": vals[0], "eval_loss": vals[-1],
+    receipt = _verify_mlx_adapter(cfg, info["eval_examples"], data / "valid.jsonl", adapter_dir)
+    return {"train_loss": train_loss, "baseline_eval_loss": receipt["baseline_eval_loss"], "eval_loss": receipt["eval_loss"],
             "adapter_path": str(adapter_dir), "merged_path": None,
-            "schedule_observed": {"last_reported_step": last_reported_step},
-            "adapter_verification": {"method": "mlx_reload_and_forward", "device": "mlx"}}
+            "schedule_observed": {"last_reported_step": last_reported_step,
+                                  "initial_in_loop_eval_loss": validation_losses[1],
+                                  "last_in_loop_eval_loss": validation_losses[budget]},
+            "adapter_verification": receipt}
 
 
 # --------------------------------------------------------------------------- train command
@@ -1223,6 +1309,9 @@ def cmd_train_worker(args: argparse.Namespace) -> int:
         if four:
             raise TrainerError("quantization \"4bit\" is not applied by the mlx backend.",
                                "Use an already MLX-quantized checkpoint as base_model and set quantization to \"none\".", "quantization")
+        if cfg["max_steps"] < cfg["gradient_accumulation_steps"]:
+            raise TrainerError("The MLX schedule would make no optimizer update.",
+                               "Allow at least one full gradient accumulation interval.", "max_steps")
         if not isinstance(cfg.get("mlx_num_layers"), int) or isinstance(cfg.get("mlx_num_layers"), bool):
             raise _missing("mlx_num_layers", "an integer (number of layers to adapt, -1 for all; required for the mlx backend)")
     model_path = Path(cfg["base_model"])

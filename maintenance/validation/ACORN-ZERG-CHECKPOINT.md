@@ -4,6 +4,12 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.4.9 local qualification and direct replay at 07:42 UTC
+
+The [MLX service fixture](VALIDATION-20261213-GRAFT-MLX-RELOAD.md) matched the reloaded base and adapter scores to six per-prefix CPU calculations per model. The packaged trainer retained the last in-loop value separately. The handler refused an unconfirmed request. Ten modified receipts and ten Python checks passed. The Release build, version and package properties, training and repository guards, 23 paired evidence checks, both workbook variants with and without memory, rejected readback recovery, CouncilLearning, NutsNeural, NutsCaseAccounting, 25 transfer controls and LargeFunctionCatalog passed. No installed model, routing policy or approval changed.
+
+Direct replay through 07:42:49 UTC reconciled 23,659/56,800 finals and 23,854 calls on completed cases. One case was unfinished and the second endpoint had no receipts. Of 23,471 graded cases, 12,475 were correct, 2,901 invalid format and 8,095 wrong content. There were 170 repetition stops, 13 HTTP failures and five timeouts. One of 195 retries recovered a correct answer. The stock report still matched all 320 cases. No terminal report for the full plan was present.
+
 ### Package verification, GRAFT and NUTS at 07:14 UTC
 
 [LocalGPT 8.4.8](https://github.com/Michi0403/LocalGPT/commit/d93b4a8f9648e72b380e16883c9db77cc90c88d7) merged into main and passed [all three package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49078249068). GitHub retained verification for Linux x64, Windows x64, unsigned macOS arm64 DMG and PKG, plus the release documentation. [PublisherStudio 5.3.2](https://github.com/Michi0403/BlazorPublisher/commit/9e8d2ec74e5d986cc382dec1feabcac7778925ce) remains unchanged. The follow-up at `75091ff5` changes only validation tools and records. There was no installation, activation, tag or publication.

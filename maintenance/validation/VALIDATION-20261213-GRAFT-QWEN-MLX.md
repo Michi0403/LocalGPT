@@ -40,10 +40,10 @@ Run from the LocalGPT checkout with the archived Mac profile intact. The verifie
 profile="$HOME/Library/Application Support/LocalGPT"
 python="$profile/LocalAiRuntime/PythonEnv/bin/python"
 export VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
-"$python" -s -B tests/test_qwen_mlx_history.py
-nice -n 15 "$python" -s -B tests/score_qwen_mlx_history.py "$profile"
+pwsh -NoProfile -File tests/Test-GraftMlxHistory.ps1 -Python "$python" -Mode Controls
+nice -n 15 pwsh -NoProfile -File tests/Test-GraftMlxHistory.ps1 -Python "$python" -Mode Score -ProfileRoot "$profile"
 ```
 
-All four controls passed in the managed environment, including changed bytes, duplicate inventory, normalized prompt collisions, BF16 slicing and a dense comparison with the streamed softmax. Two fresh scorer processes gave byte-identical aggregate output with SHA-256 `45b3bf35901ed0f7b80a130c13729ab931a0663d0cd13b1e40ea3b743c8e3768`. The standalone verifier needs only Python 3.11 or later and Git.
+All four controls passed in the managed environment, including changed bytes, duplicate inventory, normalized prompt collisions, BF16 slicing and a dense comparison with the streamed softmax. Two fresh scorer processes gave byte-identical aggregate output with SHA-256 `45b3bf35901ed0f7b80a130c13729ab931a0663d0cd13b1e40ea3b743c8e3768`. For a fingerprint check, use `-Mode Verify` with PowerShell, Python 3.11 or later and Git.
 
 For new MLX jobs, distinguish the last in-loop validation from an independent measurement of the actual saved weights. Score all usable completion targets with explicit counts, including short, empty and truncated controls. Keep the original metric history. Fit, deployment, independent task improvement and permission to activate remain separate decisions.

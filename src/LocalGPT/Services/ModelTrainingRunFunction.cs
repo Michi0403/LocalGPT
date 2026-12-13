@@ -34,6 +34,11 @@ public sealed class ModelTrainingRunFunction(IModelTrainingService training, IDx
     {
         try
         {
+            if (!request.UserConfirmed)
+                return new DxAiFunctionInvocationResult
+                {
+                    Succeeded = false, Status = "Failed", Error = "Approval is required before starting adapter training."
+                };
             string? ReadString(string name) => request.Parameters.ValueKind == JsonValueKind.Object
                 && request.Parameters.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.String ? item.GetString() : null;
             var jobFolder = ReadString("jobFolder");

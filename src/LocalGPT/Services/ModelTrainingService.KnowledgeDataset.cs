@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Security.Cryptography;
 using LocalGPT.BusinessObjects;
 
@@ -165,6 +166,44 @@ public sealed partial class ModelTrainingService
             }
         }
         return actual;
+    }
+
+    private async Task VerifyMlxEvaluationAsync(JsonObject config, JsonObject response, JsonObject verification,
+        DatasetReceipt dataset, IReadOnlyList<CheckpointFileReceipt> adapterFiles, CancellationToken cancellationToken)
+    {
+        var training = config["train_dataset"]!.GetValue<string>();
+        var evaluation = config["eval_dataset"]!.GetValue<string>();
+        var data = Path.Combine(config["output_dir"]!.GetValue<string>(), "mlx_data");
+        var examples = 0;
+        await foreach (var line in File.ReadLinesAsync(evaluation, cancellationToken).ConfigureAwait(false))
+            if (!string.IsNullOrWhiteSpace(line))
+                examples++;
+
+        if (dataset.TrainSha256 != await HashTrainingFileAsync(training, cancellationToken).ConfigureAwait(false)
+            || dataset.TrainSha256 != await HashTrainingFileAsync(Path.Combine(data, "train.jsonl"), cancellationToken).ConfigureAwait(false)
+            || dataset.EvaluationSha256 != await HashTrainingFileAsync(evaluation, cancellationToken).ConfigureAwait(false)
+            || dataset.EvaluationSha256 != await HashTrainingFileAsync(Path.Combine(data, "valid.jsonl"), cancellationToken).ConfigureAwait(false))
+            throw new InvalidOperationException("The MLX training or validation split changed during the attempt.");
+
+        bool MatchesFile(string key, string name) => adapterFiles.Any(file => file.FileName == name
+            && verification[key]?.GetValue<string>() == file.Sha256);
+        bool MatchesLoss(string key) => verification[key]?.GetValue<double>() is double loss && double.IsFinite(loss)
+            && loss >= 0 && response[key]?.GetValue<double>() == loss;
+        var steps = config["max_steps"]!.GetValue<int>();
+        if (response["backend"]?.GetValue<string>() != "mlx" || response["requires_independent_benchmark"]?.GetValue<bool>() != true
+            || response["schedule"]?["mode"]?.GetValue<string>() != "mlx_iterations"
+            || response["schedule"]?["effective_step_budget"]?.GetValue<int>() != steps
+            || response["schedule_observed"]?["last_reported_step"]?.GetValue<int>() != steps
+            || verification["method"]?.GetValue<string>() != "mlx_reload_and_evaluate"
+            || verification["evaluator"]?.GetValue<string>() != "mlx-chat-completion-v1"
+            || verification["evaluation_sha256"]?.GetValue<string>() != dataset.EvaluationSha256
+            || !MatchesFile("adapter_sha256", "adapters.safetensors") || !MatchesFile("adapter_config_sha256", "adapter_config.json")
+            || examples == 0 || verification["examples"]?.GetValue<int>() != examples || response["eval_examples"]?.GetValue<int>() != examples
+            || verification["scored_tokens"]?.GetValue<long>() is not long tokens || tokens < examples
+            || tokens > (long)examples * (config["max_sequence_length"]!.GetValue<int>() - 1)
+            || verification["tokenization_sha256"]?.GetValue<string>() is not { Length: 64 } digest || !digest.All(char.IsAsciiHexDigit)
+            || !MatchesLoss("baseline_eval_loss") || !MatchesLoss("eval_loss"))
+            throw new InvalidOperationException("MLX validation does not match the saved adapter, data or reported scores.");
     }
 
     private async Task<string> HashTrainingFileAsync(string path, CancellationToken cancellationToken)

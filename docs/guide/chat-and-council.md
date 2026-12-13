@@ -198,3 +198,11 @@ In **Chat configuration → AI Council → Benchmark Council → NUTS role asses
 Open **Council learning candidates** in Chat. Filter by model, role, team, evaluator or review state. Expand a candidate to inspect the observation, source revision and earlier decisions. Use **Reconcile stored Council evidence** to recover supported observations from completed runs. Marking a candidate reviewed records a triage decision. Use the existing approval controls for training and activation.
 
 For a neural policy trial, open DX Functions and select `localgpt.nuts.policy`. Review the team, role, project revision, evaluator, training and validation families before approving training. The resulting revision identifies the trained parameters. Freeze the held-out comparison and its executable output expectations before running either arm. Use **assess** to inspect coverage and the measured gain. Activation requires a separate approval for a qualifying trial. Rollback records the prior policy choice. For an incomplete or failed comparison, keep the results with the candidate.
+
+## Reading MLX adapter results
+
+For a new MLX text training attempt, compare `baseline_eval_loss` and `eval_loss` in the output’s `metrics.json`. These measure the base model and the reloaded adapter on the same validation examples. Lower loss means the model gave the reference tokens higher probability on average when supplied with the correct preceding tokens. Longer completions contribute more targets. The score includes the chat template’s closing tokens and excludes the prompt and padding.
+
+Check `AdapterVerification` in the attempt’s `provenance.json` for the example count, scored token count, fingerprints and both scores. The `mlx-chat-completion-v1` evaluator requires every validation example to fit. If an example is too long, review the sequence limit or shorten the example before preparing a new attempt.
+
+Training progress can show a different value because the last validation may precede the final update. Older attempts retain their original readings. To judge improvement, run the base and adapter on independent tasks and check their actual answers. Training completion grants no permission to activate the adapter.

@@ -308,6 +308,7 @@ public sealed partial class ModelTrainingService(
                     config["dx_evaluation_max_new_tokens"] = runtimePolicy.GetInt("ModelTrainingDxEvaluationMaxNewTokens");
                 }
                 await File.WriteAllTextAsync(configFile, config.ToJsonString(), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+                var configSha256 = await HashTrainingFileAsync(configFile, cancellationToken).ConfigureAwait(false);
                 var result = await pythonJobs.RunPackagedTrainingAsync(async (report, token) =>
                 {
                     startedAtUtc = DateTime.UtcNow;
@@ -342,8 +343,9 @@ public sealed partial class ModelTrainingService(
                     var baseFiles = await InspectTrainingCheckpointAsync(trainingBase, token).ConfigureAwait(false);
                     var run = await RunTrainerAsync(["train", configFile], timeout, "ModelTrainingTrainTimeoutSeconds", token, report).ConfigureAwait(false);
                     trainerExitCode = run.ExitCode;
-                    if (trainerSha256 != await HashTrainingFileAsync(trainerScript, token).ConfigureAwait(false))
-                        throw new InvalidOperationException("The packaged trainer changed during the training attempt.");
+                    if (trainerSha256 != await HashTrainingFileAsync(trainerScript, token).ConfigureAwait(false)
+                        || configSha256 != await HashTrainingFileAsync(configFile, token).ConfigureAwait(false))
+                        throw new InvalidOperationException("The packaged trainer or configuration changed during the training attempt.");
                     var response = JsonNode.Parse(ParseTrainerResult("training", run.ExitCode, run.LastLine))!.AsObject();
                     if (response["status"]?.GetValue<string>() != "adapter_ready"
                         || response["adapter_verification"] is not JsonObject verification)
@@ -367,6 +369,11 @@ public sealed partial class ModelTrainingService(
                     if (response["schedule"] is not JsonObject schedule || response["schedule_observed"] is not JsonObject observedSchedule
                         || response["runtime"] is not JsonObject trainerRuntime)
                         throw new InvalidOperationException("The packaged trainer did not return its schedule and runtime receipt.");
+                    if (response["backend"]?.GetValue<string>() == "mlx" || config["backend"]?.GetValue<string>() == "mlx"
+                        || schedule["mode"]?.GetValue<string>() == "mlx_iterations")
+                    {
+                        await VerifyMlxEvaluationAsync(config, response, verification, dataset, adapterFiles, token).ConfigureAwait(false);
+                    }
                     if (dataset.Kind == "dx-functions")
                     {
                         report(new PythonTrainingProgress("Verifying held-out DX calls and results", null, null));
@@ -380,7 +387,7 @@ public sealed partial class ModelTrainingService(
                         BaseFiles = baseFiles, AdapterFiles = adapterFiles, AdapterVerification = verification, MergedFiles = mergedFiles,
                         Schedule = schedule, ObservedSchedule = observedSchedule, Runtime = trainerRuntime,
                         DxEvaluation = response["dx_evaluation"],
-                        ConfigurationSha256 = await HashTrainingFileAsync(configFile, token).ConfigureAwait(false)
+                        ConfigurationSha256 = configSha256
                     });
                     await File.WriteAllTextAsync(Path.Combine(attemptFolder, "provenance.json"), provenance, token).ConfigureAwait(false);
                     response["attempt_id"] = attemptId;
