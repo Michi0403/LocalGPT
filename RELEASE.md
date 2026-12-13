@@ -1,9 +1,9 @@
-# LocalGPT 8.4.4 test candidate
+# LocalGPT 8.4.5 test candidate
 
-Pair with PublisherStudio 5.3.2 for qualification. With Council learning and memory enabled, ACORN can record two separate outcomes for a workbook proposal. The first measures whether the answer has a readable worksheet and rows. The second measures whether the proposed cells and SUM ranges pass the typed checks. Unreadable answers have no cell score.
+Pair with PublisherStudio 5.3.2 for qualification. The benchmark audit now shows how many cases a retry recovered, how many first-pass successes were lost, and how many extra calls and seconds the comparable retries took.
 
-NUTS can train separate candidates from reviewed examples after explicit approval. The operator can inspect what each candidate predicts. Neither score establishes that the workbook contains the requested values or that PublisherStudio delivered it. Both candidates remain ineligible for activation.
+The audit separates incomplete histories and withholds the comparison when case identities cannot be verified. Existing retry budgets, training approvals and model defaults are unchanged.
 
 The full NUTS comparison is in progress. Independent learned-routing gains, signed trained-media delivery on the installed pair and final package checks remain open.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.4.4.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Hyperlight setup and runtime packages](docs/reference/hyperlight-runtime-packages.md)
+[Changes](maintenance/changelogs/CHANGELOG-v8.4.5.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Hyperlight setup and runtime packages](docs/reference/hyperlight-runtime-packages.md)

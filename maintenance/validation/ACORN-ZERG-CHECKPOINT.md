@@ -4,6 +4,16 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.4.5 retry audit
+
+The [8.4.4 main commit](https://github.com/Michi0403/LocalGPT/commit/c8d1835afd7b55783999f7095328e7e9de69ae9a) started [its own verification](https://github.com/Michi0403/LocalGPT/actions/runs/49058026276). The [8.4.5 candidate](../changelogs/CHANGELOG-v8.4.5.md) on `codex/nuts-retry-evidence` includes the implementation and tests at `a004db23`. At 02:52 UTC the 8.4.2 Linux job had passed. Its Apple silicon and Windows jobs and the 8.4.3 and 8.4.4 package runs were still active.
+
+The clean Release application build with documentation regeneration disabled completed with four existing warnings and zero errors. The compiled audit component and export checks passed for measured retries, role correction, unavailable evidence, duplicate identities and interrupted requests. CouncilLearning, NutsNeural, NutsTransfer, NutsCaseAccounting, both OneWireInteraction modes and all 23 joint evidence checks with PublisherStudio 5.3.2 passed. The browser and installed apps have not been upgraded.
+
+Compiled replay at 02:52:19 UTC found 22,791/56,800 final cases with 11,795 correct, 2,845 invalid format, 8,019 wrong content, 114 repetition stops, 13 HTTP failures and five timeouts. One receipt was in progress. The extra 130 calls across 130 comparable retries recovered one correct answer and lost none. They consumed 2,329.814 summed seconds. The five workbook retries recovered none. See the [earlier independent tally](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md#additional-attempts-and-answer-recovery). Preserve this baseline when testing guided repair with a shared budget. Do not change the live run.
+
+### Recovered branches
+
 The working checkouts are `repos/LocalGPT` and `repos/BlazorPublisher` on the external SSD. After fetching all heads, LocalGPT main advanced to [8.4.2](https://github.com/Michi0403/LocalGPT/commit/86cd98fc24d3376229d0917fa692401d72679453) and PublisherStudio main to [5.3.2](https://github.com/Michi0403/BlazorPublisher/commit/8c8904f82ac3529340b164ec89b68621107223ce). Both keep the previously published Pages downloads. The 8.4.3 integration branch `codex/acorn-nuts-qualification` includes the native roster record and main. Its source and tests through `397172aa` include [workbook validation and evidence changes](../changelogs/CHANGELOG-v8.4.3.md). The installed 8.4.0 and 5.3.0 applications remained in place. No activation, tag, signing or release publication was performed.
 
 ### 8.4.4 workbook training
