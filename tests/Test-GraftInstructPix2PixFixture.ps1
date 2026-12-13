@@ -150,9 +150,64 @@ def train():
                       "checkpoint_sha256": sha(json.dumps(pinned, sort_keys=True).encode()), "adapter": receipt["adapter"]}))
 
 
-def render(pipe, pair, image):
+def render(pipe, pair, image, render_seed=SEED + 99):
     return pipe(prompt=pair["instruction"], image=image, num_inference_steps=3, guidance_scale=5.0,
-                image_guidance_scale=1.5, generator=seed(SEED + 99)).images[0].convert("RGB")
+                image_guidance_scale=1.5, generator=seed(render_seed)).images[0].convert("RGB")
+
+
+def measure_square_edit(source, target, images):
+    """Score only the held-out square fixture. Never use denoising loss or the adapter identity."""
+    red, blue, paper, line = (211, 24, 34), (15, 41, 231), (235, 231, 211), (24, 48, 36)
+
+    def pixels(image):
+        if image.mode != "RGB" or image.size != (32, 32):
+            raise ValueError("Unexpected edit dimensions or color mode.")
+        return list(image.getdata())
+
+    original, expected = pixels(source), pixels(target)
+    square = {i for i in range(1024) if 7 <= i % 32 <= 23 and 7 <= i // 32 <= 23}
+    rule = {i for i in range(1024) if 2 <= i % 32 <= 29 and 28 <= i // 32 <= 29}
+    background = set(range(1024)) - square - rule
+    for region, initial, final in ((square, red, blue), (rule, line, line), (background, paper, paper)):
+        if any(original[i] != initial or expected[i] != final for i in region):
+            raise ValueError("This verifier requires the original held-out square and unchanged reference line.")
+
+    def close(pixel, color):
+        return max(abs(a - b) for a, b in zip(pixel, color)) <= 40
+
+    def score(values):
+        if len(values) != 1024:
+            raise ValueError("Incomplete RGB measurement.")
+        found = {i for i, pixel in enumerate(values) if close(pixel, blue)}
+        overlap = len(found & square)
+        iou = overlap / len(found | square)
+        kept_line = sum(close(values[i], line) for i in rule)
+        kept_paper = sum(close(values[i], paper) for i in background)
+        passed = (iou >= .85 and overlap >= .90 * len(square) and kept_line >= .90 * len(rule)
+                  and kept_paper >= .95 * len(background))
+        return {"blue": overlap, "iou": round(iou, 6), "line": kept_line, "background": kept_paper, "passed": passed}
+
+    # Boundary controls use numeric samples only. Losing the thin line can hide in an aggregate background score.
+    def probe(region, count, value):
+        changed = set(sorted(region)[:count])
+        return score([value if i in changed else pixel for i, pixel in enumerate(expected)])["passed"]
+
+    if not (score(expected)["passed"] and not score(original)["passed"] and not score([blue] * 1024)["passed"]
+            and probe(square, 28, red) and not probe(square, 29, red)
+            and probe(rule, 5, paper) and not probe(rule, 6, paper)
+            and probe(background, 33, red) and not probe(background, 34, red)
+            and probe(square, 289, (55, 41, 231)) and not probe(square, 289, (56, 41, 231))):
+        raise ValueError("Square edit controls failed.")
+    # Isolate overlap from coverage. Both probes satisfy the three per-region thresholds.
+    partial = expected.copy()
+    for i in sorted(square)[:28]:
+        partial[i] = red
+    for outside, valid in ((18, True), (19, False)):
+        for i in sorted(background)[:outside]:
+            partial[i] = blue
+        if score(partial)["passed"] != valid:
+            raise ValueError("The overlap boundary lies between 261/307 and 261/308.")
+    return {name: score(pixels(image)) for name, image in images.items()}
 
 
 def verify():
@@ -181,6 +236,23 @@ def verify():
     assert before.tobytes() != after.tobytes(), "independently reloaded adapter did not affect decoded output"
     assert before.tobytes() == render(baseline, pair, original).tobytes(), "base changed after loading the adapter"
     assert math.isfinite(base_loss) and math.isfinite(after_loss)
+    if comparison["seed"] != SEED or pair["family"] != "square" or pair["instruction"] != "paint the square blue":
+        raise ValueError("Unexpected held-out contract.")
+    measured = {"reload_base": before, "reload_adapted": after}
+    for arm, pipeline in (("base", baseline), ("adapted", adapted)):
+        name = f"{arm}-1.png"
+        path = adapter / name
+        if comparison[arm]["image"] != name or path.is_symlink():
+            raise ValueError("Wrong render identity.")
+        with Image.open(path) as output:
+            if output.format != "PNG" or output.mode != "RGB" or output.size != (SIZE, SIZE) or output.n_frames != 1:
+                raise ValueError("Unexpected verification image.")
+            if sha(output.tobytes()) != comparison[arm]["pixel_sha256"]:
+                raise ValueError("Render does not match the recorded pixels.")
+            if output.tobytes() != render(pipeline, pair, original, SEED).tobytes():
+                raise ValueError("Independent reload did not reproduce the worker output.")
+            measured["worker_" + arm] = output.copy()
+    scores = measure_square_edit(original, read_image(pair, "target"), measured)
 
     spec = importlib.util.spec_from_file_location("localgpt_runtime_bridge", bridge_path)
     bridge = importlib.util.module_from_spec(spec)
@@ -195,6 +267,7 @@ def verify():
     versions = {name: version(name) for name in ("torch", "diffusers", "transformers", "peft", "pillow", "safetensors")}
     print(json.dumps({"status": "reloaded", "base": sha(before.tobytes()), "source_control": sha(changed_source.tobytes()),
                       "edited": sha(after.tobytes()), "base_mse": base_loss, "adapter_mse": after_loss,
+                      "worker_seed": SEED, "worker_reproduced": True, "reload_seed": SEED + 99, "edit_task": scores,
                       "native_base_edit": "Completed", "threads": torch.get_num_threads(), "versions": versions}))
 
 
