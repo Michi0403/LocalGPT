@@ -34,7 +34,14 @@ public sealed record SessionSandboxRunRequest(
     public string? ExpectedStandardOutput { get; init; }
     /// <summary>Original measured mismatch whose frozen stdout check this newly approved source must satisfy.</summary>
     public Guid? RepairOfRunId { get; init; }
+    // Only the in-process preview can attribute the reviewed bytes. Transport callers supply no provenance.
+    [JsonIgnore]
+    internal GuestRevisionEvidence? ReviewedRevision { get; init; }
 }
+
+/// <summary>Source-free attribution for the exact Council draft submitted by the operator.</summary>
+public sealed record GuestRevisionEvidence(Guid OriginalRunId, Guid CouncilRunId, string TaskSha256,
+    string RouteSha256, string ModelRevisionSha256, string RevisedSourceSha256);
 
 /// <summary>Runtime file digests verified while preparing the guest invocation.</summary>
 /// <param name="ProtocolVersion">Runtime bundle protocol revision.</param>
@@ -110,6 +117,9 @@ public sealed record SessionSandboxRunSnapshot
     /// <summary>Decision and bounded attempt for a checked guest. Legacy and unchecked runs omit this.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CheckedGuestExecution? GuestExecution { get; init; }
+    /// <summary>Present only when the submitted source exactly matched the reviewed Council draft.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuestRevisionEvidence? ReviewedRevision { get; init; }
     /// <summary>Current repair guidance computed by the owning service when listing eligible failures.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RepairGuidance { get; init; }

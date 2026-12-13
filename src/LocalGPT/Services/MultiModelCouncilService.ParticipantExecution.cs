@@ -44,6 +44,7 @@ namespace LocalGPT.Services
         /// <param name="finalAnswerRecoveryMaxOutputTokens">Maximum output-token budget for the optional final-answer recovery turn.</param>
         /// <param name="requestOutputCeiling">Optional output limit for this unit of work, applied after acquiring the live hardware road.</param>
         /// <param name="preferVisibleAnswer">Request a visible-answer-first response when the provider supports it.</param>
+        /// <param name="pinnedAuthor">Require the selected installed route and revision before sending a guest draft.</param>
         /// <returns>The multi model council step produced by the operation.</returns>
         private async Task<MultiModelCouncilStep?> RunParticipantAsync(
             string baseUri,
@@ -71,7 +72,8 @@ namespace LocalGPT.Services
             bool finalAnswerRecoveryEnabled = true,
             int finalAnswerRecoveryMaxOutputTokens = 8192,
             int? requestOutputCeiling = null,
-            bool preferVisibleAnswer = false)
+            bool preferVisibleAnswer = false,
+            MultiModelCouncilModelCandidate? pinnedAuthor = null)
         {
             CouncilContextDelivery? projectContext = null;
             try
@@ -79,6 +81,13 @@ namespace LocalGPT.Services
                 var started = DateTime.UtcNow;
                 var stopwatch = Stopwatch.StartNew();
                 var providerModel = await providerModels.ResolveAsync(modelName, cancellationToken).ConfigureAwait(false);
+                if (pinnedAuthor is not null && (!providerModel.IsReachable || !providerModel.CanParticipateInChat ||
+                    providerModel.SelectionKey != pinnedAuthor.SelectionKey || providerModel.ProviderKind != pinnedAuthor.ProviderKind ||
+                    providerModel.RevisionDigest != pinnedAuthor.RevisionDigest || string.IsNullOrWhiteSpace(providerModel.RevisionDigest)))
+                {
+                    logger.LogWarning("Guest draft skipped because the selected author or revision is no longer available.");
+                    return null;
+                }
                 var providerLacksNativeTools = providerModel.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) &&
                     providerModel.Capabilities.Length > 0 &&
                     !providerModel.Capabilities.Contains("tools", StringComparer.OrdinalIgnoreCase);
@@ -526,9 +535,11 @@ namespace LocalGPT.Services
                     if (string.IsNullOrWhiteSpace(visibleContent) && !string.IsNullOrWhiteSpace(thinking))
                         visibleContent = $"_{modelName} returned thinking during {phase}, but no final visible answer. Increase max output tokens or ask for a shorter final answer._";
 
-                    visibleContent = await modelSelfAssessment
-                        .CaptureAndStripAsync(modelName, visibleContent, participantCts.Token)
-                        .ConfigureAwait(false);
+                    // A guest draft is source text. A self-assessment marker inside it is not a registry update.
+                    if (pinnedAuthor is null)
+                        visibleContent = await modelSelfAssessment
+                            .CaptureAndStripAsync(modelName, visibleContent, participantCts.Token)
+                            .ConfigureAwait(false);
 
                     string? finalAnswerError = null;
                     // The provider preflight reports expected context-capacity failures as

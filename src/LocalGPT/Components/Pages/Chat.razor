@@ -1104,6 +1104,7 @@
         </div>
         <IsolatedCompilerWorkbench ConversationId="@SessionContext.ConversationId"
                                    ProjectId="@SessionContext.ProjectId"
+                                   GuestAuthors="@OllamaCandidates"
                                    CouncilRunId="@ActiveLiveCouncilSession?.RunId" />
         @if (FeedbackTargets.Count > 0)
         {

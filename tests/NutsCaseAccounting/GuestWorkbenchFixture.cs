@@ -1,4 +1,5 @@
 using LocalGPT.Components.Shared;
+using LocalGPT.BusinessObjects;
 using LocalGPT.Hyperlight;
 using LocalGPT.Interfaces;
 using Microsoft.AspNetCore.Components;
@@ -26,7 +27,12 @@ internal sealed class GuestWorkbenchFixture : IComponentActivator
         var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
         {
             [nameof(IsolatedCompilerWorkbench.ConversationId)] = session,
-            [nameof(IsolatedCompilerWorkbench.ProjectId)] = project
+            [nameof(IsolatedCompilerWorkbench.ProjectId)] = project,
+            [nameof(IsolatedCompilerWorkbench.GuestAuthors)] = new MultiModelCouncilModelCandidate[]
+            {
+                new("Fixture", "Local QA", "http://localhost:33333", true, true, false, null)
+                    { RevisionDigest = "test-revision" }
+            }
         });
         return await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<IsolatedCompilerWorkbench>(parameters)).ToHtmlString());

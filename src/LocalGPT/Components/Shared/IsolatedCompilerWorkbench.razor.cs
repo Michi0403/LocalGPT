@@ -1,4 +1,5 @@
 using LocalGPT.BusinessObjects;
+using LocalGPT.Services;
 using Microsoft.AspNetCore.Components;
 
 namespace LocalGPT.Components.Shared;
@@ -15,6 +16,8 @@ public partial class IsolatedCompilerWorkbench : IDisposable
     [Parameter] public Guid? ProjectId { get; set; }
     /// <summary>The active Council run available in the guest session selector.</summary>
     [Parameter] public Guid? CouncilRunId { get; set; }
+    /// <summary>Chat's discovered model choices for an explicitly requested guest revision.</summary>
+    [Parameter] public IReadOnlyList<MultiModelCouncilModelCandidate>? GuestAuthors { get; set; }
 
     /// <summary>Shows the download control on the Install workbench.</summary>
     [Parameter] public bool EnableHyperlightRepair { get; set; }
@@ -44,6 +47,81 @@ public partial class IsolatedCompilerWorkbench : IDisposable
     private string sandboxCodeDomMethodResult = "Generated with CodeDOM, executed only after user approval.";
     /// <summary>Marks code initially staged from the reviewed CodeDOM generator.</summary>
     private bool sandboxCodeDomDerived;
+    private string revisionAuthor = string.Empty;
+    private string revisionTask = string.Empty;
+    private CancellationTokenSource? revisionCancellation;
+    private GuestRevisionService.Draft? preview;
+    private GuestRevisionService.Draft? staged;
+    private string previewOriginal = string.Empty;
+
+    private IEnumerable<MultiModelCouncilModelCandidate> EligibleAuthors => (GuestAuthors ?? [])
+        .Where(author => author.IsInstalled && !string.IsNullOrWhiteSpace(author.RevisionDigest) && author.ToReference().CanParticipateInChat);
+    private string AuthorId(MultiModelCouncilModelCandidate author) => author.SelectionKey + "|" + author.RevisionDigest;
+    private IReadOnlyList<LocalGptSelectionOption<string>> GuestAuthorOptions => EligibleAuthors.Select(author =>
+        new LocalGptSelectionOption<string>(AuthorId(author), author.SelectionKey)).ToArray();
+    private bool CanRequestRevision => revisionCancellation is null && !string.IsNullOrWhiteSpace(revisionTask)
+        && revisionTask.Length <= 2000 && !string.IsNullOrWhiteSpace(sandboxSource) && sandboxSource.Length <= 12000
+        && EligibleAuthors.Count(author => AuthorId(author) == revisionAuthor) == 1;
+
+    private void ClearPreview()
+    {
+        preview = null;
+        previewOriginal = string.Empty;
+    }
+
+    private async Task RequestRevisionAsync(SessionSandboxRunSnapshot original)
+    {
+        if (!CanRequestRevision || isDisposed) return;
+        var author = EligibleAuthors.Single(item => AuthorId(item) == revisionAuthor);
+        var source = sandboxSource;
+        var task = revisionTask;
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(repairLifetime.Token);
+        revisionCancellation = lifetime;
+        preview = null;
+        sandboxFeedback = "Requesting a draft. The guest will not run until you submit the reviewed source.";
+        try
+        {
+            await using var scope = RevisionScopes.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<GuestRevisionService>();
+            var proposal = await service.ProposeAsync(original.RunId, EffectiveSandboxSessionId, ConversationId, ProjectId,
+                selectedSandboxLanguage, source, task, author, lifetime.Token);
+            lifetime.Token.ThrowIfCancellationRequested();
+            if (source != sandboxSource || task != revisionTask || revisionAuthor != AuthorId(author) || !StillEligible(original))
+            {
+                sandboxFeedback = "The request or editor changed. No draft was applied.";
+                return;
+            }
+            previewOriginal = source;
+            preview = proposal;
+            sandboxFeedback = "Review the proposed source on the failed run. Your editor is unchanged.";
+        }
+        catch (OperationCanceledException) { sandboxFeedback = "Draft request cancelled."; }
+        catch (Exception error)
+        {
+            Logger.LogWarning("Guest draft for run {RunId} unavailable ({ErrorType}).", original.RunId, error.GetType().Name);
+            sandboxFeedback = "No draft was applied. Check the original source, task, model and runtime. You can still revise manually.";
+        }
+        finally { revisionCancellation = null; }
+    }
+
+    private bool StillEligible(SessionSandboxRunSnapshot original) =>
+        original.SessionId == EffectiveSandboxSessionId && original.ConversationId == ConversationId &&
+        original.ProjectId == ProjectId && original.LanguageKey == selectedSandboxLanguage &&
+        SessionSandboxRuns.Any(run => run.RunId == original.RunId && run.RepairGuidance is not null);
+
+    private void UseRevision(SessionSandboxRunSnapshot original)
+    {
+        if (preview is null || preview.Evidence.OriginalRunId != original.RunId || sandboxSource != previewOriginal || !StillEligible(original))
+        {
+            sandboxFeedback = "The original source or check changed. Request a fresh draft.";
+            return;
+        }
+        staged = preview;
+        preview = null;
+        sandboxSource = staged.Source;
+        sandboxCodeDomDerived = false;
+        sandboxFeedback = "Draft copied. Review the editor, then run the revision against the saved check. Edited drafts count as manual source.";
+    }
 
     /// <summary>Stages a runnable C# CodeDOM test for human review; this does not start a sandbox.</summary>
     private Task StageCodeDomSandboxSourceAsync()
@@ -165,7 +243,12 @@ public partial class IsolatedCompilerWorkbench : IDisposable
                 RepairOfRunId = repairOfRunId,
                 ExpectedStandardOutput = repairOfRunId is null && checkSandboxOutput ? expectedSandboxOutput : null
             };
-            var run = SandboxRuns.Start(request);
+            var run = SandboxRuns.Start(staged?.Attribute(request) ?? request);
+            if (repairOfRunId is not null)
+            {
+                staged = preview = null;
+                previewOriginal = revisionTask = string.Empty;
+            }
             sandboxFeedback = $"Isolated {run.Runtime} run queued for session {run.SessionId.ToString("N")[..8]}. The run continues if you leave this page.";
         }
         catch (Exception exception)

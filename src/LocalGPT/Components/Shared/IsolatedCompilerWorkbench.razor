@@ -6,6 +6,7 @@
 @inject ILogger<IsolatedCompilerWorkbench> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
+@inject IServiceScopeFactory RevisionScopes
 
 <details class="session-sandbox-panel" data-testid="session-sandbox-workspace" open>
     <summary>Try code in isolation · @TotalRunningSandboxes running</summary>
@@ -117,6 +118,10 @@
                     @if (sandbox.GuestExecution?.Previous is { } original)
                     {
                         <small>Attempt 2 of 2 · Revised source for run @(original.Attempt.Id.ToString("N")[..8]) · Original stdout check</small>
+                        @if (sandbox.ReviewedRevision is { } revision)
+                        {
+                            <small>Council draft @(revision.CouncilRunId.ToString("N")[..8]) · Exact reviewed source</small>
+                        }
                         @if (sandbox.OutputMatchesExpected == false)
                         {
                             <p class="memory-status">The revision still produced different output. Both attempts have been used.</p>
@@ -132,6 +137,37 @@
                         @if (sandbox.ConversationId == ConversationId && sandbox.ProjectId == ProjectId &&
                             sandbox.LanguageKey == selectedSandboxLanguage)
                         {
+                            @if (GuestAuthors is not null)
+                            {
+                                <details class="session-sandbox-source-label">
+                                    <summary>Ask a Council member for a revision</summary>
+                                    <p class="memory-status">Keep the original source in the editor. The selected model receives your task (up to 2,000 characters), source (up to 12,000 characters), runtime and general feedback. Leave expected results and private data out of your task and source.</p>
+                                    <label>Task to solve
+                                        <DxMemo @bind-Text="revisionTask" @bind-Text:after="ClearPreview" BindValueMode="BindValueMode.OnInput" Rows="3" />
+                                    </label>
+                                    <label>Council author
+                                        <DxComboBox Data="@GuestAuthorOptions" @bind-Value="revisionAuthor" @bind-Value:after="ClearPreview"
+                                            ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
+                                            TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)" />
+                                    </label>
+                                    @if (GuestAuthorOptions.Count == 0)
+                                    {
+                                        <small>Refresh the model list in Chat configuration. An installed chat model with a known revision is required.</small>
+                                    }
+                                    <DxButton Text="Request draft for review" Enabled="@CanRequestRevision"
+                                        Click="@(() => RequestRevisionAsync(sandbox))" />
+                                    @if (revisionCancellation is not null)
+                                    {
+                                        <DxButton Text="Cancel draft request" Click="@(() => revisionCancellation?.Cancel())" />
+                                    }
+                                    @if (preview?.Evidence.OriginalRunId == sandbox.RunId)
+                                    {
+                                        <strong>Proposed source · not executed</strong>
+                                        <pre>@preview.Source</pre>
+                                        <DxButton Text="Replace editor contents with this draft" Click="@(() => UseRevision(sandbox))" />
+                                    }
+                                </details>
+                            }
                             <DxButton Text="Run revised source against saved check"
                                       Enabled="@(!string.IsNullOrWhiteSpace(sandboxSource))"
                                       Click="@(() => SubmitSandboxSourceAsync(sandbox.RunId))" />

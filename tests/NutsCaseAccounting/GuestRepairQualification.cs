@@ -48,6 +48,8 @@ internal sealed partial class GuestOutcomeQualification
             var eligible = await GuestWorkbenchFixture.RenderAsync(service, session, request.ProjectId);
             var wrongProject = await GuestWorkbenchFixture.RenderAsync(service, session, Guid.NewGuid());
             Require(eligible.Contains(action) && !wrongProject.Contains(action), "repair action lacked project scoping");
+            Require(eligible.Contains("Request draft for review") && !wrongProject.Contains("Request draft for review"),
+                "Council preview lacked project scoping");
             foreach (var invalid in new[]
             {
                 repair with { UserConfirmed = false }, repair with { SessionId = Guid.NewGuid() },
@@ -78,7 +80,7 @@ internal sealed partial class GuestOutcomeQualification
             Reject(service, repair);
             Reject(service, repair with { RepairOfRunId = corrected.RunId, Source = first });
             var completed = await GuestWorkbenchFixture.RenderAsync(service, session, request.ProjectId);
-            Require(!completed.Contains(action) && completed.Contains("Attempt 2 of 2") &&
+            Require(!completed.Contains(action) && !completed.Contains("Request draft for review") && completed.Contains("Attempt 2 of 2") &&
                 completed.Contains(failed.RunId.ToString("N")[..8]), "the workbench lost the repair link or offered another revision");
             await service.StopAsync(CancellationToken.None);
         }

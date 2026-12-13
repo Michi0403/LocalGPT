@@ -4,6 +4,14 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.5.2 Council-assisted Hyperlight revision
+
+Chat can now request a single source proposal for an eligible failed check from an explicitly selected Council member. The exact original source is required. The request keeps stdout and its check outside the author context. The preview, copying into the editor and a separately confirmed guest execution are distinct actions. An unchanged proposal carries the Council and model evidence through restart. Manual edits drop that attribution.
+
+The [native guest qualification](VALIDATION-20261213-COUNCIL-GUEST-REVISION.md) passed with an isolated provider fixture and real Hyperlight execution. The original returned 16 and the revision returned 20. Both source digests, the unchanged independent check, runtime identities and recovery across a new process matched. A genuine model-generated repair and user review in installed Chat remain outstanding.
+
+The Release build, version and package properties passed with four existing nullable warnings. CouncilLearning, both NutsNeural input modes, 25 paired and 33 three-strategy controls, NutsCaseAccounting, LargeFunctionCatalog, 23 paired evidence tests, all eight workbook variants, separate cold recovery and the compiled workbench checks passed. The historical 306-run trial passed structural preflight only. No live model or learning policy was changed.
+
 ### 8.5.1 upgrade, training and recovery probes
 
 The [8.5.0 package run](https://github.com/Michi0403/LocalGPT/actions/runs/49089239674) on `bc88ae2b` and the [8.5.1 run](https://github.com/Michi0403/LocalGPT/actions/runs/49090363901) on `fd1d6479` both passed Linux x64 and documentation, Windows x64 setup and application, and unsigned Apple silicon DMG and PKG checks. GitHub retained all three verification artifacts and the documentation for each version. The subsequent upgrade test and validation record leave product sources unchanged.

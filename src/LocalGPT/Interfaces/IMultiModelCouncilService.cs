@@ -21,5 +21,9 @@ namespace LocalGPT.Interfaces
         /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
         /// <returns>The multi model council result produced by the operation.</returns>
         Task<MultiModelCouncilResult> RunAsync(MultiModelCouncilRequest request, CancellationToken cancellationToken = default);
+
+        /// <summary>Requests one source proposal from the selected Council participant without tools, project context or execution.</summary>
+        Task<MultiModelCouncilStep?> DraftGuestSourceAsync(Guid runId, MultiModelCouncilModelCandidate author,
+            string prompt, CancellationToken cancellationToken);
     }
 }

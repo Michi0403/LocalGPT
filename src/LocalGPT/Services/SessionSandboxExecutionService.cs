@@ -137,6 +137,12 @@ public sealed partial class SessionSandboxExecutionService : ISessionSandboxExec
                 ExpectedOutputSha256 = request.ExpectedStandardOutput is { } expected ? OutputDigest(expected) : null
             };
             snapshot = PrepareCheckedGuest(snapshot, request.RepairOfRunId);
+            if (request.ReviewedRevision is { } revision)
+            {
+                if (revision.OriginalRunId != request.RepairOfRunId || revision.RevisedSourceSha256 != snapshot.SourceSha256)
+                    throw new InvalidOperationException("The reviewed source or original run changed.");
+                snapshot = snapshot with { ReviewedRevision = revision, SourceKind = "Council revision" };
+            }
             // Reserve a repair on disk before launching. A repeated click or a restart cannot spend it twice.
             if (request.RepairOfRunId.HasValue)
                 Persist(snapshot, reserve: true);

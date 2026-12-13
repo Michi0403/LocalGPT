@@ -72,6 +72,15 @@ The approval-gated `session.sandbox.run` function supports the same operation. F
 
 Runs without a comparison, legacy receipts, incomplete output and unsuccessful launches cannot open a repair. Corrections remain separate from the original NUTS evaluation. A matching stdout check measures only the specified output.
 
+### Request a Council draft in Chat
+
+1. On a checked run that printed the wrong output, open **Ask a Council member for a revision**. Keep the original snippet in the editor. After restarting, paste the exact source again so LocalGPT can verify its digest.
+2. Describe the task in up to 2,000 characters and choose an installed chat model with a known revision. Select **Request draft for review**. The selected provider receives your task, original source (up to 12,000 characters), runtime and general feedback. Omit private data and answer keys from the text and code you supply. The app excludes the expected and observed output, both output digests and the conversation history.
+3. Inspect the proposal. You can cancel a pending request, keep the original editor contents or select **Replace editor contents with this draft**. Previewing or copying the draft does not execute code.
+4. Review the editor before choosing **Run revised source against saved check** on the original receipt. This consumes the remaining attempt. If you submitted the exact draft, the execution receipt links the Council request and the original mismatch. If you changed the code, the run is attributed to a manual edit.
+
+The preview is temporary. The saved receipt retains digests and run IDs, so it cannot restore your source after a restart. A corrected run leaves the original learning verdict intact.
+
 ## Client-owned WASM compilation
 
 The separate [browser WASIX compiler](browser-wasix-compiler.md) is available from the Chat sandbox panel. It is not a Hyperlight runtime image and cannot create server-side execution receipts. It complements the existing backend guest lifecycle without changing its permissions or fallback policy.
