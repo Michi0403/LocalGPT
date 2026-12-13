@@ -17,6 +17,12 @@ The reader verifies the page sequence, metadata, coverage, reconstructed plan an
 
 The ordinary strategy stops scoring after the original checked guest. Fixed routing uses the configured Council and one reviewed proposal on a mismatch. Learned routing selects the author using the trained revision and uses the same contingent repair rule. The guest decision digest binds that selected route and revision plus the contingent action, so a different output alone cannot earn attribution. Every complete block must share the planning input and other role assignments. Actions count the initial Council, guest, optional author request and optional revised guest. The full wall time includes review. Late records stay visible in inspection and cannot complete the comparison. Missing source commits and interrupted reviews remain unmeasured.
 
+## Version 2 planning outcomes
+
+The [8.5.5 and 8.5.6 validation](VALIDATION-20261213-NUTS-PLANNING-FAILURES.md) covers an explicit Council stop before the draft gateway. Version 2 keeps the same exported schema and binds its comparison protocol in the conditions digest. Use 8.5.6 or later for a new comparison with bounded participant recovery. Preserve the selected build in the frozen conditions. A missing commit by itself still cannot establish a failure.
+
+The [independent replay](VALIDATION-20261213-NUTS-PLANNING-FAILURES.md#reproducing-the-checks) checks the ordered pins, coverage, arm totals, decision changes and family contrasts against an existing CLI report. A successful reproduction can describe a failed or incomplete trial.
+
 ## Before dispatch
 
 Reserve new, independently worded families after excluding all training, development and prior evaluation families. Review semantic overlap as well as normalized prompt digests. The December 6 two-arm manifest and stock diagnostics are already exposed. Keep the verifier and expected answers outside model inputs and adaptive feedback. Choose a sample size from development results and the uncertainty rule below. Fifty families are a minimum, often too few for modest gains.
