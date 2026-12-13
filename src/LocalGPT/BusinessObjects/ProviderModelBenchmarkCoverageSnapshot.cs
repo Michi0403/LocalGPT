@@ -96,6 +96,9 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
     /// <summary>Cases with a correct first-attempt answer.</summary>
     public int FirstAttemptPassedCount { get; }
 
+    /// <summary>First-to-final changes on unambiguous planned cases. Legacy and conflicting plans have no comparison.</summary>
+    public ProviderBenchmarkRetryEvidence? RetryEvidence { get; }
+
     /// <summary>Receipts outside the surviving plan or with ambiguous case identity.</summary>
     public int? UnmatchedTaskReceiptCount { get; }
 
@@ -181,6 +184,8 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
             attemptedSet.UnionWith(receipts.Where(pair => pair.Value.AttemptCount > 0)
                 .Select(pair => pair.Key.Profile.TargetSelectionKey));
             tasks = receipts.Values;
+            if (unmatched == 0 && planned.Count == profiles.Count && targets.Count == report.Targets.Count)
+                RetryEvidence = new ProviderBenchmarkRetryEvidence(tasks);
         }
         AttemptedSelectionKeys = attemptedSet.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList();
         AttemptedTargetCount = AttemptedSelectionKeys.Count;
@@ -245,6 +250,65 @@ public sealed class ProviderModelBenchmarkCoverageSnapshot
     {
         return string.IsNullOrWhiteSpace(target.Error)
             && !string.IsNullOrWhiteSpace(target.Recommendation.ProfileName);
+    }
+}
+
+/// <summary>Measures the extra calls on matched tasks with a verifiable first and final outcome.</summary>
+public sealed class ProviderBenchmarkRetryEvidence
+{
+    /// <summary>Number of tasks with multiple recorded calls, including unfinished histories.</summary>
+    public int RetriedCases { get; }
+    /// <summary>Number of retried tasks with comparable outcomes.</summary>
+    public int ComparableCases { get; }
+    /// <summary>Tasks that changed from an incorrect answer or provider failure to a correct answer.</summary>
+    public int RecoveredCases { get; }
+    /// <summary>Tasks that lost an initially correct answer.</summary>
+    public int LostCases { get; }
+    /// <summary>Additional provider calls on comparable tasks, excluding the initial requests.</summary>
+    public long ExtraCalls { get; }
+    /// <summary>Summed recorded duration of additional calls on comparable tasks. Concurrent durations can overlap.</summary>
+    public decimal ExtraMilliseconds { get; }
+
+    /// <summary>Compares each unique, plan-matched task once. No timing or outcome is inferred for missing attempts.</summary>
+    public ProviderBenchmarkRetryEvidence(IEnumerable<ProviderModelBenchmarkTaskResult> tasks)
+    {
+        foreach (var task in tasks)
+        {
+            if (task.AttemptCount < 2) continue;
+            RetriedCases++;
+            if (task.Attempts is not { } attempts || attempts.Count != task.AttemptCount ||
+                attempts.Where((attempt, i) => attempt.Ordinal != i + 1 || !attempt.Completed || attempt.ElapsedMilliseconds < 0 ||
+                    !Comparable(attempt)).Any() ||
+                attempts[^1].Failure != task.Failure || attempts[^1].AnswerCorrect != task.AnswerCorrect ||
+                task.NutsAnswerCorrect is bool nuts && nuts != task.AnswerCorrect ||
+                task.Succeeded != (task.AnswerCorrect == true) ||
+                task.AnswerCorrect.HasValue && task.ResponseCompleted != true ||
+                task.Succeeded && task.NutsResponseFormatValid == false ||
+                task.Failure == ProviderBenchmarkTaskFailure.InvalidResponseFormat && task.NutsResponseFormatValid == true)
+                continue;
+
+            ComparableCases++;
+            ExtraCalls += attempts.Count - 1;
+            for (var index = 1; index < attempts.Count; index++)
+                ExtraMilliseconds += attempts[index].ElapsedMilliseconds;
+            if (attempts[0].AnswerCorrect == true)
+            {
+                if (!task.Succeeded) LostCases++;
+            }
+            else if (task.Succeeded) RecoveredCases++;
+        }
+
+        bool Comparable(ProviderBenchmarkAttempt attempt) => attempt.Failure switch
+        {
+            null => attempt.AnswerCorrect == true,
+            // Role correction can carry a measured negative answer, or only an operational refusal.
+            ProviderBenchmarkTaskFailure.WrongAnswer or ProviderBenchmarkTaskFailure.InvalidResponseFormat
+                or ProviderBenchmarkTaskFailure.ResponseCriteriaUnmet => attempt.AnswerCorrect == false,
+            ProviderBenchmarkTaskFailure.TimedOut or ProviderBenchmarkTaskFailure.RepetitionStopped or ProviderBenchmarkTaskFailure.NoAnswer
+                or ProviderBenchmarkTaskFailure.ProviderHttpFailure or ProviderBenchmarkTaskFailure.ProviderConnectionFailure
+                or ProviderBenchmarkTaskFailure.ProviderFailure => attempt.AnswerCorrect is null,
+            _ => false
+        };
     }
 }
 

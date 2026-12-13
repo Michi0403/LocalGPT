@@ -57,6 +57,7 @@ internal sealed class DirectEvidenceReplay
         var planned = profiles.ToHashSet();
         var seen = new HashSet<(ProviderBenchmarkPlannedProfile, int)>();
         var totals = new SortedDictionary<string, int>();
+        var retries = new List<ProviderModelBenchmarkTaskResult>();
         var linked = terminal?.Targets.SelectMany(target => target.Profiles.SelectMany(profile =>
             profile.Tasks.Select((task, i) => (Profile: new ProviderBenchmarkPlannedProfile(target.Model.SelectionKey,
                 profile.ProfileName, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu), Ordinal: i + 1, Task: task))))
@@ -91,6 +92,13 @@ internal sealed class DirectEvidenceReplay
                 throw new InvalidDataException("The terminal report disagrees with a task receipt.");
             latest = latest > t.CapturedAtUtc ? latest : t.CapturedAtUtc;
             calls += t.AttemptCount;
+            if (t.AttemptCount > 1)
+                retries.Add(new()
+                {
+                    AttemptCount = t.AttemptCount, Attempts = attempts, Failure = t.Failure,
+                    ResponseCompleted = t.ResponseCompleted, Succeeded = t.Succeeded, AnswerCorrect = t.AnswerCorrect,
+                    NutsAnswerCorrect = t.NutsAnswerCorrect, NutsResponseFormatValid = t.NutsResponseFormatValid
+                });
             string outcome;
             if (t.NutsAnswerCorrect is bool correct)
             {
@@ -134,6 +142,9 @@ internal sealed class DirectEvidenceReplay
             throw new InvalidDataException("The terminal report has missing or unfinished receipts.");
         Console.WriteLine($"{terminal?.Disposition.ToString() ?? "Snapshot"} through {latest:O}: {totals.Values.Sum()}/{profiles.Count * tasks.Count} final, {unfinished} unfinished, {calls} calls on final cases.");
         Console.WriteLine(string.Join(", ", totals.Select(pair => $"{pair.Key} {pair.Value}")));
+        var effort = new ProviderBenchmarkRetryEvidence(retries);
+        if (effort.RetriedCases > 0)
+            Console.WriteLine($"Retries: {effort.ComparableCases}/{effort.RetriedCases} comparable, {effort.RecoveredCases} recovered, {effort.LostCases} lost, {effort.ExtraCalls} extra calls, {effort.ExtraMilliseconds} ms summed on comparable cases.");
         if (envelopes > 0)
             Console.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
     }

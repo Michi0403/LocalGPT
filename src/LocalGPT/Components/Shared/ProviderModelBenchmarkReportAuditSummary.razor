@@ -29,6 +29,20 @@
         <span><b>@(Coverage.UnmeasuredTaskCount?.ToString() ?? "Unknown")</b> planned cases without a determinable outcome</span>
         <span><b>@Coverage.OperationallyBlockedTaskCount</b> cases blocked by recorded provider or execution failures</span>
         <span><b>@Coverage.ProviderCallCount</b> provider call attempts including retries</span>
+        @if (Coverage.RetryEvidence is { RetriedCases: > 0 } retries)
+        {
+            <span>Retried cases with comparable outcomes <b>@retries.ComparableCases of @retries.RetriedCases</b></span>
+            @if (retries.ComparableCases > 0)
+            {
+                <span>Correct answers recovered by retries <b>@retries.RecoveredCases</b></span>
+                <span>First-pass successes lost on retry <b>@retries.LostCases</b></span>
+                <span>Extra calls on comparable cases <b>@retries.ExtraCalls</b> (@((retries.ExtraMilliseconds / 1000m).ToString("N3")) seconds summed)</span>
+            }
+        }
+        else if (Coverage.RetryEvidence is null && Coverage.ProviderCallCount > Coverage.AttemptedTaskCount)
+        {
+            <span>Retry comparison unavailable because the plan or receipt identities could not be verified.</span>
+        }
         <span><b>@Coverage.UnresolvedTargetCount</b> unresolved provider-qualified targets</span>
     </div>
     <div class="benchmark-audit-invariant" role="status">

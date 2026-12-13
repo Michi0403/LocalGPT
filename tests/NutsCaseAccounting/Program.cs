@@ -63,12 +63,15 @@ Require(coverage.FirstAttemptPassedCount == 0 && coverage.FirstAttemptAssessedCo
 Require(coverage.CorrectTaskCount == 1 && coverage.IncorrectTaskCount == 1 && coverage.MeasurableTaskCount == 2, "Final answer verdicts");
 Require(coverage.OperationalOnlyTaskCount == 1 && coverage.OperationallyBlockedTaskCount == 1 && coverage.CancelledTaskCount == 1, "Non-answer dispositions");
 Require(coverage.UnmatchedTaskReceiptCount == 3 && coverage.UnmeasuredTaskCount == 3, "Duplicate, ambiguous and foreign receipts");
+Require(coverage.RetryEvidence is null, "A disputed task cannot establish a retry benefit");
 Require(coverage.PlannedCases!.Select(row => row.Disposition).SequenceEqual([
     ProviderBenchmarkCaseDisposition.Passed, ProviderBenchmarkCaseDisposition.Failed, ProviderBenchmarkCaseDisposition.Operational,
     ProviderBenchmarkCaseDisposition.Blocked, ProviderBenchmarkCaseDisposition.Cancelled, ProviderBenchmarkCaseDisposition.Unmeasured,
     ProviderBenchmarkCaseDisposition.Unmeasured, ProviderBenchmarkCaseDisposition.Unmeasured]), "One disposition in plan order");
 Require(new ProviderModelBenchmarkCoverageSnapshot(new()).PlannedCases is null, "Unknown historical plan");
 Console.WriteLine("Passed 8 planned cases, 6 calls, 3 rejected receipts and legacy unknown-plan controls.");
+
+await RetryQualification.VerifyAsync(model, small);
 
 var faultCases = new[]
 {
