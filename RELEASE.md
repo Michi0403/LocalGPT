@@ -1,7 +1,7 @@
-# LocalGPT 8.6.1 test candidate
+# LocalGPT 8.6.2 test candidate
 
-Benchmark Council can now recover missing direct NUTS measurements on one original Ollama route. Preview the remaining work, then explicitly confirm either missing cases or operational retries. An active or ambiguous parent stays protected. New results keep their own run IDs and do not change original scores.
+CPU inference and cache eviction now avoid initializing unrelated accelerators during cleanup. The learning exchange supports reviewed file packages, separate training example consent and a single Stable Diffusion render with up to four selected adapters.
 
-The [8.6.0 SSH and website tools](docs/guide/managed-ssh.md) remain opt-in. The installed benchmark continues on its original application.
+The read-only website has verified download entries for the published 8.4.0 release and an independent Git staging workflow. The running benchmark continues on its original application.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.6.1.md) · [Continuation guide](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md)
+[Changes](maintenance/changelogs/CHANGELOG-v8.6.2.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Plesk Git and SFTP](docs/guide/managed-ssh.md) · [Resume direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)

@@ -29,6 +29,7 @@ namespace LocalGPT.Services;
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
 /// <param name="whisperDeployments">Validates separately approved explicit Whisper adapter tests.</param>
 /// <param name="applicationPaths">Supplies the owned user-data root for private transcription inputs.</param>
+/// <param name="exchange">Verifies per-request operator-selected learning packages independently of GRAFT deployments.</param>
 public sealed partial class LocalAiRuntimeService(
     IOptionsMonitor<LocalGptConfigurationRoot> options,
     IConfigurationWriter configurationWriter,
@@ -45,7 +46,8 @@ public sealed partial class LocalAiRuntimeService(
     IConsoleCommandService console,
     GraftImageLoraDeploymentStore imageDeployments,
     ILogger<LocalAiRuntimeService> logger, GraftWhisperLoraTestDeploymentStore? whisperDeployments = null,
-    ILocalGptApplicationPathService? applicationPaths = null, GraftVideoLoraDeploymentStore? videoDeployments = null) : ILocalAiRuntimeService
+    ILocalGptApplicationPathService? applicationPaths = null, GraftVideoLoraDeploymentStore? videoDeployments = null,
+    LearningExchange? exchange = null) : ILocalAiRuntimeService
 {
     /// <summary>
     /// Stores the internal JSON options state used by <see cref="LocalAiRuntimeService"/> while executing its surrounding workflow.
@@ -1014,6 +1016,15 @@ public sealed partial class LocalAiRuntimeService(
                 ["guidance_scale"] = Math.Clamp(request.GuidanceScale, Parameters.MinimumGuidanceScale, Parameters.MaximumGuidanceScale),
                 ["seed"] = request.Seed
             };
+            LearningExchange.Stack? stack = null;
+            if (request.ReviewedExchangeIds is { } reviewed)
+            {
+                if (request.GraftImageLoraDeploymentId is not null || exchange is null)
+                    throw new InvalidOperationException("Request the reviewed exchange weights separately.");
+                stack = await exchange.ResolveAsync(model, reviewed, cancellationToken).ConfigureAwait(false);
+                parameters["learning_exchange"] = stack.Parameters();
+                parameters["cache_models"] = false;
+            }
             var adapter = request.GraftImageLoraDeploymentId is Guid deploymentId
                 ? await imageDeployments.ResolveActiveAsync(deploymentId, model, cancellationToken).ConfigureAwait(false)
                 : null;
@@ -1034,10 +1045,13 @@ public sealed partial class LocalAiRuntimeService(
                 ModelInstallationId = model.InstallationId,
                 Parameters = parameters
             }, cancellationToken).ConfigureAwait(false);
-            if (result.Succeeded && adapter is not null &&
+            var exchangeMismatch = stack is not null &&
+                (result.Metadata.GetValueOrDefault("exchange_stack_sha256") != stack.Digest ||
+                 result.Metadata.GetValueOrDefault("exchange_checkpoint_sha256") != stack.Checkpoint);
+            if (result.Succeeded && (exchangeMismatch || adapter is not null &&
                 (!string.Equals(result.Metadata.GetValueOrDefault("graft_adapter_sha256"), adapter.AdapterSha256, StringComparison.OrdinalIgnoreCase) ||
                  !string.Equals(result.Metadata.GetValueOrDefault("graft_checkpoint_sha256"), adapter.CheckpointSha256, StringComparison.OrdinalIgnoreCase) ||
-                 !string.Equals(result.Metadata.GetValueOrDefault("graft_deployment_id"), adapter.DeploymentId.ToString("N"), StringComparison.Ordinal)))
+                 !string.Equals(result.Metadata.GetValueOrDefault("graft_deployment_id"), adapter.DeploymentId.ToString("N"), StringComparison.Ordinal))))
             {
                 var stage = LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "Staging", result.JobId.ToString("N"));
                 if (result.Metadata.GetValueOrDefault("artifactPath") is { } path && platform.IsSameOrDescendantPath(stage, path))

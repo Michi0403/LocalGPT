@@ -1,0 +1,185 @@
+@inject LearningExchange Exchange
+@inject ILocalAiRuntimeService Runtime
+@inject ILogger<LearningExchangePanel> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<details>
+    <summary>Learning exchange</summary>
+    <p>Use a separate folder per package in LearningExchange/incoming under your private application data. Review the files, source and license before copying. No network transfer occurs.</p>
+    <DxButton Text="Prepare folders and refresh" Enabled="@(!busy)" Click="RefreshAsync" />
+    <p role="status">@status</p>
+    @if (models.Count > 0)
+    {
+        <DxFormLayout>
+            <DxFormLayoutItem Caption="Pinned checkpoint" ColSpanMd="12">
+                <DxComboBox Data="@models" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Id)"
+                            @bind-Value="modelId" @bind-Value:after="Reset" Enabled="@(!busy)" />
+            </DxFormLayoutItem>
+            @if (Selected is not null && review is null)
+            {
+                <DxFormLayoutItem Caption="Incoming folder" ColSpanMd="6">
+                    <DxComboBox Data="@incoming" @bind-Value="folder" Enabled="@(!busy)" />
+                </DxFormLayoutItem>
+                <DxFormLayoutItem Caption="Package format" ColSpanMd="6">
+                    <DxComboBox Data="@formats" @bind-Value="format" Enabled="@(!busy)" />
+                </DxFormLayoutItem>
+                @if (format != "manifest")
+                {
+                    <DxFormLayoutItem Caption="Author" ColSpanMd="4"><DxTextBox @bind-Text="author" ReadOnly="@busy" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="License" ColSpanMd="4"><DxTextBox @bind-Text="license" ReadOnly="@busy" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Source" ColSpanMd="4"><DxTextBox @bind-Text="origin" ReadOnly="@busy" /></DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Parent package SHA-256 (optional)" ColSpanMd="12">
+                        <DxTextBox @bind-Text="parent" ReadOnly="@busy" />
+                    </DxFormLayoutItem>
+                }
+                <DxFormLayoutItem ColSpanMd="12">
+                    <DxButton Text="Preview import" Click="@(() => PreviewAsync(false))" Enabled="@(!busy && !string.IsNullOrEmpty(folder))" />
+                </DxFormLayoutItem>
+                <DxFormLayoutItem Caption="Library package" ColSpanMd="12">
+                    <DxComboBox Data="@library" @bind-Value="package" Enabled="@(!busy)" />
+                    <DxButton Text="Review for use or export" Click="@(() => PreviewAsync(true))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                </DxFormLayoutItem>
+            }
+        </DxFormLayout>
+        @if (review is { } item)
+        {
+            var source = item.Package.Source;
+            <p>@source.Format · @source.Author · @source.License · @source.Origin</p>
+            <p>@item.Package.Model · @item.Package.Revision</p>
+            <p>Package <code>@item.Id</code></p>
+            <p>Checkpoint <code>@item.Package.Checkpoint</code></p>
+            @if (source.Parent is not null)
+            {
+                <p>Declared parent <code>@source.Parent</code></p>
+            }
+            @foreach (var file in item.Package.Files)
+            {
+                <p>@file.Name · @file.Bytes bytes · <code>@file.Sha256</code></p>
+            }
+            @if (source.Format == "examples")
+            {
+                <DxCheckBox @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve copying this training data.</DxCheckBox>
+            }
+            @if (item.Export && source.Format == "sd-unet")
+            {
+                <DxButton Text="Select for image rendering" Click="SelectLayerAsync" Enabled="@(!busy && layers.Count < 4)" />
+            }
+            <DxButton Text="@(item.Export ? "Confirm copy to outgoing" : "Confirm import to library")"
+                      Click="CommitAsync" Enabled="@(!busy && (source.Format != "examples" || consent))" />
+            <DxButton Text="Cancel review" Click="ClearReview" Enabled="@(!busy)" />
+        }
+        @if (layers.Count > 0)
+        {
+            <h4>Selected Stable Diffusion adapters</h4>
+            <p>Each render loads these adapters at equal strength and releases them afterward. Other requests keep their original settings.</p>
+            @foreach (var layer in layers)
+            {
+                <p><code>@layer</code> <DxButton Text="Remove" Enabled="@(!busy)" Click="@(() => RemoveLayer(layer))" /></p>
+            }
+            <DxMemo @bind-Text="prompt" NullText="Image prompt for this render" ReadOnly="@busy" />
+            <DxButton Text="Confirm and render once" Click="RenderAsync" Enabled="@(!busy && review is null && !string.IsNullOrWhiteSpace(prompt))" />
+            <DxButton Text="Clear adapters" Click="Reset" Enabled="@(!busy)" />
+        }
+        @if (!string.IsNullOrEmpty(artifact))
+        {
+            <a href="@artifact">Open generated image</a>
+        }
+    }
+</details>
+
+@code {
+    private sealed record Choice(string Id, string Label);
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<string> layers = [];
+    private readonly string[] formats = ["manifest", "sd-unet", "instruct-pix2pix", "cogvideo", "mlx", "peft", "examples"];
+    private IReadOnlyList<Choice> models = [];
+    private IReadOnlyList<string> incoming = [], library = [];
+    private LearningExchange.Preview? review;
+    private bool busy, consent;
+    private string? modelId, folder, package, artifact;
+    private string author = "", license = "", origin = "", parent = "", prompt = "", format = "manifest", status = "";
+    private LocalAiModelInstallation? Selected => Runtime.GetInstalledModels().SingleOrDefault(m => m.InstallationId == modelId);
+
+    private Task RefreshAsync() => RunAsync(() =>
+    {
+        Reset();
+        Exchange.Prepare();
+        models = Runtime.GetInstalledModels().Where(m => !m.TrustRemoteCode && m.Revision is { Length: 40 } && m.Revision.All(char.IsAsciiHexDigit))
+            .Select(m => new Choice(m.InstallationId, $"{m.ModelId} · {m.Revision} · {m.InstallationId}")).OrderBy(m => m.Label).ToList();
+        incoming = Exchange.List(false);
+        library = Exchange.List(true);
+        modelId = package = folder = null;
+        status = models.Count == 0 ? "Register a pinned local safetensors checkpoint without remote code to continue."
+            : $"{incoming.Count} incoming folders and {library.Count} installed packages across all models.";
+        return Task.CompletedTask;
+    });
+
+    private Task PreviewAsync(bool export) => RunAsync(async () =>
+    {
+        ClearReview();
+        var raw = export || format == "manifest" ? null : new LearningExchange.Source(format, author.Trim(),
+            license.Trim(), origin.Trim(), string.IsNullOrWhiteSpace(parent) ? null : parent.Trim().ToUpperInvariant());
+        review = await Exchange.PreviewAsync(Selected!, (export ? package : folder)!, export, raw, lifetime.Token);
+        status = "Check the identity with the author. A digest alone cannot establish trust.";
+    });
+
+    private Task CommitAsync() => RunAsync(async () =>
+    {
+        var item = review!;
+        await Exchange.CommitAsync(Selected!, item, confirmed: true, consent, lifetime.Token);
+        ClearReview();
+        library = Exchange.List(true);
+        package = item.Id;
+        status = item.Export ? "Copied the reviewed package to outgoing." : "Imported into the library. Nothing was activated.";
+    });
+
+    private Task SelectLayerAsync() => RunAsync(async () =>
+    {
+        var id = review!.Id;
+        await Exchange.ResolveAsync(Selected!, [.. layers, id], lifetime.Token);
+        layers.Add(id);
+        ClearReview();
+        status = "Ready for a single render.";
+    });
+
+    private Task RenderAsync() => RunAsync(async () =>
+    {
+        artifact = null;
+        var result = await Runtime.GenerateImageAsync(new LocalAiImageGenerationRequest
+        {
+            ModelInstallationId = modelId!, Prompt = prompt, ReviewedExchangeIds = layers.ToArray()
+        }, lifetime.Token);
+        status = result.Succeeded ? "Render complete." : "Generation failed. Check the local runtime and selected adapters.";
+        if (result.Succeeded) artifact = result.ArtifactUrl;
+    });
+
+    private void ClearReview() { review = null; consent = false; }
+    private void Reset() { ClearReview(); layers.Clear(); artifact = null; prompt = ""; status = ""; }
+    private void RemoveLayer(string layer) { layers.Remove(layer); artifact = null; }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        status = "Checking local files…";
+        try { await action(); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            ClearReview();
+            Logger.LogWarning("Learning exchange failed with {ExceptionType}.", exception.GetType().Name);
+            status = "Check the folder, package contents, model revision and file permissions. Existing packages cannot be overwritten.";
+            ComponentActivity.RecordFailure(nameof(LearningExchangePanel), nameof(RunAsync), new InvalidOperationException(status));
+            Notifier.ShowError("ComponentSafetyToasts", status, "Learning exchange");
+        }
+        finally { busy = false; }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

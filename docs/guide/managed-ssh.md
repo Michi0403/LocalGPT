@@ -62,6 +62,20 @@ dotnet /private/build/deploy/LocalGPT.SiteDeployment.dll pack /private/build/sit
 
 Use the selected alias's outbox in the final command. Review the named `site-<SHA256>.zip`, its size and digest. Submit `sftp.upload` for exactly that name and digest. Check the returned receipt before requesting selection. The deployment utility accepts archives up to 512 MiB and 1 GiB expanded. Keep larger installers, manuals or adapter packages on separately managed download hosts.
 
+### Manual Plesk Git staging
+
+A second transport uses only the public publish output. Restore the two public projects once and run the following command from a trusted checkout. Use a private destination outside the repository and outside any document root.
+
+```sh
+pwsh -NoLogo -NoProfile -File build/New-PublicSiteDeployment.ps1 -Destination /private/deployments
+```
+
+The script verifies the catalog and documentation, produces the ZIP described above and records the same files in an independent bare Git repository named `public-site.git`. Each build adds a commit to `codex/public-site`. No source history, SSH service, deployment utility, credentials or application database belongs in that repository. Treat even this compiled output as private until its redistribution and publication are approved.
+
+Use [Plesk's local repository workflow](https://docs.plesk.com/en/administrator-documentation/website-management/git-support/using-a-local-repository/) with manual deployment, no post-deployment command and an empty staging directory outside existing websites. Verify the subscription and test read access with `git ls-remote` before an approved push. Use a credential manager. Never embed credentials in URLs. A 404 from an existing application does not prove a password problem. Check whether Plesk handles the Git path. Plesk documents a [known nginx-only hosting issue](https://support.plesk.com/hc/en-us/articles/13302814442007--BUG-Git-push-via-HTTP-S-to-a-local-Git-repository-in-Plesk-for-Linux-with-Nginx-fails-404-not-found). Review the effects on existing sites before changing any proxy setting.
+
+Use a separate ASP.NET Core 10 host for the public site. Verify `Microsoft.AspNetCore.App 10.x` on the target and configure the application root to the selected publish directory, the document root to its `wwwroot` child and startup to `LocalGPT.Public.dll`. Preserve the previous working build and keep unrelated domains untouched. Check HTTPS, the version, a download, DocFX and the read-only HTTP policy after an authorized restart.
+
 ### Select and recover
 
 On Ubuntu the separate deployment utility runs under a restricted identity with a dedicated directory layout. Install the trusted utility binaries in `/srv/localgpt-site/bin` with the .NET 10 runtime at `/usr/bin/dotnet`. Keep `incoming`, `approved` and `releases` as real directories beside `bin`. Only the transfer account writes to incoming. Only the independent reviewer writes to approved. Only the selector writes to releases. Grant the web account read access solely to the selected content. Use a host-side command restriction to limit each identity to its purpose.

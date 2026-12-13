@@ -4,6 +4,12 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### Exchange and Python runtime at 17:31 UTC
+
+All three jobs of the [corrected 8.6.0 build](https://github.com/Michi0403/LocalGPT/actions/runs/49137062079) passed with four retained artifacts. 8.6.1 reached main at [f1b1ce14](https://github.com/Michi0403/LocalGPT/actions/runs/49138123602). The 8.6.2 [local validation](VALIDATION-20261213-LEARNING-EXCHANGE.md) covers the CPU crash, exchange and dual adapter rollback, isolated website packaging, code recovery and regression suite.
+
+The read-only replay at 17:29 UTC found 24,948 of 56,800 finals through 17:27:56, including 13,296 correct, 3,158 invalid format, 8,222 wrong, 254 repetition stops, 13 HTTP failures and five timeouts. Of 31,852 remaining, 10,196 were missing locally, one local case was active and 21,655 belong to the network host. There were 207 completions over three hours and 15,650 over 24 hours. Stock replay agreed on all 320. The 289 comparable retries recovered two and lost none. Independent verification matched private snapshot `cc1f6370cc0e095bf4fc78d8d417ce67a7bb7f05889544b3cc85026f376039fc`. Typed EF readback found ten ungraded observations, zero neural records and zero learning decisions. No live retry, training dispatch or activation took place.
+
 ### Managed SSH, read-only website and direct case recovery at 16:59 UTC
 
 LocalGPT 8.6.0 reached main at [57521479](https://github.com/Michi0403/LocalGPT/commit/57521479bf86d09b5b53407e204e88cba2025801) followed by the platform and test-runner correction at [e3da3c84](https://github.com/Michi0403/LocalGPT/commit/e3da3c8409d27dc2c4643c3cad38e2db8d86bde3). See [transport and site validation](VALIDATION-20261213-MANAGED-SSH.md) and the [operator guide](../../docs/guide/managed-ssh.md). The first workflow failed. Check the [replacement workflow](https://github.com/Michi0403/LocalGPT/actions/runs/49137062079) on the corrected commit. No host configuration, activation, real transfer or publication took place.
@@ -32,7 +38,7 @@ The [recovery snapshot](../../tests/NutsCaseAccounting/DirectContinuation.cs) re
 
 - Preserve the owner's preference for typed EF Core on mapped data and qualification checks. Use `--learning-counts` as shown in the [recovery record](VALIDATION-20261213-COUNCIL-DECLINE-RECOVERY.md#reproduction-and-follow-up). Dynamic schema editors and SQLite migration or health operations may need provider-specific SQL.
 - Verify continuation against the installed run only after its terminal report and explicit operator review. Keep child evidence separate. Preserve the plan, route inventory and original task receipts.
-- Build a local file repository for model-specific LoRAs and independently shareable, reviewed training examples. Existing training artifacts, deployment stores and held-out adapter comparisons cover only parts of this. Bind model revision, architecture, objective, runtime, provenance, format, license, sizes and digests. Validate import before installation, keep user material private by default, support compatible multi-adapter selection, unloading, revision, retraining and rollback. Preserve the format when a file server or curated release offers a download.
+- Extend [Learning exchange](../../docs/guide/learning-exchange.md) with runtime-specific compatibility and objective metadata, verified provenance, independently reviewed retraining, and native multi-adapter checks beyond Stable Diffusion. Preserve the approval gates and never assume external examples are verified Knowledge. GitLab is deferred.
 - Continue website qualification with operator-configured targets, supervised serving and independent HTTPS checks. Keep deployment credentials and controls private. Do not select real hosts or publish releases without the owner's decision.
 - Continue the [remaining work](#next-actions), including the approved positive path for reviews, ordinary paired delivery, eligible learning, independent evaluation and rollback. The installed processes and benchmark remain untouched.
 

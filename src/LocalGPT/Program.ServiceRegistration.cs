@@ -152,6 +152,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton<LocalGPT.Services.OneWire.PublisherMediaDeliveryService>();
                 builder.Services.AddScoped<ILocalAiRuntimeService, LocalAiRuntimeService>();
                 builder.Services.AddSingleton<GraftImageLoraDeploymentStore>();
+                builder.Services.AddSingleton<LearningExchange>();
                 builder.Services.AddSingleton<GraftWhisperLoraTestDeploymentStore>();
                 builder.Services.AddSingleton<GraftVideoLoraDeploymentStore>();
                 builder.Services.AddScoped<IModelTrainingService, ModelTrainingService>();

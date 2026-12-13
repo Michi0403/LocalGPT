@@ -1,0 +1,36 @@
+# LocalGPT 8.6.2 learning exchange, runtime cleanup and deployment
+
+## Native crash and regression
+
+A CPU-only fixture using the repository Python bridge caused a native segmentation fault at 18:16:05 CET. The supplied macOS report matches its launch at 18:15:43 and names the ChatGPT process as responsible. The first two synthetic outputs were already on disk. The native stack reached PyTorch MPS cache eviction and stream creation. The installed benchmark continued to produce independent case receipts. No crash log or user payload is stored here.
+
+The original bridge attempted all accelerator cleanup paths. Python exception handling cannot catch this native failure. The bridge now records actual backend and canonical path for each cached model. CPU release and empty cache eviction perform garbage collection without accelerator calls. OpenAI Whisper uses its actual fallback device. Tests cover selective eviction, unavailable Metal, an empty cache and CPU-only paths. All 16 Python tests passed and the synthetic CPU render repeated in the original sandbox after the fix.
+
+## Exchange
+
+Build LocalGPT and NutsCaseAccounting in Release first. Use a disposable environment with PyTorch, Diffusers, Transformers, PEFT, NumPy and Pillow. No model download or private material is required.
+
+```sh
+pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeAsr.ps1 -PythonExecutable <python>
+pwsh -NoLogo -NoProfile -File tests/Test-LearningExchange.ps1 -PythonExecutable <python>
+```
+
+The exercise used a small seeded Stable Diffusion checkpoint and two different random adapters. The .NET service admitted a checked folder into an isolated profile, exported it and imported it into another profile with the same package identity. The test rejected traversal, links, extra members, malformed weights, duplicate publication, stale previews, changed checkpoint contents, wrong revision and architecture, remote code, duplicate layers, cancellation and missing example consent. Selected packages passed into the real Python bridge. Decoded RGB hashes for the five renders were as follows.
+
+| Selection | SHA-256 |
+| --- | --- |
+| Base and final rollback | `a24a6a1826048024461c854a257ada00abe2ff7b82d3ed9fcd09f771c9c6a7b9` |
+| First adapter and removal of second | `4f337fbb5d9a238c123f55cb09e8f8310ecb50743fe5cf993432d38cd9d1c74b` |
+| Both adapters | `e77357faac251c4b1ecabf78cb7634aaca1d05bb8daa64819a35901a30b5b955` |
+
+This establishes repeatable loading and unloading on the tested stack. It says nothing about quality or whether an untrusted author is safe. Other package formats remain storage and exchange only. The new panel compiled and passed Razor contract checks. Browser-driven operation against an installed model remains to be verified.
+
+## Deployment and recovery
+
+The stable release was [v8.4.0](https://github.com/Michi0403/LocalGPT/releases/tag/v8.4.0). The downloaded checksum list matched its release digest and all 40 listed hashes agreed with GitHub metadata. Seven installer entries were selected. The binaries were not downloaded for a second content hash. The read-only site passed SSR, HTTP method, range, hidden resource, local digest and mirror controls. Its DocFX snapshot had 2,205 allowed files. Browser checks at 1,280 and 390 pixels showed seven downloads and no horizontal overflow with the first digest expanded. The DocFX landing page reported 8.4.0.
+
+`build/New-PublicSiteDeployment.ps1` produced independent local Git commits and ZIP packages. The first two runs produced identical trees. After a news wording change the final 42,893,656-byte package had SHA-256 `DA67CC6BD4BE2E8E919F1F944A67768B5D2F7CBD270DCB161E67D7792A7EF3BA`. All 187 entries matched their Git blobs. Deployment tests refused missing approval, archive traversal, links, duplicates and tampering, and successfully selected and rolled back test releases.
+
+`build/New-PublishedRepositoryCopy.ps1` separately verified the then-published code history from local objects with remote branch and tag lists. Both bare copies passed full object verification without alternates. LocalGPT contained 83 branches and 158 tags at f1b1ce14. PublisherStudio contained 28 branches and 102 tags at 2a433a90. A repository copy does not contain hosted release assets, issues, credentials or application data.
+
+The local suite passed direct continuations, source guards, catalog, neural, transfer, paired workbook, guest, restart, typed EF review recovery and protected Whisper Story checks. Three native drafts out of 459 remain insufficient for a comparison. The installed run has no final report at this checkpoint.

@@ -11,7 +11,8 @@ import os
 import sys
 from pathlib import Path
 
-_MODEL_CACHE: dict[str, object] = {}
+# Keep the actual backend and canonical path alongside each model. Cache keys can contain user path delimiters.
+_MODEL_CACHE: dict[str, tuple[object, str, str]] = {}
 
 
 def _read_json(path: str) -> dict:
@@ -75,31 +76,20 @@ def _cache_key(kind: str, model_path: str, trust_remote_code: bool, device: str,
     return f"{kind}|{Path(model_path).resolve()}|{int(bool(trust_remote_code))}|{device}|{strategy}"
 
 
-def _release_device_cache(torch=None) -> None:
+def _release_device_cache(torch, *devices: str) -> None:
     gc.collect()
-    if torch is None:
+    # Initializing an unused Metal stream during cleanup can crash inside native PyTorch, outside Python's exception boundary.
+    for backend in sorted({device.partition(":")[0] for device in devices}):
+        if backend not in ("cuda", "xpu", "mps") or torch is None:
+            continue
         try:
-            import torch as imported_torch
-            torch = imported_torch
+            api = getattr(torch, backend, None)
+            available = getattr(getattr(torch, "backends", None), "mps", None) if backend == "mps" else api
+            if api is not None and available is not None and available.is_available():
+                api.empty_cache()
         except Exception:
-            return
-    try:
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    except Exception:
-        pass
-    try:
-        xpu = getattr(torch, "xpu", None)
-        if xpu is not None and xpu.is_available():
-            xpu.empty_cache()
-    except Exception:
-        pass
-    try:
-        mps = getattr(getattr(torch, "mps", None), "empty_cache", None)
-        if mps:
-            mps()
-    except Exception:
-        pass
+            # Cache release is best effort after dropping the model reference.
+            continue
 
 
 def _verify_graft_file(path: Path, expected_sha: str, maximum_bytes: int) -> None:
@@ -197,6 +187,51 @@ def _load_graft_image_lora(pipe, graft: dict, *, editing: bool = False) -> None:
     pipe.load_lora_weights(path.parent, weight_name=path.name, local_files_only=True, use_safetensors=True)
 
 
+def _load_exchange_layers(pipe, exchange: dict) -> None:
+    import hashlib
+    import json
+    import re
+    import torch
+    from diffusers import StableDiffusionPipeline
+    from safetensors.torch import load
+
+    layers = exchange["layers"]
+    if type(pipe) is not StableDiffusionPipeline or not 1 <= len(layers) <= 4:
+        raise ValueError("Select one to four Stable Diffusion UNet adapters.")
+    ids = [layer["package"] for layer in layers]
+    encoded = json.dumps(ids, separators=(",", ":")).encode("ascii")
+    if len(set(ids)) != len(ids) or hashlib.sha256(encoded).hexdigest().upper() != exchange["stack_sha256"]:
+        raise ValueError("Adapter selection differs from the approved order.")
+    names = []
+    for index, layer in enumerate(layers):
+        path = _verified_graft_lora_file(layer)
+        if path.parent.name != layer["package"] or path.parent.is_symlink() or path.stat().st_size > 512 * 1024**2:
+            raise ValueError("Invalid local package.")
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest().upper() != layer["adapter_sha256"]:
+            raise ValueError("Adapter changed before loading.")
+        state = load(raw)
+        del raw
+        if not state:
+            raise ValueError("Empty adapter.")
+        for key, tensor in state.items():
+            match = re.fullmatch(r"unet\.(.+\.(?:to_[qkv]|to_out\.0))\.lora\.(up|down)\.weight", key)
+            if not match or tensor.ndim != 2 or not torch.isfinite(tensor).all().item():
+                raise ValueError("Expected finite UNet attention LoRA pairs.")
+            module = pipe.unet.get_submodule(match[1])
+            down = state[f"unet.{match[1]}.lora.down.weight"]
+            up = state[f"unet.{match[1]}.lora.up.weight"]
+            if (not 1 <= down.shape[0] <= 256 or up.shape[1] != down.shape[0]
+                    or down.shape[1] != module.in_features or up.shape[0] != module.out_features):
+                raise ValueError("LoRA dimensions differ from the selected checkpoint.")
+        name = f"exchange_{index}"
+        pipe.load_lora_weights(state, adapter_name=name, local_files_only=True, use_safetensors=True)
+        names.append(name)
+    pipe.set_adapters(names, adapter_weights=[1.0] * len(names))
+    if list(pipe.get_active_adapters()) != names:
+        raise ValueError("Diffusers did not activate all selected adapters.")
+
+
 def _load_graft_video_lora(pipe, graft: dict) -> None:
     from diffusers import CogVideoXImageToVideoPipeline, CogVideoXPipeline
 
@@ -226,7 +261,7 @@ def _verify_edit_test_checkpoint(model_path: str, graft: dict) -> None:
 def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool,
                           memory_strategy: str = "native", graft_image_lora: dict | None = None,
                           graft_whisper_lora_test: dict | None = None, graft_image_edit_test: dict | None = None,
-                          graft_video_lora: dict | None = None):
+                          graft_video_lora: dict | None = None, exchange: dict | None = None):
     import torch
     if memory_strategy not in ("native", "model_cpu_offload", "sequential_cpu_offload", "balanced"):
         raise ValueError("Unrecognized Diffusers memory strategy.")
@@ -253,8 +288,12 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
             raise ValueError("The deployed CogVideoX adapter is restricted to its original video mode.")
         key += "|graft-video:" + ":".join(graft_video_lora[field] for field in
                                           ("mode", "deployment_id", "adapter_sha256", "checkpoint_sha256"))
+    if exchange is not None:
+        if kind != "image" or graft_image_lora is not None or cache_models or trust_remote_code:
+            raise ValueError("Exchange requires a dedicated local generation request.")
+        _verify_edit_test_checkpoint(model_path, exchange)
     if cache_models and key in _MODEL_CACHE:
-        return _MODEL_CACHE[key], torch
+        return _MODEL_CACHE[key][0], torch
     if graft_image_edit_test is not None:
         _verify_edit_test_checkpoint(model_path, graft_image_edit_test)
 
@@ -276,6 +315,8 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
                 local_files_only=True, trust_remote_code=bool(trust_remote_code), device_map="balanced")
             if graft_image_lora is not None:
                 _load_graft_image_lora(pipe, graft_image_lora)
+            if exchange is not None:
+                _load_exchange_layers(pipe, exchange)
             if graft_video_lora is not None:
                 _load_graft_video_lora(pipe, graft_video_lora)
         else:
@@ -284,6 +325,8 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
                 local_files_only=True, trust_remote_code=bool(trust_remote_code))
             if graft_image_lora is not None:
                 _load_graft_image_lora(pipe, graft_image_lora)
+            if exchange is not None:
+                _load_exchange_layers(pipe, exchange)
             if graft_image_edit_test is not None:
                 from diffusers import StableDiffusionInstructPix2PixPipeline
 
@@ -320,7 +363,7 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
         raise ValueError(f"Unsupported pipeline kind: {kind}")
 
     if cache_models:
-        _MODEL_CACHE[key] = pipe
+        _MODEL_CACHE[key] = (pipe, device, str(Path(model_path).resolve()))
     return pipe, torch
 
 
@@ -378,7 +421,7 @@ def _model_load_probe(parameters: dict, cancel_path: str) -> dict:
         "native" if kind in ("asr", "audio") else str(parameters.get("memory_strategy", "native")))
     _require_not_cancelled(cancel_path)
     del pipeline
-    _release_device_cache(torch)
+    _release_device_cache(torch, device)
     return {"status": "Completed", "metadata": {"adapter_kind": kind, "device": device,
         "model_loaded": "true"}}
 
@@ -476,8 +519,9 @@ def _image_generate(parameters: dict, cancel_path: str) -> dict:
     import torch
     device = _auto_device(torch, str(parameters.get("device", "auto")))
     graft = parameters.get("graft_image_lora")
+    exchange = parameters.get("learning_exchange")
     pipe, torch = _get_or_load_pipeline("image", model_path, trust_remote_code, device, cache_models,
-                                        str(parameters.get("memory_strategy", "native")), graft)
+                                        str(parameters.get("memory_strategy", "native")), graft, exchange=exchange)
     kwargs = {
         "prompt": prompt,
         "num_inference_steps": int(parameters.get("steps", 28)),
@@ -507,8 +551,12 @@ def _image_generate(parameters: dict, cancel_path: str) -> dict:
     images[0].save(target, format="PNG")
     if not cache_models:
         del pipe
-        _release_device_cache(torch)
+        _release_device_cache(torch, device)
     metadata = {"device": device}
+    if exchange is not None:
+        _verify_edit_test_checkpoint(model_path, exchange)
+        metadata.update({"exchange_stack_sha256": exchange["stack_sha256"],
+                         "exchange_checkpoint_sha256": exchange["checkpoint_sha256"]})
     if graft is not None:
         metadata.update({"graft_deployment_id": graft["deployment_id"], "graft_adapter_sha256": graft["adapter_sha256"],
                          "graft_checkpoint_sha256": graft["checkpoint_sha256"]})
@@ -596,7 +644,7 @@ def _image_edit(parameters: dict, cancel_path: str) -> dict:
     images[0].save(target, format="PNG")
     if not cache_models:
         del pipe
-        _release_device_cache(torch)
+        _release_device_cache(torch, device)
     metadata = {"device": device}
     if graft is not None:
         metadata.update({"graft_edit_test_deployment_id": graft["deployment_id"],
@@ -664,7 +712,7 @@ def _video_generate(parameters: dict, cancel_path: str) -> dict:
     export_to_video(frame_list, str(target), fps=int(parameters.get("fps", 16)))
     if not cache_models:
         del pipe
-        _release_device_cache(torch)
+        _release_device_cache(torch, device)
     metadata = {"device": device}
     if graft is not None:
         metadata.update({"graft_deployment_id": graft["deployment_id"], "graft_adapter_sha256": graft["adapter_sha256"],
@@ -733,7 +781,7 @@ def _image_to_video(parameters: dict, cancel_path: str) -> dict:
     export_to_video(frame_list, str(target), fps=int(parameters.get("fps", 16)))
     if not cache_models:
         del pipe
-        _release_device_cache(torch)
+        _release_device_cache(torch, device)
     metadata = {"device": device}
     if graft is not None:
         metadata.update({"graft_deployment_id": graft["deployment_id"], "graft_adapter_sha256": graft["adapter_sha256"],
@@ -890,14 +938,14 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
         # supported across releases, prefer CPU rather than failing a reviewed local job.
         whisper_device = "cpu" if device.partition(":")[0] in ("mps", "xpu") else device
         key = _cache_key("openai-whisper", model_path, False, whisper_device) + f"|{runtime_model_name}"
-        model = _MODEL_CACHE.get(key) if cache_models else None
+        model = _MODEL_CACHE[key][0] if cache_models and key in _MODEL_CACHE else None
         if model is None:
             weights = Path(model_path) / f"{runtime_model_name}.pt"
             if not weights.is_file() or weights.resolve().parent != Path(model_path).resolve():
                 raise ValueError("Installed Whisper weights are missing. Request model installation before transcription.")
             model = whisper.load_model(str(weights), device=whisper_device)
             if cache_models:
-                _MODEL_CACHE[key] = model
+                _MODEL_CACHE[key] = (model, whisper_device, str(Path(model_path).resolve()))
         options = {"fp16": whisper_device.partition(":")[0] == "cuda", "task": task}
         if language:
             options["language"] = language
@@ -909,7 +957,7 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
         text = result.get("text", "") if isinstance(result, dict) else str(result)
         if not cache_models:
             del model
-            _release_device_cache(torch)
+            _release_device_cache(torch, whisper_device)
         return {"status": "Completed", "text": text, "metadata": {"device": whisper_device, "duration_seconds": str(duration), "adapter": "openai-whisper"}}
 
     pipe, torch = _get_or_load_pipeline("asr", model_path, trust_remote_code, device, cache_models,
@@ -923,7 +971,7 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
     text = result.get("text", "") if isinstance(result, dict) else str(result)
     if not cache_models:
         del pipe
-        _release_device_cache(torch)
+        _release_device_cache(torch, device)
     metadata = {"device": device, "duration_seconds": str(duration), "adapter": adapter or "transformers-asr"}
     if graft is not None:
         _verify_whisper_test_approval(graft)
@@ -937,16 +985,15 @@ def _speech_recognize(parameters: dict, cancel_path: str) -> dict:
 def _model_evict(parameters: dict, cancel_path: str) -> dict:
     _require_not_cancelled(cancel_path)
     model_path = str(parameters.get("model_path", "")).strip()
-    keys = [key for key in list(_MODEL_CACHE) if not model_path or f"|{Path(model_path).resolve()}|" in key]
-    for key in keys:
-        _MODEL_CACHE.pop(key, None)
-    _release_device_cache()
+    resolved = str(Path(model_path).resolve()) if model_path else None
+    keys = [key for key, entry in _MODEL_CACHE.items() if not resolved or entry[2] == resolved]
+    devices = {_MODEL_CACHE.pop(key)[1] for key in keys}
+    _release_device_cache(sys.modules.get("torch"), *devices)
     return {"status": "Completed", "metadata": {"evicted": str(len(keys))}}
 
 
 def _cache_clear(parameters: dict, cancel_path: str) -> dict:
-    _MODEL_CACHE.clear()
-    _release_device_cache()
+    _model_evict({}, cancel_path)
     return {"status": "Completed"}
 
 
@@ -1081,7 +1128,7 @@ def _audio_generate(parameters: dict, cancel_path: str) -> dict:
         output.writeframes(pcm.tobytes())
     if not cache_models:
         del pipe
-        _release_device_cache(torch)
+        _release_device_cache(torch, device)
     return {"status": "Completed", "artifact_path": output_path,
             "metadata": {"device": device, "sampling_rate": str(sample_rate)}}
 

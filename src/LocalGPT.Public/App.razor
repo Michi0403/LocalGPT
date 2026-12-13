@@ -51,14 +51,17 @@
         <div class="columns">
             <section id="downloads">
                 <h2>Downloads</h2>
-                <p>Choose your operating system on the release page. Check the version and published checksum before installing.</p>
+                <p>Choose a build for your operating system and processor. Verify its SHA-256 before installing.</p>
                 <a class="jump" href="https://github.com/Michi0403/LocalGPT/releases/latest">Latest release on GitHub ↗</a>
                 @foreach (var download in Catalog.Downloads)
                 {
-                    <article>
+                    <article class="download">
                         <a class="jump" href="@download.Url">@download.Label ↓</a>
-                        <p>@download.Name · @download.Bytes.ToString("N0") bytes</p>
-                        <details><summary>SHA-256</summary><code>@download.Sha256</code></details>
+                        <details>
+                            <summary>@((download.Bytes / 1048576d).ToString("N1")) MiB · SHA-256</summary>
+                            <p>@download.Name · @download.Bytes.ToString("N0") bytes</p>
+                            <code>@download.Sha256</code>
+                        </details>
                     </article>
                 }
             </section>

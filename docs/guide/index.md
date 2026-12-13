@@ -10,6 +10,7 @@ Welcome to the practical side of LocalGPT. The interface is playful; the operati
 4. [Embedded planning and games](embedded-and-games.md) — firmware plans, logical telemetry, GameDirector, ASCII play surfaces, and Minecraft generation.
 5. [Documentation inside LocalGPT](documentation.md) — HTML, API reference, PDF, GitHub Pages, search, and theme persistence.
 6. [Managed SSH and SFTP](managed-ssh.md) — Ubuntu and Plesk checks, staged transfers, website deployment and rollback.
+7. [Learning exchange](learning-exchange.md) covers model-bound packages, independent example consent and temporary adapter selection.
 
 ## What LocalGPT does not do silently
 

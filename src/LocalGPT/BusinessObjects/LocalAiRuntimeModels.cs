@@ -612,6 +612,9 @@ public sealed class LocalAiImageGenerationRequest
     /// <summary>Optional approved GRAFT deployment associated with the selected base image model.</summary>
     public Guid? GraftImageLoraDeploymentId { get; set; }
 
+    // Only the local exchange review can opt a single render into these weights.
+    internal string[]? ReviewedExchangeIds { get; init; }
+
     /// <summary>
     /// Gets or sets the prompt value that forms part of the local AI image generation state consumed or produced by the surrounding workflow.
     /// </summary>

@@ -36,5 +36,11 @@ p{margin:.8em 0 1.4em;color:#534f64}
 .change strong{display:block;padding:.15em .4em;border-radius:8px;align-self:start;background:#e0f3eb;text-align:center;color:#245a47}
 code,article{overflow-wrap:anywhere}
 summary{cursor:pointer}
+.download{display:flex;justify-content:space-between;align-items:baseline;gap:.3rem 1rem;flex-wrap:wrap;padding:.75rem 0;border-bottom:1px solid #e8e4ed}
+.download:first-of-type{margin-top:1rem}
+.download:last-of-type{border-bottom:0}
+.download details{font-size:.875rem;color:#534f64}
+.download details[open]{width:100%}
+.download p{margin:.5rem 0}
 footer{font-size:.94rem}
 @media(max-width:760px){.hero>div{width:100%}.hero{padding:9% 7%}.hero svg{width:54%;margin:1rem auto 0}.columns{display:block}.columns section{padding:1.3rem 0 2rem}nav{gap:.9rem;font-size:.95rem}header{gap:1rem}footer{gap:.6rem}}

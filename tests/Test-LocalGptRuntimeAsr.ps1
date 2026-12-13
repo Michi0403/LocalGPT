@@ -40,6 +40,34 @@ whisper = importlib.util.module_from_spec(WHISPER)
 WHISPER.loader.exec_module(whisper)
 
 
+class DeviceCleanupTests(unittest.TestCase):
+    def test_cpu_and_empty_eviction_never_touch_metal(self):
+        torch = Mock()
+        path = str(SCRATCH.resolve())
+        with patch.dict(sys.modules, torch=torch), patch.object(bridge, "_MODEL_CACHE", {"cpu": (object(), "cpu", path)}):
+            bridge._release_device_cache(torch, "cpu")
+            self.assertEqual(bridge._model_evict({"model_path": path}, "")["metadata"]["evicted"], "1")
+            bridge._cache_clear({}, "")
+        self.assertEqual(torch.mock_calls, [])
+
+    def test_only_the_evicted_backend_is_released(self):
+        torch = Mock()
+        path = str(SCRATCH.resolve())
+        cache = {"one": (object(), "cuda:0", path), "two": (object(), "cuda:0", path),
+                 "three": (object(), "mps", str(BRIDGE.resolve()))}
+        with patch.dict(sys.modules, torch=torch), patch.object(bridge, "_MODEL_CACHE", cache):
+            bridge._model_evict({"model_path": path}, "")
+            torch.cuda.empty_cache.assert_called_once()
+            torch.mps.empty_cache.assert_not_called()
+            self.assertEqual(list(cache), ["three"])
+            bridge._cache_clear({}, "")
+            torch.mps.empty_cache.assert_called_once()
+            torch.xpu.empty_cache.assert_not_called()
+        torch.backends.mps.is_available.return_value = False
+        bridge._release_device_cache(torch, "mps")
+        torch.mps.empty_cache.assert_called_once()
+
+
 class WhisperSplitTests(unittest.TestCase):
     def test_scored_transcript_overlap_rejected_before_training(self):
         for other in ("Hello, world!", "HELLO  WORLD", "Ｈｅｌｌｏ World", "hello-world"):

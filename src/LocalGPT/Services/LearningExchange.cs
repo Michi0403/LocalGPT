@@ -1,0 +1,249 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+
+namespace LocalGPT.Services;
+
+/// <summary>Maintains immutable, model-bound learning packages outside the training and serving stores.</summary>
+public sealed partial class LearningExchange(ILocalGptApplicationPathService paths)
+{
+    internal sealed record Part(string Name, long Bytes, string Sha256);
+    internal sealed record Source(string Format, string Author, string License, string Origin, string? Parent = null);
+    internal sealed record Manifest(int Schema, string Model, string Revision, string Checkpoint, Source Source, Part[] Files);
+    internal sealed record Preview(string Folder, string Id, Manifest Package, bool Export, bool Raw);
+    internal sealed record Layer(string Id, string Path, string Hash);
+    internal sealed record Stack(string Digest, string Checkpoint, Layer[] Layers, Part[] BaseFiles)
+    {
+        internal object Parameters() => new
+        {
+            stack_sha256 = Digest, checkpoint_sha256 = Checkpoint,
+            checkpoint_files = BaseFiles.Select(f => new { file = f.Name, sha256 = f.Sha256 }),
+            layers = Layers.Select(l => new { package = l.Id, adapter_path = l.Path, adapter_sha256 = l.Hash })
+        };
+    }
+
+    private readonly JsonSerializerOptions json = new(JsonSerializerDefaults.Web)
+    {
+        AllowDuplicateProperties = false, PropertyNameCaseInsensitive = false, MaxDepth = 12,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+    };
+
+    private string Root => Path.Combine(paths.GetLayout().UserDataRoot, "LearningExchange");
+    private string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, json)));
+    private bool IsId(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitUpper);
+
+    private void Check(string path, bool directory)
+    {
+        if ((File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device))
+            != (directory ? FileAttributes.Directory : 0))
+            throw new InvalidDataException("A learning package must use regular files and directories without links.");
+    }
+
+    private string Area(string area, bool create = false)
+    {
+        var path = Path.Combine(Root, area);
+        foreach (var directory in new[] { paths.GetLayout().UserDataRoot, Root, path })
+        {
+            if (create && !Directory.Exists(directory)) Directory.CreateDirectory(directory);
+            Check(directory, true);
+        }
+        return path;
+    }
+
+    internal void Prepare()
+    {
+        foreach (var area in new[] { "incoming", "library", "outgoing" }) Area(area, create: true);
+    }
+
+    private string Folder(string area, string name)
+    {
+        if (name is not { Length: >= 1 and <= 80 } || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ||
+            (area != "incoming" && !IsId(name)))
+            throw new InvalidDataException("Choose a single portable learning folder name.");
+        var path = Path.Combine(Area(area), name);
+        Check(path, true);
+        return path;
+    }
+
+    internal IReadOnlyList<string> List(bool installed)
+    {
+        var root = Area(installed ? "library" : "incoming");
+        return Directory.EnumerateDirectories(root).Select(Path.GetFileName).OfType<string>()
+            .Where(s => installed ? IsId(s) : s.Length <= 80 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            .Order(StringComparer.Ordinal).ToList();
+    }
+
+    private string[] Members(string format) => format switch
+    {
+        "sd-unet" or "cogvideo" or "instruct-pix2pix" => ["pytorch_lora_weights.safetensors"],
+        "mlx" => ["adapter_config.json", "adapters.safetensors"],
+        "peft" => ["adapter_config.json", "adapter_model.safetensors"],
+        "examples" => ["examples.jsonl"],
+        _ => throw new InvalidDataException("Unsupported learning format.")
+    };
+
+    private void ValidateSource(Source source)
+    {
+        if (source is null || new[] { source.Author, source.License, source.Origin }.Any(s =>
+            string.IsNullOrWhiteSpace(s) || s.Length > 160 || s.Any(c => c < 32 || c > 126)) ||
+            source.Parent is not null && !IsId(source.Parent))
+            throw new InvalidDataException("Supply portable author, license, origin and optional parent identity.");
+        _ = Members(source.Format);
+    }
+
+    private async Task<Part[]> CheckpointAsync(LocalAiModelInstallation model, CancellationToken token)
+    {
+        if (model.TrustRemoteCode || string.IsNullOrWhiteSpace(model.ModelId) ||
+            model.Revision is not { Length: 40 } || !model.Revision.All(char.IsAsciiHexDigit))
+            throw new InvalidDataException("Select an installed model pinned to an exact commit with remote code disabled.");
+
+        var root = model.LocalPath;
+        var entries = new List<Part>();
+        var inspected = 0;
+        await Visit(root, 0);
+        if (!entries.Any(e => e.Name.EndsWith(".safetensors", StringComparison.Ordinal)))
+            throw new InvalidDataException("A complete local safetensors checkpoint is required.");
+        return entries.OrderBy(e => e.Name, StringComparer.Ordinal).ToArray();
+
+        async Task Visit(string directory, int depth)
+        {
+            Check(directory, true);
+            foreach (var file in Directory.EnumerateFileSystemEntries(directory))
+            {
+                token.ThrowIfCancellationRequested();
+                if (++inspected > 4096 || depth > 8) throw new InvalidDataException("Checkpoint layout exceeds limits.");
+                if (Directory.Exists(file))
+                {
+                    if (Path.GetFileName(file) is not (".cache" or ".git")) await Visit(file, depth + 1);
+                    continue;
+                }
+                if (Path.GetExtension(file) is not (".json" or ".safetensors" or ".txt" or ".model" or ".vocab" or ".tiktoken"))
+                    continue;
+                Check(file, false);
+                var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                await using var stream = File.OpenRead(file);
+                entries.Add(new(relative, stream.Length, Convert.ToHexString(await SHA256.HashDataAsync(stream, token))));
+            }
+        }
+    }
+
+    internal async Task<Preview> PreviewAsync(LocalAiModelInstallation model, string name, bool export, Source? raw,
+        CancellationToken token)
+    {
+        var root = Folder(export ? "library" : "incoming", name);
+        var parts = await CheckpointAsync(model, token);
+        return await InspectAsync(root, name, model, Digest(parts), export, raw, token);
+    }
+
+    private async Task<Preview> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
+        bool export, Source? raw, CancellationToken token)
+    {
+        var manifestPath = Path.Combine(root, "manifest.json");
+        Manifest? original = null;
+        if (export || raw is null)
+        {
+            Check(manifestPath, false);
+            var bytes = await ReadLimitedAsync(manifestPath, 16384, token);
+            original = JsonSerializer.Deserialize<Manifest>(bytes, json) ?? throw new InvalidDataException("Missing manifest.");
+            if (!bytes.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(original, json)) ||
+                original.Schema != 1 || original.Model != model.ModelId || original.Revision != model.Revision ||
+                original.Checkpoint != checkpoint)
+                throw new InvalidDataException("Package schema, canonical form or base checkpoint differs.");
+        }
+
+        var source = original?.Source ?? raw ?? throw new InvalidDataException("Missing source.");
+        ValidateSource(source);
+        if (source.Format is "sd-unet" or "instruct-pix2pix" or "cogvideo")
+        {
+            var indexPath = Path.Combine(model.LocalPath, "model_index.json");
+            Check(indexPath, false);
+            var index = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(await ReadLimitedAsync(indexPath, 65536, token), json);
+            if (index is null || !index.TryGetValue("_class_name", out var pipeline) ||
+                (source.Format, pipeline.GetString()) is not (("sd-unet", "StableDiffusionPipeline") or
+                    ("instruct-pix2pix", "StableDiffusionInstructPix2PixPipeline") or
+                    ("cogvideo", "CogVideoXPipeline" or "CogVideoXImageToVideoPipeline")))
+                throw new InvalidDataException("This adapter needs a different model architecture.");
+        }
+        var members = Members(source.Format);
+        var allowed = original is null ? members : members.Append("manifest.json").ToArray();
+        if (!Directory.EnumerateFileSystemEntries(root).Take(allowed.Length + 1).Select(Path.GetFileName)
+                .Order(StringComparer.Ordinal).SequenceEqual(allowed.Order(StringComparer.Ordinal)))
+            throw new InvalidDataException("Unexpected file or incomplete learning package.");
+
+        var files = new List<Part>();
+        foreach (var member in members)
+        {
+            var path = Path.Combine(root, member);
+            Check(path, false);
+            files.Add(await InspectFileAsync(path, source.Format, token));
+        }
+        var package = new Manifest(1, model.ModelId, model.Revision, checkpoint, source, files.ToArray());
+        var id = Digest(package);
+        if (original is not null && Digest(original) != id || export && id != name)
+            throw new InvalidDataException("Learning package identity changed.");
+        return new(name, id, package, export, original is null);
+    }
+
+    internal async Task CommitAsync(LocalAiModelInstallation model, Preview reviewed, bool confirmed, bool consentExamples,
+        CancellationToken token)
+    {
+        if (!confirmed || reviewed.Package.Source.Format == "examples" && !consentExamples)
+            throw new InvalidOperationException("Confirm this specific operation and review examples separately.");
+        var fresh = await PreviewAsync(model, reviewed.Folder, reviewed.Export, reviewed.Raw ? reviewed.Package.Source : null, token);
+        if (fresh.Id != reviewed.Id || fresh.Id != Digest(reviewed.Package))
+            throw new InvalidDataException("The selected package changed after preview.");
+        var source = Folder(fresh.Export ? "library" : "incoming", fresh.Folder);
+        var target = Area(fresh.Export ? "outgoing" : "library");
+        var stage = Path.Combine(Area("library"), $".pending-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(stage);
+        try
+        {
+            foreach (var part in fresh.Package.Files)
+            {
+                var path = Path.Combine(source, part.Name);
+                Check(path, false);
+                await using var input = File.OpenRead(path);
+                await using var output = new FileStream(Path.Combine(stage, part.Name), FileMode.CreateNew, FileAccess.Write);
+                var buffer = new byte[131072];
+                for (long remaining = part.Bytes; remaining > 0;)
+                {
+                    int count = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(remaining, buffer.Length)), token);
+                    if (count == 0) throw new EndOfStreamException();
+                    await output.WriteAsync(buffer.AsMemory(0, count), token);
+                    remaining -= count;
+                }
+                if (input.ReadByte() != -1) throw new InvalidDataException("File size changed after preview.");
+            }
+            await using (var manifest = new FileStream(Path.Combine(stage, "manifest.json"), FileMode.CreateNew, FileAccess.Write))
+                await JsonSerializer.SerializeAsync(manifest, fresh.Package, json, token);
+            await InspectAsync(stage, fresh.Id, model, fresh.Package.Checkpoint, true, null, token);
+            token.ThrowIfCancellationRequested();
+            Directory.Move(stage, Path.Combine(target, fresh.Id));
+        }
+        finally
+        {
+            if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
+        }
+    }
+
+    internal async Task<Stack> ResolveAsync(LocalAiModelInstallation model, IReadOnlyList<string> ids, CancellationToken token)
+    {
+        if (ids.Count is < 1 or > 4 || ids.Distinct().Count() != ids.Count ||
+            !model.Capabilities.Contains(LocalAiCapability.ImageGeneration))
+            throw new InvalidDataException("Select one to four distinct Stable Diffusion adapters.");
+        var parts = await CheckpointAsync(model, token);
+        var checkpoint = Digest(parts);
+        var layers = new List<Layer>();
+        foreach (var id in ids)
+        {
+            var folder = Folder("library", id);
+            var entry = await InspectAsync(folder, id, model, checkpoint, true, null, token);
+            var part = entry.Package.Files[0];
+            if (entry.Package.Source.Format != "sd-unet" || layers.Any(l => l.Hash == part.Sha256))
+                throw new InvalidDataException("Only distinct Stable Diffusion UNet weights can be combined here.");
+            layers.Add(new(id, Path.Combine(folder, part.Name), part.Sha256));
+        }
+        return new(Digest(ids), checkpoint, layers.ToArray(), parts);
+    }
+}

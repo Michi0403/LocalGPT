@@ -3,13 +3,82 @@
   "news": [
     {
       "date": "2026-12-13",
+      "title": "Resuming interrupted benchmarks",
+      "text": "The 8.6.1 test candidate can preview missing cases for an original Ollama model and save the results in a separate run. The published installers are version 8.4.0."
+    },
+    {
+      "date": "2026-12-13",
       "title": "Council reviews survive a restart",
       "text": "The 8.5.9 test candidate reconnects an interrupted draft to its original approval card. A saved refusal remains in force."
     }
   ],
   "changes": [
-    { "version": "8.5.9", "text": "Recover interrupted Council review requests without duplicating decisions." },
-    { "version": "8.5.8", "text": "Keep a declined draft closed when it is submitted again." }
+    {
+      "version": "8.6.1",
+      "text": "Preview missing NUTS cases and retry service failures separately."
+    },
+    {
+      "version": "8.6.0",
+      "text": "Use approved SSH and SFTP actions for configured Ubuntu and Plesk servers."
+    },
+    {
+      "version": "8.5.9",
+      "text": "Recover interrupted Council review requests without duplicating decisions."
+    },
+    {
+      "version": "8.5.8",
+      "text": "Keep a declined draft closed when it is submitted again."
+    }
   ],
-  "downloads": []
+  "downloads": [
+    {
+      "name": "winx64.zip",
+      "label": "Windows · x64 · 8.4.0",
+      "bytes": 556140808,
+      "sha256": "19e427d754aaa16932bde1ec45552c4865013cb3db511e7dd944d83a701a6235",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.4.0/winx64.zip"
+    },
+    {
+      "name": "winarm64.zip",
+      "label": "Windows · ARM64 · 8.4.0",
+      "bytes": 546865902,
+      "sha256": "af9703384dffa401b9bbd5548ed92782d18e3fe243386e4dd6f1970e2ff7582a",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.4.0/winarm64.zip"
+    },
+    {
+      "name": "winx86.zip",
+      "label": "Windows · x86 · 8.4.0",
+      "bytes": 296780089,
+      "sha256": "51f06a85ab5132392a43a4d27bcbdcd76c22ee2b5b2ec6c4d0df0852fc455e1a",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.4.0/winx86.zip"
+    },
+    {
+      "name": "LocalGPT-8.4.0-osx-arm64-full.pkg",
+      "label": "macOS · Apple silicon · 8.4.0",
+      "bytes": 531866832,
+      "sha256": "0823fb829054f8aff3f33e1eac6fe9bc34c83f3685da99fe45b06d8727f8fb59",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.4.0/LocalGPT-8.4.0-osx-arm64-full.pkg"
+    },
+    {
+      "name": "LocalGPT-8.4.0-osx-x64-full.pkg",
+      "label": "macOS · Intel · 8.4.0",
+      "bytes": 292076153,
+      "sha256": "e63241b57a2b184291822a0e9896512aee7810682f66b21acdb9d4210b6b3258",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.4.0/LocalGPT-8.4.0-osx-x64-full.pkg"
+    },
+    {
+      "name": "LocalGPT-8.4.0-linux-x64-full.deb",
+      "label": "Ubuntu / Debian · x64 · 8.4.0",
+      "bytes": 538053492,
+      "sha256": "e15bf4dc596f530a4cb3accbad211930c9e52eee3590903ef318f07494a85cc7",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.4.0/LocalGPT-8.4.0-linux-x64-full.deb"
+    },
+    {
+      "name": "LocalGPT-8.4.0-linux-arm64-full.deb",
+      "label": "Ubuntu / Debian · ARM64 · 8.4.0",
+      "bytes": 528890804,
+      "sha256": "3d823e52111a7648ae9c62d4cff3c2570439b2a00b0872226221ebb9b1dc6702",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.4.0/LocalGPT-8.4.0-linux-arm64-full.deb"
+    }
+  ]
 }

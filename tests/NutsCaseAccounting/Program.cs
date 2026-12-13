@@ -8,6 +8,12 @@ if (args is ["--snapshot-direct" or "--check-direct-snapshot", var sourceDirecto
     return;
 }
 
+if (args is ["--learning-exchange", var exchangeFixture])
+{
+    await new LearningExchangeQualification().RunAsync(Path.GetFullPath(exchangeFixture));
+    return;
+}
+
 if (args is ["--check-stock-revision", ..])
 {
     if (args.Length != 4)
