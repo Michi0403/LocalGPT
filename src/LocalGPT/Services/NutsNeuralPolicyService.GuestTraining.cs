@@ -44,9 +44,9 @@ public sealed partial class NutsNeuralPolicyService
         if (spec.Families.Any(x => usedNames.Contains(new NutsTaskText(x.Id).Normalized) || usedPrompts.Contains(x.PromptSha256)))
             throw new InvalidOperationException("A registered training family or prompt already appeared in an experiment or Council.");
 
-        Append(db, "guest-training-plan:" + operation, key, "guest-training-plan",
-            new NutsGuestTrainingPlan(operation, scope, DateTimeOffset.UtcNow, spec));
-        return new { GuestTrainingPlanId = operation, FamilyCount = spec.Families.Count };
+        var plan = new NutsGuestTrainingPlan(operation, scope, DateTimeOffset.UtcNow, spec);
+        Append(db, "guest-training-plan:" + operation, key, "guest-training-plan", plan);
+        return new { GuestTrainingPlanId = operation, ContractSha256 = ranker.Hash(plan), FamilyCount = spec.Families.Count };
     }
 
     private NutsGuestTrainingPlan? FindGuestTrainingPlan(LocalGptMemoryDbContext db, Guid id)
@@ -55,18 +55,18 @@ public sealed partial class NutsNeuralPolicyService
         return plan is null ? null : Read<NutsGuestTrainingPlan>(plan);
     }
 
-    private string GuestEvidenceId(NutsSandboxBinding binding) =>
-        ranker.Hash(new { GuestEvaluator, binding.GuestRunId, binding.CouncilRunId, binding.SourceReceiptId });
+    private string GuestEvidenceId(NutsSandboxObservation receipt) => ranker.Hash(new { GuestEvaluator, receipt });
 
-    private void AddGuestVerdict(LocalGptMemoryDbContext db, NutsGuestTrainingPlan plan, NutsSandboxBinding binding,
+    private void AddGuestVerdict(LocalGptMemoryDbContext db, NutsGuestTrainingPlan plan, NutsSandboxObservation receipt,
         DateTimeOffset completed, bool passed)
     {
+        var binding = receipt.Binding;
         var commit = db.CouncilLearningEvidence.AsNoTracking().SingleOrDefault(x => x.Id == binding.SourceReceiptId);
         if (commit is null || commit.RunId != binding.CouncilRunId || !EqualDigest(commit.RelatedSourceSha256, binding.SourceSha256)) return;
         var scope = plan.Scope;
         db.CouncilLearningEvidence.Add(new()
         {
-            Id = GuestEvidenceId(binding), CandidateId = ranker.Hash(new { Scope = scope, commit.RouteKey, commit.ModelRevision }),
+            Id = GuestEvidenceId(receipt), CandidateId = ranker.Hash(new { Scope = scope, commit.RouteKey, commit.ModelRevision }),
             RunId = commit.RunId, ChatRunId = commit.ChatRunId, TeamKey = scope.TeamKey, Role = scope.Role,
             ProjectId = scope.ProjectId, ProjectRevisionId = scope.ProjectRevisionId, RouteKey = commit.RouteKey,
             ModelRevision = commit.ModelRevision, Phase = commit.Phase, Round = commit.Round, EvidenceKind = GuestEvidenceKind,
@@ -82,27 +82,35 @@ public sealed partial class NutsNeuralPolicyService
     {
         if (item.EvidenceKind != GuestEvidenceKind || item.Passed is not bool passed) return null;
         var claim = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Key == "claim:" + item.RunId);
-        if (claim is null || claim.Scope != ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId)) return null;
+        if (claim?.Kind != "claim" || claim.Scope != ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId) ||
+            !Issued(db, claim)) return null;
         var binding = Read<NutsSandboxBinding>(claim);
-        if (item.Id != GuestEvidenceId(binding) || !EqualDigest(item.SourceSha256, binding.SourceSha256)) return null;
+        if (binding.CouncilRunId != item.RunId || !EqualDigest(item.SourceSha256, binding.SourceSha256) ||
+            !EqualDigest(item.ExecutionConditionsSha256, binding.InputConditionsSha256)) return null;
         var effect = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Key == "effect:" + binding.GuestRunId &&
             x.Kind == "guest-training-effect" && x.Scope == claim.Scope);
-        if (effect is null) return null;
+        if (effect is null || effect.Sequence <= claim.Sequence || !Issued(db, effect)) return null;
         var observed = Read<NutsSandboxObservation>(effect);
-        if (observed.Binding != binding || observed.Passed != passed || observed.EvaluatorRevision != scope.EvaluatorRevision ||
-            observed.Status != "Completed" || observed.ExitCode != 0 || !ranker.IsDigest(observed.ObservedOutputSha256) ||
-            EqualDigest(observed.ObservedOutputSha256, binding.ExpectedOutputSha256) != passed) return null;
-        var commit = db.CouncilLearningEvidence.AsNoTracking().SingleOrDefault(x => x.Id == binding.SourceReceiptId);
-        if (commit is null || commit.RunId != item.RunId || commit.TeamKey != item.TeamKey || commit.Role != item.Role ||
-            commit.RouteKey != item.RouteKey || commit.ModelRevision != item.ModelRevision ||
-            !EqualDigest(commit.PromptSha256, item.PromptSha256) || !EqualDigest(commit.RelatedSourceSha256, binding.SourceSha256)) return null;
+        if (observed.Binding != binding || VerifiedGrade(observed) != passed || item.Id != GuestEvidenceId(observed) ||
+            observed.CompletedUtc?.UtcDateTime != item.ObservedUtc) return null;
         var plan = FindGuestTrainingPlan(db, binding.ExperimentId);
-        if (plan?.Scope != scope) return null;
-        if (plan.Specification.SourceSelection == TerminalDraftSource &&
-            (ReadTerminalDraftSource(db, claim.Scope, item.RunId) is not { } terminal ||
-             terminal.SourceReceiptId != binding.SourceReceiptId || !EqualDigest(terminal.SourceSha256, binding.SourceSha256))) return null;
-        var family = plan.Specification.Families.SingleOrDefault(x => EqualDigest(item.PromptSha256, x.PromptSha256) &&
-            EqualDigest(binding.ExpectedOutputSha256, x.ExpectedOutputSha256));
-        return family is null ? null : new(family, plan.Specification.SourceSelection);
+        if (plan?.Scope != scope || plan.Id != binding.ExperimentId || !ApprovedContract(db, claim.Scope, plan.Id, ranker.Hash(plan))) return null;
+        var spec = plan.Specification;
+        var family = spec.Families.SingleOrDefault(x => EqualDigest(item.PromptSha256, x.PromptSha256));
+        if (family is null) return null;
+        var selection = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Scope == claim.Scope &&
+            x.Kind == "selection" && x.Key == $"selection:{item.RunId}:{claim.Scope}");
+        if (selection is null || selection.Sequence >= claim.Sequence || !Issued(db, selection)) return null;
+        var choice = Read<NutsPolicySelection>(selection);
+        if (choice.TrialId != null || choice.TrainingPlanId != plan.Id || choice.StartedUtc < plan.RegisteredUtc ||
+            choice.Revision != Baseline || !EqualDigest(choice.ConditionsSha256, spec.ConditionsSha256) ||
+            !EqualDigest(choice.PromptSha256, item.PromptSha256) || choice.Selected is not [var route] ||
+            route.RouteKey != item.RouteKey || route.ModelRevision != item.ModelRevision) return null;
+        var commit = db.CouncilLearningEvidence.AsNoTracking().SingleOrDefault(x => x.Id == binding.SourceReceiptId);
+        var draft = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Scope == claim.Scope &&
+            x.Kind == "draft-project" && x.Key == "draft-project:" + item.RunId);
+        var contract = new GuestContract(scope, spec.SandboxProviderId, spec.Runtime, spec.LanguageKey, family.ExpectedOutputSha256, spec.SourceSelection);
+        return MatchesSource(choice, contract, binding, commit, draft == null ? null : Read<NutsDraftProjectBinding>(draft),
+            ReadTerminalDraftSource(db, claim.Scope, item.RunId)) ? new(family, spec.SourceSelection) : null;
     }
 }

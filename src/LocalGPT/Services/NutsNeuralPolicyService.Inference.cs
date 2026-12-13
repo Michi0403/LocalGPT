@@ -6,6 +6,8 @@ namespace LocalGPT.Services;
 
 public sealed partial class NutsNeuralPolicyService
 {
+    private readonly CheckedGuestProtocol guestProtocol = new();
+
     internal (IReadOnlyList<string> Models, string Reason) Select(MultiModelCouncilRequest request,
         MultiModelCouncilResult result, OrganicCouncilTeamDefinition team, string role,
         IReadOnlyList<string> pool, IReadOnlyList<string> baseline)
@@ -60,21 +62,30 @@ public sealed partial class NutsNeuralPolicyService
         int repetition = 0;
         IReadOnlyDictionary<string, double> scores = new Dictionary<string, double>();
         var record = Latest(db, scope, "decision");
-        if (record != null)
+        if (record != null && !Issued(db, record))
+            reason = "The policy decision cannot be verified in this profile";
+        else if (record != null)
         {
             var state = Read<NutsPolicyDecision>(record);
             reason = state.Action == "rollback" ? "Rolled back" : "Changed execution conditions";
-            if (EqualDigest(state.ConditionsSha256, conditions) && state.Action != "rollback")
+            if (EqualDigest(state.ConditionsSha256, conditions) && state.Action is "activate" or "freeze")
             {
                 var trial = Read<NutsPolicyTrial>(db.NutsNeuralRecords.Single(x => x.Key == "trial:" + state.TrialId));
                 var policy = LoadPolicy(db, trial.Manifest.CandidateRevision);
                 reason = "Training source or eligible route revisions changed";
-                if (routes.Length == policy.Routes.Count && routes.ToHashSet().SetEquals(policy.Routes) && CurrentProvenance(db, policy))
+                if (state.TrialId == trial.Manifest.Id && ApprovedContract(db, scope, state.TrialId, ranker.Hash(trial)) &&
+                    routes.Length == policy.Routes.Count && routes.ToHashSet().SetEquals(policy.Routes) && CurrentProvenance(db, policy))
                 {
                     if (state.Action == "activate")
                     {
-                        revision = state.Policy;
-                        reason = "Qualified policy active";
+                        reason = "Qualification evidence changed or is incomplete";
+                        if (state.Policy == trial.Manifest.CandidateRevision &&
+                            ranker.IsDigest(state.EvidenceSha256) &&
+                            AuditTrial(db, scope, trial, policy, CancellationToken.None).EvidenceSha256 == state.EvidenceSha256)
+                        {
+                            revision = state.Policy;
+                            reason = "Qualified policy active";
+                        }
                     }
                     else
                     {
@@ -160,9 +171,14 @@ public sealed partial class NutsNeuralPolicyService
     internal void ObserveSandbox(SessionSandboxRunSnapshot guest)
     {
         // A reviewed revision cannot stand in for the trial's original committed source.
-        if (guest.GuestExecution?.Previous is not null) return;
+        if (guest.GuestExecution?.Previous is not null || guest.RunId == Guid.Empty || guest.SessionId == Guid.Empty) return;
         if (!learning.Enabled || guest.OutputEvaluatorRevision != SessionSandboxRunSnapshot.StdoutEvaluatorRevision ||
             !ranker.IsDigest(guest.ExpectedOutputSha256) || !ranker.IsDigest(guest.SourceSha256)) return;
+        if (guest.ProviderId == "hyperlight-unikraft" &&
+            (guest.GuestExecution is not { } execution || execution.Decision != guestProtocol.DecideGuest(guest) ||
+             execution.Attempt != guestProtocol.GuestAttempt(guest, guest.RunId))) return;
+        var launch = new NutsGuestLaunch(guest.ProjectId, guest.ProviderId, guest.LanguageKey, guest.Runtime,
+            guest.StartedUtc, guest.GuestExecution?.Decision.Contract.InputSha256);
         using var db = database.CreateDbContext();
         using var transaction = db.Database.BeginTransaction();
         if (guest.Status == "Queued")
@@ -186,9 +202,10 @@ public sealed partial class NutsNeuralPolicyService
             var outputRevision = draft?.OutputRevisionId ?? origin.ProjectRevisionId;
             if (guest.ProjectId != outputProject) return;
             var commits = CommittedSources(db, selection, origin, outputProject, outputRevision);
+            NutsTerminalSource? terminal = null;
             if (contract.SourceSelection == TerminalDraftSource)
             {
-                var terminal = ReadTerminalDraftSource(db, scope, selection.RunId);
+                terminal = ReadTerminalDraftSource(db, scope, selection.RunId);
                 if (terminal is null || terminal.ProjectId != outputProject || terminal.ProjectRevisionId != outputRevision ||
                     terminal.SealedUtc >= guest.StartedUtc || !EqualDigest(terminal.SourceSha256, guest.SourceSha256)) return;
                 commits = commits.Where(x => x.Id == terminal.SourceReceiptId);
@@ -196,30 +213,37 @@ public sealed partial class NutsNeuralPolicyService
             // The original contract requires one committed source. The terminal contract requires one sealed receipt.
             if (commits.ToArray() is not [var commit] || !EqualDigest(commit.PromptSha256, selection.PromptSha256) ||
                 !ranker.IsDigest(commit.ExecutionConditionsSha256) || !EqualDigest(commit.RelatedSourceSha256, guest.SourceSha256) ||
-                commit.ObservedUtc > guest.StartedUtc.UtcDateTime) return;
+                commit.ObservedUtc < selection.StartedUtc.UtcDateTime || commit.ObservedUtc > guest.StartedUtc.UtcDateTime) return;
             var key = "claim:" + selection.RunId;
             if (db.NutsNeuralRecords.Any(x => x.Key == key)) return;
             Append(db, key, scope, "claim", new NutsSandboxBinding(guest.RunId, selection.RunId, experiment,
-                commit.Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commit.ExecutionConditionsSha256!, draft));
+                commit.Id, guest.SourceSha256, guest.ExpectedOutputSha256!, commit.ExecutionConditionsSha256!, draft)
+            {
+                Launch = launch,
+                ProvenanceSha256 = GuestProvenance(selection, commit, draft, terminal, launch)
+            });
         }
         else
         {
             var claim = db.NutsNeuralRecords.AsNoTracking().SingleOrDefault(x => x.Key == "claim:" + guest.SessionId);
-            if (claim == null || !guest.CompletedUtc.HasValue) return;
+            if (claim?.Kind != "claim" || !Issued(db, claim) || !guest.CompletedUtc.HasValue || guest.CompletedUtc < guest.StartedUtc) return;
             var binding = Read<NutsSandboxBinding>(claim);
-            if (binding.GuestRunId != guest.RunId || !EqualDigest(binding.SourceSha256, guest.SourceSha256) ||
+            if (binding.CouncilRunId != guest.SessionId || binding.Launch != launch ||
+                binding.GuestRunId != guest.RunId || !EqualDigest(binding.SourceSha256, guest.SourceSha256) ||
                 !EqualDigest(binding.ExpectedOutputSha256, guest.ExpectedOutputSha256) ||
                 db.NutsNeuralRecords.Any(x => x.Key == "effect:" + guest.RunId)) return;
             var plan = FindGuestTrainingPlan(db, binding.ExperimentId);
-            Append(db, "effect:" + guest.RunId, claim.Scope, plan == null ? "effect" : "guest-training-effect", new NutsSandboxObservation(binding,
+            var observed = new NutsSandboxObservation(binding,
                 guest.ObservedOutputSha256, guest.OutputEvaluatorRevision!, guest.Status, guest.ExitCode, guest.OutputMatchesExpected)
             {
                 RuntimeIdentity = guest.RuntimeIdentity,
                 Outcome = guest.Outcome,
-                OutcomeEvaluatorRevision = guest.OutcomeEvaluatorRevision
-            });
-            if (plan != null && guest.OutputMatchesExpected is bool passed)
-                AddGuestVerdict(db, plan, binding, guest.CompletedUtc.Value, passed);
+                OutcomeEvaluatorRevision = guest.OutcomeEvaluatorRevision,
+                CompletedUtc = guest.CompletedUtc
+            };
+            Append(db, "effect:" + guest.RunId, claim.Scope, plan == null ? "effect" : "guest-training-effect", observed);
+            if (plan != null && VerifiedGrade(observed) is bool passed)
+                AddGuestVerdict(db, plan, observed, guest.CompletedUtc.Value, passed);
         }
         db.SaveChanges();
         transaction.Commit();

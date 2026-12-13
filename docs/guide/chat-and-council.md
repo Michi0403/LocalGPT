@@ -216,6 +216,16 @@ Open **Council learning candidates** in Chat. Filter by model, role, team, evalu
 
 For a neural policy trial, open DX Functions and select `localgpt.nuts.policy`. Review the team, role, project revision, evaluator, training and validation families before approving training. The resulting revision identifies the trained parameters. Freeze the held-out comparison and its executable output expectations before running either arm. Use **assess** to inspect coverage and the measured gain. Activation requires a separate approval for a qualifying trial. Rollback records the prior policy choice. For an incomplete or failed comparison, keep the results with the candidate.
 
+### Checking a guest trial
+
+In DX Functions, open `localgpt.nuts.inspect` with the original scope, `trialId` and page zero. Each page lists up to 50 family contracts and up to 50 Council choices independently. Use `ChoiceCount` to find the last page of attempts. Match the Council run ID to the source receipt, original guest run, runtime identity and completion time. A later guided revision has its own history and cannot change the first grade.
+
+- `ContractCurrent` indicates whether this profile can verify the frozen contract. Preserve its Data Protection keys along with the application profile. Older evidence without protected records remains historical.
+- `JoinedGuestRuns` counts verified measurements before paired input checks. A missing grade is unmeasured. A verified output mismatch counts as a failure. Review unmatched records and any runtime change before comparing arms.
+- Use **assess** for comparable runs, controls and gain. A complete evidence digest identifies the records used for review. It grants no permission to activate a candidate.
+
+New Councils return to configured routing if an activated trial loses its evidence. Restore the original profile and keys to recheck the same approval, or use **rollback** to close the trial. A new comparison requires fresh families and approval.
+
 ## Reading MLX adapter results
 
 For a new MLX text training attempt, compare `baseline_eval_loss` and `eval_loss` in the output’s `metrics.json`. These measure the base model and the reloaded adapter on the same validation examples. Lower loss means the model gave the reference tokens higher probability on average when supplied with the correct preceding tokens. Longer completions contribute more targets. The score includes the chat template’s closing tokens and excludes the prompt and padding.

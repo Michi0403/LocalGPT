@@ -1,7 +1,7 @@
-# LocalGPT 8.5.2 test candidate
+# LocalGPT 8.5.3 test candidate
 
-When a Hyperlight snippet runs but prints the wrong result, Chat can ask a selected Council member to draft a revision. The author sees your task and original snippet with general feedback. The saved stdout check stays private. Review the proposed code and explicitly submit it for the remaining attempt.
+NUTS now verifies which Council choice, committed source and guest launch produced each measured result. Trial inspection shows the original attempts in pages of 50. If the protected evidence changes or becomes unavailable, new Councils fall back to configured routing.
 
-The full NUTS comparison is in progress. Independent learned-routing gains and signed trained-media delivery on the installed pair remain open.
+The installed benchmark continues separately. The three-strategy comparison and independent learned-routing gains remain open.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.5.2.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Guest revisions](docs/reference/session-hyperlight-sandboxes.md#request-a-council-draft-in-chat)
+[Changes](maintenance/changelogs/CHANGELOG-v8.5.3.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Reviewing Council learning](docs/guide/chat-and-council.md#reviewing-council-learning)

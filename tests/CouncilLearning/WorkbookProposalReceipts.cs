@@ -118,7 +118,7 @@ internal static class WorkbookProposalReceipts
                 throw new InvalidDataException("Typed cell and envelope evidence were lost, conflated or misattributed.");
             cellDataset.Add(new(cells.Id, family, index == 2));
         }
-        var training = new NutsNeuralPolicyService(factory, learning, new NutsNeuralRanker(), new NutsTransferEvaluation());
+        var training = new NutsNeuralPolicyService(factory, learning, new NutsNeuralRanker(), new NutsTransferEvaluation(), new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
         using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
         var jsonType = typeof(NutsNeuralPolicyService).Assembly.GetType("LocalGPT.Services.Helpers.DxAiFunctionJsonService", true)!;
         var json = (IDxAiFunctionJsonService)ActivatorUtilities.CreateInstance(services, jsonType);
@@ -203,7 +203,7 @@ internal static class WorkbookProposalReceipts
                 original.RelatedSourceSha256 = new string('B', 64);
                 await db.SaveChangesAsync();
                 var reopened = new NutsNeuralInspectFunction(new NutsNeuralPolicyService(factory, learning,
-                    new NutsNeuralRanker(), new NutsTransferEvaluation()), json);
+                    new NutsNeuralRanker(), new NutsTransferEvaluation(), new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()), json);
                 var stale = await reopened.InvokeAsync(new()
                 {
                     Parameters = JsonSerializer.SerializeToElement(new { scope = target, policy = value.GetProperty("Revision") }, options)

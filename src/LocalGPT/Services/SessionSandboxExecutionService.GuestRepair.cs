@@ -5,11 +5,12 @@ using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Services;
 
-public sealed partial class SessionSandboxExecutionService
+// The issuer and the learning journal must agree on the exact frozen contract and attempt.
+internal sealed class CheckedGuestProtocol
 {
-    private const string GuestPolicy = "acorn/checked-guest-v1";
+    internal const string GuestPolicy = "acorn/checked-guest-v1";
 
-    private AcornDecision DecideGuest(SessionSandboxRunSnapshot original)
+    internal AcornDecision DecideGuest(SessionSandboxRunSnapshot original)
     {
         var binding = JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -22,8 +23,17 @@ public sealed partial class SessionSandboxExecutionService
             "Check complete stdout. Allow one separately approved source revision after a measured mismatch.", contract, 2);
     }
 
+    internal ZergAttempt GuestAttempt(SessionSandboxRunSnapshot run, Guid decisionId) =>
+        new(run.RunId, decisionId, null, run.OutputMatchesExpected.HasValue ? "stdout" : "execution",
+            run.Outcome?.ToString() ?? run.Status, run.StartedUtc, run.CompletedUtc);
+}
+
+public sealed partial class SessionSandboxExecutionService
+{
+    private readonly CheckedGuestProtocol guestProtocol = new();
+
     private Guid RepairId(Guid original) =>
-        new(SHA256.HashData(Encoding.UTF8.GetBytes($"{GuestPolicy}/repair/{original:D}")).AsSpan(0, 16));
+        new(SHA256.HashData(Encoding.UTF8.GetBytes($"{CheckedGuestProtocol.GuestPolicy}/repair/{original:D}")).AsSpan(0, 16));
 
     private string? GetRepairGuidance(SessionSandboxRunSnapshot original)
     {
@@ -33,8 +43,8 @@ public sealed partial class SessionSandboxExecutionService
                 OutcomeEvaluatorRevision: SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
                 OutputMatchesExpected: false, StandardOutput: not null, SourceSha256.Length: 64, ExpectedOutputSha256.Length: 64,
                 ObservedOutputSha256.Length: 64, RuntimeIdentity: { GuestImageSha256.Length: 64, LauncherSha256.Length: 64 },
-                GuestExecution: { Previous: null, Decision.PolicyRevision: GuestPolicy } execution
-            } || execution.Decision != DecideGuest(original) || execution.Attempt != GuestAttempt(original, original.RunId) ||
+                GuestExecution: { Previous: null, Decision.PolicyRevision: CheckedGuestProtocol.GuestPolicy } execution
+            } || execution.Decision != guestProtocol.DecideGuest(original) || execution.Attempt != guestProtocol.GuestAttempt(original, original.RunId) ||
             runs.ContainsKey(RepairId(original.RunId)))
             return null;
 
@@ -63,7 +73,7 @@ public sealed partial class SessionSandboxExecutionService
             throw new InvalidOperationException("Revise the source before submitting the repair.");
 
         var origin = original.GuestExecution!;
-        return new(origin.Decision, GuestAttempt(submitted, origin.Decision.Id),
+        return new(origin.Decision, guestProtocol.GuestAttempt(submitted, origin.Decision.Id),
             new(origin.Attempt, original.SourceSha256, original.ObservedOutputSha256!, original.RuntimeIdentity!));
     }
 
@@ -72,7 +82,7 @@ public sealed partial class SessionSandboxExecutionService
         if (repairOf is not { } originalId)
             return submitted.ExpectedOutputSha256 is null || submitted.ProviderId != "hyperlight-unikraft"
                 ? submitted
-                : submitted with { GuestExecution = new(DecideGuest(submitted), GuestAttempt(submitted, submitted.RunId)) };
+                : submitted with { GuestExecution = new(guestProtocol.DecideGuest(submitted), guestProtocol.GuestAttempt(submitted, submitted.RunId)) };
 
         if (!runs.TryGetValue(originalId, out var state))
             throw new InvalidOperationException("The original guest run is unavailable. Start a new check.");
@@ -86,13 +96,9 @@ public sealed partial class SessionSandboxExecutionService
         };
     }
 
-    private ZergAttempt GuestAttempt(SessionSandboxRunSnapshot run, Guid decisionId) =>
-        new(run.RunId, decisionId, null, run.OutputMatchesExpected.HasValue ? "stdout" : "execution",
-            run.Outcome?.ToString() ?? run.Status, run.StartedUtc, run.CompletedUtc);
-
     private SessionSandboxRunSnapshot UpdateGuestAttempt(SessionSandboxRunSnapshot item) =>
         item.GuestExecution is not { } execution ? item : item with
         {
-            GuestExecution = execution with { Attempt = GuestAttempt(item, execution.Decision.Id) }
+            GuestExecution = execution with { Attempt = guestProtocol.GuestAttempt(item, execution.Decision.Id) }
         };
 }

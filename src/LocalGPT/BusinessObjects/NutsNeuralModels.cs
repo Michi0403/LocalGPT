@@ -52,7 +52,11 @@ public sealed record NutsTrialSpecification(string ConditionsSha256, double Mini
     public string? SourceSelection { get; init; }
 }
 internal sealed record NutsPolicyTrial(NutsTransferManifest Manifest, NutsTrialSpecification Specification);
-internal sealed record NutsPolicyDecision(string Policy, string Previous, Guid TrialId, string ConditionsSha256, string Action);
+internal sealed record NutsPolicyDecision(string Policy, string Previous, Guid TrialId, string ConditionsSha256, string Action)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? EvidenceSha256 { get; init; }
+}
 internal sealed record NutsPolicySelection(Guid RunId, DateTimeOffset StartedUtc, string ConditionsSha256, string PromptSha256,
     string Revision, IReadOnlyList<NutsRouteRevision> Selected, IReadOnlyList<string> Baseline,
     IReadOnlyDictionary<string, double> Scores, Guid? TrialId, string? Family, int Repetition, bool Candidate,
@@ -69,15 +73,22 @@ internal sealed record NutsDraftProjectBinding(Guid CouncilRunId,
 internal sealed record NutsTerminalSource(Guid ReviewId, Guid ProjectId, Guid ProjectRevisionId, string RelativePath,
     Guid AssignmentId, string SourceReceiptId, string SourceSha256, bool ArchivedForRepair, DateTimeOffset SealedUtc);
 internal sealed record NutsPlanningInput(Guid CouncilRunId, Guid TrialId, string InputSha256, string OtherRolesSha256);
+internal sealed record NutsGuestLaunch(Guid? ProjectId, string ProviderId, string LanguageKey, string Runtime,
+    DateTimeOffset StartedUtc, string? CheckedContractSha256);
 internal sealed record NutsSandboxBinding(Guid GuestRunId, Guid CouncilRunId,
     [property: System.Text.Json.Serialization.JsonPropertyName("TrialId")] Guid ExperimentId, string SourceReceiptId,
-    string SourceSha256, string ExpectedOutputSha256, string InputConditionsSha256, NutsDraftProjectBinding? DraftProject = null);
+    string SourceSha256, string ExpectedOutputSha256, string InputConditionsSha256, NutsDraftProjectBinding? DraftProject = null)
+{
+    public NutsGuestLaunch? Launch { get; init; }
+    public string? ProvenanceSha256 { get; init; }
+}
 internal sealed record NutsSandboxObservation(NutsSandboxBinding Binding, string? ObservedOutputSha256,
     string EvaluatorRevision, string Status, int? ExitCode, bool? Passed)
 {
     public SessionSandboxRuntimeIdentity? RuntimeIdentity { get; init; }
     public SessionSandboxOutcomeKind? Outcome { get; init; }
     public string? OutcomeEvaluatorRevision { get; init; }
+    public DateTimeOffset? CompletedUtc { get; init; }
 }
 internal sealed record NutsGuestTrainingPlan(Guid Id, NutsPolicyScope Scope, DateTimeOffset RegisteredUtc,
     NutsGuestTrainingSpecification Specification);

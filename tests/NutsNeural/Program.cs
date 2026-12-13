@@ -1,22 +1,28 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 // Test-only event fixtures exercise the application service/EF journal. They measure no Council or guest capability.
 var plannerComparison = args.Contains("--planner-comparison", StringComparer.Ordinal);
+var nativeGuest = args is ["--native-guest-proof"];
+var mixedRuntime = args is ["--mixed-runtime"];
 var path = Path.Combine(Path.GetTempPath(), $"codex-testing-nuts-{Guid.NewGuid():N}.sqlite");
+var keyDirectory = Directory.CreateTempSubdirectory("nuts-issuer-");
 try
 {
     var factory = new TestFactory(path);
     using (var creation = factory.CreateDbContext()) creation.Database.EnsureCreated();
     var runtime = DispatchProxy.Create<ILocalGptRuntimePolicyDataService, TestRuntime>();
     var evidence = new CouncilLearningCandidateService(factory, runtime, NullLogger<CouncilLearningCandidateService>.Instance);
-    NutsNeuralPolicyService Open() => new(factory, evidence, new NutsNeuralRanker(), new NutsTransferEvaluation());
+    NutsNeuralPolicyService Open() => new(factory, evidence, new NutsNeuralRanker(), new NutsTransferEvaluation(), DataProtectionProvider.Create(keyDirectory));
     var policies = Open();
     var json = DispatchProxy.Create<IDxAiFunctionJsonService, TestJson>();
     var scope = new NutsPolicyScope("Codex testing", "Author", Guid.NewGuid(), Guid.NewGuid(), "council.source-manifest.json", "1");
@@ -128,6 +134,17 @@ try
             lastResult, team, scope.Role, routes, new[] { routes[baselineRoute] }])!;
     }
     void Issue(SessionSandboxRunSnapshot packet) => sandboxMethod.Invoke(policies, [packet]);
+    SessionSandboxRunSnapshot Checked(SessionSandboxRunSnapshot packet)
+    {
+        if (packet.ProviderId != "hyperlight-unikraft") return packet;
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var service = typeof(SessionSandboxExecutionService).Assembly.GetType("LocalGPT.Services.CheckedGuestProtocol")!;
+        var protocol = Activator.CreateInstance(service);
+        var decision = (AcornDecision)service.GetMethod("DecideGuest", flags)!.Invoke(protocol, [packet])!;
+        var attempt = (ZergAttempt)service.GetMethod("GuestAttempt", flags)!.Invoke(protocol, [packet, packet.RunId])!;
+        return packet with { GuestExecution = new(decision, attempt) };
+    }
+    var fixtureRuntime = new SessionSandboxRuntimeIdentity("0.19.1", Digest("guest image"), Digest("guest launcher"));
     var probe = Guid.NewGuid();
     Select(probe, "Settings only");
     string conditions;
@@ -136,7 +153,10 @@ try
             .GetProperty("ConditionsSha256").GetString()!;
     var families = Enumerable.Range(0,51).Select(i => new NutsFunctionalFamily("held-" + i, Digest("task " + i),
         i == 50, Digest("expected " + i))).ToArray();
-    var trial = new NutsTrialSpecification(conditions, .25, 3, "fixture-issuer", "fixture-language", "fixture-runtime", families)
+    string ExactHash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    if (nativeGuest) families[0] = families[0] with { ExpectedOutputSha256 = ExactHash("20") };
+    var trial = new NutsTrialSpecification(conditions, .25, 3, plannerComparison || nativeGuest ? "hyperlight-unikraft" : "fixture-issuer",
+        nativeGuest ? "hyperlight-python" : "fixture-language", nativeGuest ? "python" : "fixture-runtime", families)
         { Comparison = plannerComparison ? "source-planning-input-v1" : null };
     var trialId = Guid.NewGuid();
     var freeze = new { action = "freeze", scope, policy = candidate, trial };
@@ -165,6 +185,84 @@ try
     request.IncludeMemory = true;
     using (var db = factory.CreateDbContext())
         Check(db.NutsNeuralRecords.Count(x => x.Kind == "selection") == 1, "Opt-out was journaled.");
+
+    if (nativeGuest)
+    {
+        // Only the role choice and source commit are fixtures. The live issuer owns both transitions,
+        // including the ACORN contract, ZERG attempt, image and launcher identity and complete stdout.
+        IPlatformRuntimeService platform = OperatingSystem.IsWindows()
+            ? new WindowsPlatformRuntimeService() : new UnixPlatformRuntimeService();
+        var provider = new HyperlightUnikraftSessionSandboxProvider(platform);
+        var constructor = typeof(SessionSandboxExecutionService).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single(candidate => candidate.GetParameters().Length == 5);
+        var storage = Path.Combine(keyDirectory.FullName, "sandbox");
+        async Task<SessionSandboxRunSnapshot> Execute(Guid run, string source, string? expected, Guid? repair = null)
+        {
+            using var host = (SessionSandboxExecutionService)constructor.Invoke(
+                [new ISessionSandboxExecutionProvider[] { provider }, NullLogger<SessionSandboxExecutionService>.Instance, platform, policies, storage]);
+            var result = host.Start(new(run, run, scope.ProjectId, trial.LanguageKey, source, UserConfirmed: true)
+                { ExpectedStandardOutput = expected, RepairOfRunId = repair });
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(145));
+            while (result.CompletedUtc == null)
+            {
+                await Task.Delay(50, deadline.Token);
+                result = host.ListRuns(run).Single(x => x.RunId == result.RunId);
+            }
+            await host.StopAsync(deadline.Token);
+            Check(result.RuntimeIdentity != null && result.OutputMatchesExpected.HasValue,
+                $"Native guest was unmeasured ({result.Outcome}).");
+            return result;
+        }
+        async Task<SessionSandboxRunSnapshot> FirstAttempt(string prompt, int baselineIndex, string source, string expected)
+        {
+            var run = Guid.NewGuid();
+            var chosen = Select(run, prompt, baselineIndex);
+            var index = Array.IndexOf(routes, chosen.Models.Single());
+            var commit = Source("native-" + run, run, index, null, prompt);
+            commit.EvidenceKind = "CommittedSource";
+            commit.Evaluator = "council.source.commit";
+            commit.RelatedRouteKey = routes[index];
+            commit.RelatedSourceSha256 = ExactHash(source);
+            commit.ExecutionConditionsSha256 = Digest("inputs " + prompt);
+            Persist(commit);
+            return await Execute(run, source, expected);
+        }
+        const string correct = "print(sum([9, 8, 3]))";
+        var miss = await FirstAttempt("task 0", 1, "print(sum([9, -4, 8, 3]))", "20");
+        policies = Open();
+        var repair = await Execute(miss.SessionId, correct, null, miss.RunId);
+        var hit = await FirstAttempt("task 0", 1, correct, "20");
+        policies = Open();
+        var page = await Inspect(new { scope, trialId });
+        var joined = page.GetProperty("GuestEvidence").EnumerateArray().ToArray();
+        Check(repair.GuestExecution?.Previous?.Attempt.Id == miss.RunId && repair.OutputMatchesExpected == true &&
+            page.GetProperty("JoinedGuestRuns").GetInt32() == 2 && joined.Length == 2 &&
+            joined[0].GetProperty("GuestRunId").GetGuid() == miss.RunId && !joined[0].GetProperty("Passed").GetBoolean() &&
+            joined[1].GetProperty("GuestRunId").GetGuid() == hit.RunId && joined[1].GetProperty("Passed").GetBoolean(),
+            "The original measurements changed after restart or the revision was credited.");
+        var interim = Value(await Act(new { action = "assess", scope, trialId }));
+        Check(interim.GetProperty("Evaluation").GetProperty("AssessedRuns").GetInt32() == 2 &&
+            !interim.GetProperty("Activated").GetBoolean(), "A partial comparison changed activation.");
+        Value(await Act(new { action = "rollback", scope, trialId }));
+        var development = scope with { Evaluator = "council.guest.stdout", EvaluatorRevision = SessionSandboxRunSnapshot.StdoutEvaluatorRevision };
+        var developmentFamilies = Enumerable.Range(1, 3).Select(i => new NutsGuestTrainingFamily("native-" + i,
+            Digest("native fixture " + i), i == 3, ExactHash((i * 2).ToString()))).ToArray();
+        var plan = new NutsGuestTrainingSpecification(conditions, trial.SandboxProviderId, trial.LanguageKey, trial.Runtime, developmentFamilies);
+        Value(await Act(new { action = "register-guest-training", scope = development, guestTraining = plan }));
+        for (int i = 1; i <= 3; i++)
+            await FirstAttempt("native fixture " + i, i % 2, i == 2 ? "print(2)" : $"print({i} * 2)", (i * 2).ToString());
+        policies = Open();
+        var nativeRows = (await Inspect(new { scope = development })).GetProperty("AdmissionCandidates").EnumerateArray()
+            .Select(x => new NutsDatasetSelection(x.GetProperty("Id").GetString()!, x.GetProperty("Family").GetString()!,
+                x.GetProperty("Validation").GetBoolean())).ToArray();
+        Check(nativeRows.Length == 3, "The three isolated training receipts were not recovered.");
+        var trained = Value(await Act(new { action = "train", scope = development, recipe, dataset = nativeRows }));
+        policies = Open();
+        Check((await Inspect(new { scope = development, policy = trained.GetProperty("Revision").GetString() }))
+            .GetProperty("ProvenanceCurrent").GetBoolean(), "Native guest training provenance was lost.");
+        Console.WriteLine("PASS six native Hyperlight runs with fixture Council sources: two original grades, one separate repair, three development grades, isolated training and reload.");
+        return;
+    }
 
     for (int family = 0; family < families.Length; family++)
     {
@@ -219,6 +317,7 @@ try
                 StartedUtc = DateTimeOffset.UtcNow, SourceSha256 = commit.RelatedSourceSha256,
                 ExpectedOutputSha256 = families[family].ExpectedOutputSha256, OutputEvaluatorRevision = SessionSandboxRunSnapshot.StdoutEvaluatorRevision
             };
+            queue = Checked(queue);
             if (output != null)
             {
                 void Bind(CodeGenerationDraftProgress target) => draftMethod.Invoke(policies, [request, lastResult, team.Key, target]);
@@ -253,6 +352,8 @@ try
             }
             if (family == 0 && slot == 0)
             {
+                if (plannerComparison)
+                    Issue(queue with { GuestExecution = null });
                 Issue(queue with { RunId = Guid.NewGuid(), SourceSha256 = Digest("unrelated") });
                 Issue(queue with { RunId = Guid.NewGuid(), ExpectedOutputSha256 = Digest("oracle chosen after generation") });
                 // Even if a later edit matches a committed file, it cannot become the trial's first attempt.
@@ -274,13 +375,24 @@ try
             Issue(queue);
             var terminal = queue with { Status = "Completed", CompletedUtc = DateTimeOffset.UtcNow, ExitCode = 0,
                 ObservedOutputSha256 = index == 0 || families[family].NegativeControl ? queue.ExpectedOutputSha256 : Digest("incorrect") };
-            var identity = new SessionSandboxRuntimeIdentity("0.19.1", Digest("guest image"), Digest("guest launcher"));
+            var identity = mixedRuntime && family == 0 && slot == 1
+                ? fixtureRuntime with { GuestImageSha256 = Digest("another verified image") } : fixtureRuntime;
             terminal = terminal with
             {
                 RuntimeIdentity = identity,
                 Outcome = terminal.OutputMatchesExpected == true ? SessionSandboxOutcomeKind.Verified : SessionSandboxOutcomeKind.OutputMismatch,
                 OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision
             };
+            terminal = Checked(terminal);
+            if (family == 0 && slot == 0)
+            {
+                Issue(Checked(terminal with { StartedUtc = queue.StartedUtc.AddSeconds(-1) }));
+                Issue(Checked(terminal with { Runtime = "different-runtime" }));
+                Issue(Checked(terminal with { CompletedUtc = queue.StartedUtc.AddSeconds(-1) }));
+                if (plannerComparison) Issue(terminal with { GuestExecution = queue.GuestExecution });
+                using var db = factory.CreateDbContext();
+                Check(!db.NutsNeuralRecords.Any(x => x.Kind == "effect"), "A different launch completed an existing claim.");
+            }
             Issue(terminal);
             Issue(terminal with { RuntimeIdentity = identity with { GuestImageSha256 = Digest("changed guest image") } });
             using (var db = factory.CreateDbContext())
@@ -305,6 +417,14 @@ try
             }
             if (family == 15 && slot == 0) policies = Open();
         }
+    }
+    if (mixedRuntime)
+    {
+        var result = Value(await Act(new { action = "activate", scope, trialId }));
+        Check(result.GetProperty("RuntimeChanged").GetBoolean() && result.GetProperty("JoinedGuestRuns").GetInt32() == 0 &&
+            !result.GetProperty("Activated").GetBoolean(), "A trial combined measurements from different guest images.");
+        Console.WriteLine("PASS mixed runtime identities blocked qualification of 306 otherwise valid fixture observations.");
+        return;
     }
     // Introduce wire-input drift on one synthetic arm, then restore the unchanged positive control fixture.
     using (var db = factory.CreateDbContext())
@@ -339,12 +459,99 @@ try
         fixture.Payload = original;
         await db.SaveChangesAsync();
     }
+    var lastPage = await Inspect(new { scope, trialId, page = 6 });
+    Check(lastPage.GetProperty("JoinedGuestRuns").GetInt32() == 306 &&
+        lastPage.GetProperty("GuestEvidence").GetArrayLength() == 6 &&
+        !lastPage.GetProperty("GuestEvidence").GetRawText().Contains("ObservedOutputSha256"),
+        "The joined trial was incomplete or disclosed observed answers.");
+    using (var db = factory.CreateDbContext())
+    {
+        var fixture = db.NutsNeuralRecords.First(x => x.Kind == "effect");
+        var binding = JsonDocument.Parse(fixture.Payload).RootElement.GetProperty("Binding");
+        var run = binding.GetProperty("CouncilRunId").GetGuid();
+        var claim = db.NutsNeuralRecords.Single(x => x.Key == "claim:" + run);
+        var selection = db.NutsNeuralRecords.Single(x => x.Key == $"selection:{run}:{claim.Scope}");
+        var commit = db.CouncilLearningEvidence.Single(x => x.RunId == run && x.EvidenceKind == "CommittedSource");
+        async Task Reject(string reason)
+        {
+            await db.SaveChangesAsync();
+            policies = Open();
+            var result = Value(await Act(new { action = "activate", scope, trialId }));
+            Check(!result.GetProperty("Activated").GetBoolean() && !result.GetProperty("Evaluation").GetProperty("Qualified").GetBoolean()
+                && result.GetProperty("JoinedGuestRuns").GetInt32() < 306, "Accepted " + reason);
+        }
+        async Task Alter(NutsNeuralRecord row, string reason, Action<System.Text.Json.Nodes.JsonNode> edit)
+        {
+            var original = row.Payload;
+            var data = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+            edit(data);
+            row.Payload = data.ToJsonString();
+            await Reject(reason);
+            row.Payload = original;
+            await db.SaveChangesAsync();
+        }
+        await Alter(fixture, "a different claim", x => x["Binding"]!["SourceReceiptId"] = "unrelated");
+        await Alter(fixture, "a reversed grade", x => x["Passed"] = !x["Passed"]!.GetValue<bool>());
+        await Alter(fixture, "a missing observation", x => x["ObservedOutputSha256"] = null);
+        await Alter(fixture, "a truncated result", x => x["Outcome"] = (int)SessionSandboxOutcomeKind.OutputTruncated);
+        await Alter(fixture, "an older evaluator", x => x["OutcomeEvaluatorRevision"] = "outdated");
+        await Alter(fixture, "a substituted finish time", x => x["CompletedUtc"] = DateTimeOffset.UtcNow);
+        await Alter(fixture, "a missing finish time", x => x["CompletedUtc"] = null);
+        await Alter(fixture, "a runtime switch", x => x["RuntimeIdentity"]!["GuestImageSha256"] = Digest("other image"));
+        await Alter(fixture, "an unknown launcher", x => x["RuntimeIdentity"]!["LauncherSha256"] = null);
+        await Alter(selection, "a different route", x => x["Selected"]![0]!["ModelRevision"] = "stale");
+        await Alter(db.NutsNeuralRecords.Single(x => x.Kind == "trial"), "a changed frozen threshold",
+            x => x["Manifest"]!["MinimumGain"] = 0.1);
+        var proof = db.NutsNeuralRecords.Single(x => x.Key == "guest-proof:" + fixture.Key);
+        var originalProof = proof.Payload;
+        proof.Payload = db.NutsNeuralRecords.First(x => x.Key == "guest-proof:" + claim.Key).Payload;
+        await Reject("a proof for another journal entry");
+        proof.Payload = originalProof;
+        claim.Kind = "missing";
+        await Reject("a missing queue claim");
+        claim.Kind = "claim";
+        var originalSource = commit.RelatedSourceSha256;
+        commit.RelatedSourceSha256 = Digest("superseded");
+        await Reject("changed source bytes");
+        commit.RelatedSourceSha256 = originalSource;
+        var orphan = System.Text.Json.Nodes.JsonNode.Parse(fixture.Payload)!;
+        orphan["Binding"]!["CouncilRunId"] = Guid.NewGuid();
+        var extra = new NutsNeuralRecord { Key = "effect:" + Guid.NewGuid(), Scope = fixture.Scope, Kind = "effect", Payload = orphan.ToJsonString() };
+        db.NutsNeuralRecords.Add(extra);
+        await Reject("an unallocated guest effect");
+        db.NutsNeuralRecords.Remove(extra);
+        await db.SaveChangesAsync();
+    }
     var activated = Value(await Act(new { action = "activate", scope, trialId }));
     Check(activated.GetProperty("Activated").GetBoolean(), "The complete test-only comparison failed: " + activated);
     if (plannerComparison)
         Check(activated.GetProperty("PairsChangingModel").GetInt32() == 153, "Exact route changes were not counted.");
     policies = Open();
     Check(Select(Guid.NewGuid(), "Unseen future task").Models.Single() == routes[0], "Activated weights did not survive reloading.");
+    using (var db = factory.CreateDbContext())
+    {
+        var receipt = db.NutsNeuralRecords.First(x => x.Kind == "effect");
+        var original = receipt.Payload;
+        var changed = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        changed["CompletedUtc"] = DateTimeOffset.UtcNow;
+        receipt.Payload = changed.ToJsonString();
+        await db.SaveChangesAsync();
+        policies = Open();
+        Check(Select(Guid.NewGuid(), "Changed qualification").Models.Single() == routes[1],
+            "A different but internally consistent measurement replaced the activated comparison.");
+        receipt.Payload = "{";
+        await db.SaveChangesAsync();
+        Check(Select(Guid.NewGuid(), "Unreadable qualification").Models.Single() == routes[1],
+            "An unreadable receipt prevented fallback to configured routing.");
+        receipt.Payload = original;
+        await db.SaveChangesAsync();
+        Check(Select(Guid.NewGuid(), "Restored qualification").Models.Single() == routes[0], "The original approval was lost.");
+    }
+    policies = new(factory, evidence, new NutsNeuralRanker(), new NutsTransferEvaluation(), new EphemeralDataProtectionProvider());
+    Check(Select(Guid.NewGuid(), "Different profile").Models.Single() == routes[1] &&
+        !(await Act(new { action = "activate", scope, trialId })).Succeeded,
+        "An unrelated key ring served or approved a copied trial.");
+    policies = Open();
     models[0].RevisionDigest += "-changed";
     Check(Select(Guid.NewGuid(), "Revision changed").Models.Single() == routes[1], "Stale route was ranked.");
     models[0].RevisionDigest = "fixture-A";
@@ -386,6 +593,8 @@ try
             StartedUtc = DateTimeOffset.UtcNow, Status = "Queued", OutputEvaluatorRevision = guestScope.EvaluatorRevision,
             ExpectedOutputSha256 = family.ExpectedOutputSha256, SourceSha256 = commit.RelatedSourceSha256 };
         var complete = queued with { CompletedUtc = DateTimeOffset.UtcNow, Status = "Completed", ExitCode = index == 3 ? 1 : 0,
+            RuntimeIdentity = fixtureRuntime, OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
+            Outcome = index == 1 ? SessionSandboxOutcomeKind.OutputMismatch : SessionSandboxOutcomeKind.Verified,
             ObservedOutputSha256 = index == 3 ? null : index == 1 ? Digest("wrong stdout") : family.ExpectedOutputSha256 };
         if (index == 0)
         {
@@ -414,6 +623,20 @@ try
     policies = Open();
     Check((await Inspect(new { scope = guestScope, policy = guestRevision })).GetProperty("ProvenanceCurrent").GetBoolean(),
         "Guest training provenance did not survive reloading.");
+    using (var db = factory.CreateDbContext())
+    {
+        var receipt = db.NutsNeuralRecords.First(x => x.Kind == "guest-training-effect" && x.Payload.Contains("\"Passed\":true"));
+        var original = receipt.Payload;
+        var changed = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        changed["RuntimeIdentity"]!["LauncherSha256"] = Digest("another launcher");
+        receipt.Payload = changed.ToJsonString();
+        await db.SaveChangesAsync();
+        Check(!(await Inspect(new { scope = guestScope, policy = guestRevision })).GetProperty("ProvenanceCurrent").GetBoolean() &&
+            !(await Act(new { action = "train", scope = guestScope, recipe, dataset = guestDataset })).Succeeded,
+            "Changed launch evidence was admitted to guest training.");
+        receipt.Payload = original;
+        await db.SaveChangesAsync();
+    }
     var overlap = trial with { Families = families.Select((x, i) => i == 0
         ? x with { Id = guestFamilies[3].Id, PromptSha256 = guestFamilies[3].PromptSha256 } : x with
         { Id = "fresh-" + i, PromptSha256 = Digest("fresh held-out " + i) }).ToArray() };
@@ -516,10 +739,13 @@ try
                 !db.NutsNeuralRecords.Any(x => x.Key == "claim:" + run),
                 "The terminal source was not bound to the exact assignment before guest launch.");
         }
-        Issue(queued with { StartedUtc = DateTimeOffset.UtcNow });
+        queued = queued with { StartedUtc = DateTimeOffset.UtcNow };
+        Issue(queued);
         Issue(queued with
         {
             CompletedUtc = DateTimeOffset.UtcNow, Status = "Completed", ExitCode = 0,
+            RuntimeIdentity = fixtureRuntime, OutcomeEvaluatorRevision = SessionSandboxRunSnapshot.TypedOutcomeEvaluatorRevision,
+            Outcome = index == 1 ? SessionSandboxOutcomeKind.OutputMismatch : SessionSandboxOutcomeKind.Verified,
             ObservedOutputSha256 = index == 1 ? Digest("measured wrong terminal stdout") : family.ExpectedOutputSha256,
         });
     }
@@ -543,12 +769,13 @@ try
     Check(Value(await Act(new { action = "freeze", scope = guestScope, policy = terminalRevision, trial = terminalHoldout }))
         .GetProperty("PlannedRuns").GetInt32() == 306, "The matching terminal source holdout did not freeze.");
     var comparison = plannerComparison ? "planner input" : "legacy author input";
-    Console.WriteLine($"PASS Codex testing ({comparison}): SQLite trained weights, guest verdict training, exact admission, held-out leakage, idempotency, opt-out, frozen trial, source/guest binding, activation, restart, invalidation and rollback. Fixture events only.");
+    Console.WriteLine($"PASS Codex testing ({comparison}): SQLite trained weights, guest verdict training, exact admission, held-out leakage, idempotency, opt-out, frozen trial, profile-bound guest receipts, replay, activation, key loss, invalidation and rollback. Fixture events only.");
 }
 finally
 {
     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     File.Delete(path);
+    keyDirectory.Delete(recursive: true);
 }
 
 public class TestRuntime : DispatchProxy

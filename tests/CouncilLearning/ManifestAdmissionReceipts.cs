@@ -83,7 +83,7 @@ internal static class ManifestAdmissionReceipts
         var candidates = await learning.GetCandidatesAsync();
         if (!candidates.Any(candidate => candidate.Evidence.Any(row => row.Evaluator == evaluator && row.Passed == false)))
             throw new InvalidOperationException("An attributable draft rejection did not reach the candidate panel.");
-        var policies = new NutsNeuralPolicyService(factory, learning, new NutsNeuralRanker(), new NutsTransferEvaluation());
+        var policies = new NutsNeuralPolicyService(factory, learning, new NutsNeuralRanker(), new NutsTransferEvaluation(), new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
         var train = new NutsNeuralPolicyFunction(policies, json);
         var command = new DxAiFunctionInvocationRequest { RequestedBy = "Codex testing", OperationId = Guid.NewGuid(),
             Parameters = JsonSerializer.SerializeToElement(new { action = "train", scope, dataset,
