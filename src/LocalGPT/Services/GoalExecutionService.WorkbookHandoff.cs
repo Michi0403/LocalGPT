@@ -70,6 +70,11 @@ public sealed partial class GoalExecutionService
             return false;
         }
         workbook = boundWorkbook;
+        if (!workbookPolicy.CanSubmitCells(workbook))
+        {
+            logger.LogWarning("Goal {GoalId} contains unsupported workbook cells or SUM references. No approval was requested.", checkpoint.GoalId);
+            return false;
+        }
         var requestedTitle = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookTitle");
         var title = string.IsNullOrWhiteSpace(requestedTitle) ? workbook.GetProperty("sheetName").GetString() : requestedTitle;
         var ambient = services.GetRequiredService<IAmbientLocalGptContext>();

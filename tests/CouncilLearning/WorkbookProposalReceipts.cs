@@ -32,6 +32,25 @@ internal static class WorkbookProposalReceipts
             Bind(JsonSerializer.SerializeToElement(new { ExactWorksheetName = invalid }), false);
         using var duplicate = JsonDocument.Parse("""{"ExactWorksheetName":"A","ExactWorksheetName":"B"}""");
         Bind(duplicate.RootElement, false);
+        var invalidSheet = JsonSerializer.SerializeToElement(new { sheetName = "A/B", rows = new[] { new[] { 1 } } });
+        if ((bool)bind.Invoke(policy, [JsonSerializer.SerializeToElement(new { }), invalidSheet, null])! ||
+            !(bool)bind.Invoke(policy, [JsonSerializer.SerializeToElement(new { ExactWorksheetName = "A B" }), invalidSheet, null])!)
+            throw new InvalidOperationException("Validate the final worksheet name after applying the operator's override.");
+        var submit = typeof(AcornWorkbookPolicy).GetMethod("CanSubmitCells", members)!;
+        bool CanSubmit(params object?[][] rows) =>
+            (bool)submit.Invoke(policy, [JsonSerializer.SerializeToElement(new { sheetName = "Test", rows })])!;
+        if (!(bool)submit.Invoke(policy, [proposed])! || !CanSubmit([true, null, "001", "🍂"], [1, 2], [3, 4], [new { sum = "A2:B3" }]) ||
+            !CanSubmit([new { sum = "A2:A2" }], [2]) || CanSubmit([null, " "]) ||
+            CanSubmit(["\u0001"]) || CanSubmit([new string('a', 32768)]) || CanSubmit([1234567890123456m]) ||
+            CanSubmit([new { formula = "B2:B3" }]) || CanSubmit([new { sum = "A1:A1", extra = true }]) ||
+            CanSubmit([new[] { 1, 2 }]) || CanSubmit([1], [new { sum = "A1:A1" }], [new { sum = "A2:A2" }]) ||
+            CanSubmit(Enumerable.Repeat(Enumerable.Repeat<object?>(1, 64).ToArray(), 129).ToArray()))
+            throw new InvalidDataException("A typed workbook cell was misclassified before review.");
+        foreach (var range in new[] { "A1:A1", "B2:B4", "A2:B3", "B2:B2", "A3:A2", "a2:a3", "A02:A3",
+            "A2:A257", "BM2:BM3", "$A$2:$A$3", "A2", "A2:A3:A4", "Sheet!A2:A3", "A2:A3\0" })
+            if (CanSubmit(["header"], [1, true], [2], [new { sum = range }]))
+                throw new InvalidDataException("An invalid or nonnumeric SUM range reached review.");
+        Console.WriteLine("Passed typed workbook cell, bounded range, forward reference and rejected SUM checks.");
         Console.WriteLine("Passed exact worksheet name, legacy title, typed SUM and invalid binding checks.");
         var observe = typeof(CouncilLearningCandidateService).GetMethod("ObserveWorkbookProposalAsync", members)!;
         var workbookFlag = typeof(MultiModelCouncilRequest).GetProperty("PrepareVerifiedWorkbook", members)!;

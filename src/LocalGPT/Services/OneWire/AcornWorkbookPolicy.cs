@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Xml;
 using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Services.OneWire;
@@ -14,7 +16,8 @@ public sealed class AcornWorkbookPolicy
         Prepare the final workbook cells for LocalGPT to validate and send for human review.
         Answer with exactly one JSON object with two properties, sheetName and rows.
         Rows is an array of arrays. The header occupies Excel row 1 and the first data row is Excel row 2. Preserve numeric cell types.
-        A same-sheet SUM is a cell object like {"sum":"B2:B3"} when its two input values are in column B on Excel rows 2 and 3.
+        For a SUM use one cell object like {"sum":"B2:B3"} with an uppercase same-sheet range containing only literal numbers.
+        Do not include headers, blank cells or other formulas in the range. A string such as "=SUM(B2:B3)" is only text.
         Example of the format: {"sheetName":"Inventory","rows":[["Item","Count"],["A",2],["B",3],["Total",{"sum":"B2:B3"}]]}.
         Preserve the user's exact worksheet name, including spaces and capitalization. Use the user request's actual values. Return the JSON alone. The application handles the editor, tool calls and approvals.
         """;
@@ -31,7 +34,7 @@ public sealed class AcornWorkbookPolicy
                 schema.RootElement.TryGetProperty("properties", out var properties) &&
                 properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty("workbook", out _);
         }
-        catch (JsonException)
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
         {
             return false;
         }
@@ -98,17 +101,119 @@ public sealed class AcornWorkbookPolicy
     internal bool TryBindWorksheetName(JsonElement context, JsonElement proposed, out JsonElement workbook)
     {
         workbook = proposed;
-        if (!context.TryGetProperty("ExactWorksheetName", out var value))
+        var replace = context.TryGetProperty("ExactWorksheetName", out var value);
+        if (replace && (value.ValueKind != JsonValueKind.String ||
+            context.EnumerateObject().Count(p => p.NameEquals("ExactWorksheetName")) != 1))
+            return false;
+        try
+        {
+            var name = (replace ? value : proposed.GetProperty("sheetName")).GetString()!;
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 31 || name.StartsWith('\'') || name.EndsWith('\'') ||
+                name.IndexOfAny(['\\', '/', '?', ':', '*', '[', ']']) >= 0 || name.Any(char.IsControl))
+                return false;
+            XmlConvert.VerifyXmlChars(name);
+            if (replace)
+                workbook = JsonSerializer.SerializeToElement(new { sheetName = name, rows = proposed.GetProperty("rows") });
             return true;
-        if (value.ValueKind != JsonValueKind.String ||
-            context.EnumerateObject().Count(p => p.NameEquals("ExactWorksheetName")) != 1)
+        }
+        catch (Exception error) when (error is XmlException or InvalidOperationException or JsonException)
+        {
             return false;
-        var name = value.GetString()!;
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 31 || name.StartsWith('\'') || name.EndsWith('\'') ||
-            name.IndexOfAny(['\\', '/', '?', ':', '*', '[', ']']) >= 0 || name.Any(char.IsControl))
+        }
+    }
+
+    // Keep the proposal-envelope learning verdict separate. Only request approval for inputs
+    // the typed-v1 receiver can construct. PublisherStudio still builds and verifies the file.
+    internal bool CanSubmitCells(JsonElement workbook)
+    {
+        var rows = workbook.GetProperty("rows").EnumerateArray().ToArray();
+        if (rows.Sum(row => row.GetArrayLength()) > 8192)
             return false;
-        workbook = JsonSerializer.SerializeToElement(new { sheetName = name, rows = proposed.GetProperty("rows") });
-        return true;
+        // Index only the bounded rows. JsonElement array lookups scan nested objects.
+        var cells = rows.Select(row => row.EnumerateArray().ToArray()).ToArray();
+        var usable = false;
+        try
+        {
+            foreach (var row in cells)
+            foreach (var cell in row)
+            {
+                switch (cell.ValueKind)
+                {
+                    case JsonValueKind.Null:
+                        break;
+                    case JsonValueKind.String:
+                        var text = cell.GetString()!;
+                        if (text.Length > 32767)
+                            return false;
+                        XmlConvert.VerifyXmlChars(text);
+                        usable |= !string.IsNullOrWhiteSpace(text);
+                        break;
+                    case JsonValueKind.True:
+                    case JsonValueKind.False:
+                        usable = true;
+                        break;
+                    case JsonValueKind.Number:
+                        if (!cell.TryGetDecimal(out var number) || !FitsExcel(number))
+                            return false;
+                        usable = true;
+                        break;
+                    case JsonValueKind.Object:
+                        if (cell.EnumerateObject().Count() != 1 || !cell.TryGetProperty("sum", out var sum) ||
+                            sum.ValueKind != JsonValueKind.String || !IsNumericRange(sum.GetString()!, cells))
+                            return false;
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            return usable;
+        }
+        catch (Exception error) when (error is XmlException or InvalidOperationException or OverflowException)
+        {
+            return false;
+        }
+
+        bool FitsExcel(decimal value) =>
+            decimal.TryParse(((double)value).ToString("G15", CultureInfo.InvariantCulture), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var saved) && saved == value;
+
+        bool IsNumericRange(string range, JsonElement[][] rows)
+        {
+            var split = range.IndexOf(':');
+            if (split < 0 || range.Length > 11 ||
+                !TryAddress(range.AsSpan(0, split), out var top, out var left) ||
+                !TryAddress(range.AsSpan(split + 1), out var bottom, out var right) ||
+                top > bottom || left > right || bottom > rows.Length)
+                return false;
+            var total = 0m;
+            for (var y = top; y <= bottom; y++)
+            {
+                var row = rows[y - 1];
+                if (right > row.Length)
+                    return false;
+                for (var x = left; x <= right; x++)
+                {
+                    var literal = row[x - 1];
+                    if (literal.ValueKind != JsonValueKind.Number || !literal.TryGetDecimal(out var number))
+                        return false;
+                    total += number;
+                }
+            }
+            return FitsExcel(total);
+        }
+
+        bool TryAddress(ReadOnlySpan<char> address, out int row, out int column)
+        {
+            row = column = 0;
+            while (column <= 64 && !address.IsEmpty && char.IsAsciiLetterUpper(address[0]))
+            {
+                column = column * 26 + address[0] - 'A' + 1;
+                address = address[1..];
+            }
+            return column is >= 1 and <= 64 && address.Length is >= 1 and <= 3 &&
+                address[0] != '0' && !address.ContainsAnyExceptInRange('0', '9') &&
+                int.TryParse(address, NumberStyles.None, CultureInfo.InvariantCulture, out row) && row is >= 1 and <= 256;
+        }
     }
 
     internal bool TryGetWorkbook(JsonElement parameters, out JsonElement workbook)
