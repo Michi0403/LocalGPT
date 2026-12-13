@@ -60,6 +60,18 @@ The backend owns sandbox runs by Chat/Council session ID, not by a Blazor compon
 
 The guest images are large and are **not stored in source control**. The pinned release binaries and rootfs images are fetched during build and are bundled into the runtime payload, not attached to the source archive. Third-party licenses and provenance should be reviewed before distributing a bundled release. Runtime inference and language-provider extensions can be integrated later without changing Council lifetime semantics.
 
+## Correct a checked result
+
+1. Select **Compare printed output with expected text**, enter the expected stdout, review the source and run it. An empty expected value checks for empty output. LocalGPT normalizes CRLF to LF and ignores one final newline.
+2. If the guest exits successfully but the complete output differs, inspect the receipt and edit the source in the workbench. Use the same session, conversation, project and language. After a restart, paste the revision back into the editor. The receipt retains a source digest.
+3. On the original receipt, select **Run revised source against saved check**. This explicitly submits the current editor contents once. The saved stdout digest stays fixed even if the expected text box has changed. **Run inside sandbox** starts a separate run.
+
+The second receipt links to the first and records both source digests, the original mismatch and the new result. Both attempts use the same verified guest image and launcher. A changed runtime stops the correction before launch. The repair slot is reserved before execution. Stopping, timing out or losing the application after reservation consumes the slot. There is no automatic resubmission.
+
+The approval-gated `session.sandbox.run` function supports the same operation. Find a run with `repairGuidance` through `session.sandbox.runs`. Set `repairOfRunId` to that run's ID, supply revised source and the original session, project, conversation and language, and omit `expectedStandardOutput`. Each revision requires its own approval. Always inspect the terminal receipt before claiming success.
+
+Runs without a comparison, legacy receipts, incomplete output and unsuccessful launches cannot open a repair. Corrections remain separate from the original NUTS evaluation. A matching stdout check measures only the specified output.
+
 ## Client-owned WASM compilation
 
 The separate [browser WASIX compiler](browser-wasix-compiler.md) is available from the Chat sandbox panel. It is not a Hyperlight runtime image and cannot create server-side execution receipts. It complements the existing backend guest lifecycle without changing its permissions or fallback policy.
