@@ -252,6 +252,12 @@
                         </label>
                         @if (request.RequestKind == Vocabulary.Get().HumanRequestApproval)
                         {
+                            @if (Collaboration.IsSingleUseRemoteOperation(request.OperationKey))
+                            {
+                                <p>Remote approval applies to this exact operation once.</p>
+                            }
+                            else
+                            {
                             <label>
                                 Reuse scope
                                 <DxComboBox Data="@ApprovalReuseScopeOptions"
@@ -263,6 +269,7 @@
                                 <DxCheckBox @bind-Checked="editor.ConsumeApproval" />
                                 <span>Consume the saved approval after one matching use</span>
                             </label>
+                            }
                             <div class="human-decision-row">
                                 <DxButton CssClass="human-approve" Enabled="@(!isBusy)" Click="(() => ResolveAsync(request, true))">Save as approved</DxButton>
                                 <DxButton CssClass="human-decline" Enabled="@(!isBusy)" Click="(() => ResolveAsync(request, false))">Save as declined</DxButton>

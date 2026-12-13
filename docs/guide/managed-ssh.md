@@ -1,0 +1,69 @@
+# Managed SSH and SFTP
+
+Use **Ubuntu and Plesk operations** in the Council to plan a check or transfer. The SSH and SFTP protocol expert prepares the request. A reviewer checks the target and receipt. Each network operation requires one exact decision in **Approvals & team**, including a remote directory listing. Declining a request prevents that dispatch. Recheck server state before repeating an interrupted action.
+
+## Configure an operator-owned profile
+
+SSH is disabled until a valid profile is available in the private LocalGPT host configuration. Set configuration on the LocalGPT machine, outside the public site, project workspaces and chat. The following example uses .NET configuration environment variable names. Replace each placeholder privately.
+
+```text
+Ssh__Profiles__website__Host=<operator-managed hostname>
+Ssh__Profiles__website__Port=22
+Ssh__Profiles__website__UserName=<dedicated unprivileged user>
+Ssh__Profiles__website__PrivateKeyPath=<absolute private key path>
+Ssh__Profiles__website__HostKeySha256=SHA256:<verified unpadded OpenSSH fingerprint>
+Ssh__Profiles__website__RemoteRoot=/srv/localgpt-site/incoming
+Ssh__Profiles__website__AllowUpload=false
+Ssh__Profiles__website__AllowDownload=false
+Ssh__Profiles__website__AllowReload=false
+Ssh__Profiles__website__AllowSiteSelection=false
+Ssh__Profiles__website__MaxBytes=67108864
+```
+
+Obtain the fingerprint through an independently trusted host console. The connection must present that exact host key. Rotate the profile after a verified key change. This version accepts a dedicated noninteractive key file. Keep it outside all transfer directories, with only the owner able to read it. LocalGPT rejects linked key files and Unix keys with group or other permissions. On Windows protect the file with an owner-only ACL. Do not enter credentials, host addresses or shell commands into DX calls.
+
+Use a dedicated staging directory with no other writers or executable web content. Ensure the server account cannot write operator approvals, deployment binaries or web service configuration. Use different aliases and accounts for separate file servers, deployment selection and status checks. Only enable the permissions needed on each one. The alias, host, user, key path, host fingerprint, port, remote directory, permissions and size limit contribute to a profile revision. A configuration change invalidates pending requests for the old revision.
+
+## Operations
+
+Get aliases, revision digests and limits with `GET /api/ssh/profiles` or `ssh.profiles`. This is a local read. All other calls below use POST with a JSON object containing `profile` and `revision` plus the fields shown. These controllers and DX functions share the same dispatcher. Supplying a confirmation field cannot approve the action.
+
+| DX function | API path | Additional fields and result |
+| --- | --- | --- |
+| `ssh.server.status` | `/api/ssh/server/status` | `check` is `nginx`, `apache2` or `plesk`. Returns the systemd active check or Plesk CLI exit status. |
+| `ssh.nginx.reload` | `/api/ssh/nginx/reload` | Runs nginx validation before requesting a reload. Requires existing host permissions. |
+| `sftp.list` | `/api/sftp/list` | Returns portable regular file names and sizes in the configured directory. |
+| `sftp.upload` | `/api/sftp/upload` | `file` and `sha256`. Checks local bytes, uploaded bytes and remote readback before rename. |
+| `sftp.download` | `/api/sftp/download` | `file` and `sha256`. Verifies a temporary copy before placing it in the inbox. |
+| `ssh.site.select` | `/api/ssh/site/select` | `sha256` of an independently approved package. Switches the release link on a configured Unix host. |
+
+Create `SshExchange/<alias>/outbox` and `SshExchange/<alias>/inbox` under the application's user data root. Keep them private to the operator. Supply a single portable name beginning with a letter or digit and containing only ASCII letters, digits, dot, underscore and hyphen. Existing files are preserved. Transfers default to 64 MiB with an 8 GiB configurable maximum and a 30-minute deadline. Use an independently verified digest. Check for orphaned partial files after connection loss. Neither upload nor download executes the file.
+
+## Public website
+
+The independent .NET 10 project `src/LocalGPT.Public` uses DevExpress Blazor for the theme and release layout. It serves only GET and HEAD. It has no reference to the LocalGPT host, its database or its SSH service. Use a separate web process with read-only access to the selected release and no SSH credentials.
+
+Review the versioned `catalog.json` in the website source. News and change entries are plain text rendered by Razor. The default download link follows GitHub Releases. The bundled DocFX content comes from the reviewed Pages ZIP, whose version is displayed independently. The snapshot stays outside the web root and is read without extracting files. Publish only trusted HTML and scripts.
+
+An optional download entry contains `name`, `label`, `bytes`, `sha256` and `mirror`. For a null mirror, put that exact file in the published site's private `downloads` directory. Startup checks its size and digest. Only catalog entries are served, with range support. Use a read-only release directory. For large files set `mirror` to an HTTPS URL ending in the exact file name. Configure a comma-separated `PublicSite__MirrorHosts` allowlist on the website host and during verification. The project's GitHub release download path is accepted by default. Remote links are checked for allowed destinations. Verify the bytes separately on each mirror before advertising them. Avoid query tokens, credentials, private training examples and unreviewed user submissions.
+
+### Build and stage
+
+Start from an audited checkout. Use fresh output directories outside the source tree. Replace the sample directories with private operator paths. The packer expects a clean publish output.
+
+```sh
+dotnet publish src/LocalGPT.Public/LocalGPT.Public.csproj -c Release -o /private/build/site
+dotnet publish src/LocalGPT.SiteDeployment/LocalGPT.SiteDeployment.csproj -c Release -o /private/build/deploy
+dotnet /private/build/site/LocalGPT.Public.dll --verify
+dotnet /private/build/deploy/LocalGPT.SiteDeployment.dll pack /private/build/site /private/outbox
+```
+
+Use the selected alias's outbox in the final command. Review the named `site-<SHA256>.zip`, its size and digest. Submit `sftp.upload` for exactly that name and digest. Check the returned receipt before requesting selection. The deployment utility accepts archives up to 512 MiB and 1 GiB expanded. Keep larger installers, manuals or adapter packages on separately managed download hosts.
+
+### Select and recover
+
+On Ubuntu the separate deployment utility runs under a restricted identity with a dedicated directory layout. Install the trusted utility binaries in `/srv/localgpt-site/bin` with the .NET 10 runtime at `/usr/bin/dotnet`. Keep `incoming`, `approved` and `releases` as real directories beside `bin`. Only the transfer account writes to incoming. Only the independent reviewer writes to approved. Only the selector writes to releases. Grant the web account read access solely to the selected content. Use a host-side command restriction to limit each identity to its purpose.
+
+After reviewing a bundle, the operator can place a regular file named for its uppercase SHA-256 under `approved`, containing that same digest. This separate server authorization remains necessary even after an Inbox decision. Use `ssh.site.select` with the exact digest on the selection profile. The utility checks a private copy, rejects unexpected paths, duplicates and links, and switches `releases/current` atomically. Retain the previous bundle, approval and release until rollback is no longer needed. Re-selecting a previous authorized digest restores its content.
+
+Use the host's supervised service to run `dotnet /srv/localgpt-site/releases/current/LocalGPT.Public.dll` behind the existing Plesk or nginx HTTPS endpoint. Restart the site service after selection, then check the public homepage, DocFX version, download and digest. Selection by itself does not restart a process. An nginx reload only affects nginx. Never expose the private LocalGPT service, deployment tool or release tree as a static directory.

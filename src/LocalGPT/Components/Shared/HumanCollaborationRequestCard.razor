@@ -73,7 +73,11 @@
                             <DxMemo @bind-Text="reason" BindValueMode="BindValueMode.OnInput" MaxLength="2000" Rows="2" CssClass="w-100" />
                         </DxFormLayoutItem>
                     </DxFormLayout>
-                    @if (IsApproval && !IsOneRunModelHealthApproval)
+                    @if (Collaboration.IsSingleUseRemoteOperation(Request.OperationKey))
+                    {
+                        <p class="human-unified-note">Remote approval applies to this exact operation once.</p>
+                    }
+                    else if (IsApproval && !IsOneRunModelHealthApproval)
                     {
                         <div class="human-unified-reuse">
                             <DxFormLayout CssClass="human-unified-editor" CaptionPosition="CaptionPosition.Vertical">

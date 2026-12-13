@@ -8,5 +8,11 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../src/LocalGPT/LocalGPT.csproj" />
+    <Compile Include="../../src/LocalGPT/BusinessObjects/ManagedSshModels.cs" Link="SSH/ManagedSshModels.cs" />
+    <Compile Include="../../src/LocalGPT/Interfaces/IManagedSshService.cs" Link="SSH/IManagedSshService.cs" />
+    <Compile Include="../../src/LocalGPT/Services/ManagedSshService.cs" Link="SSH/ManagedSshService.cs" />
+    <Compile Include="../../src/LocalGPT/Services/SshNetTransport.cs" Link="SSH/SshNetTransport.cs" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
 </Project>

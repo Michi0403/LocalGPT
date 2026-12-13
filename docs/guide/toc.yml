@@ -8,6 +8,8 @@
   href: projects-and-workspaces.md
 - name: "Code generation and DXFunctions"
   href: code-generation-and-dxfunctions.md
+- name: "Managed SSH, SFTP and public website"
+  href: managed-ssh.md
 - name: "Embedded planning and games"
   href: embedded-and-games.md
 - name: "Documentation inside LocalGPT"

@@ -13,6 +13,11 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed partial class HumanCollaborationService : IHumanCollaborationService
     {
+        /// <inheritdoc />
+        public bool IsSingleUseRemoteOperation(string? operationKey) =>
+            operationKey?.StartsWith("dxai.function.ssh.", StringComparison.OrdinalIgnoreCase) == true ||
+            operationKey?.StartsWith("dxai.function.sftp.", StringComparison.OrdinalIgnoreCase) == true;
+
         private const string ModelHealthExclusionPrefix = "council.model.exclude-next-run.";
 
         /// <inheritdoc />
@@ -237,7 +242,7 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
             var requestKind = NormalizeRequestKind(request.RequestKind);
 
             var ambient = ambientContext.Current;
-            if (directHumanConfirmation)
+            if (directHumanConfirmation && !IsSingleUseRemoteOperation(request.OperationKey))
             {
                 if (!ambient.IsTrustedHumanInteraction(vocabulary.Get()))
                 {
@@ -321,9 +326,10 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                     var declined = resolvedStatus == vocabulary.Get().HumanStatusDeclined;
                     // A model-health exclusion always means one run. Older low-risk approvals could
                     // have been saved with persistent reuse, which accidentally excluded models forever.
-                    if (existing.ConsumeApproval || IsOneRunModelHealthOperation(normalizedOperationKey))
+                    var singleUse = IsOneRunModelHealthOperation(normalizedOperationKey) || IsSingleUseRemoteOperation(normalizedOperationKey);
+                    if (existing.ConsumeApproval || singleUse)
                     {
-                        if (IsOneRunModelHealthOperation(normalizedOperationKey))
+                        if (singleUse)
                         {
                             existing.ConsumeApproval = true;
                             existing.ApprovalReuseScope = HumanApprovalReuseScope.ExactRequestOnce;
@@ -521,11 +527,11 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                 request.UpdatedAtUtc = DateTime.UtcNow;
                 request.ConsumedAtUtc = null;
                 request.DecisionVersion = Math.Max(1, request.DecisionVersion + 1);
-                var oneRunModelHealth = IsOneRunModelHealthOperation(request.OperationKey);
-                request.ApprovalReuseScope = isApproval && !oneRunModelHealth
+                var singleUse = IsOneRunModelHealthOperation(request.OperationKey) || IsSingleUseRemoteOperation(request.OperationKey);
+                request.ApprovalReuseScope = isApproval && !singleUse
                     ? submission.ReuseScope
                     : HumanApprovalReuseScope.ExactRequestOnce;
-                request.ConsumeApproval = oneRunModelHealth || !isApproval || submission.ConsumeApproval;
+                request.ConsumeApproval = singleUse || !isApproval || submission.ConsumeApproval;
                 request.ApprovalSessionId = request.ApprovalReuseScope == HumanApprovalReuseScope.CurrentApplicationSession
                     ? approvalSessionId
                     : null;

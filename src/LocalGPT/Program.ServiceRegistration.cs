@@ -321,6 +321,9 @@ namespace LocalGPT
                 builder.Services.AddScoped<IRemoteControlTransportService, RemoteControlTransportService>();
                 builder.Services.AddScoped<IRemoteControlExecutionStoreService, RemoteControlExecutionStoreService>();
                 builder.Services.AddScoped<IRemoteControlPipelineService, RemoteControlPipelineService>();
+                builder.Services.AddSingleton<SshFilePolicy>();
+                builder.Services.AddScoped<IManagedSshService, ManagedSshService>();
+                builder.Services.AddScoped<ISshTransport, SshNetTransport>();
                 builder.Services.AddScoped<IRemoteControlConnectorService, RemoteControlConnectorService>();
                 builder.Services.AddHttpClient("LocalGPTRemoteControl")
                     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

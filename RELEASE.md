@@ -1,7 +1,7 @@
-# LocalGPT 8.5.9 test candidate
+# LocalGPT 8.6.0 test candidate
 
-If LocalGPT stops after saving a Council review card and before queuing the work, submitting that draft again in the same conversation restores the link. A refusal stays in force. A pending card still needs a decision.
+Use the Ubuntu and Plesk operations Council to request a pinned SSH check or a verified SFTP transfer. Every network operation needs a separate Inbox decision. The new read-only website runs as a separate .NET 10 application with DevExpress, release links, news, change history and DocFX.
 
-Check **Approvals & team** if the saved decision is ambiguous, expired or already used. LocalGPT leaves those records unchanged.
+This candidate does not configure hosts, publish a site, issue a public release or change the installed benchmark.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.5.9.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Draft review recovery](docs/guide/chat-and-council.md#recovering-a-council-draft-review)
+[Changes](maintenance/changelogs/CHANGELOG-v8.6.0.md) · [Operator guide](docs/guide/managed-ssh.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md)

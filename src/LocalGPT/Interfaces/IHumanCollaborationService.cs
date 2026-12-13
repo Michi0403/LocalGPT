@@ -7,6 +7,11 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface IHumanCollaborationService
 {
+    /// <summary>Identifies a managed remote operation requiring an exact single-use decision.</summary>
+    /// <param name="operationKey">The stored operation identifier.</param>
+    /// <returns>Whether approval reuse is forbidden for this remote operation.</returns>
+    bool IsSingleUseRemoteOperation(string? operationKey);
+
     /// <summary>Identifies an operation whose approval skips a model for one Council run.</summary>
     /// <param name="operationKey">The stored operation identifier.</param>
     /// <returns>Whether the operation is a one-run model-health exclusion.</returns>

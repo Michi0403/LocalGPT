@@ -1,0 +1,153 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+if (args.Length != 0 || OperatingSystem.IsWindows()) throw new ArgumentException("Run from the checkout root on Linux or macOS.");
+var temp = Directory.CreateTempSubdirectory("public-site-");
+try
+{
+    var site = temp.CreateSubdirectory("site").FullName;
+    var server = temp.CreateSubdirectory("server");
+    var bin = server.CreateSubdirectory("bin").FullName;
+    var incoming = server.CreateSubdirectory("incoming").FullName;
+    var approved = server.CreateSubdirectory("approved").FullName;
+    var current = Path.Combine(server.CreateSubdirectory("releases").FullName, "current");
+    var app = Path.Combine(site, "LocalGPT.Public.dll");
+    var utility = Path.Combine(bin, "LocalGPT.SiteDeployment.dll");
+    foreach (var (project, output) in new[] { ("Public", site), ("SiteDeployment", bin) })
+        await Run(true, "publish", $"src/LocalGPT.{project}/LocalGPT.{project}.csproj", "--no-restore", "-c", "Release", "-o", output,
+            "-p:UseSharedCompilation=false", "-m:1");
+    await Run(true, app, "--verify");
+    var catalog = Path.Combine(site, "catalog.json");
+    var content = JsonNode.Parse(await File.ReadAllTextAsync(catalog))!.AsObject();
+    var downloads = Directory.CreateDirectory(Path.Combine(site, "downloads"));
+    var tiny = Path.Combine(downloads.FullName, "fixture.zip");
+    byte[] data = [1, 2, 3, 4, 5];
+    await File.WriteAllBytesAsync(tiny, data);
+    var hash = Convert.ToHexString(SHA256.HashData(data));
+    async Task Catalog(string? mirror)
+    {
+        content["downloads"] = JsonSerializer.SerializeToNode(new[] { new { name = "fixture.zip", label = "Test download",
+            bytes = data.Length, sha256 = hash, mirror } });
+        await File.WriteAllTextAsync(catalog, content.ToJsonString());
+    }
+    await Catalog("https://unapproved.invalid/fixture.zip");
+    await Run(false, app, "--verify");
+    await Catalog("https://github.com/Michi0403/LocalGPT/releases/download/v1/fixture.zip");
+    await Run(true, app, "--verify");
+    await Catalog(null);
+    await File.WriteAllBytesAsync(tiny, [0, 0, 0, 0, 0]);
+    await Run(false, app, "--verify");
+    await File.WriteAllBytesAsync(tiny, data);
+    await Run(true, app, "--verify");
+
+    using (var host = Start(app, "--urls", "http://127.0.0.1:0"))
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            string? address = null;
+            while (await host.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
+            {
+                if (line.IndexOf("http://127.0.0.1:", StringComparison.Ordinal) is var index && index >= 0)
+                { address = line[index..].Trim(); break; }
+            }
+            Require(address != null, "Missing loopback listener.");
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(address!) };
+            var home = await client.GetStringAsync("/");
+            Require(new[] { "Get LocalGPT", "dxbl-gridlayout", "/downloads/fixture.zip", "Changelog", "Project news", "/docs/", "/releases/latest" }
+                .All(home.Contains), "Incomplete website.");
+            foreach (var path in new[] { "/", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png" })
+            {
+                using var head = await client.SendAsync(new(HttpMethod.Head, path));
+                Require(head.StatusCode == HttpStatusCode.OK, "HEAD " + path);
+                Require((await client.GetByteArrayAsync(path)).Length > 0, "Empty resource.");
+            }
+            foreach (var path in new[] { "/docfx.zip", "/catalog.json", "/LocalGPT.Public.dll", "/api/ssh/profiles", "/downloads/private.txt" })
+                Require((await client.GetAsync(path)).StatusCode == HttpStatusCode.NotFound, path);
+            foreach (var method in new[] { HttpMethod.Post, HttpMethod.Put, HttpMethod.Delete, HttpMethod.Patch })
+                Require((await client.SendAsync(new(method, "/"))).StatusCode == HttpStatusCode.MethodNotAllowed, "Write allowed.");
+            using var range = new HttpRequestMessage(HttpMethod.Get, "/downloads/fixture.zip");
+            range.Headers.Range = new(1, 3);
+            using var response = await client.SendAsync(range);
+            Require(response.StatusCode == HttpStatusCode.PartialContent &&
+                (await response.Content.ReadAsByteArrayAsync()).SequenceEqual(data[1..4]), "Range mismatch.");
+            Console.WriteLine("Passed public SSR, local checksum, mirror policy, DocFX, range, hidden resources and read-only HTTP.");
+        }
+        finally { if (!host.HasExited) { host.Kill(); await host.WaitForExitAsync(); } }
+    }
+
+    async Task<string> Package()
+    {
+        var line = await Run(true, utility, "pack", site, incoming);
+        var digest = line.Trim().Split(' ')[^1];
+        Require(digest.Length == 64 && digest.All(char.IsAsciiHexDigitUpper), "Invalid package digest.");
+        return digest;
+    }
+    async Task PermitFixture(string digest) => await File.WriteAllTextAsync(Path.Combine(approved, digest), digest);
+    var original = await Package();
+    await Run(false, utility, "select", original);
+    Require(!Directory.Exists(current), "Selected unapproved site.");
+    await PermitFixture(original);
+    await Run(true, utility, "select", original);
+    var firstTarget = new DirectoryInfo(current).LinkTarget!;
+    Require(firstTarget.StartsWith(original + "-", StringComparison.Ordinal), "Wrong release.");
+    await Run(true, Path.Combine(current, "LocalGPT.Public.dll"), "--verify");
+    var invalid = Path.Combine(temp.FullName, "invalid.zip");
+    foreach (var name in new[] { "../escape", "/absolute", "sub/../../escape", "wwwroot/link", "catalog.json" })
+    {
+        File.Copy(Path.Combine(incoming, $"site-{original}.zip"), invalid, true);
+        using (var zip = ZipFile.Open(invalid, ZipArchiveMode.Update))
+        {
+            var entry = zip.CreateEntry(name);
+            if (name.EndsWith("link", StringComparison.Ordinal)) entry.ExternalAttributes = unchecked((int)0xA1FF0000);
+        }
+        var digest = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(invalid)));
+        File.Move(invalid, Path.Combine(incoming, $"site-{digest}.zip"));
+        await PermitFixture(digest);
+        await Run(false, utility, "select", digest);
+        Require(new DirectoryInfo(current).LinkTarget == firstTarget, "Bad archive changed selected site.");
+    }
+    content["news"]![0]!["title"] = "Second release";
+    await Catalog(null);
+    var updated = await Package();
+    await PermitFixture(updated);
+    await Run(true, utility, "select", updated);
+    Require(new DirectoryInfo(current).LinkTarget!.StartsWith(updated + "-", StringComparison.Ordinal), "Selection failed.");
+    await Run(true, utility, "select", original);
+    Require(new DirectoryInfo(current).LinkTarget!.StartsWith(original + "-", StringComparison.Ordinal), "Rollback failed.");
+    var active = new DirectoryInfo(current).LinkTarget;
+    await File.AppendAllTextAsync(Path.Combine(incoming, $"site-{updated}.zip"), "changed");
+    await Run(false, utility, "select", updated);
+    Require(new DirectoryInfo(current).LinkTarget == active, "Tampering changed selection.");
+    Console.WriteLine("Passed independent approval, archive containment, link, duplicate, tamper, selection and rollback checks.");
+}
+finally { temp.Delete(true); }
+
+Process Start(params string[] arguments)
+{
+    var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+    foreach (var argument in arguments) info.ArgumentList.Add(argument);
+    info.Environment["DOTNET_USE_POLLING_FILE_WATCHER"] = "1";
+    info.Environment["DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE"] = "false";
+    info.Environment["PublicSite__MirrorHosts"] = "";
+    info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+    info.Environment["DOTNET_ENVIRONMENT"] = "Production";
+    return Process.Start(info) ?? throw new InvalidOperationException();
+}
+
+async Task<string> Run(bool success, params string[] arguments)
+{
+    using var process = Start(arguments);
+    var output = process.StandardOutput.ReadToEndAsync();
+    var error = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync();
+    var text = await output;
+    Require(success == (process.ExitCode == 0), $"Unexpected result for {Path.GetFileName(arguments[0])}. {text} {await error}");
+    return text;
+}
+
+static void Require(bool good, string why) { if (!good) throw new InvalidDataException(why); }

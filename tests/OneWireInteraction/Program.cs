@@ -64,13 +64,21 @@ var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-
     or "--handoff-used" or "--handoff-conflict" or "--handoff-abort-action" or "--handoff-abort-feedback"
     or "--handoff-retry", _];
 var graftWire = args is ["--graft-video-create" or "--graft-video-replay" or "--story-status-read" or "--story-status-replay", _];
-var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
+var sshFixture = args is ["--ssh" or "--ssh-loopback", _];
+var root = Path.GetFullPath(sshFixture || workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
     Environment.SpecialFolderOption.DoNotVerify);
 if (!UnderProfile(root, profileRoot))
     throw new InvalidOperationException("The operating system did not select the disposable test profile.");
 
 await using var app = LocalGPT.Program.BuildWebApp([]);
+if (sshFixture)
+{
+    if (args[0] == "--ssh-loopback") await ManagedSshFixture.LoopbackAsync(app.Services, root);
+    else await ManagedSshFixture.RunAsync(app.Services, root);
+    await CheckFinalLogAsync(app.Services);
+    return 0;
+}
 if (draftTrial)
 {
     await new CouncilPlanningOutcome().VerifyTrialAsync(app.Services, root, args[0]);

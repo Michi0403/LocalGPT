@@ -1,0 +1,40 @@
+*{box-sizing:border-box}
+html{scroll-padding-top:2rem}
+body{margin:0 auto;padding:0 5%;max-width:1280px;color:#221f35;background:#faf9f6;font:17px/1.6 system-ui,sans-serif}
+header,footer,.brand,nav,.hero,.actions{display:flex;align-items:center;gap:1.6rem;flex-wrap:wrap}
+header,footer,.hero{justify-content:space-between}
+header,footer{padding:1.75rem 0}
+a{color:inherit;text-underline-offset:.25em;font-weight:600}
+a:hover{text-decoration:underline;color:#7a47ad}
+a:focus-visible,summary:focus-visible{outline:3px solid #d27b26;outline-offset:5px}
+.brand,nav a{text-decoration:none}
+.brand{font-size:1.4rem;letter-spacing:-.04em;gap:.75rem}
+.brand img{border-radius:14px}
+.skip{position:absolute;top:-5rem;background:white;padding:.7rem}
+.skip:focus{top:.5rem}
+.hero{background:#242036;color:#fffdf6;padding:5.5%;border-radius:32px;gap:0}
+.hero>div{width:63%}
+.hero svg{width:36%}
+.kicker,time{font-size:.81rem;letter-spacing:.11em;font-weight:700;text-transform:uppercase}
+.kicker{color:#85d4b8}
+h1,h2,h3{line-height:1.1;letter-spacing:-.045em;font-weight:680}
+h1{font-size:clamp(2.5rem,5.3vw,4.7rem);margin:.35em 0}
+h2{font-size:2rem;margin:.5rem 0}
+h3{font-size:1.45rem;margin:.55em 0}
+p{margin:.8em 0 1.4em;color:#534f64}
+.hero p{color:#e2dfee;max-width:47ch;font-size:1.12rem}
+.hero .primary,.hero .primary:hover{color:#242036;background:#e1c4ff;font:650 1.05rem system-ui;border:none;border-radius:12px;padding:.95rem 1.35rem;text-decoration:none}
+.hero a:hover{color:#e1c4ff}
+.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.8rem 6%;margin:2rem 2%}
+.columns section{padding:1rem 0 1.4rem;border-bottom:1px solid #dfdae3}
+.jump,time,.edition{color:#64439b}
+.actions{gap:1.4rem}
+.change{display:block;margin:1.5rem 0;height:auto}
+/* Keep the server-rendered changelog legible before DevExpress upgrades its custom elements. */
+.change .dxbl-gridlayout-root.dxbl-invisible{visibility:visible!important;opacity:1!important;display:grid!important;grid-template-columns:4rem minmax(0,1fr);column-gap:1rem}
+.change .dxbl-gridlayout-item{white-space:normal;line-height:1.5}
+.change strong{display:block;padding:.15em .4em;border-radius:8px;align-self:start;background:#e0f3eb;text-align:center;color:#245a47}
+code,article{overflow-wrap:anywhere}
+summary{cursor:pointer}
+footer{font-size:.94rem}
+@media(max-width:760px){.hero>div{width:100%}.hero{padding:9% 7%}.hero svg{width:54%;margin:1rem auto 0}.columns{display:block}.columns section{padding:1.3rem 0 2rem}nav{gap:.9rem;font-size:.95rem}header{gap:1rem}footer{gap:.6rem}}

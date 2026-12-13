@@ -149,7 +149,8 @@ namespace LocalGPT.Services
                 ? string.Equals(saved.CorrelationId, correlationId, StringComparison.Ordinal)
                 : string.Equals(saved.ParameterFingerprint, parameterFingerprint, StringComparison.Ordinal);
 
-            if (saved.Status == vocabulary.Get().HumanStatusPending ||
+            if (IsSingleUseRemoteOperation(saved.OperationKey) ||
+                saved.Status == vocabulary.Get().HumanStatusPending ||
                 requestKind != vocabulary.Get().HumanRequestApproval ||
                 saved.ApprovalReuseScope == HumanApprovalReuseScope.ExactRequestOnce)
             {

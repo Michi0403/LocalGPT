@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <Version>8.5.9</Version>
+    <Version>8.6.0</Version>
     <Product>LocalGPT</Product>
     <ApplicationIcon>wwwroot\favicon.ico</ApplicationIcon>
 	  <TargetFramework>net10.0</TargetFramework>
@@ -151,6 +151,7 @@
 	  <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
 	  <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
 	  <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="3.0.5" />
+	  <PackageReference Include="SSH.NET" Version="2026.0.1" />
 	  <PackageReference Include="System.ClientModel" Version="1.16.0" />
 	  <!--<PackageReference Include="SourceGear.sqlite3" Version="3.50.4.5" />-->
 	  <PackageReference Include="System.CodeDom" Version="10.0.15" />

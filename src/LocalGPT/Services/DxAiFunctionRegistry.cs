@@ -250,7 +250,8 @@ public sealed class DxAiFunctionRegistry(
             runtimePluginDefinitionSupport.ReadModelInstallationId(descriptor.ParameterSchemaJson) is not null;
         var contentBoundPlugin = localWebAssembly || (runtimeSource == "RuntimePlugin" &&
             runtimePluginDefinitionSupport.HasManagedContentBinding(descriptor.ParameterSchemaJson));
-        var requiresHumanConfirmation = modelBoundPlugin || contentBoundPlugin
+        var remote = handler as ManagedSshFunction;
+        var requiresHumanConfirmation = remote is not null || modelBoundPlugin || contentBoundPlugin
             || (catalogPolicy?.RequiresFrontendConfirmation ?? descriptor.RequiresHumanConfirmation)
             || (!descriptor.IsReadOnly && !descriptor.IsCoordinationOnly)
             || (request.AutomaticInvocation && !descriptor.SupportsAutomaticInvocation);
@@ -265,6 +266,9 @@ public sealed class DxAiFunctionRegistry(
             parameterValidationError = ValidateInvocationParameters(
                 descriptor.Name, advertised.Schema, advertised.Payload, advertised.Path);
         }
+        var remotePlan = remote?.Prepare(request.Parameters);
+        if (remote is not null && remotePlan is null)
+            parameterValidationError = "Use an enabled operation, exact alias and current revision from ssh.profiles. Check the file name and SHA-256.";
         if (!string.IsNullOrWhiteSpace(parameterValidationError))
         {
             logger.LogWarning("Rejected DXAIFunction {FunctionName} before human approval because its proposed parameters do not satisfy the registered schema.", functionName);
@@ -322,7 +326,7 @@ public sealed class DxAiFunctionRegistry(
             var parameterFingerprint = BuildInvocationFingerprint(functionName, request);
             if (modelBoundPlugin || contentBoundPlugin)
                 parameterFingerprint = $"{parameterFingerprint}:{schemaHash}";
-            var correlationId = modelBoundPlugin || contentBoundPlugin || string.IsNullOrWhiteSpace(request.ConfirmationSummaryHash)
+            var correlationId = remote is not null || modelBoundPlugin || contentBoundPlugin || string.IsNullOrWhiteSpace(request.ConfirmationSummaryHash)
                 ? $"dxai:{functionName}:{parameterFingerprint}"
                 : $"dxai:{functionName}:{request.ConfirmationSummaryHash.Trim()}";
             var gate = await humanCollaboration.AuthorizeOrEnqueueAsync(
@@ -332,16 +336,16 @@ public sealed class DxAiFunctionRegistry(
                     $"Approve DXAI function: {functionName}",
                     BuildApprovalDescription(descriptor, request,
                         (handler as OneWire.InvokeOrganicPluginFunction)?.DescribeWorkbookApproval(request.Parameters)),
-                    descriptor.IsReadOnly ? "Medium" : "High",
+                    remote is null && descriptor.IsReadOnly ? "Medium" : "High",
                     nameof(DxAiFunctionRegistry),
                     string.IsNullOrWhiteSpace(request.RequestedBy) ? ambientContext.Current.ActorDisplayName : request.RequestedBy,
                     "Function-call security reviewer",
                     ambientContext.Current.CouncilRunId,
                     ambientContext.Current.CouncilRound + 1,
                     RequiredBeforeCompletion: descriptor.ApprovalRequiredBeforeCompletion,
-                    IsSensitive: !descriptor.IsReadOnly,
+                    IsSensitive: remote is not null || !descriptor.IsReadOnly,
                     ParameterFingerprint: parameterFingerprint) { CouncilReviewHandoff = request.CouncilReviewHandoff },
-                directHumanConfirmation: request.UserConfirmed,
+                directHumanConfirmation: remote is null && request.UserConfirmed,
                 cancellationToken).ConfigureAwait(false);
 
             if (gate.ExistingReviewCard)
@@ -411,7 +415,9 @@ public sealed class DxAiFunctionRegistry(
             }
 
             request.UserConfirmed = true;
-            if (gate.RequestId is Guid approvalRequestId && !ambientContext.Current.HasHumanApproval(vocabulary.Get()))
+            if (remote is not null && gate.RequestId is null)
+                return new() { FunctionName = functionName, OperationId = operationId, Status = "ApprovalRequired" };
+            if (gate.RequestId is Guid approvalRequestId && (remote is not null || !ambientContext.Current.HasHumanApproval(vocabulary.Get())))
             {
                 var profile = await humanCollaboration.GetProfileAsync(cancellationToken).ConfigureAwait(false);
                 approvalScope = approvalExecutionContext.PushHumanApproval(
@@ -430,6 +436,8 @@ public sealed class DxAiFunctionRegistry(
         {
             var result = runtimeSource switch
             {
+                "Handler" when remote is not null && remotePlan is not null && ambientContext.Current.HasHumanApproval(vocabulary.Get())
+                    => await remote.DispatchAsync(remotePlan, cancellationToken).ConfigureAwait(false),
                 "UserFunction" => await userFunctions.InvokeAsync(functionName, request, cancellationToken).ConfigureAwait(false),
                 "RuntimePlugin" => await runtimePlugins.InvokeAsync(functionName, request, cancellationToken, descriptor.ParameterSchemaJson).ConfigureAwait(false),
                 _ => await handler!.InvokeAsync(request, cancellationToken).ConfigureAwait(false)

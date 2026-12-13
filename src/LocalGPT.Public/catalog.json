@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "news": [
+    {
+      "date": "2026-12-13",
+      "title": "Council reviews survive a restart",
+      "text": "The 8.5.9 test candidate reconnects an interrupted draft to its original approval card. A saved refusal remains in force."
+    }
+  ],
+  "changes": [
+    { "version": "8.5.9", "text": "Recover interrupted Council review requests without duplicating decisions." },
+    { "version": "8.5.8", "text": "Keep a declined draft closed when it is submitted again." }
+  ],
+  "downloads": []
+}
