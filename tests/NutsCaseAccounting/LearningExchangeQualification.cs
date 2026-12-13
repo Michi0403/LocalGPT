@@ -43,6 +43,15 @@ internal sealed class LearningExchangeQualification
         Task<object> Save(object preview, bool confirmed = true, bool examples = false) =>
             Invoke("CommitAsync", model, preview, confirmed, examples, token);
         Task<object> Select(params string[] ids) => Invoke("ResolveAsync", model, ids, token);
+        async Task<object[]> Browse(int unreadable, params string[] expected)
+        {
+            var view = await Invoke("BrowseAsync", model, token);
+            var items = ((System.Collections.IEnumerable)Property(view, "Items")!).Cast<object>().ToArray();
+            if ((int)Property(view, "Unreadable")! != unreadable ||
+                !items.Select(Id).SequenceEqual(expected))
+                throw new Exception("Wrong library selection or unexpected manifest warning.");
+            return items;
+        }
         async Task Refuse(Func<Task> action, string reason)
         {
             try { await action(); }
@@ -90,6 +99,21 @@ internal sealed class LearningExchangeQualification
         var second = await Review("second", Source("sd-unet", Id(first)));
         await Save(second);
         store = Open(path);
+        var ordered = new[] { Id(first), Id(second) }.Order(StringComparer.Ordinal).ToArray();
+        var found = await Browse(0, ordered);
+        var child = found.Single(item => Id(item) == Id(second));
+        if ((string?)Property(child, "Parent") != Id(first) || (string?)Property(child, "Author") != "Fixture" ||
+            (string?)Property(child, "Format") != "sd-unet") throw new Exception("Missing library details.");
+        var metadata = Path.Combine(Folder("library", Id(second)), "manifest.json");
+        var canonical = File.ReadAllBytes(metadata);
+        File.WriteAllText(metadata, "{");
+        await Browse(1, Id(first));
+        File.Copy(Path.Combine(Folder("library", Id(first)), "manifest.json"), metadata, overwrite: true);
+        await Browse(1, Id(first));
+        File.WriteAllBytes(metadata, canonical);
+        model.ModelId = "test/other";
+        await Browse(0);
+        model.ModelId = "test/seeded";
         var exported = await Review(Id(first), installed: true);
         await Save(exported);
         await Refuse(() => Save(exported), "overwrite outgoing");
@@ -104,6 +128,7 @@ internal sealed class LearningExchangeQualification
         await Refuse(() => Select(Id(first), Id(first)), "duplicate layers");
         await Refuse(() => Select(Id(first).ToLowerInvariant()), "noncanonical identity");
         model.Revision = new string('b', 40);
+        await Browse(0);
         await Refuse(() => Select(Id(first)), "wrong revision");
         model.Revision = new string('a', 40);
         model.TrustRemoteCode = true;
@@ -111,6 +136,7 @@ internal sealed class LearningExchangeQualification
         model.TrustRemoteCode = false;
         var marker = Path.Combine(model.LocalPath, "extra.json");
         File.WriteAllText(marker, "{}");
+        await Browse(0);
         await Refuse(() => Select(Id(first)), "changed checkpoint");
         File.Delete(marker);
         var dataset = Path.Combine(Incoming("dataset"), "examples.jsonl");
@@ -120,15 +146,19 @@ internal sealed class LearningExchangeQualification
         var rows = await Review("dataset", Source("examples"));
         await Refuse(() => Save(rows), "separate import consent");
         await Save(rows, examples: true);
+        await Browse(0, [Id(rows), .. ordered]);
         var dataExport = await Review(Id(rows), installed: true);
         await Refuse(() => Save(dataExport), "separate export consent");
         await Refuse(() => Select(Id(rows)), "examples as weights");
         await Save(dataExport, examples: true);
         var installed = Path.Combine(Folder("library", Id(first)), file);
         File.WriteAllBytes(installed, changed);
+        await Browse(0, [Id(rows), .. ordered]);
+        await Refuse(() => Review(Id(first), installed: true), "metadata alone cannot approve a changed payload");
         await Refuse(() => Select(Id(first)), "library tamper");
         File.WriteAllBytes(installed, original);
         token = new CancellationToken(true);
+        await Refuse(() => Browse(0), "cancelled library");
         await Refuse(() => Select(Id(first)), "cancelled selection");
         token = CancellationToken.None;
         foreach (var ids in new[] { new[] { Id(first) }, new[] { Id(first), Id(second) } })
@@ -137,6 +167,6 @@ internal sealed class LearningExchangeQualification
             var parameters = stack.GetType().GetMethod("Parameters", Internal)!.Invoke(stack, null);
             File.WriteAllBytes(Path.Combine(fixture, $"stack-{ids.Length}.json"), JsonSerializer.SerializeToUtf8Bytes(parameters));
         }
-        Console.WriteLine("PASS exchange consent, identity, immutability, hostile files, model isolation, two-profile round trip and ordered stacks.");
+        Console.WriteLine("PASS per-checkpoint library, lineage, damaged manifests, exchange consent, identity, immutability, hostile files, model isolation, two-profile round trip and ordered stacks.");
     }
 }

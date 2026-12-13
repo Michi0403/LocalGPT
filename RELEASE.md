@@ -1,7 +1,7 @@
-# LocalGPT 8.6.2 test candidate
+# LocalGPT 8.6.3 test candidate
 
-CPU inference and cache eviction now avoid initializing unrelated accelerators during cleanup. The learning exchange supports reviewed file packages, separate training example consent and a single Stable Diffusion render with up to four selected adapters.
+The learning exchange now shows packages for the exact installed checkpoint, with author, format, package ID and declared parent. The preview and execution steps independently verify file contents. A damaged manifest no longer prevents browsing valid entries.
 
-The read-only website has verified download entries for the published 8.4.0 release and an independent Git staging workflow. The running benchmark continues on its original application.
+The shared website provides separate LocalGPT and PublisherStudio downloads, news, change histories and documentation. The running benchmark continues on its original application.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.6.2.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Plesk Git and SFTP](docs/guide/managed-ssh.md) · [Resume direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
+[Changes](maintenance/changelogs/CHANGELOG-v8.6.3.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Plesk Git and SFTP](docs/guide/managed-ssh.md) · [Resume direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)

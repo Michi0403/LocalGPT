@@ -15,7 +15,7 @@
         <DxFormLayout>
             <DxFormLayoutItem Caption="Pinned checkpoint" ColSpanMd="12">
                 <DxComboBox Data="@models" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Id)"
-                            @bind-Value="modelId" @bind-Value:after="Reset" Enabled="@(!busy)" />
+                            @bind-Value="modelId" @bind-Value:after="ChangeModelAsync" Enabled="@(!busy)" />
             </DxFormLayoutItem>
             @if (Selected is not null && review is null)
             {
@@ -38,7 +38,9 @@
                     <DxButton Text="Preview import" Click="@(() => PreviewAsync(false))" Enabled="@(!busy && !string.IsNullOrEmpty(folder))" />
                 </DxFormLayoutItem>
                 <DxFormLayoutItem Caption="Library package" ColSpanMd="12">
-                    <DxComboBox Data="@library" @bind-Value="package" Enabled="@(!busy)" />
+                    <DxComboBox Data="@library" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Id)"
+                                @bind-Value="package" Enabled="@(!busy && library.Count > 0)" />
+                    <p>@libraryStatus</p>
                     <DxButton Text="Review for use or export" Click="@(() => PreviewAsync(true))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
                 </DxFormLayoutItem>
             }
@@ -94,8 +96,9 @@
     private readonly CancellationTokenSource lifetime = new();
     private readonly List<string> layers = [];
     private readonly string[] formats = ["manifest", "sd-unet", "instruct-pix2pix", "cogvideo", "mlx", "peft", "examples"];
-    private IReadOnlyList<Choice> models = [];
-    private IReadOnlyList<string> incoming = [], library = [];
+    private IReadOnlyList<Choice> models = [], library = [];
+    private IReadOnlyList<string> incoming = [];
+    private string libraryStatus = "";
     private LearningExchange.Preview? review;
     private bool busy, consent;
     private string? modelId, folder, package, artifact;
@@ -109,12 +112,36 @@
         models = Runtime.GetInstalledModels().Where(m => !m.TrustRemoteCode && m.Revision is { Length: 40 } && m.Revision.All(char.IsAsciiHexDigit))
             .Select(m => new Choice(m.InstallationId, $"{m.ModelId} · {m.Revision} · {m.InstallationId}")).OrderBy(m => m.Label).ToList();
         incoming = Exchange.List(false);
-        library = Exchange.List(true);
+        library = [];
+        libraryStatus = "";
         modelId = package = folder = null;
         status = models.Count == 0 ? "Register a pinned local safetensors checkpoint without remote code to continue."
-            : $"{incoming.Count} incoming folders and {library.Count} installed packages across all models.";
+            : $"{incoming.Count} incoming folders. Select a pinned checkpoint to see matching library packages.";
         return Task.CompletedTask;
     });
+
+    private Task ChangeModelAsync() => RunAsync(async () =>
+    {
+        Reset();
+        folder = null;
+        parent = "";
+        package = null;
+        library = [];
+        libraryStatus = "";
+        if (Selected is { } model) await BrowseAsync(model);
+    });
+
+    private async Task BrowseAsync(LocalAiModelInstallation model)
+    {
+        status = "Matching package manifests to the installed model files…";
+        var view = await Exchange.BrowseAsync(model, lifetime.Token);
+        library = view.Items.Select(item => new Choice(item.Id,
+            $"{item.Format} · {item.Author} · {item.Id[..12]}" +
+            (item.Parent is { } previous ? $" · parent {previous[..12]}" : ""))).ToList();
+        libraryStatus = $"{library.Count} matching manifests. Review checks the package files before use." +
+            (view.Unreadable > 0 ? $" Skipped {view.Unreadable} unreadable library manifests." : "");
+        status = "";
+    }
 
     private Task PreviewAsync(bool export) => RunAsync(async () =>
     {
@@ -128,10 +155,17 @@
     private Task CommitAsync() => RunAsync(async () =>
     {
         var item = review!;
-        await Exchange.CommitAsync(Selected!, item, confirmed: true, consent, lifetime.Token);
+        var model = Selected!;
+        await Exchange.CommitAsync(model, item, confirmed: true, consent, lifetime.Token);
         ClearReview();
-        library = Exchange.List(true);
-        package = item.Id;
+        if (!item.Export)
+        {
+            library = [];
+            libraryStatus = "Import saved. Refresh the library to see this package.";
+            package = null;
+            await BrowseAsync(model);
+        }
+        package = library.Any(choice => choice.Id == item.Id) ? item.Id : null;
         status = item.Export ? "Copied the reviewed package to outgoing." : "Imported into the library. Nothing was activated.";
     });
 
@@ -157,7 +191,7 @@
 
     private void ClearReview() { review = null; consent = false; }
     private void Reset() { ClearReview(); layers.Clear(); artifact = null; prompt = ""; status = ""; }
-    private void RemoveLayer(string layer) { layers.Remove(layer); artifact = null; }
+    private void RemoveLayer(string layer) { layers.Remove(layer); artifact = null; status = ""; }
 
     private async Task RunAsync(Func<Task> action)
     {

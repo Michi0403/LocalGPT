@@ -4,6 +4,16 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### Model-specific library and paired website at 18:03 UTC
+
+The [8.6.1 workflow](https://github.com/Michi0403/LocalGPT/actions/runs/49138123602) passed all three jobs with four retained artifacts. Main includes [8.6.2](https://github.com/Michi0403/LocalGPT/actions/runs/49141078550) and the [shared website](https://github.com/Michi0403/LocalGPT/actions/runs/49142570797). See the [8.6.3 library checks](VALIDATION-20261213-LEARNING-EXCHANGE.md#863-model-library) and [paired release check](VALIDATION-20261213-PAIRED-SITE.md#paired-release-check). The two-product bundle is staged. Restore public service only after the dedicated website's routing prerequisite is satisfied and verify the actual HTTPS origin with the paired check. GitLab is deferred.
+
+Independent replay matched the private snapshot `90717d32fb28d2cc9a843f99f0a8f2d4db8fd4e77f603284e79b100cf919e102` through 18:02:50 UTC. The 320-case stock check still matched. The large run had 24,965 finals of 56,800 with 25,254 calls on those cases. It recorded 13,306 correct, 3,164 invalid format, 8,223 wrong content, 254 repetition stops, 13 HTTP failures and five timeouts. All 289 comparable retries yielded two recoveries and no losses. Of 31,835 remaining, 10,179 were missing locally, one local case was active, and 21,655 belong to the network host. There was no terminal report. Typed EF found ten ungraded observations, no neural records and no learning decisions.
+
+Through this snapshot the last three hours contained 139 finals and the last day 15,540. The run order matches the stock control. Just before the snapshot the first 70 complete local routes averaged 5.81 seconds of provider time per case. Route 71 averaged 88.1 seconds across its first 113 finals. If that continues for its remaining cases and the other 28 local routes average 5.81 seconds, allow about 22 more local hours. The network host's 61 routes would then take about 35 hours at the historical local rate, six hours at the pilot's sixfold advantage, or 140 hours at a quarter of that local rate. These scenarios exclude downtime and are not confidence limits. Recompute from the first full network receipts.
+
+Continue the [remaining work](#next-actions), including real independent training and evaluation. Confirm the UI against an isolated pinned model, expand adapter support with independent serving evidence and preserve existing approval boundaries. The production benchmark is still running the older build.
+
 ### Exchange and Python runtime at 17:31 UTC
 
 All three jobs of the [corrected 8.6.0 build](https://github.com/Michi0403/LocalGPT/actions/runs/49137062079) passed with four retained artifacts. 8.6.1 reached main at [f1b1ce14](https://github.com/Michi0403/LocalGPT/actions/runs/49138123602). The 8.6.2 [local validation](VALIDATION-20261213-LEARNING-EXCHANGE.md) covers the CPU crash, exchange and dual adapter rollback, isolated website packaging, code recovery and regression suite.

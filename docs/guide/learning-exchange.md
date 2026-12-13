@@ -10,6 +10,12 @@ Use **Install → Learning exchange** to review individual adapters and training
 4. Preview the package. Verify the SHA-256 through a trusted channel, confirm the origin and license, and check what each file contains. A digest identifies bytes. It cannot certify who made them or whether the output is appropriate.
 5. Confirm the import. To send a copy, select its ID under **Library package**, review again and confirm the copy to `outgoing`. Transfer only that one outgoing folder through a channel you trust. No transfer or upload occurs automatically.
 
+### Browse one model
+
+Selecting a checkpoint filters the library by model ID, pinned revision and the hash of the installed model files. Reading large checkpoints can take time. Each matching entry shows the format, author, first 12 characters of the package ID and any declared parent. Use the review panel to check the full IDs. Changing models clears the selected adapters and the pending review.
+
+The list uses manifests. An unreadable manifest is counted and skipped. A damaged weight file can still appear in the list, but review and use verify the contents again. If a folder is missing, check that its name matches its manifest hash and that the local checkpoint matches the original. Keep a separate backup before repairing a damaged copy.
+
 ### Accepted files
 
 | Format | Required payload | Use in this panel |

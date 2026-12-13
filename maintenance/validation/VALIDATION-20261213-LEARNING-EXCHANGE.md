@@ -25,6 +25,12 @@ The exercise used a small seeded Stable Diffusion checkpoint and two different r
 
 This establishes repeatable loading and unloading on the tested stack. It says nothing about quality or whether an untrusted author is safe. Other package formats remain storage and exchange only. The new panel compiled and passed Razor contract checks. Browser-driven operation against an installed model remains to be verified.
 
+### 8.6.3 model library
+
+The library now reads bounded manifests and hashes the selected checkpoint once per browse when model and revision match. It only lists matching identities. It displays the format, author, abbreviated ID and declared parent. A refreshed or changed model cannot reuse a review. Listing does not trust or load the weights.
+
+The local Release build passed with four existing nullable warnings. The isolated test restored the library in a new service, checked stable order and parentage, changed model, revision and checkpoint files, and verified cancellation. A malformed manifest and a swapped manifest were each skipped with a count while another package remained available. A payload altered after listing was refused for preview and rendering. Five CPU renders reproduced all three hashes above. All 16 Python checks passed. The installed application was left running its original version.
+
 ## Deployment and recovery
 
 The stable release was [v8.4.0](https://github.com/Michi0403/LocalGPT/releases/tag/v8.4.0). The downloaded checksum list matched its release digest and all 40 listed hashes agreed with GitHub metadata. Seven installer entries were selected. The binaries were not downloaded for a second content hash. The read-only site passed SSR, HTTP method, range, hidden resource, local digest and mirror controls. Its DocFX snapshot had 2,205 allowed files. Browser checks at 1,280 and 390 pixels showed seven downloads and no horizontal overflow with the first digest expanded. The DocFX landing page reported 8.4.0.

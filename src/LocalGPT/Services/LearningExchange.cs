@@ -12,6 +12,8 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     internal sealed record Source(string Format, string Author, string License, string Origin, string? Parent = null);
     internal sealed record Manifest(int Schema, string Model, string Revision, string Checkpoint, Source Source, Part[] Files);
     internal sealed record Preview(string Folder, string Id, Manifest Package, bool Export, bool Raw);
+    internal sealed record LibraryItem(string Id, string Format, string Author, string? Parent);
+    internal sealed record LibraryView(IReadOnlyList<LibraryItem> Items, int Unreadable);
     internal sealed record Layer(string Id, string Path, string Hash);
     internal sealed record Stack(string Digest, string Checkpoint, Layer[] Layers, Part[] BaseFiles)
     {
@@ -128,6 +130,52 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         }
     }
 
+    private async Task<Manifest> ReadManifestAsync(string root, CancellationToken token)
+    {
+        var path = Path.Combine(root, "manifest.json");
+        Check(path, false);
+        var bytes = await ReadLimitedAsync(path, 16384, token);
+        var manifest = JsonSerializer.Deserialize<Manifest>(bytes, json) ?? throw new InvalidDataException("Missing manifest.");
+        if (manifest.Schema != 1 || !bytes.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(manifest, json)))
+            throw new InvalidDataException("Invalid package schema or canonical form.");
+        ValidateSource(manifest.Source);
+        return manifest;
+    }
+
+    // Browsing checks small manifests only. Review, copy and rendering still verify all payload bytes.
+    internal async Task<LibraryView> BrowseAsync(LocalAiModelInstallation model, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var items = new List<LibraryItem>();
+        int unreadable = 0;
+        string? checkpoint = null;
+        foreach (var id in List(true))
+        {
+            token.ThrowIfCancellationRequested();
+            Manifest entry;
+            try
+            {
+                entry = await ReadManifestAsync(Folder("library", id), token);
+                if (Digest(entry) != id || !IsId(entry.Checkpoint) || entry.Files is null ||
+                    entry.Files.Any(f => f is null || f.Bytes <= 0 || !IsId(f.Sha256)) ||
+                    !entry.Files.Select(f => f.Name).SequenceEqual(Members(entry.Source.Format)))
+                    throw new InvalidDataException("Library manifest identity changed.");
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+            {
+                unreadable++;
+                continue;
+            }
+
+            if (entry.Model != model.ModelId || entry.Revision != model.Revision) continue;
+            checkpoint ??= Digest(await CheckpointAsync(model, token));
+            if (entry.Checkpoint == checkpoint)
+                items.Add(new(id, entry.Source.Format, entry.Source.Author, entry.Source.Parent));
+        }
+        return new(items.OrderBy(item => item.Format, StringComparer.Ordinal)
+            .ThenBy(item => item.Author, StringComparer.Ordinal).ThenBy(item => item.Id, StringComparer.Ordinal).ToList(), unreadable);
+    }
+
     internal async Task<Preview> PreviewAsync(LocalAiModelInstallation model, string name, bool export, Source? raw,
         CancellationToken token)
     {
@@ -139,21 +187,13 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     private async Task<Preview> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
         bool export, Source? raw, CancellationToken token)
     {
-        var manifestPath = Path.Combine(root, "manifest.json");
-        Manifest? original = null;
-        if (export || raw is null)
-        {
-            Check(manifestPath, false);
-            var bytes = await ReadLimitedAsync(manifestPath, 16384, token);
-            original = JsonSerializer.Deserialize<Manifest>(bytes, json) ?? throw new InvalidDataException("Missing manifest.");
-            if (!bytes.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(original, json)) ||
-                original.Schema != 1 || original.Model != model.ModelId || original.Revision != model.Revision ||
-                original.Checkpoint != checkpoint)
-                throw new InvalidDataException("Package schema, canonical form or base checkpoint differs.");
-        }
+        var original = export || raw is null ? await ReadManifestAsync(root, token) : null;
+        if (original is not null && (original.Model != model.ModelId || original.Revision != model.Revision ||
+            original.Checkpoint != checkpoint))
+            throw new InvalidDataException("Package model or base checkpoint differs.");
 
         var source = original?.Source ?? raw ?? throw new InvalidDataException("Missing source.");
-        ValidateSource(source);
+        if (original is null) ValidateSource(source);
         if (source.Format is "sd-unet" or "instruct-pix2pix" or "cogvideo")
         {
             var indexPath = Path.Combine(model.LocalPath, "model_index.json");
