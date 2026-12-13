@@ -256,7 +256,7 @@ public sealed class DxAiFunctionRegistry(
             || (!descriptor.IsReadOnly && !descriptor.IsCoordinationOnly)
             || (request.AutomaticInvocation && !descriptor.SupportsAutomaticInvocation);
 
-        var schemaHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(descriptor.ParameterSchemaJson ?? string.Empty)));
+        var schemaHash = descriptor.ParameterSchemaSha256;
         var parameterValidationError = ValidateInvocationParameters(
             descriptor.Name, descriptor.ParameterSchemaJson, request.Parameters, "parameters");
         if (string.IsNullOrEmpty(parameterValidationError) &&

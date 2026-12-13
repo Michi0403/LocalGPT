@@ -8,7 +8,6 @@ namespace LocalGPT.Services;
 public sealed partial class LearningExchange
 {
     internal sealed record ExampleSummary(int Rows, int Repeats, int MultipleAnswers, Part? DistinctFile);
-    private sealed record ExampleRow(string Prompt, string Completion);
 
     private Manifest DistinctVersion(Manifest original, string id, ExampleSummary? summary)
     {
@@ -22,7 +21,7 @@ public sealed partial class LearningExchange
     {
         var bytes = await ReadLimitedAsync(path, 16 * 1024 * 1024, token);
         var original = new Part("examples.jsonl", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
-        var seen = new HashSet<ExampleRow>();
+        var seen = new HashSet<ModelTrainingExample>();
         var answers = new Dictionary<string, string>(StringComparer.Ordinal);
         var multiple = new HashSet<string>(StringComparer.Ordinal);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -32,7 +31,7 @@ public sealed partial class LearningExchange
         {
             token.ThrowIfCancellationRequested();
             if (line.Length > 65536 || ++count > 10000) throw new InvalidDataException("Training examples exceed limits.");
-            var row = JsonSerializer.Deserialize<ExampleRow>(line, json);
+            var row = JsonSerializer.Deserialize<ModelTrainingExample>(line, json);
             if (row is null || string.IsNullOrWhiteSpace(row.Prompt) || string.IsNullOrWhiteSpace(row.Completion))
                 throw new InvalidDataException("Use only prompt and completion strings.");
 

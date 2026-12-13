@@ -53,8 +53,8 @@ public sealed partial class ModelTrainingService
                 || preview.Value is not DxAiFunctionInvocationPreview { RequiresHumanApproval: false }))
                 throw new InvalidOperationException($"Case '{item.Label}' requires explicit approval for live execution. Leave expectedResult out to measure preview success.");
 
-            var completion = JsonSerializer.Serialize(new { name = descriptor.Name, arguments = item.Arguments });
-            var line = JsonSerializer.Serialize(new { prompt = item.Prompt.Trim(), completion });
+            var completion = JsonSerializer.Serialize(new DxAnswer(descriptor.Name, item.Arguments));
+            var line = JsonSerializer.Serialize(new ModelTrainingExample(item.Prompt.Trim(), completion));
             families.Add(FamilyReceipt(item.Family, item.Evaluation, item.Prompt, line, descriptor.Name, preview.SchemaHash));
             if (item.Evaluation)
             {

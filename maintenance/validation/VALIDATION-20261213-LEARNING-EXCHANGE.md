@@ -25,6 +25,16 @@ The exercise used a small seeded Stable Diffusion checkpoint and two different r
 
 This establishes repeatable loading and unloading on the tested stack. It says nothing about quality or whether an untrusted author is safe. Other package formats remain storage and exchange only. The new panel compiled and passed Razor contract checks. Browser-driven operation against an installed model remains to be verified.
 
+### 8.6.6 reviewed training splits
+
+With the 8.6.5 service assembly from `5a54ece0`, a synthetic DX job passed inspection after its held-out family was replaced by a training family and the manifest checksum in the receipt was updated. The preparation step had rejected this overlap. Reopening the prepared job checked hashes but did not repeat the family check. This reproduction only inspected disposable files and never launched training.
+
+The regression cases run in `tests/NativeCouncilContext/FamilyAdmissionControls.cs`. Build the Release executable against the current application's Release assembly and run it using a fresh profile and database with local loopback enabled. The fixture permits DX preview during preparation only. A second preview or handler dispatch during inspection fails the fixture.
+
+The 8.6.6 Release build finished with four existing warnings and no errors. Both interleaved datasets passed, as did their original forms after each restoration. Recomputed receipts failed to admit a crossed family, a normalized duplicate prompt, extra training rows, changed source revision, different Knowledge answer, changed evaluation flag, stale DX schema, inappropriate expected output, incorrect key or duplicated typed call. An intermediate assembly still accepted the injected expected result for a function without automatic invocation. The final rebuild rejected it. Legacy and identity controls stayed unverified. The portable lock tests, compiled exchange tests, five CPU images and 16 runtime tests also passed.
+
+This is a consistency check. It cannot authenticate the person who assigned the families, judge semantic equivalence, or prove that a new prompt was never seen during training. The exchange still cannot supply a training job by itself. Keep the separately approved sources and freeze independent tasks before evaluation.
+
 ### 8.6.5 example versions
 
 Reproduce the portable test without model downloads, licensed UI components or Python.

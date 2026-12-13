@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace LocalGPT.BusinessObjects;
 
 /// <summary>
@@ -39,4 +42,7 @@ public sealed record DxaichatFunctionInfo(
 {
     /// <summary>Limits the function to the interactive DX workbench and its exact approval.</summary>
     internal bool WorkbenchOnly { get; init; }
+
+    internal string ParameterSchemaSha256 =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ParameterSchemaJson ?? string.Empty)));
 }

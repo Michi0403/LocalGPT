@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/LocalGPT/Services/LearningExchange*.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../../src/LocalGPT/BusinessObjects/ModelTrainingModels.cs" Link="ModelTrainingModels.cs" />
     <Compile Include="../../src/LocalGPT/BusinessObjects/LocalAiRuntimeModels.cs" Link="LocalAiRuntimeModels.cs" />
     <Compile Include="../../src/LocalGPT/BusinessObjects/PublisherGraftTranscript.cs" Link="PublisherGraftTranscript.cs" />
     <Compile Include="../../src/LocalGPT/BusinessObjects/NutsTaskText.cs" Link="NutsTaskText.cs" />

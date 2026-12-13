@@ -1,6 +1,12 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace LocalGPT.BusinessObjects;
+
+/// <summary>One JSONL row shared by text dataset preparation, replay and the offline exchange.</summary>
+internal sealed record ModelTrainingExample(
+    [property: JsonPropertyName("prompt")] string Prompt,
+    [property: JsonPropertyName("completion")] string Completion);
 
 /// <summary>One served route or registered checkpoint and the next step for text LoRA.</summary>
 public sealed record ModelTrainingCatalogEntry(string Model, string Provider, string? Endpoint, string? SelectionKey,

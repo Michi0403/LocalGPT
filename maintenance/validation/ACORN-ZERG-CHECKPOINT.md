@@ -4,6 +4,14 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### LocalGPT 8.6.6 reviewed training sources
+
+LocalGPT `5a54ece0` passed the 8.6.5 paired exercises with PublisherStudio `3ee900f7`, including native workbook recovery, Hyperlight restart, 15 cold EF host checks, SSH and SFTP fixtures and signed Whisper Story readback. Replaying three actual draft receipts still reports an incomplete comparison. The synthetic strategy runs remain separate. The [8.6.5 package run](https://github.com/Michi0403/LocalGPT/actions/runs/49173550770) passed the Linux learning exchange step. Verify the remaining platform jobs and the integrated 8.6.6 commit.
+
+A separate [training regression test](VALIDATION-20261213-LEARNING-EXCHANGE.md#866-reviewed-training-splits) showed that a recomputed manifest digest could hide an inconsistent partition at job inspection. Version 8.6.6 replays the reviewed rows and source bindings before training. The rebuilt service rejected inconsistent Knowledge and DX datasets, preserved valid interleaved sets and ran no DX handlers during replay. No real training, activation, tag or release occurred.
+
+The 22:44:52 UTC readback matched the stock 320 cases and independently replayed snapshot `5bfe722ef3240fcfa29d4495238735918e7798947b62ddda99f5914dd3671d79`. Of 56,800 cases, 25,153 were final, including 13,454 correct and 18 operational failures. There were 9,991 missing locally, one active locally and 21,655 assigned to the network host. No terminal report. Typed EF still counted ten ungraded observations, no neural records and no learning decisions. Leave the parent running. For imported data, review local family assignments against held-out sources without transferring private rows or accepting imported approval claims. Continue the [remaining work](#next-actions).
+
 ### LocalGPT 8.6.5 at 22:36 UTC
 
 The 8.6.4 [service build](https://github.com/Michi0403/LocalGPT/actions/runs/49166770120) on `7831cc9c` and [integrated build](https://github.com/Michi0403/LocalGPT/actions/runs/49168175539) on `ee8ed54d` passed Linux x64, Windows x64 and unsigned Apple Silicon verification with four retained artifacts each. PublisherStudio remains at `3ee900f7`. The [8.6.5 local checks](VALIDATION-20261213-LEARNING-EXCHANGE.md#865-example-versions) cover reviewed example versions, an interrupted reader and the browser consent flow. Verify the new portable step on the integrated commit and repeat the paired exercises. For training, check overlap across independently reviewed families and keep held-out evidence separate from every version. Continue the [remaining work](#next-actions).

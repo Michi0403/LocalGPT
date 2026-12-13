@@ -52,7 +52,7 @@ public sealed partial class ModelTrainingService
                     throw new InvalidOperationException($"Knowledge entry {sample.KnowledgeId} has changed or duplicates another selected answer.");
 
                 var destination = sample.Evaluation ? evaluation : train;
-                var line = JsonSerializer.Serialize(new { prompt = sample.Prompt, completion = entry.Content });
+                var line = JsonSerializer.Serialize(new ModelTrainingExample(sample.Prompt, entry.Content));
                 destination.Add(line);
                 families.Add(FamilyReceipt(sample.Family, sample.Evaluation, sample.Prompt, line, sample.KnowledgeId.ToString("D"), hash));
                 provenance.Add(new(sample.KnowledgeId, hash, sample.Evaluation));
@@ -92,6 +92,11 @@ public sealed partial class ModelTrainingService
     {
         if (string.IsNullOrWhiteSpace(family) || family.Length > 120 || string.IsNullOrWhiteSpace(sourceRevision))
             throw new InvalidOperationException("Every governed example requires a reviewed family of 1–120 characters and a source revision.");
+        return CanonicalFamilyReceipt(family, evaluation, prompt, line, source, sourceRevision);
+    }
+
+    private FamilyRow CanonicalFamilyReceipt(string family, bool evaluation, string prompt, string line, string source, string sourceRevision)
+    {
         return new(new NutsTaskText(family).Normalized, evaluation, new NutsTaskText(prompt).Sha256,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(line))), source, sourceRevision);
     }
@@ -149,13 +154,16 @@ public sealed partial class ModelTrainingService
                 throw new InvalidOperationException("Prepare the dataset again to record its reviewed split before training.");
             return actual with { Kind = "legacy-unverified" };
         }
-        var prepared = JsonSerializer.Deserialize<DatasetReceipt>(await File.ReadAllTextAsync(receiptPath, cancellationToken).ConfigureAwait(false));
-        if (actual != prepared)
+        var prepared = await ReadProofAsync<DatasetReceipt>(receiptPath, null, cancellationToken).ConfigureAwait(false);
+        if (actual != prepared || hasDxFixture && hasRevisions)
             throw new InvalidOperationException("The prepared dataset or its source receipt has changed. Prepare the approved dataset again.");
+        List<KnowledgeRevision>? revisions = null;
         if (hasRevisions)
         {
-            var revisions = JsonSerializer.Deserialize<List<KnowledgeRevision>>(await File.ReadAllTextAsync(revisionsPath, cancellationToken).ConfigureAwait(false));
-            if (revisions is null || revisions.Count < 3)
+            revisions = await ReadProofAsync<List<KnowledgeRevision>>(revisionsPath, actual.KnowledgeRevisionsSha256, cancellationToken).ConfigureAwait(false);
+            if (revisions.Count is < 3 or > 256 || revisions.Any(r => r is null || r.KnowledgeId == Guid.Empty || string.IsNullOrWhiteSpace(r.ContentSha256))
+                || revisions.DistinctBy(r => r.KnowledgeId).Count() != revisions.Count
+                || revisions.DistinctBy(r => r.ContentSha256).Count() != revisions.Count)
                 throw new InvalidOperationException("The prepared dataset is missing its reviewed source revisions.");
             var snapshotUtc = DateTime.UtcNow;
             foreach (var revision in revisions)
@@ -165,6 +173,8 @@ public sealed partial class ModelTrainingService
                     throw new InvalidOperationException($"Knowledge entry {revision.KnowledgeId} needs a current reviewed revision. Prepare the dataset again.");
             }
         }
+        if (actual.FamiliesSha256 is not null)
+            await ReplayFamiliesAsync(actual, familyPath, trainFile, evaluationFile, revisions, dxFixturePath, cancellationToken).ConfigureAwait(false);
         return actual;
     }
 
