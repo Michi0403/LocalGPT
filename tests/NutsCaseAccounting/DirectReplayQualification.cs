@@ -128,7 +128,7 @@ internal static class DirectReplayQualification
         run.Disposition = ProviderBenchmarkRunDisposition.Completed;
         Write("report.json", archive);
         var replay = Replay();
-        if (!replay.Contains("Held-out scenario", StringComparison.Ordinal) || replay.Contains("Matched calibration") ||
+        if (!replay.Contains("Held-out scenario", StringComparison.Ordinal) || replay.Contains("Matched calibration") || replay.Contains("finals/h") ||
             !replay.Contains("1/1 final", StringComparison.Ordinal) || !replay.Contains("Correct 1", StringComparison.Ordinal) ||
             replay.Contains(key, StringComparison.Ordinal) || replay.Contains(tasks[0].Prompt, StringComparison.Ordinal))
             throw new InvalidDataException("Intact replay lost its result or leaked the fixture input.");
@@ -182,9 +182,11 @@ internal static class DirectReplayQualification
         Write("task-two.json", new ProviderModelBenchmarkTaskEvidenceArchive
         {
             SchemaVersion = 4, RunId = run.RunId, PlannedProfile = second, TargetSelectionKey = secondKey, ProfileName = second.ProfileName,
-            TaskOrdinal = 1, TaskName = "one", TaskPrompt = tasks[0].Prompt, AttemptCount = 1,
+            CapturedAtUtc = DateTimeOffset.UnixEpoch.AddHours(21),
+            TaskOrdinal = 1, TaskName = "one", TaskPrompt = tasks[0].Prompt, AttemptCount = 2,
             Failure = ProviderBenchmarkTaskFailure.ProviderHttpFailure,
-            Attempts = [new(1, DateTimeOffset.UnixEpoch, 4, ProviderBenchmarkTaskFailure.ProviderHttpFailure, null)]
+            Attempts = [new(1, DateTimeOffset.UnixEpoch, 4, ProviderBenchmarkTaskFailure.ProviderHttpFailure, null),
+                        new(2, DateTimeOffset.UnixEpoch.AddSeconds(1), 5, ProviderBenchmarkTaskFailure.ProviderHttpFailure, null)]
         });
         Write("task-large.json", new ProviderModelBenchmarkTaskEvidenceArchive
         {
@@ -192,13 +194,30 @@ internal static class DirectReplayQualification
             TaskOrdinal = 1, TaskName = "one", TaskPrompt = tasks[0].Prompt, AttemptCount = 1,
             Attempts = [new(1, DateTimeOffset.UnixEpoch, 0, null, null, Completed: false)]
         });
+        receipt.CapturedAtUtc = DateTimeOffset.UnixEpoch.AddHours(24);
         Write("task-one.json", receipt);
         var snapshot = Replay();
         if (!snapshot.Contains("Calibration scenario") ||
+            !snapshot.Contains("Last 3h through latest final, by endpoint [1, 0]. At 0.333 finals/h across all endpoints, 2 remaining would take 0.25 days") ||
+            !snapshot.Contains("Last 24h through latest final, by endpoint [1, 1]. At 0.083 finals/h across all endpoints, 2 remaining would take 1.00 days") ||
             !snapshot.Contains("Endpoint 1 (2 routes) 1/3 final, 1 unfinished, 1 without receipts, 1 graded, 0 ungraded.") ||
             !snapshot.Contains("Endpoint 2 (1 route) 1/1 final, 0 unfinished, 0 without receipts, 0 graded, 1 ungraded.") ||
             snapshot.Contains(".invalid") || snapshot.Contains(tasks[0].Prompt) || snapshot.Contains("absent"))
             throw new InvalidDataException("Endpoint grouping changed the planned denominators or disclosed a route.");
+        receipt.CapturedAtUtc = DateTimeOffset.UnixEpoch.AddHours(19);
+        Write("task-one.json", receipt);
+        var shortRun = Replay();
+        if (shortRun.Contains("Last 24h") || !shortRun.Contains("Last 3h through latest final, by endpoint [1, 1]"))
+            throw new InvalidDataException("Replay extrapolated a partial window or included a newer unfinished receipt.");
+        receipt.CapturedAtUtc = DateTimeOffset.UnixEpoch.AddHours(-1);
+        Write("task-one.json", receipt);
+        if (Replay().Contains("finals/h")) throw new InvalidDataException("Replay projected a rate for inconsistent timestamps.");
+        receipt.CapturedAtUtc = DateTimeOffset.UtcNow.AddDays(1);
+        Write("task-one.json", receipt);
+        if (Replay().Contains("finals/h")) throw new InvalidDataException("Replay projected a rate for a future receipt.");
+        receipt.CapturedAtUtc = DateTimeOffset.UnixEpoch.AddHours(24);
+        Write("task-one.json", receipt);
+        Console.WriteLine("Passed rolling 3h and 24h pace, window boundaries, retries, unfinished cases and clock checks.");
         run.BlockedTargets = [secondKey];
         SavePlan();
         Reject("admitted routes");

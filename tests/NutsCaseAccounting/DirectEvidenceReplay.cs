@@ -215,6 +215,21 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         output.WriteLine(string.Join(", ", totals.Select(pair => $"{pair.Key} {pair.Value}")));
         output.WriteLine(scenario.HeldOut ? "Held-out scenario" : "Calibration scenario");
         foreach (var endpoint in endpoints) endpoint.Write(output);
+        var remaining = profiles.Count * tasks.Count - totals.Values.Sum();
+        if (terminal == null && remaining > 0 && latest <= DateTimeOffset.UtcNow &&
+            endpoints.All(x => x.Completed.All(t => t >= run.StartedAtUtc)))
+        {
+            // End both windows at the last final receipt. An in-flight update or a replay tomorrow must not change the rate.
+            foreach (var hours in new[] { 3, 24 })
+            {
+                if (latest - run.StartedAtUtc < TimeSpan.FromHours(hours)) continue;
+                var start = latest.AddHours(-hours);
+                var counts = endpoints.Select(x => x.Completed.Count(t => t > start)).ToArray();
+                var rate = counts.Sum() / (double)hours;
+                output.WriteLine(FormattableString.Invariant(
+                    $"Last {hours}h through latest final, by endpoint [{string.Join(", ", counts)}]. At {rate:0.0##} finals/h across all endpoints, {remaining} remaining would take {remaining / rate / 24:F2} days if pace holds."));
+            }
+        }
         var effort = new ProviderBenchmarkRetryEvidence(retries);
         if (effort.RetriedCases > 0)
             output.WriteLine($"Retries: {effort.ComparableCases}/{effort.RetriedCases} comparable, {effort.RecoveredCases} recovered, {effort.LostCases} lost, {effort.ExtraCalls} extra calls, {effort.ExtraMilliseconds} ms summed on comparable cases.");
@@ -234,11 +249,13 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
     {
         public ProviderBenchmarkPlannedProfile[] Profiles { get; } = profiles;
         public int Unfinished { get; set; }
+        public List<DateTimeOffset> Completed { get; } = [];
         private readonly SortedDictionary<string, int> outcomes = new(StringComparer.Ordinal);
         private readonly DirectProfileComparison? comparison = calibration ? new() : null;
 
         public void Record(ProviderBenchmarkPlannedProfile profile, ProviderModelBenchmarkTaskEvidenceArchive task, string outcome)
         {
+            Completed.Add(task.CapturedAtUtc);
             outcomes[outcome] = outcomes.GetValueOrDefault(outcome) + 1;
             comparison?.Record(profile, task, outcome);
         }
