@@ -1,0 +1,8 @@
+details ::deep .learning-exchange-fields > .dxbl-row {
+    margin-inline: 0;
+}
+
+details p, details code {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}

@@ -4,6 +4,12 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### LocalGPT 8.6.4 browser and paired checks at 21:46 UTC
+
+The [interactive test](VALIDATION-20261213-LEARNING-EXCHANGE.md#864-reversible-maintenance) found and resolved a missing selector label, the single-item count and horizontal overflow. Both isolated test hosts were stopped. The local Release build, compiled component test, process interruption, five seeded images and 16 runtime tests passed after the fixes.
+
+The service changes on `7831cc9c` passed isolated SSH and SFTP, workbook readback with PublisherStudio `3ee900f7`, ACORN and ZERG recovery, guest replay, mixed runtime refusal, the 15-host typed EF review exercise and two signed Whisper Story reads. The temporary Mac profile guard stopped one setup before the test host started. Repeating that step in a fresh repository fixture passed. The native three-arm comparison remains incomplete with three receipts. Do not treat the synthetic 459-receipt controls as learned improvement. Verify the integrated UI build on all three platforms. Next check independent Windows and Linux locking, then the [remaining work](#next-actions).
+
 ### LocalGPT 8.6.4 at 21:31 UTC
 
 Main was LocalGPT `bece6d21` and PublisherStudio `3ee900f7` before this candidate. All three [website build jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49161782812) passed on `e77241f7` and retained four artifacts. The subsequent verifier and notes changed no application files. The [8.6.4 archive and restore controls](VALIDATION-20261213-LEARNING-EXCHANGE.md#864-reversible-maintenance) passed local builds, the compiled panel exercise, seeded CPU renders and recovery checks. Verify the integrated commit on all three platforms. A separate test process blocked a move until it exited on macOS. Further work includes a disposable browser profile with a pinned checkpoint, Linux and Windows lock checks and the [learning and qualification plan](#next-actions). No application was installed, tagged or published.

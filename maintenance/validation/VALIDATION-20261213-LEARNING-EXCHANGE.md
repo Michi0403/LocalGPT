@@ -33,7 +33,9 @@ The Release build succeeded with the four existing nullable warnings. NutsCaseAc
 
 The compiled panel removed just the archived layer and cleared its selection when switching views. Restoring it left the remaining adapter selected. The five seeded CPU renders reproduced all three hashes above after restoration. All 16 Python checks passed. Direct NUTS continuation, interrupted provider and stale preview controls passed on the same application build in a separate test profile. The exercise used no installed model, real training data or network transfer.
 
-Next, check the visible archive controls against an isolated model. The macOS process test leaves Windows and Linux file locking to be qualified. Imported training examples remain separate from any approved training queue.
+The in-app browser exercised the compiled component in a temporary DevExpress host with two synthetic checkpoint revisions, two LoRAs, one synthetic dataset and no inference service. The first test exposed an unnamed package selector, a plural count for one result and a six-pixel layout overrun. The standalone host also lacked the application's viewer module. The follow-up moved the switch into its own form item, corrected the count and scoped the row margins and wrapping. The host included the locally installed viewer resource and the application stylesheet. The final browser check found separate control names, zero console errors and no horizontal overflow at 390 or 1280 pixels. Archiving the second layer left just the first selected. Restore displayed three packages and kept that selection. Confirmation stayed disabled for examples without consent. Switching revisions cleared the review and the selection.
+
+The macOS process test leaves Windows and Linux file locking to be qualified. Imported training examples remain separate from any approved training queue.
 
 ### 8.6.3 model library
 

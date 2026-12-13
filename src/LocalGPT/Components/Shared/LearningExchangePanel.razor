@@ -13,7 +13,7 @@
     <p role="status">@status</p>
     @if (models.Count > 0)
     {
-        <DxFormLayout>
+        <DxFormLayout CssClass="learning-exchange-fields">
             <DxFormLayoutItem Caption="Pinned checkpoint" ColSpanMd="12">
                 <DxComboBox Data="@models" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Id)"
                             @bind-Value="modelId" @bind-Value:after="ChangeModelAsync" Enabled="@(!busy)" />
@@ -38,8 +38,10 @@
                 <DxFormLayoutItem ColSpanMd="12">
                     <DxButton Text="Preview import" Click="@(() => PreviewAsync(PackageAction.Import))" Enabled="@(!busy && !string.IsNullOrEmpty(folder))" />
                 </DxFormLayoutItem>
-                <DxFormLayoutItem Caption="Library package" ColSpanMd="12">
+                <DxFormLayoutItem ColSpanMd="12">
                     <DxCheckBox @bind-Checked="archived" @bind-Checked:after="ChangeLibraryAsync" Enabled="@(!busy)">Show archived packages</DxCheckBox>
+                </DxFormLayoutItem>
+                <DxFormLayoutItem Caption="Library package" ColSpanMd="12">
                     <DxComboBox Data="@library" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Id)"
                                 @bind-Value="package" Enabled="@(!busy && library.Count > 0)" />
                     <p>@libraryStatus</p>
@@ -176,8 +178,13 @@
         library = view.Items.Select(item => new Choice(item.Id,
             $"{item.Format} · {item.Author} · {item.Id[..12]}" +
             (item.Parent is { } previous ? $" · parent {previous[..12]}" : ""))).ToList();
-        libraryStatus = $"{library.Count} matching manifests. Review checks the package files before use." +
-            (view.Unreadable > 0 ? $" Skipped {view.Unreadable} unreadable library manifests." : "");
+        libraryStatus = (library.Count == 1 ? "1 matching manifest." : $"{library.Count} matching manifests.") +
+            " Review checks the package files before use." + (view.Unreadable switch
+            {
+                0 => "",
+                1 => " Skipped 1 unreadable manifest.",
+                _ => $" Skipped {view.Unreadable} unreadable manifests."
+            });
         status = "";
     }
 
