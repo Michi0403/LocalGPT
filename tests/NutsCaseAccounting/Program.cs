@@ -1,6 +1,12 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 
+if (args is ["--replay-direct", var runDirectory, var scenarioFile])
+{
+    new DirectEvidenceReplay().Verify(Path.GetFullPath(runDirectory), Path.GetFullPath(scenarioFile));
+    return;
+}
+
 if (args is [var trainingControl, var packagedRoot, var managedPython, var checkpoint, var fixtureParent] &&
     trainingControl is "--training-lifecycle" or "--training-queue-interruption")
 {

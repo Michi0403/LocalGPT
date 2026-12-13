@@ -1,0 +1,134 @@
+using System.Net;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Services;
+using LocalGPT.Services.OneWire;
+using Microsoft.Extensions.Logging.Abstractions;
+
+// Read-only qualification of schema 4 direct Ollama runs. Keep responses, prompts and endpoints out of output.
+internal sealed class DirectEvidenceReplay
+{
+    private readonly JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
+    {
+        AllowDuplicateProperties = false, Converters = { new JsonStringEnumConverter() }
+    };
+
+    public void Verify(string directory, string scenarioFile)
+    {
+        const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
+        var policy = new AcornWorkbookPolicy();
+        var read = typeof(AcornWorkbookPolicy).GetMethod("TryReadCandidate", methods)!;
+        var bind = typeof(AcornWorkbookPolicy).GetMethod("TryBindWorksheetName", methods)!;
+        var submit = typeof(AcornWorkbookPolicy).GetMethod("CanSubmitCells", methods)!;
+        var context = JsonSerializer.SerializeToElement(new { });
+        var score = typeof(NutsBenchmarkAssessment).GetMethod("AssessAnswer", methods)!
+            .CreateDelegate<Func<string, IReadOnlyDictionary<string, JsonElement>, (bool Format, bool Correct)>>(assessment);
+        var scenario = Read<NutsBenchmarkScenario>(scenarioFile);
+        var frozen = new ProviderModelBenchmarkReport();
+        typeof(NutsBenchmarkAssessment).GetMethod("Freeze", methods)!.Invoke(assessment, [scenario, frozen]);
+        var tasks = (IReadOnlyList<ProviderModelBenchmarkTaskDefinition>)typeof(NutsBenchmarkAssessment)
+            .GetMethod("CreateTasks", methods)!.Invoke(assessment, [scenario])!;
+        var plan = Read<ProviderModelBenchmarkEvidenceArchive>(Path.Combine(directory, "plan.json"));
+        var run = plan.Report;
+        if (plan.SchemaVersion != 4 || run.ExecutionKind != "DirectProvider" ||
+            run.RunId == Guid.Empty || !Guid.TryParse(Path.GetFileName(Path.TrimEndingDirectorySeparator(directory)), out var id) ||
+            run.RunId != id || frozen.NutsScenarioIdentity != run.NutsScenarioIdentity ||
+            run.PlannedTasksPerProfile?.SequenceEqual(tasks.Select(t => t.Name)) != true ||
+            run.NutsCalibrationCases?.SequenceEqual(frozen.NutsCalibrationCases!) != true ||
+            run.PlannedProfiles is not { Count: > 0 } profiles || profiles.Distinct().Count() != profiles.Count ||
+            profiles.Any(p => !p.TargetSelectionKey.StartsWith("Ollama — ", StringComparison.Ordinal)))
+            throw new InvalidDataException("This plan does not match the direct Ollama scenario, task order or run directory.");
+
+        var terminalFile = Path.Combine(directory, "report.json");
+        var terminal = File.Exists(terminalFile) ? Read<ProviderModelBenchmarkEvidenceArchive>(terminalFile).Report : null;
+        var planned = profiles.ToHashSet();
+        var seen = new HashSet<(ProviderBenchmarkPlannedProfile, int)>();
+        var totals = new SortedDictionary<string, int>();
+        var linked = terminal?.Targets.SelectMany(target => target.Profiles.SelectMany(profile =>
+            profile.Tasks.Select((task, i) => (Profile: new ProviderBenchmarkPlannedProfile(target.Model.SelectionKey,
+                profile.ProfileName, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu), Ordinal: i + 1, Task: task))))
+            .ToDictionary(item => (item.Profile, item.Ordinal), item => item.Task);
+        if (terminal is not null && (terminal.RunId != id || terminal.NutsScenarioIdentity != run.NutsScenarioIdentity ||
+            terminal.PlannedProfiles?.SequenceEqual(profiles) != true ||
+            terminal.PlannedTasksPerProfile?.SequenceEqual(run.PlannedTasksPerProfile) != true))
+            throw new InvalidDataException("The terminal report does not match the plan.");
+
+        int unfinished = 0, calls = 0, envelopes = 0, ready = 0, exactReady = 0;
+        var latest = DateTimeOffset.MinValue;
+        foreach (var file in Directory.EnumerateFiles(directory, "task-*.json"))
+        {
+            var t = Read<ProviderModelBenchmarkTaskEvidenceArchive>(file);
+            var i = t.TaskOrdinal - 1;
+            if (t.SchemaVersion != 4 || t.RunId != id || t.PlannedProfile is not { } profile || !planned.Contains(profile) ||
+                t.TargetSelectionKey != profile.TargetSelectionKey || t.ProfileName != profile.ProfileName ||
+                i < 0 || i >= tasks.Count || t.TaskName != tasks[i].Name || t.TaskPrompt != tasks[i].Prompt ||
+                !seen.Add((profile, t.TaskOrdinal)))
+                throw new InvalidDataException("Duplicate, foreign or mismatched task receipt.");
+            if (t.Attempts is not { } attempts || attempts.Count != t.AttemptCount ||
+                attempts.Where((a, index) => a.Ordinal != index + 1 || !a.Completed && index < attempts.Count - 1).Any())
+                throw new InvalidDataException("Invalid attempt history.");
+            if (attempts.Count > 0 && !attempts[^1].Completed)
+            {
+                unfinished++;
+                continue;
+            }
+            if (attempts.Count > 0 && (attempts[^1].Failure != t.Failure || attempts[^1].AnswerCorrect != t.AnswerCorrect))
+                throw new InvalidDataException("The last attempt disagrees with the task verdict.");
+            if (linked is not null && (!linked.Remove((profile, t.TaskOrdinal), out var saved) ||
+                saved.EvidenceArtifactId != $"{id:N}/{Path.GetFileName(file)}" || saved.TaskName != t.TaskName ||
+                saved.Failure != t.Failure || saved.AttemptCount != t.AttemptCount || saved.ResponseCompleted != t.ResponseCompleted ||
+                saved.AnswerCorrect != t.AnswerCorrect || saved.Succeeded != t.Succeeded || saved.NutsAnswerCorrect != t.NutsAnswerCorrect ||
+                saved.NutsResponseFormatValid != t.NutsResponseFormatValid || saved.Attempts?.SequenceEqual(attempts) != true))
+                throw new InvalidDataException("The terminal report disagrees with a task receipt.");
+            latest = latest > t.CapturedAtUtc ? latest : t.CapturedAtUtc;
+            calls += t.AttemptCount;
+            string outcome;
+            if (t.NutsAnswerCorrect is bool correct)
+            {
+                var answer = WebUtility.HtmlDecode(t.ResponseText);
+                var expected = scenario.Cases[i].Expected;
+                var replay = score(answer, expected);
+                if (attempts.Count == 0 || t.ResponseCompleted != true || t.AnswerCorrect != correct ||
+                    replay.Format != t.NutsResponseFormatValid || replay.Correct != correct)
+                    throw new InvalidDataException($"Replay disagrees with ordinal {t.TaskOrdinal}.");
+                outcome = correct ? "Correct" : replay.Format ? "WrongContent" : "InvalidFormat";
+                if (expected.ContainsKey("sheetName") && expected.ContainsKey("rows"))
+                {
+                    object?[] parsed = [answer, null];
+                    if ((bool)read.Invoke(policy, parsed)!)
+                    {
+                        envelopes++;
+                        object?[] bound = [context, parsed[1], null];
+                        if ((bool)bind.Invoke(policy, bound)! && (bool)submit.Invoke(policy, [bound[2]])!)
+                        {
+                            ready++;
+                            if (correct) exactReady++;
+                        }
+                    }
+                }
+            }
+            else if (t.Failure is { } failure && t.AnswerCorrect is null && t.NutsResponseFormatValid is null)
+                outcome = failure.ToString();
+            else
+                throw new InvalidDataException("Unclassified receipt without a final verdict.");
+            totals[outcome] = totals.GetValueOrDefault(outcome) + 1;
+        }
+        if (linked is { Count: > 0 } || terminal is not null && unfinished != 0)
+            throw new InvalidDataException("The terminal report has missing or unfinished receipts.");
+        Console.WriteLine($"{terminal?.Disposition.ToString() ?? "Snapshot"} through {latest:O}: {totals.Values.Sum()}/{profiles.Count * tasks.Count} final, {unfinished} unfinished, {calls} calls on final cases.");
+        Console.WriteLine(string.Join(", ", totals.Select(pair => $"{pair.Key} {pair.Value}")));
+        if (envelopes > 0)
+            Console.WriteLine($"ACORN replay: {envelopes} envelopes, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
+    }
+
+    private T Read<T>(string path)
+    {
+        if (new FileInfo(path).LinkTarget != null)
+            throw new InvalidDataException("Expected a regular evidence file.");
+        using var stream = File.OpenRead(path);
+        return JsonSerializer.Deserialize<T>(stream, options) ?? throw new InvalidDataException("Empty evidence file.");
+    }
+}

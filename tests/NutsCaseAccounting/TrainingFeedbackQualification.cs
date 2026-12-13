@@ -32,6 +32,8 @@ internal sealed class TrainingFeedbackQualification
             };
             var report = new ProviderModelBenchmarkReport
             {
+                PlannedTasksPerProfile = [.. cases],
+                NutsCalibrationCases = cases.Select(name => new NutsCalibrationCase("TEAM", "AUTHOR", null, name)).ToList(),
                 Targets = [new() { Model = new() { ModelName = "same" }, Profiles = [Profile(2048, "PFWF"), ..alternatives] },
                     new() { Model = new() { ModelName = "other" }, Profiles = [Profile(4096, "PPPP")] }]
             };
@@ -53,6 +55,25 @@ internal sealed class TrainingFeedbackQualification
                 Profile(7000, "PWPW"), Profile(2048, "PPPP")).NutsRoleEvidence.First().FormatRecovery != null
             || Run(true, Profile(9728, "PPPP")).NutsRoleEvidence.Any(r => r.FormatRecovery != null))
             throw new InvalidDataException("Recovery used a regression, GPU change, incomplete, unpaired or held-out result.");
+        void RejectDamagedEvidence(Action<ProviderModelBenchmarkReport> damage)
+        {
+            var saved = Run(false, Profile(9728, "PPPP"));
+            if (saved.NutsRoleEvidence[0].FormatRecovery?.RecoveredCases != 2)
+                throw new InvalidDataException("Expected an intact four-case comparison before removing evidence.");
+            damage(saved);
+            enrich.Invoke(assessment, [saved, false]);
+            if (saved.NutsRoleEvidence[0].FormatRecovery is not null)
+                throw new InvalidDataException("A saved pass count concealed missing or conflicting role evidence.");
+        }
+        RejectDamagedEvidence(saved => saved.Targets[0].Profiles[0].Tasks.RemoveAt(0));
+        RejectDamagedEvidence(saved => saved.Targets[0].Profiles[1].Tasks.RemoveAt(0));
+        RejectDamagedEvidence(saved => saved.Targets[0].Profiles[1].Tasks[0].Failure = ProviderBenchmarkTaskFailure.TimedOut);
+        RejectDamagedEvidence(saved => saved.Targets[0].Profiles[1].Tasks[0].NutsAnswerCorrect = false);
+        RejectDamagedEvidence(saved => saved.Targets[0].Profiles[0].Tasks[1].ResponseCompleted = false);
+        RejectDamagedEvidence(saved => saved.Targets[0].Profiles[1].Tasks.Add(saved.Targets[0].Profiles[1].Tasks[0]));
+        RejectDamagedEvidence(saved => saved.NutsCalibrationCases![0] = new("TEAM", "REVIEWER", null, "kept"));
+        RejectDamagedEvidence(saved => saved.PlannedTasksPerProfile = null);
+        RejectDamagedEvidence(saved => saved.NutsCalibrationCases = null);
         var coverage = new ProviderModelBenchmarkCoverageSnapshot(result);
         var summary = await AuditSummaryFixture.VisibleTextAsync(result);
         if (coverage.IncorrectTaskCount != 7 || coverage.InvalidFormatTaskCount != 2 ||

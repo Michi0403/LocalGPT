@@ -164,7 +164,11 @@ public sealed partial class NutsBenchmarkAssessment(
                 Key = (target.Model.SelectionKey, profile.ProfileName, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu),
                 Tasks = profile.Tasks.ToLookup(task => task.TaskName, StringComparer.OrdinalIgnoreCase)
             })).ToLookup(item => item.Key, item => item.Tasks);
-        var comparable = new Dictionary<int, ILookup<string, ProviderModelBenchmarkTaskResult>>();
+        var comparable = new List<int>();
+        var roleTasks = report.PlannedTasksPerProfile is { } names && report.NutsCalibrationCases is { } calibration &&
+            names.Count == calibration.Count && names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == names.Count
+            ? calibration.Zip(names).ToLookup(pair => (pair.First.Team, pair.First.Role), pair => pair.Second)
+            : null;
         for (var index = 0; index < rows.Count; index++)
         {
             var row = rows[index];
@@ -180,25 +184,40 @@ public sealed partial class NutsBenchmarkAssessment(
             foreach (var name in row.CapabilityGaps)
             {
                 var receipts = tasks[name];
-                if (receipts.Count() != 1 || receipts.Single() is not { NutsAnswerCorrect: false, NutsResponseFormatValid: bool valid })
+                if (receipts.Count() != 1 || receipts.Single() is not { NutsAnswerCorrect: false, NutsResponseFormatValid: bool valid } receipt ||
+                    receipt.Failure is not (null or ProviderBenchmarkTaskFailure.WrongAnswer or ProviderBenchmarkTaskFailure.InvalidResponseFormat) ||
+                    receipt.Succeeded || receipt.AnswerCorrect == true || receipt.ResponseCompleted == false ||
+                    valid && receipt.Failure == ProviderBenchmarkTaskFailure.InvalidResponseFormat || !string.IsNullOrEmpty(receipt.Error))
                     continue;
                 (valid ? wrong : invalid).Add(name);
             }
             if (invalid.Count + wrong.Count != row.CapabilityGaps.Count)
                 continue;
             rows[index] = rows[index] with { InvalidFormatCases = invalid, WrongContentCases = wrong };
-            if (row.UnmeasuredCases.Count == 0)
-                comparable.Add(index, tasks);
+            if (row.UnmeasuredCases.Count != 0 || roleTasks is null)
+                continue;
+            // A saved pass count cannot prove that the same cases passed. Check every
+            // receipt for this role against the frozen task order before comparing gaps.
+            var expected = roleTasks[(new NutsTaskText(row.TeamKey).Normalized, new NutsTaskText(row.Role).Normalized)];
+            var gaps = row.CapabilityGaps.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (gaps.Count == row.CapabilityGaps.Count && expected.Count() == row.Passed + gaps.Count &&
+                expected.Count(gaps.Contains) == gaps.Count && expected.All(name => gaps.Contains(name) || VerifiedPass(tasks[name])))
+                comparable.Add(index);
         }
         if (!heldOut && string.IsNullOrEmpty(report.NutsHeldOutScenarioSha256))
             CompareBudgets(rows, comparable);
+
+        bool VerifiedPass(IEnumerable<ProviderModelBenchmarkTaskResult> receipts) =>
+            receipts.Count() == 1 && receipts.Single() is { NutsAnswerCorrect: true, NutsResponseFormatValid: true,
+                Succeeded: true, Failure: null, ResponseCompleted: not false, AnswerCorrect: not false } pass &&
+            string.IsNullOrEmpty(pass.Error);
     }
 
     // Compare only profiles from this exact target and scenario. An invalid reply becoming parseable
     // is insufficient. The answer must pass, and every previously successful case must still pass.
-    private void CompareBudgets(List<NutsRoleEvidence> rows, Dictionary<int, ILookup<string, ProviderModelBenchmarkTaskResult>> comparable)
+    private void CompareBudgets(List<NutsRoleEvidence> rows, List<int> comparable)
     {
-        var groups = comparable.Keys.Select(index => (row: rows[index], index))
+        var groups = comparable.Select(index => (row: rows[index], index))
             .GroupBy(item => (item.row.ModelSelectionKey, item.row.TeamKey, item.row.Role, item.row.OllamaNumGpu,
                 Cases: item.row.Passed + item.row.CapabilityGaps.Count));
         foreach (var group in groups)
@@ -211,7 +230,7 @@ public sealed partial class NutsBenchmarkAssessment(
                 var recovery = group.Where(item => item.row.Passed > source.Passed && item.row.CapabilityGaps.All(previousGaps.Contains)
                         && (item.row.ContextTokens != source.ContextTokens || item.row.OutputTokens != source.OutputTokens))
                     .Select(item => new NutsFormatRecovery(item.row.ProfileName, item.row.ContextTokens!.Value, item.row.OutputTokens!.Value,
-                        invalid.Count(name => VerifiedPass(comparable[item.index][name]))))
+                        invalid.Count(name => !item.row.CapabilityGaps.Contains(name, StringComparer.OrdinalIgnoreCase))))
                     .Where(candidate => candidate.RecoveredCases > 0)
                     .OrderByDescending(candidate => candidate.RecoveredCases)
                     .ThenBy(candidate => candidate.ContextTokens).ThenBy(candidate => candidate.OutputTokens)
@@ -220,10 +239,6 @@ public sealed partial class NutsBenchmarkAssessment(
                     rows[index] = source with { FormatRecovery = recovery };
             }
         }
-
-        bool VerifiedPass(IEnumerable<ProviderModelBenchmarkTaskResult> receipts) =>
-            receipts.Count() == 1 && receipts.Single() is { NutsAnswerCorrect: true, NutsResponseFormatValid: true } result
-            && string.IsNullOrEmpty(result.Error) && result.Failure is null;
     }
 
     /// <summary>Checks role keys against the current Council configuration before provider calls begin.</summary>
