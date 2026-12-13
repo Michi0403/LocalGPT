@@ -4,6 +4,18 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### Paired acceptance and package checks at 05:09 UTC
+
+[LocalGPT 8.4.6](https://github.com/Michi0403/LocalGPT/commit/f1c28d302d49c5af212c0e89379be32ea822841a) passed all three [package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49067398397). GitHub retained Linux and Windows x64 verification, unsigned macOS arm64 verification and the release documentation. The follow-up at `751bd484` and [PublisherStudio 9e8d2ec7](https://github.com/Michi0403/BlazorPublisher/commit/9e8d2ec74e5d986cc382dec1feabcac7778925ce) changes only tests and validation records. The installed pair and live model policies remain unchanged.
+
+The [paired workbook and GRAFT record](VALIDATION-20261213-PAIRED-WORKBOOK.md) includes the reproduction commands. A native PublisherStudio XLSX and its unmodified receipt survived receiver restart, sender recovery and both memory choices. The two proposal checks and the consumer effect had different scopes. Recovery preserved the opt-out. Both CogVideoX modes trained, served and rolled back in disposable profiles. Six MP4s decoded independently. Two historical Whisper outputs passed Story persistence and exact replay. The fixture controls used simulated approvals and transport.
+
+Eight Hyperlight outcomes and two restart controls passed on the 8.4.6 assembly. The workspace test preserved five files, built the valid solution and rejected the broken reference. The PublisherStudio scenario round trip and six invalid package checks passed. The existing two-arm prospective manifest passed its 51-prompt and 306-execution consistency check. No prospective tasks were dispatched. This manifest alone does not freeze the three strategies in specification §13.
+
+The pinned snapshot through 05:08:25 UTC found 23,468/56,800 completed cases and one in progress, with 23,663 calls on final cases. There were 12,320 correct, 2,881 invalid format, 8,079 wrong content, 170 repetition stops, 13 HTTP failures and five timeouts. The 195 comparable retries recovered one answer, lost none and added 3,905.594 summed seconds. The stock report still matched all 320 receipts with 43 exact results.
+
+Next, repeat the [pinned checks](#direct-evidence) without changing the owner run. Add a bounded guest repair on development inputs that records the original failure, revised source and runtime identity under one decision. Preserve cancellation and distinguish unavailable infrastructure from measured wrong output. For workbooks, bind the original response and final approved input separately when presentation decoding or a sheet override changes the bytes. Keep independent semantic grading and signed installed acceptance open. Continue the [learning and per-medium work](#next-actions) under its existing consent and deployment gates.
+
 ### 8.4.6 verified workbook execution
 
 The [8.4.6 candidate](../changelogs/CHANGELOG-v8.4.6.md) includes the changes at `af93a86f`. Goal inspection now links the ACORN contract, verified ZERG attempt, owning Council run and native workbook object to the two digests. Regular refresh and cold recovery both require the Goal's own approved dispatch. The same editor can contain several valid workbooks.
@@ -12,7 +24,7 @@ The Release application build with documentation regeneration disabled passed wi
 
 The pinned replay at 04:34:58 UTC found 23,384/56,800 final cases, one in progress and 23,578 calls on completed cases. There were 12,243 correct, 2,877 invalid format, 8,076 wrong content, 170 repetition stops, 13 HTTP failures and five timeouts. The 194 comparable retries recovered one answer, lost none and added 3,844.682 summed seconds. The stock run still reconciled with 320/320 final and 43 exact results.
 
-Verify the package jobs on the merged revision. Continue the [pinned replay](#direct-evidence) until a terminal report can be matched. Next, check whether independent workbook acceptance can be tied to the exact approved proposal and execution under existing learning consent. Preserve the separation between receipt, semantic acceptance and held-out evaluation. Continue guest recovery and the [per-medium checks](GRAFT-MODEL-COMPATIBILITY.md) independently.
+The [follow-up](#paired-acceptance-and-package-checks-at-0509-utc) records package results, consent and paired recovery.
 
 ### Verified packages and pinned replay
 
