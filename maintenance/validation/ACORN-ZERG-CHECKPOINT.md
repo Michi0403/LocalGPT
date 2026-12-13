@@ -4,6 +4,18 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.4.8 independent workbook readback
+
+The [8.4.8 candidate](../changelogs/CHANGELOG-v8.4.8.md) includes `d94259fc`. ACORN computes the expected worksheet digest from the approved typed input. LocalGPT opens the returned XLSX and checks the package relationships, worksheet name, dimensions, addresses, cell types and literal values. The supported SUM ranges and cached results must match the sender's own calculation. The receiver protocol remains `publisherstudio.xlsx-typed-v1`. The LocalGPT policy and ungraded receiver observation advance to revision 2. Earlier receipts retain their original scope.
+
+The [paired test](VALIDATION-20261213-PAIRED-WORKBOOK.md#reproduce-the-paired-test) used Release assemblies 8.4.8.0 and 5.3.2.0. PublisherStudio created, saved and reopened a 3,544-byte native workbook with SHA-256 `1F66E276D4D60AE2294695B8C70DCC5F56A28C50C2808C655727369D4D6821B0`. Both proposals passed under both fixture memory choices. An independent XML check matched 14 populated cells, two absent cells and the recalculated total of 20. Separate database inspection found four observations per opted-in run, none per opted-out run and no neural records. The test registry and transport simulate review and dispatch.
+
+Fifteen negative controls supplied matching file hashes and claimed the original input. Changing 18 to 17 and recomputing the total as 19 failed, as did a changed SUM range, a wrong cache, type and identifier changes, incorrect dimensions, count and relationship changes, duplicate addresses or parts, a document type declaration and invalid bytes. A separate Goal expected nine items and received eight. ZERG retained one rejected readback. The restored work item reported failure. The Goal showed that failure only after matching the dispatch and remained open. A damaged transfer alone did not record a content failure. The original correct bytes still recovered the operation.
+
+The application build with documentation regeneration disabled passed with four existing nullable warnings. Both 1-Wire modes, 23 paired evidence checks, CouncilLearning, NutsNeural, NutsCaseAccounting, 25 NutsTransfer checks and LargeFunctionCatalog passed. Local reproduction uses the paired test and the Release 1-Wire harness with `--workbook-goal-recovery` in a fresh isolated profile.
+
+The new check measures fidelity to the approved cells. An original proposal with faulty reasoning can still pass it. Add an independent pre-approval task check and a bounded revision path, then verify the signed consumer effect. Continue the [remaining work](#next-actions) without disturbing the live run.
+
 ### 8.4.7 package checks and NUTS coverage at 06:11 UTC
 
 [LocalGPT 8.4.7 on main](https://github.com/Michi0403/LocalGPT/commit/f93d8eb497669347db5cdb178f45da1d3c355e9c) passed [all three package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49072851352). GitHub retained Linux and Windows x64 verification, unsigned macOS arm64 DMG and PKG verification and the release documentation. The follow-up commits `6329e8e4` and `9f2c162b` change tests and validation records only. [PublisherStudio main](https://github.com/Michi0403/BlazorPublisher/commit/9e8d2ec74e5d986cc382dec1feabcac7778925ce) remains at 5.3.2. The installed pair, model defaults and active policies are unchanged.

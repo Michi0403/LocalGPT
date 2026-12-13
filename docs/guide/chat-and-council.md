@@ -183,6 +183,14 @@ The Configuration Steward helps find and fix configuration and data problems wit
   3. request repairs only for findings that survived the review.
 - **Thresholds** are in `ConfigurationStewardPolicyJson`.
 
+## Checking a PublisherStudio workbook
+
+When requesting a typed workbook from PublisherStudio, check the selected editor, worksheet name, facts and calculations before approving delivery. LocalGPT records the expected worksheet digest and computes the result of each supported SUM from its numeric inputs. PublisherStudio creates and reopens the workbook. LocalGPT then opens the returned XLSX and compares its worksheet, cell addresses, types, values, formula ranges and cached results with the approved request.
+
+If a transfer is incomplete, recover the original operation. If LocalGPT reports a rejected worksheet, inspect the existing object in PublisherStudio before requesting a replacement. A rejected file with the exact reported digest cannot be fixed by downloading those same bytes again. The Goal stays open and records the failed check. Workbooks dispatched by older versions retain their original verification rules.
+
+This check establishes that the file contains the cells you approved. A mistake in the original proposal can still reach the worksheet. Compare the proposed numbers with your source material. A verified delivery does not grant training approval or a correct-answer grade.
+
 ## Reviewing Council learning
 
 In **Chat configuration → AI Council → Benchmark Council → NUTS role assessment**, save the assessment ID when you run a frozen scenario through the native Council. Enter that ID under **Open native assessment** to see each case and rejoin its Chat. **Export native assessment summary JSON** downloads the route selections, case IDs, scored answers by digest, independent review counts and recorded provider turns. The planned and unmeasured totals include subjects whose case never ran. Use the linked Chat to inspect the conversation.
