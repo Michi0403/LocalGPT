@@ -4,6 +4,18 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.4.9 package verification, stock diagnosis and NUTS at 08:21 UTC
+
+[LocalGPT 8.4.9](https://github.com/Michi0403/LocalGPT/commit/8635f46ce9733a3a979dd349b2c7cf75d43dbf67) merged into main and passed [all three package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49083521802). GitHub retained verification for Linux x64, Windows x64, unsigned macOS arm64 DMG and PKG, and the documentation artifact. PublisherStudio remains at [5.3.2](https://github.com/Michi0403/BlazorPublisher/commit/9e8d2ec74e5d986cc382dec1feabcac7778925ce). The subsequent tests and qualification records leave product sources unchanged. Nothing was installed, activated, tagged or published.
+
+The [stock ledger replay](VALIDATION-20261213-ACORN-STOCK-REPLAY.md) at `ec7d26b9` checked all 65 reviewable proposals from the 320-case stock run. It found 15 quantity errors, five layout errors and two total formula errors. Twelve proposals gave zero for an ambiguous incoming quantity. The revised calibration changes only the wording of that movement and the revision number. Its application identity was verified without a dispatch. No historical grade changed.
+
+The [GRAFT checks](VALIDATION-20261213-GRAFT-MLX-RELOAD.md) at `7758f1a0` matched all 103 validation targets across the two archived Qwen splits. New MLX metrics refer to the actual reloaded weights. This does not establish a learned benefit on independent tasks. The 8.4.9 Hyperlight fixture passed eight outcomes and two restart controls. In the bounded revision fixture, the failed run `581c2ecb-d6bc-4427-b855-9700a3d449dc` and the verified revision `1ab96966-a462-6c2b-3341-5cfd72bd6e2f` retained their original check. The existing two-arm manifest again passed preflight for 306 executions.
+
+The [pinned checks](#direct-evidence) through 08:21:10 UTC reconciled 23,708/56,800 finals, one unfinished case and 23,903 calls on completed cases. Of 23,520 graded cases, 12,516 were correct, 2,906 invalid format and 8,098 wrong content. There were 170 repetition stops, 13 HTTP failures and five timeouts. All 195 retries were comparable, with one recovery and no regression. Endpoint two has no receipts. No terminal report was present. The installed database still had ten ungraded observations, no neural records and no Council learning decisions.
+
+Next, keep replaying the original plan through its terminal report. Implement an ordinary pre-review workbook check against separately supplied task facts, preserve the rejected proposal and allow one scoped revision with fresh approval for changed effects. Keep benchmark keys, diagnostic ledgers and calibration cases out of that path. Continue the [remaining work](#next-actions), including independently generated guest revisions and a fresh three-arm comparison. The next product increment after 8.4.9 is 8.5.0 under the repository version convention.
+
 ### 8.4.9 local qualification and direct replay at 07:42 UTC
 
 The [MLX service fixture](VALIDATION-20261213-GRAFT-MLX-RELOAD.md) matched the reloaded base and adapter scores to six per-prefix CPU calculations per model. The packaged trainer retained the last in-loop value separately. The handler refused an unconfirmed request. Ten modified receipts and ten Python checks passed. The Release build, version and package properties, training and repository guards, 23 paired evidence checks, both workbook variants with and without memory, rejected readback recovery, CouncilLearning, NutsNeural, NutsCaseAccounting, 25 transfer controls and LargeFunctionCatalog passed. No installed model, routing policy or approval changed.
