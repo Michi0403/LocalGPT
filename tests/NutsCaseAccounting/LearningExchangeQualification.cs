@@ -147,6 +147,7 @@ internal sealed class LearningExchangeQualification
         await Refuse(() => Save(rows), "separate import consent");
         await Save(rows, examples: true);
         await Browse(0, [Id(rows), .. ordered]);
+        await CheckPanelAsync(store, model, Id(first), Id(second), Id(rows));
         var dataExport = await Review(Id(rows), installed: true);
         await Refuse(() => Save(dataExport), "separate export consent");
         await Refuse(() => Select(Id(rows)), "examples as weights");
@@ -168,5 +169,54 @@ internal sealed class LearningExchangeQualification
             File.WriteAllBytes(Path.Combine(fixture, $"stack-{ids.Length}.json"), JsonSerializer.SerializeToUtf8Bytes(parameters));
         }
         Console.WriteLine("PASS per-checkpoint library, lineage, damaged manifests, exchange consent, identity, immutability, hostile files, model isolation, two-profile round trip and ordered stacks.");
+    }
+
+    // Exercise the shipped component's event handlers without starting a web server or a model runtime.
+    private async Task CheckPanelAsync(LearningExchange service, LocalAiModelInstallation model,
+        string first, string second, string examples)
+    {
+        var other = new LocalAiModelInstallation
+        {
+            ModelId = model.ModelId, Revision = new string('b', 40), LocalPath = model.LocalPath,
+            Capabilities = [LocalAiCapability.ImageGeneration]
+        };
+        var runtime = FaultProxy.For<ILocalAiRuntimeService>((method, _) =>
+            method.Name == nameof(ILocalAiRuntimeService.GetInstalledModels)
+                ? new[] { model, other } : throw new InvalidOperationException("Unexpected inference or runtime action."));
+        using var panel = new LocalGPT.Components.Shared.LearningExchangePanel();
+        var type = panel.GetType();
+        type.GetProperty("Runtime", Internal)!.SetValue(panel, runtime);
+        type.GetProperty("Exchange", Internal)!.SetValue(panel, service);
+        object? Read(string name) => type.GetField(name, Internal)!.GetValue(panel);
+        void Set(string name, object value) => type.GetField(name, Internal)!.SetValue(panel, value);
+        Task Invoke(string name, params object[] args) => (Task)type.GetMethod(name, Internal)!.Invoke(panel, args)!;
+        int Count(string name) => ((System.Collections.IEnumerable)Read(name)!).Cast<object>().Count();
+        await Invoke("RefreshAsync");
+        Set("modelId", model.InstallationId);
+        await Invoke("ChangeModelAsync");
+        if (Count("library") != 3) throw new Exception("Panel did not list the original checkpoint library.");
+        foreach (var id in new[] { first, second })
+        {
+            Set("package", id);
+            await Invoke("PreviewAsync", true);
+            await Invoke("SelectLayerAsync");
+        }
+        if (!((List<string>)Read("layers")!).SequenceEqual([first, second]))
+            throw new Exception("Panel changed the reviewed layer order.");
+        Set("package", examples);
+        await Invoke("PreviewAsync", true);
+        if (Read("review") is null) throw new Exception("No pending review to clear.");
+        Set("prompt", "test pattern");
+        Set("parent", first);
+        Set("modelId", other.InstallationId);
+        await Invoke("ChangeModelAsync");
+        if (Count("library") != 0 || Count("layers") != 0 || Read("review") is not null ||
+            Read("package") is not null || Read("prompt") is not "" || Read("parent") is not "")
+            throw new Exception("Switching revisions retained an incompatible selection or review.");
+        Set("modelId", model.InstallationId);
+        await Invoke("ChangeModelAsync");
+        if (Count("library") != 3 || Count("layers") != 0 || Read("review") is not null)
+            throw new Exception("Returning to the original model restored a selection or lost packages.");
+        Console.WriteLine("PASS compiled panel model switch, review reset, two ordered layers and clean return.");
     }
 }
