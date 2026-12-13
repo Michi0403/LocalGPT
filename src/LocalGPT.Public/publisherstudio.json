@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "news": [
+    {
+      "date": "2026-12-13",
+      "title": "Check stock balances in AI Assist",
+      "text": "The 5.3.3 test candidate can compare opening quantities, additions and removals against a delivered spreadsheet. The published installers are version 5.3.0."
+    }
+  ],
+  "changes": [
+    {
+      "version": "5.3.3",
+      "text": "Check workbook stock balances with a paired LocalGPT instance."
+    },
+    {
+      "version": "5.3.2",
+      "text": "Distinguish a Council reply from verified workbook delivery and reopen the correct editor."
+    },
+    {
+      "version": "5.3.1",
+      "text": "Renew saved keys using multi-factor authentication."
+    }
+  ],
+  "downloads": [
+    {
+      "name": "winx64.zip",
+      "label": "Windows · x64 · 5.3.0",
+      "bytes": 215189309,
+      "sha256": "6b80808939fafac2470930e67284d1c3986ef0484b9f3b11a129c0d1a6ebf7a2",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v530/winx64.zip"
+    },
+    {
+      "name": "winarm64.zip",
+      "label": "Windows · ARM64 · 5.3.0",
+      "bytes": 212282950,
+      "sha256": "868b4fd5502b45c8d53144fea9b481930ceeae561d02ce9c46d1f3e7d5bb0a5a",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v530/winarm64.zip"
+    },
+    {
+      "name": "winx86.zip",
+      "label": "Windows · x86 · 5.3.0",
+      "bytes": 210582258,
+      "sha256": "95cab8402f32829184efe9146601a7964642c63c444399de938cc5e219862a81",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v530/winx86.zip"
+    },
+    {
+      "name": "PublisherStudio-5.3.0-osx-arm64-full.pkg",
+      "label": "macOS · Apple silicon · 5.3.0",
+      "bytes": 194205401,
+      "sha256": "874a1c310dbe82f8c7cb62ebea5d3080ae8e40fc2bccc19d57c56f11521bf7a6",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v530/PublisherStudio-5.3.0-osx-arm64-full.pkg"
+    },
+    {
+      "name": "PublisherStudio-5.3.0-osx-x64-full.pkg",
+      "label": "macOS · Intel · 5.3.0",
+      "bytes": 196944194,
+      "sha256": "6e4f788049a55c083e7f8d2964940028e2d0d4640da47e0562c42250bfda281d",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v530/PublisherStudio-5.3.0-osx-x64-full.pkg"
+    },
+    {
+      "name": "PublisherStudio-5.3.0-linux-x64-full.deb",
+      "label": "Ubuntu / Debian · x64 · 5.3.0",
+      "bytes": 208066238,
+      "sha256": "6b1fbbe86176ff21d6f12e7f7a6bfd03aa3372467a2a582abd827a17c801798b",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v530/PublisherStudio-5.3.0-linux-x64-full.deb"
+    },
+    {
+      "name": "PublisherStudio-5.3.0-linux-arm64-full.deb",
+      "label": "Ubuntu / Debian · ARM64 · 5.3.0",
+      "bytes": 205478408,
+      "sha256": "3a2e0a8002e8ecb30ab1aa26f05644fe752eb4e823f24098383f742072e5f5c5",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v530/PublisherStudio-5.3.0-linux-arm64-full.deb"
+    }
+  ]
+}

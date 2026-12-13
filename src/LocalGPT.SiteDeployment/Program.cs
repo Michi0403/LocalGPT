@@ -86,7 +86,8 @@ static void Validate(ZipArchive zip)
             entry.Length <= 536870912 && (total += entry.Length) <= 1073741824);
         Check(path.StartsWith("wwwroot/", StringComparison.Ordinal) || path.StartsWith("downloads/", StringComparison.Ordinal) ||
             path.EndsWith(".dll", StringComparison.Ordinal) || path.StartsWith("LocalGPT.Public.", StringComparison.Ordinal) ||
-            path is "catalog.json" or "docfx.zip" or "web.config");
+            path is "catalog.json" or "docfx.zip" or "web.config" or "publisherstudio.json" or "publisherstudio-docfx.zip" ||
+            path.StartsWith("publisherstudio/downloads/", StringComparison.Ordinal));
         Check(!path.EndsWith(".key", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".pem", StringComparison.OrdinalIgnoreCase));
     }
     foreach (var required in new[] { "LocalGPT.Public.dll", "LocalGPT.Public.runtimeconfig.json", "LocalGPT.Public.deps.json",

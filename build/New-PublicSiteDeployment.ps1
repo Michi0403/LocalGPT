@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Destination)
+param(
+    [Parameter(Mandatory)][string]$Destination,
+    [string]$PublisherDocumentation
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -23,6 +26,17 @@ foreach ($project in @('Public', 'SiteDeployment')) {
     $source = Join-Path $root "src/LocalGPT.$project/LocalGPT.$project.csproj"
     & dotnet publish $source --no-restore -c Release -o $target -m:1 -p:UseSharedCompilation=false -p:DebugType=None
     if ($LASTEXITCODE -ne 0) { throw "Could not publish $project." }
+}
+if ($PublisherDocumentation) {
+    $docs = Get-Item -LiteralPath $PublisherDocumentation
+    if ($docs.PSIsContainer -or ($docs.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Supply a regular PublisherStudio DocFX archive.'
+    }
+    $copy = Join-Path $site 'publisherstudio-docfx.zip'
+    [IO.File]::Copy($docs.FullName, $copy, $false)
+    if ((Get-FileHash -LiteralPath $copy).Hash -ne '44C21C28EB2D81F91177C62D429A7188C9AB62A4DC6A8ADE23C4158BE80F197C') {
+        throw 'Review and pin the PublisherStudio Pages snapshot before packaging.'
+    }
 }
 & dotnet (Join-Path $site 'LocalGPT.Public.dll') --verify
 if ($LASTEXITCODE -ne 0) { throw 'Public site verification failed.' }

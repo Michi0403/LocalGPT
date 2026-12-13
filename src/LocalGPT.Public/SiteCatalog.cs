@@ -8,18 +8,18 @@ internal sealed record Announcement(DateOnly Date, string Title, string Text);
 internal sealed record Change(string Version, string Text);
 internal sealed record Download(string Name, string Label, long Bytes, string Sha256, string? Mirror)
 {
-    internal string AbsolutePath => Path.Combine(AppContext.BaseDirectory, "downloads", Name);
-    internal string Url => Mirror ?? "/downloads/" + Name;
+    internal string FilePath(string prefix) => Path.Combine(AppContext.BaseDirectory, prefix.TrimStart('/'), "downloads", Name);
+    internal string Url(string prefix) => Mirror ?? prefix + "/downloads/" + Name;
 }
 
 internal sealed record SiteCatalog(int Schema, Announcement[] News, Change[] Changes, Download[] Downloads)
 {
-    internal static async Task<SiteCatalog> ReadAsync(string root, IConfiguration configuration)
+    internal static async Task<SiteCatalog> ReadAsync(string root, IConfiguration configuration, string prefix, string repository)
     {
-        var path = Path.Combine(root, "catalog.json");
+        var path = Path.Combine(root, prefix.Length == 0 ? "catalog.json" : "publisherstudio.json");
         if (new FileInfo(path) is { Length: > 1048576 } or { LinkTarget: not null }) throw new InvalidDataException("Invalid catalog.");
         await using var stream = File.OpenRead(path);
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
         var catalog = await JsonSerializer.DeserializeAsync<SiteCatalog>(stream, options);
         if (catalog is not { Schema: 1, News.Length: > 0 and <= 100, Changes.Length: > 0 and <= 100, Downloads.Length: <= 500 } ||
             catalog.News.Any(n => n is null || n.Date == default || string.IsNullOrWhiteSpace(n.Title) || string.IsNullOrWhiteSpace(n.Text)) ||
@@ -38,13 +38,15 @@ internal sealed record SiteCatalog(int Schema, Announcement[] News, Change[] Cha
                 if (!Uri.TryCreate(asset.Mirror, UriKind.Absolute, out var url) || url.Scheme != "https" || !url.IsDefaultPort ||
                     url.UserInfo.Length != 0 || url.Query.Length != 0 || url.Fragment.Length != 0 ||
                     !url.AbsolutePath.EndsWith("/" + asset.Name, StringComparison.Ordinal) ||
-                    !(url.Host == "github.com" && url.AbsolutePath.StartsWith("/Michi0403/LocalGPT/releases/download/", StringComparison.Ordinal) ||
-                        hosts.Contains(url.IdnHost, StringComparer.OrdinalIgnoreCase)))
+                    !(url.Host == "github.com" ? url.AbsolutePath.StartsWith($"/Michi0403/{repository}/releases/download/", StringComparison.Ordinal)
+                        : hosts.Contains(url.IdnHost, StringComparer.OrdinalIgnoreCase)))
                     throw new InvalidDataException("Unapproved mirror.");
                 continue;
             }
 
-            var file = new FileInfo(asset.AbsolutePath);
+            var file = new FileInfo(asset.FilePath(prefix));
+            if (prefix.Length != 0 && file.Directory!.Parent!.LinkTarget is not null)
+                throw new InvalidDataException("Invalid product directory.");
             if (file.Directory!.LinkTarget is not null || file.LinkTarget is not null || file.Length != asset.Bytes)
                 throw new InvalidDataException("Invalid local download.");
             await using var input = file.OpenRead();

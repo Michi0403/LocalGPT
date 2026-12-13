@@ -1,14 +1,21 @@
 @page "/"
+@page "/publisherstudio"
 @using DevExpress.Blazor
-@inject SiteCatalog Catalog
-@inject Documentation Docs
+@inject NavigationManager Navigation
+@inject Products Both
+@{
+    var publisher = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/').Equals("/publisherstudio", StringComparison.OrdinalIgnoreCase);
+    var product = publisher ? Both.Publisher : Both.Local;
+    var catalog = product.Catalog;
+    var edition = product.Docs is { } docs ? $"DocFX · {docs.Edition}" : "DocFX · GitHub Pages";
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Get LocalGPT, read release notes and explore the user guide and API reference." />
-    <title>LocalGPT · Downloads and documentation</title>
+    <meta name="description" content="Download LocalGPT and PublisherStudio, read release notes and explore the user guides and API references." />
+    <title>@product.Name · Downloads and documentation</title>
     <link rel="icon" href="/icon.png" />
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
     <link rel="stylesheet" href="/site.css" />
@@ -16,21 +23,56 @@
 <body>
     <a class="skip" href="#content">Skip to content</a>
     <header>
-        <a class="brand" href="/"><img src="/icon.png" alt="" width="42" height="42" />LocalGPT</a>
-        <nav aria-label="Main"><a href="#downloads">Downloads</a><a href="#news">News</a><a href="#changes">Changelog</a><a href="/docs/">Docs ↗</a></nav>
+        <nav class="products" aria-label="Products">
+            <a class="brand" href="/" aria-current="@(!publisher ? "page" : null)"><img src="/icon.png" alt="" width="36" height="36" />LocalGPT</a>
+            <a class="brand" href="/publisherstudio" aria-current="@(publisher ? "page" : null)">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                    <rect x="3" y="2" width="26" height="28" rx="6" fill="#584582"/>
+                    <path d="M8 3v26M13 10h11m-11 5h8" stroke="#f8e9ff" stroke-width="2"/>
+                    <path d="M17 20h6v9l-3-2-3 2z" fill="#86dcc1"/>
+                </svg>PublisherStudio
+            </a>
+        </nav>
+        <nav aria-label="Main"><a href="#downloads">Downloads</a><a href="#news">News</a><a href="#changes">Changelog</a><a href="@product.Guide">Docs ↗</a></nav>
     </header>
     <main id="content">
         <section class="hero">
             <div>
-                <span class="kicker">Local AI workbench</span>
-                <h1>Run your models<br />locally.</h1>
-                <p>Chat with a local model, compare answers in an AI Council and keep your projects and decisions on your own machine.</p>
+                @if (publisher)
+                {
+                    <span class="kicker">PublisherStudio · BlazorPublisher</span>
+                    <h1>From a draft<br />to a publication.</h1>
+                    <p>Edit documents, lay out stories and turn spreadsheets, images and video into publications. Pair with LocalGPT for AI assistance.</p>
+                }
+                else
+                {
+                    <span class="kicker">Local AI workbench</span>
+                    <h1>Run your models<br />locally.</h1>
+                    <p>Chat with a local model, compare answers in an AI Council and keep your projects and decisions on your own machine.</p>
+                }
                 <div class="actions">
-                    <a class="primary" href="#downloads">Get LocalGPT ↓</a>
-                    <a href="/docs/guide/getting-started.html">Getting started ↗</a>
+                    <a class="primary" href="#downloads">Get @product.Name ↓</a>
+                    <a href="@product.GettingStarted">Getting started ↗</a>
                 </div>
             </div>
             <svg viewBox="0 0 360 330" aria-hidden="true" focusable="false">
+                @if (publisher)
+                {
+                    <circle cx="180" cy="165" r="141" fill="#352f4d" stroke="#8b8ba8" stroke-dasharray="3 7" />
+                    <g transform="rotate(-9 180 165)">
+                        <rect x="77" y="49" width="210" height="244" rx="18" fill="#85d4b8"/>
+                        <rect x="67" y="39" width="210" height="244" rx="18" fill="#fdf9f0"/>
+                        <rect x="90" y="65" width="109" height="14" rx="7" fill="#302946"/>
+                        <path d="M90 95h159" stroke="#bca9de" stroke-width="5"/>
+                        <rect x="90" y="111" width="164" height="82" rx="8" fill="#e1c4ff"/>
+                        <circle cx="219" cy="135" r="14" fill="#fcb072"/>
+                        <path d="M90 180l50-53 40 38 22-18 52 34v12H90z" fill="#584582"/>
+                        <path d="M90 212h75m-75 15h67m-67 15h74m-74 15h54m37-45h72m-72 15h60m-60 15h71" stroke="#8a80a8" stroke-width="6"/>
+                    </g>
+                    <path d="M267 67l22-22 23 23-22 22-26 4z" fill="#ffdf94"/>
+                }
+                else
+                {
                 <g stroke="#8b8ba8" fill="none" stroke-width="1.3">
                     <ellipse cx="180" cy="165" rx="165" ry="80" transform="rotate(-32 180 165)" />
                     <ellipse cx="180" cy="165" rx="165" ry="80" transform="rotate(32 180 165)" />
@@ -46,17 +88,18 @@
                 </g>
                 <circle cx="67" cy="78" r="12" fill="#85d4b8"/><circle cx="310" cy="238" r="8" fill="#fcb072"/>
                 <circle cx="61" cy="252" r="7" fill="#e1c4ff"/><path d="M292 50l6 19 19 6-19 6-6 19-6-19-19-6 19-6z" fill="#ffdf94" />
+                }
             </svg>
         </section>
         <div class="columns">
             <section id="downloads">
                 <h2>Downloads</h2>
                 <p>Choose a build for your operating system and processor. Verify its SHA-256 before installing.</p>
-                <a class="jump" href="https://github.com/Michi0403/LocalGPT/releases/latest">Latest release on GitHub ↗</a>
-                @foreach (var download in Catalog.Downloads)
+                <a class="jump" href="@(product.Source + "/releases/latest")">Latest release on GitHub ↗</a>
+                @foreach (var download in catalog.Downloads)
                 {
                     <article class="download">
-                        <a class="jump" href="@download.Url">@download.Label ↓</a>
+                        <a class="jump" href="@download.Url(product.Prefix)">@download.Label ↓</a>
                         <details>
                             <summary>@((download.Bytes / 1048576d).ToString("N1")) MiB · SHA-256</summary>
                             <p>@download.Name · @download.Bytes.ToString("N0") bytes</p>
@@ -67,13 +110,19 @@
             </section>
             <section id="docs">
                 <h2>Documentation</h2>
-                <span class="kicker edition">DocFX · @Docs.Edition</span>
-                <p>Set up a provider, configure Council roles or explore the application interfaces in the bundled DocFX guide.</p>
-                <div class="actions"><a class="jump" href="/docs/">Documentation home ↗</a><a class="jump" href="/docs/api/index.html">API reference ↗</a></div>
+                <span class="kicker edition">@edition</span>
+                <p>@(publisher ? "Create your first publication, explore the editors and connect AI Assist." : "Set up a provider, configure Council roles and explore the application interfaces.")</p>
+                <div class="actions"><a class="jump" href="@product.Guide">Documentation home ↗</a><a class="jump" href="@(product.Guide + "api/index.html")">API reference ↗</a></div>
+                <aside>
+                    <h3>Use the apps together</h3>
+                    <p>Connect LocalGPT to PublisherStudio over 1-Wire to work on a document or check a workbook in AI Assist.</p>
+                    <a class="jump" href="@(Both.Publisher.Guide + "articles/localgpt-and-onewire.html")">Pairing guide ↗</a>
+                    <a class="jump" href="@(publisher ? "/" : "/publisherstudio")">@(publisher ? "LocalGPT" : "PublisherStudio") downloads →</a>
+                </aside>
             </section>
             <section id="news">
                 <h2>Project news</h2>
-                @foreach (var story in Catalog.News.OrderByDescending(n => n.Date))
+                @foreach (var story in catalog.News.OrderByDescending(n => n.Date))
                 {
                     <article><time datetime="@story.Date.ToString("yyyy-MM-dd")">@story.Date.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</time>
                         <h3>@story.Title</h3><p>@story.Text</p></article>
@@ -82,7 +131,7 @@
             <section id="changes">
                 <h2>Changelog</h2>
                 <p>Development builds may be ahead of the published installers.</p>
-                @foreach (var entry in Catalog.Changes)
+                @foreach (var entry in catalog.Changes)
                 {
                     <DxGridLayout CssClass="change" ColumnSpacing="1rem">
                         <Rows><DxGridLayoutRow Height="auto" Areas="version notes" /></Rows>
@@ -93,10 +142,10 @@
                         </Items>
                     </DxGridLayout>
                 }
-                <a class="jump" href="https://github.com/Michi0403/LocalGPT/tree/main/maintenance/changelogs">Full history ↗</a>
+                <a class="jump" href="@(product.Source + "/tree/main/maintenance/changelogs")">Full history ↗</a>
             </section>
         </div>
     </main>
-    <footer>LocalGPT · Michael Fleischer <a href="https://github.com/Michi0403/LocalGPT">Source on GitHub ↗</a></footer>
+    <footer>@product.Name · Michael Fleischer <a href="@product.Source">Source on GitHub ↗</a></footer>
 </body>
 </html>

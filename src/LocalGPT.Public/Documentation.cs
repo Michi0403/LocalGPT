@@ -46,7 +46,7 @@ internal sealed class Documentation
         var path = context.Request.RouteValues["path"] as string ?? "";
         if (path.Length == 0 && !context.Request.Path.Value!.EndsWith('/'))
         {
-            context.Response.Redirect("/docs/");
+            context.Response.Redirect(context.Request.Path.Value + "/");
             return;
         }
         if (path.Length == 0 || path.EndsWith('/')) path += "index.html";

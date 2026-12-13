@@ -21,6 +21,14 @@ try
         await Run(true, "publish", $"src/LocalGPT.{project}/LocalGPT.{project}.csproj", "--no-restore", "-c", "Release", "-o", output,
             "-p:UseSharedCompilation=false", "-m:1");
     await Run(true, app, "--verify");
+    var companion = Path.Combine(site, "publisherstudio.json");
+    var publisher = JsonNode.Parse(await File.ReadAllTextAsync(companion))!.AsObject();
+    byte[] otherData = [9, 8, 7];
+    var otherFolder = Directory.CreateDirectory(Path.Combine(site, "publisherstudio", "downloads"));
+    await File.WriteAllBytesAsync(Path.Combine(otherFolder.FullName, "fixture.zip"), otherData);
+    publisher["downloads"] = JsonSerializer.SerializeToNode(new[] { new { name = "fixture.zip", label = "Publisher fixture",
+        bytes = otherData.Length, sha256 = Convert.ToHexString(SHA256.HashData(otherData)), mirror = (string?)null } });
+    await File.WriteAllTextAsync(companion, publisher.ToJsonString());
     var catalog = Path.Combine(site, "catalog.json");
     var content = JsonNode.Parse(await File.ReadAllTextAsync(catalog))!.AsObject();
     var downloads = Directory.CreateDirectory(Path.Combine(site, "downloads"));
@@ -34,6 +42,8 @@ try
             bytes = data.Length, sha256 = hash, mirror } });
         await File.WriteAllTextAsync(catalog, content.ToJsonString());
     }
+    await Catalog("https://github.com/Michi0403/BlazorPublisher/releases/download/v1/fixture.zip");
+    await Run(false, app, "--verify");
     await Catalog("https://unapproved.invalid/fixture.zip");
     await Run(false, app, "--verify");
     await Catalog("https://github.com/Michi0403/LocalGPT/releases/download/v1/fixture.zip");
@@ -60,16 +70,24 @@ try
             var home = await client.GetStringAsync("/");
             Require(new[] { "Get LocalGPT", "dxbl-gridlayout", "/downloads/fixture.zip", "Changelog", "Project news", "/docs/", "/releases/latest" }
                 .All(home.Contains), "Incomplete website.");
-            foreach (var path in new[] { "/", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png" })
+            var paired = await client.GetStringAsync("/publisherstudio");
+            Require(paired.Contains("Get PublisherStudio") && paired.Contains("Michi0403/BlazorPublisher/releases/latest") &&
+                paired.Contains("/publisherstudio/downloads/fixture.zip") && !paired.Contains("Get LocalGPT") &&
+                paired.Contains("https://michi0403.github.io/BlazorPublisher/") && !home.Contains("Publisher fixture"),
+                "Product content leaked across pages.");
+            Require((await client.GetByteArrayAsync("/publisherstudio/downloads/fixture.zip")).SequenceEqual(otherData),
+                "Same-name downloads must use the selected project.");
+            foreach (var path in new[] { "/", "/publisherstudio", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png" })
             {
                 using var head = await client.SendAsync(new(HttpMethod.Head, path));
                 Require(head.StatusCode == HttpStatusCode.OK, "HEAD " + path);
                 Require((await client.GetByteArrayAsync(path)).Length > 0, "Empty resource.");
             }
-            foreach (var path in new[] { "/docfx.zip", "/catalog.json", "/LocalGPT.Public.dll", "/api/ssh/profiles", "/downloads/private.txt" })
+            foreach (var path in new[] { "/publisherstudio.json", "/publisherstudio-docfx.zip", "/docfx.zip", "/catalog.json", "/LocalGPT.Public.dll", "/api/ssh/profiles", "/downloads/private.txt" })
                 Require((await client.GetAsync(path)).StatusCode == HttpStatusCode.NotFound, path);
             foreach (var method in new[] { HttpMethod.Post, HttpMethod.Put, HttpMethod.Delete, HttpMethod.Patch })
-                Require((await client.SendAsync(new(method, "/"))).StatusCode == HttpStatusCode.MethodNotAllowed, "Write allowed.");
+                foreach (var path in new[] { "/", "/publisherstudio", "/publisherstudio/downloads/fixture.zip" })
+                    Require((await client.SendAsync(new(method, path))).StatusCode == HttpStatusCode.MethodNotAllowed, "Write allowed.");
             using var range = new HttpRequestMessage(HttpMethod.Get, "/downloads/fixture.zip");
             range.Headers.Range = new(1, 3);
             using var response = await client.SendAsync(range);

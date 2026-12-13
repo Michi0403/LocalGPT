@@ -10,6 +10,13 @@ a:focus-visible,summary:focus-visible{outline:3px solid #d27b26;outline-offset:5
 .brand,nav a{text-decoration:none}
 .brand{font-size:1.4rem;letter-spacing:-.04em;gap:.75rem}
 .brand img{border-radius:14px}
+.products{background:#efebf3;border-radius:20px;gap:.2rem;padding:.3rem}
+.products .brand{font-size:1.04rem;letter-spacing:-.02em;gap:.4rem;padding:.45rem .75rem;border-radius:16px}
+.products [aria-current=page]{background:#fff;box-shadow:0 2px 6px #38245121}
+aside{padding:1.5rem;margin-top:2rem;background:#efebf3;border-radius:1.2rem}
+aside a{display:block;margin:.6rem 0}
+@media(max-width:480px){.products{width:100%;justify-content:space-between}.products .brand{padding:.35rem .45rem;font-size:.95rem}.products img,.products svg{width:26px;height:26px}}
+@media(max-width:350px){.products .brand{font-size:.875rem}.products img,.products svg{display:none}}
 .skip{position:absolute;top:-5rem;background:white;padding:.7rem}
 .skip:focus{top:.5rem}
 .hero{background:#242036;color:#fffdf6;padding:5.5%;border-radius:32px;gap:0}

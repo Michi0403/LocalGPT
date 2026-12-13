@@ -41,6 +41,14 @@ jobs:
           $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
           & ./Build-Release.ps1 -Runtime linux-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify the two-product website and deployment rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          dotnet restore src/LocalGPT.Public/LocalGPT.Public.csproj
+          dotnet restore src/LocalGPT.SiteDeployment/LocalGPT.SiteDeployment.csproj
+          dotnet run --project tests/PublicSite/PublicSite.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Recover documentation from the verified Linux release archive
         shell: bash
         env:

@@ -7,16 +7,16 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     Args = args,
     ContentRootPath = AppContext.BaseDirectory
 });
-var catalog = await SiteCatalog.ReadAsync(AppContext.BaseDirectory, builder.Configuration);
-var documentation = new Documentation(Path.Combine(AppContext.BaseDirectory, "docfx.zip"));
+var products = new Products(await ProductSite.ReadAsync(false, builder.Configuration),
+    await ProductSite.ReadAsync(true, builder.Configuration));
 if (args is ["--verify"])
 {
-    Console.WriteLine($"Verified public catalog, {catalog.Downloads.Length} downloads and {documentation.Count} documentation files.");
+    foreach (var product in new[] { products.Local, products.Publisher })
+        Console.WriteLine($"Verified {product.Name}, {product.Catalog.Downloads.Length} downloads and {product.Docs?.Count ?? 0} bundled documentation files.");
     return;
 }
 
-builder.Services.AddSingleton(catalog);
-builder.Services.AddSingleton(documentation);
+builder.Services.AddSingleton(products);
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddRazorComponents();
 builder.Services.AddDevExpressBlazor();
@@ -37,13 +37,7 @@ app.Use(async (context, next) =>
 });
 app.UseStaticFiles();
 app.UseAntiforgery();
-app.MapMethods("/docs/{**path}", ["GET", "HEAD"], documentation.ServeAsync);
-app.MapMethods("/downloads/{name}", ["GET", "HEAD"], (string name) =>
-{
-    var asset = catalog.Downloads.SingleOrDefault(x => x.Name == name && x.Mirror is null);
-    return asset is null ? Results.NotFound() : Results.File(asset.AbsolutePath, "application/octet-stream", asset.Name,
-        enableRangeProcessing: true);
-});
-app.MapMethods("/", ["HEAD"], () => Results.Content(string.Empty, "text/html"));
+products.Local.Map(app);
+products.Publisher.Map(app);
 app.MapRazorComponents<App>();
 await app.RunAsync();
