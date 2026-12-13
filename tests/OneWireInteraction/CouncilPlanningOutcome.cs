@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 // Drive the actual source planner, including phase dispatch and participant failure handling.
 // All provider requests end inside the fixture. No author can return executable source.
-internal sealed class CouncilPlanningOutcome
+internal sealed partial class CouncilPlanningOutcome
 {
     private const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic;
     private readonly MultiModelCouncilModelCandidate author = new("Synthetic", "Planning fixture", "http://fixture.invalid",
@@ -23,13 +23,18 @@ internal sealed class CouncilPlanningOutcome
     }
 
     private int sends;
-    private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(CouncilContextDelivery delivery, int status, bool draft)
+    private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(CouncilContextDelivery delivery, int status, bool draft,
+        IEnumerable<ChatMessage> messages, string? modelName = null, string? followup = null)
     {
         sends++;
         using var http = new HttpClient(new Reply(status));
         using var request = new HttpRequestMessage(HttpMethod.Post, "http://fixture.invalid/api/chat")
         {
-            Content = JsonContent.Create(new { model = author.ModelName, messages = new[] { new { role = "user", content = "fixture" } } })
+            Content = JsonContent.Create(new
+            {
+                model = modelName ?? author.ModelName,
+                messages = messages.Select(x => new { role = x.Role.Value, content = x.Text }).ToArray()
+            })
         };
         var send = typeof(CouncilContextDelivery).GetMethod("SendOllamaAsync", Internal)!;
         using var response = await (Task<HttpResponseMessage>)send.Invoke(delivery, [http, request,
@@ -40,7 +45,7 @@ internal sealed class CouncilPlanningOutcome
             draftWorkspaceMode = "ReviewedSourceDraft", title = "Planning fixture",
             draftManifest = new Dictionary<string, string> { ["app.py"] = "Create the requested file." },
             outputs = new[] { new { kind = "SourceFiles", name = "Fixture", relativeDirectory = "." } }
-        }) : "Invalid manifest";
+        }) : followup ?? "Invalid manifest";
         yield return new ChatResponseUpdate(ChatRole.Assistant, answer);
     }
 
@@ -81,11 +86,11 @@ internal sealed class CouncilPlanningOutcome
         {
             (200, "ManifestExhausted", true, 2), (503, "PlannerFailed", true, 2), (504, "PlannerTimedOut", true, 2),
             (200, null, false, 2), (503, "PlannerFailed", true, 4), (504, "PlannerTimedOut", true, 4),
-            (200, "AuthorExhausted", true, 3)
+            (200, "AuthorExhausted", true, 3), (503, null, true, 3)
         })
         {
             sends = 0;
-            var draft = expected == "AuthorExhausted";
+            var draft = attempts == 3;
             retry = attempts == 4;
             var unexpectedTools = 0;
             var limited = false;
@@ -99,9 +104,10 @@ internal sealed class CouncilPlanningOutcome
                 {
                     if (operation.Name == "Dispose") return null;
                     if (operation.Name != "GetStreamingResponseAsync") throw new InvalidOperationException(operation.Name);
-                    exposedIdentity |= neutral && ((IEnumerable<ChatMessage>)call[0]!).Any(x =>
+                    var messages = ((IEnumerable<ChatMessage>)call[0]!).ToArray();
+                    exposedIdentity |= neutral && messages.Any(x =>
                         x.Role == ChatRole.System && x.Text.Contains(route, StringComparison.Ordinal));
-                    return StreamAsync(delivery, status, draft);
+                    return StreamAsync(delivery, draft && sends == 0 ? 200 : status, draft, messages);
                 });
             }
             var providers = GuestTransport.For<IProviderModelRuntimeService>((m, args) => m.Name switch
@@ -140,7 +146,8 @@ internal sealed class CouncilPlanningOutcome
                 {
                     var workflow = services.GetRequiredService<ICodeGenerationWorkflowService>();
                     var saved = await workflow.GetCouncilDraftProgressAsync(request.RunId, deadline.Token, true);
-                    if (sends != attempts || unexpectedTools != 0 || exposedIdentity || actual != expected || !Equals(measured, 1) ||
+                    if (sends != attempts || unexpectedTools != 0 || exposedIdentity || actual != expected ||
+                        (expected == null ? stop != null : !Equals(measured, 1)) ||
                         saved is not { IsDraft: true, MissingPaths: ["app.py"], CompletedFiles.Count: 0,
                             Paths: [{ Assignments: [{ Attempt: 1 }, { Attempt: 2 }] }] } ||
                         saved.Paths[0].Assignments.Any(x => !string.IsNullOrEmpty(x.Sha256) || string.IsNullOrEmpty(x.Diagnostic)))
@@ -150,7 +157,9 @@ internal sealed class CouncilPlanningOutcome
                     if (sends != attempts || marker.GetValue(result) != null || reopened?.ReviewId != saved.ReviewId ||
                         !saved.Paths[0].Assignments.Select(x => x.Id).SequenceEqual(reopened.Paths[0].Assignments.Select(x => x.Id)))
                         throw new InvalidDataException("A resumed draft repeated its assignments or issued a terminal marker.");
-                    Console.WriteLine("Passed coordinated begin, two persisted parser rejections, exhausted draft and resume without replay.");
+                    Console.WriteLine(expected == null
+                        ? "Passed author transport failure with no draft score or replay."
+                        : "Passed coordinated begin, two persisted parser rejections, exhausted draft and resume without replay.");
                     continue;
                 }
                 if (sends != attempts || unexpectedTools != 0 || exposedIdentity || actual != expected || stop != null && !Equals(measured, attempts) ||

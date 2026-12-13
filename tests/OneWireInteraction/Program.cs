@@ -42,14 +42,21 @@ var pairedWorkbook = args is ["--paired-workbook-goal", _, _, "memory" or "no-me
 var workbookRecoveryOnly = pairedWorkbook || args is ["--workbook-goal-recovery", _];
 var guestRevision = args is ["--guest-revision" or "--guest-revision-replay", _];
 var planningOutcome = args is ["--planning-outcome", _];
+var draftTrial = args is ["--draft-trial" or "--draft-trial-replay", _];
 var graftVideo = args is ["--graft-video-create" or "--graft-video-replay", _];
-var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision || planningOutcome || graftVideo ? args[1] : args.Single());
+var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftVideo ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
     Environment.SpecialFolderOption.DoNotVerify);
 if (!UnderProfile(root, profileRoot))
     throw new InvalidOperationException("The operating system did not select the disposable test profile.");
 
 await using var app = LocalGPT.Program.BuildWebApp([]);
+if (draftTrial)
+{
+    await new CouncilPlanningOutcome().VerifyTrialAsync(app.Services, root, args[0] == "--draft-trial-replay");
+    await CheckFinalLogAsync(app.Services);
+    return 0;
+}
 if (planningOutcome)
 {
     await new CouncilPlanningOutcome().VerifyAsync(app.Services);
