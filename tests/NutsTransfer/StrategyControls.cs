@@ -102,6 +102,41 @@ internal sealed class StrategyControls
         Require(uncertain is { MeetsThresholds: false, LearnedMinusFixed.Gain: > 0.32, LearnedMinusFixed.Lower95: < 0 },
             "additional repetitions never increase the independent family count");
 
+        // Ten repetitions make a gain of exactly one tenth representable on either side of the family cutoff.
+        foreach (var size in new[] { 957, 958 })
+        {
+            var boundary = plan with
+            {
+                TrialId = Guid.NewGuid(), Repetitions = 10,
+                Families = Enumerable.Range(0, size + 1).Select(i =>
+                    new StrategyFamily($"threshold-{i}", Hash($"task-{i}"), Hash($"check-{i}"), i == size)).ToArray()
+            };
+            var bytes = Serialize(boundary);
+            var digest = Pin(bytes);
+            var sample = (from family in boundary.Families
+                          from repetition in Enumerable.Range(1, boundary.Repetitions)
+                          from template in rows.Take(3)
+                          select template with
+                          {
+                              PlanSha256 = digest, Family = family.Id, Repetition = repetition, RunId = Guid.NewGuid(),
+                              EvaluatorReceiptId = Guid.NewGuid(), PromptSha256 = family.PromptSha256,
+                              VerifierSha256 = family.VerifierSha256,
+                              Delivery = family.NegativeControl || repetition <= 5 ||
+                                  repetition == 6 && template.Strategy == Strategy.Learned ? Delivery.Verified : Delivery.Incorrect
+                          }).ToArray();
+            var result = evaluator.Evaluate(bytes, digest, sample);
+            Require(result.MeetsThresholds == (size == 958) && result.Attributable is { Gain: 0.1 } gain &&
+                (gain.Lower95 > 0) == (size == 958), $"ten-point gain at {size} independent families");
+            if (size == 958)
+            {
+                var win = Array.FindIndex(sample, x => x.Repetition == 6 && x.Strategy == Strategy.Learned);
+                sample[win] = sample[win] with { DecisionSha256 = Hash("choice-Fixed") };
+                Require(evaluator.Evaluate(bytes, digest, sample) is
+                    { MeetsThresholds: false, LearnedMinusFixed.Gain: 0.1, Attributable.Gain: < 0.1 },
+                    "one unchanged-decision win removes threshold credit");
+            }
+        }
+
         void RejectFirst(StrategyReceipt row, string why) => Reject(() => Evaluate([row, .. rows.Skip(1)]), why);
         var first = rows[0];
         RejectFirst(first with { PlanSha256 = Hash("another plan") }, "different trial");
