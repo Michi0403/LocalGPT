@@ -4,6 +4,16 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.4.6 verified workbook execution
+
+The [8.4.6 candidate](../changelogs/CHANGELOG-v8.4.6.md) includes the changes at `af93a86f`. Goal inspection now links the ACORN contract, verified ZERG attempt, owning Council run and native workbook object to the two digests. Regular refresh and cold recovery both require the Goal's own approved dispatch. The same editor can contain several valid workbooks.
+
+The Release application build with documentation regeneration disabled passed with four existing nullable warnings. Both OneWireInteraction modes passed. The new controls presented a valid different operation in the same editor, damaged the protected record while a saved execution remained, and verified that restoring the record preserved the original attempt and timestamps. Restart, either arrival order, wrong peer, changed input, missing owner and repeated attribution were covered across these and the 23 paired evidence checks with PublisherStudio 5.3.2. CouncilLearning, NutsNeural, all 25 NutsTransfer controls and NutsCaseAccounting with provider interruption also passed. Training and activation tests used disposable fixtures only.
+
+The pinned replay at 04:34:58 UTC found 23,384/56,800 final cases, one in progress and 23,578 calls on completed cases. There were 12,243 correct, 2,877 invalid format, 8,076 wrong content, 170 repetition stops, 13 HTTP failures and five timeouts. The 194 comparable retries recovered one answer, lost none and added 3,844.682 summed seconds. The stock run still reconciled with 320/320 final and 43 exact results.
+
+Verify the package jobs on the merged revision. Continue the [pinned replay](#direct-evidence) until a terminal report can be matched. Next, check whether independent workbook acceptance can be tied to the exact approved proposal and execution under existing learning consent. Preserve the separation between receipt, semantic acceptance and held-out evaluation. Continue guest recovery and the [per-medium checks](GRAFT-MODEL-COMPATIBILITY.md) independently.
+
 ### Verified packages and pinned replay
 
 GitHub completed the Linux x64 and documentation, Windows x64 setup and application, and unsigned Apple silicon DMG and PKG checks for all four integrated versions. Each run retained its three platform verification records and documentation. These are source and packaging checks. The installed pair remained on 8.4.0 and 5.3.0.

@@ -1,9 +1,9 @@
-# LocalGPT 8.4.5 test candidate
+# LocalGPT 8.4.6 test candidate
 
-Pair with PublisherStudio 5.3.2 for qualification. The benchmark audit now shows how many cases a retry recovered, how many first-pass successes were lost, and how many extra calls and seconds the comparable retries took.
+Pair with PublisherStudio 5.3.2 for qualification. A verified workbook Goal now records which ACORN decision and ZERG attempt delivered the workbook, the destination object and the checksums of the approved input and downloaded XLSX.
 
-The audit separates incomplete histories and withholds the comparison when case identities cannot be verified. Existing retry budgets, training approvals and model defaults are unchanged.
+Recovery checks the original approved operation against the protected delivery record. A different workbook in the same editor cannot complete the Goal. If the record is unreadable, the Goal stays pending until verification can succeed.
 
 The full NUTS comparison is in progress. Independent learned-routing gains, signed trained-media delivery on the installed pair and final package checks remain open.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.4.5.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Hyperlight setup and runtime packages](docs/reference/hyperlight-runtime-packages.md)
+[Changes](maintenance/changelogs/CHANGELOG-v8.4.6.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Hyperlight setup and runtime packages](docs/reference/hyperlight-runtime-packages.md)
