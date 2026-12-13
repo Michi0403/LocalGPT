@@ -41,13 +41,20 @@ var pairedWorkbook = args is ["--paired-workbook-goal", _, _, "memory" or "no-me
     ["--paired-workbook-goal", _, _, "memory" or "no-memory", "encoded-override" or "balance-match" or "balance-revise"];
 var workbookRecoveryOnly = pairedWorkbook || args is ["--workbook-goal-recovery", _];
 var guestRevision = args is ["--guest-revision" or "--guest-revision-replay", _];
-var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision ? args[1] : args.Single());
+var graftVideo = args is ["--graft-video-create" or "--graft-video-replay", _];
+var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision || graftVideo ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
     Environment.SpecialFolderOption.DoNotVerify);
 if (!UnderProfile(root, profileRoot))
     throw new InvalidOperationException("The operating system did not select the disposable test profile.");
 
 await using var app = LocalGPT.Program.BuildWebApp([]);
+if (graftVideo)
+{
+    await GraftVideoSender.VerifyAsync(app.Services, root, args[0] == "--graft-video-replay", Totp);
+    await CheckFinalLogAsync(app.Services);
+    return 0;
+}
 if (guestRevision)
 {
     await new CouncilGuestRevision().VerifyAsync(app.Services, args[0] == "--guest-revision-replay");
