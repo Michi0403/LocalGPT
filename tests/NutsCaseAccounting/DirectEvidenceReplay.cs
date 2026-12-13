@@ -61,6 +61,32 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             terminal.PlannedTasksPerProfile?.SequenceEqual(run.PlannedTasksPerProfile) != true))
             throw new InvalidDataException("The terminal report does not match the plan.");
         var planned = profiles.ToHashSet();
+        var routes = profiles.Select(p => p.TargetSelectionKey).ToHashSet(StringComparer.Ordinal);
+        if (run.EffectiveTargets is not { } effective || !routes.SetEquals(effective) || routes.Count != effective.Count ||
+            run.BlockedTargets is { } blocked && routes.Overlaps(blocked))
+            throw new InvalidDataException("Planned profiles disagree with the admitted routes.");
+        if (terminal is not null)
+        {
+            var reported = new HashSet<ProviderBenchmarkPlannedProfile>();
+            foreach (var target in terminal.Targets)
+            {
+                if (!routes.Contains(target.Model.SelectionKey))
+                    throw new InvalidDataException("The terminal report contains an unplanned route.");
+                foreach (var row in target.Profiles)
+                {
+                    var identity = new ProviderBenchmarkPlannedProfile(target.Model.SelectionKey, row.ProfileName,
+                        row.ContextTokens, row.OutputTokens, row.OllamaNumGpu);
+                    if (!planned.Contains(identity) || !reported.Add(identity))
+                        throw new InvalidDataException("The terminal report contains a duplicate or unplanned profile.");
+                }
+            }
+        }
+        // Number endpoints in plan order, independent of receipt enumeration or completion order.
+        var endpoints = profiles.GroupBy(p => Endpoint(p.TargetSelectionKey), StringComparer.Ordinal)
+            .Select((group, i) => new EndpointCoverage(group.Key is null ? "Unspecified endpoint" : $"Endpoint {i + 1}",
+                group.ToArray(), tasks.Count, !scenario.HeldOut)).ToArray();
+        var byProfile = endpoints.SelectMany(group => group.Profiles.Select(p => (p, group)))
+            .ToDictionary(item => item.p, item => item.group);
         var seen = new HashSet<(ProviderBenchmarkPlannedProfile, int)>();
         var totals = new SortedDictionary<string, int>();
         var retries = new List<ProviderModelBenchmarkTaskResult>();
@@ -86,6 +112,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             if (attempts.Count > 0 && !attempts[^1].Completed)
             {
                 unfinished++;
+                byProfile[profile].Unfinished++;
                 continue;
             }
             if (attempts.Count > 0 && (attempts[^1].Failure != t.Failure || attempts[^1].AnswerCorrect != t.AnswerCorrect))
@@ -143,17 +170,54 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             else
                 throw new InvalidDataException("Unclassified receipt without a final verdict.");
             totals[outcome] = totals.GetValueOrDefault(outcome) + 1;
+            byProfile[profile].Record(profile, t, outcome);
         }
         if (linked is { Count: > 0 } || terminal is not null && unfinished != 0 ||
             terminal?.Disposition == ProviderBenchmarkRunDisposition.Completed && seen.Count != profiles.Count * tasks.Count)
             throw new InvalidDataException("The terminal report has missing or unfinished receipts.");
         output.WriteLine($"{terminal?.Disposition.ToString() ?? "Snapshot"} through {latest:O}: {totals.Values.Sum()}/{profiles.Count * tasks.Count} final, {unfinished} unfinished, {calls} calls on final cases.");
         output.WriteLine(string.Join(", ", totals.Select(pair => $"{pair.Key} {pair.Value}")));
+        output.WriteLine(scenario.HeldOut ? "Held-out scenario" : "Calibration scenario");
+        foreach (var endpoint in endpoints) endpoint.Write(output);
         var effort = new ProviderBenchmarkRetryEvidence(retries);
         if (effort.RetriedCases > 0)
             output.WriteLine($"Retries: {effort.ComparableCases}/{effort.RetriedCases} comparable, {effort.RecoveredCases} recovered, {effort.LostCases} lost, {effort.ExtraCalls} extra calls, {effort.ExtraMilliseconds} ms summed on comparable cases.");
         if (envelopes > 0)
             output.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
+    }
+
+    private string? Endpoint(string key)
+    {
+        const string separator = " @ ";
+        var offset = key.LastIndexOf(separator, StringComparison.Ordinal);
+        return offset < 0 || offset + separator.Length == key.Length ? null : key[(offset + separator.Length)..];
+    }
+
+    private sealed class EndpointCoverage(string label, ProviderBenchmarkPlannedProfile[] profiles, int tasks, bool calibration)
+    {
+        public ProviderBenchmarkPlannedProfile[] Profiles { get; } = profiles;
+        public int Unfinished { get; set; }
+        private readonly SortedDictionary<string, int> outcomes = new(StringComparer.Ordinal);
+        private readonly DirectProfileComparison? comparison = calibration ? new() : null;
+
+        public void Record(ProviderBenchmarkPlannedProfile profile, ProviderModelBenchmarkTaskEvidenceArchive task, string outcome)
+        {
+            outcomes[outcome] = outcomes.GetValueOrDefault(outcome) + 1;
+            comparison?.Record(profile, task, outcome);
+        }
+
+        public void Write(TextWriter writer)
+        {
+            var planned = Profiles.Length * tasks;
+            var final = outcomes.Values.Sum();
+            var routes = Profiles.Select(p => p.TargetSelectionKey).Distinct(StringComparer.Ordinal).Count();
+            var graded = outcomes.GetValueOrDefault("Correct") + outcomes.GetValueOrDefault("WrongContent") +
+                outcomes.GetValueOrDefault("InvalidFormat");
+            writer.WriteLine($"{label} ({routes} {(routes == 1 ? "route" : "routes")}) {final}/{planned} final, {Unfinished} unfinished, " +
+                $"{planned - final - Unfinished} without receipts, {graded} graded, {final - graded} ungraded.");
+            if (final != 0) writer.WriteLine("  " + string.Join(", ", outcomes.Select(pair => $"{pair.Key} {pair.Value}")));
+            comparison?.Write(writer, Profiles, tasks);
+        }
     }
 
     private bool SameRoutes(List<string>? actual, List<string>? planned) =>

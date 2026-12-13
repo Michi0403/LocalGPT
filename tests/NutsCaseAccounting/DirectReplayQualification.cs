@@ -86,7 +86,8 @@ internal static class DirectReplayQualification
         run.Disposition = ProviderBenchmarkRunDisposition.Completed;
         Write("report.json", archive);
         var replay = Replay();
-        if (!replay.Contains("1/1 final", StringComparison.Ordinal) || !replay.Contains("Correct 1", StringComparison.Ordinal) ||
+        if (!replay.Contains("Held-out scenario", StringComparison.Ordinal) || replay.Contains("Matched calibration") ||
+            !replay.Contains("1/1 final", StringComparison.Ordinal) || !replay.Contains("Correct 1", StringComparison.Ordinal) ||
             replay.Contains(key, StringComparison.Ordinal) || replay.Contains(tasks[0].Prompt, StringComparison.Ordinal))
             throw new InvalidDataException("Intact replay lost its result or leaked the fixture input.");
 
@@ -102,6 +103,9 @@ internal static class DirectReplayQualification
         CheckReport(() => run.NutsHeldOutScenarioSha256 = "", () => run.NutsHeldOutScenarioSha256 = heldOut);
         CheckReport(() => run.EffectiveTargets = [], () => run.EffectiveTargets = [key]);
         CheckReport(() => run.Disposition = ProviderBenchmarkRunDisposition.Running, () => run.Disposition = ProviderBenchmarkRunDisposition.Completed);
+        CheckReport(() => run.Targets[0].Profiles.Add(result), () => run.Targets[0].Profiles.RemoveAt(1), "duplicate or unplanned profile");
+        CheckReport(() => run.Targets[0].Profiles.Add(new() { ProfileName = "unplanned" }),
+            () => run.Targets[0].Profiles.RemoveAt(1), "duplicate or unplanned profile");
         CheckReport(() => saved.PlannedProfile = profile with { OutputTokens = 256 }, () => saved.PlannedProfile = profile, "disagrees with a task");
         File.Delete(Path.Combine(directory, "task-one.json"));
         Reject("missing or unfinished");
@@ -111,5 +115,109 @@ internal static class DirectReplayQualification
         File.AppendAllText(Path.Combine(directory, "plan.json"), " ");
         Reject("pinned SHA-256");
         Console.WriteLine("Passed pinned direct replay, in-flight accounting, terminal identity and missing evidence controls.");
+
+        // Two hosts with the same model name, one additional profile and one route without evidence.
+        File.Delete(Path.Combine(directory, "report.json"));
+        var secondKey = new ProviderModelReference { ModelName = model.ModelName, Endpoint = "http://other.invalid" }.SelectionKey;
+        var absent = new ProviderModelReference { ModelName = "absent", Endpoint = model.Endpoint }.SelectionKey;
+        var second = profile with { TargetSelectionKey = secondKey };
+        var large = profile with { ProfileName = "large", ContextTokens = 4096 };
+        scenario = new() { Name = scenario.Name, HeldOut = false, Cases = scenario.Cases };
+        File.WriteAllBytes(scenarioFile, JsonSerializer.SerializeToUtf8Bytes(scenario, json));
+        run.NutsHeldOutScenarioSha256 = string.Empty;
+        typeof(NutsBenchmarkAssessment).GetMethod("Freeze", methods)!.Invoke(scorer, [scenario, run]);
+        run.Targets = [];
+        run.Disposition = ProviderBenchmarkRunDisposition.Running;
+        run.RequestedTargets = [key, secondKey, absent];
+        run.EffectiveTargets = [key, secondKey, absent];
+        run.PlannedProfiles = [profile, large, second, profile with { TargetSelectionKey = absent }];
+        void SavePlan()
+        {
+            Write("plan.json", archive);
+            pin = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(directory, "plan.json"))));
+        }
+        SavePlan();
+        Write("task-two.json", new ProviderModelBenchmarkTaskEvidenceArchive
+        {
+            SchemaVersion = 4, RunId = run.RunId, PlannedProfile = second, TargetSelectionKey = secondKey, ProfileName = second.ProfileName,
+            TaskOrdinal = 1, TaskName = "one", TaskPrompt = tasks[0].Prompt, AttemptCount = 1,
+            Failure = ProviderBenchmarkTaskFailure.ProviderHttpFailure,
+            Attempts = [new(1, DateTimeOffset.UnixEpoch, 4, ProviderBenchmarkTaskFailure.ProviderHttpFailure, null)]
+        });
+        Write("task-large.json", new ProviderModelBenchmarkTaskEvidenceArchive
+        {
+            SchemaVersion = 4, RunId = run.RunId, PlannedProfile = large, TargetSelectionKey = key, ProfileName = large.ProfileName,
+            TaskOrdinal = 1, TaskName = "one", TaskPrompt = tasks[0].Prompt, AttemptCount = 1,
+            Attempts = [new(1, DateTimeOffset.UnixEpoch, 0, null, null, Completed: false)]
+        });
+        Write("task-one.json", receipt);
+        var snapshot = Replay();
+        if (!snapshot.Contains("Calibration scenario") ||
+            !snapshot.Contains("Endpoint 1 (2 routes) 1/3 final, 1 unfinished, 1 without receipts, 1 graded, 0 ungraded.") ||
+            !snapshot.Contains("Endpoint 2 (1 route) 1/1 final, 0 unfinished, 0 without receipts, 0 graded, 1 ungraded.") ||
+            snapshot.Contains(".invalid") || snapshot.Contains(tasks[0].Prompt) || snapshot.Contains("absent"))
+            throw new InvalidDataException("Endpoint grouping changed the planned denominators or disclosed a route.");
+        run.BlockedTargets = [secondKey];
+        SavePlan();
+        Reject("admitted routes");
+        Console.WriteLine("Passed calibration and held-out labels, anonymous endpoint grouping, blocked routes and ungraded failures.");
+        CheckMatchedBudgets();
+    }
+
+    private static void CheckMatchedBudgets()
+    {
+        var small = new ProviderBenchmarkPlannedProfile("local-one", "small", 100, 10, null);
+        var next = small with { ProfileName = "next", ContextTokens = 200, OutputTokens = 20 };
+        var comparison = new DirectProfileComparison();
+        void Record(ProviderBenchmarkPlannedProfile profile, int ordinal, string outcome, string id = "fixture")
+        {
+            comparison.Record(profile, new()
+            {
+                TargetStableId = id, TaskOrdinal = ordinal,
+                Attempts = [new(1, DateTimeOffset.UnixEpoch, ordinal, null, null)]
+            }, outcome);
+        }
+        Record(small, 1, "InvalidFormat");
+        Record(next, 1, "Correct");
+        Record(small, 2, "Correct");
+        Record(next, 2, "WrongContent");
+        Record(small, 3, "WrongContent");
+        Record(next, 3, "Correct");
+        Record(small, 4, "ProviderHttpFailure");
+        Record(next, 4, "Correct");
+        var partial = small with { TargetSelectionKey = "partial" };
+        var changed = small with { TargetSelectionKey = "changed" };
+        var other = next with { TargetSelectionKey = "changed" };
+        for (var i = 1; i <= 4; i++)
+        {
+            Record(partial, i, "Correct");
+            Record(changed, i, "Correct");
+            Record(other, i, "InvalidFormat", "different");
+        }
+        using var output = new StringWriter();
+        comparison.Write(output, [small, next, partial, next with { TargetSelectionKey = "partial" }, changed, other], 4);
+        var text = output.ToString();
+        if (!text.Contains("1/3 complete routes with consistent IDs, 3/4 route-task pairs") ||
+            !text.Contains("100/10 tokens, 1 correct, 1 invalid format, 3 calls, 6 summed ms") ||
+            !text.Contains("200/20 tokens, 2 correct, 0 invalid format, 2 gained (1 from invalid format), 1 lost, 3 calls, 6 summed ms") ||
+            !text.Contains("rose on 1 route, held steady on 0 and fell on 0. Largest gain 1, net change across remaining routes 0."))
+            throw new InvalidDataException("A profile comparison admitted an unmatched route, ungraded case or incorrect recovery.");
+        var losing = small with { TargetSelectionKey = "losing" };
+        var loss = next with { TargetSelectionKey = "losing" };
+        for (var i = 1; i <= 4; i++)
+        {
+            Record(losing, i, "Correct", "another");
+            Record(loss, i, i == 1 ? "WrongContent" : "Correct", "another");
+        }
+        using var offset = new StringWriter();
+        comparison.Write(offset, [small, next, losing, loss], 4);
+        if (!offset.ToString().Contains("rose on 1 route, held steady on 0 and fell on 1. Largest gain 1, net change across remaining routes -1."))
+            throw new InvalidDataException("A gain on one route masked a regression on another.");
+        using var unpaired = new StringWriter();
+        comparison.Write(unpaired, [small, next with { OllamaNumGpu = 0 }], 4);
+        comparison.Write(unpaired, [next, small], 4);
+        if (unpaired.ToString().Length != 0)
+            throw new InvalidDataException("Incompatible profile sequences were treated as increasing token budgets.");
+        Console.WriteLine("Passed matched budget recovery, regression, runtime setting, missing profile and ungraded case controls.");
     }
 }
