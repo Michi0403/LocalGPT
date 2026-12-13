@@ -1,6 +1,13 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 
+if (args is ["--snapshot-direct" or "--check-direct-snapshot", var sourceDirectory, var scenario, "--plan-sha256", var pin, var file])
+{
+    new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(sourceDirectory), Path.GetFullPath(scenario), pin,
+        continuation: index => index.SaveOrCheck(sourceDirectory, file, args[0] == "--check-direct-snapshot"));
+    return;
+}
+
 if (args is ["--check-stock-revision", ..])
 {
     if (args.Length != 4)

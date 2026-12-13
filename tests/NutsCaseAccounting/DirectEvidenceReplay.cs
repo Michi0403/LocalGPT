@@ -47,8 +47,11 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         output.WriteLine($"Stock calibration {before.NutsScenarioIdentity!.Sha256} -> {after.NutsScenarioIdentity!.Sha256}. No dispatch.");
     }
 
-    public void Verify(string directory, string scenarioFile, string? planSha256 = null, string? stockLedgerFile = null)
+    public void Verify(string directory, string scenarioFile, string? planSha256 = null, string? stockLedgerFile = null,
+        Action<DirectContinuation>? continuation = null)
     {
+        if (continuation != null && string.IsNullOrEmpty(planSha256))
+            throw new InvalidDataException("A recovery snapshot requires an independently pinned plan.");
         const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
         var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
         var policy = new AcornWorkbookPolicy();
@@ -123,6 +126,8 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         var byProfile = endpoints.SelectMany(group => group.Profiles.Select(p => (p, group)))
             .ToDictionary(item => item.p, item => item.group);
         var seen = new HashSet<(ProviderBenchmarkPlannedProfile, int)>();
+        var pending = new HashSet<(ProviderBenchmarkPlannedProfile, int)>();
+        var transport = new HashSet<(ProviderBenchmarkPlannedProfile, int)>();
         var totals = new SortedDictionary<string, int>();
         var retries = new List<ProviderModelBenchmarkTaskResult>();
         var linked = terminal?.Targets.SelectMany(target => target.Profiles.SelectMany(profile =>
@@ -147,6 +152,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             if (attempts.Count > 0 && !attempts[^1].Completed)
             {
                 unfinished++;
+                pending.Add((profile, t.TaskOrdinal));
                 byProfile[profile].Unfinished++;
                 continue;
             }
@@ -206,6 +212,10 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             else
                 throw new InvalidDataException("Unclassified receipt without a final verdict.");
             totals[outcome] = totals.GetValueOrDefault(outcome) + 1;
+            if (t.Failure is ProviderBenchmarkTaskFailure.TimedOut or ProviderBenchmarkTaskFailure.ProviderConnectionFailure
+                or ProviderBenchmarkTaskFailure.ProviderHttpFailure or ProviderBenchmarkTaskFailure.ProviderFailure
+                or ProviderBenchmarkTaskFailure.Cancelled)
+                transport.Add((profile, t.TaskOrdinal));
             byProfile[profile].Record(profile, t, outcome);
         }
         if (linked is { Count: > 0 } || terminal is not null && unfinished != 0 ||
@@ -236,6 +246,23 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         if (envelopes > 0)
             output.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
         stock?.Write(output);
+        if (continuation != null)
+        {
+            var groups = profiles.Select((profile, index) =>
+            {
+                var endpoint = byProfile[profile];
+                var host = Endpoint(profile.TargetSelectionKey);
+                var kind = Uri.TryCreate(host, UriKind.Absolute, out var address) && address.Scheme is "http" or "https"
+                    ? address.IsLoopback ? "Loopback" : "Network" : "Unknown";
+                var range = Enumerable.Range(1, tasks.Count);
+                return new DirectContinuation.Profile(index + 1, Array.IndexOf(endpoints, endpoint) + 1, kind,
+                    range.Where(i => !seen.Contains((profile, i))).ToArray(),
+                    range.Where(i => pending.Contains((profile, i))).ToArray(),
+                    range.Where(i => transport.Contains((profile, i))).ToArray());
+            }).ToArray();
+            continuation(new DirectContinuation(1, id, planSha256!.ToLowerInvariant(), frozen.NutsScenarioIdentity!.Sha256,
+                terminal?.Disposition?.ToString() ?? "NoTerminalReport", tasks.Count, groups));
+        }
     }
 
     private string? Endpoint(string key)

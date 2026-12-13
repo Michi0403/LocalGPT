@@ -218,6 +218,36 @@ internal static class DirectReplayQualification
         receipt.CapturedAtUtc = DateTimeOffset.UnixEpoch.AddHours(24);
         Write("task-one.json", receipt);
         Console.WriteLine("Passed rolling 3h and 24h pace, window boundaries, retries, unfinished cases and clock checks.");
+        var checkpoint = Path.Combine(root, "restart.continuation.json");
+        void Checkpoint(bool verify) => new DirectEvidenceReplay(TextWriter.Null).Verify(directory, scenarioFile, pin,
+            continuation: index => index.SaveOrCheck(directory, checkpoint, verify));
+        Checkpoint(false);
+        Checkpoint(true);
+        var raw = File.ReadAllText(checkpoint);
+        var progress = JsonSerializer.Deserialize<DirectContinuation>(raw)!;
+        if (raw.Contains(".invalid") || raw.Contains(tasks[0].Prompt) || raw.Contains("absent") ||
+            progress.Profiles is not [
+                { PlanOrdinal: 1, EndpointOrdinal: 1, Missing: [], InFlight: [], FinalOperationalFailures: [] },
+                { PlanOrdinal: 2, EndpointOrdinal: 1, Missing: [], InFlight: [1] },
+                { PlanOrdinal: 3, EndpointOrdinal: 2, Missing: [], InFlight: [], FinalOperationalFailures: [1] },
+                { PlanOrdinal: 4, EndpointOrdinal: 1, Missing: [1], InFlight: [] }])
+            throw new InvalidDataException("Continuation lost or exposed a case.");
+        try { Checkpoint(false); throw new InvalidDataException("Replaced a prior checkpoint."); }
+        catch (IOException) { }
+        void RequireStale()
+        {
+            try { Checkpoint(true); }
+            catch (InvalidDataException ex) when (ex.Message.Contains("stale", StringComparison.Ordinal)) { return; }
+            throw new InvalidDataException("A stale checkpoint was reused.");
+        }
+        File.AppendAllText(checkpoint, " ");
+        RequireStale();
+        File.WriteAllText(checkpoint, raw);
+        receipt.PlannedProfile = large;
+        receipt.ProfileName = large.ProfileName;
+        Write("task-large.json", receipt);
+        RequireStale();
+        Console.WriteLine("Passed restart snapshot, unavailable host, in-flight, late completion and tamper controls.");
         run.BlockedTargets = [secondKey];
         SavePlan();
         Reject("admitted routes");
