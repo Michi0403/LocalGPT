@@ -4,6 +4,20 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.5.1 upgrade, training and recovery probes
+
+The [8.5.0 package run](https://github.com/Michi0403/LocalGPT/actions/runs/49089239674) on `bc88ae2b` and the [8.5.1 run](https://github.com/Michi0403/LocalGPT/actions/runs/49090363901) on `fd1d6479` both passed Linux x64 and documentation, Windows x64 setup and application, and unsigned Apple silicon DMG and PKG checks. GitHub retained all three verification artifacts and the documentation for each version. The subsequent upgrade test and validation record leave product sources unchanged.
+
+[LocalGPT 8.5.1](https://github.com/Michi0403/LocalGPT/commit/fd1d6479a9487bfbaa385f2881917a4faa667fb7) reached main by fast-forward. The [cross-version test](../../tests/Test-NutsWorkbookPolicyUpgrade.ps1) used two trusted local Release builds. It trained a synthetic typed-cell policy with the 8.5.0 ranker and reloaded the serialized policy through 8.5.1. The bytes and revision `f414c64e06b6dac9376dae10951565aef78209c31b153ceca465de9ef681be64` were identical. Supplying the new movement digest changed the revision. Reproduce with PowerShell on .NET 10 using `-PreviousAssembly` and `-CandidateAssembly` pointing to the respective LocalGPT DLLs.
+
+The planner-input variant of NutsNeural passed alongside its legacy author-input counterpart. Both use fixture events for approval, activation, restart, invalidation and rollback. The historical 306-execution manifest passed structural preflight only. Hyperlight passed eight outcomes and two restart controls. Run `91b40725-2ff1-49de-be68-ba57a834f624` missed its stdout check and revision `fa56a3d8-5668-eec4-420f-56780fb44993` passed it under the separate fixture approval. A generated revision from a real ordinary task remains open.
+
+Seven dataset, one recipe and three vocabulary controls passed. In a separate scratch profile, the packaged MLX training service reproduced the 8.5.0 base and saved adapter losses and passed both sets of ten controls. This does not establish transfer to an independent task.
+
+At 09:38:41 UTC the [pinned replay](#direct-evidence) reconciled 23,771 of 56,800 finals, one case in progress and 23,966 calls on completed cases. Of 23,583 graded cases, 12,565 were correct, 2,915 invalid format and 8,103 wrong content. There were 170 repetition stops, 13 HTTP failures and five timeouts. All 195 retries were comparable with one recovery and no regressions. Endpoint two still had no receipts. The separate 320-case stock report matched. No terminal report was present for the full plan. The installed database still had ten ungraded observations, no neural records and no Council learning decisions.
+
+Next, keep replaying the pinned plan through terminal reconciliation. Extend the guest repair path to obtain a new source revision from the ordinary Council with the original check held outside the author context. Preserve separate approval for executing that revision. Join served choices and independent consumer outcomes for the [three-strategy evaluator](VALIDATION-20261213-NUTS-STRATEGIES.md) before dispatching new held-out families. Continue the [remaining work](#next-actions), including per-medium GRAFT trials. No installed application, policy, training dataset or approval changed. No release was tagged or published.
+
 ### 8.5.1 balance candidate admission
 
 The [three-strategy evaluator](VALIDATION-20261213-NUTS-STRATEGIES.md) at `183c8de6` passed 33 new controls alongside 25 existing paired controls. Its independent arithmetic replay used synthetic rows. The operational export, fresh families, approved trial and demonstrated benefit remain outstanding.
