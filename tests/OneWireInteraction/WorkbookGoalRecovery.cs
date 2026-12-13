@@ -33,13 +33,16 @@ internal sealed partial class WorkbookGoalRecovery
         var paired = receiverDirectory is null ? null : await ReadReceiverAsync(receiverDirectory, encodedOverride);
         var session = paired?.Session ?? Guid.NewGuid();
         var workbook = paired?.Workbook ?? JsonSerializer.SerializeToElement(new { sheetName = "Packing", rows = new object[][] { ["Item", "Quantity"], ["Cedar", 9] } });
-        var workbookBytes = paired?.Bytes ?? "isolated workbook bytes"u8.ToArray();
+        var workbookBytes = paired?.Bytes ?? TypedWorksheetFixture.Create(packing: true);
         var title = paired is null ? "Packing" : "Typed workbook fixture";
         var objectIds = new Dictionary<Guid, Guid>();
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = limit.Token;
+        if (paired is { EncodedOverride: false } && saveToMemory)
+            CheckAlteredWorksheets(deliveries, paired);
 
-        async Task<(Guid Goal, Guid Deferred)> PrepareAsync(string checkpointPeer = Peer, Guid? otherDispatch = null)
+        async Task<(Guid Goal, Guid Deferred)> PrepareAsync(string checkpointPeer = Peer, Guid? otherDispatch = null,
+            byte[]? returnedFile = null)
         {
             var goal = paired?.Operation ?? Guid.NewGuid();
             var run = Guid.NewGuid();
@@ -86,7 +89,7 @@ internal sealed partial class WorkbookGoalRecovery
                 {
                     Verifier = "publisherstudio.xlsx-typed-v1", SheetName = "Packing", RowCount = 2,
                     ColumnCount = 2, PopulatedCellCount = 4, FormulaCount = 0, ContentSha256 = contentHash,
-                    Sha256 = Convert.ToHexString(SHA256.HashData(workbookBytes))
+                    Sha256 = Convert.ToHexString(SHA256.HashData(returnedFile ?? workbookBytes))
                 }
             });
             var response = new OneWireEnvelope
@@ -141,6 +144,8 @@ internal sealed partial class WorkbookGoalRecovery
             var altered = workbookBytes.ToArray();
             altered[^1] ^= 0x80;
             Require(!(bool)Call(deliveries, "VerifyWorkbookFile", cold.Goal, altered)!, "changed receiver bytes verified");
+            Require(Call(deliveries, "ReadRejectedGoalWorkbook", cold.Goal, Peer, session) is null,
+                "a transport mismatch was treated as a measured worksheet failure");
             await using var pendingScope = services.CreateAsyncScope();
             var pendingGoals = pendingScope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
             Require((await pendingGoals.GetCheckpointAsync(cold.Goal, token))?.State == GoalExecutionState.NeedsVerification,
@@ -168,6 +173,41 @@ internal sealed partial class WorkbookGoalRecovery
                 return;
             }
         }
+
+        var wrongFile = TypedWorksheetFixture.Create(packing: true, wrongQuantity: true);
+        var rejected = await PrepareAsync(returnedFile: wrongFile);
+        Require(!(bool)Call(deliveries, "VerifyWorkbookFile", rejected.Goal, wrongFile)!,
+            "a workbook with an authenticated incorrect quantity passed independent readback");
+        var rejectedAttempt = (ZergAttempt)Call(deliveries, "ReadRejectedGoalWorkbook", rejected.Goal, Peer, session)!;
+        Require(rejectedAttempt is { Stage: "readback", State: "rejected", FinishedUtc: not null } &&
+            rejectedAttempt.Id == rejected.Goal && rejectedAttempt.DecisionId == rejected.Goal &&
+            Call(deliveries, "ReadRejectedGoalWorkbook", rejected.Goal, "wrong", session) is null &&
+            Call(deliveries, "ReadRejectedGoalWorkbook", rejected.Goal, Peer, Guid.NewGuid()) is null &&
+            Call(deliveries, "ReadWorkbookForReconciliation", rejected.Goal, null) is OneWireWorkItem
+                { Status: OneWireWorkStatus.Failed, Error.Length: > 0 },
+            "rejected readback lost its owner, failure or recovery state");
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var goals = scope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+            var before = await goals.GetCheckpointAsync(rejected.Goal, token);
+            Require(before!.Receipts.Single().Evidence.All(item => item.Kind != "WorkbookReadbackRejected"),
+                "rejection was attributed before dispatch");
+            await MarkDispatchedAsync(rejected.Deferred, rejected.Goal);
+            for (var i = 0; i < 2; i++)
+            {
+                var inspected = (await goals.GetCheckpointAsync(rejected.Goal, token))!;
+                var receipt = inspected.Receipts.Single();
+                var failure = receipt.Evidence.Single(item => item.Kind == "WorkbookReadbackRejected");
+                Require(inspected.State == GoalExecutionState.NeedsVerification && !failure.Succeeded &&
+                    failure.DeliveryDispatch?.RequestMessageId == rejected.Goal && failure.CouncilRunId == receipt.CouncilRunId &&
+                    receipt.Evidence.All(item => item.WorkbookExecution is null && item.Kind != "PublisherDocumentCreationOutcome"),
+                    "the failed readback was duplicated, misattributed or credited as delivery");
+            }
+        }
+        Require(!(bool)Call(deliveries, "VerifyWorkbookFile", rejected.Goal, wrongFile)! &&
+            rejectedAttempt == (ZergAttempt)Call(deliveries, "ReadRejectedGoalWorkbook", rejected.Goal, Peer, session)!,
+            "replaying a rejected file changed the original attempt");
+        Console.WriteLine("Passed rejected worksheet recovery before and after the matching dispatch, without a verified Goal.");
 
         var unreadable = await PrepareAsync();
         await MarkDispatchedAsync(unreadable.Deferred, unreadable.Goal);
@@ -273,6 +313,7 @@ internal sealed partial class WorkbookGoalRecovery
                     execution.Decision.Id == goal && execution.Decision.Contract.Id == goal && execution.Attempt.Id == goal &&
                     execution.Attempt.DecisionId == execution.Decision.Id && execution.Attempt.CouncilRunId == step.CouncilRunId &&
                     execution.Decision.Contract.Consumer == Peer && execution.Decision.Contract.Capability == Capability &&
+                    execution.Decision.Contract.ExpectedWorksheetSha256?.Length == 64 &&
                     execution.Decision.Contract.InputSha256 == (string)Call(new AcornWorkbookPolicy(), "Hash", workbook)! &&
                     execution.FileSha256 == Convert.ToHexString(SHA256.HashData(workbookBytes)) && execution.ObjectId == objectIds[goal],
                     "the Goal lost the ACORN decision, ZERG attempt or native delivery binding");

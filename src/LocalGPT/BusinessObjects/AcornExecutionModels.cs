@@ -7,7 +7,12 @@ public sealed record AcornDecision(
 
 /// <summary>Identifies the authorized consumer, capability and verifier for a required effect.</summary>
 public sealed record AcornDeliveryContract(
-    Guid Id, string Capability, string Consumer, string Verifier, string InputSha256);
+    Guid Id, string Capability, string Consumer, string Verifier, string InputSha256)
+{
+    /// <summary>Expected worksheet name, dimensions and typed cells including calculated values for a checked XLSX.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExpectedWorksheetSha256 { get; init; }
+}
 
 /// <summary>A bounded, attributable attempt and its last proven stage.</summary>
 public sealed record ZergAttempt(

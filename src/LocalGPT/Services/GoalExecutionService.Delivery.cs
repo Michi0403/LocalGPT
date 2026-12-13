@@ -317,11 +317,19 @@ public sealed partial class GoalExecutionService
                     item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
                 {
                     var nativeIdentity = $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}";
+                    var evaluator = "publisher.document.created";
                     if (native.Workbook is { } verified)
+                    {
+                        evaluator = "publisher.workbook.readback-v1";
                         nativeIdentity = $"{nativeIdentity}/{verified.Verifier}/{verified.ContentSha256}/{verified.Sha256}";
+                        if (execution?.Decision.Contract.ExpectedWorksheetSha256 is { } worksheet)
+                        {
+                            evaluator = "publisher.workbook.readback-v2";
+                            nativeIdentity += "/" + worksheet;
+                        }
+                    }
                     await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
-                        native.Workbook is null ? "publisher.document.created" : "publisher.workbook.readback-v1",
-                        nativeIdentity, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
+                        evaluator, nativeIdentity, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
                 }
                 var existingDocument = receipt.Evidence.Find(item => item.Kind == DocumentCreationOutcome && item.DeliveryDispatch == result.Dispatch);
                 if (existingDocument is not null && (execution is null || existingDocument.WorkbookExecution == execution &&
@@ -332,9 +340,11 @@ public sealed partial class GoalExecutionService
                 receipt.Evidence.Add(new GoalExecutionEvidence
                 {
                     Kind = DocumentCreationOutcome,
-                    Source = native.Workbook is { } workbook
-                        ? $"PublisherStudio saved workbook object {native.ObjectId:D}. Verified XLSX readback matches the approved workbook and received file SHA-256 {workbook.Sha256}."
-                        : $"PublisherStudio created object {native.ObjectId:D} on page {native.PageId:D} in publication {native.PublicationId:D}, editor {native.SessionId:D}.",
+                    Source = native.Workbook is not { } workbook
+                        ? $"PublisherStudio created object {native.ObjectId:D} on page {native.PageId:D} in publication {native.PublicationId:D}, editor {native.SessionId:D}."
+                        : execution?.Decision.Contract.ExpectedWorksheetSha256 is not null
+                            ? $"LocalGPT reopened PublisherStudio workbook {native.ObjectId:D} and verified the approved cells, formulas and totals. File SHA-256 {workbook.Sha256}."
+                            : $"PublisherStudio confirmed workbook {native.ObjectId:D}. LocalGPT matched the file SHA-256 {workbook.Sha256}.",
                     Succeeded = true,
                     CapabilityKey = PublisherDocumentDeliveryStore.Capability,
                     DeliveryDispatch = result.Dispatch,

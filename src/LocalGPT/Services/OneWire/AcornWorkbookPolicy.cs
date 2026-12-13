@@ -8,9 +8,9 @@ using LocalGPT.BusinessObjects;
 namespace LocalGPT.Services.OneWire;
 
 /// <summary>Selects deterministic construction for approved typed workbooks through the advertised PublisherStudio capability.</summary>
-public sealed class AcornWorkbookPolicy
+public sealed partial class AcornWorkbookPolicy
 {
-    internal const string Revision = "acorn/workbook-configured-v1";
+    internal const string Revision = "acorn/workbook-configured-v2";
     internal const string Verifier = "publisherstudio.xlsx-typed-v1";
     internal const string ProposalInstruction = """
         Prepare the final workbook cells for LocalGPT to validate and send for human review.
@@ -40,10 +40,18 @@ public sealed class AcornWorkbookPolicy
         }
     }
 
-    internal AcornDecision Decide(Guid operationId, string peerId, JsonElement workbook) =>
-        new(operationId, Revision, "construct", "native-workbook",
-            "The reviewed input contains typed cells. Use the connected receiver's native workbook builder and require a verified XLSX.",
-            new AcornDeliveryContract(operationId, PublisherDocumentDeliveryStore.Capability, peerId, Verifier, Hash(workbook)), 1);
+    internal AcornDecision Decide(Guid operationId, string peerId, JsonElement workbook)
+    {
+        if (!TryMeasureWorksheet(workbook, out var expected))
+            throw new InvalidDataException("A verified workbook requires supported typed rows and numeric SUM ranges.");
+        var contract = new AcornDeliveryContract(operationId, PublisherDocumentDeliveryStore.Capability, peerId, Verifier, Hash(workbook))
+        {
+            ExpectedWorksheetSha256 = expected
+        };
+        return new(operationId, Revision, "construct", "native-workbook",
+            "Build the approved workbook in PublisherStudio. Reopen the returned XLSX and check its cells and totals in LocalGPT.",
+            contract, 1);
+    }
 
     internal bool TryReadResultCandidate(MultiModelCouncilResult result, out JsonElement workbook)
     {
@@ -124,48 +132,64 @@ public sealed class AcornWorkbookPolicy
 
     // Keep the proposal-envelope learning verdict separate. Only request approval for inputs
     // the typed-v1 receiver can construct. PublisherStudio still builds and verifies the file.
-    internal bool CanSubmitCells(JsonElement workbook)
+    internal bool CanSubmitCells(JsonElement workbook) => TryMeasureWorksheet(workbook, out _);
+
+    private bool TryMeasureWorksheet(JsonElement workbook, out string? digest)
     {
-        var rows = workbook.GetProperty("rows").EnumerateArray().ToArray();
-        if (rows.Sum(row => row.GetArrayLength()) > 8192)
+        digest = null;
+        if (workbook.ValueKind != JsonValueKind.Object || workbook.EnumerateObject().Count() != 2 ||
+            !workbook.TryGetProperty("sheetName", out var name) || name.ValueKind != JsonValueKind.String ||
+            !workbook.TryGetProperty("rows", out var table) || table.ValueKind != JsonValueKind.Array ||
+            table.GetArrayLength() is < 1 or > 256)
+            return false;
+        var rows = table.EnumerateArray().ToArray();
+        if (rows.Any(row => row.ValueKind != JsonValueKind.Array || row.GetArrayLength() is < 1 or > 64) ||
+            rows.Sum(row => row.GetArrayLength()) > 8192)
             return false;
         // Index only the bounded rows. JsonElement array lookups scan nested objects.
         var cells = rows.Select(row => row.EnumerateArray().ToArray()).ToArray();
         var usable = false;
         try
         {
-            foreach (var row in cells)
-            foreach (var cell in row)
+            using var sheet = new WorksheetDigest(name.GetString()!, rows.Length, cells.Max(row => row.Length));
+            for (var y = 0; y < cells.Length; y++)
+            for (var x = 0; x < cells[y].Length; x++)
             {
+                var cell = cells[y][x];
+                if (cell.ValueKind == JsonValueKind.Null) continue;
+                var address = Address(y + 1, x + 1);
                 switch (cell.ValueKind)
                 {
-                    case JsonValueKind.Null:
-                        break;
                     case JsonValueKind.String:
                         var text = cell.GetString()!;
                         if (text.Length > 32767)
                             return false;
                         XmlConvert.VerifyXmlChars(text);
                         usable |= !string.IsNullOrWhiteSpace(text);
+                        sheet.Append(address, "inlineStr", text);
                         break;
                     case JsonValueKind.True:
                     case JsonValueKind.False:
                         usable = true;
+                        sheet.Append(address, "b", cell.GetBoolean() ? "1" : "0");
                         break;
                     case JsonValueKind.Number:
                         if (!cell.TryGetDecimal(out var number) || !FitsExcel(number))
                             return false;
                         usable = true;
+                        sheet.Append(address, "n", ExcelNumber(number));
                         break;
                     case JsonValueKind.Object:
                         if (cell.EnumerateObject().Count() != 1 || !cell.TryGetProperty("sum", out var sum) ||
-                            sum.ValueKind != JsonValueKind.String || !IsNumericRange(sum.GetString()!, cells))
+                            sum.ValueKind != JsonValueKind.String || !TryTotal(sum.GetString()!, cells, out var total))
                             return false;
+                        sheet.Append(address, "n", ExcelNumber(total), $"SUM({sum.GetString()})");
                         break;
                     default:
                         return false;
                 }
             }
+            if (usable) digest = sheet.Finish();
             return usable;
         }
         catch (Exception error) when (error is XmlException or InvalidOperationException or OverflowException)
@@ -173,19 +197,21 @@ public sealed class AcornWorkbookPolicy
             return false;
         }
 
+        string ExcelNumber(decimal value) => ((double)value).ToString("G15", CultureInfo.InvariantCulture);
+
         bool FitsExcel(decimal value) =>
-            decimal.TryParse(((double)value).ToString("G15", CultureInfo.InvariantCulture), NumberStyles.Float,
+            decimal.TryParse(ExcelNumber(value), NumberStyles.Float,
                 CultureInfo.InvariantCulture, out var saved) && saved == value;
 
-        bool IsNumericRange(string range, JsonElement[][] rows)
+        bool TryTotal(string range, JsonElement[][] rows, out decimal total)
         {
+            total = 0m;
             var split = range.IndexOf(':');
             if (split < 0 || range.Length > 11 ||
                 !TryAddress(range.AsSpan(0, split), out var top, out var left) ||
                 !TryAddress(range.AsSpan(split + 1), out var bottom, out var right) ||
                 top > bottom || left > right || bottom > rows.Length)
                 return false;
-            var total = 0m;
             for (var y = top; y <= bottom; y++)
             {
                 var row = rows[y - 1];
@@ -201,19 +227,19 @@ public sealed class AcornWorkbookPolicy
             }
             return FitsExcel(total);
         }
+    }
 
-        bool TryAddress(ReadOnlySpan<char> address, out int row, out int column)
+    private bool TryAddress(ReadOnlySpan<char> address, out int row, out int column)
+    {
+        row = column = 0;
+        while (column <= 64 && !address.IsEmpty && char.IsAsciiLetterUpper(address[0]))
         {
-            row = column = 0;
-            while (column <= 64 && !address.IsEmpty && char.IsAsciiLetterUpper(address[0]))
-            {
-                column = column * 26 + address[0] - 'A' + 1;
-                address = address[1..];
-            }
-            return column is >= 1 and <= 64 && address.Length is >= 1 and <= 3 &&
-                address[0] != '0' && !address.ContainsAnyExceptInRange('0', '9') &&
-                int.TryParse(address, NumberStyles.None, CultureInfo.InvariantCulture, out row) && row is >= 1 and <= 256;
+            column = column * 26 + address[0] - 'A' + 1;
+            address = address[1..];
         }
+        return column is >= 1 and <= 64 && address.Length is >= 1 and <= 3 &&
+            address[0] != '0' && !address.ContainsAnyExceptInRange('0', '9') &&
+            int.TryParse(address, NumberStyles.None, CultureInfo.InvariantCulture, out row) && row is >= 1 and <= 256;
     }
 
     internal bool TryGetWorkbook(JsonElement parameters, out JsonElement workbook)

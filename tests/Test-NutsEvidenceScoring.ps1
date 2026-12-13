@@ -15,6 +15,7 @@ $dotnet = (Get-Command dotnet -CommandType Application).Source
 try {
     New-Item -ItemType Directory -Path $stage | Out-Null
     Copy-Item -LiteralPath $scorer -Destination $stage
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'OneWireInteraction/TypedWorksheetFixture.cs') -Destination $stage
     @'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -549,14 +550,7 @@ if (args.Length > 2 && args[2] != "-")
             new object[] { "Chipmunk", 2 }, new object[] { "Total", new { sum = "B2:B3" } } }
     });
     static string Digest(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-    using var workbookArchiveStream = new MemoryStream();
-    using (var workbookArchive = new System.IO.Compression.ZipArchive(workbookArchiveStream,
-        System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
-    {
-        workbookArchive.CreateEntry("[Content_Types].xml");
-        workbookArchive.CreateEntry("xl/workbook.xml");
-    }
-    var workbookBytes = workbookArchiveStream.ToArray();
+    var workbookBytes = TypedWorksheetFixture.Create(packing: false);
     var workbookOutbound = StoryEnvelope("Invoke", "localgpt", storyPublisherPeer, documentCapability);
     storyEnvelopeType.GetProperty("MessageId")!.SetValue(workbookOutbound, workbookId);
     storyEnvelopeType.GetProperty("CorrelationId")!.SetValue(workbookOutbound, workbookId);

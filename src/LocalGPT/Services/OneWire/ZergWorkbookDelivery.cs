@@ -9,11 +9,13 @@ namespace LocalGPT.Services.OneWire;
 /// <param name="spooler">Owns work and downloadable result state.</param>
 /// <param name="connections">Sends tasks and status queries to connected peers.</param>
 /// <param name="deliveries">Joins results to the original approved operation.</param>
+/// <param name="policy">Validates the typed cells before reserving a work item.</param>
 /// <param name="organicSupport">Produces ordinary invocation status responses.</param>
 public sealed class ZergWorkbookDelivery(
     IOneWireWorkSpooler spooler,
     IOneWireConnectionRegistry connections,
     PublisherDocumentDeliveryStore deliveries,
+    AcornWorkbookPolicy policy,
     IOrganicDxFunctionSupport organicSupport)
 {
     internal OneWireWorkItem? RestoreApprovedWorkbook(Guid requestId, Guid? conversationId) =>
@@ -34,6 +36,8 @@ public sealed class ZergWorkbookDelivery(
             !parameters.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String ||
             kind.GetString() != "spreadsheet" || parameters.TryGetProperty("content", out _))
             return organicSupport.Invalid("A typed workbook requires one approved spreadsheet operation with structured cells and no CSV content.");
+        if (!policy.TryGetWorkbook(parameters, out var workbook) || !policy.CanSubmitCells(workbook))
+            return organicSupport.Invalid("The approved worksheet contains unsupported cells or SUM references.");
 
         envelope.MessageId = operationId;
         envelope.CorrelationId = operationId;

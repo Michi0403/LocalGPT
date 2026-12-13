@@ -32,6 +32,28 @@ public sealed partial class GoalExecutionService
 
         if (documentDeliveries.ReadVerifiedGoalWorkbook(goalId, checkpoint.RequestingPeerId, sessionId) is { } workbook)
             await RefreshApprovalGatedRequestsAsync(checkpoint, cancellationToken, workbook).ConfigureAwait(false);
+        else if (documentDeliveries.ReadRejectedGoalWorkbook(goalId, checkpoint.RequestingPeerId, sessionId) is { } attempt)
+        {
+            if (checkpoint.Receipts.Any(row => row.Evidence.Any(item => item.Kind == "WorkbookReadbackRejected")))
+                return checkpoint;
+            foreach (var receipt in checkpoint.Receipts.Where(item => item.CouncilRunId != Guid.Empty))
+            {
+                var requests = await ObserveApprovalGatedRequestsAsync(checkpoint, receipt.CouncilRunId, cancellationToken)
+                    .ConfigureAwait(false);
+                var sent = requests.FirstOrDefault(item => item.Kind == DispatchedDeliveryRequest &&
+                    item.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+                    item.DeliveryDispatch is { } dispatch && IsGoalDispatch(checkpoint, dispatch));
+                if (sent is null) continue;
+                receipt.Evidence.Add(new GoalExecutionEvidence
+                {
+                    Kind = "WorkbookReadbackRejected", Succeeded = false, CouncilRunId = receipt.CouncilRunId,
+                    Source = $"Attempt {attempt.Id:D}. {PublisherDocumentDeliveryStore.WorksheetRejected}",
+                    CapabilityKey = sent.CapabilityKey, DeliveryDispatch = sent.DeliveryDispatch
+                });
+                await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+                break;
+            }
+        }
         return checkpoint;
     }
 

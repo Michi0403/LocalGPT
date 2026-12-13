@@ -149,11 +149,14 @@ internal sealed partial class WorkbookGoalRecovery
         Require(evidence.Length == 4, "expected only consent, two proposal checks and the delivery observation");
         var consent = evidence.Single(item => item.EvidenceKind == "RunConsent");
         var effect = evidence.Single(item => item.EvidenceKind == "BusinessEffect");
+        var worksheet = proof.Decision.Contract.ExpectedWorksheetSha256;
+        Require(proof.Decision.PolicyRevision == "acorn/workbook-configured-v2" && worksheet?.Length == 64 &&
+            outcome.Source.Contains("verified the approved cells"), "independent worksheet check missing after recovery");
         var targetIdentity = $"{paired.Session:D}/{proof.PublicationId:D}/{proof.PageId:D}/{proof.ObjectId:D}/" +
-            $"{proof.Decision.Contract.Verifier}/{input}/{proof.FileSha256}";
+            $"{proof.Decision.Contract.Verifier}/{input}/{proof.FileSha256}/{worksheet}";
         var messageId = paired.Operation;
         var expectedSource = JsonSerializer.SerializeToUtf8Bytes(new { dispatch.WorkItemId, dispatch.CorrelationId, messageId, targetIdentity });
-        Require(effect.Evaluator == "publisher.workbook.readback-v1" && effect.CandidateId == consent.Id &&
+        Require(effect.Evaluator == "publisher.workbook.readback-v2" && effect.CandidateId == consent.Id &&
             effect.SourceSha256 == Convert.ToHexString(SHA256.HashData(expectedSource)) && effect.Passed is null &&
             effect.RouteKey.Length == 0 && effect.ModelRevision.Length == 0,
             "receiver evidence was duplicated, misattributed or converted into a model grade");

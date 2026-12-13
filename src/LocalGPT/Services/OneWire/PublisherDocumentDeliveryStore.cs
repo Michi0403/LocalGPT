@@ -12,6 +12,7 @@ public sealed class PublisherDocumentDeliveryStore
 {
     internal const string Capability = "publisher.document.create";
     internal const string ReceiptProperty = "DocumentCreation";
+    internal const string WorksheetRejected = "LocalGPT could not verify the returned worksheet against the approved cells and calculations. Inspect the existing workbook in PublisherStudio before requesting another delivery.";
 
     private readonly JsonSerializerOptions wireReceiptOptions = new() { PropertyNameCaseInsensitive = true };
     private readonly object gate = new();
@@ -132,6 +133,7 @@ public sealed class PublisherDocumentDeliveryStore
             if (delivery is not { WorkbookOwnerRecorded: true, ApprovedPayloadSha256: { } parametersHash } ||
                 delivery.ConversationId != conversationId || delivery.Decision is null)
                 return null;
+            var rejected = IsRejectedWorksheet(delivery);
             return new OneWireWorkItem
             {
                 Id = delivery.RequestMessageId,
@@ -139,7 +141,8 @@ public sealed class PublisherDocumentDeliveryStore
                 SourcePeerId = "localgpt",
                 CapabilityKey = Capability,
                 RequestType = OneWireMessageType.Invoke,
-                Status = OneWireWorkStatus.Running,
+                Status = rejected ? OneWireWorkStatus.Failed : OneWireWorkStatus.Running,
+                Error = rejected ? WorksheetRejected : string.Empty,
                 DocumentConversationId = conversationId,
                 ApprovedDocumentKind = "spreadsheet",
                 ApprovedWorkbookParametersSha256 = parametersHash,
@@ -231,7 +234,7 @@ public sealed class PublisherDocumentDeliveryStore
             lock (gate)
             {
                 var expected = Read(requestId);
-                if (expected is null || !Matches(expected, peerId, correlationId, requestedSessionId))
+                if (expected is null || !Matches(expected, peerId, correlationId, requestedSessionId) || IsRejectedWorksheet(expected))
                     return null;
                 if (expected.Receipt is not null && (expected.Decision is null || expected.WorkbookFileVerified))
                     return expected.Receipt;
@@ -271,7 +274,8 @@ public sealed class PublisherDocumentDeliveryStore
         lock (gate)
         {
             var existing = Read(requestId);
-            if (existing?.Decision is null || !Matches(existing, peerId, correlationId, existing.RequestedSessionId))
+            if (existing?.Decision is null || !Matches(existing, peerId, correlationId, existing.RequestedSessionId) ||
+                IsRejectedWorksheet(existing))
                 return Task.FromResult(false);
             requestedSessionId = existing.RequestedSessionId;
         }
@@ -303,42 +307,66 @@ public sealed class PublisherDocumentDeliveryStore
     /// <summary>Closes a typed delivery only after the actual downloadable bytes match its authenticated readback.</summary>
     internal bool VerifyWorkbookFile(Guid requestId, byte[] bytes)
     {
+        Delivery? original;
+        lock (gate) original = Read(requestId);
+        if (original?.Decision is not { } decision || IsRejectedWorksheet(original) ||
+            original.Receipt is not { Workbook: { } workbook } receipt ||
+            !MatchesWorkbook(decision, receipt) ||
+            !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), workbook.Sha256, StringComparison.OrdinalIgnoreCase))
+            return false;
+        // Parsing a file must not block other deliveries. Recheck the protected binding before committing the verdict.
+        var verified = original.WorkbookFileVerified || workbookPolicy.MatchesWorksheet(decision, workbook, bytes);
         lock (gate)
         {
             var delivery = Read(requestId);
-            if (delivery?.Decision is null || delivery.Receipt is not { Workbook: { } workbook } receipt ||
-                !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), workbook.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (delivery?.Decision != decision || delivery.Receipt != receipt || IsRejectedWorksheet(delivery))
                 return false;
             if (!delivery.WorkbookFileVerified)
             {
+                // Only a file matching the authenticated hash can establish a content failure.
+                // A missing or damaged transfer above is still recoverable under the same operation.
                 Write(delivery with
                 {
-                    WorkbookFileVerified = true,
+                    WorkbookFileVerified = verified,
                     Attempt = delivery.Attempt is null ? null : delivery.Attempt with
                     {
-                        Stage = "readback", State = "verified", FinishedUtc = DateTimeOffset.UtcNow
+                        Stage = "readback", State = verified ? "verified" : "rejected", FinishedUtc = DateTimeOffset.UtcNow
                     }
                 }, overwrite: true);
                 if (delivery.WorkbookOwnerRecorded && delivery.CorrelationId == requestId)
                     workbookReconciliation?.Request(requestId);
+                if (!verified)
+                {
+                    logger.LogWarning("Workbook {RequestMessageId} failed independent worksheet verification.", requestId);
+                    return false;
+                }
             }
             Notify(requestId, receipt);
             return true;
         }
     }
 
-    internal Receipt? ReadVerifiedGoalWorkbook(Guid goalId, string peerId, Guid sessionId)
+    private bool IsRejectedWorksheet(Delivery delivery) =>
+        !delivery.WorkbookFileVerified && delivery.Attempt is { Stage: "readback", State: "rejected", FinishedUtc: not null };
+
+    internal Receipt? ReadVerifiedGoalWorkbook(Guid goalId, string peerId, Guid sessionId) =>
+        ReadGoalWorkbook(goalId, peerId, sessionId) is { WorkbookFileVerified: true } delivery ? delivery.Receipt : null;
+
+    internal ZergAttempt? ReadRejectedGoalWorkbook(Guid goalId, string peerId, Guid sessionId) =>
+        ReadGoalWorkbook(goalId, peerId, sessionId) is { } delivery && IsRejectedWorksheet(delivery) ? delivery.Attempt : null;
+
+    private Delivery? ReadGoalWorkbook(Guid goalId, string peerId, Guid sessionId)
     {
         lock (gate)
         {
             var delivery = ReadWorkbookProof(goalId);
-            if (delivery is not { WorkbookOwnerRecorded: true, WorkbookFileVerified: true, Decision: { } decision,
+            if (delivery is not { WorkbookOwnerRecorded: true, Decision: { } decision,
                     Receipt: { Workbook: not null } receipt } ||
                 !Matches(delivery, peerId, goalId, sessionId) || receipt.RequestMessageId != goalId ||
                 receipt.CorrelationId != goalId || receipt.RequestedSessionId != sessionId || receipt.SessionId != sessionId ||
                 !MatchesWorkbook(decision, receipt))
                 return null;
-            return receipt;
+            return delivery;
         }
     }
 
