@@ -12,6 +12,7 @@ internal static class WorkbookProposalReceipts
     {
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         const string evaluator = "acorn.workbook.proposal-envelope";
+        const string typed = "acorn.workbook.typed-cells";
         var scope = new NutsPolicyScope("Workbook QA", "Writer", Guid.NewGuid(), Guid.NewGuid(), evaluator, "1");
         var policy = new AcornWorkbookPolicy();
         var parse = typeof(AcornWorkbookPolicy).GetMethod("TryReadResultCandidate", members)!;
@@ -55,7 +56,10 @@ internal static class WorkbookProposalReceipts
         var observe = typeof(CouncilLearningCandidateService).GetMethod("ObserveWorkbookProposalAsync", members)!;
         var workbookFlag = typeof(MultiModelCouncilRequest).GetProperty("PrepareVerifiedWorkbook", members)!;
         var dataset = new List<NutsDatasetSelection>();
-        string[] texts = ["""{ "sheetName":"Inventory", "rows":[["Oak",3]] }""", "Cells are ready.", """{ "sheetName":"Hours", "rows":[["Mon",8]] }"""];
+        var cellDataset = new List<NutsDatasetSelection>();
+        string[] texts = ["""{ "sheetName":"Inventory", "rows":[["Oak",3]] }""", "Cells are ready.",
+            """{ "sheetName":"Hours", "rows":[["Mon",8]] }""",
+            """{ "sheetName":"Costs", "rows":[["Cost"],[2],[{"sum":"A1:A2"}]] }"""];
         bool Accepts(string answer) => (bool)parse.Invoke(policy, [new MultiModelCouncilResult { FinalAnswer = answer }, null])!;
         if (!Accepts($"``` JSON  \r\n{texts[0]}\r\n  ```") || Accepts("```json\n```") ||
             Accepts($"```python\n{texts[0]}\n```") || Accepts($"Here is the result\n{texts[0]}") ||
@@ -63,7 +67,7 @@ internal static class WorkbookProposalReceipts
             throw new InvalidDataException("A workbook proposal must be one complete object or one unambiguous JSON fence.");
         for (var index = 0; index < texts.Length; index++)
         {
-            var model = index == 1 ? "B" : "A";
+            var model = index is 1 or 3 ? "B" : "A";
             var route = new ProviderModelReference { ModelName = model, ProviderName = "Fixture", Endpoint = "http://localhost:3001",
                 IsReachable = true, RevisionDigest = "tested-" + model };
             var step = new MultiModelCouncilStep { Role = scope.Role, Phase = "Consensus", ModelName = route.SelectionKey,
@@ -74,8 +78,9 @@ internal static class WorkbookProposalReceipts
                 Steps = [step], FinalAnswer = step.VisibleContent };
             var family = "workbook-fixture-" + index;
             var request = new MultiModelCouncilRequest { Prompt = family, SaveToMemory = true };
-            var accepted = (bool)parse.Invoke(policy, [run, null])!;
-            Task Observe() => (Task)observe.Invoke(learning, [request, run, accepted, CancellationToken.None])!;
+            object?[] parsed = [run, null];
+            bool? cellsAccepted = (bool)parse.Invoke(policy, parsed)! ? (bool)submit.Invoke(policy, [parsed[1]])! : null;
+            Task Observe() => (Task)observe.Invoke(learning, [request, run, cellsAccepted, CancellationToken.None])!;
             if (index == 0)
             {
                 await Observe();
@@ -95,31 +100,80 @@ internal static class WorkbookProposalReceipts
             workbookFlag.SetValue(request, true);
             await Observe();
             await Observe();
-            var receipt = (await learning.GetEvidenceAsync()).Single(row => row.RunId == run.RunId && row.Evaluator == evaluator);
+            var receipts = (await learning.GetEvidenceAsync()).Where(row => row.RunId == run.RunId).ToArray();
+            var receipt = receipts.Single(row => row.Evaluator == evaluator);
             if (receipt.Passed != (index != 1) || receipt.ModelRevision != route.RevisionDigest || receipt.RouteKey != route.SelectionKey)
                 throw new InvalidOperationException("The workbook handoff parser's verdict was lost or assigned to another model.");
             dataset.Add(new(receipt.Id, family, index == 2));
+            var cells = receipts.SingleOrDefault(row => row.Evaluator == typed);
+            if (index == 1)
+            {
+                if (cells is not null) throw new InvalidDataException("A malformed envelope received a cell verdict.");
+                continue;
+            }
+            if (cells is null || cells.Passed != (index != 3) || cells.EvaluatorRevision != "1" ||
+                cells.SourceSha256 != receipt.SourceSha256 || cells.ModelRevision != receipt.ModelRevision ||
+                cells.RouteKey != receipt.RouteKey || cells.CandidateId == receipt.CandidateId)
+                throw new InvalidDataException("Typed cell and envelope evidence were lost, conflated or misattributed.");
+            cellDataset.Add(new(cells.Id, family, index == 2));
         }
         var training = new NutsNeuralPolicyService(factory, learning, new NutsNeuralRanker(), new NutsTransferEvaluation());
         using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
         var jsonType = typeof(NutsNeuralPolicyService).Assembly.GetType("LocalGPT.Services.Helpers.DxAiFunctionJsonService", true)!;
         var json = (IDxAiFunctionJsonService)ActivatorUtilities.CreateInstance(services, jsonType);
         var function = new NutsNeuralPolicyFunction(training, json);
+        var inspect = new NutsNeuralInspectFunction(training, json);
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var command = new DxAiFunctionInvocationRequest { RequestedBy = "Workbook QA", OperationId = Guid.NewGuid(),
+        DxAiFunctionInvocationRequest TrainingRequest(NutsPolicyScope scope, List<NutsDatasetSelection> dataset) =>
+            new() { RequestedBy = "Workbook QA", OperationId = Guid.NewGuid(),
             Parameters = JsonSerializer.SerializeToElement(new { action = "train", scope, dataset,
                 recipe = new NutsTrainingRecipe(3, 5, .1, 25) }, options) };
-        if ((await function.InvokeAsync(command)).Succeeded)
-            throw new InvalidOperationException("Workbook training ran without approval.");
-        command.UserConfirmed = true;
-        var result = await function.InvokeAsync(command);
-        if (!result.Succeeded || result.Value is not JsonElement value || value.GetProperty("Status").GetString() != "Trained candidate")
-            throw new InvalidOperationException("The workbook proposal receipts did not train a NUTS candidate. " + result.Error);
-        command.OperationId = Guid.NewGuid();
-        command.Parameters = JsonSerializer.SerializeToElement(new { action = "freeze", scope, policy = value.GetProperty("Revision") }, options);
-        var freeze = await function.InvokeAsync(command);
-        if (freeze.Succeeded || freeze.Error?.Contains("workbook delivery outcomes", StringComparison.Ordinal) != true)
-            throw new InvalidOperationException("The guest trial did not distinguish workbook proposal evidence from workbook delivery.");
-        Console.WriteLine("Passed workbook proposal attribution, consent, replay and NUTS candidate training.");
+        var cellScope = scope with { Evaluator = typed };
+        var mixed = TrainingRequest(cellScope, [dataset[0], .. cellDataset.Skip(1)]);
+        mixed.UserConfirmed = true;
+        var rejected = await function.InvokeAsync(mixed);
+        if (rejected.Succeeded || rejected.Error?.Contains("exact scope", StringComparison.Ordinal) != true)
+            throw new InvalidDataException("Cell training accepted a structure-only observation.");
+        var revisions = new HashSet<string>();
+        foreach (var (target, examples) in new[] { (scope, dataset), (cellScope, cellDataset) })
+        {
+            var command = TrainingRequest(target, examples);
+            if ((await function.InvokeAsync(command)).Succeeded)
+                throw new InvalidOperationException("Workbook training ran without approval.");
+            command.UserConfirmed = true;
+            var result = await function.InvokeAsync(command);
+            if (!result.Succeeded || result.Value is not JsonElement value || value.GetProperty("Status").GetString() != "Trained candidate" ||
+                !revisions.Add(value.GetProperty("Revision").GetString()!))
+                throw new InvalidOperationException("The workbook receipts did not train distinct NUTS candidates. " + result.Error);
+            var inspection = await inspect.InvokeAsync(new()
+            {
+                Parameters = JsonSerializer.SerializeToElement(new { scope = target, policy = value.GetProperty("Revision") }, options)
+            });
+            if (!inspection.Succeeded) throw new InvalidDataException(inspection.Error);
+            var details = JsonSerializer.SerializeToElement(inspection.Value);
+            if (details.GetProperty("ExampleCount").GetInt32() != examples.Count ||
+                details.GetProperty("Target").GetString()!.Contains("SUM range", StringComparison.Ordinal) != (target == cellScope) ||
+                !details.GetProperty("ProvenanceCurrent").GetBoolean())
+                throw new InvalidDataException("Workbook inspection mixed evaluator targets or lost the dataset provenance.");
+            var candidate = (await learning.GetCandidatesAsync()).Single(c =>
+                c.Evidence.Any(row => row.Evaluator == target.Evaluator && row.Passed == false));
+            var history = (Task)typeof(NutsNeuralPolicyService).GetMethod("GetCandidateInterventionsAsync", members)!
+                .Invoke(training, [candidate, CancellationToken.None])!;
+            await history;
+            var interventions = JsonSerializer.SerializeToElement(history.GetType().GetProperty("Result")!.GetValue(history));
+            if (interventions.GetArrayLength() != 1 ||
+                interventions[0].GetProperty("Revision").GetString() != value.GetProperty("Revision").GetString() ||
+                !interventions[0].GetProperty("Status").GetString()!.Contains("Activation unavailable", StringComparison.Ordinal))
+                throw new InvalidDataException("Workbook proposal training was shown as eligible for activation.");
+            foreach (var action in new[] { "freeze", "activate" })
+            {
+                command.OperationId = Guid.NewGuid();
+                command.Parameters = JsonSerializer.SerializeToElement(new { action, scope = target, policy = value.GetProperty("Revision") }, options);
+                var transition = await function.InvokeAsync(command);
+                if (transition.Succeeded || transition.Error?.Contains("workbook delivery outcomes", StringComparison.Ordinal) != true)
+                    throw new InvalidOperationException("A proposal-only policy reached delivery qualification.");
+            }
+        }
+        Console.WriteLine("Passed workbook proposal and typed cell attribution, consent, replay and separate NUTS candidate training.");
     }
 }

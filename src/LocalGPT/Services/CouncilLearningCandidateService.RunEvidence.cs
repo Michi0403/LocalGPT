@@ -7,23 +7,27 @@ namespace LocalGPT.Services;
 public sealed partial class CouncilLearningCandidateService
 {
     internal const string WorkbookProposalEvaluator = "acorn.workbook.proposal-envelope";
+    internal const string WorkbookCellsEvaluator = "acorn.workbook.typed-cells";
 
-    /// <summary>Links the workbook handoff parser's verdict to the provider that supplied the final proposal.</summary>
-    internal Task ObserveWorkbookProposalAsync(MultiModelCouncilRequest request, MultiModelCouncilResult result,
-        bool accepted, CancellationToken token)
+    /// <summary>Attributes structure and typed rows separately. A malformed envelope has no measurable cells.</summary>
+    internal async Task ObserveWorkbookProposalAsync(MultiModelCouncilRequest request, MultiModelCouncilResult result,
+        bool? cellsAccepted, CancellationToken token)
     {
         if (!Enabled || !request.SaveToMemory || !request.PrepareVerifiedWorkbook ||
             !string.IsNullOrEmpty(result.FailureCode) || string.IsNullOrWhiteSpace(result.FinalAnswer))
-            return Task.CompletedTask;
+            return;
 
         var answer = result.FinalAnswer.Trim();
         var authors = result.Steps.Where(step => !step.IsInfrastructureFailure && !step.RepetitionWatchdogStopped &&
             string.IsNullOrWhiteSpace(step.Error) &&
             !string.IsNullOrWhiteSpace(step.ProviderModelName) &&
             string.Equals(step.VisibleContent.Trim(), answer, StringComparison.Ordinal)).Take(2).ToArray();
-        return authors is [var author]
-            ? ObserveAsync(request, result, author, "StructuredResponse", WorkbookProposalEvaluator, accepted, token)
-            : Task.CompletedTask;
+        if (authors is not [var author]) return;
+        await ObserveAsync(request, result, author, "StructuredResponse", WorkbookProposalEvaluator,
+            cellsAccepted.HasValue, token).ConfigureAwait(false);
+        if (cellsAccepted.HasValue)
+            await ObserveAsync(request, result, author, "StructuredResponse", WorkbookCellsEvaluator,
+                cellsAccepted.Value, token).ConfigureAwait(false);
     }
 
     internal async Task ObservePublisherEffectAsync(Guid runId, DeferredDeliveryDispatch dispatch, string evaluator,

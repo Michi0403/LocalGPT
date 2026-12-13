@@ -47,6 +47,7 @@ public sealed partial class NutsNeuralPolicyService
                 "activate" when decision.Policy == revision => "Activation approved",
                 "rollback" => "Trial or activation rolled back",
                 "freeze" => "Held-out trial approved",
+                _ when IsWorkbookProposal(scope) => "Trained on workbook proposals only. Activation unavailable.",
                 _ => "Training approved, activation pending"
             };
             var validation = policy.Examples.Count(example => example.Validation);

@@ -58,6 +58,10 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
 
     private sealed record ApprovedOperation(string InputDigest, JsonElement Result);
 
+    private bool IsWorkbookProposal(NutsPolicyScope scope) =>
+        scope.Evaluator is CouncilLearningCandidateService.WorkbookProposalEvaluator
+            or CouncilLearningCandidateService.WorkbookCellsEvaluator;
+
     internal async Task<JsonElement> ApplyAsync(Guid operation, NutsApprovedPolicyCommand command, CancellationToken token)
     {
         if (!learning.Enabled || operation == Guid.Empty)
@@ -75,14 +79,15 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             return replay.Result;
         }
         var scope = command.Scope ?? throw new InvalidOperationException("Supply the exact policy scope.");
+        var workbook = IsWorkbookProposal(scope);
         var supportedEvaluator = scope.Evaluator == GuestEvaluator
             ? scope.EvaluatorRevision == SessionSandboxRunSnapshot.StdoutEvaluatorRevision
-            : scope.EvaluatorRevision == "1" && scope.Evaluator is ("council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
+            : scope.EvaluatorRevision == "1" && (workbook || scope.Evaluator is "council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
                 or "council.dx-call.schema" or "council.artifact-source-plan.schema" or "council.source-repair.schema"
-                or "council.source-file.schema" or CouncilLearningCandidateService.WorkbookProposalEvaluator);
+                or "council.source-file.schema");
         if (string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) || !supportedEvaluator)
             throw new InvalidOperationException("Select a versioned Council evaluator and exact team and role.");
-        if (scope.Evaluator == CouncilLearningCandidateService.WorkbookProposalEvaluator && command.Action != "train")
+        if (workbook && command.Action != "train")
             throw new InvalidOperationException("Workbook proposal evidence supports candidate training. Qualification requires independent workbook delivery outcomes.");
         var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
         object outcome = command.Action switch
@@ -298,8 +303,13 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             {
                 Revision = revision, policy.SchemaVersion, policy.Scope, policy.DatasetSha256, policy.Recipe, policy.ValidationLogLoss,
                 policy.SourceSelection, Feature = "One-hot index of exact provider route and discovered model revision",
-                Target = scope.Evaluator == GuestEvaluator ? "Probability of matching the predeclared isolated guest stdout"
-                    : "Probability of passing the reviewed versioned structured-response evaluator",
+                Target = scope.Evaluator switch
+                {
+                    GuestEvaluator => "Probability of matching the predeclared isolated guest stdout",
+                    CouncilLearningCandidateService.WorkbookProposalEvaluator => "Probability of producing a readable workbook proposal",
+                    CouncilLearningCandidateService.WorkbookCellsEvaluator => "Probability that a readable proposal passes cell type and SUM range checks",
+                    _ => "Probability of passing the reviewed versioned structured-response evaluator"
+                },
                 ProvenanceCurrent = CurrentProvenance(db, policy), Page = page, ExampleCount = policy.Examples.Count,
                 Examples = policy.Examples.Skip(page * 50).Take(50), RouteCount = policy.Routes.Count,
                 Routes = policy.Routes.Select((route, i) => new { Route = route, InputWeights = policy.Weights.Input[i] }).Skip(page * 50).Take(50),

@@ -54,11 +54,13 @@ public sealed partial class GoalExecutionService
         await using var configuredScope = scope.ConfigureAwait(false);
         var services = scope.ServiceProvider;
         var workbookPolicy = services.GetRequiredService<AcornWorkbookPolicy>();
-        var accepted = workbookPolicy.TryReadResultCandidate(result, out var workbook);
+        // Score only model-supplied rows. The operator's sheet name cannot change the training verdict.
+        bool? cellsAccepted = workbookPolicy.TryReadResultCandidate(result, out var workbook)
+            ? workbookPolicy.CanSubmitCells(workbook) : null;
         if (request.SaveToMemory)
             await services.GetRequiredService<CouncilLearningCandidateService>()
-                .ObserveWorkbookProposalAsync(request, result, accepted, cancellationToken).ConfigureAwait(false);
-        if (!accepted)
+                .ObserveWorkbookProposalAsync(request, result, cellsAccepted, cancellationToken).ConfigureAwait(false);
+        if (cellsAccepted is null)
         {
             logger.LogInformation("Goal {GoalId} did not yield a structured workbook candidate to submit for review.", checkpoint.GoalId);
             return false;
@@ -70,7 +72,7 @@ public sealed partial class GoalExecutionService
             return false;
         }
         workbook = boundWorkbook;
-        if (!workbookPolicy.CanSubmitCells(workbook))
+        if (!cellsAccepted.Value)
         {
             logger.LogWarning("Goal {GoalId} contains unsupported workbook cells or SUM references. No approval was requested.", checkpoint.GoalId);
             return false;

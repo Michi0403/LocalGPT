@@ -62,7 +62,7 @@ internal sealed class DirectEvidenceReplay
                 profile.ProfileName, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu), Ordinal: i + 1, Task: task))))
             .ToDictionary(item => (item.Profile, item.Ordinal), item => item.Task);
 
-        int unfinished = 0, calls = 0, envelopes = 0, ready = 0, exactReady = 0;
+        int unfinished = 0, calls = 0, envelopes = 0, typed = 0, ready = 0, exactReady = 0;
         var latest = DateTimeOffset.MinValue;
         foreach (var file in Directory.EnumerateFiles(directory, "task-*.json"))
         {
@@ -110,8 +110,10 @@ internal sealed class DirectEvidenceReplay
                     if ((bool)read.Invoke(policy, parsed)!)
                     {
                         envelopes++;
+                        var supported = (bool)submit.Invoke(policy, [parsed[1]])!;
+                        if (supported) typed++;
                         object?[] bound = [context, parsed[1], null];
-                        if ((bool)bind.Invoke(policy, bound)! && (bool)submit.Invoke(policy, [bound[2]])!)
+                        if (supported && (bool)bind.Invoke(policy, bound)!)
                         {
                             ready++;
                             if (correct) exactReady++;
@@ -133,7 +135,7 @@ internal sealed class DirectEvidenceReplay
         Console.WriteLine($"{terminal?.Disposition.ToString() ?? "Snapshot"} through {latest:O}: {totals.Values.Sum()}/{profiles.Count * tasks.Count} final, {unfinished} unfinished, {calls} calls on final cases.");
         Console.WriteLine(string.Join(", ", totals.Select(pair => $"{pair.Key} {pair.Value}")));
         if (envelopes > 0)
-            Console.WriteLine($"ACORN replay: {envelopes} envelopes, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
+            Console.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
     }
 
     private T Read<T>(string path)
