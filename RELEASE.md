@@ -1,9 +1,9 @@
-# LocalGPT 8.4.3 test candidate
+# LocalGPT 8.4.4 test candidate
 
-Pair with PublisherStudio 5.3.2 for qualification. ACORN checks the final worksheet name, typed cells and SUM ranges before asking for approval. PublisherStudio still verifies the actual workbook. On 320 saved proposals the check retained all 43 correct answers and filtered out 34 proposals that passed the earlier structure check.
+Pair with PublisherStudio 5.3.2 for qualification. With Council learning and memory enabled, ACORN can record two separate outcomes for a workbook proposal. The first measures whether the answer has a readable worksheet and rows. The second measures whether the proposed cells and SUM ranges pass the typed checks. Unreadable answers have no cell score.
 
-NUTS now checks the saved task records for every earlier pass before suggesting another token budget. Reports without a complete comparison still show their available format and content results.
+NUTS can train separate candidates from reviewed examples after explicit approval. The operator can inspect what each candidate predicts. Neither score establishes that the workbook contains the requested values or that PublisherStudio delivered it. Both candidates remain ineligible for activation.
 
 The full NUTS comparison is in progress. Independent learned-routing gains, signed trained-media delivery on the installed pair and final package checks remain open.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.4.3.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Hyperlight setup and runtime packages](docs/reference/hyperlight-runtime-packages.md)
+[Changes](maintenance/changelogs/CHANGELOG-v8.4.4.md) · [Qualification](maintenance/validation/ACORN-ZERG-CHECKPOINT.md) · [Hyperlight setup and runtime packages](docs/reference/hyperlight-runtime-packages.md)
