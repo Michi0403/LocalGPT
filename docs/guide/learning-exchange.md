@@ -32,9 +32,18 @@ An archive is a local move. It does not free storage, revoke outgoing copies, st
 | `instruct-pix2pix`, `cogvideo` | `pytorch_lora_weights.safetensors` | Store and exchange on a matching pipeline |
 | `peft` | `adapter_config.json`, `adapter_model.safetensors` | Store and exchange PEFT LoRA files |
 | `mlx` | `adapter_config.json`, `adapters.safetensors` | Store and exchange MLX LoRA files |
-| `examples` | `examples.jsonl` | Independent consent for import and for export |
+| `examples` | `examples.jsonl` | Review counts, save a new version and confirm each operation separately |
 
 Each examples row must contain only nonempty `prompt` and `completion` strings. Inspect each row outside LocalGPT before confirming. The limits are 16 MiB, 10,000 rows and 65,536 characters per row. The library never exports chat history, Knowledge records or training evidence on its own. Review adapter metadata and configurations for private content too. Exchanged data does not become verified Knowledge or bypass an existing training or evaluation approval.
+
+## Review training examples
+
+1. Inspect each example privately in the source file. In **Learning exchange**, select the pinned checkpoint and an active **examples** package. Choose **Review for use or export**. The panel shows counts without displaying the training text.
+2. Check **Exact repeats**. Two rows match only when their decoded prompt and answer strings are both identical. JSON key order and escape sequences can differ. The separate warning about different answers groups prompts using Unicode compatibility normalization, collapsed whitespace and invariant uppercase. Review these groups yourself. A different answer can be intentional.
+3. If there are repeats, choose **Review duplicate removal**. Check the new row count, package ID and file hash. This clears any previous consent. To keep the result, check the data confirmation and choose **Confirm new library version**.
+4. The panel selects the new version and shows the previous ID as its parent. Select the original again to go back. Both copies are independent. If the new version is already archived, restore it instead of creating it again.
+
+The new file keeps the first line for each exact pair, in input order, with LF line endings. Case, whitespace inside strings and alternate answers are preserved. The original file stays untouched. Saving a version does not copy it to outgoing, qualify it for training or establish that your evaluation tasks are independent. Export requires a separate review and confirmation.
 
 ## Render, improve and roll back
 

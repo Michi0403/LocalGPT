@@ -11,8 +11,9 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     internal sealed record Part(string Name, long Bytes, string Sha256);
     internal sealed record Source(string Format, string Author, string License, string Origin, string? Parent = null);
     internal sealed record Manifest(int Schema, string Model, string Revision, string Checkpoint, Source Source, Part[] Files);
-    internal enum Operation { Import, Export, Archive, Restore }
-    internal sealed record Preview(string Folder, string Id, Manifest Package, Operation Action, bool Raw);
+    internal enum Operation { Import, Export, Archive, Restore, Deduplicate }
+    internal sealed record Preview(string Folder, string Id, Manifest Package, Operation Action, bool Raw,
+        ExampleSummary? Examples, string? ChildId);
     internal sealed record LibraryItem(string Id, string Format, string Author, string? Parent);
     internal sealed record LibraryView(IReadOnlyList<LibraryItem> Items, int Unreadable);
     internal sealed record Layer(string Id, string Path, string Hash);
@@ -185,10 +186,11 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         var root = Folder(SourceArea(action), name);
         var parts = await CheckpointAsync(model, token);
         var entry = await InspectAsync(root, name, model, Digest(parts), action != Operation.Import, raw, token);
-        return new(name, entry.Id, entry.Package, action, raw is not null);
+        var childId = action == Operation.Deduplicate ? Digest(DistinctVersion(entry.Package, entry.Id, entry.Examples)) : null;
+        return new(name, entry.Id, entry.Package, action, raw is not null, entry.Examples, childId);
     }
 
-    private async Task<(string Id, Manifest Package)> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
+    private async Task<(string Id, Manifest Package, ExampleSummary? Examples)> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
         bool stored, Source? raw, CancellationToken token)
     {
         var original = stored || raw is null ? await ReadManifestAsync(root, token) : null;
@@ -216,17 +218,24 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             throw new InvalidDataException("Unexpected file or incomplete learning package.");
 
         var files = new List<Part>();
+        ExampleSummary? examples = null;
         foreach (var member in members)
         {
             var path = Path.Combine(root, member);
             Check(path, false);
-            files.Add(await InspectFileAsync(path, source.Format, token));
+            if (source.Format == "examples")
+            {
+                var inspected = await InspectExamplesAsync(path, null, token);
+                examples = inspected.Summary;
+                files.Add(inspected.File);
+            }
+            else files.Add(await InspectFileAsync(path, source.Format, token));
         }
         var package = new Manifest(1, model.ModelId, model.Revision, checkpoint, source, files.ToArray());
         var id = Digest(package);
         if (original is not null && Digest(original) != id || stored && id != name)
             throw new InvalidDataException("Learning package identity changed.");
-        return (id, package);
+        return (id, package, examples);
     }
 
     internal async Task CommitAsync(LocalAiModelInstallation model, Preview reviewed, bool confirmed, bool consentExamples,
@@ -237,7 +246,8 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         token.ThrowIfCancellationRequested();
         using var lease = OpenPackageLock(reviewed.Id, exclusive: true);
         var fresh = await PreviewAsync(model, reviewed.Folder, reviewed.Action, reviewed.Raw ? reviewed.Package.Source : null, token);
-        if (fresh.Id != reviewed.Id || fresh.Id != Digest(reviewed.Package))
+        if (fresh.Id != reviewed.Id || fresh.Id != Digest(reviewed.Package) || fresh.Examples != reviewed.Examples ||
+            fresh.ChildId != reviewed.ChildId)
             throw new InvalidDataException("The selected package changed after preview.");
         var source = Folder(SourceArea(fresh.Action), fresh.Folder);
         if (fresh.Action is Operation.Archive or Operation.Restore)
@@ -248,7 +258,10 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             return;
         }
 
-        if (fresh.Action == Operation.Import && Path.Exists(Path.Combine(Area("archive"), fresh.Id)))
+        using var childLease = fresh.ChildId is { } child ? OpenPackageLock(child, exclusive: true) : null;
+        var targetId = fresh.ChildId ?? fresh.Id;
+        var package = fresh.ChildId is null ? fresh.Package : DistinctVersion(fresh.Package, fresh.Id, fresh.Examples);
+        if (fresh.Action != Operation.Export && Path.Exists(Path.Combine(Area("archive"), targetId)))
             throw new InvalidOperationException("Restore the archived package instead of creating a second copy.");
         var target = Area(fresh.Action == Operation.Export ? "outgoing" : "library");
         var stage = Path.Combine(Area("library"), $".pending-{Guid.NewGuid():N}");
@@ -259,8 +272,15 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             {
                 var path = Path.Combine(source, part.Name);
                 Check(path, false);
-                await using var input = File.OpenRead(path);
                 await using var output = new FileStream(Path.Combine(stage, part.Name), FileMode.CreateNew, FileAccess.Write);
+                if (fresh.ChildId is not null)
+                {
+                    var written = await InspectExamplesAsync(path, output, token);
+                    if (written.File != part || written.Summary != fresh.Examples)
+                        throw new InvalidDataException("The selected examples changed during preparation.");
+                    continue;
+                }
+                await using var input = File.OpenRead(path);
                 var buffer = new byte[131072];
                 for (long remaining = part.Bytes; remaining > 0;)
                 {
@@ -272,10 +292,10 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
                 if (input.ReadByte() != -1) throw new InvalidDataException("File size changed after preview.");
             }
             await using (var manifest = new FileStream(Path.Combine(stage, "manifest.json"), FileMode.CreateNew, FileAccess.Write))
-                await JsonSerializer.SerializeAsync(manifest, fresh.Package, json, token);
-            await InspectAsync(stage, fresh.Id, model, fresh.Package.Checkpoint, true, null, token);
+                await JsonSerializer.SerializeAsync(manifest, package, json, token);
+            await InspectAsync(stage, targetId, model, package.Checkpoint, true, null, token);
             token.ThrowIfCancellationRequested();
-            Directory.Move(stage, Path.Combine(target, fresh.Id));
+            Directory.Move(stage, Path.Combine(target, targetId));
         }
         finally
         {

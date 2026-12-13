@@ -181,7 +181,8 @@ internal sealed class LearningExchangeQualification
         var dataset = Path.Combine(Incoming("dataset"), "examples.jsonl");
         File.WriteAllText(dataset, "{\"prompt\":\"test\",\"completion\":\"test\",\"unexpected\":true}\n");
         await Refuse(() => Review("dataset", Source("examples")), "extra data");
-        File.WriteAllText(dataset, "{\"prompt\":\"test\",\"completion\":\"test\"}\n");
+        const string example = "{\"prompt\":\"test\",\"completion\":\"test\"}\n";
+        File.WriteAllText(dataset, example + example);
         var rows = await Review("dataset", Source("examples"));
         await Refuse(() => Save(rows), "separate import consent");
         await Save(rows, examples: true);
@@ -238,7 +239,6 @@ internal sealed class LearningExchangeQualification
         await Refuse(() => Save(trainingRestore), "examples restore without consent");
         await Save(trainingRestore, examples: true);
         Console.WriteLine("PASS reviewed archive and restore, reader exclusion, restart, duplicate, consent, checkpoint and payload guards.");
-        await CheckPanelAsync(store, model, Id(first), Id(second), Id(rows));
         var dataExport = await Review(Id(rows), installed: true);
         await Refuse(() => Save(dataExport), "separate export consent");
         await Refuse(() => Select(Id(rows)), "examples as weights");
@@ -253,6 +253,7 @@ internal sealed class LearningExchangeQualification
         await Refuse(() => Browse(0), "cancelled library");
         await Refuse(() => Select(Id(first)), "cancelled selection");
         token = CancellationToken.None;
+        await CheckPanelAsync(store, model, Id(first), Id(second), Id(rows));
         foreach (var ids in new[] { new[] { Id(first) }, new[] { Id(first), Id(second) } })
         {
             var stack = await Select(ids);
@@ -310,7 +311,10 @@ internal sealed class LearningExchangeQualification
             throw new Exception("Restore did not refresh the library or silently reactivated a layer.");
         Set("package", examples);
         await Invoke("PreviewAsync", ActionType("Export"));
-        if (Read("review") is null) throw new Exception("No pending review to clear.");
+        Set("consent", true);
+        await Invoke("PreviewAsync", ActionType("Deduplicate"));
+        if (Read("review") is null || (bool)Read("consent")!)
+            throw new Exception("Another action reused consent or dropped the review.");
         Set("prompt", "test pattern");
         Set("parent", first);
         Set("modelId", other.InstallationId);
@@ -322,6 +326,13 @@ internal sealed class LearningExchangeQualification
         await Invoke("ChangeModelAsync");
         if (Count("library") != 3 || Count("layers") != 0 || Read("review") is not null)
             throw new Exception("Returning to the original model restored a selection or lost packages.");
-        Console.WriteLine("PASS compiled panel model switch, review reset, two ordered layers and clean return.");
+        Set("package", examples);
+        await Invoke("PreviewAsync", ActionType("Deduplicate"));
+        var revision = (string)Read("review")!.GetType().GetProperty("ChildId")!.GetValue(Read("review"))!;
+        Set("consent", true);
+        await Invoke("CommitAsync");
+        if (Count("library") != 4 || revision == examples || (string?)Read("package") != revision || (bool)Read("consent")!)
+            throw new Exception("New version selection or consent reset failed.");
+        Console.WriteLine("PASS compiled panel model switch, consent reset, version selection, ordered layers and clean return.");
     }
 }

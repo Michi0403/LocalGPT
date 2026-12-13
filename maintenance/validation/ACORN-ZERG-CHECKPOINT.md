@@ -4,6 +4,12 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### LocalGPT 8.6.5 at 22:36 UTC
+
+The 8.6.4 [service build](https://github.com/Michi0403/LocalGPT/actions/runs/49166770120) on `7831cc9c` and [integrated build](https://github.com/Michi0403/LocalGPT/actions/runs/49168175539) on `ee8ed54d` passed Linux x64, Windows x64 and unsigned Apple Silicon verification with four retained artifacts each. PublisherStudio remains at `3ee900f7`. The [8.6.5 local checks](VALIDATION-20261213-LEARNING-EXCHANGE.md#865-example-versions) cover reviewed example versions, an interrupted reader and the browser consent flow. Verify the new portable step on the integrated commit and repeat the paired exercises. For training, check overlap across independently reviewed families and keep held-out evidence separate from every version. Continue the [remaining work](#next-actions).
+
+The 22:35:51 UTC readback matched the stock 320 cases and independently replayed snapshot `c2e379719b5f7e8fac7a2058c8c90f8688345f5ad9595e1ba17011a4b5f88ccd`. The parent had 25,148 of 56,800 finals including 13,451 correct. There were 9,996 missing local cases, one local case in flight and 21,655 assigned to the network host. Thirteen HTTP failures and five timeouts are already terminal. The parent still has no terminal report. Typed EF found ten ungraded observations, zero neural records and zero learning decisions. No dispatch, installation, activation or publication occurred.
+
 ### LocalGPT 8.6.4 browser and paired checks at 21:46 UTC
 
 The [interactive test](VALIDATION-20261213-LEARNING-EXCHANGE.md#864-reversible-maintenance) found and resolved a missing selector label, the single-item count and horizontal overflow. Both isolated test hosts were stopped. The local Release build, compiled component test, process interruption, five seeded images and 16 runtime tests passed after the fixes.

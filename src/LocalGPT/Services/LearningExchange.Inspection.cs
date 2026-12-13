@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace LocalGPT.Services;
@@ -13,6 +12,7 @@ public sealed partial class LearningExchange
         if (stream.Length <= 0 || stream.Length > maximum) throw new InvalidDataException("Invalid package member size.");
         var bytes = new byte[stream.Length];
         await stream.ReadExactlyAsync(bytes, token);
+        if (stream.ReadByte() != -1) throw new InvalidDataException("File size changed during review.");
         return bytes;
     }
 
@@ -35,29 +35,11 @@ public sealed partial class LearningExchange
             return new(name, stream.Length, Convert.ToHexString(await SHA256.HashDataAsync(stream, token)));
         }
 
-        var bytes = await ReadLimitedAsync(path, format == "examples" ? 16 * 1024 * 1024 : 65536, token);
-        if (format == "examples")
-        {
-            var count = 0;
-            using var reader = new StringReader(new UTF8Encoding(false, true).GetString(bytes));
-            while (reader.ReadLine() is { } line)
-            {
-                token.ThrowIfCancellationRequested();
-                if (line.Length > 65536 || ++count > 10000) throw new InvalidDataException("Training examples exceed limits.");
-                var record = JsonSerializer.Deserialize<Dictionary<string, string>>(line, json);
-                if (record is not { Count: 2 } || string.IsNullOrWhiteSpace(record.GetValueOrDefault("prompt")) ||
-                    string.IsNullOrWhiteSpace(record.GetValueOrDefault("completion")))
-                    throw new InvalidDataException("Use only prompt and completion strings.");
-            }
-            if (count == 0) throw new InvalidDataException("Supply at least one example.");
-        }
-        else
-        {
-            var config = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(bytes, json);
-            if (config is not { Count: > 0 } || config.ContainsKey("auto_map") ||
-                format == "peft" && (!config.TryGetValue("peft_type", out var type) || type.GetString() != "LORA"))
-                throw new InvalidDataException("Expected a portable adapter configuration.");
-        }
+        var bytes = await ReadLimitedAsync(path, 65536, token);
+        var config = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(bytes, json);
+        if (config is not { Count: > 0 } || config.ContainsKey("auto_map") ||
+            format == "peft" && (!config.TryGetValue("peft_type", out var type) || type.GetString() != "LORA"))
+            throw new InvalidDataException("Expected a portable adapter configuration.");
         return new(name, bytes.LongLength, Convert.ToHexString(SHA256.HashData(bytes)));
     }
 

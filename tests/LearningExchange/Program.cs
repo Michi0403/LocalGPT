@@ -1,0 +1,159 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+using LocalGPT.Services;
+using Action = LocalGPT.Services.LearningExchange.Operation;
+
+if (args is ["--reader", var profile, var package])
+{
+    if (!Guid.TryParseExact(Path.GetFileName(profile), "N", out _) ||
+        !Directory.Exists(Path.Combine(profile, "LearningExchange", "library", package)))
+        throw new InvalidDataException("A test profile is required.");
+    var reader = new LearningExchange(new TestPaths(profile));
+    using var hold = reader.HoldLayers([package]);
+    Console.WriteLine("ready");
+    await Console.In.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60));
+    return;
+}
+
+if (args.Length != 0) throw new ArgumentException("Unexpected arguments.");
+var temp = Directory.CreateTempSubdirectory("exchange-test-");
+try
+{
+    var root = temp.CreateSubdirectory(Guid.NewGuid().ToString("N")).FullName;
+    var paths = new TestPaths(root);
+    var service = new LearningExchange(paths);
+    service.Prepare();
+    var model = new LocalAiModelInstallation
+    {
+        ModelId = "test/seeded", LocalPath = temp.CreateSubdirectory("checkpoint").FullName,
+        Revision = new string('a', 40), Capabilities = [LocalAiCapability.ImageGeneration]
+    };
+    var checkpoint = Path.Combine(model.LocalPath, "model.safetensors");
+    File.WriteAllBytes(checkpoint, Weights());
+    File.WriteAllText(Path.Combine(model.LocalPath, "model_index.json"), """{"_class_name":"StableDiffusionPipeline"}""");
+    string Folder(string area, string name) => Path.Combine(root, "LearningExchange", area, name);
+    string Dataset(string id) => Path.Combine(Folder("library", id), "examples.jsonl");
+    Task<LearningExchange.Preview> Review(string id, Action action, string? format = null) =>
+        service.PreviewAsync(model, id, action, format is null ? null : new(format, "Fixture", "test-only", "synthetic"), default);
+    Task Commit(LearningExchange.Preview item, bool confirmed = true, bool consent = false) =>
+        service.CommitAsync(model, item, confirmed, consent, default);
+
+    var input = Directory.CreateDirectory(Folder("incoming", "adapter")).FullName;
+    File.WriteAllBytes(Path.Combine(input, "pytorch_lora_weights.safetensors"), Weights());
+    var layer = await Review("adapter", Action.Import, "sd-unet");
+    await Commit(layer);
+    var move = await Review(layer.Id, Action.Archive);
+    using (var child = Process.Start(new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false,
+        ArgumentList = { typeof(Program).Assembly.Location, "--reader", root, layer.Id }
+    }) ?? throw new InvalidOperationException("Failed to start reader."))
+    {
+        try
+        {
+            Require(await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20)) == "ready", "Reader unavailable.");
+            using (service.HoldLayers([layer.Id]))
+                await service.ResolveAsync(model, [layer.Id], default);
+            await Reject<IOException>(() => Commit(move), "An active layer was moved.");
+            Require(!child.HasExited && Directory.Exists(Folder("library", layer.Id)), "Reader or layer missing.");
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill();
+            await child.WaitForExitAsync();
+        }
+    }
+    await Commit(move);
+    service = new LearningExchange(paths);
+    Require((await service.BrowseAsync(model, true, default)).Items.Single().Id == layer.Id, "Archive missing after restart.");
+    await Reject<IOException>(() => service.ResolveAsync(model, [layer.Id], default), "Archived adapter was selected.");
+    await Commit(await Review(layer.Id, Action.Restore));
+    await service.ResolveAsync(model, [layer.Id], default);
+    await Reject<InvalidOperationException>(() => Review(layer.Id, Action.Deduplicate), "Adapter treated as examples.");
+    Console.WriteLine("Passed concurrent reads, writer refusal, reader interruption, archive, restart and restore.");
+
+    const string first = """{"prompt":"Fictional  Probe","completion":"alpha"}""";
+    const string duplicate = """{"completion":"\u0061lpha","prompt":"Fictional  Probe"}""";
+    const string alternate = """{"prompt":"Fictional  Probe","completion":"beta"}""";
+    const string variant = """{"prompt":"fictional probe","completion":"alpha"}""";
+    const string last = """{"prompt":"Different","completion":"gamma"}""";
+    var before = string.Join("\r\n", first, duplicate, alternate, variant, last, last);
+    var after = string.Join("\n", first, alternate, variant, last) + "\n";
+    var data = Directory.CreateDirectory(Folder("incoming", "review")).FullName;
+    var file = Path.Combine(data, "examples.jsonl");
+    foreach (var invalid in new[] { "", "{}", """{"prompt":"a","prompt":"b","completion":"c"}""",
+        """{"prompt":"a","completion":"b","other":"c"}""", """{"prompt":"","completion":"a"}""" })
+    {
+        File.WriteAllText(file, invalid);
+        try { await Review("review", Action.Import, "examples"); }
+        catch (Exception e) when (e is InvalidDataException or JsonException) { continue; }
+        throw new Exception("Invalid example accepted.");
+    }
+    File.WriteAllText(file, before);
+    var original = await Review("review", Action.Import, "examples");
+    Require(original.Examples is { Rows: 6, Repeats: 2, MultipleAnswers: 1 } && original.ChildId is null, "Incorrect counts.");
+    await Reject<InvalidOperationException>(() => Commit(original), "Missing import consent.");
+    await Commit(original, consent: true);
+    var plan = await Review(original.Id, Action.Deduplicate);
+    var next = plan.ChildId ?? throw new Exception("Missing preview identity.");
+    Require(!JsonSerializer.Serialize(plan).Contains("Fictional", StringComparison.OrdinalIgnoreCase), "Preview revealed a row.");
+    await Reject<InvalidOperationException>(() => Commit(plan), "Missing data consent.");
+    await Reject<InvalidOperationException>(() => Commit(plan, confirmed: false, consent: true), "Missing confirmation.");
+    await Reject<InvalidDataException>(() => Commit(plan with { ChildId = layer.Id }, consent: true), "Changed destination.");
+    await Reject<OperationCanceledException>(() => service.CommitAsync(model, plan, true, true, new(true)), "Cancelled revision.");
+    File.WriteAllText(Dataset(original.Id), last);
+    await Reject<InvalidDataException>(() => Commit(plan, consent: true), "Changed source.");
+    File.WriteAllText(Dataset(original.Id), before);
+    model.Revision = new string('b', 40);
+    await Reject<InvalidDataException>(() => Commit(plan, consent: true), "Changed checkpoint.");
+    model.Revision = new string('a', 40);
+    Require(!Directory.Exists(Folder("library", next)), "Published before confirmation.");
+    await Commit(plan, consent: true);
+    Require(File.ReadAllText(Dataset(original.Id)) == before && File.ReadAllText(Dataset(next)) == after, "Incorrect retained rows.");
+    Require(!Directory.EnumerateFileSystemEntries(Path.Combine(root, "LearningExchange", "outgoing")).Any(), "Unexpected export.");
+    var version = await Review(next, Action.Export);
+    Require(version.Package.Source == (original.Package.Source with { Parent = original.Id }) &&
+        version.Examples is { Rows: 4, Repeats: 0, MultipleAnswers: 1 }, "Lost lineage or distinct answers.");
+    await Reject<InvalidOperationException>(() => Commit(version), "Reused creation consent for export.");
+    await Reject<InvalidOperationException>(() => Review(next, Action.Deduplicate), "Unnecessary revision.");
+    await Reject<IOException>(() => Commit(plan, consent: true), "Overwrote existing result.");
+    await Commit(await Review(next, Action.Archive), consent: true);
+    await Reject<InvalidOperationException>(() => Commit(plan, consent: true), "Duplicated archived child.");
+    await Commit(await Review(next, Action.Restore), consent: true);
+    Require(File.ReadAllText(Dataset(next)) == after, "Restore changed the result.");
+    Console.WriteLine("Passed aggregate-only review, consent, cancellation, stale input, output pinning, stable order, lineage and rollback.");
+}
+finally { temp.Delete(true); }
+
+static void Require(bool ok, string error)
+{
+    if (!ok) throw new InvalidDataException(error);
+}
+
+static async Task Reject<T>(Func<Task> run, string error) where T : Exception
+{
+    try { await run(); }
+    catch (T) { return; }
+    throw new Exception(error);
+}
+
+static byte[] Weights()
+{
+    const string header = """{"unet.q.lora.down.weight":{"dtype":"F32","shape":[1,1],"data_offsets":[0,4]},"unet.q.lora.up.weight":{"dtype":"F32","shape":[1,1],"data_offsets":[4,8]}}""";
+    var bytes = Encoding.UTF8.GetBytes(header.PadRight((header.Length + 7) / 8 * 8));
+    var payload = new byte[8 + bytes.Length + 8];
+    BinaryPrimitives.WriteInt64LittleEndian(payload, bytes.Length);
+    bytes.CopyTo(payload, 8);
+    return payload;
+}
+
+internal sealed class TestPaths(string root) : ILocalGptApplicationPathService
+{
+    public LocalGptApplicationPathLayout GetLayout() => new() { UserDataRoot = root };
+    public LocalGptApplicationPathLayout EnsureAndDocumentLayout() => throw new NotSupportedException();
+    public string BuildKnowledgeSummary() => throw new NotSupportedException();
+}

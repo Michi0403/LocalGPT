@@ -25,6 +25,22 @@ The exercise used a small seeded Stable Diffusion checkpoint and two different r
 
 This establishes repeatable loading and unloading on the tested stack. It says nothing about quality or whether an untrusted author is safe. Other package formats remain storage and exchange only. The new panel compiled and passed Razor contract checks. Browser-driven operation against an installed model remains to be verified.
 
+### 8.6.5 example versions
+
+Reproduce the portable test without model downloads, licensed UI components or Python.
+
+```sh
+dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
+```
+
+On macOS a second process held the selected layer while a concurrent reader validated it. The writer refused the move. Interrupting the reader released the lock. A new service instance found the archived package, refused to render it and restored it successfully. The release workflow now runs this same test on Linux x64, Windows x64 and macOS ARM64.
+
+Six synthetic rows included two exact repeats and one normalized prompt with different answers. The child kept four distinct pairs and its parent ID. The test checked key order and escapes, rejected malformed rows, changed input, changed checkpoint, altered child ID, missing confirmation and cancellation. The original bytes and outgoing folder stayed unchanged. Repeating creation while the child existed or was archived failed. Restore preserved the four rows.
+
+The Release build passed with four warnings. The compiled service and panel exercise, five seeded CPU renders, 16 runtime tests and the repository PowerShell boundary passed. A temporary Blazor host with synthetic files showed two rows and one repeat at 1280 pixels. Switching from export to version review cleared the checked consent and disabled confirmation. At 390 × 844, the separate confirmation created a fourth library item, selected the child and showed its parent. Review showed one row and zero repeats, no further removal action and export disabled. The page stayed within the viewport and the browser reported zero errors. The test host was stopped. No real examples, training or inference were used in the browser.
+
+These checks address exact repeats within one package. They do not prove task-family separation, model quality or authorization to train.
+
 ### 8.6.4 reversible maintenance
 
 [Archive and restore](../../docs/guide/learning-exchange.md#archive-or-restore-a-package) move an immutable package between two private directories. Each move requires its own preview and confirmation. The service revalidates the full checkpoint, payload and source before the move. A reader lock spans the render so a cooperating writer cannot move a layer after selection and before the Python worker reads it. Locks are per package and contain no examples or paths.

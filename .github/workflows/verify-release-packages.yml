@@ -9,6 +9,7 @@ name: Verify LocalGPT release packages
       - "Build-Release.ps1"
       - "build/**"
       - "src/**"
+      - "tests/LearningExchange/**"
       - "Directory.Build.*"
       - "docs/**"
 
@@ -29,6 +30,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      - name: Verify learning package locks and example versions
+        run: dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Resolve the release version
         id: version
         shell: pwsh
@@ -115,6 +118,8 @@ jobs:
         with:
           name: verified-release-documentation
           path: ${{ runner.temp }}/localgpt-docs
+      - name: Verify learning package locks and example versions
+        run: dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Run the maintained Windows release build and check its bundle
         shell: powershell
         env:
@@ -156,6 +161,8 @@ jobs:
         with:
           name: verified-release-documentation
           path: ${{ runner.temp }}/localgpt-docs
+      - name: Verify learning package locks and example versions
+        run: dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Run the maintained Apple Silicon package build
         shell: pwsh
         env:

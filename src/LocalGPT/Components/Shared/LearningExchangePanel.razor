@@ -80,9 +80,25 @@
             {
                 <p>@file.Name · @file.Bytes bytes · <code>@file.Sha256</code></p>
             }
-            @if (source.Format == "examples")
+            @if (item.Examples is { } rows)
             {
-                <DxCheckBox @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve this operation on the training data.</DxCheckBox>
+                <p>Total rows · @rows.Rows &nbsp; Exact repeats · @rows.Repeats</p>
+                @if (rows.MultipleAnswers > 0)
+                {
+                    <p>Normalized prompts with different answers · @rows.MultipleAnswers. Review these answers separately. All distinct answers will be kept.</p>
+                }
+                @if (item.Action == PackageAction.Export && rows.Repeats > 0)
+                {
+                    <DxButton Text="Review duplicate removal" Click="@(() => PreviewAsync(PackageAction.Deduplicate))" Enabled="@(!busy)" />
+                }
+                @if (item.ChildId is { } next && rows.DistinctFile is { } file)
+                {
+                    <p>Keep the first occurrence of each exact prompt and answer pair in its original order.
+                        The new library version will have @(rows.Rows - rows.Repeats) rows. The original stays available.</p>
+                    <p>New package <code>@next</code></p>
+                    <p>New examples file · @file.Bytes bytes · <code>@file.Sha256</code></p>
+                }
+                <DxCheckBox @key="item.Action" @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve this operation on the training data.</DxCheckBox>
             }
             @if (item.Action == PackageAction.Export && source.Format == "sd-unet")
             {
@@ -128,6 +144,7 @@
         PackageAction.Export => "Confirm copy to outgoing",
         PackageAction.Archive => "Confirm move to archive",
         PackageAction.Restore => "Confirm restore to library",
+        PackageAction.Deduplicate => "Confirm new library version",
         _ => throw new InvalidOperationException()
     };
     private string? modelId, folder, package, artifact;
@@ -214,11 +231,13 @@
         libraryStatus = "Package saved. Refresh to see the updated list.";
         package = null;
         await BrowseAsync(model);
-        package = library.Any(choice => choice.Id == item.Id) ? item.Id : null;
+        var savedId = item.ChildId ?? item.Id;
+        package = library.Any(choice => choice.Id == savedId) ? savedId : null;
         status = item.Action switch
         {
             PackageAction.Archive => "Moved to the private archive. Choose Show archived packages to restore it.",
             PackageAction.Restore => "Restored to the library. Nothing was activated.",
+            PackageAction.Deduplicate => "Saved a new local version. No examples were exported or used for training.",
             _ => "Imported into the library. Nothing was activated."
         };
     });
