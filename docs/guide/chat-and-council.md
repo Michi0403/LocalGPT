@@ -185,7 +185,9 @@ The Configuration Steward helps find and fix configuration and data problems wit
 
 ## Recovering a Council draft review
 
-If a Council pauses for a source review and the reply is lost, reopen **Approvals & team**. Check the original request, project, revision and review hash. Submitting the same immutable draft again in the same conversation returns the saved review. If the execution request is already on file, this leaves its decision and operation unchanged. A missing request still goes through the normal approval process.
+If a Council pauses for a source review and the reply is lost, reopen **Approvals & team**. Check the original request, project, revision and review hash. Submitting the same immutable draft again in the same conversation returns the saved review. If the execution request is already on file, this leaves its decision and operation unchanged.
+
+An interruption can leave a review card without a queued action. Resubmitting the draft restores the link to the original card. Pending requests still need your decision. A declined request stays closed. An approved action goes back through the normal dispatcher. If the card is missing, the usual approval process applies. Inspect conflicting, expired or previously consumed decisions in the inbox before continuing.
 
 Declining a pending request closes its unstarted deferred action, even when the Council has stopped. A stale card cannot change that decision. To reconsider it, open the current saved decision and check the exact action before using **Save as approved**. This can dispatch work immediately. A decision change does not replay an execution that has already started. Inspect the build and delivery results separately.
 

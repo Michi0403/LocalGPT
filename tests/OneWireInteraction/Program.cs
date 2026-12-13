@@ -42,7 +42,9 @@ var pairedWorkbook = args is ["--paired-workbook-goal", _, _, "memory" or "no-me
 var workbookRecoveryOnly = pairedWorkbook || args is ["--workbook-goal-recovery", _];
 var guestRevision = args is ["--guest-revision" or "--guest-revision-replay", _];
 var planningOutcome = args is ["--planning-outcome", _];
-var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-trial-decline" or "--draft-trial-declined", _];
+var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-trial-decline" or "--draft-trial-declined"
+    or "--handoff-review" or "--handoff-card" or "--handoff-resume" or "--handoff-refuse"
+    or "--handoff-used" or "--handoff-conflict", _];
 var graftVideo = args is ["--graft-video-create" or "--graft-video-replay", _];
 var root = Path.GetFullPath(workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftVideo ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,

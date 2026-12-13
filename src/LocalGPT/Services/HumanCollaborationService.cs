@@ -271,6 +271,30 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                 var normalizedOperationKey = Normalize(request.OperationKey, 180);
                 var normalizedCorrelationId = Normalize(request.CorrelationId, 180);
                 var normalizedFingerprint = Normalize(request.ParameterFingerprint, 128);
+                if (request.CouncilReviewHandoff && request.CouncilRunId is Guid owner &&
+                    normalizedOperationKey == "dxai.function.codegen.review.execute" &&
+                    requestKind == vocabulary.Get().HumanRequestApproval && normalizedFingerprint.Length > 0)
+                {
+                    // A crash can leave a committed card without its deferred row. Look beyond the recent
+                    // reuse window while holding the same gate as a new request. Never spend the decision here.
+                    var exact = await db.HumanCollaborationRequests.AsNoTracking().Where(item =>
+                        item.OperationKey == normalizedOperationKey && item.RequestKind == requestKind &&
+                        item.CouncilRunId == owner && item.CorrelationId == normalizedCorrelationId &&
+                        item.ParameterFingerprint == normalizedFingerprint).Take(2)
+                        .ToListAsync(cancellationToken).ConfigureAwait(false);
+                    if (exact.Count > 0)
+                    {
+                        var card = exact[0];
+                        if (exact.Count != 1 || card.ConsumedAtUtc.HasValue || !IsReusableDecision(card) ||
+                            card.Status == vocabulary.Get().HumanStatusAnswered)
+                            return new HumanApprovalGateResult(false, false, null, "ReviewRecoveryBlocked",
+                                "The saved review decision needs inspection in Approvals & team.",
+                                CorrelationId: normalizedCorrelationId) { ExistingReviewCard = true };
+                        return new HumanApprovalGateResult(false, card.Status == vocabulary.Get().HumanStatusDeclined,
+                            card.Id, card.Status, "The original review card retains its decision.",
+                            CorrelationId: normalizedCorrelationId) { ExistingReviewCard = true };
+                    }
+                }
                 var candidates = await db.HumanCollaborationRequests
                     .Where(item => item.OperationKey == normalizedOperationKey && item.RequestKind == requestKind)
                     .OrderByDescending(item => item.UpdatedAtUtc)

@@ -27,6 +27,11 @@ internal sealed partial class CouncilPlanningOutcome
             new DirectoryInfo(profile).LinkTarget != null || new FileInfo(file).LinkTarget != null)
             throw new InvalidOperationException("Use an isolated nuts-draft-test-* profile with its own qa.db.");
         await services.GetRequiredService<IDatabaseInitializationService>().InitializeAsync();
+        if (mode.StartsWith("--handoff-", StringComparison.Ordinal))
+        {
+            await VerifyApprovalHandoffAsync(services, db, mode);
+            return;
+        }
         var runtime = services.GetRequiredService<ILocalGptRuntimePolicyDataService>();
         var policy = runtime.GetJson<CouncilFileWorkRuntimeParameters>("CouncilFileWorkRuntimeParametersJson");
         var team = await services.GetRequiredService<ICouncilTeamConfigurationService>().FindTeamAsync(policy.TeamKey)

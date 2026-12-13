@@ -340,9 +340,26 @@ public sealed class DxAiFunctionRegistry(
                     ambientContext.Current.CouncilRound + 1,
                     RequiredBeforeCompletion: descriptor.ApprovalRequiredBeforeCompletion,
                     IsSensitive: !descriptor.IsReadOnly,
-                    ParameterFingerprint: parameterFingerprint),
+                    ParameterFingerprint: parameterFingerprint) { CouncilReviewHandoff = request.CouncilReviewHandoff },
                 directHumanConfirmation: request.UserConfirmed,
                 cancellationToken).ConfigureAwait(false);
+
+            if (gate.ExistingReviewCard)
+            {
+                // QueueAsync rechecks a concurrent decline and deduplicates by the original card id.
+                // The ordinary dispatcher alone can execute this recovered work after approval.
+                if (gate.RequestId is Guid original && descriptor.SupportsDeferredApprovalRequest)
+                    await deferredInvocations.QueueAsync(functionName, request, original, gate.CorrelationId,
+                        ambientContext.Current.CouncilRunId, cancellationToken).ConfigureAwait(false);
+                return new DxAiFunctionInvocationResult
+                {
+                    FunctionName = functionName, OperationId = operationId,
+                    Status = gate.RequestId is null ? "ReviewRecoveryBlocked" : gate.IsDeclined ? "HumanApprovalDeclined" :
+                        gate.Status == vocabulary.Get().HumanStatusPending ? "HumanApprovalPending" : "HumanApprovalDeferred",
+                    DescriptorReadOnly = descriptor.IsReadOnly, SchemaHash = schemaHash, Error = gate.Message,
+                    Value = new { gate.RequestId, gate.CorrelationId }
+                };
+            }
 
             if (gate.IsDeclined)
             {
@@ -1351,6 +1368,7 @@ public sealed class CreateCodeGenerationReviewFunction(
             });
             var execution = new DxAiFunctionInvocationRequest
             {
+                CouncilReviewHandoff = review.CouncilRunId.HasValue && review.CouncilRunId == ambientContext.Current.CouncilRunId,
                 Parameters = executeParameters,
                 ConfirmationSummaryHash = review.ReviewHash,
                 RequestedBy = createRequest.RequestedBy,

@@ -425,7 +425,10 @@ public sealed record HumanApprovalRequestSpec(
     string GateMode = "None",
     string TargetMembersText = "",
     int RequestedCouncilRound = 0,
-    string RequestedCouncilPhase = "");
+    string RequestedCouncilPhase = "")
+{
+    internal bool CouncilReviewHandoff { get; init; }
+}
 
 /// <summary>
 /// Represents a human collaboration gate status application type, grouping the state and behavior that belong to that domain concept.
@@ -461,7 +464,10 @@ public sealed record HumanApprovalGateResult(
     string Message,
     string DecisionReason = "",
     string CorrelationId = "",
-    string UserResponse = "");
+    string UserResponse = "")
+{
+    internal bool ExistingReviewCard { get; init; }
+}
 
 /// <summary>
 /// Represents a human decision submission application type, grouping the state and behavior that belong to that domain concept.

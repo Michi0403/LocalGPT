@@ -761,6 +761,9 @@ public sealed class DxAiFunctionInvocationRequest
     // Assigned by the native Council transport only. API and model arguments cannot supply attribution.
     internal CouncilNativeToolParticipant? NativeCouncilParticipant { get; init; }
 
+    // Only the review creator asks for a card. An explicit execute call and a deferred dispatch are different.
+    internal bool CouncilReviewHandoff { get; init; }
+
     /// <summary>
     /// Gets or sets the stable operation identifier used to identify or correlate this DevExpress AI function invocation instance with related application state.
     /// </summary>
