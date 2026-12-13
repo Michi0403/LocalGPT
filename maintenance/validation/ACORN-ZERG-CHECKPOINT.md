@@ -1,6 +1,43 @@
 # ACORN and ZERG implementation checkpoint
 
-December 10, 2026. Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
+Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
+
+## December 13 recovery and qualification
+
+The working checkouts are `repos/LocalGPT` and `repos/BlazorPublisher` on the external SSD. After fetching all heads, LocalGPT main advanced to [8.4.2](https://github.com/Michi0403/LocalGPT/commit/86cd98fc24d3376229d0917fa692401d72679453) and PublisherStudio main to [5.3.2](https://github.com/Michi0403/BlazorPublisher/commit/8c8904f82ac3529340b164ec89b68621107223ce). Both keep the previously published Pages downloads. The 8.4.3 integration branch `codex/acorn-nuts-qualification` includes the native roster record and main. Its source and tests through `397172aa` include [workbook validation and evidence changes](../changelogs/CHANGELOG-v8.4.3.md). The installed 8.4.0 and 5.3.0 applications remained in place. No activation, tag, signing or release publication was performed.
+
+### Direct evidence
+
+The [02:36 UTC snapshot](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md) covers 22,365 of 56,800 final cases, including 11,442 correct, with one additional attempt in progress. This is one run across 99 Mac and 61 RTX routes, five profiles and 71 tasks. Keep the owner running. Never start a duplicate to reconstruct a missing terminal report. In a separate completed 320-case stock run, preflight retained every exact proposal and rejected 34 of the 99 envelopes. The [signed workbook and approval evidence](VALIDATION-20261212-APPROVAL-RETRY.md) has a different scope.
+
+From the LocalGPT checkout after the Release application build, replay either run read-only. The commands report aggregate counts without printing the prompts, responses or provider addresses.
+
+```sh
+dotnet build tests/NutsCaseAccounting/NutsCaseAccounting.csproj -c Release
+evidence="$HOME/Library/Application Support/LocalGPT/BenchmarkEvidence"
+suite=tests/NutsCaseAccounting/bin/Release/net10.0/NutsCaseAccounting.dll
+dotnet "$suite" --replay-direct "$evidence/56c10cd24ca345d49f26a79bad3b602f" NUTS-DEFAULT-TEAMS-SCENARIO.json
+dotnet "$suite" --replay-direct "$evidence/8fd6323bfdeb48b8961ed1cd8747578f" maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V1.json
+```
+
+An intact terminal copy passed. Separate temporary copies failed as expected for a stale schema, a running disposition in a terminal report, a changed role, one missing receipt and one case removed from both the report and the directory. Until the full run has a reconciled terminal report its counts are provisional.
+
+### Checks on Apple silicon
+
+| Scope | Observation |
+| --- | --- |
+| LocalGPT 8.4.3 Release | Compiled with documentation regeneration disabled, four warnings and no errors. CouncilLearning, NutsNeural, NutsTransfer and NutsCaseAccounting passed, including SQLite lifecycle, held-out restrictions, saved receipt inconsistencies, interrupted provider calls and recovery. Neural training, activation and rollback used isolated fixtures. |
+| Execution and delivery | NativeCouncilContext, OneWireInteraction and workbook Goal recovery passed. Native Hyperlight passed eight outcomes and two restart controls. PublisherStudio NativeDelivery built without warnings and passed process restart, duplicate, typed workbook, transcript, image and trust controls. The paired evidence script passed all 23 checks with both Release assemblies. |
+| Training inputs | Managed Python passed training admission, recipe and tokenizer controls and 14 ASR fixture checks. The [recovered manifest](VALIDATION-20261206-NUTS-PROSPECTIVE-AUDIT.md) passed validation for 51 families and 306 executions. This is a historical regression input. The original 75 exact guest outputs yielded zero qualifying observations under the frozen rules. Do not reuse these families for prospective qualification. |
+
+### Next actions
+
+1. Reconcile new direct receipts and the eventual terminal report. Separate host failures, calibration and held-out results. Preserve the plan, installed profiles, model defaults and approvals.
+2. Link ordinary ACORN decisions, bounded ZERG attempts, independent verification and consumer receipts. Exercise recovery and targeted repair in both workbook and guest workflows. Require the exact deferred approvals for external effects.
+3. Freeze new families and matched ordinary, fixed-policy and learned-policy arms before evaluation. The installed database had no NUTS neural records or Council learning decisions at this check. Direct grades alone cannot supply reviewed ordinary experience. Use the approved training path, verify the served revision, then measure fresh task outcomes after restart, rollback and reapplication. Continue the [GRAFT matrix](GRAFT-MODEL-COMPATIBILITY.md) independently for each medium.
+4. Verify package workflows on each integrated commit. Repeat installed paired checks on the candidate binaries when the live run has finished and the installation is authorized. Track owner signing and publication separately.
+
+## December 10 baseline and implementation history
 
 ## Source and release baseline
 

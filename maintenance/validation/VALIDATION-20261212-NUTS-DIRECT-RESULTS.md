@@ -1,12 +1,12 @@
 # Direct NUTS and workbook results
 
-Snapshot from 2026-12-13 00:44 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
+Snapshot from 2026-12-13 02:36 UTC. [Run identities, native Council evidence and release checks](VALIDATION-20261212-ARM64-RENEWAL.md) accompany these tables. The direct runs and native assessments have different provider paths and effective token budgets.
 
 The tables count each completed route, profile and task once, using the final attempt’s verdict. In-progress files are excluded. The audit checks each task against its plan, rejects duplicate identities, then compares each gradable workbook object with the [predeclared answers](NUTS-ACORN-WORKBOOK-STOCK-V1.json). It checks the sheet name, row order, numeric cell values and SUM descriptor. A valid proposal still needs signed delivery, receiver verification and a successful reopen.
 
 | Run | Scored / planned | Unfinished files | Outcomes |
 | --- | ---: | ---: | --- |
-| Full NUTS | 14,711 / 56,800 | 0 | 7615 Correct, 13 ProviderHttpFailure, 109 RepetitionStopped, 5 TimedOut, 6969 WrongAnswer |
+| Full NUTS | 22,365 / 56,800 | 1 | 11442 Correct, 13 ProviderHttpFailure, 109 RepetitionStopped, 5 TimedOut, 10796 WrongAnswer |
 | Mac comparison | 297 / 297 | 0 | 133 Correct, 2 NoAnswer, 91 Operational pass, 6 ResponseCriteriaUnmet, 4 TimedOut, 61 WrongAnswer |
 | RTX 3060 comparison | 183 / 183 | 0 | 73 Correct, 55 Operational pass, 9 ProviderHttpFailure, 3 ResponseCriteriaUnmet, 43 WrongAnswer |
 | Workbook proposals | 320 / 320 | 0 | 43 Exact, 147 Invalid format, 7 ProviderHttpFailure, 2 RepetitionStopped, 121 Wrong content |
@@ -60,7 +60,28 @@ Both two-host plans admitted 99 Mac and 61 RTX 3060 routes. The separate three-c
 | Mac | `ornith-1.5:9b` | 295 | 60 | 0 | 0 | 0 | 355 |
 | Mac | `ornith:35b` | 315 | 40 | 0 | 0 | 0 | 355 |
 | Mac | `ornith:9b` | 270 | 85 | 0 | 0 | 0 | 355 |
-| Mac | `phi3:3.8b` | 52 | 104 | 0 | 0 | 0 | 156 |
+| Mac | `phi3:3.8b` | 115 | 240 | 0 | 0 | 0 | 355 |
+| Mac | `phi4-mini:3.8b` | 164 | 191 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2-math:1.5b` | 0 | 355 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2-math:7b` | 165 | 190 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5-coder:0.5b` | 100 | 255 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5-coder:1.5b` | 200 | 155 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5-coder:14b` | 275 | 80 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5-coder:32b` | 240 | 115 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5-coder:3b` | 275 | 80 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5-coder:7b` | 225 | 130 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5:0.5b` | 100 | 255 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5:1.5b` | 190 | 165 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5:14b` | 315 | 40 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5:32b` | 330 | 25 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5:3b` | 85 | 270 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5:7b` | 270 | 85 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5vl:32b` | 330 | 25 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5vl:3b` | 90 | 265 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2.5vl:7b` | 215 | 140 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2:0.5b` | 15 | 340 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2:1.5b` | 120 | 235 | 0 | 0 | 0 | 355 |
+| Mac | `qwen2:7b` | 60 | 295 | 0 | 0 | 0 | 355 |
 
 ## Full NUTS by requested profile
 
@@ -275,7 +296,114 @@ A complete profile has 71 cases. Context and output are the token limits in the 
 | Mac | `ornith:9b` | 32768 | 1024 | 54 | 17 | 0 | 0 | 0 | 71 |
 | Mac | `phi3:3.8b` | 2048 | 128 | 27 | 44 | 0 | 0 | 0 | 71 |
 | Mac | `phi3:3.8b` | 9728 | 352 | 22 | 49 | 0 | 0 | 0 | 71 |
-| Mac | `phi3:3.8b` | 17408 | 576 | 3 | 11 | 0 | 0 | 0 | 14 |
+| Mac | `phi3:3.8b` | 17408 | 576 | 22 | 49 | 0 | 0 | 0 | 71 |
+| Mac | `phi3:3.8b` | 25088 | 800 | 22 | 49 | 0 | 0 | 0 | 71 |
+| Mac | `phi3:3.8b` | 32768 | 1024 | 22 | 49 | 0 | 0 | 0 | 71 |
+| Mac | `phi4-mini:3.8b` | 2048 | 128 | 32 | 39 | 0 | 0 | 0 | 71 |
+| Mac | `phi4-mini:3.8b` | 9728 | 352 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `phi4-mini:3.8b` | 17408 | 576 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `phi4-mini:3.8b` | 25088 | 800 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `phi4-mini:3.8b` | 32768 | 1024 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:1.5b` | 2048 | 128 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:1.5b` | 9728 | 352 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:1.5b` | 17408 | 576 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:1.5b` | 25088 | 800 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:1.5b` | 32768 | 1024 | 0 | 71 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:7b` | 2048 | 128 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:7b` | 9728 | 352 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:7b` | 17408 | 576 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:7b` | 25088 | 800 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2-math:7b` | 32768 | 1024 | 33 | 38 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:0.5b` | 2048 | 128 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:0.5b` | 9728 | 352 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:0.5b` | 17408 | 576 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:0.5b` | 25088 | 800 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:0.5b` | 32768 | 1024 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:1.5b` | 2048 | 128 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:1.5b` | 9728 | 352 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:1.5b` | 17408 | 576 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:1.5b` | 25088 | 800 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:1.5b` | 32768 | 1024 | 40 | 31 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:14b` | 2048 | 128 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:14b` | 9728 | 352 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:14b` | 17408 | 576 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:14b` | 25088 | 800 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:14b` | 32768 | 1024 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:32b` | 2048 | 128 | 48 | 23 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:32b` | 9728 | 352 | 48 | 23 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:32b` | 17408 | 576 | 48 | 23 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:32b` | 25088 | 800 | 48 | 23 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:32b` | 32768 | 1024 | 48 | 23 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:3b` | 2048 | 128 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:3b` | 9728 | 352 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:3b` | 17408 | 576 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:3b` | 25088 | 800 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:3b` | 32768 | 1024 | 55 | 16 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:7b` | 2048 | 128 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:7b` | 9728 | 352 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:7b` | 17408 | 576 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:7b` | 25088 | 800 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5-coder:7b` | 32768 | 1024 | 45 | 26 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:0.5b` | 2048 | 128 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:0.5b` | 9728 | 352 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:0.5b` | 17408 | 576 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:0.5b` | 25088 | 800 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:0.5b` | 32768 | 1024 | 20 | 51 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:1.5b` | 2048 | 128 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:1.5b` | 9728 | 352 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:1.5b` | 17408 | 576 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:1.5b` | 25088 | 800 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:1.5b` | 32768 | 1024 | 38 | 33 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:14b` | 2048 | 128 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:14b` | 9728 | 352 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:14b` | 17408 | 576 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:14b` | 25088 | 800 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:14b` | 32768 | 1024 | 63 | 8 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:32b` | 2048 | 128 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:32b` | 9728 | 352 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:32b` | 17408 | 576 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:32b` | 25088 | 800 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:32b` | 32768 | 1024 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:3b` | 2048 | 128 | 17 | 54 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:3b` | 9728 | 352 | 17 | 54 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:3b` | 17408 | 576 | 17 | 54 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:3b` | 25088 | 800 | 17 | 54 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:3b` | 32768 | 1024 | 17 | 54 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:7b` | 2048 | 128 | 54 | 17 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:7b` | 9728 | 352 | 54 | 17 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:7b` | 17408 | 576 | 54 | 17 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:7b` | 25088 | 800 | 54 | 17 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5:7b` | 32768 | 1024 | 54 | 17 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:32b` | 2048 | 128 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:32b` | 9728 | 352 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:32b` | 17408 | 576 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:32b` | 25088 | 800 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:32b` | 32768 | 1024 | 66 | 5 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:3b` | 2048 | 128 | 18 | 53 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:3b` | 9728 | 352 | 18 | 53 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:3b` | 17408 | 576 | 18 | 53 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:3b` | 25088 | 800 | 18 | 53 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:3b` | 32768 | 1024 | 18 | 53 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:7b` | 2048 | 128 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:7b` | 9728 | 352 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:7b` | 17408 | 576 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:7b` | 25088 | 800 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2.5vl:7b` | 32768 | 1024 | 43 | 28 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:0.5b` | 2048 | 128 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:0.5b` | 9728 | 352 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:0.5b` | 17408 | 576 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:0.5b` | 25088 | 800 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:0.5b` | 32768 | 1024 | 3 | 68 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:1.5b` | 2048 | 128 | 24 | 47 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:1.5b` | 9728 | 352 | 24 | 47 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:1.5b` | 17408 | 576 | 24 | 47 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:1.5b` | 25088 | 800 | 24 | 47 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:1.5b` | 32768 | 1024 | 24 | 47 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:7b` | 2048 | 128 | 12 | 59 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:7b` | 9728 | 352 | 12 | 59 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:7b` | 17408 | 576 | 12 | 59 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:7b` | 25088 | 800 | 12 | 59 | 0 | 0 | 0 | 71 |
+| Mac | `qwen2:7b` | 32768 | 1024 | 12 | 59 | 0 | 0 | 0 | 71 |
 
 ### Matched DeepSeek R1 8B tasks on the Mac
 
@@ -479,6 +607,26 @@ Of 40 wrong answers, seven failed the format check and 33 passed it. Task 14 fai
 Of 85 wrong replies, 80 passed the format check. All five malformed replies came from task 59, the first Publisher panel case. Inkling 2 Mini also failed the format check there every time. Ornith 35B and Ornith 1.5 9B returned well-formed wrong replies on that case at all five settings. None of those three alternatives recovered it in offline replay. On task 60, the second panel case, Ornith 9B always passed the format check and always missed the answer. A format-only retry would skip that case.
 
 Among the first 41 complete Mac routes through Ornith 9B, 14 solved task 59 at all five settings, 27 solved task 60 at all five, and 12 solved both throughout. Include Granite 4.2 8B and Gemma 3 12B from that intersection in a prospective test with new panel requests. These two direct tasks repeat across profiles. They do not establish learned routing gains or successful delivery in PublisherStudio.
+
+### Matched Qwen and Phi profiles on the Mac
+
+The 02:36 UTC snapshot covers 63 complete Mac routes. Of 22,365 final cases, 11,442 were correct, 2,829 had invalid format, 7,967 had wrong content and 127 ended without a graded answer. The 22,490 calls include retries on those final cases. One more case had an unfinished attempt. The two failure categories for graded answers sum to the original 10,796 WrongAnswer receipts. Rechecking the required values independently agreed with every recorded verdict. Five successes included additional top-level properties allowed by the benchmark.
+
+At 9,728 context and 352 output tokens the paired counts below refer to the same 71 tasks. Each of these five routes had the same set of successful task identities across all five budgets.
+
+| First route | Second route | Both correct | First only | Second only | Neither correct |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `qwen2.5:32b` | `qwen2.5vl:32b` | 64 | 2 | 2 | 3 |
+| `qwen2.5:32b` | `qwen2.5:14b` | 61 | 5 | 2 | 3 |
+| `qwen2.5-coder:3b` | `qwen2.5-coder:14b` | 47 | 8 | 8 | 8 |
+
+Both 32B routes scored 330/355 with zero format failures. A retry triggered by malformed output could recover none of their errors. Choosing correctly between two well-formed alternatives requires a verifier. Simply counting the union of successes would give the selector access to the answer key. The two coder routes each scored 275/355, with 1.73 and 7.27 summed minutes respectively under concurrent load. Use these observations to choose development comparisons. Measure the effect on new families under the same conditions.
+
+The 1.5B Qwen2 Math route had 355 malformed answers. The 7B route solved 165 tasks and had five malformed answers. From the smallest to the next budget Phi 3 3.8B went from 27 to 22 correct and Phi 4 Mini 3.8B went from 32 to 33. A universal increase in token limits would lose some existing successes.
+
+### Workbook eligibility in LocalGPT 8.4.3
+
+Offline replay of the 320 terminal stock cases found 99 ACORN envelopes. The new typed checks would stop 34 before approval. Of 65 eligible for review, 43 were exact and 22 still contained incorrect answers. All 43 exact results survived. This replay used the proposed worksheet names with no operator override and sent no requests to PublisherStudio.
 
 ### Candidate packaging checkpoint
 
