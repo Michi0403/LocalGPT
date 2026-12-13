@@ -3,6 +3,12 @@ using System.Text;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
 
+if (args.Length != 0)
+{
+    Environment.ExitCode = new StrategyComparison().Run(args);
+    return;
+}
+
 // These are arithmetic controls. No generated row represents an application run.
 var evaluator = new NutsTransferEvaluation();
 string Digest(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -76,3 +82,4 @@ Require(!ChangeFirst(rows[0] with { ConditionsSha256 = Digest("changed") }).Qual
 Require(!ChangeFirst(rows[0] with { PromptSha256 = families[1].PromptSha256 }).Qualified, "wrong task");
 Require(!ChangeFirst(rows[0] with { Revision = manifest.CandidateRevision }).Qualified, "wrong arm revision");
 Console.WriteLine($"{checks} synthetic comparison controls passed.");
+new StrategyControls().Check();

@@ -1,0 +1,109 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+internal sealed class StrategyControls
+{
+    internal void Check()
+    {
+        var count = 0;
+        void Require(bool good, string description)
+        {
+            if (!good) throw new InvalidOperationException(description);
+            Console.WriteLine($"PASS {description}");
+            count++;
+        }
+        void Reject(Action action, string description)
+        {
+            try { action(); }
+            catch (Exception e) when (e is InvalidDataException or JsonException)
+            {
+                Require(true, description);
+                return;
+            }
+            throw new InvalidOperationException(description);
+        }
+
+        var evaluator = new StrategyComparison();
+        string Pin(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+        string Hash(string value) => Pin(Encoding.UTF8.GetBytes(value));
+        var families = Enumerable.Range(0, 51).Select(i =>
+            new StrategyFamily($"synthetic-{i}", Hash($"task-{i}"), Hash($"check-{i}"), i == 50)).ToArray();
+        var plan = new StrategyPlan(1, Guid.NewGuid(), DateTimeOffset.UnixEpoch, Hash("common"), Hash("configured"),
+            Hash("fixed"), Hash("learned"), 8, 1000, 0.1, 3, families);
+        byte[] Serialize(StrategyPlan input) => JsonSerializer.SerializeToUtf8Bytes(input, evaluator.Json);
+        var raw = Serialize(plan);
+        var pin = Pin(raw);
+        var rows = (from family in families
+                    from repetition in Enumerable.Range(1, 3)
+                    from strategy in Enum.GetValues<Strategy>()
+                    select new StrategyReceipt(pin, family.Id, repetition, strategy, Guid.NewGuid(), Guid.NewGuid(),
+                        plan.FrozenAtUtc.AddHours(1), plan.ConditionsSha256, family.PromptSha256, family.VerifierSha256,
+                        plan.Policy(strategy), Hash($"choice-{strategy}"), 4, 400,
+                        family.NegativeControl || strategy == Strategy.Learned ? Delivery.Verified : Delivery.Incorrect)).ToArray();
+        StrategyReport Evaluate(StrategyReceipt[] input) => evaluator.Evaluate(raw, pin, input);
+        var valid = Evaluate(JsonSerializer.Deserialize<StrategyReceipt[]>(
+            JsonSerializer.SerializeToUtf8Bytes(rows.Reverse(), evaluator.Json), evaluator.Json)!);
+        Require(valid is { MeetsThresholds: true, Planned: 459, Observed: 459, ChangedDecisions: 150,
+            FixedMinusOrdinary: 0, LearnedMinusFixed.Gain: 1, LearnedMinusOrdinary.Gain: 1, Attributable.Gain: 1 } &&
+            valid.Attributable.Lower95 is > 0.56 and < 0.57 &&
+            valid.Totals.All(x => x.Actions == 612 && x.Milliseconds == 61200), "three arms, effort and simultaneous family bounds");
+        Require(Evaluate([]) is { MeetsThresholds: false, Planned: 459, Observed: 0, Attributable: null }, "preflight gives no gain");
+        Require(Evaluate(rows[..^1]) is { MeetsThresholds: false, Observed: 458, LearnedMinusFixed: null }, "absent control slot");
+        var missing = Evaluate([rows[0] with { Delivery = Delivery.Unmeasured }, .. rows.Skip(1)]);
+        Require(!missing.MeetsThresholds && missing.LearnedMinusOrdinary is null && missing.Totals[0].Unmeasured == 1,
+            "unmeasured evidence cannot be treated as baseline failure");
+        Require(!Evaluate([.. rows[..^1], rows[^1] with { Delivery = Delivery.Failed }]).MeetsThresholds, "mandatory control failed");
+        var same = rows.Select(x => x.Strategy == Strategy.Learned ? x with { DecisionSha256 = rows[1].DecisionSha256 } : x).ToArray();
+        Require(Evaluate(same) is { MeetsThresholds: false, ChangedDecisions: 0, LearnedMinusFixed.Gain: 1, Attributable.Gain: 0 },
+            "variance with unchanged decisions cannot qualify");
+        var loss = Evaluate([same[0], same[1] with { Delivery = Delivery.Verified },
+            same[2] with { Delivery = Delivery.Failed }, .. same.Skip(3)]);
+        Require(loss.Attributable!.Gain == -1d / 150, "unchanged decisions cannot hide losses");
+        foreach (var arm in new[] { Strategy.Ordinary, Strategy.Fixed })
+            Require(!Evaluate(rows.Select(x => x.Strategy == arm ? x with { Delivery = Delivery.Verified } : x).ToArray()).MeetsThresholds,
+                $"a tie against {arm} stops qualification");
+        var effort = Evaluate(rows.Select(x => x.Strategy == Strategy.Learned && x.Family != "synthetic-50"
+            ? x with { Delivery = x.Repetition switch { 1 => Delivery.TimedOut, 2 => Delivery.Exhausted, _ => Delivery.MissingArtifact } }
+            : x).ToArray());
+        Require(effort is { MeetsThresholds: false, LearnedMinusFixed.Gain: 0 } &&
+            effort.Totals[2].Dispositions[Delivery.MissingArtifact] == 50, "timeouts, exhaustion and missing artifacts remain failures");
+        var uncertain = Evaluate(rows.Select(x => x.Strategy == Strategy.Learned && x.Family != "synthetic-50" && x.Repetition > 1
+            ? x with { Delivery = Delivery.Incorrect } : x).ToArray());
+        Require(uncertain is { MeetsThresholds: false, LearnedMinusFixed.Gain: > 0.32, LearnedMinusFixed.Lower95: < 0 },
+            "additional repetitions never increase the independent family count");
+
+        void RejectFirst(StrategyReceipt row, string why) => Reject(() => Evaluate([row, .. rows.Skip(1)]), why);
+        var first = rows[0];
+        RejectFirst(first with { PlanSha256 = Hash("another plan") }, "different trial");
+        RejectFirst(first with { ConditionsSha256 = Hash("another machine") }, "changed comparison conditions");
+        RejectFirst(first with { PromptSha256 = families[1].PromptSha256 }, "wrong prompt");
+        RejectFirst(first with { VerifierSha256 = families[1].VerifierSha256 }, "changed verification contract");
+        RejectFirst(first with { ServedPolicySha256 = plan.FixedSha256 }, "served wrong policy");
+        RejectFirst(first with { StartedAtUtc = plan.FrozenAtUtc }, "pre-freeze receipt");
+        RejectFirst(first with { Actions = 9 }, "action ceiling");
+        RejectFirst(first with { Milliseconds = 1001 }, "time ceiling");
+        RejectFirst(first with { DecisionSha256 = "" }, "missing execution choice");
+        RejectFirst(first with { RunId = rows[2].RunId }, "cross-arm run reuse");
+        RejectFirst(first with { EvaluatorReceiptId = rows[2].EvaluatorReceiptId }, "cross-arm verifier reuse");
+        RejectFirst(first with { Repetition = 2 }, "reused strategy slot");
+        Reject(() => evaluator.Evaluate(raw, Hash("changed"), []), "wrong external plan pin");
+        void RejectPlan(StrategyPlan invalid, string why)
+        {
+            var bytes = Serialize(invalid);
+            Reject(() => evaluator.Evaluate(bytes, Pin(bytes), []), why);
+        }
+        RejectPlan(plan with { FixedSha256 = plan.LearnedSha256 }, "indistinguishable policy revisions");
+        RejectPlan(plan with { MinimumGain = 0.09 }, "lowered practical threshold");
+        RejectPlan(plan with { Repetitions = 2 }, "insufficient paired repetitions");
+        RejectPlan(plan with { Families = families[1..] }, "fewer than fifty families");
+        RejectPlan(plan with { Families = families.Select(x => x with { NegativeControl = false }).ToArray() }, "no control");
+        RejectPlan(plan with { Families = [.. families, families[0] with { Id = "repeat" }] }, "renamed task");
+        foreach (var edit in new[] { "\"SchemaVersion\":1,\"SchemaVersion\":1,", "\"Extra\":4,\"SchemaVersion\":1,", "" })
+        {
+            var bytes = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(raw).Replace("\"SchemaVersion\":1,", edit));
+            Reject(() => evaluator.Evaluate(bytes, Pin(bytes), []), "strict comparison JSON");
+        }
+        Console.WriteLine($"{count} synthetic three-strategy controls passed.");
+    }
+}
