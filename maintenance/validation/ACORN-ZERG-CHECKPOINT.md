@@ -4,6 +4,18 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 ## December 13 recovery and qualification
 
+### 8.5.2 package verification, Whisper replay and NUTS at 10:29 UTC
+
+[LocalGPT 8.5.2](https://github.com/Michi0403/LocalGPT/commit/d28e898865d07ea70d697baa91e5b36446d40445) reached main by fast-forward and passed [all three package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49095259594). GitHub retained the Linux x64, Windows x64, unsigned macOS arm64 DMG and PKG verification records and documentation. The native Hyperlight outcome suite also passed eight terminal cases and two restart controls. PublisherStudio remains at [5.3.3](https://github.com/Michi0403/BlazorPublisher/commit/155711b0c85e4596f29c900848f6cdc43eb5326a). The subsequent tests and qualification records leave product sources unchanged.
+
+The [Whisper audit](VALIDATION-20261213-GRAFT-WHISPER-RELOAD.md) independently reconstructed the 24 saved projection updates from an archived job, verified the revoked test deployment and reproduced the measurements twice. All three normalized predictions were unchanged. Both arms had five errors over 26 reference words despite lower loss on every clip. The audit rejected six changes to the evidence, including different adapter metadata with identical weights. Fourteen ASR regressions passed. The candidate stays unqualified.
+
+Through 10:29:47 UTC the [pinned replay](#direct-evidence) reconciled 23,940 of 56,800 finals, one case in progress and 24,135 calls on completed cases. Of 23,752 graded cases, 12,692 were correct, 2,933 invalid format and 8,127 wrong content. There were 170 repetition stops, 13 HTTP failures and five timeouts. All 195 retries were comparable with one recovery and no regressions. Endpoint two still had no receipts. The separate 320-case stock report matched. No terminal report was present for the full plan. The installed database still held ten ungraded observations, no neural records and no Council learning decisions.
+
+Across 67 completed routes, 4,659 route-task pairs were graded at all five settings. The smallest setting had 2,470 correct. The next had 2,523, including a gain of 59 on one route and a net loss of six elsewhere. The three larger settings had 2,525, 2,525 and 2,521 correct. This is calibration evidence. It does not support increasing every route's budget or activating a policy.
+
+Next, keep replaying the live plan through terminal reconciliation. Add an authenticated join from ordinary Council choices, executed source and independent guest receipts to the [three-strategy evaluator](VALIDATION-20261213-NUTS-STRATEGIES.md). Reject unmatched or missing evidence before evaluation. Keep the guided revision separate from the first attempt's grade. Continue the [remaining work](#next-actions), including real model generation, signed consumer trials and per-medium GRAFT qualification. Nothing was installed, activated, tagged or published.
+
 ### 8.5.2 Council-assisted Hyperlight revision
 
 Chat can now request a single source proposal for an eligible failed check from an explicitly selected Council member. The exact original source is required. The request keeps stdout and its check outside the author context. The preview, copying into the editor and a separately confirmed guest execution are distinct actions. An unchanged proposal carries the Council and model evidence through restart. Manual edits drop that attribution.
