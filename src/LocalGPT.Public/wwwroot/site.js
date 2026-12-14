@@ -39,7 +39,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.4.8').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.4.9').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -101,7 +101,7 @@ if (preview?.showModal) {
     }
 }
 // Basic controls and the CSS cursor work even when Edge cannot load the optional effects module.
-const sky = await import('./docfx-sky.js?v=1.4.8').catch(() => null);
+const sky = await import('./docfx-sky.js?v=1.4.9').catch(() => null);
 if (sky) attachEffects(sky);
 else {
     effects.dataset.unavailable = 'true';
@@ -135,15 +135,28 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     document.body.append(overlay);
     let drawing;
     let lastTrail = -Infinity;
+    let waitingForPointer = false;
     function hidePaw() {
         delete root.dataset.paw;
         paw.hidden = true;
         trails.replaceChildren();
     }
+    function overScrollbar(event) {
+        if (event.clientX >= root.clientWidth || event.clientY >= root.clientHeight) return true;
+        // Native grid scrollbars belong to the scroll container, outside its client area.
+        const panel = event.target;
+        if (!panel.matches('.scroll')) return false;
+        const bounds = panel.getBoundingClientRect();
+        const x = event.clientX - bounds.left - panel.clientLeft;
+        const y = event.clientY - bounds.top - panel.clientTop;
+        return x < 0 || y < 0 || x >= panel.clientWidth || y >= panel.clientHeight;
+    }
     function follow(event) {
         if (!event.isPrimary && event.pointerType !== 'mouse') return;
         if (root.dataset.cursor !== 'on') return;
-        if (preview?.open ||
+        if (waitingForPointer && event.type === 'pointerover') return;
+        waitingForPointer = false;
+        if (preview?.open || overScrollbar(event) ||
             event.target.closest('input,textarea,select,video,[contenteditable=true]')) {
             hidePaw();
             return;
@@ -215,7 +228,7 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     }
     document.addEventListener('pointerdown', event => {
         follow(event);
-        if (!event.isPrimary || event.button !== 0 || event.shiftKey || event.defaultPrevented) return;
+        if (!event.isPrimary || event.button !== 0 || event.shiftKey || event.defaultPrevented || overScrollbar(event)) return;
         const start = cell(event.target);
         if (!start && (root.dataset.cursor !== 'on' && root.dataset.effects !== 'on' ||
             event.target.closest('a,button,input,textarea,select,label,summary,dialog,table,code,details,.scroll,video,.guide,#peanut,[contenteditable=true]'))) return;
@@ -257,6 +270,10 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     window.addEventListener('blur', () => { cancelStroke(); hidePaw(); });
     // Viewport coordinates must never leave a scratch on a different row after scrolling.
     document.addEventListener('scroll', () => {
+        // Edge can capture a scrollbar drag without delivering pointer moves. Use the CSS
+        // cursor until real input resumes, ignoring rows scrolling under a stationary mouse.
+        waitingForPointer = true;
+        if (!paw.hidden) hidePaw();
         cancelStroke();
         overlay.querySelectorAll('.scratch').forEach(mark => mark.remove());
     }, {capture:true, passive:true});
