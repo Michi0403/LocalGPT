@@ -122,6 +122,17 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .gallery article{overflow:hidden;padding:0;align-self:stretch}
 .gallery img{width:100%;height:auto;display:block}
 .gallery article>div{padding:1rem 1.2rem}
+.lesson{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(22rem,1fr);align-items:center;gap:clamp(1rem,2vw,2.5rem);scroll-margin-top:1rem}
+.lesson video{display:block;width:100%;aspect-ratio:1440/944;background:#181632;border-radius:.85rem}
+.lesson h2{margin:.35rem 0}
+.lesson details{margin:.85rem 0 0}
+.lesson summary{color:var(--lilac);font-weight:600}
+.lesson p{overflow-wrap:anywhere}
+.chapters{margin:0;padding:0;list-style:none;display:grid;gap:.22rem}
+.chapters button{width:100%;text-align:left;background:transparent;border-color:transparent;padding:.42rem .5rem;display:flex;align-items:baseline;gap:.75rem}
+.chapters span{font-variant-numeric:tabular-nums;font-weight:650;color:var(--mint)}
+.chapters button:hover,.chapters button[aria-current=step]{background:var(--soft);border-color:var(--line)}
+@media(max-width:1020px){.lesson{grid-template-columns:minmax(0,1fr)}}
 .gallery-group{margin:1.55rem 0}
 .gallery-group>h2{scroll-margin:1rem;margin-bottom:.75rem}
 .intro .build-note{font-size:.86em}

@@ -34,6 +34,26 @@ if (document.getElementById('matrix')) {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
+const lesson = document.getElementById('learn-film');
+if (lesson) {
+    const chapters = [...document.querySelectorAll('.chapters button[data-start]')];
+    for (const chapter of chapters) {
+        chapter.addEventListener('click', () => {
+            lesson.currentTime = Number(chapter.dataset.start);
+            lesson.scrollIntoView({block: 'nearest'});
+            lesson.play().catch(() => lesson.focus());
+        });
+    }
+    const showChapter = () => {
+        const current = chapters.filter(item => Number(item.dataset.start) <= lesson.currentTime).at(-1);
+        for (const chapter of chapters) {
+            if (chapter === current) chapter.setAttribute('aria-current', 'step');
+            else chapter.removeAttribute('aria-current');
+        }
+    };
+    lesson.addEventListener('timeupdate', showChapter);
+    showChapter();
+}
 const preview = document.querySelector('dialog');
 if (preview?.showModal) {
     for (const link of document.querySelectorAll('.gallery a')) {

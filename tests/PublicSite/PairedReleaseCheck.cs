@@ -69,7 +69,8 @@ internal sealed class PairedReleaseCheck
                     throw new InvalidDataException("Different gallery screenshot.");
             }
             var clips = gallery.Split("src=\"/clips/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : Array.Empty<string>()) ||
+            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : new[] { "learn-dotnet.mp4" }) ||
+                (!publisher && (gallery.Split("data-start=\"").Length != 7 || !gallery.Contains("CouncilKnowledgeEntries"))) ||
                 gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != clips.Length + 1)
                 throw new InvalidDataException("Unexpected walkthroughs or playback controls.");
             foreach (var clip in clips)
@@ -126,6 +127,7 @@ internal sealed class PairedReleaseCheck
         foreach (var (asset, type) in new[] { ("site.css", "text/css"), ("icon.png", "image/png"),
             ("_framework/blazor.web.js", "text/javascript"), ("sky.css", "text/css"), ("site.js", "text/javascript"), ("docfx-sky.js", "text/javascript"),
             ("results.js", "text/javascript"), ("council-results.json", "application/json"),
+            ("clips/lesson-cover.jpg", "image/jpeg"),
             ("examples/photo-blog.html", "text/html"), ("examples/business-presentation.html", "text/html") })
         {
             var bytes = await File.ReadAllBytesAsync(Path.Combine(release, "wwwroot", asset));

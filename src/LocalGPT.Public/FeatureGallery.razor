@@ -13,10 +13,11 @@
     }
     else
     {
-        <h1>Find the right model <span>for your hardware.</span></h1>
-        <p>Explore chat settings, compare a model’s thinking levels and reuse a measured profile in the Council. Open any screenshot to see the controls.</p>
+        <h1>Give your Council <span>current documentation.</span></h1>
+        <p>Follow two Microsoft articles from GitHub to SQLite. Then explore chat settings and compare a model’s thinking levels on your hardware.</p>
         <p class="actions">
-            <a class="primary" href="/features#benchmark">Benchmark a model ↓</a>
+            <a class="primary" href="/features#learn-dotnet">Watch the .NET walkthrough ↓</a>
+            <a href="/features#benchmark">Benchmark a model</a>
             <a href="/#models">Council results</a>
             <a href="/features#tools">Tools and projects</a>
             <a href="/features#together">With PublisherStudio</a>
@@ -39,6 +40,34 @@
                 </div>
             </article>
         }
+    </section>
+}
+else
+{
+    <section class="lesson surface" aria-labelledby="lesson-title" id="learn-dotnet">
+        <video controls muted playsinline preload="metadata" id="learn-film" poster="/clips/lesson-cover.jpg" src="/clips/learn-dotnet.mp4"
+               aria-labelledby="lesson-title" aria-describedby="learn-summary"></video>
+        <div>
+            <span class="kicker">LocalGPT 8.7.7 preview · 37 seconds · Silent</span>
+            <h2 id="lesson-title">Bring Microsoft’s .NET docs into the Council</h2>
+            <p id="learn-summary">Add two current articles from GitHub to the local knowledge database. The Council can consult the saved notes and links without retraining a model.</p>
+            <ol class="chapters" aria-label="Video chapters">
+                @foreach (var chapter in Chapters)
+                {
+                    <li>
+                        <button type="button" data-start="@chapter.Start" aria-controls="learn-film">
+                            <span>@($"0:{chapter.Start:00}")</span> @chapter.Title
+                        </button>
+                    </li>
+                }
+            </ol>
+            <details>
+                <summary>Follow the steps and open the sources</summary>
+                <p>In Test Lab → Remote knowledge, select .NET 10 docs. Check the URL, file limit, role and topics. Inspect the returned file, review its title and grant approval before importing. Repeat for ASP.NET Core 10 docs.</p>
+                <p>Open Database → Knowledge &amp; relationships. Search for <strong>Microsoft docs</strong>, select a note and compare its sections and source with the original. In SQLite tables, open <strong>CouncilKnowledgeEntries</strong> and search for <strong>aspnetcore-10.0.md</strong> to inspect the row.</p>
+                <p>These presets read individual Markdown files from the main branches of <a href="https://github.com/dotnet/docs/blob/main/docs/core/whats-new/dotnet-10/overview.md">dotnet/docs</a> and <a href="https://github.com/dotnet/AspNetCore.Docs/blob/main/aspnetcore/release-notes/aspnetcore-10.0.md">dotnet/AspNetCore.Docs</a>. Review and reimport to refresh the notes when Microsoft updates the articles.</p>
+            </details>
+        </div>
     </section>
 }
 @foreach (var group in Publisher ? PublisherGroups : LocalGroups)
@@ -74,6 +103,16 @@
 
 @code {
     [Parameter] public bool Publisher { get; set; }
+    private static readonly (int Start, string Title)[] Chapters =
+    [
+        (0, "Choose .NET 10 docs in Test Lab"),
+        (5, "Set the role, topics and file filter"),
+        (10, "Approve the reviewed article"),
+        (14, "Add the ASP.NET Core release notes"),
+        (20, "Find both notes in Council knowledge"),
+        (27, "Check the saved row in the SQLite editor")
+    ];
+
     private sealed record Card(string File, string Tool, string Title, string Alt, string Description);
     private sealed record Group(string Title, string Id, Card[] Cards);
     private sealed record Clip(string File, string Poster, int Seconds, string Title, string Steps);
