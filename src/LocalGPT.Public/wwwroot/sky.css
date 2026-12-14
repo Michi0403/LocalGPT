@@ -101,7 +101,39 @@ html[data-cursor=on]:is([data-paw=mouse],[data-paw=pen]):not(:has(dialog[open]))
 [data-theme=day] .localgpt-cursor-paw .localgpt-paw-fur-detail {
   opacity: .82;
 }
-.scratch{width:100%;height:100%;position:absolute;inset:0;fill:var(--bg);stroke:var(--pink);stroke-width:1.55;filter:drop-shadow(1px 2px 1px #27103acc)}
+.scratch{width:100%;height:100%;position:absolute;inset:0;fill:none}
+/* DocFX tear layers. The halo follows the claw contours, including across bright cards. */
+.scratch .localgpt-tear-shadow{stroke:#0a031294;stroke-width:1.35;filter:drop-shadow(0 1px 1px #05000c73)}
+.scratch .localgpt-tear-bloom{stroke:#b953e8;stroke-width:3;opacity:.72;filter:blur(3px)}
+.scratch .localgpt-tear-void{
+  fill:url(#localgpt-tear-space-dark) #512583;stroke:#1a0c2aad;stroke-width:.55;
+  filter:drop-shadow(0 0 2px #e6cef9) drop-shadow(0 0 6px #7995ff99)
+}
+.scratch .localgpt-tear-paper{stroke:#d8c2dc;stroke-width:.7;opacity:.85}
+.scratch .localgpt-tear-rim{stroke:#f8dfff;stroke-width:.62;opacity:.82}
+.scratch :is(.localgpt-tear-paper-lip,.localgpt-tear-flap){
+  fill:url(#localgpt-tear-flap-shade) #d9c6df;stroke:#ffebff61;stroke-width:.32;
+  filter:drop-shadow(.5px 1px .6px #0006)
+}
+.scratch .localgpt-tear-flap{stroke:#f1d9f1;stroke-width:.38;opacity:.94}
+.scratch .localgpt-tear-flap-shadow{fill:#0b0617;opacity:.3;transform:translate(.6px,1px)}
+.scratch .localgpt-tear-fold{stroke:#ffffff9e;stroke-width:.45}
+.scratch .localgpt-tear-fiber{stroke:#f5dfed;stroke-width:.45;stroke-linecap:round}
+[data-theme=day] .scratch .localgpt-tear-shadow{stroke:#60427638;filter:blur(.35px)}
+[data-theme=day] .scratch .localgpt-tear-bloom{stroke:#fff8ff;opacity:.44;filter:blur(2.4px)}
+[data-theme=day] .scratch .localgpt-tear-void{
+  fill:url(#localgpt-tear-space-light) #efe2ff;stroke:#7e6494bd;
+  filter:drop-shadow(0 0 1px #fffffffa) drop-shadow(0 0 4px #ffffffe0)
+         drop-shadow(0 0 7px #a9d6ff7a) drop-shadow(0 0 11px #ffb9ed61)
+}
+[data-theme=day] .scratch .localgpt-tear-paper{stroke:#fffdfd;opacity:.97}
+[data-theme=day] .scratch .localgpt-tear-rim{stroke:#8a73a2}
+[data-theme=day] .scratch :is(.localgpt-tear-paper-lip,.localgpt-tear-flap){
+  fill:#fffdfd;stroke:#c9b4d7;filter:drop-shadow(.5px 1px .6px #432c5c2e)
+}
+[data-theme=day] .scratch .localgpt-tear-flap-shadow{fill:#9f8ab2;opacity:.1}
+[data-theme=day] .scratch .localgpt-tear-fold{stroke:#baa8c8}
+[data-theme=day] .scratch .localgpt-tear-fiber{stroke:#9a83aa}
 .scratch.finished{animation:fade 5s both}
 @keyframes fade{0%,68%{opacity:.96}to{opacity:0}}
 [data-theme=day] .localgpt-kawaii-sky span{filter:opacity(.44)}

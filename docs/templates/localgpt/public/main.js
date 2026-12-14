@@ -712,12 +712,23 @@ function kawaiiTearFlaps(geometry) {
   return details.join('');
 }
 
+function kawaiiTearDefinitions() {
+  return `<defs><linearGradient id="localgpt-tear-space-dark" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#10051f"/><stop offset=".28" stop-color="#7b28b0"/><stop offset=".57" stop-color="#29115b"/><stop offset=".83" stop-color="#1688bb"/><stop offset="1" stop-color="#130d33"/></linearGradient><linearGradient id="localgpt-tear-space-light" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset=".18" stop-color="#fff8ff"/><stop offset=".42" stop-color="#efe2ff"/><stop offset=".68" stop-color="#e5fbff"/><stop offset=".88" stop-color="#fff1fb"/><stop offset="1" stop-color="#ffffff"/></linearGradient><linearGradient id="localgpt-tear-flap-shade" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#fff9ff"/><stop offset=".27" stop-color="#d9c6df"/><stop offset=".6" stop-color="#9b80ac"/><stop offset="1" stop-color="#493556"/></linearGradient></defs>`;
+}
+
+function kawaiiTearMarks(geometries, shapes = geometries.map(kawaiiTearOutline)) {
+  return shapes.map(path => `<path class="localgpt-tear-shadow" d="${path}"/><path class="localgpt-tear-bloom" d="${path}"/><path class="localgpt-tear-void" d="${path}"/>`).join('')
+    + geometries.map(kawaiiTearPaperLips).join('')
+    + shapes.map(path => `<path class="localgpt-tear-paper" d="${path}"/><path class="localgpt-tear-rim" d="${path}"/>`).join('')
+    + geometries.map(kawaiiTearFlaps).join('');
+}
+
 function createKawaiiTearSession(target) {
   const layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   layer.setAttribute('class', 'localgpt-tear-overlay');
   layer.setAttribute('aria-hidden', 'true');
   layer.setAttribute('focusable', 'false');
-  layer.innerHTML = `<defs><linearGradient id="localgpt-tear-space-dark" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#10051f"/><stop offset=".28" stop-color="#7b28b0"/><stop offset=".57" stop-color="#29115b"/><stop offset=".83" stop-color="#1688bb"/><stop offset="1" stop-color="#130d33"/></linearGradient><linearGradient id="localgpt-tear-space-light" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset=".18" stop-color="#fff8ff"/><stop offset=".42" stop-color="#efe2ff"/><stop offset=".68" stop-color="#e5fbff"/><stop offset=".88" stop-color="#fff1fb"/><stop offset="1" stop-color="#ffffff"/></linearGradient><linearGradient id="localgpt-tear-flap-shade" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#fff9ff"/><stop offset=".27" stop-color="#d9c6df"/><stop offset=".6" stop-color="#9b80ac"/><stop offset="1" stop-color="#493556"/></linearGradient></defs><g class="localgpt-tear-marks"></g>`;
+  layer.innerHTML = `${kawaiiTearDefinitions()}<g class="localgpt-tear-marks"></g>`;
   document.body.appendChild(layer);
   return { target, layer, marks: layer.querySelector('.localgpt-tear-marks'),
     scratches: [], active: null, frame: 0, lastPaint: 0, lastSound: 0,
@@ -770,10 +781,7 @@ function paintKawaiiTears() {
     session.target.style.webkitMaskRepeat = 'no-repeat';
     // Separate transparent SVG paints the void, shredded contour and front glow.
     // It never intercepts events and doesn't affect document flow.
-    session.marks.innerHTML = shapes.map(path => `<path class="localgpt-tear-shadow" d="${path}"/><path class="localgpt-tear-bloom" d="${path}"/><path class="localgpt-tear-void" d="${path}"/>`).join('')
-      + geometries.map(kawaiiTearPaperLips).join('')
-      + shapes.map(path => `<path class="localgpt-tear-paper" d="${path}"/><path class="localgpt-tear-rim" d="${path}"/>`).join('')
-      + geometries.map(kawaiiTearFlaps).join('');
+    session.marks.innerHTML = kawaiiTearMarks(geometries, shapes);
   } catch (error) {
     reportDocumentationError('paintKawaiiTears', error);
     clearKawaiiTearSession();
@@ -988,7 +996,7 @@ export default {
 };
 
 // The public product pages share the artwork and geometry without the DocFX navigation or theme manager.
-export { createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline };
+export { createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline, kawaiiTearDefinitions, kawaiiTearMarks };
 
 if (!document.documentElement.hasAttribute("data-product-site")) {
   if (document.readyState === "loading") {

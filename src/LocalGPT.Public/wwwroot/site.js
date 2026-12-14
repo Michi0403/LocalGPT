@@ -39,7 +39,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.4.6').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.4.7').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -101,7 +101,7 @@ if (preview?.showModal) {
     }
 }
 // Basic controls and the CSS cursor work even when Edge cannot load the optional effects module.
-const sky = await import('./docfx-sky.js?v=1.4.6').catch(() => null);
+const sky = await import('./docfx-sky.js?v=1.4.7').catch(() => null);
 if (sky) attachEffects(sky);
 else {
     effects.dataset.unavailable = 'true';
@@ -110,7 +110,7 @@ else {
     effects.title = 'Animation unavailable';
 }
 
-function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline}) {
+function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearDefinitions, kawaiiTearMarks}) {
     createKawaiiSky();
     const overlay = document.createElement('div');
     overlay.className = 'paw-overlay';
@@ -126,7 +126,12 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     }
     paw.hidden = true;
     const trails = document.createElement('div');
-    overlay.append(trails, paw);
+    // Every live stroke shares the same DocFX gradient IDs, including while earlier marks fade.
+    const paints = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    paints.setAttribute('width', '0');
+    paints.setAttribute('height', '0');
+    paints.innerHTML = kawaiiTearDefinitions();
+    overlay.append(trails, paw, paints);
     document.body.append(overlay);
     let drawing;
     let lastTrail = -Infinity;
@@ -185,8 +190,8 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     });
     const cell = target => target?.closest('#scores tbody td, #scores tbody th');
     function paint(stroke) {
-        stroke.paths.forEach((path, i) =>
-            path.setAttribute('d', kawaiiTearOutline(kawaiiTearGeometry(stroke.points, i))));
+        const claws = [0, 1, 2].map(i => kawaiiTearGeometry(stroke.points, i));
+        stroke.svg.innerHTML = kawaiiTearMarks(claws);
     }
     function extend(event) {
         if (drawing?.id !== event.pointerId) return;
@@ -219,11 +224,7 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         cancelStroke();
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('class','scratch');
-        for (let i=0; i<3; i++) {
-            const path = document.createElementNS(svg.namespaceURI, 'path');
-            svg.append(path);
-        }
-        drawing = {id:event.pointerId, start, svg, paths:[...svg.children], frame:0,
+        drawing = {id:event.pointerId, start, svg, frame:0,
             points:[{x:event.clientX, y:event.clientY}]};
         if (overlay.childElementCount >= 10) overlay.querySelector('.scratch')?.remove();
         overlay.append(svg);

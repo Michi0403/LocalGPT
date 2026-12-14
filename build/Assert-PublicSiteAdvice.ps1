@@ -6,6 +6,23 @@ $data = Get-Content -Raw -LiteralPath (Join-Path $site 'council-results.json') |
 # Exercise the actual browser module without a DOM, a network connection or npm packages.
 $driver = @'
 import {readFileSync} from "node:fs";
+import assert from "node:assert/strict";
+// Exercise the shared DocFX painter on the product-site path without starting DocFX navigation.
+globalThis.document = {documentElement:{hasAttribute: name => name === "data-product-site"}};
+const sky = readFileSync("../../../docs/templates/localgpt/public/main.js").toString("base64");
+const {kawaiiTearGeometry, kawaiiTearMarks, kawaiiTearDefinitions} = await import("data:text/javascript;base64," + sky);
+const defs = kawaiiTearDefinitions();
+const css = readFileSync("sky.css", "utf8");
+for (const paint of ["space-dark", "space-light", "flap-shade"]) {
+    assert.ok(defs.includes('id="localgpt-tear-' + paint + '"') && css.includes("url(#localgpt-tear-" + paint + ")"));
+}
+const drag = [{x:40,y:20},{x:160,y:44},{x:230,y:75}];
+const marks = kawaiiTearMarks([0,1,2].map(i => kawaiiTearGeometry(drag, i)));
+for (const layer of ["bloom", "void", "rim"]) {
+    assert.equal(marks.split('class="localgpt-tear-' + layer + '"').length - 1, 3);
+}
+assert.doesNotMatch(marks, /NaN|undefined/);
+assert.match(readFileSync("site.js", "utf8"), /kawaiiTearMarks\(claws\)/);
 const source = readFileSync("peanut.js").toString("base64");
 const {advice, suggestedField} = await import("data:text/javascript;base64," + source);
 const {models, roles} = JSON.parse(readFileSync("council-results.json", "utf8"));
