@@ -118,6 +118,7 @@ namespace LocalGPT.Services
         /// Stores the council run configuration service dependency used by <see cref="MultiModelCouncilService"/> to delegate that application responsibility to its owning collaborator.
         /// </summary>
         private readonly ICouncilRunConfigurationService runConfigurations;
+        private readonly IHardwarePerformancePresetService? performancePresets;
         /// <summary>
         /// Stores the model capability self assessment service dependency used by <see cref="MultiModelCouncilService"/> to delegate that application responsibility to its owning collaborator.
         /// </summary>
@@ -219,6 +220,7 @@ namespace LocalGPT.Services
         /// <param name="councilText">Injected dependency used by the service.</param>
         /// <param name="catalog">Injected dependency used by the service.</param>
         /// <param name="promptConfig">Provides the persisted Council prompts.</param>
+        /// <param name="performancePresets">Approved per-model thinking settings for the acquired hardware profile.</param>
         /// <param name="publisherMediaDelivery">Associates generated media with the paired peer that requested the run.</param>
         public MultiModelCouncilService(
             ILocalGptVocabularyService vocabulary,
@@ -266,7 +268,8 @@ namespace LocalGPT.Services
             CouncilRuntimeService councilRuntime,
             CouncilTextService councilText,
             LocalGptCatalogService catalog,
-            OneWire.PublisherMediaDeliveryService publisherMediaDelivery)
+            OneWire.PublisherMediaDeliveryService publisherMediaDelivery,
+            IHardwarePerformancePresetService? performancePresets = null)
         {
             this.vocabulary = vocabulary;
             this.optionsRoot = optionsRoot;
@@ -314,6 +317,7 @@ namespace LocalGPT.Services
             this.councilText = councilText;
             this.catalog = catalog;
             this.publisherMediaDelivery = publisherMediaDelivery;
+            this.performancePresets = performancePresets;
         }
 
 

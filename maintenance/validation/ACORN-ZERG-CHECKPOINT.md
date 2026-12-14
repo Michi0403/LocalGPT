@@ -2,6 +2,20 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 model card measurements in 8.7.7
+
+[Thinking profiles and gallery verification](VALIDATION-20261214-THINKING-PROFILES.md) covers the optional model-card comparison and measured preset persistence. Effort comparison is separate from the installed assessment.
+
+At 10:37:31 UTC the active run had 26,595 finals of 56,800, including 14,493 correct and 18 operational failures. There were 8,549 missing on the Mac, one in progress and 21,655 assigned to the PC. Read-only snapshot `ddfdb644a1bc9ac518f8b36603da1580a4ac7b4c377f0dcd414eb5bbe880c111` passed independent replay. Preserve the running writer and reconcile its terminal evidence before resuming missing cases. The earlier acceptance tasks remain open.
+
+## December 14 host recovery in 8.7.6
+
+[Recovery and website verification](VALIDATION-20261214-HOST-RECOVERY.md) covers the candidate at `33f8d9ba`. New direct runs rotate among hosts, recheck returning Ollama models and preserve missed work. The paired public site now serves 14 verified, resumable installers for LocalGPT 8.6.7 and PublisherStudio 5.3.3.
+
+At 09:43:23 UTC the installed run had 26,510 finals of 56,800, including 14,424 correct and 18 operational failures. The Mac had 8,634 unstarted and one in progress. The PC reported all 61 requested models but its 21,655 cases follow the local models in this older run. A private copy passed full receipt readback and independent replay. Preserve newer results in the live directory and reconcile the terminal report before any continuation.
+
+Next apply the [independent worksheet checks](VALIDATION-20261214-LEDGER-REFERENCES.md) prospectively to fresh families under the approved comparison conditions. Keep the separate model, adapter and paired measurements and the [remaining work](#next-actions) open.
+
 ## December 14 reviewed PEFT adapters in 8.7.5
 
 [Supervised PEFT comparison](VALIDATION-20261214-PEFT-REVIEW.md) now supports a single local adapter or a compatible pair on a pinned Qwen2 checkpoint. The compiled panel and worker passed token review, one-shot consent, stale selection and template rejection, queue and reader protection, cancellation, rollback and reapplication. The base, first and paired answers matched independent CPU generation on the fixed fixture prompt. Pairing cost one correct answer on one synthetic task. All three selections scored zero of three on separate ascending-digit prompts. No general improvement was established. The installed model check read the configuration, tokenizer and tensor headers only.

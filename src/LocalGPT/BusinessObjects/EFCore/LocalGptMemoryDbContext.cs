@@ -708,6 +708,7 @@ namespace LocalGPT.BusinessObjects.EFCore
             modelBuilder.Entity<HardwarePerformancePreset>(entity =>
             {
                 entity.ToTable("HardwarePerformancePresets");
+                entity.Property(item => item.ThinkingSettingsJson).HasColumnType("TEXT");
                 entity.HasKey(item => item.Id);
                 entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
                 entity.Property(item => item.Description).HasMaxLength(1000).IsRequired();

@@ -183,7 +183,11 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             : BuildTasks(new ProviderModelBenchmarkRequest { TaskDefinitions = scenarioTasks.ToList() }).ToList();
         var maximumTaskAttemptsPerProfile = tasks.Sum(task =>
             (long)Math.Min(maximumSubjectAttempts, repetitionRecoveryAttempts + (task.EnforceRoleExecution ? 2 : 1)));
-        var maximumMeasurementCalls = (long)targets.Count * maxProfiles * maximumTaskAttemptsPerProfile;
+        var plannedProfiles = targets.ToDictionary(target => target.SelectionKey,
+            target => BuildProfiles(target, request, maxProfiles, maximumContext, maximumOutput),
+            StringComparer.OrdinalIgnoreCase);
+        var largestPlan = plannedProfiles.Values.Max(points => points.Count);
+        var maximumMeasurementCalls = plannedProfiles.Values.Sum(points => (long)points.Count) * maximumTaskAttemptsPerProfile;
         var maximumReviewCalls = request.IncludeCouncilReview
             ? (long)targets.Count * Math.Max(0, request.MaxCouncilReviewers)
             : 0L;
@@ -202,7 +206,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
         var initialTranscript = $"""
             ## Direct-provider benchmark
 
-            _Run `{report.RunId:N}` started with {targets.Count} target model(s), up to {maxProfiles} profile(s) per model and {tasks.Count} deterministic task(s) per profile._
+            _Run `{report.RunId:N}` started with {targets.Count} target model(s), up to {largestPlan} profile(s) per model and {tasks.Count} deterministic task(s) per profile._
 
             The benchmark is provider-qualified: every request stays bound to its selected provider endpoint and model identity. Automatic DXFunctions are disabled during measurements so tool negotiation cannot distort latency or quality results.
 
@@ -220,7 +224,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             "Started Provider Benchmark Council run {RunId} for {TargetCount} target(s), {ProfileLimit} profile(s) and {TaskCount} task(s); standalone live session ownership is {OwnLiveSession}.",
             report.RunId,
             targets.Count,
-            maxProfiles,
+            largestPlan,
             tasks.Count,
             request.OwnLiveSession);
         using var runCts = request.OwnLiveSession
@@ -255,9 +259,6 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             if (request.OwnLiveSession && request.LiveSessionStarted is { } notifyStarted)
                 await notifyStarted(report.RunId).ConfigureAwait(false);
 
-            var plannedProfiles = targets.ToDictionary(target => target.SelectionKey,
-                target => BuildProfiles(target, request, maxProfiles, maximumContext, maximumOutput),
-                StringComparer.OrdinalIgnoreCase);
             if (request.CollectEvidence is null)
                 await PersistPlanAsync(report, tasks, plannedProfiles, runToken).ConfigureAwait(false);
 
@@ -307,8 +308,10 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                         var profileResult = new ProviderModelBenchmarkProfileResult
                         {
                             ProfileName = profile.Name,
+                            HardwareProfileName = profile.HardwareProfileName,
                             ContextTokens = profile.ContextTokens,
                             OutputTokens = profile.OutputTokens,
+                            ThinkingEffort = profile.ThinkingEffort,
                             OllamaNumGpu = profile.OllamaNumGpu
                         };
                         targetResult.Profiles.Add(profileResult);
@@ -437,6 +440,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                         ProfileName = best.ProfileName,
                         ContextTokens = context,
                         OutputTokens = output,
+                        ThinkingEffort = best.ThinkingEffort,
                         OllamaNumGpu = best.OllamaNumGpu,
                         EmpiricalScore = best.Score,
                         IndependentReviewScore = independentScore,

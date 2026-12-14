@@ -46,6 +46,17 @@ Mixed-provider Councils can combine multiple Ollama hosts, LM Studio or another 
 
 A provider host is identified by provider kind and normalized endpoint. Adding a second Ollama does not replace the first: the existing primary remains the default and the new endpoint becomes an additional host unless the user explicitly promotes it. On refresh/run preflight, stale provider-qualified selections are deselected or rejected with their exact endpoint; LocalGPT never substitutes a same-name model from another host.
 
+## Compare thinking effort on the model card
+
+Open **Chat configuration → Provider → Individual model properties and benchmarking**. On a reachable Ollama model, choose **Actions → Benchmark**. LocalGPT reads [the model’s thinking values](https://docs.ollama.com/capabilities/thinking) from the selected host. Some models offer a switch, others offer named levels. If there are no usable values, the extra control stays hidden.
+
+1. Leave **Current behavior** selected for an ordinary run. Choose one supported value to test it across the hardware settings, or choose **Compare all supported values**.
+2. Start small. Two hardware settings, three levels and two tasks give twelve initial measurements. Retries and optional independent reviews can add calls. A comparison disables early stopping so each level gets the same tasks.
+3. Choose **Run bounded benchmark**. Expand the scored profiles to compare quality, speed and individual answers. The result depends on the tasks, the selected host and the model revision. Higher effort can cost more time or leave less room for a visible answer.
+4. A successful recommendation creates a performance preset. Review it under **AI Council → Hardware spooler and per-model CPU/GPU roads → Performance preset**. Select the preset to use it with matching Council members. The saved setting follows the provider, endpoint and model, and checks the recorded revision when available. Run another benchmark after replacing a model or changing hardware.
+
+The separate **Benchmark Council** panel still handles multi-model assessments. Effort comparisons on a model card leave existing NUTS plans and saved cases alone.
+
 ## Benchmark Council
 
 A bounded benchmark measures one or more selected routes using deterministic tasks and explicit limits for context, output, count, and timeout. Other selected models can review the recommendation; when no independent reviewer is available, a bounded self-review may be used.

@@ -49,6 +49,29 @@ public sealed class HardwarePerformancePreset
     [Required, Column(TypeName = "TEXT")]
     public string ModelRoutesJson { get; set; } = "[]";
 
+    /// <summary>Optional local-only thinking measurements. Historic profiles leave this unset.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ThinkingSettingsJson { get; set; }
+
+    /// <summary>Returns the approved setting only for the measured route and, when known, the same revision.</summary>
+    internal OllamaThinkingChoice? EffortFor(ProviderModelReference model)
+    {
+        if (IsArchived || !IsUserApproved || model.ProviderKind != ProviderModelKinds.Ollama ||
+            string.IsNullOrEmpty(ThinkingSettingsJson)) return null;
+        // A damaged or ambiguous local override must not prevent ordinary Council participation.
+        HardwareThinkingSetting?[]? settings;
+        try
+        {
+            settings = System.Text.Json.JsonSerializer.Deserialize<HardwareThinkingSetting?[]>(ThinkingSettingsJson);
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+        if (settings is null) return null;
+        var key = model.SelectionKey;
+        var matches = settings.Where(item => item?.SelectionKey == key).Take(2).ToArray();
+        return matches is [{ Effort: { } choice } match] &&
+            (string.IsNullOrEmpty(match.RevisionDigest) || match.RevisionDigest == model.RevisionDigest) ? choice : null;
+    }
+
     /// <summary>Gets or sets the session-wide hardware load used when a route does not own an override.</summary>
     /// <value>The resource load percent value exposed by <see cref="HardwarePerformancePreset"/>.</value>
     public int ResourceLoadPercent { get; set; } = 100;

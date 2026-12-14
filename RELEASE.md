@@ -1,9 +1,9 @@
-# LocalGPT 8.7.6 test candidate
+# LocalGPT 8.7.7 test candidate
 
-New direct NUTS runs alternate models across hosts. When a connection drops, LocalGPT checks the original Ollama model and revision before continuing with unstarted cases. Recorded failures remain available for separate review.
+[Compare thinking effort](docs/guide/chat-and-council.md#compare-thinking-effort-on-the-model-card) on an Ollama model card. Choose one advertised level or measure every level against the same tasks. The resulting hardware preset keeps the selected effort alongside token and GPU settings.
 
-[Compare PEFT adapters locally](docs/guide/learning-exchange.md#compare-peft-adapters-on-cpu) on a compatible Qwen2 checkpoint. Review one or two packages, confirm a single CPU comparison and check both answers. The test unloads the model and leaves your chat and Council settings unchanged.
+The shared site adds walkthroughs of the chat controls, ASCII terminal, hardware profiles and linked PublisherStudio workflows. Videos show website export, tab recording and conversion.
 
-Shared website 1.3.1 adds verified direct downloads for both products, an Impressum link and the DocFX paw cursor. The running benchmark continues on its original application.
+[Changes](maintenance/changelogs/CHANGELOG-v8.7.7.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.7.6.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Plesk Git and SFTP](docs/guide/managed-ssh.md) · [Resume direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
+Release text written and contributed by Codex.

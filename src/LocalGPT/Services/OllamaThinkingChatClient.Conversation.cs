@@ -82,7 +82,16 @@ public sealed partial class OllamaThinkingChatClient
             var modelDetails = await councilRuntime.ResolveOllamaModelDetailsAsync(http, model, logger, cancellationToken).ConfigureAwait(false);
             if (modelDetails?.SupportsCompletion == false)
                 return (null, $"Ollama reports {string.Join(", ", modelDetails.Capabilities)} capability. {model} does not support chat");
-            if (think == true && modelDetails?.Capabilities.Contains("thinking", StringComparer.OrdinalIgnoreCase) == true &&
+            OllamaThinkingChoice? effort = null;
+            if (options?.AdditionalProperties?.TryGetValue(OllamaThinkingChoice.Option, out var selection) == true &&
+                selection is OllamaThinkingChoice choice)
+            {
+                if (modelDetails?.Efforts.Contains(choice) != true)
+                    throw new InvalidOperationException("The selected thinking effort is unavailable on the current model.");
+                effort = choice;
+                think = choice.Enabled ?? true;
+            }
+            if (effort is null && think == true && modelDetails?.Capabilities.Contains("thinking", StringComparer.OrdinalIgnoreCase) == true &&
                 options?.AdditionalProperties?.TryGetValue(PreferVisibleAnswerOption, out var preferVisibleAnswer) == true &&
                 preferVisibleAnswer is true)
             {
@@ -154,7 +163,7 @@ public sealed partial class OllamaThinkingChatClient
             if (fitContextToRequest && budget.PromptExceedsMaximum && budget.NumCtx is not null)
             {
                 var (fitted, thinkingTokens) = councilRuntime.FitOllamaRequestOutput(budget, requestedOutput, think == true, model, logger);
-                if (fitted.NumPredict != budget.NumPredict && think == true && thinkingTokens == 0)
+                if (effort is null && fitted.NumPredict != budget.NumPredict && think == true && thinkingTokens == 0)
                     think = false;
                 budget = fitted;
             }
@@ -173,7 +182,8 @@ public sealed partial class OllamaThinkingChatClient
                 ProjectContext = contextDelivery,
                 Model = model,
                 Stream = stream,
-                Think = think,
+                Think = effort is null ? think : null,
+                Effort = effort,
                 KeepAlive = keepAlive,
                 Messages = requestMessages,
                 Tools = tools,

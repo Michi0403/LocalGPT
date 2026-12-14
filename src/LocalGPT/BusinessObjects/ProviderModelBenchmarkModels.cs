@@ -69,6 +69,9 @@ public sealed class ProviderModelBenchmarkRequest
     /// </summary>
     /// <value>The targets value exposed by <see cref="ProviderModelBenchmarkRequest"/>.</value>
     public List<ProviderModelReference> Targets { get; set; } = [];
+
+    /// <summary>Explicit settings selected in a single model card. Empty keeps the original benchmark plan.</summary>
+    public OllamaThinkingChoice[] ThinkingChoices { get; set; } = [];
     /// <summary>
     /// Gets or sets the council reviewers collection maintained or exposed by this provider model benchmark instance for downstream processing.
     /// </summary>
@@ -437,6 +440,13 @@ public sealed class ProviderModelBenchmarkTargetResult
 /// </summary>
 public sealed class ProviderModelBenchmarkProfileResult
 {
+    /// <summary>Original hardware tier when the evidence name includes a thinking setting.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HardwareProfileName { get; set; }
+
+    /// <summary>Exact advertised thinking value requested for every subject task in this profile.</summary>
+    public OllamaThinkingChoice? ThinkingEffort { get; set; }
+
     /// <summary>
     /// Gets or sets the profile name value that forms part of the provider model benchmark profile state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -825,6 +835,9 @@ public enum ProviderBenchmarkReviewDisposition
 /// </summary>
 public sealed class ProviderModelBenchmarkRecommendation
 {
+    /// <summary>Thinking effort used by the winning measured profile.</summary>
+    public OllamaThinkingChoice? ThinkingEffort { get; set; }
+
     /// <summary>
     /// Gets or sets the profile name value that forms part of the provider model benchmark recommendation state consumed or produced by the surrounding workflow.
     /// </summary>

@@ -14,6 +14,7 @@ foreach (var (lane, stream) in new[] {
     ("tagged", true), ("thinking", true)
 })
 {
+    foreach (var effort in new OllamaThinkingChoice?[] { null, new(false, null), new(true, null), new(null, "medium") })
     foreach (var enabled in new[] { false, true })
     {
         var policy = Stub.Create<ILocalGptRuntimePolicyDataService>((method, _) => method.Name switch
@@ -49,6 +50,11 @@ foreach (var (lane, stream) in new[] {
 
         ChatMessage[] messages = [new(ChatRole.User, "Give the synthetic status.")];
         var options = new ChatOptions { MaxOutputTokens = 128 };
+        if (effort is not null)
+        {
+            options.AdditionalProperties = new AdditionalPropertiesDictionary { ["LocalGPT.OllamaThinkingChoice"] = effort };
+            provider.ExpectedEffort = effort;
+        }
         var presented = new StringBuilder();
         if (stream)
         {
@@ -61,12 +67,12 @@ foreach (var (lane, stream) in new[] {
         }
 
         var expectedText = enabled ? FixtureTransport.FollowUp : provider.InitialText;
-        var passed = provider.ChatRequests == (enabled ? 2 : 1)
+        var passed = provider.CorrectThinking && provider.ChatRequests == (enabled ? 2 : 1)
             && registry.Invocations == (enabled ? 1 : 0)
             && provider.FirstRequestAdvertisedTools == enabled
             && (enabled || recovery.Calls == 0)
             && presented.ToString().Contains(expectedText, StringComparison.Ordinal);
-        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {lane,-8} stream={stream,-5} enabled={enabled,-5} "
+        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {lane,-8} stream={stream,-5} enabled={enabled,-5} effort={effort?.Label ?? "default"} "
             + $"requests={provider.ChatRequests} dispatches={registry.Invocations} recoveries={recovery.Calls} visible={presented.ToString().Contains(expectedText, StringComparison.Ordinal)}");
         if (!passed)
             failures++;
@@ -164,17 +170,24 @@ sealed class FixtureTransport(string lane) : HttpMessageHandler
         "thinking" => Tagged,
         _ => throw new InvalidOperationException(lane)
     };
+    public OllamaThinkingChoice? ExpectedEffort { get; set; }
+    public bool CorrectThinking { get; private set; } = true;
     private static string Tagged => "<localgpt-dx-call>" + Proposal + "</localgpt-dx-call>";
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/api/show")
-            return Json("""{"capabilities":["completion","tools"]}""");
+            return Json("""{"capabilities":["completion","tools","thinking"],"thinking":{"values":[false,true,"medium"]}}""");
         if (path != "/api/chat")
             throw new InvalidOperationException("Unexpected fake provider route.");
         ChatRequests++;
         using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+        if (ExpectedEffort is { } expected)
+        {
+            var literal = expected.Level is { } level ? JsonSerializer.Serialize(level) : JsonSerializer.Serialize(expected.Enabled);
+            CorrectThinking &= body.RootElement.TryGetProperty("think", out var think) && think.GetRawText() == literal;
+        }
         if (ChatRequests == 1)
             FirstRequestAdvertisedTools = body.RootElement.TryGetProperty("tools", out var advertised) &&
                 advertised.ValueKind == JsonValueKind.Array && advertised.GetArrayLength() > 0;

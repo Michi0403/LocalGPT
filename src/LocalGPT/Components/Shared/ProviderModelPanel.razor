@@ -81,7 +81,7 @@
                 <DxButton
                         role="menuitem"
                         CssClass="btn btn-sm btn-outline-secondary" Enabled="@(!(!Model.SupportsBenchmark || isBusy))"
-                        Click="ToggleBenchmark"
+                        Click="ToggleBenchmarkAsync"
                         aria-expanded="@showBenchmark"
                         aria-controls="@BenchmarkId">@(showBenchmark ? T("Hide benchmark") : T("Benchmark"))</DxButton>
             </div>
@@ -182,6 +182,17 @@
                  class="provider-model-benchmark"
                  aria-label="@($"Benchmark configuration for {Model.DisplayName}")">
             <div class="benchmark-config-grid">
+                @if (offeredEfforts.Length > 0)
+                {
+                    <label>
+                        <span>@T("Thinking effort")</span>
+                        <DxComboBox Data="@thinkingOptions" @bind-Value="thinkingSelection" Enabled="@(!isBusy)" />
+                        @if (thinkingSelection == CompareThinking)
+                        {
+                            <small>Each hardware setting runs @offeredEfforts.Length times, once per value. Early stopping is off. A successful benchmark saves a preset for review.</small>
+                        }
+                    </label>
+                }
                 <label>
                     <span>Profile plan</span>
                     <DxComboBox Data="@BenchmarkProfileModeOptions"
@@ -204,7 +215,7 @@
                 <BoundedNumberEditor Label="Maximum context" Min="@Catalog.MinContextTokens" Max="@Catalog.MaxContextTokens" Step="1024" Value="@maximumContext" ValueChanged="OnMaximumContextChanged" />
                 <BoundedNumberEditor Label="Maximum output" Min="128" Max="@Catalog.MaxOutputTokens" Step="128" Value="@maximumOutput" ValueChanged="OnMaximumOutputChanged" />
                 <label class="benchmark-check localgpt-check-row"><DxCheckBox @bind-Checked="includeCouncilReview" CssClass="localgpt-check" /> <span>@T("Council review")</span></label>
-                <label class="benchmark-check localgpt-check-row"><DxCheckBox @bind-Checked="stopWhenImprovementStalls" CssClass="localgpt-check" /> <span>Allow early stop</span></label>
+                <label class="benchmark-check localgpt-check-row"><DxCheckBox Enabled="@(thinkingSelection != CompareThinking)" @bind-Checked="stopWhenImprovementStalls" CssClass="localgpt-check" /> <span>Allow early stop</span></label>
                 @if (profileMode == ProviderModelBenchmarkProfileMode.Adaptive)
                 {
                     <label class="benchmark-check localgpt-check-row"><DxCheckBox @bind-Checked="includeCpuSafeControl" CssClass="localgpt-check" /> <span>CPU-safe control</span></label>
@@ -569,19 +580,41 @@
             throw;
         }
     }
-    /// <summary>
-    /// Performs toggle benchmark for <see cref="ProviderModelPanel"/>, keeping the operation consistent with the state and invariants of the surrounding provider model panel workflow.
-    /// </summary>
-    void ToggleBenchmark()
+
+    private const string StandardThinking = "Current behavior";
+    private const string CompareThinking = "Compare all supported values";
+    private string thinkingSelection = StandardThinking;
+    private string[] thinkingOptions = [];
+    private OllamaThinkingChoice[] offeredEfforts = [];
+    private CancellationTokenSource? capabilityProbe;
+
+    /// <summary>Probe only the open model card. Keep the existing default until the user picks a value.</summary>
+    private async Task ToggleBenchmarkAsync()
     {
         try
         {
             showBenchmark = !showBenchmark;
+            capabilityProbe?.Cancel();
+            capabilityProbe?.Dispose();
+            capabilityProbe = null;
+            offeredEfforts = [];
+            thinkingSelection = StandardThinking;
+            if (!showBenchmark || Model.ProviderKind != ProviderModelKinds.Ollama) return;
+            var subject = Model;
+            capabilityProbe = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var token = capabilityProbe.Token;
+            await ProviderModels.InspectSelectedModelCapabilitiesAsync([subject], token);
+            if (token.IsCancellationRequested || subject.SelectionKey != Model.SelectionKey) return;
+            offeredEfforts = subject.ThinkingChoices;
+            thinkingOptions = [StandardThinking, .. offeredEfforts.Select(choice => choice.Label),
+                .. offeredEfforts.Length > 1 ? new[] { CompareThinking } : Array.Empty<string>()];
         }
-        catch (Exception __componentMethodException)
+        catch (OperationCanceledException) { Logger.LogDebug("Model capability refresh canceled."); }
+        catch (Exception ex)
         {
-            Logger.LogError(__componentMethodException, "Component method ProviderModelPanel.ToggleBenchmark failed.");
-            throw;
+            offeredEfforts = [];
+            thinkingSelection = StandardThinking;
+            Logger.LogWarning("Model capability refresh failed ({Kind}).", ex.GetType().Name);
         }
     }
 
@@ -604,13 +637,15 @@
             {
                 RunId = activeRunId.Value,
                 Targets = [Model],
+                ThinkingChoices = thinkingSelection == CompareThinking ? offeredEfforts :
+                    offeredEfforts.Where(choice => choice.Label == thinkingSelection).ToArray(),
                 CouncilReviewers = CouncilModels.ToList(),
                 MaxProfilesPerModel = Math.Max(1, maxProfiles),
                 ProfileMode = profileMode,
                 MinimumContextTokens = minimumContext,
                 MinimumOutputTokens = minimumOutput,
                 IncludeCpuSafeControl = includeCpuSafeControl,
-                StopWhenImprovementStalls = stopWhenImprovementStalls,
+                StopWhenImprovementStalls = thinkingSelection != CompareThinking && stopWhenImprovementStalls,
                 MaxTasks = maxTasks,
                 MaxCouncilReviewers = 3,
                 MaxSecondsPerCall = maxSeconds,
@@ -757,8 +792,10 @@
     {
         try
         {
-        benchmarkCts?.Cancel();
-        benchmarkCts?.Dispose();
+            capabilityProbe?.Cancel();
+            capabilityProbe?.Dispose();
+            benchmarkCts?.Cancel();
+            benchmarkCts?.Dispose();
     
         }
         catch (Exception __componentMethodException)

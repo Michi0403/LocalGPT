@@ -85,6 +85,10 @@ public sealed class ProviderModelReference
     /// <summary>Provider-advertised capabilities. An empty list means the provider has not classified the model.</summary>
     public string[] Capabilities { get; set; } = [];
 
+    /// <summary>Thinking controls discovered on the current Ollama endpoint.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public OllamaThinkingChoice[] ThinkingChoices { get; set; } = [];
+
     /// <summary>Size in bytes of the provider's model files when reported.</summary>
     public long? DownloadSizeBytes { get; set; }
 

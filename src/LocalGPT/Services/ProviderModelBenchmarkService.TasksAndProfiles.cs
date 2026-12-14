@@ -87,6 +87,21 @@ namespace LocalGPT.Services
                 profiles.Add(new BenchmarkProfile(name, context, output, numGpu));
             }
 
+            List<BenchmarkProfile> WithThinkingChoices(List<BenchmarkProfile> points)
+            {
+                if (request.ThinkingChoices.Length == 0) return points;
+                if (request.Targets.Count != 1 || request.NutsScenario is not null ||
+                    model.ProviderKind != ProviderModelKinds.Ollama || request.ThinkingChoices.Length > 16 ||
+                    request.ThinkingChoices.Any(choice => !model.ThinkingChoices.Contains(choice)))
+                    throw new InvalidOperationException("Refresh the model card and select a supported thinking effort.");
+                return points.SelectMany(point => request.ThinkingChoices.Distinct().Select(choice => point with
+                {
+                    HardwareProfileName = point.Name,
+                    Name = $"{point.Name} · think {choice.Label}",
+                    ThinkingEffort = choice
+                })).ToList();
+            }
+
             if (request.ProfileMode == ProviderModelBenchmarkProfileMode.EvenlySpaced)
             {
                 var minimumContext = minimumContextBound;
@@ -109,7 +124,7 @@ namespace LocalGPT.Services
                     Add(string.IsNullOrWhiteSpace(configuredName) ? $"Even step {index + 1}/{steps}" : configuredName, context, output);
                 }
 
-                return profiles;
+                return WithThinkingChoices(profiles);
             }
 
             Add("Low latency", minimumContextBound, Math.Max(minimumOutputBound, Math.Min(256, maximumOutput)));
@@ -122,7 +137,7 @@ namespace LocalGPT.Services
             Add("Quality", Math.Max(minimumContextBound, Math.Min(8192, maximumContext)), Math.Max(minimumOutputBound, Math.Min(768, maximumOutput)));
             Add("Maximum bounded", maximumContext, maximumOutput);
 
-            return profiles.Take(profileCount).ToList();
+            return WithThinkingChoices(profiles.Take(profileCount).ToList());
 
     }
     catch (Exception __serviceMethodException)

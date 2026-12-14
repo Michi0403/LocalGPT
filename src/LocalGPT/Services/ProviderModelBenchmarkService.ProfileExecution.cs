@@ -132,7 +132,13 @@ namespace LocalGPT.Services
                             throw new IOException("Cannot record the benchmark attempt before dispatch.");
                         await using var updates = client.GetStreamingResponseAsync(
                             messages,
-                            new ChatOptions { MaxOutputTokens = profile.OutputTokens, Temperature = 0f },
+                            new ChatOptions
+                            {
+                                MaxOutputTokens = profile.OutputTokens,
+                                Temperature = 0f,
+                                AdditionalProperties = profile.ThinkingEffort is { } choice
+                                    ? new AdditionalPropertiesDictionary { [OllamaThinkingChoice.Option] = choice } : null
+                            },
                             attemptCts.Token).GetAsyncEnumerator(attemptCts.Token);
                         var next = updates.MoveNextAsync();
                         while (await next.ConfigureAwait(false))

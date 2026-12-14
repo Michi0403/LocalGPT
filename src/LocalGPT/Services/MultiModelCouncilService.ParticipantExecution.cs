@@ -135,6 +135,7 @@ namespace LocalGPT.Services
 
                 try
                 {
+                    OllamaThinkingChoice? effort = null;
                     if (useRunConfiguration && councilRunId is Guid activeRunId)
                     {
                         runtimeLease = await runConfigurations
@@ -171,6 +172,13 @@ namespace LocalGPT.Services
                         maxContextTokens = executionPlan.EffectiveMaxContextTokens;
                         ollamaNumGpu = executionPlan.OllamaNumGpu;
                         var currentRunConfiguration = runConfigurations.Get(activeRunId);
+                        if (!preferVisibleAnswer && providerModel.ProviderKind == ProviderModelKinds.Ollama &&
+                            performancePresets is not null && currentRunConfiguration?.HardwarePerformancePresetId is Guid presetId &&
+                            currentRunConfiguration.Revision == runtimeLease.Revision)
+                        {
+                            var preset = await performancePresets.GetPresetAsync(presetId, cancellationToken).ConfigureAwait(false);
+                            effort = preset?.EffortFor(providerModel);
+                        }
                         if (currentRunConfiguration is { IsRunning: true })
                             modelTimeoutSeconds = Math.Clamp(currentRunConfiguration.ModelTimeoutSeconds, runtimePolicy.GetJson<CouncilExecutionRuntimeParameters>("CouncilExecutionRuntimeParametersJson").MinimumModelTimeoutSeconds, runtimePolicy.GetJson<CouncilExecutionRuntimeParameters>("CouncilExecutionRuntimeParametersJson").MaximumModelTimeoutSeconds);
                         var accelerationSummary = providerModel.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase)
@@ -364,7 +372,10 @@ namespace LocalGPT.Services
                                         {
                                             [OllamaThinkingChatClient.PreferVisibleAnswerOption] = true
                                         }
-                                        : null
+                                        : effort is null ? null : new AdditionalPropertiesDictionary
+                                        {
+                                            [OllamaThinkingChoice.Option] = effort
+                                        }
                                 },
                                 streamCts.Token).WithCancellation(streamCts.Token).ConfigureAwait(false))
                             {

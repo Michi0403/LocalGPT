@@ -25,9 +25,25 @@ public sealed class OllamaChatRequest
     /// Gets or sets whether Ollama should return provider-supplied thinking/reasoning when the selected model supports it.
     /// </summary>
     /// <value>The optional thinking request flag exposed by <see cref="OllamaChatRequest"/>.</value>
+    [JsonIgnore]
+    public bool? Think { get; set; }
+
+    /// <summary>Explicitly requested, capability-verified control. Compatibility retries must not drop it.</summary>
+    [JsonIgnore]
+    internal OllamaThinkingChoice? Effort { get; set; }
+
+    /// <summary>Ollama accepts either a Boolean switch or an exact named level.</summary>
     [JsonPropertyName("think")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? Think { get; set; }
+    public JsonElement? WireThink
+    {
+        get => Effort?.Value ?? (Think.HasValue ? JsonSerializer.SerializeToElement(Think.Value) : null);
+        set
+        {
+            Think = value?.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.Value.GetBoolean() : null;
+            Effort = value?.ValueKind == JsonValueKind.String ? new(null, value.Value.GetString()) : null;
+        }
+    }
     /// <summary>
     /// Gets or sets the keep alive value that forms part of the Ollama chat state consumed or produced by the surrounding workflow.
     /// </summary>

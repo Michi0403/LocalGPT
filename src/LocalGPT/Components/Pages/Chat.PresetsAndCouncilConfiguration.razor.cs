@@ -209,6 +209,7 @@ namespace LocalGPT.Components.Pages
                 var preset = new HardwarePerformancePreset
                 {
                     Id = SelectedHardwarePerformancePreset?.Id ?? Guid.NewGuid(),
+                    ThinkingSettingsJson = SelectedHardwarePerformancePreset?.ThinkingSettingsJson,
                     Name = HardwarePerformancePresetName,
                     Description = EditingRunningCouncilConfiguration
                         ? $"Saved from running Council {ActiveCouncilRunShortId} hardware spooler settings."

@@ -678,10 +678,10 @@ public sealed class ProviderModelRuntimeService(
                 var first = route.First();
                 using var http = new HttpClient { BaseAddress = new Uri(NormalizeOllamaEndpoint(first.Endpoint)) };
                 var details = await councilRuntime.ResolveOllamaModelDetailsAsync(http, first.ModelName, logger, token).ConfigureAwait(false);
-                if (details?.SupportsCompletion is not bool supportsChat)
-                    return;
                 foreach (var model in route)
                 {
+                    model.ThinkingChoices = details?.Efforts ?? [];
+                    if (details?.SupportsCompletion is not bool supportsChat) continue;
                     model.Capabilities = details.Capabilities;
                     model.SupportsBenchmark = supportsChat;
                 }

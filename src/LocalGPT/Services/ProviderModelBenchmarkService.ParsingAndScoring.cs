@@ -347,6 +347,8 @@ namespace LocalGPT.Services
     /// <param name="OllamaNumGpu">Ollama num gpu value supplied to the provider model benchmark operation and used when producing its result.</param>
     private sealed record BenchmarkProfile(string Name, int ContextTokens, int OutputTokens, int? OllamaNumGpu)
     {
+        internal string? HardwareProfileName { get; init; }
+        internal OllamaThinkingChoice? ThinkingEffort { get; init; }
         internal bool IsContinuation { get; init; }
         internal DirectHost? Host { get; init; }
         internal string? PinnedRevision { get; init; }

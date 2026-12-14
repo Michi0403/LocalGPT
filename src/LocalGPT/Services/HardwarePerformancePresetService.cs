@@ -161,6 +161,7 @@ public sealed class HardwarePerformancePresetService(
             entity.Name = normalizedName;
             entity.Description = NormalizeBounded(preset.Description, 1000);
             entity.ModelRoutesJson = JsonSerializer.Serialize(routes);
+            entity.ThinkingSettingsJson = preset.ThinkingSettingsJson;
             entity.ResourceLoadPercent = roadConfiguration.NormalizeLoadPercent(preset.ResourceLoadPercent);
             entity.SourceRunId = preset.SourceRunId;
             entity.SourceKind = NormalizeBounded(string.IsNullOrWhiteSpace(preset.SourceKind) ? "Manual" : preset.SourceKind, 80);
@@ -211,6 +212,8 @@ public sealed class HardwarePerformancePresetService(
                 throw new InvalidOperationException("The benchmark report contains no successful recommendation to store.");
 
             var routes = successfulTargets.Select(BuildBenchmarkRoute).ToList();
+            var efforts = successfulTargets.Where(t => t.Recommendation.ThinkingEffort is not null)
+                .Select(t => new HardwareThinkingSetting(t.Model.SelectionKey, t.Model.RevisionDigest, t.Recommendation.ThinkingEffort!)).ToArray();
             var baseName = string.IsNullOrWhiteSpace(presetName)
                 ? $"Benchmark performance · {DateTimeOffset.Now:yyyy-MM-dd HHmmss}"
                 : presetName.Trim();
@@ -225,6 +228,7 @@ public sealed class HardwarePerformancePresetService(
                 ResourceLoadPercent = 100,
                 SourceRunId = report.RunId,
                 SourceKind = "ProviderBenchmark",
+                ThinkingSettingsJson = efforts.Length == 0 ? null : JsonSerializer.Serialize(efforts),
                 IsDefault = false,
                 IsUserApproved = true
             };
@@ -288,15 +292,17 @@ public sealed class HardwarePerformancePresetService(
                 // model from successful, already measured points at or below this tier's cap.
                 // Low prioritizes latency, Normal/High balance measured quality and speed,
                 // and Expert/Max prioritize answer quality for verifier/judge duties.
-                var routes = successfulTargets
+                var measurements = successfulTargets
                     .Select(item => new
                     {
                         item.Target,
                         item.Profiles,
                         Selected = SelectMeasuredTierProfile(item.Profiles, tier)
                     })
-                    .Where(item => item.Selected is not null)
-                    .Select(item => BuildBenchmarkTierRoute(
+                    .Where(item => item.Selected is not null).ToList();
+                var efforts = measurements.Where(m => m.Selected!.ThinkingEffort is not null)
+                    .Select(m => new HardwareThinkingSetting(m.Target.Model.SelectionKey, m.Target.Model.RevisionDigest, m.Selected!.ThinkingEffort!)).ToArray();
+                var routes = measurements.Select(item => BuildBenchmarkTierRoute(
                         item.Target,
                         item.Profiles,
                         item.Profiles.FindIndex(profile => ReferenceEquals(profile, item.Selected)),
@@ -318,6 +324,7 @@ public sealed class HardwarePerformancePresetService(
                     ResourceLoadPercent = 100,
                     SourceRunId = report.RunId,
                     SourceKind = $"ProviderBenchmark{tier}",
+                    ThinkingSettingsJson = efforts.Length == 0 ? null : JsonSerializer.Serialize(efforts),
                     IsDefault = false,
                     IsUserApproved = true
                 };
@@ -630,7 +637,7 @@ public sealed class HardwarePerformancePresetService(
                 return null;
             var eligibleTierNames = tiers.Take(tierIndex + 1).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var eligible = profiles.Where(profile =>
-                eligibleTierNames.Contains(profile.ProfileName) &&
+                eligibleTierNames.Contains(profile.HardwareProfileName ?? profile.ProfileName) &&
                 profile.Tasks.Count > 0 && profile.Tasks.Any(task => task.Succeeded));
             var successfulMeasurements = eligible.ToList();
             // Where a subject has completed the full suite, do not let a partial

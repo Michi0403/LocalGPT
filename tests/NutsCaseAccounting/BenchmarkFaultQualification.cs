@@ -26,6 +26,7 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
     public async Task VerifyAsync()
     {
         VerifyReviewerDiagnostics();
+        VerifyThinkingProfiles();
         await VerifyContinuationAsync();
         await VerifyHostRecoveryAsync();
         foreach (var (fault, failure, calls) in new[]
@@ -149,6 +150,71 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         var restored = await service.LoadStoredEvidenceAsync(id) ?? throw new InvalidDataException("Missing task archive.");
         return restored.UnlinkedTasks!.Single().Task;
+    }
+
+    private void VerifyThinkingProfiles()
+    {
+        var subject = new ProviderModelReference
+        {
+            ModelName = "effort-fixture", RevisionDigest = "v1",
+            ThinkingChoices = [new(null, "low"), new(null, "medium"), new(null, "high")]
+        };
+        var service = Service("host-return");
+        var request = new ProviderModelBenchmarkRequest
+        {
+            Targets = [subject], ProfileMode = ProviderModelBenchmarkProfileMode.EvenlySpaced, ProfileNames = ["Low", "High"]
+        };
+        var build = serviceType.GetMethod("BuildProfiles", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        object[] Points() => ((IEnumerable<object>)build.Invoke(service, [subject, request, 2, 8192, 512])!).ToArray();
+        if (Points().Length != 2) throw new InvalidDataException("A standard benchmark added thinking requests.");
+        request.ThinkingChoices = [.. subject.ThinkingChoices, subject.ThinkingChoices[0]];
+        var points = Points();
+        if (points.Length != 6 || points.Select(x => x.GetType().GetProperty("Name")!.GetValue(x)).Distinct().Count() != 6)
+            throw new InvalidDataException("Every distinct effort must run once per hardware point.");
+        var measurements = points.Select((point, index) => new ProviderModelBenchmarkProfileResult
+        {
+            ProfileName = (string)point.GetType().GetProperty("Name")!.GetValue(point)!,
+            HardwareProfileName = (string?)point.GetType().GetProperty("HardwareProfileName", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(point),
+            ThinkingEffort = (OllamaThinkingChoice?)point.GetType().GetProperty("ThinkingEffort", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(point),
+            AverageTotalMilliseconds = index + 1, Score = index, Tasks = [new() { Succeeded = true }]
+        }).ToList();
+        var calibration = new HardwarePerformancePresetService(null!, null!, null!, null!, NullLogger<HardwarePerformancePresetService>.Instance);
+        var selectTier = calibration.GetType().GetMethod("SelectMeasuredTierProfile", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        OllamaThinkingChoice? SelectedTier(string name) =>
+            (selectTier.Invoke(calibration, [measurements, name]) as ProviderModelBenchmarkProfileResult)?.ThinkingEffort;
+        if (SelectedTier("Low") != subject.ThinkingChoices[0] || SelectedTier("High") != subject.ThinkingChoices[2])
+            throw new InvalidDataException("Effort labels interfered with tier eligibility or measured ranking.");
+        request.ThinkingChoices = [new(true, null)];
+        try
+        {
+            Points();
+            throw new InvalidDataException("An unsupported effort was accepted.");
+        }
+        catch (TargetInvocationException error) when (error.InnerException is InvalidOperationException) { }
+
+        var chosen = subject.ThinkingChoices[1];
+        var preset = new HardwarePerformancePreset
+        {
+            ThinkingSettingsJson = JsonSerializer.Serialize(new[] { new HardwareThinkingSetting(subject.SelectionKey, subject.RevisionDigest, chosen) }),
+            IsUserApproved = false
+        };
+        var lookup = typeof(HardwarePerformancePreset).GetMethod("EffortFor", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        OllamaThinkingChoice? Selected() => (OllamaThinkingChoice?)lookup.Invoke(preset, [subject]);
+        if (Selected() != null) throw new InvalidDataException("Unapproved effort applied.");
+        preset.IsUserApproved = true;
+        if (Selected() != chosen) throw new InvalidDataException("Measured effort lost.");
+        subject.RevisionDigest = "v2";
+        if (Selected() != null) throw new InvalidDataException("Effort applied to another revision.");
+        subject.RevisionDigest = "v1";
+        preset.IsArchived = true;
+        if (Selected() != null) throw new InvalidDataException("Archived effort applied.");
+        preset.IsArchived = false;
+        subject.Endpoint = "http://127.0.0.1:12345";
+        if (Selected() != null) throw new InvalidDataException("Effort crossed a route boundary.");
+        subject.Endpoint = string.Empty;
+        preset.ThinkingSettingsJson = "[";
+        if (Selected() != null) throw new InvalidDataException("Corrupt effort applied.");
+        Console.WriteLine("PASS thinking effort comparison, deduplication, approval and revision checks");
     }
 
     private ProviderModelBenchmarkService Service(string fault)

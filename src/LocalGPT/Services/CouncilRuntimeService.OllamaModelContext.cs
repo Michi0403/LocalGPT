@@ -1,3 +1,4 @@
+using LocalGPT.BusinessObjects;
 using System.Net.Http.Json;
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -14,7 +15,26 @@ namespace LocalGPT.Services
 
         internal sealed record OllamaModelDetails(int? MaximumContextTokens, string[] Capabilities)
         {
+            internal OllamaThinkingChoice[] Efforts { get; init; } = [];
             public bool? SupportsCompletion => Capabilities.Length == 0 ? null : Capabilities.Contains("completion", StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Reads only bounded, unambiguous options reported by the selected model.</summary>
+        internal OllamaThinkingChoice[] ReadThinkingValues(JsonElement show)
+        {
+            if (!show.TryGetProperty("thinking", out var info) || info.ValueKind != JsonValueKind.Object ||
+                !info.TryGetProperty("values", out var values) || values.ValueKind != JsonValueKind.Array ||
+                values.GetArrayLength() is 0 or > 16) return [];
+            var choices = new List<OllamaThinkingChoice>();
+            foreach (var item in values.EnumerateArray())
+            {
+                if (item.ValueKind is JsonValueKind.False or JsonValueKind.True)
+                    choices.Add(new(item.GetBoolean(), null));
+                else if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 and <= 48 } level &&
+                    level.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
+                    choices.Add(new(null, level));
+            }
+            return choices.Any(option => option.Enabled != false) ? choices.Distinct().ToArray() : [];
         }
 
         private string ModelDetailsKey(Uri endpoint, string modelName) =>
@@ -92,7 +112,7 @@ namespace LocalGPT.Services
                     }
                 }
 
-                var details = new OllamaModelDetails(maximumContext, capabilities);
+                var details = new OllamaModelDetails(maximumContext, capabilities) { Efforts = ReadThinkingValues(root) };
                 ollamaModelDetails[cacheKey] = (details, DateTimeOffset.UtcNow.AddMinutes(10));
                 return details;
             }

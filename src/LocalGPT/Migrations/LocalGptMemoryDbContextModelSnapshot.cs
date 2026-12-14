@@ -886,6 +886,9 @@ namespace LocalGPT.Migrations
 
             modelBuilder.Entity("LocalGPT.BusinessObjects.HardwarePerformancePreset", b =>
                 {
+                    b.Property<string>("ThinkingSettingsJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
