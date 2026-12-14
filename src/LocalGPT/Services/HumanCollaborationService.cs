@@ -118,7 +118,7 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
             NotifyChanged();
     }
 
-    /// <summary>Reads the local inbox and the queue state of its pending Council reviews.</summary>
+    /// <summary>Reads the local inbox and the queue state of its pending and declined Council reviews.</summary>
     /// <param name="includeResolved">Value indicating whether include resolved should apply to this operation.</param>
     /// <param name="take">Take value supplied to the human collaboration operation and used when producing its result.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
@@ -142,10 +142,12 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                     {
                         Card = card,
                         HasAction = action != null,
-                        Waiting = action != null && action.CouncilRunId == card.CouncilRunId &&
+                        LinkedUnstarted = action != null && action.CouncilRunId == card.CouncilRunId &&
                             action.CorrelationId == card.CorrelationId && "dxai.function." + action.FunctionName == card.OperationKey &&
-                            action.Status == words.DeferredPendingApproval && action.AttemptCount == 0 &&
-                            action.LastAttemptAtUtc == null && action.CompletedAtUtc == null
+                            action.AttemptCount == 0 && action.LastAttemptAtUtc == null,
+                        Waiting = action != null && action.Status == words.DeferredPendingApproval && action.CompletedAtUtc == null,
+                        Closed = action != null && action.Status == words.DeferredDeclined &&
+                            action.ResultStatus == words.HumanStatusDeclined && action.CompletedAtUtc != null
                     })
                 .OrderBy(item => item.Card.Status == words.HumanStatusPending ? 0 : 1)
                 .ThenByDescending(item => item.Card.UpdatedAtUtc)
@@ -157,13 +159,18 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
             foreach (var row in rows)
             {
                 var card = row.Card;
-                if (card.Status == words.HumanStatusPending && card.RequestKind == words.HumanRequestApproval &&
+                if (card.RequestKind == words.HumanRequestApproval &&
                     card.CouncilRunId.HasValue && card.Source == nameof(DxAiFunctionRegistry) &&
                     (card.OperationKey == "dxai.function." + DeferredDxAiInvocationService.OrganicBrokerFunction ||
                         card.OperationKey == "dxai.function." + SourceReviewFunction))
                 {
-                    card.DeferredReview = !row.HasAction ? DeferredReviewState.Missing :
-                        row.Waiting ? DeferredReviewState.Waiting : DeferredReviewState.Inconsistent;
+                    if (card.Status == words.HumanStatusPending)
+                        card.DeferredReview = !row.HasAction ? DeferredReviewState.Missing :
+                            row.LinkedUnstarted && row.Waiting ? DeferredReviewState.Waiting : DeferredReviewState.Inconsistent;
+                    else if (card.Status == words.HumanStatusDeclined)
+                        card.DeferredReview = !row.HasAction ? DeferredReviewState.DeclinedMissing :
+                            row.LinkedUnstarted && row.Closed && card.ConsumedAtUtc == null ? DeferredReviewState.DeclinedUnstarted :
+                            DeferredReviewState.DeclinedOther;
                 }
                 requests.Add(card);
             }

@@ -224,6 +224,10 @@ An interruption can leave a review card without a queued action. Resubmitting th
 
 Declining a pending request closes its unstarted deferred action, even when the Council has stopped. A stale card cannot change that decision. To reconsider it, open the current saved decision and check the exact action before using **Save as approved**. This can dispatch work immediately. A decision change does not replay an execution that has already started. Inspect the build and delivery results separately.
 
+Under **Saved decisions**, a declined Council review distinguishes a missing action from one that closed without starting. A delayed matching action stays closed while the decline stands. If the record shows an earlier attempt or a mismatch, inspect the original result first.
+
+If another window saves a newer decision, an untouched form loads the current values. With unsaved edits, the panel keeps your draft visible and disables saving it over the new version. Copy any text you want to keep, choose **Discard edits and load current decision**, then review the new version before making changes.
+
 ## Checking a PublisherStudio workbook
 
 When requesting a typed workbook from PublisherStudio, check the selected editor, worksheet name, facts and calculations before approving delivery. LocalGPT records the expected worksheet digest and computes the result of each supported SUM from its numeric inputs. PublisherStudio creates and reopens the workbook. LocalGPT then opens the returned XLSX and compares its worksheet, cell addresses, types, values, formula ranges and cached results with the approved request.

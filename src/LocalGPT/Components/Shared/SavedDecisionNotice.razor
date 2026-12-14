@@ -1,0 +1,21 @@
+@inject ILogger<SavedDecisionNotice> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+@if (Notice is { } message)
+{
+    <p class="human-inbox-note" role="status" data-testid="saved-decision-queue">@message</p>
+}
+
+@code {
+    /// <summary>Local snapshot of the saved decision being viewed.</summary>
+    [Parameter, EditorRequired] public HumanCollaborationRequest Request { get; set; } = default!;
+
+    private string? Notice => Request.DeferredReview switch
+    {
+        DeferredReviewState.DeclinedMissing => "Declined with no action on file. A delayed action will stay closed unless you change the decision. An approval can apply later.",
+        DeferredReviewState.DeclinedUnstarted => "Closed without starting. Saving as approved can start this action immediately.",
+        DeferredReviewState.DeclinedOther => "Check the original action and its result before editing this decision. The queue does not show a matching, unstarted decline.",
+        _ => null
+    };
+}

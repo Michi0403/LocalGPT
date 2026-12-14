@@ -216,11 +216,12 @@
         <Template Context="formItemContext007">
         <div class="human-inbox-section">
                 <h3>Saved decisions</h3>
-                <p class="human-inbox-note">Saved decisions can be corrected later. Saving an edited approval clears its consumed timestamp and applies the new policy to the next exact matching call.</p>
+                <p class="human-inbox-note">Review the latest decision before changing it. Saving an approval clears its consumed timestamp and can start matching work immediately.</p>
                 @foreach (var request in ResolvedRequests.Take(20))
                 {
                     var editor = GetEditor(request);
-                    <details class="human-history-card">
+                    var stale = editor.DecisionVersion != request.DecisionVersion;
+                    <details @key="editor" class="human-history-card">
                         <summary>@request.Status · @request.Title</summary>
                         <dl>
                             <dt>Operation</dt><dd>@request.OperationKey</dd>
@@ -239,6 +240,12 @@
                                 <dt>Consumed</dt><dd>@consumedAt.ToLocalTime()</dd>
                             }
                         </dl>
+                        <SavedDecisionNotice Request="@request" />
+                        @if (stale)
+                        {
+                            <p role="alert">This decision changed elsewhere. Your unsaved edits below are for version @editor.DecisionVersion. Copy any text you want to keep before reloading.</p>
+                            <DxButton Enabled="@(!isBusy)" Click="(() => DiscardDraft(request.Id, editor))">Discard edits and load current decision</DxButton>
+                        }
                         @if (request.AllowFreeText || request.RequestKind != Vocabulary.Get().HumanRequestApproval)
                         {
                             <label>
@@ -271,13 +278,13 @@
                             </label>
                             }
                             <div class="human-decision-row">
-                                <DxButton CssClass="human-approve" Enabled="@(!isBusy)" Click="(() => ResolveAsync(request, true))">Save as approved</DxButton>
-                                <DxButton CssClass="human-decline" Enabled="@(!isBusy)" Click="(() => ResolveAsync(request, false))">Save as declined</DxButton>
+                                <DxButton CssClass="human-approve" Enabled="@(!isBusy && !stale)" Click="(() => ResolveAsync(request, editor, true))">Save as approved</DxButton>
+                                <DxButton CssClass="human-decline" Enabled="@(!isBusy && !stale)" Click="(() => ResolveAsync(request, editor, false))">Save as declined</DxButton>
                             </div>
                         }
                         else
                         {
-                            <DxButton CssClass="human-primary" Enabled="@(!isBusy)" Click="(() => ResolveAsync(request, null))">Save updated answer</DxButton>
+                            <DxButton CssClass="human-primary" Enabled="@(!isBusy && !stale)" Click="(() => ResolveAsync(request, editor, null))">Save updated answer</DxButton>
                         }
                     </details>
                 }
@@ -635,8 +642,6 @@
                         UpdatedBy = snapshot.Profile.UpdatedBy
                     };
                 }
-                foreach (var request in snapshot.Requests)
-                    editors.TryAdd(request.Id, CreateEditor(request));
                 StateHasChanged();
             }).ConfigureAwait(false);
         }
@@ -725,13 +730,18 @@
     /// Performs resolve for <see cref="HumanCollaborationInbox"/>, keeping the operation consistent with the state and invariants of the surrounding human collaboration inbox workflow.
     /// </summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
+    /// <param name="editor">The draft bound to the displayed decision version.</param>
     /// <param name="approved">Approved value supplied to the human collaboration inbox operation and used when producing its result.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
-    private async Task ResolveAsync(HumanCollaborationRequest request, bool? approved)
+    private async Task ResolveAsync(HumanCollaborationRequest request, HumanCollaborationRequestEditor editor, bool? approved)
     {
         try
         {
-        var editor = GetEditor(request);
+        if (!CanSaveDraft(request, editor))
+        {
+            statusText = "The decision changed. Review the current version before saving.";
+            return;
+        }
         await RunHumanUiOperationAsync("ResolveRequest", async () =>
         {
             var saved = await Collaboration.GetProfileAsync().ConfigureAwait(false);
@@ -755,13 +765,19 @@
                     editor.Reason,
                     editor.ReuseScope,
                     editor.ConsumeApproval,
-                    ExpectedDecisionVersion: request.DecisionVersion)).ConfigureAwait(false);
-            editors.Remove(request.Id);
-            statusText = resolved is null ? "The request no longer exists." : $"Decision saved as {resolved.Status}.";
-            if (approved == true && resolved is not null)
+                    ExpectedDecisionVersion: editor.DecisionVersion)).ConfigureAwait(false);
+            if (resolved is null)
+            {
+                statusText = "Nothing saved. The decision changed or the request is no longer available.";
+                Notifier.ShowInfo("HumanCollaborationToasts", statusText, "Review the current decision");
+                return;
+            }
+            await InvokeAsync(() => DiscardDraft(request.Id, editor));
+            statusText = $"Decision saved as {resolved.Status}.";
+            if (approved == true)
             {
                 QueueDeferredApprovedExecution(request.Id);
-                statusText += " Approved deferred function calls were queued without blocking this collaboration panel.";
+                statusText += " LocalGPT will check for matching deferred work.";
             }
             Notifier.ShowInfo("HumanCollaborationToasts", statusText, "Human decision saved");
         }).ConfigureAwait(false);
@@ -911,13 +927,13 @@
     {
         try
         {
-        if (!editors.TryGetValue(request.Id, out var editor))
-        {
-            editor = CreateEditor(request);
-            editors[request.Id] = editor;
-        }
-        return editor;
-    
+            if (!editors.TryGetValue(request.Id, out var editor) ||
+                (editor.DecisionVersion != request.DecisionVersion && !editor.HasEdits))
+            {
+                editor = CreateEditor(request);
+                editors[request.Id] = editor;
+            }
+            return editor;
         }
         catch (Exception __componentMethodException)
         {
@@ -935,11 +951,10 @@
     {
         try
         {
-            return new(
-        request.Status == Vocabulary.Get().HumanStatusPending ? request.PrefillText : request.UserResponse,
-        request.DecisionReason,
-        request.ApprovalReuseScope,
-        request.ConsumeApproval);
+            return new(request.UserResponse, request.DecisionReason, request.ApprovalReuseScope, request.ConsumeApproval)
+            {
+                DecisionVersion = request.DecisionVersion
+            };
         }
         catch (Exception __componentMethodException)
         {

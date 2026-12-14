@@ -14,6 +14,10 @@ public sealed class HumanCollaborationRequestEditor(
     HumanApprovalReuseScope reuseScope = HumanApprovalReuseScope.ExactRequestOnce,
     bool consumeApproval = true)
 {
+    private readonly (string, string, HumanApprovalReuseScope, bool) original = (response, reason, reuseScope, consumeApproval);
+    internal int DecisionVersion { get; init; }
+    internal bool HasEdits => (Response, Reason, ReuseScope, ConsumeApproval) != original;
+
     /// <summary>
     /// Gets or sets the response value that forms part of the human collaboration request editor state consumed or produced by the surrounding workflow.
     /// </summary>
