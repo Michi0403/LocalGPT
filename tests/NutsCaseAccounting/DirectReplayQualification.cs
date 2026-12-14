@@ -54,6 +54,19 @@ internal static class DirectReplayQualification
         MustReject(() => (sheet with { Items = [sheet.Items[0], sheet.Items[0]] }).Validate());
         MustReject(() => (sheet with { Items = [new("Pens", 7, -5, 1)] }).Validate());
         Console.WriteLine("Passed independent stock movement, label, formula, calibration and conflicting score controls.");
+
+        var balances = new StockBalanceReplay();
+        var incorrect = Example(3, 30, "B2:B2");
+        var saved = incorrect.GetRawText();
+        if (balances.Record(1, 0, sheet, Example(11, 27)) != new StockBalanceReplay.Outcome(false, true, 0) ||
+            balances.Record(1, 0, sheet, incorrect) != new StockBalanceReplay.Outcome(false, true, 3) ||
+            balances.Record(2, 0, sheet, Example("11", 27)) != new StockBalanceReplay.Outcome(true, false, 0) ||
+            balances.Record(2, 0, sheet, Example(3, 27, name: "Another")) != new StockBalanceReplay.Outcome(false, false, 1) ||
+            incorrect.GetRawText() != saved)
+            throw new InvalidDataException("Incorrect simulated balance review or mutating replay.");
+        MustReject(() => StockBalanceReplay.VerifyChanges(incorrect, Example(11, 27), ["B2", "B3"]));
+        MustReject(() => StockBalanceReplay.VerifyChanges(incorrect, Example(11, 27, name: "Another"), ["B2", "B3", "B4"]));
+        Console.WriteLine("Passed simulated balance review, correction scope, refusal, remaining errors and receipt immutability.");
     }
 
     private static void VerifyIn(string root)

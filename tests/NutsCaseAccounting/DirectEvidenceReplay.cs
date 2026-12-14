@@ -48,7 +48,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
     }
 
     public void Verify(string directory, string scenarioFile, string? planSha256 = null, string? stockLedgerFile = null,
-        Action<DirectContinuation>? continuation = null, PublicCouncilResults? publication = null)
+        Action<DirectContinuation>? continuation = null, PublicCouncilResults? publication = null, string? balanceLedgerSha256 = null)
     {
         if (continuation != null && string.IsNullOrEmpty(planSha256))
             throw new InvalidDataException("A recovery snapshot requires an independently pinned plan.");
@@ -61,7 +61,9 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         var context = JsonSerializer.SerializeToElement(new { });
         var score = typeof(NutsBenchmarkAssessment).GetMethod("AssessAnswer", methods)!
             .CreateDelegate<Func<string, IReadOnlyDictionary<string, JsonElement>, (bool Format, bool Correct)>>(assessment);
-        var ledger = stockLedgerFile is null ? null : Read<StockLedger>(stockLedgerFile);
+        if (balanceLedgerSha256 is not null && (stockLedgerFile is null || continuation is not null || publication is not null))
+            throw new InvalidDataException("Balance review requires an isolated, pinned calibration ledger.");
+        var ledger = stockLedgerFile is null ? null : Read<StockLedger>(stockLedgerFile, balanceLedgerSha256);
         if (ledger is not null && (string.IsNullOrEmpty(ledger.ScenarioSha256) || string.IsNullOrEmpty(planSha256)))
             throw new InvalidDataException("A stock diagnostic needs both the plan and scenario digests.");
         var scenario = Read<NutsBenchmarkScenario>(scenarioFile, ledger?.ScenarioSha256);
@@ -85,6 +87,9 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         var terminalFile = Path.Combine(directory, "report.json");
         var archive = File.Exists(terminalFile) ? Read<ProviderModelBenchmarkEvidenceArchive>(terminalFile) : null;
         var terminal = archive?.Report;
+        if (balanceLedgerSha256 is not null && terminal?.Disposition != ProviderBenchmarkRunDisposition.Completed)
+            throw new InvalidDataException("Balance review requires a completed calibration report.");
+        var balances = balanceLedgerSha256 is null ? null : new StockBalanceReplay();
         if (archive is not null && (archive.SchemaVersion != plan.SchemaVersion || terminal is null ||
             terminal.Disposition is not (ProviderBenchmarkRunDisposition.Completed or ProviderBenchmarkRunDisposition.Cancelled
                 or ProviderBenchmarkRunDisposition.Failed) ||
@@ -202,7 +207,9 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                         {
                             ready++;
                             if (correct) exactReady++;
-                            stock?.Record(i, (JsonElement)bound[2]!, correct);
+                            var workbook = (JsonElement)bound[2]!;
+                            stock?.Record(i, workbook, correct);
+                            balances?.Record(Array.IndexOf(endpoints, byProfile[profile]) + 1, i, ledger!.Cases[i], workbook);
                         }
                     }
                 }
@@ -249,6 +256,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         if (envelopes > 0)
             output.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
         stock?.Write(output);
+        balances?.Write(output);
         if (continuation != null)
         {
             var groups = profiles.Select((profile, index) =>
@@ -317,7 +325,8 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             // A self-consistent subset of a run could otherwise pass if its plan and terminal report both changed.
             if (!string.Equals(Convert.ToHexString(SHA256.HashData(stream)), expectedSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(typeof(T) == typeof(NutsBenchmarkScenario)
-                    ? "The scenario differs from the pinned SHA-256." : "The saved benchmark plan differs from the pinned SHA-256.");
+                    ? "The scenario differs from the pinned SHA-256." : typeof(T) == typeof(StockLedger)
+                        ? "The stock ledger differs from the pinned SHA-256." : "The saved benchmark plan differs from the pinned SHA-256.");
             stream.Position = 0;
         }
         return JsonSerializer.Deserialize<T>(stream, options) ?? throw new InvalidDataException("Empty evidence file.");

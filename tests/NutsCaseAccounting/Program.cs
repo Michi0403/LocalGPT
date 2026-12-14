@@ -34,6 +34,28 @@ if (args is ["--check-stock-revision", ..])
     return;
 }
 
+if (args is ["--check-stock-balances", var runFolder, var scenarioPath, "--plan-sha256", var planPin,
+    "--stock-ledger", var movementsPath, "--ledger-sha256", var ledgerPin])
+{
+    try
+    {
+        new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(runFolder), Path.GetFullPath(scenarioPath),
+            planPin, Path.GetFullPath(movementsPath), balanceLedgerSha256: ledgerPin);
+    }
+    catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
+    {
+        Console.Error.WriteLine(ex is InvalidDataException ? ex.Message : "Could not read the pinned calibration evidence.");
+        Environment.ExitCode = 2;
+    }
+    return;
+}
+if (args is ["--check-stock-balances", ..])
+{
+    Console.Error.WriteLine("Supply --check-stock-balances RUN_DIRECTORY SCENARIO_FILE --plan-sha256 DIGEST --stock-ledger LEDGER_FILE --ledger-sha256 DIGEST.");
+    Environment.ExitCode = 2;
+    return;
+}
+
 if (args is ["--replay-direct", ..])
 {
     if (args.Length != 3 && args is not [_, _, _, "--plan-sha256", _] and not [_, _, _, "--plan-sha256", _, "--stock-ledger", _])
