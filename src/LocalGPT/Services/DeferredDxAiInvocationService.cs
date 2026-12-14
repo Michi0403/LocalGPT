@@ -13,6 +13,7 @@ namespace LocalGPT.Services;
 /// <param name="dbContextFactory">Local gpt memory database context dependency used by the deferred DevExpress AI invocation workflow to provide the corresponding application capability.</param>
 /// <param name="scopeFactory">Service scope factory dependency used by the deferred DevExpress AI invocation workflow to provide the corresponding application capability.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
+/// <param name="collaboration">Notifies open inboxes once a new Council action is durable.</param>
 /// <param name="workbookReconciliation">Schedules exact local Goal refresh after durable workbook dispatch.</param>
 /// <param name="runtimePolicy">Local gpt runtime policy data service dependency used by the deferred DevExpress AI invocation workflow to provide the corresponding application capability.</param>
 public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularyService vocabulary,
@@ -20,7 +21,8 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
     IDbContextFactory<LocalGptMemoryDbContext> dbContextFactory,
     IServiceScopeFactory scopeFactory,
     ILocalGptRuntimePolicyDataService runtimePolicy,
-    ILogger<DeferredDxAiInvocationService> logger, OneWire.WorkbookGoalReconciliationService? workbookReconciliation = null) : IDeferredDxAiInvocationService
+    ILogger<DeferredDxAiInvocationService> logger, IHumanCollaborationService collaboration,
+    OneWire.WorkbookGoalReconciliationService? workbookReconciliation = null) : IDeferredDxAiInvocationService
 {
     /// <summary>
     /// Stores the synchronization primitive that protects concurrent access to database gate state owned by <see cref="DeferredDxAiInvocationService"/>.
@@ -116,7 +118,10 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
             {
                 databaseGate.Release();
             }
-    
+
+            // The first inbox event may have arrived between the card save and this separate transaction.
+            if (councilRunId.HasValue)
+                collaboration.NotifyDeferredActionQueued(functionName);
     }
     catch (Exception __serviceMethodException)
     {

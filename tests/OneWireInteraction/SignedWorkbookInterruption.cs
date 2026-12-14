@@ -15,6 +15,7 @@ internal sealed partial class WorkbookGoalRecovery
         var goals = source.GetRequiredService<IGoalExecutionService>();
         await using var db = await source.GetRequiredService<IDbContextFactory<LocalGptMemoryDbContext>>().CreateDbContextAsync(token);
         var (stored, card, _) = await ReadReviewAsync(source, db, binding, declined, token);
+        await ReviewQueuePresentation.VerifyAsync(source, card, declined ? null : ReviewQueuePresentation.Missing, token);
         Require(binding.Action is null && !await db.DeferredDxAiInvocations.AnyAsync(token),
             "interruption unexpectedly persisted an action");
         var observed = await (Task<List<GoalExecutionEvidence>>)Call(goals, "ObserveApprovalGatedRequestsAsync",

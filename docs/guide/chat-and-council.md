@@ -206,6 +206,16 @@ The Configuration Steward helps find and fix configuration and data problems wit
   3. request repairs only for findings that survived the review.
 - **Thresholds** are in `ConfigurationStewardPolicyJson`.
 
+## Checking whether a Council action is queued
+
+Open **Approvals & team** or the matching review in **Chat**. Pending Council requests to run a source review or invoke a connected plugin show the most recent local queue state. Check the request ID, Council run and operation before deciding.
+
+- **Action queued** means LocalGPT has the matching action and it is waiting for your decision. A delivery still needs verification by the receiving application.
+- **No action queued yet** can appear briefly while the action is being saved. If it persists after restart, check the original request. A decision saved now can apply when that action arrives later. A decline closes unstarted work, including a delayed matching action.
+- **Check the action before approving** means the stored action and pending review disagree. Check the original operation and its result before proceeding.
+
+For an interrupted source review, follow the recovery steps below. For a PublisherStudio workbook, inspect the original Goal and the target editor. Opening a card never resubmits the workbook.
+
 ## Recovering a Council draft review
 
 If a Council pauses for a source review and the reply is lost, reopen **Approvals & team**. Check the original request, project, revision and review hash. Submitting the same immutable draft again in the same conversation returns the saved review. If the execution request is already on file, this leaves its decision and operation unchanged.

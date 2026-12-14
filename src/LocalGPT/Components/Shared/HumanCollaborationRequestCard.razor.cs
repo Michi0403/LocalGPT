@@ -53,6 +53,15 @@ public partial class HumanCollaborationRequestCard
     private string FingerprintPreview => Request.ParameterFingerprint.Length <= 12
         ? Request.ParameterFingerprint : Request.ParameterFingerprint[..12];
 
+    /// <summary>Reports only the local queue observation, independently of any delivery or execution result.</summary>
+    private string? DeferredReviewNote => Request.DeferredReview switch
+    {
+        DeferredReviewState.Missing => "No action queued yet. The review was saved first. An approval can apply later if the matching action arrives. Check the original request before deciding.",
+        DeferredReviewState.Waiting => "Action queued. It is waiting for your decision and has not started.",
+        DeferredReviewState.Inconsistent => "Check the action before approving. Its queue record no longer matches a pending review.",
+        _ => null
+    };
+
     /// <summary>Available persisted exact-request approval scopes.</summary>
     /// <value>The reuse scopes value exposed by <see cref="HumanCollaborationRequestCard"/>.</value>
     private IReadOnlyList<LocalGptSelectionOption<HumanApprovalReuseScope>> ReuseScopes { get; } =

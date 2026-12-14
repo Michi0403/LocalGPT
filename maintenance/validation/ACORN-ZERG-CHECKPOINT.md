@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 interrupted Council review status
+
+[LocalGPT 8.7.8 · Forgetful Ferret](VALIDATION-20261214-REVIEW-QUEUE.md) shows whether a pending Council review has an unstarted action. The shared card warns when the action is missing or inconsistent. Reading the queue never dispatches it. Both signed PublisherStudio scenarios, 11 display controls, the standard 1-Wire suite, all 15 cold Council hosts, four workbook profiles and both Goal arrival orders passed locally. No synthetic result earned training credit.
+
+At 15:29:55 UTC direct calibration had 26,973 of 56,800 finals. The Mac had 26,699 graded, 274 ungraded, 8,171 missing and one active. The network host had all 21,655 missing. There were 14,855 correct, 3,486 invalid format, 8,358 wrong content, 256 repetition stops, 13 provider failures and five timeouts. Replay rejected a snapshot when another case finished during capture. The fresh index `ba46d86c8d82f145bd983da22d6085bf1facd93acb315d053fd2ea3cd509d66f` passed independent replay. Preserve the active parent and reconcile again at terminal. Read-only EF Core counts remained ten ungraded observations, zero neural records and zero learning decisions.
+
+Linux and Windows passed on [the 1.4.4 website commit f3cd8f05](https://github.com/Michi0403/LocalGPT/actions/runs/49312304374). GitHub reported runner capacity issues before macOS started. The macOS retry is queued. Check that job and the integrated 8.7.8 build. Next check the saved decision editor when the first deferred write arrives after a decline. Retain stale decision protection and follow the [remaining work](#next-actions).
+
 ## December 14 signed workbook review across two restarts
 
 [LocalGPT 8.7.7 and PublisherStudio 5.3.4 at 9b8d5591](VALIDATION-20261214-SIGNED-WORKBOOK-REVIEW.md) kept two signed requests from the same editor separate. The conflicting order stayed on hold. The consistent order produced one pending approval. A stale second decline and a delayed duplicate queue write preserved one version 1 decision, one guidance request and zero execution attempts. Both cold processes rejected revoked replay. The standard 1-Wire suite, four qualification profiles, both delivery arrival orders and 15 cold review hosts passed. The fixtures produced no new evaluation or training credit.

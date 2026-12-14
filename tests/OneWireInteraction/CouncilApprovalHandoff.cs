@@ -67,6 +67,7 @@ internal sealed partial class CouncilPlanningOutcome
                 !first && committed.ReviewHash != previous!.ReviewHash || db.DeferredDxAiInvocations.Any() ||
                 cards.Count() != (first ? 0 : 1))
                 throw new InvalidDataException("The interruption did not leave the expected handoff.");
+            if (!first) await ReviewQueuePresentation.VerifyAsync(services, cards.Single(), ReviewQueuePresentation.Missing);
             Console.WriteLine(first ? "Passed review commit without a card." : "Passed card recovery without a queue entry.");
             return;
         }
@@ -76,6 +77,7 @@ internal sealed partial class CouncilPlanningOutcome
             card.ApprovalReuseScope != HumanApprovalReuseScope.ExactRequestOnce || card.RequestKind != vocabulary.HumanRequestApproval ||
             card.CorrelationId != "dxai:codegen.review.execute:" + previous!.ReviewHash)
             throw new InvalidDataException("The original review is not awaiting a one-time decision.");
+        await ReviewQueuePresentation.VerifyAsync(services, card, decisionTest ? ReviewQueuePresentation.Waiting : ReviewQueuePresentation.Missing);
         if (decisionTest)
         {
             var before = db.DeferredDxAiInvocations.AsNoTracking().Single();
@@ -147,8 +149,21 @@ internal sealed partial class CouncilPlanningOutcome
             });
         }
         await db.SaveChangesAsync();
-        await Submit();
-        await Submit();
+        var inbox = services.GetRequiredService<IHumanCollaborationService>();
+        var committedEvents = 0;
+        void ObserveCommit()
+        {
+            if (db.DeferredDxAiInvocations.AsNoTracking().Any(row => row.ApprovalRequestId == card.Id))
+                committedEvents++;
+        }
+        inbox.Changed += ObserveCommit;
+        try
+        {
+            await Submit();
+            await Submit();
+        }
+        finally { inbox.Changed -= ObserveCommit; }
+        if (committedEvents != 1) throw new InvalidDataException("Expected one refresh after the committed queue write.");
         var after = cards.ToList();
         var rows = db.DeferredDxAiInvocations.AsNoTracking().ToList();
         var expected = refuse ? vocabulary.HumanStatusDeclined : vocabulary.HumanStatusPending;
@@ -159,6 +174,7 @@ internal sealed partial class CouncilPlanningOutcome
             rows[0].CompletedAtUtc.HasValue != refuse || db.CodeGenerationChangeReviews.AsNoTracking().Single().ApprovalConsumed ||
             db.NutsNeuralRecords.Any())
             throw new InvalidDataException($"After recovery found {after.Count} cards, {after.Count(x => x.ConsumedAtUtc != null)} consumed, {rows.Count} deferred, {rows.Sum(x => x.AttemptCount)} attempts.");
+        await ReviewQueuePresentation.VerifyAsync(services, after.Single(), refuse ? null : ReviewQueuePresentation.Waiting);
         Console.WriteLine("Passed cold recovery of one " + expected + " card, no attempts or grade.");
     }
 }

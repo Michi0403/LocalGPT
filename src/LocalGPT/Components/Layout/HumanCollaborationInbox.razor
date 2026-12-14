@@ -423,6 +423,8 @@
     /// Stores the internal snapshot state used by <see cref="HumanCollaborationInbox"/> while executing its surrounding workflow.
     /// </summary>
     private HumanCollaborationSnapshot snapshot = new(new HumanCouncilParticipantProfile(), [], [], []);
+    private long requestedRefresh;
+    private long displayedRefresh;
     private string SavedReviewerName => string.IsNullOrWhiteSpace(snapshot.Profile.DisplayName)
         ? "Human User" : snapshot.Profile.DisplayName.Trim();
     /// <summary>
@@ -602,32 +604,41 @@
 
         try
         {
-            snapshot = await Collaboration.GetSnapshotAsync(includeResolved: true, take: 200).ConfigureAwait(false);
+            var refresh = Interlocked.Increment(ref requestedRefresh);
+            var next = await Collaboration.GetSnapshotAsync(includeResolved: true, take: 200, cancellationToken: lifetimeToken)
+                .ConfigureAwait(false);
             if (isDisposed)
                 return;
             var activeGames = await Games.ListAsync(includeCompleted: false, lifetimeToken).ConfigureAwait(false);
-            asciiGameCouncilRunIds = activeGames
-                .Where(game => game.CouncilRunId.HasValue)
-                .Select(game => game.CouncilRunId!.Value)
-                .ToHashSet();
-            if (!profileDirty)
+            await InvokeAsync(() =>
             {
-                profile = new HumanCouncilParticipantProfile
+                // A slow read of the card alone must not replace a later read of its committed action.
+                if (isDisposed || refresh <= displayedRefresh) return;
+                displayedRefresh = refresh;
+                snapshot = next;
+                asciiGameCouncilRunIds = activeGames
+                    .Where(game => game.CouncilRunId.HasValue)
+                    .Select(game => game.CouncilRunId!.Value)
+                    .ToHashSet();
+                if (!profileDirty)
                 {
-                    Id = snapshot.Profile.Id,
-                    DisplayName = snapshot.Profile.DisplayName,
-                    RoleName = snapshot.Profile.RoleName,
-                    Expertise = snapshot.Profile.Expertise,
-                    WorkingStyle = snapshot.Profile.WorkingStyle,
-                    IsEnabled = snapshot.Profile.IsEnabled,
-                    ProfileVersion = snapshot.Profile.ProfileVersion,
-                    UpdatedAtUtc = snapshot.Profile.UpdatedAtUtc,
-                    UpdatedBy = snapshot.Profile.UpdatedBy
-                };
-            }
-            foreach (var request in snapshot.Requests)
-                editors.TryAdd(request.Id, CreateEditor(request));
-            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+                    profile = new HumanCouncilParticipantProfile
+                    {
+                        Id = snapshot.Profile.Id,
+                        DisplayName = snapshot.Profile.DisplayName,
+                        RoleName = snapshot.Profile.RoleName,
+                        Expertise = snapshot.Profile.Expertise,
+                        WorkingStyle = snapshot.Profile.WorkingStyle,
+                        IsEnabled = snapshot.Profile.IsEnabled,
+                        ProfileVersion = snapshot.Profile.ProfileVersion,
+                        UpdatedAtUtc = snapshot.Profile.UpdatedAtUtc,
+                        UpdatedBy = snapshot.Profile.UpdatedBy
+                    };
+                }
+                foreach (var request in snapshot.Requests)
+                    editors.TryAdd(request.Id, CreateEditor(request));
+                StateHasChanged();
+            }).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (lifetimeToken.IsCancellationRequested || isDisposed)
         {

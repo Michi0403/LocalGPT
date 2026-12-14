@@ -2,6 +2,9 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace LocalGPT.BusinessObjects;
 
+/// <summary>Point-in-time queue visibility in the local Council review card. Never authorizes execution.</summary>
+internal enum DeferredReviewState { NotApplicable, Missing, Waiting, Inconsistent }
+
 /// <summary>
 /// Defines the supported human collaboration boundary values used to select or describe behavior in the surrounding workflow.
 /// </summary>
@@ -45,6 +48,10 @@ public enum HumanApprovalReuseScope
 /// </summary>
 public sealed class HumanCollaborationRequest
 {
+    /// <summary>Populated only on the untracked inbox snapshot, outside persisted decisions and wire contracts.</summary>
+    [NotMapped]
+    internal DeferredReviewState DeferredReview { get; set; }
+
     /// <summary>
     /// Gets or sets the stable identifier used to identify or correlate this human collaboration instance with related application state.
     /// </summary>

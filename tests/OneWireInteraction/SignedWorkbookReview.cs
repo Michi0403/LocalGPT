@@ -155,6 +155,7 @@ internal sealed partial class WorkbookGoalRecovery
         await using var db = await source.GetRequiredService<IDbContextFactory<LocalGptMemoryDbContext>>().CreateDbContextAsync(token);
         var (stored, card, feedback) = await ReadReviewAsync(source, db, binding, declined, token);
         var action = await db.DeferredDxAiInvocations.AsNoTracking().SingleAsync(token);
+        await ReviewQueuePresentation.VerifyAsync(source, card, declined ? null : ReviewQueuePresentation.Waiting, token);
         Require(await source.GetRequiredService<IDeferredDxAiInvocationService>().HasPendingApprovalForRunAsync(binding.Run, token)
             == !declined, "the pending approval lookup did not match the saved decision");
         Require(action.Id != Guid.Empty && (binding.Action is null || action.Id == binding.Action) &&

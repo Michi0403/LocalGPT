@@ -21,6 +21,10 @@ public interface IHumanCollaborationService
     /// Occurs when changed changes or completes in <see cref="IHumanCollaborationService"/>, allowing interested callers to react without polling internal state.
     /// </summary>
     event Action? Changed;
+
+    /// <summary>Refreshes queue visibility after the action for a Council review has committed.</summary>
+    void NotifyDeferredActionQueued(string functionName);
+
     /// <summary>
     /// Occurs when direct user message queued changes or completes in <see cref="IHumanCollaborationService"/>, allowing interested callers to react without polling internal state.
     /// </summary>

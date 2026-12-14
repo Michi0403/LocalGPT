@@ -109,9 +109,16 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
     /// </summary>
     public event Action<HumanCouncilContribution>? DirectUserMessageQueued;
 
-    /// <summary>
-    /// Retrieves snapshot as part of the human collaboration service workflow, applying the service's runtime policy, state management, and diagnostics as required.
-    /// </summary>
+    private const string SourceReviewFunction = "codegen.review.execute";
+
+    /// <inheritdoc />
+    public void NotifyDeferredActionQueued(string functionName)
+    {
+        if (functionName is DeferredDxAiInvocationService.OrganicBrokerFunction or SourceReviewFunction)
+            NotifyChanged();
+    }
+
+    /// <summary>Reads the local inbox and the queue state of its pending Council reviews.</summary>
     /// <param name="includeResolved">Value indicating whether include resolved should apply to this operation.</param>
     /// <param name="take">Take value supplied to the human collaboration operation and used when producing its result.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
@@ -124,16 +131,42 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
     try
     {
             using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            var words = vocabulary.Get();
             var query = db.HumanCollaborationRequests.AsNoTracking();
             if (!includeResolved)
-                query = query.Where(item => item.Status == vocabulary.Get().HumanStatusPending);
+                query = query.Where(item => item.Status == words.HumanStatusPending);
 
-            var requests = await query
-                .OrderBy(item => item.Status == vocabulary.Get().HumanStatusPending ? 0 : 1)
-                .ThenByDescending(item => item.UpdatedAtUtc)
+            // ApprovalRequestId is unique. Read both sides together without materializing deferred parameters.
+            var rows = await query.LeftJoin(db.DeferredDxAiInvocations.AsNoTracking(),
+                    card => card.Id, action => action.ApprovalRequestId, (card, action) => new
+                    {
+                        Card = card,
+                        HasAction = action != null,
+                        Waiting = action != null && action.CouncilRunId == card.CouncilRunId &&
+                            action.CorrelationId == card.CorrelationId && "dxai.function." + action.FunctionName == card.OperationKey &&
+                            action.Status == words.DeferredPendingApproval && action.AttemptCount == 0 &&
+                            action.LastAttemptAtUtc == null && action.CompletedAtUtc == null
+                    })
+                .OrderBy(item => item.Card.Status == words.HumanStatusPending ? 0 : 1)
+                .ThenByDescending(item => item.Card.UpdatedAtUtc)
+                .ThenBy(item => item.Card.Id)
                 .Take(Math.Clamp(take, 1, runtimePolicy.GetJson<ServiceQueryRuntimeParameters>("ServiceQueryRuntimeParametersJson").HumanContributionMaximum))
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
+            var requests = new List<HumanCollaborationRequest>(rows.Count);
+            foreach (var row in rows)
+            {
+                var card = row.Card;
+                if (card.Status == words.HumanStatusPending && card.RequestKind == words.HumanRequestApproval &&
+                    card.CouncilRunId.HasValue && card.Source == nameof(DxAiFunctionRegistry) &&
+                    (card.OperationKey == "dxai.function." + DeferredDxAiInvocationService.OrganicBrokerFunction ||
+                        card.OperationKey == "dxai.function." + SourceReviewFunction))
+                {
+                    card.DeferredReview = !row.HasAction ? DeferredReviewState.Missing :
+                        row.Waiting ? DeferredReviewState.Waiting : DeferredReviewState.Inconsistent;
+                }
+                requests.Add(card);
+            }
 
             var contributions = await db.HumanCouncilContributions.AsNoTracking()
                 .OrderByDescending(item => item.SubmittedAtUtc)

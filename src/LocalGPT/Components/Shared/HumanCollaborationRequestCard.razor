@@ -20,6 +20,10 @@
                         <span>@Request.RequestKind · @Request.RiskLevel · @Request.GateMode</span>
                     </header>
                     <p>@Request.Description</p>
+                    @if (DeferredReviewNote is { } queueNote)
+                    {
+                        <p role="status" class="human-unified-note" data-testid="deferred-review-status">@queueNote</p>
+                    }
                     <dl>
                         <div><dt>Requested by</dt><dd>@Request.RequestedBy</dd></div>
                         <div><dt>Source</dt><dd>@Request.Source</dd></div>

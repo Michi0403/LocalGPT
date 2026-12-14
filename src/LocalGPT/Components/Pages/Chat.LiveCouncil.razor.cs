@@ -465,6 +465,9 @@ namespace LocalGPT.Components.Pages
         .Take(12)
         .ToList();
 
+    private long requestedCollaborationRefresh;
+    private long displayedCollaborationRefresh;
+
     /// <summary>
     /// Refreshes human collaboration for <see cref="Chat"/>, keeping the operation consistent with the state and invariants of the surrounding chat workflow.
     /// </summary>
@@ -473,7 +476,9 @@ namespace LocalGPT.Components.Pages
     {
         try
         {
-            var snapshot = await HumanCollaboration.GetSnapshotAsync(includeResolved: true, take: 200).ConfigureAwait(false);
+            var refresh = Interlocked.Increment(ref requestedCollaborationRefresh);
+            var snapshot = await HumanCollaboration.GetSnapshotAsync(includeResolved: true, take: 200, cancellationToken: componentLifetimeToken)
+                .ConfigureAwait(false);
             var activeLiveSessions = CouncilLiveSessions.GetActiveSummaries();
             var activeLiveRunIds = activeLiveSessions.Select(session => session.RunId).ToHashSet();
             var benchmarkArchives = storedBenchmarkArchives;
@@ -488,6 +493,8 @@ namespace LocalGPT.Components.Pages
 
             await InvokeAsync(() =>
             {
+                if (isDisposed || refresh <= displayedCollaborationRefresh) return;
+                displayedCollaborationRefresh = refresh;
                 collaborationSnapshot = snapshot;
                 storedBenchmarkArchives = benchmarkArchives;
                 if (SelectedCouncilRunId is Guid selectedRunId
@@ -503,6 +510,10 @@ namespace LocalGPT.Components.Pages
                 LoadCouncilRunConfiguration(SelectedCouncilRunId);
                 StateHasChanged();
             }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (componentLifetimeToken.IsCancellationRequested || isDisposed)
+        {
+            // The chat closed while its snapshot was loading.
         }
         catch (Exception ex)
         {

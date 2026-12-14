@@ -177,6 +177,7 @@ Console.WriteLine("Passed four signed interaction modes. Changed approval reject
 await CouncilSpoolerShutdown.VerifyAsync(app.Services);
 await CouncilResultDisposition.VerifyAsync(app.Services);
 await new CouncilMemoryPreferences().VerifyAsync(app.Services, ticket.PeerId);
+await ReviewQueuePresentation.VerifyControlsAsync(app.Services);
 if (!await security.RevokeTrustAsync(ticket.PeerId) ||
     await security.RenewTrustAsync(ticket.PeerId, ticket.Fingerprint, Totp(encodedSeed), 10080))
     throw new InvalidOperationException("Revoked trust could be restored by renewal.");
