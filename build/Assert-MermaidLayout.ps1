@@ -313,12 +313,27 @@ try {
     Write-Host "Mermaid layout gate passed. $message" -ForegroundColor Green
 }
 finally {
+    $macBrowser = $PSVersionTable.PSVersion.Major -ge 6 -and $IsMacOS
+    if ($macBrowser -and $started -and -not $process.HasExited -and $socket.State -eq [Net.WebSockets.WebSocketState]::Open) {
+        # Tree termination can freeze hosted macOS runners (actions/runner-images#14833).
+        # Ask the browser in our isolated profile to close its own helpers first.
+        $closeDeadline = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(2))
+        try {
+            $closeBytes = [Text.Encoding]::UTF8.GetBytes('{"id":2,"method":"Browser.close"}')
+            [void] $socket.SendAsync([ArraySegment[byte]]::new($closeBytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, $closeDeadline.Token).GetAwaiter().GetResult()
+            [void] $process.WaitForExit(3000)
+        }
+        catch [Net.WebSockets.WebSocketException], [OperationCanceledException], [InvalidOperationException] {
+            Write-Verbose 'The isolated browser did not complete its close request.'
+        }
+        finally { $closeDeadline.Dispose() }
+    }
     $socket.Dispose()
     $client.Dispose()
     $deadline.Dispose()
     if ($started -and -not $process.HasExited) {
         $killTree = $process.GetType().GetMethod('Kill', [Type[]] @([bool]))
-        if ($null -eq $killTree) { $process.Kill() } else { [void] $killTree.Invoke($process, @($true)) }
+        if ($macBrowser -or $null -eq $killTree) { $process.Kill() } else { [void] $killTree.Invoke($process, @($true)) }
         [void] $process.WaitForExit(5000)
     }
     $process.Dispose()
