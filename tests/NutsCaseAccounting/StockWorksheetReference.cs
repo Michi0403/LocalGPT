@@ -30,8 +30,6 @@ internal sealed record StockWorksheetReference(string Sha256, JsonElement Moveme
         var end = rows.ToString(CultureInfo.InvariantCulture);
         Cell("A" + end, "inlineStr", sheet.TotalLabel);
         Cell("B" + end, "n", total.ToString(CultureInfo.InvariantCulture), FormattableString.Invariant($"SUM(B2:B{rows - 1})"));
-        var movements = JsonSerializer.SerializeToElement(sheet.Items.Select(item =>
-            new object[] { item.Item, item.Opening, item.Received, item.Issued }));
-        return new(Convert.ToHexString(hash.GetHashAndReset()), movements);
+        return new(Convert.ToHexString(hash.GetHashAndReset()), sheet.Movements());
     }
 }

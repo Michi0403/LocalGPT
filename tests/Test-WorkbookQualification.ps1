@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$PublisherRoot)
+param([Parameter(Mandatory)][string]$PublisherRoot, [switch]$IncludeStockReferences)
 
 # Use the two trusted Release harnesses. The receiver writes one XLSX. Each sender owns a separate database.
 $ErrorActionPreference = 'Stop'
@@ -46,9 +46,16 @@ function Invoke-WorkbookFixture([string]$Directory, [string]$Assembly, [string[]
 foreach ($phase in @('create', 'replay')) {
     Invoke-WorkbookFixture (Join-Path $native 'profile') $receiver @("--goal-workbook-$phase", $native)
 }
+if ($IncludeStockReferences) {
+    & (Join-Path $PSScriptRoot 'Test-StockFamilyPreparation.ps1') -Scratch $scratch
+}
 foreach ($mode in @('memory', 'no-memory')) {
     foreach ($variant in @('balance-match', 'balance-revise')) {
         $profile = Join-Path $scratch "workbook-audit-$mode-$variant"
+        if ($IncludeStockReferences) {
+            [void][IO.Directory]::CreateDirectory($profile)
+            Copy-Item -LiteralPath (Join-Path $scratch 'review-families.json') -Destination $profile
+        }
         Invoke-WorkbookFixture $profile $sender @('--paired-workbook-audit', $profile, $native, $mode, $variant)
     }
 }

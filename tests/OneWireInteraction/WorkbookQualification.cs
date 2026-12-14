@@ -135,6 +135,18 @@ internal sealed partial class WorkbookGoalRecovery
         async Task Invalid(NutsWorkbookCheck input) =>
             Require(await controller.CheckWorkbookAsync(input, token) is IStatusCodeHttpResult { StatusCode: 400 },
                 "invalid workbook assessment was admitted");
+        var references = Path.Combine(profile, "review-families.json");
+        if (File.Exists(references))
+        {
+            var prepared = JsonSerializer.Deserialize<NutsWorkbookFamily[]>(await File.ReadAllBytesAsync(references, token),
+                JsonSerializerOptions.Web)!;
+            var review = plan with { Families = prepared };
+            var report = await Check(review, "ReadyForReview");
+            Require(report is { AssessmentFamilies: 50, RefusalControls: 1, CanDispatch: false, CanActivate: false },
+                "unexpected independent worksheet reference screening");
+            await CheckMvcResponseAsync(services, review, report, token);
+            Console.WriteLine("Passed independent worksheet references through EF and MVC without dispatch.");
+        }
         var first = families[0];
         Require(await Check(plan, "ReadyForReview") is { AssessmentFamilies: 50, RefusalControls: 1 }, "incorrect counts");
         await Check(plan with { Families = families[..50] }, "InsufficientFamilies");

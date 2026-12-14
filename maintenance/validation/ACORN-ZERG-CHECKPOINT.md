@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 private worksheet preparation on 8.7.7
+
+The [private preparation and screening test](VALIDATION-20261214-STOCK-FAMILY-PREPARATION.md) derives independent worksheet references, rejects known calibration exposures and assigns an explicit refusal rule for duplicate item labels. The independently computed array digest matched. The EF Core and MVC checks passed on all four disposable workbook profiles. These 51 synthetic variations are regression inputs only. No assignment, live trial, activation or model upload occurred.
+
+At 11:17:52 UTC the installed writer had 26,642 finals of 56,800, including 14,533 correct and 18 operational failures. There were 8,502 missing locally, one active locally and 21,655 missing on the other host. Snapshot `491d5260f6e86cf404de94244df4b532905e068f5aff5c0afd79a62a9d7571a8` passed independent replay. Preserve the active writer. Reconcile the terminal plan before any continuation.
+
+Next verify how to distinguish an evidenced refusal from a failed, cancelled or unresolved workbook request. Exercise that distinction with the signed editor context and existing Goal ledger in isolated profiles. Obtain independently reviewed families and matched conditions before any actual trial. Continue the [remaining work](#next-actions), including the exact revision and rollback comparisons. Check [8.7.7 package CI](https://github.com/Michi0403/LocalGPT/actions/runs/49272665929) on `72f920e4` and [the preceding run](https://github.com/Michi0403/LocalGPT/actions/runs/49267645056) on `51a2d9e7`. The 1.4.1 release site passed local checks. Public deployment remains separate.
+
 ## December 14 model card measurements in 8.7.7
 
 [Thinking profiles and gallery verification](VALIDATION-20261214-THINKING-PROFILES.md) covers the optional model-card comparison and measured preset persistence. Effort comparison is separate from the installed assessment.

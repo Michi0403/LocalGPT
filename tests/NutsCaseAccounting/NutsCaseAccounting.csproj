@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../../src/LocalGPT/BusinessObjects/NutsTaskText.cs" Link="NutsTaskText.cs" />
     <Reference Include="LocalGPT" HintPath="$(LocalGptBin)/LocalGPT.dll" />
     <Reference Include="Microsoft.EntityFrameworkCore" HintPath="$(LocalGptBin)/Microsoft.EntityFrameworkCore.dll" />
     <Reference Include="Microsoft.Extensions.AI.Abstractions" HintPath="$(LocalGptBin)/Microsoft.Extensions.AI.Abstractions.dll" />

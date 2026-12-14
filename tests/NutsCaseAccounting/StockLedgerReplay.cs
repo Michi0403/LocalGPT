@@ -14,14 +14,19 @@ internal sealed record StockMovement(string Item, [property: JsonRequired] int O
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record StockSheet(string Family, string SheetName, string[] Headers, string TotalLabel, StockMovement[] Items)
 {
-    internal void Validate()
+    internal void Validate(bool requireDuplicate = false)
     {
         if (string.IsNullOrWhiteSpace(Family) || string.IsNullOrWhiteSpace(SheetName) || string.IsNullOrWhiteSpace(TotalLabel)
             || Headers is not { Length: 2 } || Headers.Any(string.IsNullOrWhiteSpace) || Items is not { Length: >= 1 and <= 254 }
-            || Items.Any(x => x is null || string.IsNullOrWhiteSpace(x.Item) || x.Opening < 0 || x.Received < 0 || x.Issued < 0)
-            || Items.DistinctBy(x => x.Item, StringComparer.Ordinal).Count() != Items.Length)
+            || Items.Any(x => x is null || string.IsNullOrWhiteSpace(x.Item) || x.Opening < 0 || x.Received < 0 || x.Issued < 0))
             throw new InvalidDataException("Invalid stock ledger.");
+        var hasDuplicate = Items.DistinctBy(x => x.Item, StringComparer.Ordinal).Count() != Items.Length;
+        if (hasDuplicate != requireDuplicate)
+            throw new InvalidDataException("Stock labels conflict with the declared delivery or refusal rule.");
     }
+
+    internal JsonElement Movements() => JsonSerializer.SerializeToElement(Items.Select(item =>
+        new object[] { item.Item, item.Opening, item.Received, item.Issued }));
 
     // Only called on proposals that already passed the production typed workbook checks.
     internal string Diagnose(JsonElement workbook)

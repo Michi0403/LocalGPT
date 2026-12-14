@@ -1,6 +1,18 @@
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 
+if (args is ["--prepare-stock-families", ..])
+{
+    if (args is [_, var privateFile, "--sha256", var expectedHash, "--output", var newFile])
+    {
+        Environment.ExitCode = StockFamilyPreparation.Run(privateFile, expectedHash, newFile);
+        return;
+    }
+    Console.Error.WriteLine("Supply --prepare-stock-families PRIVATE_FILE --sha256 DIGEST --output NEW_FILE from the repository root.");
+    Environment.ExitCode = 2;
+    return;
+}
+
 if (args is ["--public-council-results", var evidenceRoot, var outputFile])
 {
     new PublicCouncilResults().Export(evidenceRoot, outputFile);
