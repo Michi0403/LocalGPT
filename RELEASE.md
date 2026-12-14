@@ -8,6 +8,6 @@
 
 The shared site adds walkthroughs of the chat controls, ASCII terminal, hardware profiles and linked PublisherStudio workflows. Videos show website export, tab recording and conversion.
 
-[Changes](maintenance/changelogs/CHANGELOG-v8.7.7.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
+[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Changes](maintenance/changelogs/CHANGELOG-v8.7.7.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
 
 Release text written and contributed by Codex.

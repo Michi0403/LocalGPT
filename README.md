@@ -11,6 +11,8 @@ An open-source, local-first .NET 10 and Blazor platform for AI councils, model o
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![Local first](https://img.shields.io/badge/AI-local--first-2f855a)](#local-first-by-design)
 
+**[Official LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/)** · [LocalGPT feature gallery](https://localgptbymichi0403.legendarymichi.eu/features)
+
 [8.6.7 · Mediocre Meerkat](https://github.com/Michi0403/LocalGPT/releases/tag/v8.6.7) · [8.7.7 · Inept Impala preview](RELEASE.md) · [Architecture](docs/architecture/system-overview.md) · [Project stance](docs/reference/design-evolution.md) · [Security](SECURITY.md) · [Release process](docs/engineering/release-and-docs.md) · [Release history](maintenance/changelogs/)
 
 </div>
@@ -21,7 +23,8 @@ An open-source, local-first .NET 10 and Blazor platform for AI councils, model o
 
 🌸 **[Open the live Kawaii documentation](https://michi0403.github.io/LocalGPT/)** · [User guide](docs/guide/index.md) · [Complete API reference](docs/api/index.md)
 
-**Live project pages (visible URLs for mobile GitHub):**  
+**Documentation on GitHub Pages**
+
 LocalGPT: <https://michi0403.github.io/LocalGPT/>  
 PublisherStudio: <https://michi0403.github.io/BlazorPublisher/>
 
@@ -39,7 +42,7 @@ LocalGPT is part of the **Future2** direction: practical, user-owned AI and soft
 
 The intended scale runs from one person's computer and local models, through workstations, embedded devices and explicitly authorized robots, to independently operated AI centers and specialized software environments. The engineering priorities behind that goal are local ownership, human authority, provider neutrality, inspectability, durable persistence, explicit permissions, and replaceable integrations.
 
-PublisherStudio is a companion demonstration of the same broader direction outside the AI-workbench category: it is independently usable creative/productivity software that can optionally cooperate with LocalGPT and 1-Wire rather than being technically dependent on a remote platform.
+[PublisherStudio](https://localgptbymichi0403.legendarymichi.eu/publisherstudio) is a companion demonstration of the same broader direction outside the AI-workbench category: it is independently usable creative/productivity software that can optionally cooperate with LocalGPT and 1-Wire rather than being technically dependent on a remote platform.
 
 For .NET developers and companies, the project is also a substantial open-source .NET 10/Blazor reference that can be studied, forked, adapted, or integrated under Apache-2.0. The maintained UI uses separately licensed DevExpress components; the repository documents that boundary rather than pretending every dependency is open source.
 
@@ -102,7 +105,7 @@ The original screenshot naming, sizing, and privacy plan remains preserved for m
 
 ### Recommended: use the latest release
 
-1. Open the [latest GitHub release](https://github.com/Michi0403/LocalGPT/releases/latest).
+1. Open the [LocalGPT downloads page](https://localgptbymichi0403.legendarymichi.eu/#downloads) or the [latest release on GitHub](https://github.com/Michi0403/LocalGPT/releases/latest).
 2. Download the appropriate installer or packaged application for your platform.
 3. On macOS, open the `.pkg` and follow Installer, or open the DMG and drag LocalGPT to Applications. Launch it from Applications.
 4. Open the in-app Setup page (`/install`) and connect a model provider such as Ollama. Open Chat or choose a team under Council Teams once your models are available.

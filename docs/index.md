@@ -8,6 +8,8 @@ Its broader **Future2** mission is user-owned, human-authoritative AI/software i
 
 This site is the maintained product and architecture documentation. It deliberately separates stable design from historical experiments, so you can understand *what LocalGPT is now* without walking through every learning step that shaped it. 🐾
 
+[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Feature gallery](https://localgptbymichi0403.legendarymichi.eu/features) · [Downloads](https://localgptbymichi0403.legendarymichi.eu/#downloads)
+
 ## Choose a path
 
 ### 🌸 Use LocalGPT
