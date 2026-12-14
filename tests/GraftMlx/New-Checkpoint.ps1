@@ -1,4 +1,4 @@
-param([string]$Python, [string]$Scratch)
+param([string]$Python, [string]$Scratch, [ValidateSet(2, 3)][int]$Rank = 2)
 $ErrorActionPreference = 'Stop'
 @'
 """Generate a tiny offline Qwen2 checkpoint and two unequal-length validation rows."""
@@ -37,10 +37,13 @@ def prepare(root: Path):
                   target_modules="auto", max_sequence_length=32, batch_size=1, gradient_accumulation_steps=2,
                   gradient_checkpointing=False, precision="auto", quantization="none", backend="mlx", allow_cpu=False,
                   seed=123, save_steps=2, logging_steps=1, mlx_num_layers=1)
+    # The second fixture shares the checkpoint, prompts and target modules but has a different rank and scale.
+    if sys.argv[2] == "3":
+        recipe.update(lora_rank=3, lora_alpha=3, seed=321)
     (root / "recipe.json").write_text(json.dumps(recipe), encoding="utf-8")
 
 
 if __name__ == "__main__":
     prepare(Path(sys.argv[1]))
-'@ | & $Python -I -B - $Scratch
+'@ | & $Python -I -B - $Scratch $Rank
 if ($LASTEXITCODE -ne 0) { throw 'Synthetic MLX checkpoint preparation failed.' }

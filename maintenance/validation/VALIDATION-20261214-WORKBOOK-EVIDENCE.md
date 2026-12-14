@@ -27,6 +27,10 @@ The 3,544-byte receiver XLSX had SHA-256 `1EE3B2BDFE462F43B44D7A284C2CC77F84C77B
 
 In the isolated SQLite profile the tests changed one mapped field at a time with EF Core. They exercised a different operation, missing approval ID, modified payload, missing consent, conflicting receiver identity, graded or model-attributed delivery, altered first grade, different candidate and changed movements. Every change suppressed the result and restoring each value restored the original result. Cancellation propagated and the reserialized checkpoint stayed byte-identical.
 
+## Cross-version replay
+
+A separate local harness ran the compiled MVC endpoint in process against private copies of all eight [8.7.1 sender profiles](VALIDATION-20261214-MLX-COMPARISON.md#paired-workbook-evidence-on-corrected-binaries). It located the actual GET route, supplied the saved goal ID and examined the serialized response and cache headers. The four opted-in cases returned 200. Altering one byte in each copied protected sender proof gave 404. Restoring those bytes returned 200 with the identical projection. The four opted-out cases returned 404 twice. Every response specified `no-store`. The original and replayed goal files and delivery journals matched byte for byte. No network listener was started.
+
 ## Reproduction and limits
 
 Build the app in Release with `BuildLocalGptDocumentation=false`. Build the OneWireInteraction, CouncilLearning, NutsNeural, NativeCouncilContext and NutsCaseAccounting harnesses against that output. Follow the [paired receiver and sender recipe](VALIDATION-20261213-PAIRED-WORKBOOK.md) with a fresh profile for each input and memory choice. Run `--workbook-goal-recovery` on a separate fresh profile for rejected worksheet, unreadable proof, wrong peer, operation and dispatch order controls.
@@ -34,5 +38,7 @@ Build the app in Release with `BuildLocalGptDocumentation=false`. Build the OneW
 The platform audit passed. The application build retained four existing nullable warnings. The final paired run had no EF Core row limiting warnings after ordering the bounded evidence query. CouncilLearning and NutsNeural exercised typed workbook checks, split isolation, consent, attribution, training and refusal of unsupported activation in test databases. NativeCouncilContext passed 40 context checks and route, attachment, consent and restart checks. NutsTransfer passed 45 synthetic strategy controls. LearningExchange passed package, consent, lineage, concurrency, archive and rollback tests.
 
 The paired regression suite passed 15 cold EF Core review hosts, GRAFT Whisper Story reopen and duplicate replay, the offline SSH and SFTP approval, pin and transfer checks, and compiled NUTS scoring and recovery checks. The local offline training input harness passed seven dataset controls, one recipe control and three tokenizer vocabulary controls.
+
+The direct continuation fixture exercised writer exclusion, cancellation, route and scenario drift, host loss, partial recovery, duplicate and stale rejection, child mapping, lost receipts, explicit operational retry and legacy parent protection. The loopback fault suite passed once the test host could open its temporary HTTP listener. The seeded image exchange test used the isolated Diffusers runtime. It produced distinct CPU pixels for the base, one adapter and two adapters and reproduced the single and base pixels on removal and rollback.
 
 These results establish local inspection of a stored delivery. They do not measure learned policy improvement, authorize a training export or establish what is currently open in a remote editor. Independent three-strategy evaluation and installed paired acceptance remain open.
