@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 signed workbook review across two restarts
+
+[LocalGPT 8.7.7 and PublisherStudio 5.3.4 at 9b8d5591](VALIDATION-20261214-SIGNED-WORKBOOK-REVIEW.md) kept two signed requests from the same editor separate. The conflicting order stayed on hold. The consistent order produced one pending approval. A stale second decline and a delayed duplicate queue write preserved one version 1 decision, one guidance request and zero execution attempts. Both cold processes rejected revoked replay. The standard 1-Wire suite, four qualification profiles, both delivery arrival orders and 15 cold review hosts passed. The fixtures produced no new evaluation or training credit.
+
+At 14:30:21 UTC direct calibration had 26,887 of 56,800 finals. The Mac had 26,613 graded and 274 ungraded, 8,257 missing and one active. The PC had 21,655 missing. There were 14,771 correct, 3,486 invalid format, 8,356 wrong content, 256 repetition stops, 13 provider failures and five timeouts. Continuation snapshot `c62d379e593ee982538ba07a405218dbe4fe51d75ce18d02e30c88fe7f6e0881` passed independent replay. Read-only EF Core inspection found ten ungraded observations, zero neural records and zero learning decisions. Preserve the running parent until terminal reconciliation.
+
+All three release checks passed on [48101bbe](https://github.com/Michi0403/LocalGPT/actions/runs/49294683765) and [a81ee3a9](https://github.com/Michi0403/LocalGPT/actions/runs/49295243854). Recheck [the site comparison build at 43886264](https://github.com/Michi0403/LocalGPT/actions/runs/49307019218). The public deployment remains separate. Next interrupt the first deferred write after the signed worksheet card is saved. Verify the missing action after restart and its first delayed arrival following a decline. Leave the conflict control unverified and continue the [remaining work](#next-actions).
+
 ## December 14 signed workbook request and cold recovery
 
 [Two disposable peers](VALIDATION-20261214-SIGNED-WORKBOOK-ORDER.md) exchanged an authenticated editor request using PublisherStudio `db7b54ca` and LocalGPT 8.7.7. The original signed context survived Goal capture. A synthetic proposal in conflicting item order stayed on hold after restart. Changed correlation and approval fields failed authentication and replay after revocation failed. The EF Core checks found no queued action or learning credit. The four workbook profiles, recovery in both dispatch orders and 15 cold review hosts passed.

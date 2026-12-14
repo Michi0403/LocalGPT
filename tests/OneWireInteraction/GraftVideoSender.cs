@@ -59,7 +59,8 @@ internal static partial class GraftWireSender
             try
             {
                 var frame = await exchange.ReceiveAsync("workbook.request");
-                await new WorkbookGoalRecovery().CheckSignedOrderAsync(services, root, frame, peer, token);
+                var review = await exchange.ReceiveAsync("review.request");
+                await new WorkbookGoalRecovery().CheckSignedOrderAsync(services, root, frame, review, peer, token);
             }
             finally { Check(await security.RevokeTrustAsync(peer), "Workbook fixture trust cleanup failed."); }
             return;

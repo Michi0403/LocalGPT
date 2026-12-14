@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][string]$PublisherRoot, [string]$Python = 'python3')
 
 $ErrorActionPreference = 'Stop'
 @'
-"""Exercise the protected editor request and cold Goal inspection without using an installed profile."""
+"""Exercise signed editor requests, a deferred review and cold recovery in disposable profiles."""
 import hashlib
 import os
 from pathlib import Path
@@ -42,9 +42,10 @@ def run(phase):
         try:
             if phase == 'request':
                 jobs.append((start(publisher, 'NativeDelivery', editor / 'profile', editor, phase, a),
-                             a, b'PASS signed editor request'))
-            jobs.append((start(local, 'OneWireInteraction', root, root, phase, b), b,
-                         b'PASS authenticated workbook context' if phase == 'request' else b'PASS authenticated order after'))
+                             a, b'PASS signed editor requests'))
+            markers = {'request': b'PASS authenticated workbook context', 'reopen': b'PASS pending workbook',
+                       'declined': b'PASS declined workbook'}
+            jobs.append((start(local, 'OneWireInteraction', root, root, phase, b), b, markers[phase]))
             deadline = time.monotonic() + 90
             while any(process.poll() is None for process, _, _ in jobs):
                 if time.monotonic() > deadline or any(p.poll() not in (0, None) for p, _, _ in jobs):
@@ -75,9 +76,13 @@ with tempfile.TemporaryDirectory(prefix='signed-workbook-', dir=work) as scratch
     (editor / 'profile').mkdir(parents=True)
     (editor / 'create').mkdir()
     run('request')
-    pin = (root / 'held-order.json').read_bytes()
-    run('reopen')
-    if (root / 'held-order.json').read_bytes() != pin:
-        raise ValueError('Cold inspection changed the pinned Goal reference')
+    pins = {path: path.read_bytes() for path in (root / 'held-order.json', root / 'review-order.json')}
+    for phase in ('reopen', 'declined'):
+        run(phase)
+        if phase == 'reopen':
+            proof = root / 'declined-order.sha256'
+            pins[proof] = proof.read_bytes()
+        if any(path.read_bytes() != pin for path, pin in pins.items()):
+            raise ValueError('Cold inspection changed a pinned Goal or review reference')
 '@ | & $Python -I -B - (Split-Path -Parent $PSScriptRoot) $PublisherRoot
 if ($LASTEXITCODE -ne 0) { throw 'Signed workbook order test failed.' }

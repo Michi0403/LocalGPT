@@ -64,7 +64,7 @@ var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-
     or "--handoff-review" or "--handoff-card" or "--handoff-resume" or "--handoff-refuse"
     or "--handoff-used" or "--handoff-conflict" or "--handoff-abort-action" or "--handoff-abort-feedback"
     or "--handoff-retry", _];
-var workbookOrder = args is ["--workbook-order-request" or "--workbook-order-reopen", _];
+var workbookOrder = args is ["--workbook-order-request" or "--workbook-order-reopen" or "--workbook-order-declined", _];
 var graftWire = workbookOrder || args is ["--graft-video-create" or "--graft-video-replay" or "--story-status-read" or "--story-status-replay", _];
 var sshFixture = args is ["--ssh" or "--ssh-loopback", _];
 var root = Path.GetFullPath(sshFixture || workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
@@ -95,8 +95,8 @@ if (planningOutcome)
 }
 if (graftWire)
 {
-    if (args[0] == "--workbook-order-reopen")
-        await new WorkbookGoalRecovery().ReopenOrderAsync(app.Services, root);
+    if (args[0] is "--workbook-order-reopen" or "--workbook-order-declined")
+        await new WorkbookGoalRecovery().ReopenOrderAsync(app.Services, root, args[0] == "--workbook-order-declined");
     else
         await GraftWireSender.VerifyAsync(app.Services, root, args[0].EndsWith("-replay", StringComparison.Ordinal), Totp,
             args[0].StartsWith("--story-status-", StringComparison.Ordinal), workbookOrder);

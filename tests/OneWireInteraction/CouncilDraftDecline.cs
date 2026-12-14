@@ -97,7 +97,7 @@ internal sealed partial class CouncilPlanningOutcome
         if (submit) await DeclineBeforeQueueAsync(services, db);
     }
 
-    private async Task DeclineTwiceAsync(IServiceProvider services, HumanCollaborationRequest human, bool expectWriteFailure = false)
+    internal async Task DeclineTwiceAsync(IServiceProvider services, HumanCollaborationRequest human, bool expectWriteFailure = false)
     {
         var card = new HumanCollaborationRequestCard();
         var type = card.GetType();
