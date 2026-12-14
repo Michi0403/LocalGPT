@@ -30,7 +30,7 @@ An archive is a local move. It does not free storage, revoke outgoing copies, st
 | --- | --- | --- |
 | `sd-unet` | `pytorch_lora_weights.safetensors` | Review, copy and render with the original Stable Diffusion pipeline |
 | `instruct-pix2pix`, `cogvideo` | `pytorch_lora_weights.safetensors` | Store and exchange on a matching pipeline |
-| `peft` | `adapter_config.json`, `adapter_model.safetensors` | Store and exchange PEFT LoRA files |
+| `peft` | `adapter_config.json`, `adapter_model.safetensors` | Store locally and export standard causal language model LoRAs |
 | `mlx` | `adapter_config.json`, `adapters.safetensors` | Store and exchange MLX LoRA files |
 | `examples` | `examples.jsonl` | Review counts, save a new version and confirm each operation separately |
 
@@ -43,6 +43,14 @@ Use a separate incoming folder containing only the final `adapter_config.json` a
 In **Review for use or export**, check the outgoing package ID and configuration hash. The copy keeps the layer count, LoRA type, rank, scale, dropout and optional layer keys. MLX-LM can record local file paths and reporting settings in its training configuration. These stay in the private original. When the configuration changes, the outgoing manifest records the original ID as its parent. Already portable packages keep their identity.
 
 The export requires matching `lora_a` and `lora_b` weights with the configured rank. Custom tensor metadata, unsupported adapter types and unknown LoRA options block copying. Review layer names and the manifest yourself. A model can still memorize training data. Only distribute files you have permission to share. Review any older outgoing copies separately because this change leaves them untouched.
+
+## Sharing a portable PEFT adapter
+
+PEFT can save the local path of your base model inside `adapter_config.json`. Check any older outgoing copies before sharing them. With LocalGPT 8.7.0, place just `adapter_config.json` and `adapter_model.safetensors` in a new incoming folder. Leave trainer checkpoints, tokenizers, model cards and logs outside. Choose **peft** for an original and **manifest** for an exchange package.
+
+Review the model, license, author, source and target names. Use **Review for use or export** to check the outgoing configuration hash and package ID. Confirm to make a local copy. The copy keeps the original weights. Its configuration contains the adapter and task types, rank, alpha, dropout, bias mode, inference flag and target modules. The recipient needs the matching base checkpoint. The original model path and trainer revision stay out of the copy. A changed configuration creates a new package ID with the original ID as its parent.
+
+This export supports ordinary `CAUSAL_LM` LoRA inference adapters with explicit module names, one rank and no bias. It requires a corresponding A/B pair for each target. Unsupported model options, unexpected metadata and inconsistent matrices block the copy. Keep the original in the private library if the adapter uses a different variant. Changing a variant flag by hand could alter the output. Check the manifest, module names and permission to share the weights yourself. This workflow does not select a model for text generation.
 
 ## Review training examples
 

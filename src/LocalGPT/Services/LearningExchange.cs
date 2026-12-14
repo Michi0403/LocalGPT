@@ -13,7 +13,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     internal sealed record Manifest(int Schema, string Model, string Revision, string Checkpoint, Source Source, Part[] Files);
     internal enum Operation { Import, Export, Archive, Restore, Deduplicate, PinText }
     internal sealed record Preview(string Folder, string Id, Manifest Package, Operation Action, bool Raw,
-        ExampleSummary? Examples, string? ChildId, MlxExport? PortableMlx = null, string? TextCheckpoint = null);
+        ExampleSummary? Examples, string? ChildId, AdapterExport? PortableAdapter = null, string? TextCheckpoint = null);
     internal sealed record LibraryItem(string Id, string Format, string Author, string? Parent, bool RequiresTextReview);
     internal sealed record LibraryView(IReadOnlyList<LibraryItem> Items, int Unreadable);
     internal sealed record Layer(string Id, string Path, string Hash);
@@ -221,12 +221,12 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         if (RequiresTextReview(entry.Package) && action is Operation.Export or Operation.Deduplicate)
             throw new InvalidOperationException("Review the current tokenizer and chat templates before using this legacy package.");
         var childId = action == Operation.Deduplicate ? Digest(DistinctVersion(entry.Package, entry.Id, entry.Examples)) : null;
-        MlxExport? portable = null;
-        if (action == Operation.Export && entry.Package.Source.Format == "mlx")
+        AdapterExport? portable = null;
+        if (action == Operation.Export && entry.Package.Source.Format is "mlx" or "peft")
         {
-            portable = await PrepareMlxExportAsync(root, entry.Package, token);
+            portable = await PrepareAdapterExportAsync(root, entry.Package, token);
             if (portable.File != entry.Package.Files[0])
-                childId = Digest(MlxVersion(entry.Package, entry.Id, portable));
+                childId = Digest(AdapterVersion(entry.Package, entry.Id, portable));
         }
         return new(name, entry.Id, entry.Package, action, raw is not null, entry.Examples, childId, portable);
     }
@@ -294,7 +294,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         using var lease = OpenPackageLock(reviewed.Id, exclusive: true);
         var fresh = await PreviewAsync(model, reviewed.Folder, reviewed.Action, reviewed.Raw ? reviewed.Package.Source : null, token);
         if (fresh.Id != reviewed.Id || fresh.Id != Digest(reviewed.Package) || fresh.Examples != reviewed.Examples ||
-            fresh.ChildId != reviewed.ChildId || fresh.PortableMlx?.File != reviewed.PortableMlx?.File ||
+            fresh.ChildId != reviewed.ChildId || fresh.PortableAdapter?.File != reviewed.PortableAdapter?.File ||
             fresh.TextCheckpoint != reviewed.TextCheckpoint)
             throw new InvalidDataException("The selected package changed after preview.");
         var source = Folder(SourceArea(fresh.Action), fresh.Folder);
@@ -312,7 +312,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         {
             Operation.PinText => PinText(fresh.Package, fresh.Id, fresh.TextCheckpoint!),
             Operation.Deduplicate => DistinctVersion(fresh.Package, fresh.Id, fresh.Examples),
-            Operation.Export when fresh.PortableMlx is { } portable => MlxVersion(fresh.Package, fresh.Id, portable),
+            Operation.Export when fresh.PortableAdapter is { } portable => AdapterVersion(fresh.Package, fresh.Id, portable),
             _ => fresh.Package
         };
         if (fresh.Action != Operation.Export && Path.Exists(Path.Combine(Area("archive"), targetId)))
@@ -327,9 +327,9 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
                 var path = Path.Combine(source, part.Name);
                 Check(path, false);
                 await using var output = new FileStream(Path.Combine(stage, part.Name), FileMode.CreateNew, FileAccess.Write);
-                if (fresh.PortableMlx is { } mlx && part.Name == mlx.File.Name)
+                if (fresh.PortableAdapter is { } rewritten && part.Name == rewritten.File.Name)
                 {
-                    await output.WriteAsync(mlx.Content, token);
+                    await output.WriteAsync(rewritten.Content, token);
                     continue;
                 }
                 if (fresh.Action == Operation.Deduplicate)
@@ -354,8 +354,8 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
                 await JsonSerializer.SerializeAsync(manifest, package, json, token);
             var current = await CheckpointAsync(model, token);
             await InspectAsync(stage, targetId, model, current, true, null, token);
-            if (fresh.PortableMlx is not null && (await PrepareMlxExportAsync(stage, package, token)).File != fresh.PortableMlx.File)
-                throw new InvalidDataException("The portable MLX configuration changed during preparation.");
+            if (fresh.PortableAdapter is not null && (await PrepareAdapterExportAsync(stage, package, token)).File != fresh.PortableAdapter.File)
+                throw new InvalidDataException("The portable adapter configuration changed during preparation.");
             token.ThrowIfCancellationRequested();
             Directory.Move(stage, Path.Combine(target, targetId));
         }

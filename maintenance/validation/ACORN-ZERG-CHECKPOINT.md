@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 PEFT export privacy in 8.7.0
+
+[CPU verification](VALIDATION-20261214-PEFT-EXCHANGE.md) reproduced an absolute checkpoint path in PEFT's saved training configuration. The new outgoing copy contains only eight inference settings. It has a new ID when the configuration changes. A relocated recipient reproduced the original logits exactly with seven target modules and unchanged weights, including rollback to the base and reapplication. Older outgoing copies remain untouched and need review before sharing. Neither the generated weights nor training data left the machine.
+
+At 03:42:35 UTC, 25,673 of 56,800 cases were final, including 13,763 correct and 18 terminal operational failures. There were 9,471 missing locally, one active locally and 21,655 assigned to the network host. All 320 stock cases were covered. Snapshot `ff30a286347a8738394c2e7a610a114d9ae365580c24836dab8ba1f2d4788db4` passed independent replay. Typed EF counts remained at ten ungraded observations, no neural records and no learning decisions. The parent had no terminal report. Continue read-only reconciliation without child dispatch.
+
+Next exercise explicit selection, shared access during offline generation, changed files, archived choices, removal and rollback using a disposable MLX recipient. Compare actual token IDs at review and execution. Keep installed policies and servers unchanged. Continue the [remaining work](#next-actions).
+
 ## December 14 text package compatibility in 8.6.9
 
 [Verification and reproducible checks](VALIDATION-20261214-TEXT-PACKAGE-TEMPLATES.md) cover the standalone template mismatch found during the previous MLX replay. New text manifests include the template files. Explicit review creates a new local package for a legacy copy without carrying over its private review or approvals. A one-byte change on the recipient altered prompt tokens and blocked import. The unchanged recipient reproduced both losses after rollback and reapplication. No installed model, policy or training selection changed.

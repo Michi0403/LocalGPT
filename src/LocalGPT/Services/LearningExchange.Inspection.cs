@@ -52,7 +52,7 @@ public sealed partial class LearningExchange
     private sealed record Tensor(string Dtype, int[] Shape,
         [property: System.Text.Json.Serialization.JsonPropertyName("data_offsets")] long[] Offsets);
 
-    private void InspectTensors(byte[] header, long size, string format, int? mlxRank = null)
+    private void InspectTensors(byte[] header, long size, string format, AdapterSettings? settings = null)
     {
         var tensors = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(header, json)
             ?? throw new InvalidDataException("Missing tensor index.");
@@ -60,9 +60,12 @@ public sealed partial class LearningExchange
         if (tensors.Remove("__metadata__", out var metadata) && !(format == "mlx" && metadata.ValueKind == JsonValueKind.Null) &&
             (metadata.ValueKind != JsonValueKind.Object || metadata.EnumerateObject().Any(e => e.Value.ValueKind != JsonValueKind.String)))
             throw new InvalidDataException("Invalid adapter metadata.");
-        if (mlxRank.HasValue && metadata.ValueKind == JsonValueKind.Object &&
-            metadata.EnumerateObject().Any(e => e.Name != "format" || e.Value.GetString() is not ("mlx" or "pt" or "np")))
-            throw new InvalidDataException("MLX export requires weights without custom tensor metadata.");
+        if (settings is not null && metadata.ValueKind == JsonValueKind.Object &&
+            metadata.EnumerateObject().Any(e => e.Name != "format" || (format == "peft"
+                ? e.Value.GetString() != "pt" : e.Value.GetString() is not ("mlx" or "pt" or "np"))))
+            throw new InvalidDataException("Adapter export requires weights without custom tensor metadata.");
+        var targets = settings?.PeftTargets?.ToHashSet(StringComparer.Ordinal);
+        var missing = settings?.PeftTargets?.ToHashSet(StringComparer.Ordinal);
         if (tensors.Count is < 2 or > 16384) throw new InvalidDataException("Unexpected tensor count.");
         var ranges = new List<(long Start, long End)>();
         foreach (var (name, value) in tensors)
@@ -83,7 +86,9 @@ public sealed partial class LearningExchange
                     !tensors.ContainsKey(partner) || t.Shape[down ? 0 : 1] > 256)
                     throw new InvalidDataException("Expected matching Stable Diffusion UNet pairs.");
             }
-            if (mlxRank is { } rank)
+            if (settings is { PeftTargets: not null })
+                CheckPeftPair(name, t.Shape, tensors, settings.Rank, targets!, missing!);
+            else if (settings is { Rank: var rank })
             {
                 var first = name.EndsWith(".lora_a", StringComparison.Ordinal);
                 if ((!first && !name.EndsWith(".lora_b", StringComparison.Ordinal)) || name.Length <= 7
@@ -95,6 +100,7 @@ public sealed partial class LearningExchange
                 throw new InvalidDataException("Invalid tensor byte range.");
             ranges.Add((t.Offsets[0], t.Offsets[1]));
         }
+        if (missing is { Count: > 0 }) throw new InvalidDataException("PEFT targets have missing weights.");
         long position = 0;
         foreach (var range in ranges.OrderBy(r => r.Start))
         {

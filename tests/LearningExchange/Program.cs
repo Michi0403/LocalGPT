@@ -19,6 +19,12 @@ if (args is ["--reader", var profile, var package])
     return;
 }
 
+if (args is ["--synthetic-peft", var scratch])
+{
+    await SyntheticPeftExchange.RoundTripAsync(scratch);
+    return;
+}
+
 if (args.Length != 0) throw new ArgumentException("Unexpected arguments.");
 var temp = Directory.CreateTempSubdirectory("exchange-test-");
 try
@@ -257,7 +263,7 @@ try
     var portableId = mlxExport.ChildId ?? throw new Exception("Missing MLX child.");
     var target = Folder("outgoing", portableId);
     var stored = Path.Combine(Folder("library", mlxId), configName);
-    Require(mlxExport.PortableMlx is not null && portableId != mlxId && !Directory.Exists(target), "MLX export preview.");
+    Require(mlxExport.PortableAdapter is not null && portableId != mlxId && !Directory.Exists(target), "MLX export preview.");
     await Reject<InvalidOperationException>(() => Commit(mlxExport, confirmed: false), "Unconfirmed MLX export.");
     await Reject<InvalidDataException>(() => Commit(mlxExport with { ChildId = mlxId }), "Changed outgoing identity.");
     File.AppendAllText(stored, " ");
@@ -294,6 +300,67 @@ try
         await Review(id, Action.Export);
     }, "Unknown MLX layer setting.");
     Console.WriteLine("Passed MLX private settings removal, confirmation, stale source, paired weights, lineage and re-import.");
+
+    const string peftWeights = "adapter_model.safetensors";
+    const string peftConfig = """{"base_model_name_or_path":"C:\\private\\model","revision":"private","peft_type":"LORA","task_type":"CAUSAL_LM","bias":"none","inference_mode":true,"r":1,"lora_alpha":2,"lora_dropout":0,"target_modules":["q_proj"]}""";
+    var peftFolder = Directory.CreateDirectory(Folder("incoming", "peft")).FullName;
+    async Task<string> StorePeft(string configuration, byte[] weights)
+    {
+        File.WriteAllText(Path.Combine(peftFolder, configName), configuration);
+        File.WriteAllBytes(Path.Combine(peftFolder, peftWeights), weights);
+        var item = await Review("peft", Action.Import, "peft");
+        await Commit(item);
+        return item.Id;
+    }
+
+    var originalPeft = await StorePeft(peftConfig, PeftWeights());
+    var peftExport = await Review(originalPeft, Action.Export);
+    var peftOutgoing = peftExport.ChildId ?? throw new Exception("Missing PEFT child.");
+    var destination = Folder("outgoing", peftOutgoing);
+    var privateConfig = Path.Combine(Folder("library", originalPeft), configName);
+    Require(peftExport.Package.Schema == 2 && peftExport.PortableAdapter is not null && peftOutgoing != originalPeft, "PEFT preview.");
+    await Reject<InvalidOperationException>(() => Commit(peftExport, confirmed: false), "Unconfirmed PEFT copy.");
+    await Reject<InvalidDataException>(() => Commit(peftExport with { ChildId = originalPeft }), "Changed PEFT identity.");
+    File.AppendAllText(privateConfig, " ");
+    await Reject<InvalidDataException>(() => Commit(peftExport), "Changed PEFT settings.");
+    File.WriteAllText(privateConfig, peftConfig);
+    var originalWeights = Path.Combine(Folder("library", originalPeft), peftWeights);
+    File.WriteAllBytes(originalWeights, PeftWeights(metadata: true));
+    await Reject<InvalidDataException>(() => Commit(peftExport), "Changed PEFT weights.");
+    File.WriteAllBytes(originalWeights, PeftWeights());
+    Require(!Directory.Exists(destination), "Failed PEFT preview left an export.");
+    await Commit(peftExport);
+    var sanitized = File.ReadAllText(Path.Combine(destination, configName));
+    Require(!sanitized.Contains("private") && !sanitized.Contains("base_model_name_or_path") &&
+        File.ReadAllText(privateConfig) == peftConfig &&
+        PeftWeights().SequenceEqual(File.ReadAllBytes(Path.Combine(destination, peftWeights))), "PEFT paths or weights.");
+    await Reject<IOException>(() => Commit(peftExport), "Overwrote portable PEFT export.");
+    var recipientFolder = Directory.CreateDirectory(Folder("incoming", "peft-copy")).FullName;
+    foreach (var member in Directory.GetFiles(destination)) File.Copy(member, Path.Combine(recipientFolder, Path.GetFileName(member)));
+    var copy = await Review("peft-copy", Action.Import);
+    await Commit(copy);
+    Require(copy.Id == peftOutgoing && copy.Package.Source.Parent == originalPeft &&
+        (await Review(copy.Id, Action.Export)).ChildId is null, "PEFT copy lost lineage or changed identity.");
+
+    foreach (var bad in new[]
+    {
+        (peftConfig.Replace("\"r\":1", "\"r\":2"), PeftWeights()),
+        (peftConfig.Replace("q_proj", "v_proj"), PeftWeights()),
+        (peftConfig.Replace("q_proj", "q_proj\",\"v_proj"), PeftWeights()),
+        (peftConfig.Replace("q_proj", "../../private"), PeftWeights()),
+        (peftConfig.Replace("q_proj", "q_proj\",\"q_proj"), PeftWeights()),
+        (peftConfig.Replace("CAUSAL_LM", "SEQ_CLS"), PeftWeights()),
+        (peftConfig[..^1] + ",\"use_rslora\":true}", PeftWeights()),
+        (peftConfig[..^1] + ",\"rank_pattern\":{\"q_proj\":2}}", PeftWeights()),
+        (peftConfig[..^1] + ",\"new_option\":true}", PeftWeights()),
+        (peftConfig, PeftWeights(partner: "v_proj")),
+        (peftConfig, PeftWeights(metadata: true))
+    })
+    {
+        var id = await StorePeft(bad.Item1, bad.Item2);
+        await Reject<InvalidDataException>(() => Review(id, Action.Export), "Unshareable PEFT payload.");
+    }
+    Console.WriteLine("Passed PEFT path removal, paired targets, metadata, variant refusal, stale files, re-import and lineage.");
 }
 finally { temp.Delete(true); }
 
@@ -321,6 +388,13 @@ static byte[] MlxWeights(string partner = "q_proj", bool metadata = false)
     var index = header.Replace("q_proj.lora_b", partner + ".lora_b");
     index = index[..^1] + (metadata ? ",\"__metadata__\":{\"note\":\"private\"}}" : ",\"__metadata__\":null}");
     return TensorPair(index);
+}
+
+static byte[] PeftWeights(string partner = "q_proj", bool metadata = false)
+{
+    const string header = """{"base_model.model.layer.q_proj.lora_A.weight":{"dtype":"F32","shape":[1,1],"data_offsets":[0,4]},"base_model.model.layer.q_proj.lora_B.weight":{"dtype":"F32","shape":[1,1],"data_offsets":[4,8]},"__metadata__":{"format":"pt"}}""";
+    var index = header.Replace("q_proj.lora_B", partner + ".lora_B");
+    return TensorPair(metadata ? index.Replace("\"format\":\"pt\"", "\"note\":\"private\"") : index);
 }
 
 static byte[] TensorPair(string header)

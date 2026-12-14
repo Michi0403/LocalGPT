@@ -104,11 +104,11 @@
             {
                 <p>@file.Name · @file.Bytes bytes · <code>@file.Sha256</code></p>
             }
-            @if (item.PortableMlx is { } mlx)
+            @if (item.PortableAdapter is { } portable)
             {
-                <p>The outgoing MLX copy keeps the weights and only the settings needed to load the LoRA. The original stays private. Review the author, source, license and layer names before sharing.</p>
+                <p>The outgoing @item.Package.Source.Format.ToUpperInvariant() copy keeps the weights and only the settings needed to load the LoRA. The original stays private. Review the author, source, license and layer names before sharing.</p>
                 <p>Outgoing package <code>@(item.ChildId ?? item.Id)</code></p>
-                <p>Outgoing configuration · @mlx.File.Bytes bytes · <code>@mlx.File.Sha256</code></p>
+                <p>Outgoing configuration · @portable.File.Bytes bytes · <code>@portable.File.Sha256</code></p>
             }
             @if (item.Examples is { } rows)
             {
@@ -335,8 +335,8 @@
         ClearReview();
         if (item.Action == PackageAction.Export)
         {
-            status = item.PortableMlx is null ? "Copied the reviewed package to outgoing."
-                : $"Saved the portable MLX copy in outgoing/{item.ChildId ?? item.Id}.";
+            status = item.PortableAdapter is null ? "Copied the reviewed package to outgoing."
+                : $"Saved the portable {item.Package.Source.Format.ToUpperInvariant()} copy in outgoing/{item.ChildId ?? item.Id}.";
             return;
         }
         if (item.Action == PackageAction.Archive && layers.Contains(item.Id)) RemoveLayer(item.Id);
