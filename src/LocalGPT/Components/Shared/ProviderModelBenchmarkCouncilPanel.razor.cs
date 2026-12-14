@@ -1,4 +1,5 @@
 using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using Microsoft.JSInterop;
 
@@ -9,6 +10,49 @@ public partial class ProviderModelBenchmarkCouncilPanel
     private string nativeQualificationId = string.Empty;
     private string nativeLookupId = string.Empty;
     private List<NativeNutsAssessmentService.CaseReceipt> nativeCases = [];
+    private NutsDifficultyPlan? difficulty;
+    private string difficultySource = string.Empty;
+    private string difficultyRunId = string.Empty;
+
+    private void OpenPractice(NutsBenchmarkScenario batch)
+    {
+        if (isBusy || scenarioEditor == null) return;
+        try
+        {
+            scenarioEditor.OpenPractice(batch);
+            runNutsScenario = true;
+            statusText = "Harder cases are ready for review in the editor.";
+        }
+        catch (ArgumentException ex) { statusText = ex.Message; }
+    }
+
+    private async Task LoadDifficultyAsync()
+    {
+        if (isBusy) return;
+        difficulty = null;
+        difficultySource = string.Empty;
+        if (!Guid.TryParse(difficultyRunId, out var id) || id == Guid.Empty)
+        {
+            difficulty = new([], [], "Enter the direct assessment run ID.");
+            return;
+        }
+        isBusy = true;
+        try
+        {
+            var scenario = GetEditedScenario();
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var service = (ProviderModelBenchmarkService)scope.ServiceProvider.GetRequiredService<IProviderModelBenchmarkService>();
+            difficulty = await service.LoadDifficultyAsync(id, scenario, CancellationToken.None);
+            difficultySource = $"Direct assessment {id:D}.";
+        }
+        catch (ArgumentException ex) { difficulty = new([], [], ex.Message); }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Cannot read NUTS difficulty for {Run} ({Reason}).", id, ex.GetType().Name);
+            difficulty = new([], [], "The saved assessment could not be opened.");
+        }
+        finally { isBusy = false; }
+    }
 
     private async Task JoinRegisteredBenchmarkAsync(Guid runId)
     {
@@ -43,6 +87,7 @@ public partial class ProviderModelBenchmarkCouncilPanel
         benchmarkCts = cancellation;
         isBusy = true;
         nativeCases = [];
+        difficulty = null;
         report = null;
         var id = resume ? Guid.Parse(nativeLookupId) : Guid.NewGuid();
         nativeLookupId = id.ToString("D");
@@ -70,6 +115,8 @@ public partial class ProviderModelBenchmarkCouncilPanel
             if (!isDisposed) await InvokeAsync(() =>
             {
                 nativeCases = result.Cases;
+                difficulty = result.Difficulty;
+                difficultySource = $"Native assessment {id:D}.";
                 statusText = $"Native assessment {id:D} has {result.Cases.Count} stored case records.";
             }).ConfigureAwait(false);
         }
@@ -91,18 +138,23 @@ public partial class ProviderModelBenchmarkCouncilPanel
     private async Task LoadNativeAsync()
     {
         if (isBusy || !Guid.TryParse(nativeLookupId, out var id)) return;
+        isBusy = true;
         try
         {
             await using var scope = ScopeFactory.CreateAsyncScope();
-            var result = await scope.ServiceProvider.GetRequiredService<NativeNutsAssessmentService>().LoadAsync(id, CancellationToken.None);
+            var result = await scope.ServiceProvider.GetRequiredService<NativeNutsAssessmentService>().LoadPracticeAsync(id, CancellationToken.None);
             nativeCases = result.Cases;
+            difficulty = result.Difficulty;
+            difficultySource = $"Native assessment {id:D}.";
             statusText = $"Stored native assessment {id:D}";
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or ArgumentException)
         {
+            difficulty = null;
             nativeCases = [];
             statusText = "The native assessment record is unavailable.";
         }
+        finally { isBusy = false; }
     }
 
     private async Task ExportNativeAsync()

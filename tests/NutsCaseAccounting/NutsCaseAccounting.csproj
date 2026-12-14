@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <None Include="../../NUTS-DEFAULT-TEAMS-SCENARIO.json" Link="NUTS-DEFAULT-TEAMS-SCENARIO.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/LocalGPT/BusinessObjects/NutsTaskText.cs" Link="NutsTaskText.cs" />
     <Reference Include="LocalGPT" HintPath="$(LocalGptBin)/LocalGPT.dll" />
     <Reference Include="Microsoft.EntityFrameworkCore" HintPath="$(LocalGptBin)/Microsoft.EntityFrameworkCore.dll" />

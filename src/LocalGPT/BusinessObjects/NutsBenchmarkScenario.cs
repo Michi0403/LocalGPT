@@ -35,9 +35,19 @@ public sealed record NutsScenarioAttachment(string Path, string Sha256, string? 
 /// <summary>Identity of the scenario definition frozen before a benchmark dispatches any provider calls.</summary>
 public sealed record NutsBenchmarkScenarioIdentity(Guid? ScenarioId, int? Revision, string Sha256);
 
+/// <summary>Lineage of a harder practice exercise. Original definitions have implicit level one.</summary>
+public sealed record NutsCaseDifficulty(int Level, string OriginalName, string ParentSha256);
+
+internal sealed record NutsDifficultyRow(string Case, int Level, int FirstPasses, int? Batch, string? Notice);
+internal sealed record NutsDifficultyPlan(List<NutsDifficultyRow> Rows, List<NutsBenchmarkScenario> Batches, string? Notice);
+
 /// <summary>One role exercise with an independently supplied answer key.</summary>
 public sealed class NutsBenchmarkCase
 {
+    /// <summary>Absent on baseline cases so their frozen identities remain unchanged.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NutsCaseDifficulty? Difficulty { get; init; }
+
     /// <summary>Reviewed family shared by equivalent exercises in this team and role. Required for reviewer calibration.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Family { get; init; }

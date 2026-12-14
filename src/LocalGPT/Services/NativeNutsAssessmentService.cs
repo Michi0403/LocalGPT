@@ -18,7 +18,11 @@ public sealed class NativeNutsAssessmentService(
 {
     internal sealed record CaseRun(string Name, Guid RunId);
     internal sealed record Review(string Route, string Status, bool? SupportsAnswer);
-    internal sealed record Outcome(string Subject, int? Step, string? AnswerSha256, string Status, List<Review> Reviews, bool ReviewCountMet);
+    internal sealed record Outcome(string Subject, int? Step, string? AnswerSha256, string Status, List<Review> Reviews, bool ReviewCountMet)
+    {
+        public bool? FirstAttempt { get; init; }
+        public string? MeasuredRevision { get; init; }
+    }
     internal sealed record ExecutedTurn(int Order, string WorkflowStep, string Role, string Route, string Provider,
         string Model, int ContextTokens, int OutputTokens, string Lane, DateTime StartedAtUtc, DateTime CompletedAtUtc, bool Failed);
     internal sealed record CaseReceipt(Guid RunId, string Case, string Status, List<Outcome> Outcomes)
@@ -27,7 +31,10 @@ public sealed class NativeNutsAssessmentService(
         public string[] EffectiveRoutes { get; init; } = [];
         public ExecutedTurn[] ProviderTurns { get; init; } = [];
     }
-    internal sealed record Result(Guid AssessmentId, List<CaseReceipt> Cases);
+    internal sealed record Result(Guid AssessmentId, List<CaseReceipt> Cases)
+    {
+        internal NutsDifficultyPlan? Difficulty { get; set; }
+    }
     private sealed record Manifest(int Schema, string Execution, Guid AssessmentId, NutsBenchmarkScenarioIdentity NutsScenarioIdentity,
         NutsBenchmarkScenario Scenario, Dictionary<string, OrganicCouncilTeamDefinition> Teams, List<CaseRun> Cases,
         string[] SubjectRoutes, string[] ReviewerRoutes, Guid? QualificationRun, int MaximumReviewers, int RequiredIndependentReviews,
@@ -43,6 +50,29 @@ public sealed class NativeNutsAssessmentService(
         using var snapshot = await JsonDocument.ParseAsync(manifest, cancellationToken: token).ConfigureAwait(false);
         var plan = snapshot.RootElement.GetProperty("Cases").Deserialize<List<CaseRun>>()!;
         return await ReadCasesAsync(id, plan, token).ConfigureAwait(false);
+    }
+
+    internal async Task<Result> LoadPracticeAsync(Guid id, CancellationToken token)
+    {
+        try
+        {
+            var (manifest, _) = await ReadFrozenManifestAsync(id, token).ConfigureAwait(false);
+            return await WithDifficultyAsync(manifest, false, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+        {
+            var result = await LoadAsync(id, token).ConfigureAwait(false);
+            result.Difficulty = new([], [], "The frozen definition could not be verified. Only stored case status is available.");
+            return result;
+        }
+    }
+
+    private async Task<Result> WithDifficultyAsync(Manifest manifest, bool persist, CancellationToken token)
+    {
+        var result = await ReadCasesAsync(manifest.AssessmentId, manifest.Cases, token).ConfigureAwait(false);
+        result.Difficulty = await assessment.NativeDifficultyAsync(manifest.Scenario, result, manifest.RouteRevisions,
+            manifest.SubjectRoutes, StorageRoot, persist, token).ConfigureAwait(false);
+        return result;
     }
 
     private async Task<Result> ReadCasesAsync(Guid id, List<CaseRun> plan, CancellationToken token)
@@ -271,7 +301,12 @@ public sealed class NativeNutsAssessmentService(
                     var reviews = await ReviewAsync(subject, item, exercise, answer, reviewers, calibration, manifest.MaximumReviewers, manifest.TimeoutSeconds, cancellationToken).ConfigureAwait(false);
                     var status = !check.FormatValid ? "InvalidFormat" : !check.Correct ? "Incorrect" : "Correct";
                     receipt.Outcomes.Add(new(subject.SelectionKey, step.SortOrder,
-                        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(answer))), status, reviews, reviews.Count(review => review.SupportsAnswer.HasValue) >= manifest.RequiredIndependentReviews));
+                        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(answer))), status, reviews, reviews.Count(review => review.SupportsAnswer.HasValue) >= manifest.RequiredIndependentReviews)
+                    {
+                        FirstAttempt = step.ProviderAttempts == 1 && step.PlanningRetry == null &&
+                            step.ExecutionRoute?.RouteKey == subject.SelectionKey,
+                        MeasuredRevision = step.ExecutionRoute?.ModelRevision
+                    });
                 }
                 receipt = receipt with { Status = spooler.GetSnapshot(run.RunId)?.Status ?? "Execution returned" };
             }
@@ -296,7 +331,7 @@ public sealed class NativeNutsAssessmentService(
                 }
             }
         }
-        return await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        return await WithDifficultyAsync(manifest, true, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<List<Review>> ReviewAsync(ProviderModelReference subject, NutsBenchmarkCase item, string exercise, string answer,

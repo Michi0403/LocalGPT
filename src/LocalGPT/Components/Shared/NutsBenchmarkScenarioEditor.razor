@@ -5,6 +5,16 @@
 
 <div class="razor-component-boundary nuts-scenario-editor">
     <DxFormLayout CssClass="razor-component-layout-owner NutsBenchmarkScenarioEditor">
+        @if (previousDraft is { } draft)
+        {
+            <DxFormLayoutItem ColSpanMd="12">
+                <DxButton Text="@($"Swap with previous draft · {draft.Name}")" Click="@SwapDrafts" Enabled="@(!Disabled && !loadingPackage && !jsonPending)" />
+            </DxFormLayoutItem>
+        }
+        @if (CurrentCase?.Difficulty is { } level)
+        {
+            <DxFormLayoutItem ColSpanMd="12">Level @level.Level · @level.OriginalName</DxFormLayoutItem>
+        }
         <DxFormLayoutItem Caption="Scenario name" ColSpanMd="6">
             <DxTextBox @bind-Text="scenarioName" BindValueMode="BindValueMode.OnInput" MaxLength="120" ReadOnly="@Disabled" aria-label="Scenario name" />
         </DxFormLayoutItem>

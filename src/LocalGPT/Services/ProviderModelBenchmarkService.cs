@@ -516,7 +516,30 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                 await TryPersistBenchmarkEvidenceAsync(report).ConfigureAwait(false);
             if (request.OwnLiveSession)
                 liveSessions.Complete(report.RunId);
+            if (scenario != null && report.Disposition == ProviderBenchmarkRunDisposition.Completed)
+            {
+                try
+                {
+                    var persist = request.CollectEvidence == null &&
+                        File.Exists(Path.Combine(GetRunEvidenceDirectory(report.RunId), BenchmarkEvidenceReportFileName));
+                    report.Difficulty = await nutsAssessment.DirectDifficultyAsync(scenario, report, BenchmarkEvidenceRoot,
+                        persist, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning("Unable to prepare NUTS practice for {Run} ({Reason}).", report.RunId, ex.GetType().Name);
+                    report.Difficulty = new([], [], "Practice could not be prepared. The benchmark score is unchanged.");
+                }
+            }
         }
+    }
+
+    internal async Task<NutsDifficultyPlan> LoadDifficultyAsync(Guid runId, NutsBenchmarkScenario scenario, CancellationToken token)
+    {
+        // A live plan can have tens of thousands of unlinked receipts. Only terminal reports are eligible.
+        var report = await ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName, token).ConfigureAwait(false);
+        if (report == null) return new([], [], "No terminal benchmark report was found for this ID.");
+        return await nutsAssessment.DirectDifficultyAsync(scenario, report, BenchmarkEvidenceRoot, false, token).ConfigureAwait(false);
     }
 
     /// <summary>

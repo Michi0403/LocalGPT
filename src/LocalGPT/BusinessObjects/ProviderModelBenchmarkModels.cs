@@ -339,6 +339,9 @@ public sealed class ProviderModelBenchmarkReport
     /// <summary>Scenario identity captured before dispatch. Older reports may omit it.</summary>
     public NutsBenchmarkScenarioIdentity? NutsScenarioIdentity { get; set; }
 
+    // Practice variants include answer keys. Never serialize them into benchmark evidence or exports.
+    internal NutsDifficultyPlan? Difficulty { get; set; }
+
     /// <summary>Fingerprint of the held-out case definitions and answer keys.</summary>
     public string NutsHeldOutScenarioSha256 { get; set; } = string.Empty;
 

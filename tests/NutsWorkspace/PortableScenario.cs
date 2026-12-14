@@ -59,6 +59,13 @@ internal static class PortableScenario
             return ((string)editorType.GetField("jsonText", methods)!.GetValue(editor)!, report.NutsScenarioIdentity!, report.NutsHeldOutScenarioSha256);
         }
         var first = await ReopenEditor(inline);
+        var harder = inline.Replace("\"heldOut\":true", "\"heldOut\":false")
+            .Replace("\"name\":\"units\"", $"\"name\":\"units\",\"difficulty\":{{\"level\":2,\"originalName\":\"units\",\"parentSha256\":\"{first.Identity.Sha256}\"}}")
+            .Replace("\"units\":12", "\"answer\":{\"units\":12},\"audit\":[14,9,10]");
+        var practice = await ReopenEditor(harder);
+        if (practice.Identity != (await ReopenEditor(practice.Export)).Identity ||
+            JsonDocument.Parse(practice.Export).RootElement.GetProperty("cases")[0].GetProperty("difficulty").GetProperty("level").GetInt32() != 2)
+            throw new InvalidDataException("A fresh form lost the difficulty level or nested answer key.");
         var second = await ReopenEditor(first.Export);
         if (first.Identity != second.Identity || first.Identity.ScenarioId != Guid.Parse(id) || first.Identity.Revision != 1 ||
             first.Identity.Sha256 != "8E65EB29D3F7B81F90119CE1289523B88FA1E8E3AF67B52D860ABE3CFEB1634F")

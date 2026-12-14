@@ -48,7 +48,8 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
     }
 
     public void Verify(string directory, string scenarioFile, string? planSha256 = null, string? stockLedgerFile = null,
-        Action<DirectContinuation>? continuation = null, PublicCouncilResults? publication = null, string? balanceLedgerSha256 = null)
+        Action<DirectContinuation>? continuation = null, PublicCouncilResults? publication = null, string? balanceLedgerSha256 = null,
+        DirectDifficultyPreview? preview = null)
     {
         if (continuation != null && string.IsNullOrEmpty(planSha256))
             throw new InvalidDataException("A recovery snapshot requires an independently pinned plan.");
@@ -67,6 +68,8 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         if (ledger is not null && (string.IsNullOrEmpty(ledger.ScenarioSha256) || string.IsNullOrEmpty(planSha256)))
             throw new InvalidDataException("A stock diagnostic needs both the plan and scenario digests.");
         var scenario = Read<NutsBenchmarkScenario>(scenarioFile, ledger?.ScenarioSha256);
+        if (preview != null && (string.IsNullOrEmpty(planSha256) || scenario.HeldOut))
+            throw new InvalidDataException("A difficulty preview requires a pinned practice assessment.");
         var stock = ledger is null ? null : new StockLedgerReplay(ledger, scenario);
         var frozen = new ProviderModelBenchmarkReport();
         typeof(NutsBenchmarkAssessment).GetMethod("Freeze", methods)!.Invoke(assessment, [scenario, frozen]);
@@ -158,6 +161,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                 throw new InvalidDataException("Invalid attempt history.");
             if (attempts.Count > 0 && !attempts[^1].Completed)
             {
+                preview?.Observe(t, false);
                 unfinished++;
                 pending.Add((profile, t.TaskOrdinal));
                 byProfile[profile].Unfinished++;
@@ -226,6 +230,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                 or ProviderBenchmarkTaskFailure.Cancelled)
                 transport.Add((profile, t.TaskOrdinal));
             byProfile[profile].Record(profile, t, outcome);
+            preview?.Observe(t, outcome == "Correct");
             publication?.Record(profile, scenario.Cases[i], Array.IndexOf(endpoints, byProfile[profile]), t);
         }
         if (linked is { Count: > 0 } || terminal is not null && unfinished != 0 ||
@@ -257,6 +262,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             output.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
         stock?.Write(output);
         balances?.Write(output);
+        preview?.Write(assessment, scenario, output);
         if (continuation != null)
         {
             var groups = profiles.Select((profile, index) =>

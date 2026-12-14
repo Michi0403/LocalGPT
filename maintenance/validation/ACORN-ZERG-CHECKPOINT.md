@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 first-attempt progression
+
+[LocalGPT 8.8.1 · Bungling Beetle](VALIDATION-20261214-NUTS-DIFFICULTY.md) prepares a harder level at four distinct first-pass model revisions per case. The live 8.4.0 run predates frozen revision digests. A separate replay of 28,409 finals at 19:20:27 UTC generated 71 provisional questions by model label. All 71 answer keys passed an independent calculation. No new assessment was dispatched. Preserve the active parent and reconcile all 56,800 cases, including 21,655 remaining on RTX 3060.
+
+Site 1.4.8 at `4aab0603` is live. Peanut's movement and sequential word highlights follow the audio clock. Edge on macOS displayed 22 consecutive words in order. The live assets matched the release build and all 14 direct installer checks passed. Windows Edge remains unverified.
+
 ## December 14 reviewed LearnBase passages
 
 [LocalGPT 8.8.0 · Clumsy Capybara](VALIDATION-20261214-LEARNBASE-PASSAGES.md) preserved both Microsoft articles byte for byte. The operator workbench reported missing prerequisites and reference-assisted Acorn observations. The isolated suites checked GRAFT holdouts, review and delivery controls. Site 1.4.7 at `a9e8b6ad` restored the DocFX glow and passed all 14 live file checks.

@@ -19,6 +19,13 @@ if (args is ["--public-council-results", var evidenceRoot, var outputFile])
     return;
 }
 
+if (args is ["--preview-difficulty", var snapshot, var definition, "--plan-sha256", var planDigest])
+{
+    new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(snapshot), Path.GetFullPath(definition), planDigest,
+        preview: new DirectDifficultyPreview(Path.GetFullPath(snapshot)));
+    return;
+}
+
 if (args is ["--snapshot-direct" or "--check-direct-snapshot", var sourceDirectory, var scenario, "--plan-sha256", var pin, var file])
 {
     new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(sourceDirectory), Path.GetFullPath(scenario), pin,
@@ -208,6 +215,7 @@ else if (args is ["--guest-repair", var repairDirectory])
 else if (args.Length == 0)
 {
     await new TrainingFeedbackQualification().VerifyAsync();
+    await new DifficultyQualification().VerifyAsync();
     var faultDirectory = Directory.CreateTempSubdirectory("nuts-stream-faults-");
     try { await new BenchmarkFaultQualification(faultDirectory.FullName).VerifyAsync(); }
     finally { faultDirectory.Delete(recursive: true); }

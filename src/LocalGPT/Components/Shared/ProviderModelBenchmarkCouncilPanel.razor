@@ -39,6 +39,39 @@
         </DxCheckBox>
         <NutsBenchmarkScenarioEditor @ref="scenarioEditor" InitialJson="@nutsScenarioJson" Disabled="@isBusy"
                                      SaveDefault="@SaveDefaultNutsScenarioAsync" SaveStatus="@scenarioSaveStatus" />
+        <details open="@(difficulty?.Batches.Count > 0)">
+            <summary>Next difficulty · @(difficulty?.Batches.Sum(batch => batch.Cases.Count) ?? 0) harder cases ready</summary>
+            <p>Four distinct model revisions must solve the same case on their first attempt. Only the earliest result counts across settings and hosts. Direct and native Council histories stay separate.</p>
+            <label>Recheck a completed direct assessment with its original scenario above
+                <DxTextBox @bind-Text="difficultyRunId" Enabled="@(!isBusy)" />
+            </label>
+            <DxButton Click="@LoadDifficultyAsync" Enabled="@(!isBusy)">Check saved run</DxButton>
+            @if (difficulty is { } plan)
+            {
+                <p role="status">@difficultySource @plan.Notice</p>
+                @if (plan.Batches.Count > 0)
+                {
+                    <p>Each level adds a running total based on the previous answer. Level two also includes a related exercise when one fits the same role. Open a batch to review the questions and keys before starting a new assessment.</p>
+                    @foreach (var entry in plan.Batches.Index())
+                    {
+                        <DxButton Click="@(() => OpenPractice(entry.Item))" Enabled="@(!isBusy)">Open batch @(entry.Index + 1) · @entry.Item.Cases.Count cases</DxButton>
+                    }
+                }
+                @if (plan.Rows.Count > 0)
+                {
+                    <table>
+                        <thead><tr><th>Case</th><th>Level</th><th>First passes</th><th>Next level</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in plan.Rows)
+                            {
+                                <tr><td>@row.Case</td><td>@row.Level</td><td>@row.FirstPasses</td>
+                                    <td>@(row.Notice ?? (row.Batch is int batch ? $"Level {row.Level + 1} · batch {batch}" : $"{NutsBenchmarkAssessment.FirstPassThreshold - row.FirstPasses} more needed"))</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+        </details>
         <details>
             <summary>Continue postponed direct cases</summary>
             <p>Select one original Ollama model and load the original scenario above. Preview checks the installed revision and saved evidence. Choose missing cases or a separate retry of recorded operational failures.</p>
@@ -653,6 +686,7 @@
             }
         }
         using var runCancellation = new CancellationTokenSource();
+        difficulty = null;
         benchmarkCts = runCancellation;
         isBusy = true;
         report = null;
@@ -707,6 +741,9 @@
             await InvokeAsync(async () =>
             {
                 report = completedReport;
+                difficulty = report.Difficulty;
+                difficultyRunId = report.RunId.ToString("D");
+                difficultySource = $"Direct assessment {difficultyRunId}.";
                 assignableNutsDefaults = assignable;
                 unassignableNutsDefaultCount = report.NutsRoleRecommendations.Count - assignable.Count;
                 var succeeded = report.Targets.Count(target => string.IsNullOrWhiteSpace(target.Error));

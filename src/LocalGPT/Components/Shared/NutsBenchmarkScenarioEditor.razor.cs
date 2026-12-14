@@ -41,6 +41,7 @@ public partial class NutsBenchmarkScenarioEditor
     private string jsonText = string.Empty;
     private bool jsonPending;
     private bool loadingPackage;
+    private NutsBenchmarkScenario? previousDraft;
 
     private int CurrentIndex => cases.FindIndex(item => item.Id == selectedCaseId);
     private CaseDraft? CurrentCase => cases.Find(item => item.Id == selectedCaseId);
@@ -104,6 +105,23 @@ public partial class NutsBenchmarkScenarioEditor
         return scenario;
     }
 
+    internal void OpenPractice(NutsBenchmarkScenario scenario)
+    {
+        var empty = cases.Count == 0 && !loadingPackage && !jsonPending && !heldOut && attachments == null &&
+            revision == null && scenarioId.Length == 0 && scenarioName.Length == 0 && jsonText.Length == 0;
+        previousDraft = empty ? null : GetScenario();
+        LoadDefinition(scenario);
+        jsonText = Assessment.Serialize(scenario);
+        editorMessage = "Opened in the editor only. Check the questions and keys before running.";
+        StateHasChanged();
+    }
+
+    private void SwapDrafts()
+    {
+        try { if (previousDraft != null) OpenPractice(previousDraft); }
+        catch (ArgumentException ex) { editorMessage = ex.Message; }
+    }
+
     private void LoadDefinition(NutsBenchmarkScenario scenario)
     {
         scenarioName = scenario.Name ?? string.Empty;
@@ -164,6 +182,7 @@ public partial class NutsBenchmarkScenarioEditor
             Role = original.Role,
             Prompt = original.Prompt,
             Family = original.Family,
+            Difficulty = original.Difficulty,
             Answers = original.Answers.Select(answer => answer.Copy()).ToList()
         };
         cases = [..cases, item];
@@ -264,6 +283,7 @@ public partial class NutsBenchmarkScenarioEditor
 
     private sealed class CaseDraft
     {
+        public NutsCaseDifficulty? Difficulty { get; set; }
         public string Family { get; set; } = string.Empty;
         public Guid Id { get; } = Guid.NewGuid();
         public string Name { get; set; } = string.Empty;
@@ -278,6 +298,7 @@ public partial class NutsBenchmarkScenarioEditor
         public CaseDraft(NutsBenchmarkCase item)
         {
             Name = item.Name ?? string.Empty;
+            Difficulty = item.Difficulty;
             Family = item.Family ?? string.Empty;
             TeamKey = item.TeamKey ?? string.Empty;
             Role = item.Role ?? string.Empty;
@@ -295,6 +316,7 @@ public partial class NutsBenchmarkScenarioEditor
                 expected.Add(answer.Name, answer.ToValue(DisplayName));
             }
             return new NutsBenchmarkCase { Name = Name, TeamKey = TeamKey, Role = Role, Prompt = Prompt, Expected = expected,
+                Difficulty = Difficulty,
                 Family = string.IsNullOrWhiteSpace(Family) ? null : Family.Trim() };
         }
     }

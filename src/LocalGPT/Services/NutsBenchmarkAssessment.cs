@@ -50,6 +50,9 @@ public sealed partial class NutsBenchmarkAssessment(
         {
             if (scenarioCase is null || string.IsNullOrWhiteSpace(scenarioCase.Name)
                 || scenarioCase.Name.Length > 120 || !names.Add(scenarioCase.Name.Trim())
+                || scenarioCase.Difficulty is { } level && (level.Level is < 2 or int.MaxValue ||
+                    string.IsNullOrWhiteSpace(level.OriginalName) || level.OriginalName.Length > 120 ||
+                    level.ParentSha256 is not { Length: 64 } || !level.ParentSha256.All(char.IsAsciiHexDigit))
                 || scenarioCase.Family is { } family && (string.IsNullOrWhiteSpace(family) || family.Length > 120)
                 || string.IsNullOrWhiteSpace(scenarioCase.TeamKey) || scenarioCase.TeamKey.Length > 120
                 || string.IsNullOrWhiteSpace(scenarioCase.Role) || scenarioCase.Role.Length > 120

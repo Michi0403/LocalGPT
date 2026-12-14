@@ -312,6 +312,7 @@ namespace LocalGPT.Services
                     var allContent = new StringBuilder();
                     var finalAttemptContent = string.Empty;
                     var liveInputRestarts = 0;
+                    var providerAttempts = 0;
                     const int maximumLiveInputRestarts = 12;
 
                     ArgumentNullException.ThrowIfNull(client);
@@ -361,6 +362,7 @@ namespace LocalGPT.Services
                         var streamCompletedWithoutLiveInput = false;
                         try
                         {
+                            providerAttempts++;
                             await foreach (var update in client.GetStreamingResponseAsync(
                                 messages,
                                 new ChatOptions
@@ -687,6 +689,7 @@ namespace LocalGPT.Services
                     stopwatch.Stop();
                     var completedStep = new MultiModelCouncilStep
                     {
+                        ProviderAttempts = providerAttempts,
                         ProjectContext = projectContext?.Receipt,
                         ExecutionRoute = providerModel.IsReachable
                             ? new(providerModel.SelectionKey, providerModel.RevisionDigest) : null,

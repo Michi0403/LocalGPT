@@ -700,6 +700,7 @@ namespace LocalGPT.BusinessObjects
     {
         public CouncilContextReceipt? ProjectContext { get; set; }
         internal NutsRouteRevision? ExecutionRoute { get; init; }
+        internal int ProviderAttempts { get; init; }
         internal PlannerTransportFailure? PlanningTransportFailure { get; init; }
         internal PlannerRetry? PlanningRetry { get; set; }
         internal const string ChatUnsupportedDiagnostic = "CouncilModelChatUnsupported;";

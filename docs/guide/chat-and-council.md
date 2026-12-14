@@ -371,6 +371,20 @@ Check `AdapterVerification` in the attempt’s `provenance.json` for the example
 
 Training progress can show a different value because the last validation may precede the final update. Older attempts retain their original readings. To judge improvement, run the base and adapter on independent tasks and check their actual answers. Training completion grants no permission to activate the adapter.
 
+## Unlock a harder NUTS exercise
+
+Open **Benchmark Council → NUTS role assessment → Next difficulty** after a direct or native Council assessment. Each row represents one exercise. At four distinct first-pass successes LocalGPT prepares the next level. A role with several exercises can have different levels for each one.
+
+For example, suppose four models correctly calculate an 80 percent pass rate on their first attempt. Level two asks for that calculation again. It can also ask for the missing profile in another exercise for the same coverage auditor. The model must then keep a running total starting at 80, discard cancelled and repeated entries and return every intermediate value. A wrong original answer or a wrong running total fails the new case. Four first passes on level two unlock level three, which starts its new calculation at the last total from level two.
+
+1. Choose **Open batch** to review the questions, answer keys and shared references. The previous draft stays available through **Swap with previous draft**. Export drafts you want to keep before leaving the editor.
+2. Select the models and run the new practice scenario when ready. The original measurements, defaults and active queue stay unchanged. Oversized sets are split into batches. An exercise that cannot fit on its own is flagged for editing.
+3. To review a saved direct assessment, load the matching original scenario, enter its run ID and choose **Check saved run**. For native Council, reopen the saved native assessment. The same observations produce the same questions.
+
+The history counts the earliest recorded attempt per model digest for each exact exercise. A second host, another profile or a retry cannot give the same revision another first try. A native Council reviewer’s vote does not count as a solution. Direct and native results have separate histories. Missing model revisions, missing proof of a first attempt and held-out assessments cannot unlock new cases.
+
+New runs keep a local first-attempt index with their evidence. It contains hashes, timestamps and verdicts. An older completed direct assessment can be checked individually if it retained the required evidence. Practice files include answer keys. Keep them private and use separate unseen questions to evaluate training.
+
 ## Continue postponed direct NUTS cases
 
 New saved direct NUTS runs alternate models between hosts. For example, with three models on the Mac and two on a PC, the order is Mac 1, PC 1, Mac 2, PC 2, Mac 3. Only one model runs at a time. Each model keeps its original profiles, case order and provider.
