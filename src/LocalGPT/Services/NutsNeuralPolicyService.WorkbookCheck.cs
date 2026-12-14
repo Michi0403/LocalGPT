@@ -1,0 +1,126 @@
+using LocalGPT.BusinessObjects;
+using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.Services.NutsComparison;
+using Microsoft.EntityFrameworkCore;
+
+namespace LocalGPT.Services;
+
+public sealed partial class NutsNeuralPolicyService
+{
+    internal async Task<NutsWorkbookReport> CheckWorkbookAsync(NutsWorkbookCheck request,
+        Func<Guid, CancellationToken, Task<WorkbookObservation?>> observe, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (request?.Scope is not { EvaluatorRevision: "1" } scope || !IsWorkbookProposal(scope) ||
+            string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) ||
+            !ranker.IsDigest(request.Policy) || request.GoalId == Guid.Empty ||
+            request.Families is not { Count: >= 1 and <= StrategyComparison.MaximumFamilies } families || request.GoalId.HasValue && families.Count != 1)
+            throw new ArgumentException("Invalid workbook candidate or family count.");
+
+        var labels = new HashSet<string>(StringComparer.Ordinal);
+        var prompts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var movements = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var controls = 0;
+        foreach (var family in families)
+        {
+            token.ThrowIfCancellationRequested();
+            if (family is null || string.IsNullOrWhiteSpace(family.Id) || family.Id.Length > 256 || family.Id != family.Id.Trim() ||
+                !labels.Add(new NutsTaskText(family.Id).Normalized) || !ranker.IsDigest(family.PromptSha256) ||
+                !prompts.Add(family.PromptSha256) || (family.NegativeControl
+                    ? family.ExpectedWorksheetSha256 is not null : !ranker.IsDigest(family.ExpectedWorksheetSha256)) ||
+                (family.MovementsSha256 is { } facts
+                    ? !ranker.IsDigest(facts) || !movements.Add(facts)
+                    : scope.Evaluator == CouncilLearningCandidateService.WorkbookBalanceEvaluator))
+                throw new ArgumentException("Invalid or repeated workbook family contract.");
+            if (family.NegativeControl) controls++;
+        }
+        var tasks = families.Count - controls;
+        NutsWorkbookReport Finding(string reason) => new(reason, tasks, controls);
+        if (!learning.Enabled) return Finding("LearningDisabled");
+
+        await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
+        var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
+        if (!await db.NutsNeuralRecords.AsNoTracking().AnyAsync(row => row.Key == "policy:" + request.Policy &&
+                row.Scope == key && row.Kind == "policy", token).ConfigureAwait(false))
+            return Finding("CandidateUnavailable");
+        NutsTrainedPolicy policy;
+        try { policy = LoadPolicy(db, request.Policy); }
+        catch (InvalidDataException) { return Finding("StaleProvenance"); }
+        catch (System.Text.Json.JsonException) { return Finding("StaleProvenance"); }
+        if (policy.Scope != scope) return Finding("ScopeMismatch");
+        if (policy.SchemaVersion != 1 || policy.DatasetSha256 != ranker.Hash(policy.Examples) || !CurrentProvenance(db, policy))
+            return Finding("StaleProvenance");
+
+        WorkbookObservation? observation = null;
+        if (request.GoalId is { } goal)
+        {
+            observation = await observe(goal, token).ConfigureAwait(false);
+            if (observation?.State == GoalExecutionState.Failed) return Finding("GoalFailed");
+            if (observation is not { State: GoalExecutionState.Completed, Delivery: { } proof, Author: { } author } ||
+                proof.GoalId != goal || proof.TeamEffectId != author.EffectId)
+                return Finding("Unverified");
+            if (scope.TeamKey != author.TeamKey || scope.Role != author.Role || scope.ProjectId != author.ProjectId ||
+                scope.ProjectRevisionId != author.ProjectRevisionId || !policy.Routes.Contains(author.Route))
+                return Finding("AuthorMismatch");
+            if (!EqualDigest(families[0].PromptSha256, author.PromptSha256) ||
+                !string.Equals(families[0].MovementsSha256, author.MovementsSha256, StringComparison.OrdinalIgnoreCase))
+                return Finding("InputMismatch");
+        }
+
+        // Exclude only the inspected run from ordinary observations. Training and reserved tasks always count.
+        if (await WorkbookOverlapAsync(db, labels, prompts, movements, observation?.Delivery?.CouncilRunId, token)
+            .ConfigureAwait(false) is { } overlap)
+            return Finding(overlap);
+
+        if (observation?.Delivery is not { } delivery)
+            return Finding(tasks < StrategyComparison.MinimumAssessmentFamilies || controls == 0
+                ? "InsufficientFamilies" : "ReadyForReview");
+
+        // A supplied expectation can be checked after the event. It cannot prove prior registration or policy use.
+        var target = families[0];
+        bool? match = target.NegativeControl ? null : EqualDigest(target.ExpectedWorksheetSha256, delivery.WorksheetSha256);
+        return new(target.NegativeControl ? "DeliveredDespiteRefusal" : match == true ? "WorksheetMatch" : "WorksheetMismatch",
+            tasks, controls, match, delivery.OriginalBalancesMatched, delivery.CorrectedCellCount);
+    }
+
+    private async Task<string?> WorkbookOverlapAsync(LocalGptMemoryDbContext db, HashSet<string> labels,
+        HashSet<string> prompts, HashSet<string> movements, Guid? observedRun, CancellationToken token)
+    {
+        bool Known(string label, string prompt) => labels.Contains(new NutsTaskText(label).Normalized) || prompts.Contains(prompt);
+        var journal = db.NutsNeuralRecords.AsNoTracking().Where(row => row.Kind == "policy" || row.Kind == "trial" ||
+            row.Kind == "guest-training-plan" || row.Kind == "selection").OrderBy(row => row.Sequence);
+        await foreach (var row in journal.AsAsyncEnumerable().WithCancellation(token).ConfigureAwait(false))
+        {
+            switch (row.Kind)
+            {
+                case "policy":
+                    var prior = Read<NutsTrainedPolicy>(row);
+                    if (row.Key != "policy:" + ranker.Hash(prior)) return "HistoryUnavailable";
+                    foreach (var example in prior.Examples)
+                    {
+                        if (example.RunId == observedRun || Known(example.Family, example.PromptSha256))
+                            return "TrainingOverlap";
+                        if (example.WorkbookMovementsSha256 is { } facts && movements.Contains(facts))
+                            return "MovementOverlap";
+                    }
+                    break;
+                case "trial" when Read<NutsPolicyTrial>(row).Manifest.Families.Any(x => Known(x.Id, x.PromptSha256)):
+                case "guest-training-plan" when Read<NutsGuestTrainingPlan>(row).Specification.Families.Any(x => Known(x.Id, x.PromptSha256)):
+                    return "ReservedFamily";
+                case "selection" when prompts.Contains(Read<NutsPolicySelection>(row).PromptSha256):
+                    return "PreviousObservation";
+            }
+        }
+
+        var history = db.CouncilLearningEvidence.AsNoTracking().Where(x => !observedRun.HasValue || x.RunId != observedRun);
+        var promptPins = prompts.Select(x => x.ToUpperInvariant()).ToArray();
+        if (await history.AnyAsync(x => promptPins.Contains(x.PromptSha256.ToUpper()), token).ConfigureAwait(false))
+            return "PreviousObservation";
+        var movementPins = movements.Select(x => x.ToUpperInvariant()).ToArray();
+        if (movementPins.Length != 0 && await history.AnyAsync(x =>
+            x.Evaluator == CouncilLearningCandidateService.WorkbookBalanceEvaluator &&
+            movementPins.Contains(x.RelatedSourceSha256.ToUpper()), token).ConfigureAwait(false))
+            return "MovementOverlap";
+        return null;
+    }
+}

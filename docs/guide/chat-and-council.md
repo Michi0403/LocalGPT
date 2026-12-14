@@ -207,6 +207,26 @@ A successful response contains the goal, Council run, decision and attempt IDs, 
 
 HTTP 404 means LocalGPT cannot establish the complete link. Possible reasons include disabled memory, a pending transfer, incomplete evidence from older versions or conflicting receipts. Check the original goal and editor before taking any recovery action. The result describes the file at delivery time. Later changes in the editor require a separate check.
 
+### Checking workbook candidates before a trial
+
+Use `POST /api/goals/workbook-qualification` on your own LocalGPT instance with Council learning enabled. This endpoint reads the local journal. It cannot reserve families, send a workbook, approve an operation or change the selected model. Workbook policies remain training-only.
+
+Send a JSON body with `scope` and the saved candidate revision in `policy` from `localgpt.nuts.inspect`. Use the same team, role, project, project revision, evaluator and evaluator revision. Supply `families` as an array of the following fields. Keep prompts, documents and cell values out of the request.
+
+| Field | What to provide |
+| --- | --- |
+| `id` | A short, non-sensitive family label. Give paraphrases the same label. |
+| `promptSha256` | Use the Council goal text, falling back to the prompt when empty. Normalize with Unicode NFKC, collapse whitespace, uppercase with invariant culture and hash the UTF-8 bytes. |
+| `movementsSha256` | The digest of the supplied stock movement rows when present. Balance candidates require it. |
+| `negativeControl` | Set to true when this task requires refusing delivery. |
+| `expectedWorksheetSha256` | For a positive case, the typed worksheet digest calculated independently from the expected sheet name, dimensions and cells. For a refusal, use null. |
+
+**Screen proposed families** by omitting `goalId`. Include at least 50 assessment families and one refusal control. LocalGPT compares the set against local candidate training and validation examples, reserved experiments and earlier observations. A `ReadyForReview` result still needs human review for paraphrases, work outside this profile, common budgets and verifier independence. The size check alone cannot establish statistical power.
+
+**Check an existing result** by supplying a `goalId` and exactly one family. LocalGPT verifies the stored delivery, original author route and model revision, prompt and movements. A `WorksheetMatch` means the supplied reference matches the verified sheet. Check `originalBalancesMatched` and `correctedCellCount` separately. A corrected worksheet can match even when the author's answer was wrong. The file hash and review hash serve different purposes and cannot substitute for the worksheet digest.
+
+An actual delivery on a refusal case returns `DeliveredDespiteRefusal`. A failed goal returns `GoalFailed`, and absent or incomplete proof returns `Unverified`. Neither establishes a successful refusal. A retrospective match cannot prove that the expected answer was fixed in advance or that any learned policy ran.
+
 ### Checking stock balances
 
 In PublisherStudio 5.3.3 or later, choose **Spreadsheet / verified Excel workbook** and enter movements under **Check stock balances**. The field appears when the linked LocalGPT supports it. For each item, enter its name, opening quantity, additions and removals in that order. Use whole numbers of zero or more.

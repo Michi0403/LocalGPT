@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 workbook qualification checks in 8.7.4
+
+[Workbook qualification verification](VALIDATION-20261214-WORKBOOK-QUALIFICATION.md) covers the candidate and source checks, screening of proposed families and one-goal comparisons against a separate worksheet reference. The eight ordinary delivery profiles and four additional isolated qualification profiles passed. Two files with different byte hashes matched the same independently calculated typed worksheet digest. The corrected example retained the original failed model grade and three changed cells. A missing result or failed goal could not satisfy a refusal control. Training-only enforcement remains in effect.
+
+At 07:47:00 UTC the installed benchmark had 26,304 of 56,800 finals, including 14,257 correct and 18 terminal operational failures. There were 8,840 missing locally, one active locally and 21,655 assigned to the network host. There were 74 of 99 complete routes. Snapshot `17ff61f5a693e4f89633f2a1abe984d562eab6cd73afffc40de150e43d21f62f` passed independent replay. All 320 stock cases were covered. Installed EF Core readback showed ten ungraded observations, no neural records and no learning decisions. The parent had no terminal report.
+
+Next verify the supervised PEFT comparison path on disposable synthetic recipients, including activation for one comparison, unloading and reapplication without changing defaults. For workbooks, bind fresh independent references and controlled refusal expectations before any assignment, verify the served route and keep actual terminal measurements separate from reconstructed diagnostics. Preserve the existing approval gates and continue read-only parent reconciliation with no child dispatch. Retain the [remaining work](#next-actions).
+
 ## December 14 reviewed MLX pair in 8.7.3
 
 [Application and numerical verification](VALIDATION-20261214-MLX-PAIR.md) covers two separately trained MLX adapters on one template-bound Qwen2 checkpoint. The panel and worker verified both sources after admission, held both packages through cancellation, required a fresh review for a changed selection and reproduced the single selection after removing the second. The pair matched the independent dense reference within 0.000001 absolute logit error. The base, both individual adapters and their combination each scored zero of three on exposed digit probes. No task improvement or policy qualification was established.

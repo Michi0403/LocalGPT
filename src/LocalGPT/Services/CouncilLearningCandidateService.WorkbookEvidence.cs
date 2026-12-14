@@ -11,7 +11,7 @@ public sealed partial class CouncilLearningCandidateService
     private string PublisherSource(DeferredDeliveryDispatch dispatch, Guid messageId, string targetIdentity) =>
         Hash(JsonSerializer.Serialize(new { dispatch.WorkItemId, dispatch.CorrelationId, messageId, targetIdentity }));
 
-    internal async Task<string?> MatchWorkbookEffectAsync(GoalExecutionStepReceipt step, DeferredGoalDeliveryEvidence delivery,
+    internal async Task<WorkbookEffectBinding?> MatchWorkbookEffectAsync(GoalExecutionStepReceipt step, DeferredGoalDeliveryEvidence delivery,
         string approvedPayloadHash, string targetIdentity, string sourceHash, string? movementsHash,
         bool? balancesMatched, CancellationToken token)
     {
@@ -71,6 +71,7 @@ public sealed partial class CouncilLearningCandidateService
             (author.Where(e => e.Evaluator == WorkbookBalanceEvaluator).ToArray() is not [var balance] ||
              balance.Passed != balancesMatched || balance.RelatedSourceSha256 != movementsHash))
             return null;
-        return effectId;
+        return new(effectId, proposal.TeamKey, proposal.Role, proposal.ProjectId, proposal.ProjectRevisionId,
+            new(proposal.RouteKey, proposal.ModelRevision), proposal.PromptSha256, movementsHash);
     }
 }

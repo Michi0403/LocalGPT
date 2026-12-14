@@ -20,7 +20,7 @@ internal sealed partial class WorkbookGoalRecovery
     private const string Broker = "organic.plugin.invoke";
 
     public async Task VerifyAsync(IServiceProvider services, string? receiverDirectory = null, bool saveToMemory = true,
-        string variant = "")
+        string variant = "", string? auditProfile = null)
     {
         await using (var startup = services.CreateAsyncScope())
             await startup.ServiceProvider.GetRequiredService<IDatabaseInitializationService>().InitializeAsync();
@@ -174,6 +174,8 @@ internal sealed partial class WorkbookGoalRecovery
                     await CheckStoredWorkbookEvidenceAsync(services, factory, cold.Goal, cold.Deferred, token);
                 await using var db = await factory.CreateDbContextAsync(token);
                 Require(!await db.NutsNeuralRecords.AnyAsync(token), "workbook readback created a neural record");
+                if (auditProfile is not null)
+                    await CheckQualificationAsync(scope.ServiceProvider, db, auditProfile, checkpoint!, saveToMemory, paired.Revised, token);
                 return;
             }
         }

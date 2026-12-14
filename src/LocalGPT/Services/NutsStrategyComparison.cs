@@ -37,6 +37,9 @@ internal sealed record StrategyReport(bool MeetsThresholds, string Reason, int P
 
 internal sealed partial class StrategyComparison(NutsTransferEvaluation transfer)
 {
+    internal const int MinimumAssessmentFamilies = 50;
+    internal const int MaximumFamilies = 10000;
+
     internal string EvidencePin(string planPin, IEnumerable<StrategyReceipt> rows)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -69,7 +72,7 @@ internal sealed partial class StrategyComparison(NutsTransferEvaluation transfer
         var plan = JsonSerializer.Deserialize<StrategyPlan>(rawPlan, Json) ?? throw new InvalidDataException("Missing plan.");
         var strategies = Enum.GetValues<Strategy>();
         if (plan.SchemaVersion != 1 || plan.TrialId == Guid.Empty || plan.FrozenAtUtc == default ||
-            plan.FrozenAtUtc > DateTimeOffset.UtcNow || plan.Families.Length is < 51 or > 10000 ||
+            plan.FrozenAtUtc > DateTimeOffset.UtcNow || plan.Families.Length is <= MinimumAssessmentFamilies or > MaximumFamilies ||
             plan.Repetitions is < 3 or > 100 || plan.MaxActions < 1 || plan.MaxMilliseconds < 1 ||
             !double.IsFinite(plan.MinimumGain) || plan.MinimumGain is < 0.1 or > 1 || !Digest(plan.ConditionsSha256) ||
             strategies.Any(s => !Digest(plan.Policy(s))) || strategies.Select(plan.Policy).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 3)
@@ -82,7 +85,7 @@ internal sealed partial class StrategyComparison(NutsTransferEvaluation transfer
                 !prompts.Add(family.PromptSha256) || !Digest(family.VerifierSha256))
                 throw new InvalidDataException("Invalid or repeated family, task or verifier contract.");
         var tasks = plan.Families.Where(f => !f.NegativeControl).ToArray();
-        if (tasks.Length < 50 || tasks.Length == families.Count)
+        if (tasks.Length < MinimumAssessmentFamilies || tasks.Length == families.Count)
             throw new InvalidDataException("Require at least 50 assessment families and a separate control.");
 
         var planned = families.Count * plan.Repetitions * strategies.Length;

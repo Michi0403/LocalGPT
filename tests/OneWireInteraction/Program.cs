@@ -54,7 +54,8 @@ if (args.Length == 0)
     }
 }
 
-var pairedWorkbook = args is ["--paired-workbook-goal", _, _, "memory" or "no-memory"] or
+var workbookAudit = args is ["--paired-workbook-audit", _, _, "memory" or "no-memory", "balance-match" or "balance-revise"];
+var pairedWorkbook = workbookAudit || args is ["--paired-workbook-goal", _, _, "memory" or "no-memory"] or
     ["--paired-workbook-goal", _, _, "memory" or "no-memory", "encoded-override" or "balance-match" or "balance-revise"];
 var workbookRecoveryOnly = pairedWorkbook || args is ["--workbook-goal-recovery", _];
 var guestRevision = args is ["--guest-revision" or "--guest-revision-replay", _];
@@ -107,7 +108,8 @@ if (guestRevision)
 if (workbookRecoveryOnly)
 {
     await new WorkbookGoalRecovery().VerifyAsync(app.Services, pairedWorkbook ? args[2] : null,
-        saveToMemory: !pairedWorkbook || args[3] == "memory", variant: pairedWorkbook && args.Length == 5 ? args[4] : "");
+        saveToMemory: !pairedWorkbook || args[3] == "memory", variant: pairedWorkbook && args.Length == 5 ? args[4] : "",
+        auditProfile: workbookAudit ? root : null);
     await CheckFinalLogAsync(app.Services);
     return 0;
 }

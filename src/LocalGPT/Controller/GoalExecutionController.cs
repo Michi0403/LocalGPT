@@ -1,3 +1,4 @@
+using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.Security;
 using Microsoft.AspNetCore.Mvc;
@@ -49,6 +50,28 @@ public sealed class GoalExecutionController(IGoalExecutionService goals, ILogger
         {
             logger.LogError("Workbook evidence inspection failed for {GoalId} ({ErrorType}).", goalId, exception.GetType().Name);
             return Results.InternalServerError("Workbook evidence unavailable.");
+        }
+    }
+
+    /// <summary>Screen held-out workbook families or compare one existing delivery to a supplied worksheet digest.</summary>
+    /// <param name="request">A training-only candidate and reviewer-assigned task contracts.</param>
+    /// <param name="cancellationToken">Cancels the inspection.</param>
+    /// <returns>A diagnostic result with no execution or policy effects.</returns>
+    [HttpPost("workbook-qualification")]
+    [RequestSizeLimit(4 * 1024 * 1024)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IResult> CheckWorkbookAsync(NutsWorkbookCheck request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(await goals.CheckWorkbookAsync(request, cancellationToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (ArgumentException) { return Results.BadRequest("Supply a workbook scope, policy and distinct task contracts."); }
+        catch (Exception exception)
+        {
+            logger.LogError("Workbook qualification check failed ({ErrorType}).", exception.GetType().Name);
+            return Results.InternalServerError("Workbook qualification check unavailable.");
         }
     }
 

@@ -9,18 +9,30 @@ public sealed partial class GoalExecutionService
 {
     /// <inheritdoc />
     public async Task<WorkbookDeliveryEvidence?> GetWorkbookEvidenceAsync(Guid goalId, CancellationToken cancellationToken = default)
+        => (await ReadWorkbookObservationAsync(goalId, cancellationToken).ConfigureAwait(false))?.Delivery;
+
+    /// <inheritdoc />
+    public async Task<NutsWorkbookReport> CheckWorkbookAsync(NutsWorkbookCheck request, CancellationToken cancellationToken = default)
+    {
+        using var scope = serviceScopeFactory.CreateScope();
+        var policies = scope.ServiceProvider.GetRequiredService<NutsNeuralPolicyService>();
+        return await policies.CheckWorkbookAsync(request, ReadWorkbookObservationAsync, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<WorkbookObservation?> ReadWorkbookObservationAsync(Guid goalId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (goalId == Guid.Empty || !learningCandidates.Enabled) return null;
         // GetCheckpointAsync may reconcile a pending delivery. Inspection only reads the stored ledger.
         using var lease = await ledger.AcquireAsync(goalId, cancellationToken).ConfigureAwait(false);
         var checkpoint = await ledger.LoadAsync(goalId, cancellationToken).ConfigureAwait(false);
-        if (checkpoint is not { State: GoalExecutionState.Completed, PeerMemoryPreferencesCaptured: true, SaveToMemory: true } ||
+        if (checkpoint is not { PeerMemoryPreferencesCaptured: true, SaveToMemory: true } ||
             checkpoint.GoalId != goalId || !IsVerifiedWorkbookGoal(checkpoint.ExternalProjectContextJson,
                 checkpoint.RequestingPeerId, checkpoint.RequiredCapabilities) ||
             !Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"), out var session))
             return null;
 
+        if (checkpoint.State != GoalExecutionState.Completed) return new(checkpoint.State);
         var steps = checkpoint.Receipts.Where(r => r.Evidence.Any(e => e.WorkbookExecution is not null ||
             e.CapabilityKey == PublisherDocumentDeliveryStore.Capability && (e.Kind == DocumentCreationOutcome ||
                 IsDeliveryRequestObservation(e)))).ToArray();
@@ -54,9 +66,9 @@ public sealed partial class GoalExecutionService
         if (review is null) return null;
         var teamEffect = await learningCandidates.MatchWorkbookEffectAsync(step, current, binding.PayloadHash,
             binding.TargetIdentity, review.Source, review.Movements, review.Matched, cancellationToken).ConfigureAwait(false);
-        return teamEffect is null ? null : new(goalId, run, proof.Decision.Id, proof.Attempt.Id,
+        return teamEffect is null ? null : new(checkpoint.State, new(goalId, run, proof.Decision.Id, proof.Attempt.Id,
             proof.Decision.AttemptLimit, proof.Decision.PolicyRevision, proof.Decision.Contract.InputSha256,
-            proof.Decision.Contract.ExpectedWorksheetSha256!, proof.FileSha256, teamEffect, review.Matched, review.Changes);
+            proof.Decision.Contract.ExpectedWorksheetSha256!, proof.FileSha256, teamEffect.EffectId, review.Matched, review.Changes), teamEffect);
     }
 
     private sealed record ReplayedWorkbook(string Source, string? Movements, bool? Matched, int Changes);

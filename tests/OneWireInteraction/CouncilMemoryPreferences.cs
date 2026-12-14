@@ -80,6 +80,7 @@ internal sealed class CouncilMemoryPreferences : IGoalExecutionService
     }
 
     public Task<GoalExecutionResult> PlanAsync(GoalExecutionRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<NutsWorkbookReport> CheckWorkbookAsync(NutsWorkbookCheck request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task<WorkbookDeliveryEvidence?> GetWorkbookEvidenceAsync(Guid goalId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task<GoalExecutionCheckpoint?> GetCheckpointAsync(Guid goalId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task<GoalExecutionResult> ResumeAsync(Guid goalId, bool confirmInterruptedRetry, CancellationToken cancellationToken = default) => throw new NotSupportedException();

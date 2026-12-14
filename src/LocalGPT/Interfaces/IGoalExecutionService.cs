@@ -29,6 +29,12 @@ public interface IGoalExecutionService
     /// <returns>Content-free evidence, or null when the records cannot establish a unique link.</returns>
     Task<WorkbookDeliveryEvidence?> GetWorkbookEvidenceAsync(Guid goalId, CancellationToken cancellationToken = default);
 
+    /// <summary>Inspect a workbook candidate and proposed families or an existing delivery without starting a trial.</summary>
+    /// <param name="request">Policy identity, exact scope and reviewer-supplied checks.</param>
+    /// <param name="cancellationToken">Cancels inspection.</param>
+    /// <returns>Read-only findings without prompts, cell content or an authorization.</returns>
+    Task<NutsWorkbookReport> CheckWorkbookAsync(NutsWorkbookCheck request, CancellationToken cancellationToken = default);
+
     /// <summary>Resume at the first incomplete subgoal, requiring explicit confirmation before an interrupted call may be retried.</summary>
     /// <param name="goalId">Previously issued goal identity.</param>
     /// <param name="confirmInterruptedRetry">Explicit operator decision for possibly consequential interrupted work.</param>

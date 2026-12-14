@@ -1,0 +1,157 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.Controller;
+using LocalGPT.Interfaces;
+using LocalGPT.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+internal sealed partial class WorkbookGoalRecovery
+{
+    // Only --paired-workbook-audit uses a second disposable profile with synthetic training examples.
+    private async Task CheckQualificationAsync(IServiceProvider services, LocalGptMemoryDbContext db, string profile,
+        GoalExecutionCheckpoint checkpoint, bool saved, bool revised, CancellationToken token)
+    {
+        var file = Path.Combine(profile, "qa.db");
+        Require(Path.GetFullPath(db.Database.GetDbConnection().DataSource) == file &&
+            Path.GetFileName(profile).StartsWith("workbook-audit-", StringComparison.Ordinal) &&
+            new DirectoryInfo(profile).LinkTarget is null && new FileInfo(file).LinkTarget is null, "isolated workbook audit profile required");
+        var learning = services.GetRequiredService<CouncilLearningCandidateService>();
+        var goals = services.GetRequiredService<IGoalExecutionService>();
+        var controller = new GoalExecutionController(goals, NullLogger<GoalExecutionController>.Instance);
+        var trainer = ActivatorUtilities.CreateInstance<NutsNeuralPolicyFunction>(services);
+        var scope = new NutsPolicyScope("spreadsheet-team", "Author", null, null, "acorn.workbook.balance-v1", "1");
+        string Digest(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        async Task<string> Train(string revision, List<NutsDatasetSelection> dataset)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var model = i == 1 ? "other" : "paired";
+                var route = new ProviderModelReference { ModelName = model, ProviderName = "Fixture", Endpoint = "http://localhost:3001",
+                    IsReachable = true, RevisionDigest = i == 1 ? "other-v1" : revision };
+                var step = new MultiModelCouncilStep { Role = scope.Role, Phase = "Consensus", ModelName = route.SelectionKey,
+                    ProviderName = route.ProviderName, ProviderEndpoint = route.Endpoint, ProviderModelName = model,
+                    VisibleContent = JsonSerializer.Serialize(new { sheetName = "Test", rows = new[] { new[] { i } } }),
+                    CompletedAtUtc = DateTime.UtcNow };
+                var result = new MultiModelCouncilResult { RunId = Guid.NewGuid(), CouncilTeamKey = scope.TeamKey,
+                    ModelSelections = [route], Steps = [step], FinalAnswer = step.VisibleContent };
+                var label = revision + " training " + i;
+                var input = new MultiModelCouncilRequest { Prompt = label, SaveToMemory = true };
+                typeof(MultiModelCouncilRequest).GetProperty("PrepareVerifiedWorkbook", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(input, true);
+                await (Task)Call(learning, "ObserveWorkbookBalanceAsync", input, result, Digest("facts " + i), i != 1, token)!;
+                var row = await db.CouncilLearningEvidence.AsNoTracking().SingleAsync(x => x.RunId == result.RunId, token);
+                dataset.Add(new(row.Id, "training " + i, i == 2));
+            }
+            var training = new DxAiFunctionInvocationRequest { RequestedBy = "Workbook QA", OperationId = Guid.NewGuid(),
+                Parameters = JsonSerializer.SerializeToElement(new { action = "train", scope, dataset,
+                    recipe = new NutsTrainingRecipe(3, 5, .1, 25) }, new JsonSerializerOptions(JsonSerializerDefaults.Web)) };
+            Require(!(await trainer.InvokeAsync(training, token)).Succeeded, "unconfirmed training succeeded");
+            training.UserConfirmed = true;
+            var trained = await trainer.InvokeAsync(training, token);
+            Require(trained.Succeeded, "synthetic balance training failed");
+            return ((JsonElement)trained.Value!).GetProperty("Revision").GetString()!;
+        }
+        var dataset = new List<NutsDatasetSelection>();
+        var policy = await Train("fixture-inventory-v1", dataset);
+        var otherRevision = await Train("changed-inventory-v2", []);
+        async Task<string> Snapshot() => Digest(JsonSerializer.Serialize(new
+        {
+            Journal = await db.NutsNeuralRecords.AsNoTracking().OrderBy(x => x.Sequence).ToArrayAsync(token),
+            Labels = await db.CouncilLearningEvidence.AsNoTracking().OrderBy(x => x.Id).ToArrayAsync(token),
+            Checkpoint = await services.GetRequiredService<IGoalExecutionLedgerService>().LoadAsync(checkpoint.GoalId, token)
+        }));
+        var before = await Snapshot();
+        var families = Enumerable.Range(0, 51).Select(i => new NutsWorkbookFamily("assessment " + i, Digest("input " + i),
+            i == 50, i == 50 ? null : Digest("worksheet " + i), Digest("stock " + i))).ToArray();
+        var plan = new NutsWorkbookCheck(scope, policy, families);
+        async Task<NutsWorkbookReport> Check(NutsWorkbookCheck input, string expected, GoalExecutionController? alternate = null)
+        {
+            var response = await (alternate ?? controller).CheckWorkbookAsync(input, token);
+            var report = (response as IValueHttpResult)?.Value as NutsWorkbookReport;
+            Require(response is IStatusCodeHttpResult { StatusCode: 200 } && report?.Finding == expected &&
+                !report.CanDispatch && !report.CanActivate, $"expected {expected}, got {report?.Finding ?? "no report"}");
+            return report!;
+        }
+        async Task Invalid(NutsWorkbookCheck input) =>
+            Require(await controller.CheckWorkbookAsync(input, token) is IStatusCodeHttpResult { StatusCode: 400 },
+                "invalid workbook assessment was admitted");
+        var first = families[0];
+        Require(await Check(plan, "ReadyForReview") is { AssessmentFamilies: 50, RefusalControls: 1 }, "incorrect counts");
+        await Check(plan with { Families = families[..50] }, "InsufficientFamilies");
+        await Check(plan with { Families = families[1..] }, "InsufficientFamilies");
+        await Check(plan with { Policy = Digest("unknown") }, "CandidateUnavailable");
+        await Check(plan with { Scope = scope with { Evaluator = "acorn.workbook.typed-cells" } }, "ScopeMismatch");
+        await Check(plan with { Families = [first with { Id = "Ｔraining  2" }] }, "TrainingOverlap");
+        var source = await db.CouncilLearningEvidence.SingleAsync(x => x.Id == dataset[0].EvidenceId, token);
+        await Check(plan with { Families = [first with { PromptSha256 = source.PromptSha256.ToLowerInvariant() }] }, "TrainingOverlap");
+        await Check(plan with { Families = [first with { MovementsSha256 = Digest("facts 2").ToLowerInvariant() }] }, "MovementOverlap");
+        await Invalid(plan with { GoalId = checkpoint.GoalId });
+        await Invalid(plan with { Families = [first, families[1] with { Id = "Ａssessment   0" }] });
+        await Invalid(plan with { Families = [first, families[1] with { PromptSha256 = first.PromptSha256.ToLowerInvariant() }] });
+        await Invalid(plan with { Families = [first, families[1] with { MovementsSha256 = first.MovementsSha256!.ToLowerInvariant() }] });
+        await Invalid(plan with { Families = [first with { MovementsSha256 = null }] });
+        await Invalid(plan with { Families = [first with { ExpectedWorksheetSha256 = null }] });
+        await Invalid(plan with { Families = [first with { NegativeControl = true }] });
+        var test = plan with { GoalId = checkpoint.GoalId, Families = [first] };
+        await Check(test with { GoalId = Guid.NewGuid(), Families = [families[^1]] }, "Unverified");
+        if (!saved) await Check(test, "Unverified");
+        else
+        {
+            var run = checkpoint.Receipts.Single().CouncilRunId;
+            var balance = await db.CouncilLearningEvidence.AsNoTracking().SingleAsync(x => x.RunId == run && x.Evaluator == scope.Evaluator, token);
+            // Independently computed from the fixture's typed XML cells, never from the sender evidence.
+            const string worksheet = "EDEEF1838AC9C0E22C5E0BE6D4731AAFBF15627C27EF23F7E9F3CC4A431BDDDA";
+            var target = first with { PromptSha256 = balance.PromptSha256, MovementsSha256 = balance.RelatedSourceSha256,
+                ExpectedWorksheetSha256 = worksheet };
+            test = test with { Families = [target] };
+            await Check(test with { Policy = otherRevision }, "AuthorMismatch");
+            await Check(test with { GoalId = null }, "PreviousObservation");
+            await Check(test with { Families = [target with { PromptSha256 = Digest("wrong") }] }, "InputMismatch");
+            await Check(test with { Families = [target with { MovementsSha256 = Digest("wrong") }] }, "InputMismatch");
+            await Check(test with { Families = [target with { Id = "Training 0" }] }, "TrainingOverlap");
+            var match = await Check(test, "WorksheetMatch");
+            Require(match.MatchesExpectedWorksheet == true && match.OriginalBalancesMatched == !revised &&
+                match.CorrectedCellCount == (revised ? 3 : 0), "the team result replaced the original arithmetic grade");
+            Require((await Check(test with { Families = [target with { ExpectedWorksheetSha256 = Digest("wrong") }] },
+                "WorksheetMismatch")).MatchesExpectedWorksheet == false, "incorrect reference passed");
+            var negative = test with { Families = [target with { ExpectedWorksheetSha256 = null, NegativeControl = true }] };
+            Require((await Check(negative, "DeliveredDespiteRefusal")).MatchesExpectedWorksheet is null, "refusal counted as match");
+            var copy = JsonSerializer.Deserialize<GoalExecutionCheckpoint>(JsonSerializer.Serialize(checkpoint))!;
+            var reader = ActivatorUtilities.CreateInstance<GoalExecutionService>(services, new InspectionLedger(copy));
+            var alternate = new GoalExecutionController(reader, NullLogger<GoalExecutionController>.Instance);
+            copy.State = GoalExecutionState.Failed;
+            await Check(negative, "GoalFailed", alternate);
+            copy.State = GoalExecutionState.NeedsVerification;
+            await Check(negative, "Unverified", alternate);
+        }
+        try
+        {
+            await controller.CheckWorkbookAsync(plan, new CancellationToken(true));
+            throw new InvalidOperationException("Cancelled workbook check returned.");
+        }
+        catch (OperationCanceledException) { }
+        Require(before == await Snapshot(), "read-only check changed the goal, journal or grades");
+        source.RelatedSourceSha256 = Digest("changed");
+        await db.SaveChangesAsync(token);
+        await Check(plan, "StaleProvenance");
+        source.RelatedSourceSha256 = Digest("facts 0");
+        await db.SaveChangesAsync(token);
+        var candidate = await db.NutsNeuralRecords.SingleAsync(x => x.Key == "policy:" + policy, token);
+        var intact = candidate.Payload;
+        candidate.Payload = intact.Replace("training 2", "changed family", StringComparison.Ordinal);
+        await db.SaveChangesAsync(token);
+        await Check(plan, "StaleProvenance");
+        await Check(plan with { Policy = otherRevision }, "HistoryUnavailable");
+        candidate.Payload = intact;
+        await db.SaveChangesAsync(token);
+        Require(before == await Snapshot(), "fixture did not restore its original evidence");
+        Console.WriteLine("Passed workbook qualification, provenance, family isolation, consent and unchanged journal.");
+    }
+}
