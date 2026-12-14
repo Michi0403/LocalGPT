@@ -44,23 +44,38 @@ async function check() {
                 [paw.hidden, parseFloat(paw.style.left), parseFloat(paw.style.top), document.documentElement.dataset.paw]);
             assert.deepEqual(location, [false, x, y, 'mouse']);
         }
-        async function handedOff() {
+        async function tracking(horizontal = false, pageScroll = false) {
             await frame();
-            const state = await page.evaluate(() => ({
-                hidden: document.querySelector('.localgpt-cursor-paw').hidden,
-                mode: document.documentElement.dataset.paw ?? null,
-                stale: document.querySelectorAll('.scratch,.localgpt-paw-trail').length,
-                cursor: getComputedStyle(document.documentElement).cursor
-            }));
-            assert(state.hidden && !state.mode && !state.stale, 'A stale paw or scratch remained while scrolling.');
-            assert.match(state.cursor, /paw-cursor\.svg/);
+            const p = await page.evaluate(({horizontal,pageScroll}) => {
+                const paw = document.querySelector('.localgpt-cursor-paw');
+                const rect = paw.getBoundingClientRect();
+                const el = pageScroll ? document.documentElement : document.querySelector('#scores').parentElement;
+                const area = el.getBoundingClientRect();
+                const left = pageScroll ? 0 : area.left + el.clientLeft;
+                const top = pageScroll ? 0 : area.top + el.clientTop;
+                const x = rect.x + rect.width / 2 - left, y = rect.y + rect.height / 2 - top;
+                const position = horizontal ? x : y;
+                const expected = horizontal ?
+                    (el.scrollLeft + el.clientWidth / 2) * el.clientWidth / el.scrollWidth :
+                    (el.scrollTop + el.clientHeight / 2) * el.clientHeight / el.scrollHeight;
+                return {cursor:getComputedStyle(document.documentElement).cursor, hidden:paw.hidden, mode:document.documentElement.dataset.paw,
+                    stale:document.querySelectorAll('.scratch,.localgpt-paw-trail').length,
+                    gap:horizontal ? el.clientHeight - y : el.clientWidth - x, position, expected};
+            },{horizontal,pageScroll});
+            assert(!p.hidden && p.mode === 'scroll' && !p.stale, JSON.stringify(p));
+            assert.doesNotMatch(p.cursor,/paw-cursor\.svg/);
+            assert(p.gap > 0 && p.gap <= 24, JSON.stringify(p));
+            assert(Math.abs(p.position - p.expected) < 32, JSON.stringify(p));
+            return p.position;
         }
-        async function drag(fromX, fromY, dx, dy) {
+        async function drag(fromX, fromY, dx, dy, pageScroll = false) {
             await follow(800, 330);
             await page.mouse.move(fromX, fromY);
             await page.mouse.down();
-            await page.mouse.move(fromX + dx, fromY + dy, {steps: 10});
-            await handedOff();
+            await page.mouse.move(fromX + dx / 2, fromY + dy / 2, {steps: 5});
+            const halfway = await tracking(dx !== 0, pageScroll);
+            await page.mouse.move(fromX + dx, fromY + dy, {steps: 5});
+            assert(await tracking(dx !== 0, pageScroll) > halfway + 22, 'Paw did not follow the moving thumb.');
             await page.mouse.up();
         }
 
@@ -72,7 +87,7 @@ async function check() {
         await follow(704, 438);
         await page.mouse.wheel(0, 354);
         await page.waitForFunction(top => document.querySelector('#scores').parentElement.scrollTop > top, before);
-        await handedOff();
+        await tracking();
         await follow(714, 435);
         await grid.focus();
         await grid.evaluate(panel => panel.addEventListener('scrollend', () => panel.dataset.settled = 'yes', {once:true}));
@@ -81,9 +96,9 @@ async function check() {
             const panel = document.querySelector('#scores').parentElement;
             return panel.scrollTop > top && panel.dataset.settled === 'yes';
         }, before + 354);
-        await handedOff();
+        await tracking();
         const thumb = 16 + (820 - 32) * (size.top + 410) / size.total;
-        await drag(1244, thumb, 0, 104);
+        await drag(1244, thumb, 0, 104, true);
         assert(await page.evaluate(() => scrollY) > size.top, 'Page thumb did not move.');
         await follow(775, 214);
         await page.emulateMedia({forcedColors:'active'});

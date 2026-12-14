@@ -30,6 +30,8 @@ body{isolation:isolate}
 /* Use the native SVG until a visible overlay takes over. Never suppress the system cursor on its own. */
 @media (any-pointer:fine) and (forced-colors:none) {
   html[data-cursor=on] { --paw-pointer:url("/paw-cursor.svg?v=1.4.6") 6 9, auto; }
+  /* Only the tracking paw moves with the thumb. Don't leave a second SVG at the mouse. */
+  html[data-cursor=on][data-paw=scroll] { --paw-pointer:initial; }
   @media (prefers-reduced-motion:no-preference) {
     html:not([data-cursor]) { --paw-pointer:url("/paw-cursor.svg?v=1.4.6") 6 9, auto; }
   }
@@ -45,7 +47,10 @@ html[data-cursor=on]:is([data-paw=mouse],[data-paw=pen]):not(:has(dialog[open]))
 /* Mark the exact click point while the paw follows just below it. */
 .localgpt-cursor-paw::before{content:"";position:absolute;left:.35rem;top:.55rem;width:5px;height:5px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;box-shadow:0 0 0 1px #343048}
 [data-paw=touch] .localgpt-cursor-paw{transform:translate(-50%,-120%)}
-:is([data-paw=touch],[data-paw=rest]) .localgpt-cursor-paw::before{display:none}
+:is([data-paw=touch],[data-paw=rest],[data-paw=scroll]) .localgpt-cursor-paw::before{display:none}
+[data-paw=scroll] .localgpt-cursor-paw{
+  width:32px;height:32px;transform:translate(-50%,-50%) rotate(-18deg);opacity:.88
+}
 [data-paw=rest] .localgpt-cursor-paw{
   top:calc(50% - 1rem);left:auto;right:max(.3rem,env(safe-area-inset-right));
   width:2rem;height:2rem;transform:rotate(-18deg);opacity:.8

@@ -34,7 +34,7 @@ if ($PublisherDocumentation) {
     }
     $copy = Join-Path $site 'publisherstudio-docfx.zip'
     [IO.File]::Copy($docs.FullName, $copy, $false)
-    if ((Get-FileHash -LiteralPath $copy).Hash -ne '9292BBE97CEBA03FE3D3E9C9CDC5466F48448DEFFCFB4CD7F63BB37DF510D2B2') {
+    if ((Get-FileHash -LiteralPath $copy).Hash -ne '2FA2973A8671BC2DD80A5DE359AC6085F0687B34CA5575198A880A792FBAB127') {
         throw 'Review and pin the PublisherStudio Pages snapshot before packaging.'
     }
 }

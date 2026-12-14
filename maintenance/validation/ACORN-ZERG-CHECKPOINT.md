@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 at 23:06 UTC
+
+The original installed benchmark reached 29,115 of 56,800 finals at 22:37:01 UTC. The private snapshot passed plan-pinned replay with 16,429 correct, 3,517 invalid format, 13 provider failures, 256 repetitive, 5 timed out and 8,895 wrong. The Mac had 6,030 outstanding including one in flight. All 21,655 assigned to the RTX 3060 were still pending. The 24-hour pace of 165.25 finals per hour would need about seven more days if sustained on both hosts. No replacement, redispatch or hardware reassignment occurred.
+
+The seven-platform PowerShell builds for LocalGPT 8.8.2 and PublisherStudio 5.3.4 completed. All eight final Mac installers have verified Apple acceptance, matching hashes, stapled tickets, signatures and Gatekeeper assessments. Both private bundles passed the 41 and 26 file checks. GitHub uploads were still in progress at this checkpoint. Keep the existing download entries until publication and digest verification. [Website 1.5.1 checks](VALIDATION-20261215-PAW-FOLLOW.md) cover the updated touch, sound and scrollbar behavior.
+
 ## December 14 at 19:49 UTC
 
 The private continuation snapshot at 19:49:56 UTC passed the plan-pinned replay with 28,484 of 56,800 finals, including 15,860 correct, and one in progress. Of the 28,316 outstanding cases, 6,661 belong to loopback and 21,655 to the RTX 3060 endpoint. The snapshot digest is `67eb1e9c4898709385e7e270d4ce455778fade76429cc5ff15aff2188c547f6d`. The read-only learning inventory still has ten observations and no graded records, committed sources or trials. Keep the parent running. No dispatch or installation accompanied the [8.8.2 UI checks](VALIDATION-20261214-THEME-SKY.md).

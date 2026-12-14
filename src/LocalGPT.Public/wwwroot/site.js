@@ -39,7 +39,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.5.0').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.5.1').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -101,7 +101,7 @@ if (preview?.showModal) {
     }
 }
 // Basic controls and the CSS cursor work even when Edge cannot load the optional effects module.
-const sky = await import('./docfx-sky.js?v=1.5.0').catch(() => null);
+const sky = await import('./docfx-sky.js?v=1.5.1').catch(() => null);
 if (sky) attachEffects(sky);
 else {
     effects.dataset.unavailable = 'true';
@@ -145,8 +145,7 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         paw.hidden = true;
         trails.replaceChildren();
     }
-    // On a touch screen there is no hover between gestures. Rest the paw at the edge,
-    // away from the last score, even while the browser owns a native scroll gesture.
+    // Keep the tap target clear while there is no finger on screen.
     function restPaw() {
         hidePaw();
         if (!touchMode || root.dataset.cursor !== 'on' || preview?.open || document.hidden) return;
@@ -171,7 +170,8 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         if (root.dataset.cursor !== 'on') return;
         // After scrolling, WebKit can synthesize mouse hover at the last tap coordinate.
         if (touchMode && event.pointerType === 'mouse' && !hasFinePointer.matches && event.type !== 'pointerdown') return;
-        if (waitingForPointer && event.type === 'pointerover') return;
+        if (waitingForPointer && (event.type === 'pointerover' ||
+            (event.type === 'pointermove' && overScrollbar(event)))) return;
         waitingForPointer = false;
         clearTimeout(dockTimer);
         touchMode = event.pointerType === 'touch';
@@ -207,7 +207,7 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         setTimeout(() => mark.remove(), 1180);
     }
     document.documentElement.addEventListener('pointerleave', event => {
-        if (!touchMode && event.pointerType !== 'touch') hidePaw();
+        if (!touchMode && event.pointerType !== 'touch' && !waitingForPointer) hidePaw();
     });
     document.addEventListener('pointerover', follow, {passive:true});
     cursor.addEventListener('click', restPaw);
@@ -223,7 +223,7 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     touch?.addEventListener('click', () => {
         const enabled = table.classList.toggle('finger-scratch');
         touch.setAttribute('aria-pressed', String(enabled));
-        touch.textContent = enabled ? 'Return to scrolling' : 'Finger scratching';
+        touch.textContent = enabled ? 'Return to scrolling' : 'Free scratching';
     });
     const cell = target => target?.closest('#scores tbody td, #scores tbody th');
     function paint(stroke) {
@@ -256,8 +256,9 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         const start = cell(event.target);
         if (!start && (root.dataset.cursor !== 'on' && root.dataset.effects !== 'on' ||
             event.target.closest('a,button,input,textarea,select,label,summary,dialog,table,code,details,.scroll,video,.guide,#peanut,[contenteditable=true]'))) return;
-        if (event.pointerType === 'touch' && !event.target.closest('.mascot, #scores.finger-scratch')) return;
-        if (!start || !event.target.closest('button')) event.preventDefault();
+        // Native panning cancels the tentative stroke. Don't suppress a trusted tap
+        // or a scroll while waiting to learn which gesture the user intended.
+        if (event.pointerType !== 'touch' && (!start || !event.target.closest('button'))) event.preventDefault();
         cancelStroke();
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('class','scratch');
@@ -265,11 +266,11 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
             points:[{x:event.clientX, y:event.clientY}]};
         if (overlay.childElementCount >= 10) overlay.querySelector('.scratch')?.remove();
         overlay.append(svg);
-        if (!start) paint(drawing);
+        if (!start && event.pointerType !== 'touch') paint(drawing);
     }, {passive:false});
     document.addEventListener('pointermove', event => {
         follow(event);
-        if (event.buttons & 1) extend(event);
+        if (event.pointerType === 'touch' || event.buttons & 1) extend(event);
     }, {passive:true});
     document.addEventListener('pointerup', event => {
         if (event.pointerType === 'touch' && event.isPrimary && touchMode)
@@ -279,13 +280,16 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         const stroke = drawing;
         drawing = null;
         cancelAnimationFrame(stroke.frame);
-        if (stroke.start && stroke.points.length === 1) {
+        const tap = stroke.points.length === 1;
+        if (stroke.start && tap && event.pointerType !== 'touch') {
             stroke.svg.remove();
             return;
         }
         paint(stroke);
         stroke.svg.classList.add('finished');
         setTimeout(() => stroke.svg.remove(), 5200);
+        // A tap leaves a short claw print. Its trusted click starts the voice once.
+        if (tap) return;
         const end = cell(document.elementFromPoint(event.clientX, event.clientY));
         const target = stroke.start?.matches('th') && end?.parentElement === stroke.start.parentElement
             ? end : stroke.start ?? end;
@@ -293,13 +297,42 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     }, {passive:true});
     document.addEventListener('pointercancel', () => { cancelStroke(); restPaw(); });
     window.addEventListener('blur', () => { cancelStroke(); hidePaw(); });
-    // Viewport coordinates must never leave a scratch on a different row after scrolling.
-    document.addEventListener('scroll', () => {
-        // Edge can capture a scrollbar drag without delivering pointer moves. Use the CSS
-        // cursor until real input resumes, ignoring rows scrolling under a stationary mouse.
+    // Native scrollbar drags can swallow every pointermove. Derive a visible thumb
+    // position from the actual scroller, also for wheel, keyboard and inertial scrolling.
+    const offsets = new WeakMap();
+    function trackScroll(panel) {
+        const page = panel === root;
+        const previous = offsets.get(panel) ?? {left:0, top:0};
+        const left = panel.scrollLeft, top = panel.scrollTop;
+        offsets.set(panel, {left, top});
+        if (root.dataset.cursor !== 'on' || preview?.open || document.hidden) return;
+        const horizontal = Math.abs(left - previous.left) > Math.abs(top - previous.top);
+        const width = panel.clientWidth, height = panel.clientHeight;
+        const bounds = page ? {left:0,top:0} : panel.getBoundingClientRect();
+        const x = bounds.left + panel.clientLeft, y = bounds.top + panel.clientTop;
+        const length = horizontal ? width : height;
+        const total = horizontal ? panel.scrollWidth : panel.scrollHeight;
+        if (total <= length) return;
+        const border = horizontal ? panel.clientTop : panel.clientLeft;
+        const outside = horizontal ? (page ? innerHeight : panel.offsetHeight) : (page ? innerWidth : panel.offsetWidth);
+        const gutter = Math.max(0, outside - (horizontal ? height : width) - 2 * border);
+        const track = Math.max(0, length - 2 * gutter);
+        const thumb = Math.min(track, Math.max(24, track * length / total));
+        const ratio = Math.max(0, Math.min(1, (horizontal ? left : top) / (total - length)));
+        const center = gutter + thumb / 2 + ratio * (track - thumb);
+        clearTimeout(dockTimer);
+        trails.replaceChildren();
         waitingForPointer = true;
-        if (root.dataset.paw !== 'rest' && !paw.hidden) restPaw();
+        root.dataset.paw = 'scroll';
+        paw.hidden = false;
+        paw.style.left = Math.max(18, Math.min(root.clientWidth - 18, x + (horizontal ? center : width - 18))) + 'px';
+        paw.style.top = Math.max(18, Math.min(root.clientHeight - 18, y + (horizontal ? height - 18 : center))) + 'px';
+    }
+    document.addEventListener('scroll', event => {
+        const panel = event.target === document ? root : event.target;
+        if (panel !== root && !panel.matches?.('.scroll')) return;
         cancelStroke();
         overlay.querySelectorAll('.scratch').forEach(mark => mark.remove());
+        trackScroll(panel);
     }, {capture:true, passive:true});
 }

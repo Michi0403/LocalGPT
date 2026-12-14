@@ -45,6 +45,36 @@ export function wordCues(text) {
     });
 }
 
+// A single short mono WAV lets a touch gesture start normal media playback.
+// The same cues drive its syllables and the highlights. No text leaves the page.
+export function voiceClip(cues) {
+    const rate = 22050, last = cues.at(-1);
+    const count = Math.ceil((last.start + last.duration + .1) * rate);
+    const buffer = new ArrayBuffer(44 + count * 2);
+    const header = new DataView(buffer);
+    const label = (offset, text) => {
+        for (let i = 0; i < text.length; i++) header.setUint8(offset + i, text.charCodeAt(i));
+    };
+    const word = (offset, value) => header.setUint16(offset, value, true);
+    const size = (offset, value) => header.setUint32(offset, value, true);
+    label(0, 'RIFF'); size(4, buffer.byteLength - 8); label(8, 'WAVEfmt ');
+    size(16, 16); word(20, 1); word(22, 1); size(24, rate); size(28, rate * 2);
+    word(32, 2); word(34, 16); label(36, 'data'); size(40, count * 2);
+    for (const {start, pitch} of cues) {
+        let phase = 0;
+        const offset = Math.round(start * rate);
+        for (let i = 0; i < .095 * rate; i++) {
+            const t = i / rate;
+            const glide = t < .025 ? .73 + 10.8 * t : 1 - 3 * (t - .025);
+            phase += 2 * Math.PI * pitch * glide / rate;
+            const envelope = Math.min(t / .014, (.095 - t) / .081);
+            const tone = Math.sin(phase) + .42 * Math.sin(phase * 3) + .18 * Math.sin(phase * 5);
+            header.setInt16(44 + (offset + i) * 2, Math.round(9600 * envelope * tone), true);
+        }
+    }
+    return new Blob([buffer], {type:'audio/wav'});
+}
+
 export function createPeanut() {
     const panel = document.getElementById('peanut');
     // Keep both pieces together above the scrolling results and sticky column headers.
@@ -58,8 +88,17 @@ export function createPeanut() {
     const message = document.getElementById('peanut-tip');
     const switches = document.querySelectorAll('.peanut-voice');
     let enabled = true, audio, bus, timer, frame, highlighted, session = 0;
+    const player = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches ? new Audio() : null;
+    let clip;
     try { enabled = localStorage.getItem('product-voice') !== 'off'; } catch { /* Tab only. */ }
 
+    function stopClip() {
+        if (!clip) return;
+        player.pause();
+        player.removeAttribute('src');
+        URL.revokeObjectURL(clip);
+        clip = null;
+    }
     function stopVoice() {
         reading = false;
         ++session;
@@ -67,6 +106,7 @@ export function createPeanut() {
         highlighted?.classList.remove('spoken');
         highlighted = null;
         panel.classList.remove('talking', 'accent', 'voicing');
+        stopClip();
         bus?.disconnect();
         bus = null;
     }
@@ -80,7 +120,7 @@ export function createPeanut() {
     // when the phone changes apps and may need a fresh tap to resume it.
     async function resumeVoice() {
         const Context = window.AudioContext || window.webkitAudioContext;
-        if (!enabled || !Context) return false;
+        if (!enabled || player || !Context) return false;
         try {
             if (!audio || audio.state === 'closed') audio = new Context();
             if (audio.state !== 'running')
@@ -117,10 +157,18 @@ export function createPeanut() {
     async function chatter(cues) {
         const id = session;
         let start;
-        const ready = await resumeVoice();
-        if (session !== id) return;
         try {
-            if (ready) {
+            if (enabled && player) {
+                clip = URL.createObjectURL(voiceClip(cues));
+                player.src = clip;
+                // Call play directly in the trusted gesture, before any async work.
+                const started = await Promise.race([player.play().then(() => true),
+                    new Promise(resolve => setTimeout(() => resolve(false), 1800))]);
+                if (session !== id) return;
+                if (started && !player.paused) start = 0;
+                else stopClip();
+            } else if (await resumeVoice()) {
+                if (session !== id) return;
                 bus = audio.createGain();
                 bus.gain.value = .055;
                 bus.connect(audio.destination);
@@ -129,22 +177,26 @@ export function createPeanut() {
             }
         } catch {
             if (session !== id) return;
+            stopClip();
             bus?.disconnect();
             bus = null;
             start = undefined;
         }
+        if (session !== id) return;
         replay.textContent = enabled && start === undefined ? 'Retry sound' : 'Replay';
         const silentStart = performance.now();
         let index = -1;
         panel.classList.add('talking');
         function advance(now) {
             if (id !== session) return;
-            if (start !== undefined && audio.state !== 'running') {
+            if (start !== undefined && (player ? player.paused || player.error || now - silentStart > player.currentTime * 1000 + 1200
+                : audio.state !== 'running')) {
+                stopClip();
                 bus?.disconnect();
                 start = undefined;
                 replay.textContent = 'Retry sound';
             }
-            const elapsed = start === undefined ? (now - silentStart) / 1000 : audio.currentTime - start;
+            const elapsed = start === undefined ? (now - silentStart) / 1000 : (player ?? audio).currentTime - start;
             while (index + 1 < cues.length && cues[index + 1].start <= elapsed) index++;
             if (index >= 0) {
                 const cue = cues[index], age = elapsed - cue.start;

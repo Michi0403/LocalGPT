@@ -23,23 +23,15 @@ async function check(port, engine) {
         page.on('pageerror', e => errors.push(e.message));
         page.setDefaultTimeout(7500);
         await page.addInitScript(() => {
-            window.cues = 0;
-            const start = OscillatorNode.prototype.start;
-            OscillatorNode.prototype.start = function(t) {
-                window.cues++;
-                window.clock = this.context;
-                return start.call(this,t);
-            };
-            // Meter the signal on a parallel branch of the live, connected output.
-            const connect = AudioNode.prototype.connect;
-            AudioNode.prototype.connect = function(...args) {
-                const output = connect.apply(this,args);
-                if (args[0] === this.context.destination) {
-                    const tap = this.context.createAnalyser();
-                    connect.call(this,tap);
-                    window.meter = tap;
+            window.starts = 0;
+            const play = HTMLMediaElement.prototype.play;
+            HTMLMediaElement.prototype.play = function() {
+                if (this instanceof HTMLAudioElement) {
+                    window.player = this;
+                    window.starts++;
+                    if (window.refuse) return Promise.reject(new Error('Simulated blocked audio'));
                 }
-                return output;
+                return play.call(this);
             };
         });
         await page.goto(origin+'/#models',{waitUntil:'networkidle'});
@@ -50,6 +42,50 @@ async function check(port, engine) {
         const name = page.locator('#scores tbody tr').first().locator('th');
         const align = async () => grid.evaluate(g=>g.scrollIntoView({block:'center',behavior:'instant'}));
         await align();
+        // Chromium supplies trusted multi-point touch input. Exercise the browser's
+        // actual gesture negotiation and pointer cancellation, not scripted DOM events.
+        if (engine === 'edge') {
+            const input = await page.context().newCDPSession(page);
+            async function swipe(x,y,dx,dy) {
+                for (let i=0; i<=12; i++) {
+                    await input.send('Input.dispatchTouchEvent',{
+                        type:i===0?'touchStart':'touchMove',
+                        touchPoints:[{x:x+dx*i/12,y:y+dy*i/12,id:1}]
+                    });
+                }
+                await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            }
+            const rect = await name.boundingBox();
+            const r = await grid.boundingBox();
+            await swipe(rect.x+15,rect.y+18,100,0);
+            await page.locator('.scratch.finished').waitFor();
+            assert.ok(await page.locator('.scratch.finished').evaluate(s=>s.getBBox().width>80));
+            await panel.waitFor();
+            await page.locator('#peanut-close').tap();
+            await swipe(rect.x+30,r.y+r.height-56,0,-94);
+            await page.waitForFunction(()=>document.querySelector('#scores').parentElement.scrollTop>20);
+            assert.equal(await page.locator('.scratch').count(),0);
+            assert.equal(await panel.isVisible(),false);
+            await page.waitForTimeout(500);
+            await swipe(r.x+r.width-24,r.y+r.height-58,-98,0);
+            await page.waitForFunction(()=>document.querySelector('#scores').parentElement.scrollLeft>20);
+            assert.equal(await panel.isVisible(),false);
+            await page.waitForTimeout(500);
+            await grid.evaluate(g=>g.scrollTo(0,0));
+            await page.locator('#touch-scratch').tap();
+            await align();
+            const score = await button.boundingBox();
+            await swipe(score.x+8,score.y+12,56,85);
+            await panel.waitFor();
+            assert.ok(await page.locator('.scratch.finished').last().evaluate(s=>s.getBBox().height>70));
+            assert.equal(await grid.evaluate(g=>g.scrollTop),0);
+            await page.locator('#peanut-close').tap();
+            await page.locator('#touch-scratch').tap();
+            await align();
+            await input.detach();
+            console.log('Passed freehand score drag, default name drag and vertical scroll cancellation.');
+        }
+        const initial = await page.evaluate(()=>window.starts);
         await button.tap();
         await panel.waitFor();
         await page.locator('#peanut-tip .spoken').first().waitFor();
@@ -58,21 +94,34 @@ async function check(port, engine) {
         assert.equal(await paw.evaluate(p => getComputedStyle(p).pointerEvents), 'none');
         assert.equal(await panel.evaluate(p=>getComputedStyle(p).position),'fixed');
         const words = await page.locator('#peanut-tip span').count();
-        assert.equal(await page.evaluate(()=>window.cues),words);
-        await page.waitForFunction(()=>{
-            if (!window.meter || window.clock?.state !== 'running') return false;
-            const samples = new Float32Array(window.meter.fftSize);
-            window.meter.getFloatTimeDomainData(samples);
-            return samples.some(s=>Math.abs(s)>.001);
+        assert.equal(await page.evaluate(()=>window.starts),initial+1);
+        await page.waitForFunction(()=>window.player && !window.player.paused && window.player.currentTime > .1);
+        const pulses = await page.evaluate(async () => {
+            const response = await fetch(window.player.src);
+            const bytes = new DataView(await response.arrayBuffer());
+            const hz = bytes.getUint32(24, true);
+            let last = -Infinity, pulses = 0;
+            for (let n = 44; n < bytes.byteLength; n += 2) {
+                if (Math.abs(bytes.getInt16(n, true)) < 1000) continue;
+                if (n - last > .035 * hz * 2) pulses++;
+                last = n;
+            }
+            return pulses;
         });
-        console.log(engine,'tapped score, live output detected, cues',words);
+        assert.equal(pulses,words);
+        assert.equal(await page.locator('.scratch.finished').last().locator('.localgpt-tear-void').count(),3);
+        console.log(engine,'media playback advanced, audible pulses',pulses,'for',words,'words, tap drew three claws');
         const box = await panel.boundingBox();
         assert.ok(box.x>=0 && box.x+box.width<=391 && box.y>=0 && box.y+box.height<=845);
         await grid.evaluate(g=>g.scrollTop+=120);
         await page.waitForTimeout(100);
         assert.deepEqual(await panel.boundingBox(),box);
-        assert.equal(await page.locator('html').getAttribute('data-paw'),'rest');
-        assert.ok((await paw.boundingBox()).x > 340);
+        assert.equal(await page.locator('html').getAttribute('data-paw'),'scroll');
+        const point = await paw.boundingBox();
+        await grid.evaluate(g=>g.scrollTop+=1200);
+        await page.waitForFunction(y=>document.querySelector('.localgpt-cursor-paw').getBoundingClientRect().y>y+18,point.y);
+        const area = await grid.boundingBox();
+        assert.ok(Math.abs(point.x + point.width - area.x - area.width) < 14);
         if (process.env.PEANUT_PREVIEW) await page.screenshot({path:engine+'-tip.jpg',quality:90});
         await page.locator('#peanut.talking').waitFor({state:'hidden',timeout:12000});
         assert.ok(await panel.isVisible());
@@ -82,17 +131,25 @@ async function check(port, engine) {
         await grid.evaluate(g=>g.scrollTop=0);
         await name.tap();
         await panel.waitFor();
-        await page.waitForFunction(n=>window.cues>n,words);
-        const previous = await page.evaluate(()=>window.cues);
+        await page.waitForFunction(n=>window.starts>n,initial+1);
+        const previous = await page.evaluate(()=>window.starts);
         await page.locator('#peanut-replay').tap();
-        await page.waitForFunction(n=>window.cues>n,previous);
+        await page.waitForFunction(n=>window.starts>n,previous);
         await page.locator('#peanut .peanut-voice').tap();
         assert.equal(await page.locator('#peanut .peanut-voice').getAttribute('aria-pressed'),'false');
-        const before = await page.evaluate(()=>window.cues);
+        const before = await page.evaluate(()=>window.starts);
         await page.locator('#peanut-close').tap();
         await button.tap();
         await page.locator('#peanut-tip .spoken').first().waitFor();
-        assert.equal(await page.evaluate(()=>window.cues),before);
+        assert.equal(await page.evaluate(()=>window.starts),before);
+        await page.locator('#peanut-close').tap();
+        await page.evaluate(()=>{window.refuse=true;});
+        await button.tap();
+        await page.locator('#peanut .peanut-voice').tap();
+        await page.locator('#peanut-replay:text-is("Retry sound")').waitFor();
+        await page.evaluate(()=>{window.refuse=false;});
+        await page.locator('#peanut-replay').tap();
+        await page.waitForFunction(()=>!window.player.paused && window.player.currentTime > .1);
         await page.locator('#peanut-close').tap();
         await page.locator('#paw').tap();
         await paw.waitFor({state:'hidden'});

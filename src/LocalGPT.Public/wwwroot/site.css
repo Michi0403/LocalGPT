@@ -116,9 +116,17 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .peanut-tools,.peanut-bar{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 .peanut-tools button,.peanut-bar button{padding:.32rem .62rem;font-size:.88rem}
 .peanut-tools button[aria-pressed=true],.peanut-bar button[aria-pressed=true]{color:var(--mint);border-color:currentColor}
-#matrix:not(.has-peanut) .peanut-tools,#touch-scratch{display:none}
-@media(any-pointer:coarse){#touch-scratch{display:inline-block}#scores tbody th{cursor:pointer}}
-#scores.finger-scratch,#scores.finger-scratch button{touch-action:none}
+#matrix:not(.has-peanut) .peanut-tools,#touch-scratch,.finger-tip{display:none}
+@media(any-pointer:coarse){
+  #touch-scratch,.finger-tip{display:inline-block}
+  .mouse-tip{display:none}
+  /* Let a sideways stroke start on the sticky names or open page. The scores
+     keep both native scroll axes until the user explicitly chooses free drawing. */
+  #content,#scores tbody th{touch-action:pan-y pinch-zoom}
+  #scores tbody th{cursor:pointer}
+  #scores tbody,.mascot{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+}
+#scores.finger-scratch,#scores.finger-scratch :is(th,td,button){touch-action:none}
 #peanut{position:fixed;right:1rem;bottom:max(1rem,env(safe-area-inset-bottom));width:min(34rem,100% - 2rem);display:flex;align-items:center;z-index:101;
   filter:drop-shadow(0 .6rem 1rem #0d092c66);pointer-events:none}
 #peanut.above{top:max(1rem,env(safe-area-inset-top));bottom:auto}
