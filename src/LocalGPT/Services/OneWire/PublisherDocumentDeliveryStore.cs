@@ -370,6 +370,29 @@ public sealed class PublisherDocumentDeliveryStore
         }
     }
 
+    // Inspection must never assign a run to an unattributed attempt or refresh a receiver.
+    internal (string PayloadHash, string TargetIdentity)? ReadWorkbookBinding(Guid goalId, Guid runId, string peerId, Guid sessionId, VerifiedWorkbookExecution proof)
+    {
+        var delivery = ReadGoalWorkbook(goalId, peerId, sessionId);
+        if (delivery is not { WorkbookFileVerified: true, Decision: { } decision, ApprovedPayloadSha256.Length: 64,
+            Receipt: { Workbook: { } workbook } native,
+            Attempt: { Stage: "readback", State: "verified", FinishedUtc: { } finished } attempt } ||
+            delivery.RequestMessageId != goalId || decision.Id != goalId || decision.Contract.Id != goalId ||
+            decision.AttemptLimit != 1 || attempt.Id != goalId || attempt.DecisionId != decision.Id ||
+            attempt.CouncilRunId != runId || finished < attempt.StartedUtc ||
+            proof != new VerifiedWorkbookExecution(decision, attempt, native.PublicationId, native.PageId, native.ObjectId, workbook.Sha256))
+            return null;
+        return (delivery.ApprovedPayloadSha256, ReceiverIdentity(native, decision.Contract.ExpectedWorksheetSha256));
+    }
+
+    internal string ReceiverIdentity(Receipt native, string? worksheet)
+    {
+        var identity = $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}";
+        if (native.Workbook is not { } verified) return identity;
+        identity += $"/{verified.Verifier}/{verified.ContentSha256}/{verified.Sha256}";
+        return worksheet is null ? identity : identity + "/" + worksheet;
+    }
+
     internal VerifiedWorkbookExecution? AttributeVerifiedWorkbook(Receipt native, Guid councilRunId, string peerId,
         Guid sessionId, bool requireOwner)
     {

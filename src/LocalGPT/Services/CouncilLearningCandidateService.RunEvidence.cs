@@ -56,7 +56,7 @@ public sealed partial class CouncilLearningCandidateService
             await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
             var anchor = await db.CouncilLearningEvidence.FindAsync([Hash($"CouncilLearningRun/1/{runId:D}")], token).ConfigureAwait(false);
             if (anchor?.EvidenceKind != "RunConsent") return;
-            var source = Hash(JsonSerializer.Serialize(new { dispatch.WorkItemId, dispatch.CorrelationId, messageId, targetIdentity }));
+            var source = PublisherSource(dispatch, messageId, targetIdentity);
             var id = Hash($"CouncilLearningPublisher/1/{runId:D}/{evaluator}/{source}");
             if (await db.CouncilLearningEvidence.AnyAsync(item => item.Id == id, token).ConfigureAwait(false)) return;
             await PersistAsync(new CouncilLearningEvidence

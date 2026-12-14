@@ -23,6 +23,12 @@ public interface IGoalExecutionService
     /// <returns>Checkpoint or null if unknown.</returns>
     Task<GoalExecutionCheckpoint?> GetCheckpointAsync(Guid goalId, CancellationToken cancellationToken = default);
 
+    /// <summary>Checks an opted-in workbook's existing sender, approval and learning records without reconciling or dispatching.</summary>
+    /// <param name="goalId">Previously issued goal identity.</param>
+    /// <param name="cancellationToken">Cancels the inspection.</param>
+    /// <returns>Content-free evidence, or null when the records cannot establish a unique link.</returns>
+    Task<WorkbookDeliveryEvidence?> GetWorkbookEvidenceAsync(Guid goalId, CancellationToken cancellationToken = default);
+
     /// <summary>Resume at the first incomplete subgoal, requiring explicit confirmation before an interrupted call may be retried.</summary>
     /// <param name="goalId">Previously issued goal identity.</param>
     /// <param name="confirmInterruptedRetry">Explicit operator decision for possibly consequential interrupted work.</param>

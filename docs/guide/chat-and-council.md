@@ -199,6 +199,14 @@ If a transfer is incomplete, recover the original operation. If LocalGPT reports
 
 This check establishes that the file contains the cells you approved. A mistake in the original proposal can still reach the worksheet. Compare the proposed numbers with your source material. A verified delivery does not grant training approval or a correct-answer grade.
 
+### Inspecting a completed workbook
+
+Use `GET /api/goals/{goalId}/workbook-evidence` on your LocalGPT instance with the original goal ID. This read requires learning to be enabled and the original task to have been saved to memory. It checks the stored proposal, approved request, verified XLSX receipt and Council observations. It never contacts PublisherStudio, resends the workbook or changes a grade.
+
+A successful response contains the goal, Council run, decision and attempt IDs, attempt limit, policy revision, input, worksheet and file digests, and team observation ID. It omits prompts, model output, cell contents and file bytes. When a balance check was requested, `originalBalancesMatched` reports the first verdict. For example, `false` with `correctedCellCount` of 3 means the original proposal missed the check and three cells were subsequently corrected. Without a balance check the verdict is null.
+
+HTTP 404 means LocalGPT cannot establish the complete link. Possible reasons include disabled memory, a pending transfer, incomplete evidence from older versions or conflicting receipts. Check the original goal and editor before taking any recovery action. The result describes the file at delivery time. Later changes in the editor require a separate check.
+
 ### Checking stock balances
 
 In PublisherStudio 5.3.3 or later, choose **Spreadsheet / verified Excel workbook** and enter movements under **Check stock balances**. The field appears when the linked LocalGPT supports it. For each item, enter its name, opening quantity, additions and removals in that order. Use whole numbers of zero or more.

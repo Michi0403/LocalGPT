@@ -148,6 +148,8 @@ internal sealed partial class WorkbookGoalRecovery
                 "a transport mismatch was treated as a measured worksheet failure");
             await using var pendingScope = services.CreateAsyncScope();
             var pendingGoals = pendingScope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+            Require(await pendingGoals.GetWorkbookEvidenceAsync(cold.Goal, token) is null,
+                "inspection returned an unverified workbook");
             Require((await pendingGoals.GetCheckpointAsync(cold.Goal, token))?.State == GoalExecutionState.NeedsVerification,
                 "changed receiver bytes completed the Goal");
             var learning = services.GetRequiredService<CouncilLearningCandidateService>();
@@ -168,6 +170,8 @@ internal sealed partial class WorkbookGoalRecovery
                     "the cold read did not respect the original memory choice");
                 await (Task)Call(goals, "RefreshApprovalGatedRequestsAsync", checkpoint!, token, null)!;
                 await CheckReceiverAsync(services, paired, (await ledger.LoadAsync(cold.Goal, token))!, saveToMemory, token);
+                if (saveToMemory && paired.Revised)
+                    await CheckStoredWorkbookEvidenceAsync(services, factory, cold.Goal, cold.Deferred, token);
                 await using var db = await factory.CreateDbContextAsync(token);
                 Require(!await db.NutsNeuralRecords.AnyAsync(token), "workbook readback created a neural record");
                 return;

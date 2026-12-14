@@ -318,18 +318,10 @@ public sealed partial class GoalExecutionService
                 if (checkpoint.SaveToMemory && observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
                     item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
                 {
-                    var nativeIdentity = $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}";
-                    var evaluator = "publisher.document.created";
-                    if (native.Workbook is { } verified)
-                    {
-                        evaluator = "publisher.workbook.readback-v1";
-                        nativeIdentity = $"{nativeIdentity}/{verified.Verifier}/{verified.ContentSha256}/{verified.Sha256}";
-                        if (execution?.Decision.Contract.ExpectedWorksheetSha256 is { } worksheet)
-                        {
-                            evaluator = "publisher.workbook.readback-v2";
-                            nativeIdentity += "/" + worksheet;
-                        }
-                    }
+                    var worksheet = execution?.Decision.Contract.ExpectedWorksheetSha256;
+                    var nativeIdentity = documentDeliveries.ReceiverIdentity(native, worksheet);
+                    var evaluator = native.Workbook is null ? "publisher.document.created" :
+                        worksheet is null ? "publisher.workbook.readback-v1" : CouncilLearningCandidateService.WorkbookReadbackEvaluator;
                     await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
                         evaluator, nativeIdentity, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
                 }

@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 workbook evidence inspection in 8.7.2
+
+[Verification and limits](VALIDATION-20261214-WORKBOOK-EVIDENCE.md) cover the read-only association between a completed ACORN workbook decision, one ZERG attempt, the approved destination and payload, the independently verified XLSX and the ungraded Council team effect. All eight paired profiles passed. Memory-disabled profiles returned no association. Three corrected cells retained the original author's failed balance grade. No approved operation was repeated.
+
+At 05:39:11 UTC the original benchmark had 25,988 of 56,800 finals, including 14,020 correct and 18 terminal operational failures. There were 9,156 missing locally, one active locally and 21,655 assigned to the network host. There were 73 of 99 complete routes. Snapshot `49a70d39bd14fefa693fda95fe6029bf87618f1b850b948871f72d14a2c74bba` passed independent replay. All 320 stock cases were covered. The installed typed EF check read ten ungraded observations, no neural records and no learning decisions. The parent had no terminal report.
+
+Next freeze new task families and matched ordinary, fixed and learned strategy conditions before independent runs. Require an admissible reviewed candidate and identical resource limits. Keep direct benchmark grades and team delivery observations separate. Continue read-only parent reconciliation with no child dispatch. Extend the single MLX comparison to qualified compatible combinations and retain the [remaining work](#next-actions).
+
 ## December 14 supervised MLX comparison in 8.7.1
 
 [Comparison verification](VALIDATION-20261214-MLX-COMPARISON.md) covers a Qwen2 checkpoint on Apple silicon and one explicitly selected MLX adapter. The compiled panel and packaged worker passed prompt review, one-time confirmation, cancellation, queued archive, source changes, active-reader exclusion, restore, fresh-process replay and model change. The local worker exits after comparing the base and adapter. The three new digit-sequence probes changed all three decoded answers, with zero exact answers in either arm. No improvement was established. No installed model, chat or Council policy changed.

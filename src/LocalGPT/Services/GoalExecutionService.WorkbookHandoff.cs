@@ -151,8 +151,6 @@ public sealed partial class GoalExecutionService
                     .ConfigureAwait(false);
             workbook = reviewed;
         }
-        var requestedTitle = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookTitle");
-        var title = string.IsNullOrWhiteSpace(requestedTitle) ? workbook.GetProperty("sheetName").GetString() : requestedTitle;
         var ambient = services.GetRequiredService<IAmbientLocalGptContext>();
         using var councilContext = ambient.PushCouncil(result.RunId, 0, "Verified workbook handoff");
         var registry = services.GetRequiredService<IDxAiFunctionRegistry>();
@@ -164,12 +162,19 @@ public sealed partial class GoalExecutionService
             {
                 peerId = checkpoint.RequestingPeerId,
                 capabilityKey = PublisherDocumentDeliveryStore.Capability,
-                payload = new { kind = "spreadsheet", title, sessionId, page, workbook }
+                payload = WorkbookPayload(checkpoint, sessionId, page, workbook)
             })
         }, cancellationToken).ConfigureAwait(false);
         logger.LogInformation("Structured workbook proposal for Goal {GoalId} returned {Status}; the requested cells were omitted.",
             checkpoint.GoalId, proposed.Status);
         return proposed.Status == "HumanApprovalPending" || proposed.Succeeded;
+    }
+
+    private JsonElement WorkbookPayload(GoalExecutionCheckpoint checkpoint, Guid sessionId, int page, JsonElement workbook)
+    {
+        var requestedTitle = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookTitle");
+        var title = string.IsNullOrWhiteSpace(requestedTitle) ? workbook.GetProperty("sheetName").GetString() : requestedTitle;
+        return JsonSerializer.SerializeToElement(new { kind = "spreadsheet", title, sessionId, page, workbook });
     }
 
     private string WorkbookSourceDigest(string value) =>

@@ -31,6 +31,27 @@ public sealed class GoalExecutionController(IGoalExecutionService goals, ILogger
         }
     }
 
+    /// <summary>Checks existing workbook delivery evidence without contacting the receiver or changing the goal.</summary>
+    /// <param name="goalId">Stable goal identifier.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Linked identities and hashes, or not found when evidence is unavailable.</returns>
+    [HttpGet("{goalId:guid}/workbook-evidence")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IResult> WorkbookEvidenceAsync(Guid goalId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var evidence = await goals.GetWorkbookEvidenceAsync(goalId, cancellationToken).ConfigureAwait(false);
+            return evidence is null ? Results.NotFound() : Results.Ok(evidence);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception)
+        {
+            logger.LogError("Workbook evidence inspection failed for {GoalId} ({ErrorType}).", goalId, exception.GetType().Name);
+            return Results.InternalServerError("Workbook evidence unavailable.");
+        }
+    }
+
     /// <summary>Explicitly continue an existing goal with another distinct objective and new Council rounds.</summary>
     /// <param name="goalId">Original run ID.</param>
     /// <param name="request">User-selected objective and new round allowance.</param>

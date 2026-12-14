@@ -61,6 +61,11 @@ public sealed partial class CouncilLearningCandidateService(
         }
     }
 
+    private string ParticipantCandidateId(CouncilLearningEvidence receipt) =>
+        Hash(JsonSerializer.Serialize(new { receipt.ProjectId, receipt.ProjectRevisionId,
+            CouncilTeamKey = receipt.TeamKey, receipt.Role, SelectionKey = receipt.RouteKey,
+            revision = receipt.ModelRevision, evaluator = receipt.Evaluator, Schema = receipt.EvaluatorRevision }));
+
     private async Task RecordParticipantAsync(MultiModelCouncilResult result, MultiModelCouncilStep step,
         string kind, string evaluator, bool? passed, CancellationToken token, string promptHash, string relatedRoute, string relatedSource)
     {
@@ -74,8 +79,6 @@ public sealed partial class CouncilLearningCandidateService(
         var revision = route.IsReachable ? route.RevisionDigest : string.Empty;
         var receipt = new CouncilLearningEvidence
         {
-            CandidateId = Hash(JsonSerializer.Serialize(new { result.ProjectId, result.ProjectRevisionId,
-                result.CouncilTeamKey, step.Role, route.SelectionKey, revision, evaluator, Schema = "1" })),
             RunId = result.RunId, ChatRunId = result.ChatRunId, ProjectId = result.ProjectId,
             ProjectRevisionId = result.ProjectRevisionId, TeamKey = result.CouncilTeamKey, Role = step.Role,
             RouteKey = route.SelectionKey, ModelRevision = revision, Round = step.Round, Phase = step.Phase,
@@ -86,6 +89,7 @@ public sealed partial class CouncilLearningCandidateService(
             PromptSha256 = promptHash, ExecutionConditionsSha256 = evaluator == "council.source.commit"
                 ? GetExecutionConditions(step.ProjectContext) : null
         };
+        receipt.CandidateId = ParticipantCandidateId(receipt);
         receipt.Id = Hash(JsonSerializer.Serialize(new { receipt.RunId, receipt.Round, receipt.Phase, receipt.RouteKey,
             step.StartedAtUtc, receipt.Evaluator, receipt.EvaluatorRevision, receipt.RelatedSourceSha256, receipt.RelatedRouteKey }));
         await PersistObservationAsync(receipt, result, token).ConfigureAwait(false);

@@ -23,6 +23,12 @@ public sealed record ZergAttempt(
 public sealed record VerifiedWorkbookExecution(
     AcornDecision Decision, ZergAttempt Attempt, Guid PublicationId, Guid PageId, Guid ObjectId, string FileSha256);
 
+/// <summary>Read-only link between a workbook decision, its single delivery attempt and an ungraded team outcome.</summary>
+public sealed record WorkbookDeliveryEvidence(
+    Guid GoalId, Guid CouncilRunId, Guid DecisionId, Guid AttemptId, int AttemptLimit, string PolicyRevision,
+    string ReviewSha256, string WorksheetSha256, string FileSha256, string TeamEffectId,
+    bool? OriginalBalancesMatched, int CorrectedCellCount);
+
 /// <summary>Original checked failure retained with a revised submission even after history rolls over.</summary>
 public sealed record GuestOutputMismatch(
     ZergAttempt Attempt, string SourceSha256, string ObservedOutputSha256, SessionSandboxRuntimeIdentity RuntimeIdentity);

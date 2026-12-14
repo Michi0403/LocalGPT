@@ -6,6 +6,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
+using LocalGPT.Controller;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using LocalGPT.Services;
 using LocalGPT.Services.OneWire;
 using Microsoft.Extensions.DependencyInjection;
@@ -186,9 +189,16 @@ internal sealed partial class WorkbookGoalRecovery
             "the durable Goal did not bind the exact native workbook and authoring run");
         var learning = services.GetRequiredService<CouncilLearningCandidateService>();
         var evidence = (await learning.GetEvidenceAsync(token)).Where(item => item.RunId == step.CouncilRunId).ToArray();
+        await using var inspectScope = services.CreateAsyncScope();
+        var inspector = inspectScope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+        var inspected = await inspector.GetWorkbookEvidenceAsync(checkpoint.GoalId, token);
+        var controller = new GoalExecutionController(inspector, NullLogger<GoalExecutionController>.Instance);
+        var response = await controller.WorkbookEvidenceAsync(checkpoint.GoalId, token);
+        Require(response is IStatusCodeHttpResult status && status.StatusCode == (saveToMemory ? 200 : 404),
+            "workbook evidence endpoint returned the wrong status");
         if (!saveToMemory)
         {
-            Require(evidence.Length == 0, "opted-out native workbook retained learning evidence");
+            Require(inspected is null && evidence.Length == 0, "opted-out native workbook retained learning evidence");
             Console.WriteLine("Passed native workbook Goal recovery with learning opted out.");
             return;
         }
@@ -196,6 +206,21 @@ internal sealed partial class WorkbookGoalRecovery
         var consent = evidence.Single(item => item.EvidenceKind == "RunConsent");
         var effect = evidence.Single(item => item.EvidenceKind == "BusinessEffect");
         var worksheet = proof.Decision.Contract.ExpectedWorksheetSha256;
+        var expected = new WorkbookDeliveryEvidence(checkpoint.GoalId, step.CouncilRunId, proof.Decision.Id,
+            proof.Attempt.Id, 1, proof.Decision.PolicyRevision, input, worksheet!, proof.FileSha256, effect.Id,
+            paired.BalanceContext is null ? null : !paired.Revised, paired.Revised ? 3 : 0);
+        Require(inspected == expected && response is IValueHttpResult { Value: WorkbookDeliveryEvidence projected } &&
+            projected == expected, "inspection did not reproduce the original delivery and checks");
+        if (paired.BalanceContext is null)
+        {
+            var context = JsonNode.Parse(checkpoint.ExternalProjectContextJson)!;
+            context["Page"] = 2;
+            checkpoint.ExternalProjectContextJson = context.ToJsonString();
+            var changedPage = ActivatorUtilities.CreateInstance<GoalExecutionService>(inspectScope.ServiceProvider,
+                new InspectionLedger(checkpoint));
+            Require(await changedPage.GetWorkbookEvidenceAsync(checkpoint.GoalId, token) is null,
+                "a valid workbook on a different page matched the requested operation");
+        }
         Require(proof.Decision.PolicyRevision == "acorn/workbook-configured-v2" && worksheet?.Length == 64 &&
             outcome.Source.Contains("verified the approved cells"), "independent worksheet check missing after recovery");
         var targetIdentity = $"{paired.Session:D}/{proof.PublicationId:D}/{proof.PageId:D}/{proof.ObjectId:D}/" +
