@@ -43,7 +43,7 @@ if (preview?.showModal) {
             const image = preview.querySelector('img');
             image.src = link.href;
             image.alt = link.querySelector('img').alt;
-            preview.querySelector('strong').textContent = link.closest('article').querySelector('h2').textContent;
+            preview.querySelector('strong').textContent = link.closest('article').querySelector('h3').textContent;
             preview.showModal();
         });
     }

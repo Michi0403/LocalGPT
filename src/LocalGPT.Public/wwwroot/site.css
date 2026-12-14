@@ -122,7 +122,13 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .gallery article{overflow:hidden;padding:0;align-self:stretch}
 .gallery img{width:100%;height:auto;display:block}
 .gallery article>div{padding:1rem 1.2rem}
-.gallery h2{font-size:1.27rem;margin-top:.25rem}
+.gallery-group{margin:1.55rem 0}
+.gallery-group>h2{scroll-margin:1rem;margin-bottom:.75rem}
+.intro .build-note{font-size:.86em}
+.gallery video{display:block;width:100%;aspect-ratio:154/100;object-fit:contain;background:#112030}
+@media(min-width:751px){.gallery.walkthroughs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1181px){.gallery[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.gallery h2,.gallery h3{font-size:1.27rem;margin-top:.25rem}
 .gallery a{display:block}
 .gallery a:focus-visible{outline-offset:-4px}
 .gallery a:hover img{filter:brightness(.92)}
@@ -144,7 +150,7 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
   #docs .reading{flex:1;display:grid}
   #docs aside{margin-top:auto}
 }
-@media(min-width:1850px){.gallery{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1850px){.gallery[data-count="12"]{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1180px){
   .columns,.gallery,.experiments{grid-template-columns:repeat(2,minmax(0,1fr))}
   .updates{display:contents}
@@ -167,7 +173,7 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
   .hero .kicker{display:block;width:76%;font-size:.69rem}
   .actions{gap:.7rem;font-size:.92em}
   .actions .primary{padding:.64rem .8rem}
-  .actions a:nth-child(3),nav .wide{display:none}
+  .hero .actions a:nth-child(3),nav .wide{display:none}
   .products .brand{padding:.35rem .4rem;gap:.2rem}
   .brand img,.brand svg{width:1.45rem;height:1.45rem}
   .tools button{width:2.25rem;height:2.25rem}

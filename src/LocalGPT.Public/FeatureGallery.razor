@@ -3,36 +3,70 @@
     @if (Publisher)
     {
         <h1>From a page to a <span>website.</span></h1>
-        <p>Explore two built-in templates and the studios used to edit them. Open any screenshot for a closer look.</p>
+        <p>Watch Field Notes become a portable website. Open either sample to explore its pages and find the editable project.</p>
         <p class="actions">
             <a class="primary" href="/examples/photo-blog.html">Photo Blog · 4 pages →</a>
             <a href="/examples/business-presentation.html">Strategy Brief · 5 pages →</a>
+            <a href="/publisherstudio/features#studio">All studios</a>
+            <a href="/publisherstudio/features#together">With LocalGPT</a>
         </p>
-        <p>These static web previews preserve the template layouts. Follow the original project link in each preview to edit the source in PublisherStudio.</p>
     }
     else
     {
-        <h1>Review a model’s <span>work.</span></h1>
-        <p>Reopen a saved answer, inspect the team behind a task and check the local tools before a longer run. Open any screenshot to see the details.</p>
-        <p class="actions"><a class="primary" href="/#models">Compare Council results →</a><a href="/publisherstudio/features">Explore PublisherStudio →</a></p>
+        <h1>Find the right model <span>for your hardware.</span></h1>
+        <p>Explore chat settings, compare a model’s thinking levels and reuse a measured profile in the Council. Open any screenshot to see the controls.</p>
+        <p class="actions">
+            <a class="primary" href="/features#benchmark">Benchmark a model ↓</a>
+            <a href="/#models">Council results</a>
+            <a href="/features#tools">Tools and projects</a>
+            <a href="/features#together">With PublisherStudio</a>
+        </p>
     }
+    <p class="build-note">The gallery includes previews from @(Publisher ? "PublisherStudio 5.3.4" : "LocalGPT 8.7.7"). Some controls are newer than the current downloads.</p>
 </section>
-<div class="gallery">
-    @foreach (var card in Publisher ? Studio : Local)
-    {
-        var path = "/gallery/" + card.File + ".jpg";
-        <article>
-            <a href="@path" aria-label="@("Enlarge " + card.Tool + " screenshot")">
-                <img src="@path" alt="@card.Alt" loading="lazy" decoding="async" />
-            </a>
-            <div>
-                <span class="kicker">@card.Tool</span>
-                <h2>@card.Title</h2>
-                <p>@card.Description</p>
-            </div>
-        </article>
-    }
-</div>
+@if (Publisher)
+{
+    <section aria-label="Recorded walkthroughs" class="gallery walkthroughs">
+        @foreach (var clip in Walkthroughs)
+        {
+            <article>
+                <video controls muted playsinline preload="metadata" poster="@($"/gallery/{clip.Poster}.jpg")"
+                       aria-label="@clip.Title" aria-describedby="@clip.File" src="@($"/clips/{clip.File}.mp4")"></video>
+                <div>
+                    <span class="kicker">Silent walkthrough · @clip.Seconds seconds</span>
+                    <h2>@clip.Title</h2>
+                    <p id="@clip.File">@clip.Steps</p>
+                </div>
+            </article>
+        }
+    </section>
+}
+@foreach (var group in Publisher ? PublisherGroups : LocalGroups)
+{
+    <section class="gallery-group" aria-labelledby="@group.Id">
+        <h2 id="@group.Id">@group.Title</h2>
+        @if (group == Together)
+        {
+            <p>Open <strong>Connect LocalGPT</strong> in PublisherStudio and approve the link. Available actions depend on installed models and permissions. These examples show where each workflow starts.</p>
+        }
+        <div class="gallery" data-count="@group.Cards.Length">
+            @foreach (var card in group.Cards)
+            {
+                var path = "/gallery/" + card.File + ".jpg";
+                <article>
+                    <a href="@path" aria-label="@("Enlarge " + card.Tool + " screenshot")">
+                        <img src="@path" alt="@card.Alt" loading="lazy" decoding="async" />
+                    </a>
+                    <div>
+                        <span class="kicker">@card.Tool</span>
+                        <h3>@card.Title</h3>
+                        <p>@card.Description</p>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+}
 <dialog aria-labelledby="picture-title">
     <form method="dialog"><strong id="picture-title"></strong><button autofocus>Close ×</button></form>
     <img alt="" />
@@ -41,19 +75,76 @@
 @code {
     [Parameter] public bool Publisher { get; set; }
     private sealed record Card(string File, string Tool, string Title, string Alt, string Description);
-    private static readonly Card[] Local =
+    private sealed record Group(string Title, string Id, Card[] Cards);
+    private sealed record Clip(string File, string Poster, int Seconds, string Title, string Steps);
+    private static readonly Clip[] Walkthroughs =
     [
-        new("chat", "Chat history", "Catch an incorrect answer",
-            "Recalled arithmetic test with the original TinyLlama response of 48",
-            "The saved test asked for 12 + 18 + 30. TinyLlama answered 48. The correct result is 60. Reopening the conversation shows the original mistake without sending another request."),
+        new("export-site", "photo-blog", 10, "Export a website", "Open Photo Blog. In File, choose the single-file website export. Save the HTML and open it in a browser to check the cover."),
+        new("record-tab", "video", 12, "Record the exported tab", "In Video Studio, choose Record screen. Set the insertion point, share the Field Notes tab and stop recording to choose where to place the clip."),
+        new("transcode", "converter", 13, "Convert a test clip", "Choose a source MP4, select the WebM preset and press Convert. When the job completes, download the file or send it to Video Studio.")
+    ];
+
+    private static readonly Group Chat = new("Set up chat", "chat",
+    [
+        new("lg-model-list", "Provider", "Pick a model for the task",
+            "Provider panel with model cards, capabilities and actions",
+            "Open Chat configuration → Provider. Expand Individual model properties and benchmarking to compare capabilities, then choose Use in Chat or open Actions."),
+        new("lg-council-config", "AI Council", "Decide how the team runs",
+            "Council scheduling controls for host load, parallel requests and timeouts",
+            "Set a limit per host when several models share one computer. Use the hardware settings to allocate CPU and GPU capacity to individual models."),
+        new("lg-memory", "Memory & projects", "Return to a project",
+            "Chat memory, project and project version selectors",
+            "Use Memory actions to revisit a saved conversation. Select a project and version to keep the next answer tied to the right release."),
+        new("lg-architecture", "Architecture", "Specify the next build",
+            "Architecture panel with toolchain, UI, rendering and design choices",
+            "Choose a language, UI stack and runtime. Add the decision to chat so the Council can use it in the next answer."),
+        new("lg-terminal", "ASCII terminal", "Follow activity in the console",
+            "Black and green LocalGPT ASCII console in its ready state",
+            "Select Show ASCII terminal in chat. The console mirrors messages and function activity from the conversation. Change the text size or switch to full screen."),
         new("council", "Council teams", "Choose who reviews a task",
-            "The initial setup team selected in a catalog of 34 team configurations",
-            "The setup team checks local tools and hardware. Inspect its roles and rounds, then duplicate a workflow to adapt it while keeping the supplied team intact."),
+            "Setup team in a catalog of 34 configurations",
+            "Inspect the team’s roles and review rounds. Duplicate its workflow to adjust the checks while keeping the supplied team intact.")
+    ]);
+
+    private static readonly Group Benchmark = new("Benchmark a model and save a hardware profile", "benchmark",
+    [
+        new("lg-effort-levels", "01 · Model card", "Compare reasoning levels",
+            "GPT-OSS 20B benchmark with low, medium and high thinking levels",
+            "Choose Actions → Benchmark on the model card. This GPT-OSS model offers three levels. Compare all supported values runs each hardware setting three times, once per level."),
+        new("lg-effort-switch", "02 · Model capabilities", "Test thinking on or off",
+            "Qwen3.5 9B model card showing an on and off selector",
+            "This Qwen model offers a switch. Leave Current behavior selected for an ordinary run. Models without advertised choices keep the standard benchmark controls."),
+        new("lg-benchmark-council", "03 · Benchmark Council", "Set limits for a team test",
+            "Benchmark Council settings for steps, cases, token limits, timeouts and reviewers",
+            "For a team assessment, choose the models and set context limits, cases per profile and a timeout. Multi-model tests run separately from individual effort comparisons."),
+        new("lg-presets", "04 · Hardware spooler", "Reuse the measured settings",
+            "Hardware spooler with the performance preset selector and per-model controls",
+            "Successful model benchmarks save a preset. In AI Council, open Hardware spooler and select it. A measured thinking value applies to the matching model and host, with a revision check when available.")
+    ]);
+
+    private static readonly Group Tools = new("Inspect tools, knowledge and projects", "tools",
+    [
+        new("lg-dx-functions", "DX Functions & 1-Wire", "Review tool permissions",
+            "Function policy table showing approvals and exposure",
+            "Filter the catalog by area. Check which functions a model can request and which actions need a person’s approval before execution."),
+        new("lg-database", "Council knowledge", "Trace a saved fact",
+            "SQLite knowledge records and a selected note",
+            "Choose an entry to inspect its summary and source. Use the record to check what the Council can draw on for later work."),
+        new("lg-learning", "Learn-Base", "Set the scope of an import",
+            "Learn-Base settings for a knowledge folder, project limit and file size",
+            "Choose a source folder, limit the number of projects and set a maximum file size. Reimporting the same project updates its existing knowledge record."),
+        new("lg-collaboration", "Human-guided projects", "Organize a shared project",
+            "Humanitarian Collaboration Workspace in the project editor",
+            "Open the sample workspace and inspect its purpose and project version. Use the project to keep related Council tasks together."),
+        new("lg-world", "Game Studio", "Open a world for editing",
+            "Project hierarchy and world dimensions in the Game Studio editor",
+            "Select an editable project. Inspect its scene hierarchy and adjust the dimensions of the world and viewport before working on objects."),
         new("test-lab", "Test Lab", "Check the local service",
             "Frontend API Smoke panel with health, diagnostics, feedback and benchmark controls",
             "Use the health and diagnostics checks before loading a large model. The same panel offers focused engineering and Minecraft benchmarks.")
-    ];
-    private static readonly Card[] Studio =
+    ]);
+
+    private static readonly Group Studio = new("Explore the publishing tools", "studio",
     [
         new("photo-blog", "Photo Blog", "Lay out a field journal",
             "Field Notes cover and thumbnails for the feature, gallery and closing pages",
@@ -70,26 +161,45 @@
         new("audio", "Audio Studio", "Test a sound cue",
             "A three-second generated A4 tone in the audio waveform and sequence",
             "Generate a tone, select a range and adjust the playback rate or volume. This test needed no microphone or uploaded recording."),
-        new("video", "Video Studio", "Set up a clip",
-            "Empty video project with time selection, trimming and playback controls",
-            "Choose an import or recording source, then mark the start and end of the sequence to keep. This view shows the editor before import."),
+        new("video", "Video Studio", "Record a browser tab",
+            "Video Studio recording the Field Notes tab",
+            "Choose Record screen and choose a screen, window or tab in the browser. The test recorded the exported Photo Blog tab for 4.5 seconds and kept the WebM for insertion or download."),
         new("animation", "Animations and 3D", "Time a moving object",
             "Generated blue 3D object on the Photo Blog cover with a transition inspector",
             "Insert an animated 3D object and adjust the timing of the page transition. Preview the page to check the sequence."),
         new("panel", "Panel Studio", "Build a dashboard strip",
             "Reusable KPI strip with three sample metrics on the design canvas",
             "Arrange three indicators as a group, then bind them to publication data and reuse the panel on another page."),
-        new("streaming", "Streaming Studio", "Plan a local recording",
-            "Recording setup with a clean master, container choice and storage estimate",
-            "Check how much space a recording may need. Choose a clean master independently of the version sent to viewers. This setup did not go live."),
-        new("story", "Story Editor", "Edit the text behind a frame",
-            "Strategy Brief headline and subtitle in the document editor",
-            "Change the heading and subtitle together in the DOCX story, then apply the text back to its frame on the slide."),
+        new("streaming", "Streaming Studio", "Test a private stream",
+            "Company and LAN setup restricted to this computer with an access token",
+            "Choose Company / LAN and restrict playback to this computer. The test decoded a two-second segment with 120 H.264 frames and stereo AAC audio over the loopback connection."),
+        new("localstream", "Streaming session", "Monitor the live output",
+            "PublisherStudio ribbon during an active local stream",
+            "Start the stream from the presentation ribbon. Follow the active session while changing pages. A second editor tab can follow the stream without taking control of the program page."),
         new("page-effects", "Page effects", "Add depth behind the content",
             "Radial gradient layer with background placement and opacity settings",
             "Adjust a radial gradient across the page without changing individual images or text frames."),
-        new("converter", "Media Converter Studio", "Check conversion requirements",
-            "Output, codec and filter options with an FFmpeg availability warning",
-            "Review the output format, video codec and audio settings before converting. This test installation reported missing FFmpeg, so no conversion ran.")
-    ];
+        new("converter", "Media Converter Studio", "Turn MP4 into WebM",
+            "Completed VP9 and Opus conversion with a downloadable WebM",
+            "The test converted a five-second MP4 into a WebM with VP9 video and Opus audio. The next build adds setup guidance for your operating system and optional help from a connected LocalGPT.")
+    ]);
+
+    private static readonly Group Together = new("Use PublisherStudio with LocalGPT", "together",
+    [
+        new("story", "Story Editor · Translation", "Translate a selection",
+            "Strategy Brief heading and subtitle open in Story Editor",
+            "Select text, choose the source and target languages and approve the request in LocalGPT. Review the translation before applying it. In a controlled German translation test, the number 12 and the field {name} survived intact."),
+        new("lg-picture-team", "Image production", "Create a cover image",
+            "LocalGPT team configured for PublisherStudio image creation and editing",
+            "Ask the image team for artwork using an installed generator. Review the returned image before insertion. A test PNG retained its checksum when the publication reopened, and a repeated delivery did not add a second copy."),
+        new("lg-speech-team", "Speech to text", "Review a transcript",
+            "Speech to Text team workflow and review settings",
+            "Use an available speech model to turn a recording into text. Check the transcript against the source before reusing it in a story or captions."),
+        new("lg-film-team", "Video production", "Prepare a clip for the editor",
+            "PublisherStudio video production team selected in LocalGPT",
+            "Describe the shot for an installed video generator. Review the result in PublisherStudio, then use Video Studio to trim the section you want.")
+    ]);
+
+    private static readonly Group[] LocalGroups = [Chat, Benchmark, Tools, Together];
+    private static readonly Group[] PublisherGroups = [Studio, Together];
 }

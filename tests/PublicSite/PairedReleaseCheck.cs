@@ -58,7 +58,8 @@ internal sealed class PairedReleaseCheck
                 (publisher && (!gallery.Contains("/examples/photo-blog.html") || !gallery.Contains("/examples/business-presentation.html"))))
                 throw new InvalidDataException("Missing gallery, samples or Council grid.");
             var pictures = gallery.Split("src=\"/gallery/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-            if (pictures.Distinct().Count() != (publisher ? 12 : 3))
+            if (pictures.Length != (publisher ? 16 : 20) || pictures.Distinct().Count() != pictures.Length ||
+                !gallery.Contains("id=\"together\"") || (!publisher && !gallery.Contains("id=\"benchmark\"")))
                 throw new InvalidDataException("Unexpected gallery size.");
             foreach (var picture in pictures)
             {
@@ -67,6 +68,13 @@ internal sealed class PairedReleaseCheck
                         .SequenceEqual(File.ReadAllBytes(Path.Combine(release, "wwwroot", "gallery", picture))))
                     throw new InvalidDataException("Different gallery screenshot.");
             }
+            var clips = gallery.Split("src=\"/clips/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
+            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : Array.Empty<string>()) ||
+                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != clips.Length + 1)
+                throw new InvalidDataException("Unexpected walkthroughs or playback controls.");
+            foreach (var clip in clips)
+                if (!(await Read("/clips/" + clip, "video/mp4")).SequenceEqual(File.ReadAllBytes(Path.Combine(release, "wwwroot", "clips", clip))))
+                    throw new InvalidDataException("Different walkthrough video.");
             var cards = page.Split("<article class=\"download\">").Skip(1).Select(part => part.Split("</article>")[0]).ToArray();
             if (downloads.GetArrayLength() == 0 || cards.Length != downloads.GetArrayLength())
                 throw new InvalidDataException($"Unexpected download count on {product}.");
