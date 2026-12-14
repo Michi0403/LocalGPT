@@ -1,4 +1,4 @@
-# Website 1.4.10 · Touch and scrolling
+# Website 1.5.0 · Touch and scrolling
 
 The paired package for LocalGPT and PublisherStudio passed the PublicSite suite on macOS, including the 160 configurations, 35 roles, read-only routes, mirrors, DocFX, range responses, archive containment and rollback. Both product catalogs contained seven installer links.
 
