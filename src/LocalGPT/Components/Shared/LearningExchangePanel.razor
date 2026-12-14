@@ -1,5 +1,6 @@
 @using PackageAction = LocalGPT.Services.LearningExchange.Operation
 @inject LearningExchange Exchange
+@inject MlxExchangeTrial Trial
 @inject IModelTrainingService Training
 @inject ILocalAiRuntimeService Runtime
 @inject ILogger<LearningExchangePanel> Logger
@@ -158,6 +159,32 @@
                         <DxButton Text="Review for text training" Click="BeginPreparation" Enabled="@(!busy)" />
                     }
                     <DxCheckBox @key="item.Action" @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve this operation on the training data.</DxCheckBox>
+                }
+            }
+            @if (item.Action == PackageAction.Export && source.Format == "mlx" && Trial.IsSupported && Selected?.Capabilities.Count == 0)
+            {
+                <h4>Compare this MLX adapter locally</h4>
+                <p>Use a Qwen2 checkpoint on Apple silicon. This test generates up to 32 tokens per answer on CPU and unloads the model afterward. Your chats and Council choices stay unchanged.</p>
+                <DxMemo @bind-Text="trialPrompt" @bind-Text:after="ResetTrial" BindValueMode="BindValueMode.OnInput"
+                        NullText="Local test prompt" MaxLength="1024" ReadOnly="@busy" />
+                <DxButton Text="Review prompt tokens" Click="@(() => RunTrialAsync(false))"
+                          Enabled="@(!busy && !string.IsNullOrWhiteSpace(trialPrompt))" />
+                @if (trialReview is { } reviewed)
+                {
+                    <p>@reviewed.TokenCount prompt tokens · <code>@reviewed.TokenSignature</code></p>
+                    <DxCheckBox @bind-Checked="trialConsent" Enabled="@(!busy)">I approve one comparison with this prompt and adapter.</DxCheckBox>
+                    <DxButton Text="Compare once" Click="@(() => RunTrialAsync(true))" Enabled="@(!busy && trialConsent)" />
+                }
+                @if (trialCancellation is not null)
+                {
+                    <DxButton Text="Stop text test" Click="CancelTrial" />
+                }
+                @if (comparison is { } answers)
+                {
+                    <h5>Base model</h5>
+                    <p>@(answers.Original.Length == 0 ? "(No text)" : answers.Original)</p>
+                    <h5>With selected adapter</h5>
+                    <p>@(answers.WithAdapter.Length == 0 ? "(No text)" : answers.WithAdapter)</p>
                 }
             }
             @if (item.Action == PackageAction.Export && source.Format == "sd-unet")
@@ -377,8 +404,65 @@
         if (result.Succeeded) artifact = result.ArtifactUrl;
     });
 
+    private string trialPrompt = "";
+    private bool trialConsent;
+    private MlxExchangeTrial.Review? trialReview;
+    private MlxExchangeTrial.Comparison? comparison;
+    private CancellationTokenSource? trialCancellation;
+
+    private void ResetTrial()
+    {
+        trialReview = null;
+        trialConsent = false;
+        comparison = null;
+    }
+
+    private void CancelTrial() => trialCancellation?.Cancel();
+
+    private Task RunTrialAsync(bool compare) => RunAsync(async () =>
+    {
+        if (review is not { Action: PackageAction.Export, Package.Source.Format: "mlx" } item || modelId is null)
+            throw new InvalidOperationException("Review a local MLX adapter first.");
+        var previous = trialReview;
+        var confirmed = trialConsent;
+        ResetTrial();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        trialCancellation = cancel;
+        try
+        {
+            if (compare)
+            {
+                if (previous is null || previous.Package != item.Id || previous.Installation != modelId)
+                    throw new InvalidOperationException("Review this selection first.");
+                status = "Comparing locally…";
+                comparison = await Trial.CompareAsync(previous, trialPrompt, confirmed, cancel.Token);
+                status = "Comparison complete. The model was unloaded.";
+            }
+            else
+            {
+                status = "Checking the local tokenizer…";
+                trialReview = await Trial.ReviewAsync(modelId, item.Id, trialPrompt, cancel.Token);
+                status = "Check your prompt and the selected package before confirming.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            ResetTrial();
+            status = "Text test stopped. Review the prompt again to retry.";
+        }
+        catch (Exception exception)
+        {
+            ResetTrial();
+            Logger.LogWarning("Local MLX comparison failed with {ExceptionType}.", exception.GetType().Name);
+            status = "Check the managed MLX environment, Qwen2 files and selected package. Use a prompt of up to 512 tokens, then review again.";
+        }
+        finally { trialCancellation = null; }
+    });
+
     private void ClearReview()
     {
+        ResetTrial();
+        trialPrompt = "";
         review = null;
         split = null;
         preparedFolder = null;

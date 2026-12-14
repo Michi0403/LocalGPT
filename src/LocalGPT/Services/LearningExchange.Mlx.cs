@@ -1,3 +1,4 @@
+using LocalGPT.BusinessObjects;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -5,6 +6,22 @@ namespace LocalGPT.Services;
 
 public sealed partial class LearningExchange
 {
+    internal sealed record MlxSource(string BasePath, string Folder, string Checkpoint, Part[] BaseFiles,
+        Part[] Files, JsonElement Settings);
+
+    internal async Task<MlxSource> ResolveMlxAsync(LocalAiModelInstallation model, string id, CancellationToken token)
+    {
+        if (model.Capabilities.Count != 0) throw new InvalidOperationException("Choose a local text checkpoint.");
+        var root = Folder("library", id);
+        var inventory = await CheckpointAsync(model, token);
+        var item = await InspectAsync(root, id, model, inventory, true, null, token);
+        if (item.Package is not { Schema: 2, Source.Format: "mlx" })
+            throw new InvalidOperationException("Review a template-bound MLX package first.");
+        var portable = await PrepareAdapterExportAsync(root, item.Package, token);
+        return new(model.LocalPath, root, inventory.WithTemplates, inventory.TextFiles, item.Package.Files,
+            JsonSerializer.Deserialize<JsonElement>(portable.Content, json));
+    }
+
     // MLX-LM saves its entire training configuration, including local model and dataset paths.
     // Only the fields used to reconstruct LoRA layers belong in the outgoing configuration.
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]

@@ -31,18 +31,30 @@ An archive is a local move. It does not free storage, revoke outgoing copies, st
 | `sd-unet` | `pytorch_lora_weights.safetensors` | Review, copy and render with the original Stable Diffusion pipeline |
 | `instruct-pix2pix`, `cogvideo` | `pytorch_lora_weights.safetensors` | Store and exchange on a matching pipeline |
 | `peft` | `adapter_config.json`, `adapter_model.safetensors` | Store locally and export standard causal language model LoRAs |
-| `mlx` | `adapter_config.json`, `adapters.safetensors` | Store and exchange MLX LoRA files |
+| `mlx` | `adapter_config.json`, `adapters.safetensors` | Exchange MLX LoRAs and compare one Qwen2 adapter locally on Apple silicon |
 | `examples` | `examples.jsonl` | Review counts, save a new version and confirm each operation separately |
 
 Each examples row must contain only nonempty `prompt` and `completion` strings. Inspect each row outside LocalGPT before confirming. The limits are 16 MiB, 10,000 rows and 65,536 characters per row. The library never exports chat history, Knowledge records or training evidence on its own. Review adapter metadata and configurations for private content too. Exchanged data does not become verified Knowledge or bypass an existing training or evaluation approval.
 
 ## Sharing a portable MLX adapter
 
-Use a separate incoming folder containing only the final `adapter_config.json` and `adapters.safetensors`. Leave numbered checkpoints, datasets, private reviews and attempt receipts in their original folders. Review the author, license, origin and model identity before importing. Loading an external adapter for text generation still requires separate runtime support.
+Use a separate incoming folder containing only the final `adapter_config.json` and `adapters.safetensors`. Leave numbered checkpoints, datasets, private reviews and attempt receipts in their original folders. Review the author, license, origin and model identity before importing. Importing an adapter leaves chat and Council routing unchanged.
 
 In **Review for use or export**, check the outgoing package ID and configuration hash. The copy keeps the layer count, LoRA type, rank, scale, dropout and optional layer keys. MLX-LM can record local file paths and reporting settings in its training configuration. These stay in the private original. When the configuration changes, the outgoing manifest records the original ID as its parent. Already portable packages keep their identity.
 
 The export requires matching `lora_a` and `lora_b` weights with the configured rank. Custom tensor metadata, unsupported adapter types and unknown LoRA options block copying. Review layer names and the manifest yourself. A model can still memorize training data. Only distribute files you have permission to share. Review any older outgoing copies separately because this change leaves them untouched.
+
+## Compare an MLX adapter on Apple silicon
+
+LocalGPT 8.7.1 can compare two answers to the same prompt in **Install → Learning exchange**. This local test uses a registered Qwen2 text checkpoint, its tokenizer and chat template, and one compatible MLX LoRA. It needs the managed Python environment with MLX, MLX-LM, Transformers and tokenizer support. Run on an Apple silicon Mac with enough memory for the base and adapter. The test uses CPU inference and opens no network model downloads.
+
+1. Select the pinned checkpoint and a library adapter. For older packages, [review the templates](#reviewing-older-text-packages) and select the new copy.
+2. Choose **Review for use or export**. Check the author, model, revision, package ID and file hashes. The local comparison uses the selected library package. You can leave the export controls alone.
+3. Enter a local prompt of at most 1,024 characters. Choose **Review prompt tokens** to check the templated input. The limit is 512 input tokens, with room for another 32 tokens in the model's context. The panel shows the token count and a digest of the token IDs, checkpoint, adapter, end markers and runtime versions.
+4. Approve this prompt and adapter and choose **Compare once**. The first answer uses the base. The second uses the same prompt with the selected adapter and a fresh generation cache. Both use greedy decoding up to 32 tokens. The model unloads when the worker exits. The comparison never replaces your chat model or trains on the prompt.
+5. Choose **Stop text test** to cancel queued or active work. Editing the prompt clears the approval and previous answers. **Cancel review** or a model change clears the local prompt as well. A new comparison requires another review.
+
+If a file changes or the package is archived while waiting, review the exact restored files before trying again. During generation a shared lock prevents archiving the selected package. The worker also rechecks the input tokens and package contents. A mismatch fails the comparison without presenting an unadapted answer as an adapter result. A different answer alone does not establish a quality improvement.
 
 ## Sharing a portable PEFT adapter
 

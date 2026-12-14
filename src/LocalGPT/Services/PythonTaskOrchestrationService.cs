@@ -228,6 +228,10 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
                 job.Snapshot.TrainingProgress = progress;
         }, token), _ => true, cancellationToken, exclusive: true, attemptId);
 
+    internal Task<TResult> RunMlxTrialAsync<TResult>(bool compare, Func<CancellationToken, Task<TResult>> work,
+        CancellationToken token) => RunAdmittedProcessAsync(compare ? "learning.mlx.compare" : "learning.mlx.review",
+            ResourceLane(null), (_, admitted) => work(admitted), _ => true, token, exclusive: true);
+
     private async Task<TResult> RunAdmittedProcessAsync<TResult>(string operation, string lane,
         Func<JobState, CancellationToken, Task<TResult>> launch, Func<TResult, bool> succeeded,
         CancellationToken cancellationToken, bool exclusive = false, Guid? attemptId = null)
@@ -299,6 +303,45 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
             foreach (var variable in document.RootElement.EnumerateObject())
                 start.Environment[variable.Name] = variable.Value.GetString() ?? string.Empty;
         }
+        return await RunRedirectedAsync(start, parameters, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            if (exception is OperationCanceledException) logger.LogDebug(exception, "Python task operation cancelled.");
+            else logger.LogError(exception, "Launching approved Python plugin subprocess failed. ");
+            throw;
+        }
+    }
+
+    internal Task<PythonPluginProcessResult> InvokeMlxWorkerAsync(string python, IWebHostEnvironment environment,
+        JsonElement request, CancellationToken token)
+    {
+        var folder = Path.Combine(environment.ContentRootPath, "Runtime", "Python");
+        var script = Path.Combine(folder, "localgpt_mlx_trial.py");
+        if (!File.Exists(script) || new FileInfo(script).LinkTarget is not null)
+            throw new InvalidOperationException("The packaged MLX worker is missing.");
+        var start = new ProcessStartInfo
+        {
+            FileName = python, WorkingDirectory = folder,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            UseShellExecute = false, CreateNoWindow = true
+        };
+        foreach (var argument in new[] { "-I", "-B", "-X", "utf8", script })
+            start.ArgumentList.Add(argument);
+        start.Environment.Clear();
+        foreach (var name in new[] { "HOME", "TMPDIR", "LANG", "LC_ALL" })
+            if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
+        start.Environment["HF_HUB_OFFLINE"] = "1";
+        start.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
+        start.Environment["TRANSFORMERS_OFFLINE"] = "1";
+        start.Environment["TOKENIZERS_PARALLELISM"] = "false";
+        return RunRedirectedAsync(start, request, token);
+    }
+
+    private async Task<PythonPluginProcessResult> RunRedirectedAsync(ProcessStartInfo start,
+        JsonElement parameters, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = start };
         if (!process.Start()) throw new InvalidOperationException("Approved Python process did not start.");
         // Begin draining BOTH redirected pipes before writing stdin. Python plugins may emit
@@ -324,14 +367,8 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
         {
             if (!process.HasExited)
                 try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            throw;
-        }
-    
-        }
-        catch (Exception exception)
-        {
-            if (exception is OperationCanceledException) logger.LogDebug(exception, "Python task operation cancelled.");
-            else logger.LogError(exception, "Launching approved Python plugin subprocess failed. ");
+            // Keep the reservation and any package read lock until cancellation stops the worker.
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }

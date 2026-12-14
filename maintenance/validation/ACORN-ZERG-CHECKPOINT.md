@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 supervised MLX comparison in 8.7.1
+
+[Comparison verification](VALIDATION-20261214-MLX-COMPARISON.md) covers a Qwen2 checkpoint on Apple silicon and one explicitly selected MLX adapter. The compiled panel and packaged worker passed prompt review, one-time confirmation, cancellation, queued archive, source changes, active-reader exclusion, restore, fresh-process replay and model change. The local worker exits after comparing the base and adapter. The three new digit-sequence probes changed all three decoded answers, with zero exact answers in either arm. No improvement was established. No installed model, chat or Council policy changed.
+
+At 04:38:16 UTC the original run had 25,826 of 56,800 finals, including 13,890 correct and 18 terminal operational failures. There were 9,318 missing locally, one active locally and 21,655 assigned to the network host. Snapshot `8b53627a4b904cff4d96152d0fb62267d64409840835c2ebc849451c4e1d9b0d` passed independent replay. All 320 stock cases were covered. The installed typed EF check read ten ungraded observations, no neural records and no learning decisions. The parent had no terminal report. Continue read-only reconciliation without child dispatch.
+
+Next inspect the existing ordinary ACORN and ZERG decision, attempt and consumer receipts. Close the first remaining gap in linking a verified ordinary outcome to a reviewed training example. Use fresh disposable hosts and typed EF Core. Freeze the evaluation design before independent dispatch and keep direct task grades separate. For learning exchange, extend runtime compatibility checks beyond the single MLX comparison and the existing multi-layer image tests. Preserve the [remaining work](#next-actions).
+
 ## December 14 PEFT export privacy in 8.7.0
 
 [CPU verification](VALIDATION-20261214-PEFT-EXCHANGE.md) reproduced an absolute checkpoint path in PEFT's saved training configuration. The new outgoing copy contains only eight inference settings. It has a new ID when the configuration changes. A relocated recipient reproduced the original logits exactly with seven target modules and unchanged weights, including rollback to the base and reapplication. Older outgoing copies remain untouched and need review before sharing. Neither the generated weights nor training data left the machine.

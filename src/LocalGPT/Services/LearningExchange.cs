@@ -99,7 +99,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     private bool IsText(string format) => format is "examples" or "mlx" or "peft";
     private bool RequiresTextReview(Manifest item) => item.Schema == 1 && IsText(item.Source.Format);
 
-    private sealed record CheckpointInventory(string Original, string WithTemplates, Part[] OriginalFiles)
+    private sealed record CheckpointInventory(string Original, string WithTemplates, Part[] OriginalFiles, Part[] TextFiles)
     {
         internal string ForSchema(int schema) => schema switch
         {
@@ -125,7 +125,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         var all = entries.OrderBy(e => e.Name, StringComparer.Ordinal).ToArray();
         var original = all.Where(e => OriginalFile(e.Name)).ToArray();
         var legacy = Digest(original);
-        return new(legacy, all.Length == original.Length ? legacy : Digest(all), original);
+        return new(legacy, all.Length == original.Length ? legacy : Digest(all), original, all);
 
         bool OriginalFile(string file) => Path.GetExtension(file) is ".json" or ".safetensors" or ".txt" or ".model" or ".vocab" or ".tiktoken";
 

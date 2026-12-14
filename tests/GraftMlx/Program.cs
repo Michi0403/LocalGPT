@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
+using LocalGPT.Components.Shared;
 using LocalGPT.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -104,6 +105,7 @@ if (review is not null)
     Check(!Directory.EnumerateFileSystemEntries(Path.Combine(scratch, "LearningExchange", "outgoing")).Any(), "unexpected export");
     await new SyntheticMlxExchange(scratch).RoundTripAsync(attempt);
     Console.WriteLine("PASS portable MLX export and separate local recipient import.");
+    await CheckTrialAsync();
 }
 var config = Read("config.json");
 var verification = result["adapter_verification"]!;
@@ -138,6 +140,144 @@ foreach (var field in new[] { "adapter_sha256", "adapter_config_sha256", "evalua
     throw new InvalidOperationException("Accepted changed field " + field);
 }
 Console.WriteLine("PASS managed MLX training, approval refusal, provenance and 10 modified receipt controls.");
+
+async Task CheckTrialAsync()
+{
+    var recipient = Path.Combine(scratch, "recipient");
+    var local = new LocalAiModelInstallation
+    {
+        ModelId = SyntheticMlxExchange.ModelId, Revision = SyntheticMlxExchange.Revision,
+        InstallationId = "recipient-only", LocalPath = Path.Combine(recipient, "base")
+    };
+    var testPaths = Stub<ILocalGptApplicationPathService>((_, _) => new LocalGptApplicationPathLayout { UserDataRoot = recipient });
+    TaskCompletionSource? admitted = null;
+    string ManagedPython()
+    {
+        admitted?.TrySetResult();
+        return python;
+    }
+    var registrations = Stub<ILocalAiRuntimeService>((m, _) => m.Name switch
+    {
+        "GetInstalledModels" => new[] { local },
+        "GetManagedPythonExecutable" => ManagedPython(),
+        _ => throw new NotSupportedException(m.Name)
+    });
+    MlxExchangeTrial Consumer() => new(new LearningExchange(testPaths), registrations, scheduler, env);
+    var trial = Consumer();
+    var folder = Directory.GetDirectories(Path.Combine(recipient, "LearningExchange", "library")).Single();
+    var id = Path.GetFileName(folder);
+    var exchange = new SyntheticMlxExchange(recipient);
+    const string input = "123";
+    var choice = await trial.ReviewAsync(local.InstallationId, id, input);
+    Check(choice.TokenCount == 6 && choice.Package == id && choice.TokenSignature.Length == 64, "prompt receipt");
+    await Refuse(() => trial.CompareAsync(choice, input, false), "unconfirmed trial");
+    await Refuse(() => trial.CompareAsync(choice, "124", true), "changed prompt");
+    await Refuse(() => trial.CompareAsync(choice with { TokenSignature = new string('0', 64) }, input, true), "changed tokenizer proof");
+
+    async Task RejectSource()
+    {
+        try { await trial.CompareAsync(choice, input, true); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException) { return; }
+        throw new Exception("Stale adapter was used.");
+    }
+
+    foreach (var file in new[] { Path.Combine(local.LocalPath, "chat_template.jinja"),
+        Path.Combine(folder, "adapters.safetensors"), Path.Combine(folder, "adapter_config.json") })
+    {
+        var before = File.ReadAllBytes(file);
+        try
+        {
+            File.WriteAllBytes(file, [.. before, (byte)' ']);
+            await RejectSource();
+        }
+        finally { File.WriteAllBytes(file, before); }
+    }
+
+    // Hold the queue, request a comparison, then archive the selection before admission.
+    var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var reserved = scheduler.RunPackagedTrainingAsync(async (_, stop) =>
+    {
+        entered.SetResult();
+        await release.Task.WaitAsync(TimeSpan.FromSeconds(15), stop);
+        return "fixture";
+    });
+    await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    var stale = RejectSource();
+    try { await exchange.SetArchivedAsync(id, true); }
+    finally { release.TrySetResult(); }
+    await reserved;
+    await stale;
+    await exchange.SetArchivedAsync(id, false);
+
+    admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var active = trial.CompareAsync(choice, input, true);
+    await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    var running = scheduler.ListJobs().Single(j => j.Operation == "learning.mlx.compare" && j.CanCancel);
+    var blocked = false;
+    try { await exchange.SetArchivedAsync(id, true); }
+    catch (IOException) { blocked = true; }
+    Check(blocked && scheduler.CancelJob(running.JobId), "shared lock and running cancellation");
+    try { await active; throw new Exception("Cancellation ignored."); }
+    catch (OperationCanceledException) { }
+    Check(scheduler.ListJobs().Single(j => j.JobId == running.JobId).Status == "Cancelled", "job cancellation status");
+    await exchange.SetArchivedAsync(id, true);
+    await RejectSource();
+    await exchange.SetArchivedAsync(id, false);
+    Console.WriteLine("PASS MLX trial confirmation, prompt and token pin, changed sources, queue, active lease, cancellation, archive and restore.");
+
+    // Exercise the compiled operator panel without connecting to an installed profile.
+    using var panel = new LearningExchangePanel();
+    var type = panel.GetType();
+    const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+    void Inject(string name, object value) => type.GetProperty(name, flags)!.SetValue(panel, value);
+    void Set(string name, object value) => type.GetField(name, flags)!.SetValue(panel, value);
+    object? Read(string name) => type.GetField(name, flags)!.GetValue(panel);
+    Task Invoke(string name, params object[] args) => (Task)type.GetMethod(name, flags)!.Invoke(panel, args)!;
+    Inject("Exchange", new LearningExchange(testPaths));
+    Inject("Trial", Consumer());
+    Inject("Runtime", registrations);
+    Inject("Logger", NullLogger<LearningExchangePanel>.Instance);
+    await Invoke("RefreshAsync");
+    Set("modelId", local.InstallationId);
+    await Invoke("ChangeModelAsync");
+    Set("package", id);
+    var actionType = type.GetMethod("PreviewAsync", flags)!.GetParameters()[0].ParameterType;
+    await Invoke("PreviewAsync", Enum.Parse(actionType, "Export"));
+    Set("trialPrompt", input);
+    var cancelling = Invoke("RunTrialAsync", false);
+    type.GetMethod("CancelTrial", flags)!.Invoke(panel, null);
+    await cancelling;
+    Check(Read("trialReview") is null && Read("trialCancellation") is null && Read("comparison") is null,
+        "cancelled panel left a pending review");
+    await Invoke("RunTrialAsync", false);
+    Check((MlxExchangeTrial.Review?)Read("trialReview") == choice && !(bool)Read("trialConsent")!, "panel prompt review");
+    await Invoke("RunTrialAsync", true);
+    Check(Read("comparison") is null && Read("trialReview") is null, "unconfirmed panel comparison");
+    await Invoke("RunTrialAsync", false);
+    Set("trialConsent", true);
+    await Invoke("RunTrialAsync", true);
+    var displayed = (MlxExchangeTrial.Comparison?)Read("comparison");
+    Check(displayed is not null && Read("trialReview") is null && !(bool)Read("trialConsent")!, "one-shot panel consent");
+    await Invoke("ChangeModelAsync");
+    Check(Read("comparison") is null && (string)Read("trialPrompt")! == "", "model change retained private text");
+    Console.WriteLine("PASS compiled panel review, cancellation, confirmation, consent reset and clearing on model change.");
+
+    // Fixed ascending digit sequences. Compare exact decoded text, without trimming or logging outputs.
+    var probes = new[] { (input, "4"), ("345", "6"), ("567", "8") };
+    int original = 0, adapted = 0, changed = 0;
+    foreach (var (question, target) in probes)
+    {
+        var review = question == input ? choice : await trial.ReviewAsync(local.InstallationId, id, question);
+        var pair = await trial.CompareAsync(review, question, true);
+        if (question == input)
+            Check(pair == displayed, "fresh process replay");
+        if (pair.Original == target) original++;
+        if (pair.WithAdapter == target) adapted++;
+        if (pair.Original != pair.WithAdapter) changed++;
+    }
+    Console.WriteLine($"PASS isolated CPU trial replay. Ascending digit probes, exact base {original}/3, adapter {adapted}/3, changed {changed}/3.");
+}
 
 static async Task Refuse(Func<Task> action, string label)
 {
