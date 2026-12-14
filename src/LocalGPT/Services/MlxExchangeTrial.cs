@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 
 namespace LocalGPT.Services;
@@ -10,8 +11,9 @@ namespace LocalGPT.Services;
 /// <param name="runtime">Resolves registered checkpoints and the managed interpreter.</param>
 /// <param name="jobs">Admits and monitors the packaged worker.</param>
 /// <param name="environment">Locates the shipped worker.</param>
+/// <param name="platform">Supplies the application host platform.</param>
 public sealed class MlxExchangeTrial(LearningExchange library, ILocalAiRuntimeService runtime,
-    PythonTaskOrchestrationService jobs, IWebHostEnvironment environment)
+    PythonTaskOrchestrationService jobs, IWebHostEnvironment environment, IPlatformRuntimeService platform)
 {
     /// <summary>Identity of the local choice and its tokenized prompt, with no prompt contents.</summary>
     public sealed record Review(string Installation, string Package, string Checkpoint, string PromptHash,
@@ -28,7 +30,7 @@ public sealed class MlxExchangeTrial(LearningExchange library, ILocalAiRuntimeSe
     };
 
     /// <summary>Whether this process can run the packaged Apple silicon worker.</summary>
-    public bool IsSupported => OperatingSystem.IsMacOS() &&
+    public bool IsSupported => platform.ToolchainPlatform == ToolchainPlatformKind.MacOS &&
         System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
 
     /// <summary>Reviews the exact prompt and selected package without generating an answer.</summary>

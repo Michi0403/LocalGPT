@@ -162,7 +162,17 @@ async Task CheckTrialAsync()
         "GetManagedPythonExecutable" => ManagedPython(),
         _ => throw new NotSupportedException(m.Name)
     });
-    MlxExchangeTrial Consumer() => new(new LearningExchange(testPaths), registrations, scheduler, env);
+    MlxExchangeTrial Consumer(IPlatformRuntimeService? host = null) =>
+        new(new LearningExchange(testPaths), registrations, scheduler, env, host ?? platform);
+    var unsupported = Consumer(Stub<IPlatformRuntimeService>((m, _) => m.Name == "get_ToolchainPlatform"
+        ? ToolchainPlatformKind.Linux : throw new NotSupportedException(m.Name)));
+    Check(!unsupported.IsSupported, "unsupported host offered MLX");
+    try
+    {
+        await unsupported.ReviewAsync(local.InstallationId, "unused", "1");
+        throw new Exception("Unsupported host admitted MLX.");
+    }
+    catch (PlatformNotSupportedException) { }
     var trial = Consumer();
     var folder = Directory.GetDirectories(Path.Combine(recipient, "LearningExchange", "library")).Single();
     var id = Path.GetFileName(folder);

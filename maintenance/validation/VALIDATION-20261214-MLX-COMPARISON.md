@@ -44,6 +44,12 @@ The [separate four-token verifier](VALIDATION-20261214-TEXT-PACKAGE-TEMPLATES.md
 
 The Release fixtures passed 40 Council checks with seven loopback requests, native assessment cancellation and resume, consent controls, image layer removal and rollback, typed EF Core recovery on 15 cold hosts, the managed SSH and SFTP in-memory suite and the paired NUTS evidence checks. Two protected reads reopened the existing synthetic Whisper Story in PublisherStudio 5.3.3 without a new dispatch.
 
+## Platform qualification
+
+The [first Linux preflight](https://github.com/Michi0403/LocalGPT/actions/runs/49214042771) rejected a direct OS check in the new service. The corrected service uses the injected platform identity and checks the process architecture. The original cross-platform guard passed locally across 1,328 sources and 35 contracts. The fixture refused a simulated Linux host before opening any model, then repeated the panel, scheduling, comparison and reload tests successfully on Apple silicon with the same results.
+
+The corrected Release build passed with four existing nullable warnings. The CouncilLearning and NutsNeural fixtures exercised typed SQLite receipts, consent, restart, source attribution, workbook candidate training, refusal of activation on proposal evidence alone and guest verdict admission. The system interpreter lacked the tokenizer dependency. Running the input suite with the managed interpreter passed seven dataset controls, one recipe control and three tokenizer vocabulary checks. No installed policy or training record was changed.
+
 ## Reproduction
 
 Follow the [ordinary and exchange fixture instructions](VALIDATION-20261214-MLX-EXCHANGE.md#reproduction) on Apple silicon with fresh scratch directories. Build the Release application and portable exchange suite first. The `--exchange` run now exercises both service and panel. Keep model downloads disabled. Use the independent selection script on the new recipient with its explicit package ID. Do not supply an installed application profile or real training data.
