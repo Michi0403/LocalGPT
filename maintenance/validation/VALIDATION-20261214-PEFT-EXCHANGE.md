@@ -21,13 +21,17 @@ A one-layer Qwen2 fixture with a 16-token vocabulary underwent one optimizer ste
 
 These checks verify portability for this fixture. They do not measure quality, generalization, hosted text inference or a live model's capabilities. The exercise used no real training or evaluation data.
 
+## Verification correction
+
+The [first 8.7.0 Linux job](https://github.com/Michi0403/LocalGPT/actions/runs/49207396610) passed the portable library checks and then stopped at the repository PowerShell boundary. The standalone Python test had been added after the initial local application build. The corrected test follows the existing MLX convention and uses a PowerShell entry point with the selected offline interpreter. The unchanged repository guard passed locally, followed by the portable suite and the actual PEFT CPU reload. The follow-up MLX selection test also uses the repository's portable process argument helper after a local compatibility check caught direct use of a modern PowerShell API. Both disposable recipients passed again.
+
 ## Reproduction
 
 Run these commands from the repository root with a local CPU environment containing Torch, Transformers and PEFT. The second test uses only generated model files in a temporary directory and runs with model downloads disabled.
 
 ```sh
 dotnet run --project tests/LearningExchange -c Release
-python3 -I -B tests/LearningExchange/Test-PeftAdapter.py
+pwsh -NoProfile -File tests/LearningExchange/Test-PeftAdapter.ps1 -Python python3
 ```
 
 The portable suite refused unconfirmed exports, stale settings, changed weights, a replaced outgoing ID and overwrites. It also checked missing or unexpected targets, a missing matrix partner, custom metadata, unsupported variants and mismatched ranks. The original MLX, image, example review and archive tests remained successful.

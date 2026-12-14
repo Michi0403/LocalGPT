@@ -1,9 +1,16 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Python)
+
+$ErrorActionPreference = 'Stop'
+$suite = (Resolve-Path "$PSScriptRoot/bin/Release/net10.0/LearningExchange.dll").Path
+@'
 """Run after the portable Release suite. Use a Python environment with CPU Torch, Transformers and PEFT."""
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import uuid
 
@@ -46,7 +53,7 @@ def check(root):
     source = (original / "adapter_config.json").read_bytes()
     assert json.loads(source)["base_model_name_or_path"] == str(base)
 
-    suite = Path(__file__).resolve().parent / "bin/Release/net10.0/LearningExchange.dll"
+    suite = Path(sys.argv[1])
     subprocess.run(["dotnet", str(suite), "--synthetic-peft", str(root)], check=True, timeout=60)
     received, = (root / "recipient/LearningExchange/library").iterdir()
     assert {f.name for f in received.iterdir()} == {"manifest.json", "adapter_model.safetensors", "adapter_config.json"}
@@ -75,3 +82,5 @@ if __name__ == "__main__":
         raise RuntimeError("Run the verification with assertions enabled.")
     with tempfile.TemporaryDirectory(prefix="peft-exchange-") as directory:
         check(Path(directory) / uuid.uuid4().hex)
+'@ | & $Python -I -B - $suite
+if ($LASTEXITCODE -ne 0) { throw 'Synthetic PEFT exchange verification failed.' }

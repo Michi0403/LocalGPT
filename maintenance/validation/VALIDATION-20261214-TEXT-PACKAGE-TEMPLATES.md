@@ -31,6 +31,18 @@ Copied the synthetic base to an isolated recipient and previewed the outgoing pa
 
 The CPU process reproduced the aggregate losses within 0.00001 on adapter load, fresh base load and adapter reapplication. These results establish repeatable scoring for this fixture. They do not establish task improvement, identical tokenizer behavior across runtime versions or text serving support. Installed models, live jobs, policy choices and user data were left alone.
 
+## Selected adapter generation
+
+The follow-up check ran on copies of the 8.6.9 and 8.7.0 recipients. It required an explicit package ID, held the library's shared lock across CPU generation and used the exchange service to test archive and restore. The disposable consumer independently checked the selected schema, model, revision, checkpoint and payload receipts. It compared two reviewed tokenizer prefixes with the ones actually returned by MLX-LM. Changes to a template, model weight, adapter configuration, adapter weight or expected prefix were refused. Missing weights and an archived ID failed without silently selecting the base.
+
+Both fixtures gave the same result. First-token logits changed on both probes, and fresh loads reproduced both the base and adapted results exactly. Neither greedy output changed within the expected answer lengths of one and three tokens. Allowing one more position for the expected end marker exposed a difference on one probe. Neither the base nor the adapter produced an exact sequence including the end marker on either probe. Repeated regression prompts cannot demonstrate held-out improvement. The consumer is a test and does not enable text serving in the app.
+
+Run after the exchange fixture using the full ID recorded in the recipient manifest's directory name. The test makes a temporary copy and leaves the original package, archive and training receipts alone.
+
+```powershell
+pwsh -NoProfile -File tests/GraftMlx/Test-SelectedAdapter.ps1 -Python $python -Scratch $scratch -Package $reviewedPackageId
+```
+
 ## Reproduction
 
 Use the [ordinary and exchange commands](VALIDATION-20261214-MLX-EXCHANGE.md#reproduction) with fresh directories. The exchange run now creates the independent recipient and checks the refusal before importing. Run `tests/GraftMlx/Test-SavedAdapter.ps1` for each job. Keep network access off and use only generated examples. Run `tests/Test-CouncilReviewRecovery.ps1`, `tests/Test-ManagedSsh.ps1` without a remote, and the paired evidence tests against the rebuilt binaries.

@@ -3,7 +3,7 @@ using LocalGPT.Services;
 
 internal static class SyntheticPeftExchange
 {
-    // Test-PeftAdapter.py supplies a fresh, generated CPU fixture and checks the recipient's output.
+    // Test-PeftAdapter.ps1 supplies a fresh, generated CPU fixture and checks the recipient's output.
     internal static async Task RoundTripAsync(string root)
     {
         if (!Guid.TryParseExact(Path.GetFileName(root), "N", out _) ||

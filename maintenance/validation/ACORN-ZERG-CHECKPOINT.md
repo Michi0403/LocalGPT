@@ -8,7 +8,9 @@ Scope and acceptance criteria are in the [complete operation specification](../A
 
 At 03:42:35 UTC, 25,673 of 56,800 cases were final, including 13,763 correct and 18 terminal operational failures. There were 9,471 missing locally, one active locally and 21,655 assigned to the network host. All 320 stock cases were covered. Snapshot `ff30a286347a8738394c2e7a610a114d9ae365580c24836dab8ba1f2d4788db4` passed independent replay. Typed EF counts remained at ten ungraded observations, no neural records and no learning decisions. The parent had no terminal report. Continue read-only reconciliation without child dispatch.
 
-Next exercise explicit selection, shared access during offline generation, changed files, archived choices, removal and rollback using a disposable MLX recipient. Compare actual token IDs at review and execution. Keep installed policies and servers unchanged. Continue the [remaining work](#next-actions).
+The [offline selection test](VALIDATION-20261214-TEXT-PACKAGE-TEMPLATES.md#selected-adapter-generation) used a shared package lock on disposable copies of both the 8.6.9 and 8.7.0 MLX recipients. It rejected archive while in use, missing and modified files, an archived choice and changed prompt tokens. Base and adapted logits reproduced after reloading. Neither model produced an exact answer on the two synthetic probes. The first 8.7.0 package check caught a standalone Python test file. Both offline checks now use PowerShell entry points. No application guard was relaxed.
+
+Next move the tested file and token checks into a supervised local text inference path with explicit selection and cancellation. Keep ordinary Council requests, installed policies and servers unchanged. Test a new held-out family independently of these synthetic regression probes. Continue the [remaining work](#next-actions).
 
 ## December 14 text package compatibility in 8.6.9
 
