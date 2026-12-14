@@ -3,6 +3,7 @@ using System.Text.Json;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
+using Microsoft.EntityFrameworkCore;
 using LocalGPT.Services.OneWire;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -129,6 +130,12 @@ internal static class WorkbookProposalReceipts
             new() { RequestedBy = "Workbook QA", OperationId = Guid.NewGuid(),
             Parameters = JsonSerializer.SerializeToElement(new { action = "train", scope, dataset,
                 recipe = new NutsTrainingRecipe(3, 5, .1, 25) }, options) };
+        Task<DxAiFunctionInvocationResult> ReviewAsync(NutsPolicyScope target, List<NutsDatasetSelection> selection) =>
+            inspect.InvokeAsync(new()
+            {
+                Parameters = JsonSerializer.SerializeToElement(new { scope = target, dataset = selection,
+                    recipe = new NutsTrainingRecipe(3, 5, .1, 25) }, options)
+            });
         var cellScope = scope with { Evaluator = typed };
         var mixed = TrainingRequest(cellScope, [dataset[0], .. cellDataset.Skip(1)]);
         mixed.UserConfirmed = true;
@@ -140,6 +147,9 @@ internal static class WorkbookProposalReceipts
         var balanceDataset = movements.Take(3).ToList();
         async Task RejectBalanceAsync(List<NutsDatasetSelection> selection, string reason)
         {
+            var preview = await ReviewAsync(balanceScope, selection);
+            if (preview.Succeeded || preview.Error?.Contains(reason, StringComparison.Ordinal) != true)
+                throw new InvalidDataException("Review accepted an invalid or overlapping movement dataset.");
             var attempted = TrainingRequest(balanceScope, selection);
             attempted.UserConfirmed = true;
             var response = await function.InvokeAsync(attempted);
@@ -151,12 +161,22 @@ internal static class WorkbookProposalReceipts
         var revisions = new HashSet<string>();
         foreach (var (target, examples) in new[] { (scope, dataset), (cellScope, cellDataset), (balanceScope, balanceDataset) })
         {
+            await using var audit = factory.CreateDbContext();
+            var before = await audit.NutsNeuralRecords.CountAsync();
+            var preview = await ReviewAsync(target, examples);
+            var report = JsonSerializer.SerializeToElement(preview.Value);
+            if (!preview.Succeeded || !report.GetProperty("WorkbookProposalOnly").GetBoolean() ||
+                report.GetProperty("TrainingExamples").GetInt32() != examples.Count(x => !x.Validation) ||
+                report.GetProperty("ValidationExamples").GetInt32() != examples.Count(x => x.Validation) ||
+                await audit.NutsNeuralRecords.CountAsync() != before)
+                throw new InvalidOperationException("Dataset inspection changed workbook history or overstated the result.");
             var command = TrainingRequest(target, examples);
             if ((await function.InvokeAsync(command)).Succeeded)
                 throw new InvalidOperationException("Workbook training ran without approval.");
             command.UserConfirmed = true;
             var result = await function.InvokeAsync(command);
             if (!result.Succeeded || result.Value is not JsonElement value || value.GetProperty("Status").GetString() != "Trained candidate" ||
+                value.GetProperty("DatasetSha256").GetString() != report.GetProperty("DatasetSha256").GetString() ||
                 !revisions.Add(value.GetProperty("Revision").GetString()!))
                 throw new InvalidOperationException("The workbook receipts did not train distinct NUTS candidates. " + result.Error);
             var inspection = await inspect.InvokeAsync(new()

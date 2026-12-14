@@ -95,15 +95,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             return replay.Result;
         }
         var scope = command.Scope ?? throw new InvalidOperationException("Supply the exact policy scope.");
-        var workbook = IsWorkbookProposal(scope);
-        var supportedEvaluator = scope.Evaluator == GuestEvaluator
-            ? scope.EvaluatorRevision == SessionSandboxRunSnapshot.StdoutEvaluatorRevision
-            : scope.EvaluatorRevision == "1" && (workbook || scope.Evaluator is "council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
-                or "council.dx-call.schema" or "council.artifact-source-plan.schema" or "council.source-repair.schema"
-                or "council.source-file.schema");
-        if (string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) || !supportedEvaluator)
-            throw new InvalidOperationException("Select a versioned Council evaluator and exact team and role.");
-        if (workbook && command.Action != "train")
+        ValidateScope(scope);
+        if (IsWorkbookProposal(scope) && command.Action != "train")
             throw new InvalidOperationException("Workbook proposal evidence supports candidate training. Qualification requires independent workbook delivery outcomes.");
         var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
         object outcome = command.Action switch
@@ -122,12 +115,25 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         return result;
     }
 
-    private object Train(LocalGptMemoryDbContext db, string key, NutsPolicyScope scope, NutsApprovedPolicyCommand command,
-        CancellationToken token)
+    private void ValidateScope(NutsPolicyScope scope)
     {
-        if (command.Dataset is not { Count: >= 3 and <= 20000 } dataset || command.Recipe is null ||
-            dataset.Any(x => x == null || string.IsNullOrWhiteSpace(x.Family) || x.Family != x.Family.Trim()))
-            throw new InvalidOperationException("Supply a bounded dataset with a reviewed family and split for every source receipt.");
+        var workbook = IsWorkbookProposal(scope);
+        var supportedEvaluator = scope.Evaluator == GuestEvaluator
+            ? scope.EvaluatorRevision == SessionSandboxRunSnapshot.StdoutEvaluatorRevision
+            : scope.EvaluatorRevision == "1" && (workbook || scope.Evaluator is "council.source-manifest.json" or CouncilLearningCandidateService.ManifestAdmissionEvaluator or "council.source-inspection.schema"
+                or "council.dx-call.schema" or "council.artifact-source-plan.schema" or "council.source-repair.schema"
+                or "council.source-file.schema");
+        if (string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) || !supportedEvaluator)
+            throw new NutsDatasetValidationException("Select a versioned Council evaluator and exact team and role.");
+    }
+
+    private (List<NutsTrainingExample> Rows, string? SourceSelection) ResolveDataset(LocalGptMemoryDbContext db,
+        NutsPolicyScope scope, IReadOnlyList<NutsDatasetSelection>? selections, NutsTrainingRecipe? recipe, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (selections is not { Count: >= 3 and <= 20000 } dataset || recipe is null ||
+            dataset.Any(x => x == null || string.IsNullOrWhiteSpace(x.EvidenceId) || string.IsNullOrWhiteSpace(x.Family) || x.Family != x.Family.Trim()))
+            throw new NutsDatasetValidationException("Supply a bounded dataset with a reviewed family and split for every source receipt.");
         var ids = dataset.Select(x => x.EvidenceId).ToArray();
         var sources = db.CouncilLearningEvidence.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionary(x => x.Id);
         var rows = new List<NutsTrainingExample>();
@@ -140,16 +146,16 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                 item.EvidenceKind != TrainingEvidenceKind(scope) || item.TeamKey != scope.TeamKey || item.Role != scope.Role ||
                 item.ProjectId != scope.ProjectId || item.ProjectRevisionId != scope.ProjectRevisionId ||
                 item.Evaluator != scope.Evaluator || item.EvaluatorRevision != scope.EvaluatorRevision)
-                throw new InvalidOperationException("A selected receipt lacks an objective result in this exact scope and evaluator revision.");
+                throw new NutsDatasetValidationException("A selected receipt lacks an objective result in this exact scope and evaluator revision.");
             if (scope.Evaluator == GuestEvaluator)
             {
                 if (GuestTrainingFamily(db, scope, item) is not { } frozen || selection.Family != frozen.Family.Id ||
                     selection.Validation != frozen.Family.Validation)
-                    throw new InvalidOperationException("Use the live guest verdict with its preregistered family and split.");
+                    throw new NutsDatasetValidationException("Use the live guest verdict with its preregistered family and split.");
                 sourceSelections.Add(frozen.SourceSelection);
             }
             if (balance && !ranker.IsDigest(item.RelatedSourceSha256))
-                throw new InvalidOperationException("Each balance verdict needs the digest of the independently supplied movements.");
+                throw new NutsDatasetValidationException("Each balance verdict needs the digest of the independently supplied movements.");
             rows.Add(new(item.Id, item.RunId, selection.Family, selection.Validation, new(item.RouteKey, item.ModelRevision),
                 item.PromptSha256, item.SourceSha256, passed, item.EvidenceKind)
                 { WorkbookMovementsSha256 = balance ? item.RelatedSourceSha256 : null });
@@ -160,18 +166,25 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         if (balance && rows.Concat(priorExamples).Where(x => x.WorkbookMovementsSha256 is not null)
             .GroupBy(x => x.WorkbookMovementsSha256, StringComparer.OrdinalIgnoreCase)
             .Any(group => group.Select(x => x.Validation).Distinct().Count() > 1))
-            throw new InvalidOperationException("Keep the same stock movements in one split, including earlier balance training.");
+            throw new NutsDatasetValidationException("Keep the same stock movements in one split, including earlier balance training.");
         foreach (var group in rows.GroupBy(x => x.Validation))
         {
             var otherSplit = priorExamples.Where(x => x.Validation != group.Key).ToArray();
             var families = otherSplit.Select(x => new NutsTaskText(x.Family).Normalized).ToHashSet();
             var prompts = otherSplit.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (group.Any(x => families.Contains(new NutsTaskText(x.Family).Normalized) || prompts.Contains(x.PromptSha256)))
-                throw new InvalidOperationException("Keep the historical training and validation assignments of reused task families.");
+                throw new NutsDatasetValidationException("Keep the historical training and validation assignments of reused task families.");
         }
         if (sourceSelections.Count > 1)
-            throw new InvalidOperationException("Use one preregistered source selection contract for the whole candidate.");
-        var policy = ranker.Train(scope, rows, command.Recipe, token) with { SourceSelection = sourceSelections.SingleOrDefault() };
+            throw new NutsDatasetValidationException("Use one preregistered source selection contract for the whole candidate.");
+        return (rows, sourceSelections.SingleOrDefault());
+    }
+
+    private object Train(LocalGptMemoryDbContext db, string key, NutsPolicyScope scope, NutsApprovedPolicyCommand command,
+        CancellationToken token)
+    {
+        var (rows, sourceSelection) = ResolveDataset(db, scope, command.Dataset, command.Recipe, token);
+        var policy = ranker.Train(scope, rows, command.Recipe!, token) with { SourceSelection = sourceSelection };
         var revision = ranker.Hash(policy);
         if (!db.NutsNeuralRecords.Any(x => x.Key == "policy:" + revision))
             Append(db, "policy:" + revision, key, "policy", policy);
@@ -186,7 +199,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var ids = families.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet();
         var hashes = families.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (examples.Any(x => ids.Contains(new NutsTaskText(x.Family).Normalized) || hashes.Contains(x.PromptSha256)))
-            throw new InvalidOperationException("A reviewed family or normalized prompt overlaps a reserved held-out family.");
+            throw new NutsDatasetValidationException("A reviewed family or normalized prompt overlaps a reserved held-out family.");
     }
 
     private object Freeze(LocalGptMemoryDbContext db, string key, NutsPolicyScope scope, NutsApprovedPolicyCommand command, Guid operation)

@@ -174,6 +174,14 @@ internal sealed partial class WorkbookGoalRecovery
                     await CheckStoredWorkbookEvidenceAsync(services, factory, cold.Goal, cold.Deferred, token);
                 await using var db = await factory.CreateDbContextAsync(token);
                 Require(!await db.NutsNeuralRecords.AnyAsync(token), "workbook readback created a neural record");
+                await using (var ordinary = QualificationDatabase.OpenReadOnly(db.Database.GetDbConnection().DataSource))
+                {
+                    var counts = await LearningInventory.ReadAsync(ordinary, token);
+                    var expectedCount = saveToMemory ? 1 : 0;
+                    Require(counts == new LearningInventory(expectedCount, 0, 0, 0, expectedCount, expectedCount,
+                        paired.BalanceContext is null ? 0 : expectedCount, expectedCount, 0, 0),
+                        "the read-only inventory mixed workbook author, receiver or opted-out observations");
+                }
                 if (auditProfile is not null)
                     await CheckQualificationAsync(scope.ServiceProvider, db, auditProfile, checkpoint!, saveToMemory, paired, token);
                 return;

@@ -2,6 +2,16 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 NUTS dataset review
+
+[LocalGPT 8.7.9 · Bumbling Badger](VALIDATION-20261214-NUTS-DATASET-REVIEW.md) checks an operator's selection in `localgpt.nuts.inspect` before approval. The review and subsequent isolated training produced the same dataset digest for workbook, guest and source fixtures. The check rejected conflicting splits and changed evidence without writing to the journal. Six native guests, both comparison modes, the draft exhaustion fixture, signed workbook recovery, file exchange and host return controls passed. No installed policy changed.
+
+Through 16:37:57 UTC, the original direct calibration had 27,180 of 56,800 finals and 27,477 calls on final cases. The Mac had 26,906 graded, 274 ungraded, 7,964 missing and one active. The network host had 21,655 missing. There were 15,042 correct, 3,492 invalid format, 8,372 wrong content, 256 repetition stops, 13 provider failures and five timeouts. Continuation index `b780446ee069d5f9eac962d0ff1d3e6709572cb90b35c3c28fe211a39258ce7c` passed independent replay. Preserve the running parent. No terminal report was available.
+
+Of ten ungraded observations, eight were ordinary Council consent records. The read-only inventory found zero committed sources, guest registrations or verdicts, workbook grades or readbacks, neural records and learning decisions. Keep provider calibration and fixture scores separate. Next verify preview through the registered DX Functions path and surface missing prerequisites for the operator. Follow the [remaining work](#next-actions).
+
+All three package jobs passed on [5dcb6b40](https://github.com/Michi0403/LocalGPT/actions/runs/49322750646), [a7d9dd89](https://github.com/Michi0403/LocalGPT/actions/runs/49324409854) and [site 1.4.4 at f3cd8f05](https://github.com/Michi0403/LocalGPT/actions/runs/49312304374). GitHub acquired a macOS runner on the later retry. Check the [earlier site retry](https://github.com/Michi0403/LocalGPT/actions/runs/49307019218) and the integrated 8.7.9 workflow.
+
 ## December 14 interrupted Council review status
 
 [LocalGPT 8.7.8 · Forgetful Ferret](VALIDATION-20261214-REVIEW-QUEUE.md) shows whether a pending Council review has an unstarted action. The shared card warns when the action is missing or inconsistent. Reading the queue never dispatches it. Both signed PublisherStudio scenarios, 11 display controls, the standard 1-Wire suite, all 15 cold Council hosts, four workbook profiles and both Goal arrival orders passed locally. No synthetic result earned training credit.

@@ -1,6 +1,8 @@
-# LocalGPT 8.7.8 · Forgetful Ferret
+# LocalGPT 8.7.9 · Bumbling Badger
 
 *The Undersuperiority Series · Test candidate*
+
+[Check a proposed training dataset](docs/guide/chat-and-council.md#checking-a-dataset-before-training) in DX Functions. Review the split counts, route coverage and dataset digest before requesting training. The check also catches reused stock movements and guest evidence that no longer matches the original plan.
 
 [Check the queue before deciding](docs/guide/chat-and-council.md#checking-whether-a-council-action-is-queued). Chat and **Approvals & team** now show whether a Council source review or plugin request has a matching action waiting. If a save was interrupted, the card explains that your decision can apply when the action arrives.
 
@@ -10,6 +12,6 @@
 
 The shared site adds walkthroughs of the chat controls, ASCII terminal, hardware profiles and linked PublisherStudio workflows. Videos show website export, tab recording and conversion.
 
-[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Changes](maintenance/changelogs/CHANGELOG-v8.7.8.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
+[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Changes](maintenance/changelogs/CHANGELOG-v8.7.9.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
 
 Release text written and contributed by Codex.

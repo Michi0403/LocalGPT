@@ -10,31 +10,40 @@ public sealed class NutsNeuralRanker
 {
     internal string Hash<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
-    internal NutsTrainedPolicy Train(NutsPolicyScope scope, IReadOnlyList<NutsTrainingExample> rows,
-        NutsTrainingRecipe recipe, CancellationToken token)
+    internal (NutsTrainingExample[] Examples, NutsTrainingExample[] Training, NutsTrainingExample[] Validation,
+        NutsRouteRevision[] Routes) Prepare(IReadOnlyList<NutsTrainingExample> rows, NutsTrainingRecipe recipe,
+        CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (recipe.HiddenUnits is < 1 or > 64 || recipe.Epochs is < 1 or > 1000 ||
             !double.IsFinite(recipe.LearningRate) || recipe.LearningRate is <= 0 or > 1 ||
             (long)recipe.Epochs * recipe.HiddenUnits * rows.Count > 64_000_000)
-            throw new InvalidOperationException("Choose 1–64 hidden units, 1–1000 epochs and a learning rate in (0, 1].");
+            throw new NutsDatasetValidationException("Choose 1–64 hidden units, 1–1000 epochs and a learning rate in (0, 1].");
         var examples = rows.OrderBy(x => x.EvidenceId, StringComparer.Ordinal).ToArray();
         if (examples.Length == 0 || examples.Any(x => string.IsNullOrWhiteSpace(x.EvidenceId) || string.IsNullOrWhiteSpace(x.Family) || x.RunId == Guid.Empty ||
             string.IsNullOrWhiteSpace(x.Route.RouteKey) || string.IsNullOrWhiteSpace(x.Route.ModelRevision) ||
             !IsDigest(x.PromptSha256) || !IsDigest(x.SourceSha256) || string.IsNullOrWhiteSpace(x.EvidenceKind)) ||
             examples.DistinctBy(x => x.EvidenceId).Count() != examples.Length)
-            throw new InvalidOperationException("Each example needs unique, attributable, revision-bound objective evidence.");
+            throw new NutsDatasetValidationException("Each example needs unique, attributable, revision-bound objective evidence.");
         if (examples.GroupBy(x => new NutsTaskText(x.Family).Normalized).Any(g => g.Select(x => x.Validation).Distinct().Count() > 1) ||
             examples.GroupBy(x => x.PromptSha256, StringComparer.OrdinalIgnoreCase).Any(g => g.Select(x => new NutsTaskText(x.Family).Normalized).Distinct().Count() > 1) ||
             examples.GroupBy(x => (x.RunId, x.Route)).Any(g => g.Count() > 1))
-            throw new InvalidOperationException("Keep each task family and its equivalent wordings in one split, with one outcome per Council run and route.");
+            throw new NutsDatasetValidationException("Keep each task family and its equivalent wordings in one split, with one outcome per Council run and route.");
         var training = examples.Where(x => !x.Validation).ToArray();
         var validation = examples.Where(x => x.Validation).ToArray();
         var routes = training.Select(x => x.Route).Distinct().OrderBy(x => x.RouteKey, StringComparer.Ordinal)
             .ThenBy(x => x.ModelRevision, StringComparer.Ordinal).ToArray();
         if (validation.Length == 0 || training.Select(x => x.Passed).Distinct().Count() != 2 || routes.Length < 2 ||
             validation.Any(x => !routes.Contains(x.Route)) || routes.Select(x => x.RouteKey).Distinct(StringComparer.OrdinalIgnoreCase).Count() != routes.Length)
-            throw new InvalidOperationException("Training needs two exact routes, observed passes and failures, and a separate validation family on known revisions.");
+            throw new NutsDatasetValidationException("Training needs two exact routes, observed passes and failures, and a separate validation family on known revisions.");
 
+        return (examples, training, validation, routes);
+    }
+
+    internal NutsTrainedPolicy Train(NutsPolicyScope scope, IReadOnlyList<NutsTrainingExample> rows,
+        NutsTrainingRecipe recipe, CancellationToken token)
+    {
+        var (examples, training, validation, routes) = Prepare(rows, recipe, token);
         var indices = routes.Select((route, index) => (route, index)).ToDictionary(x => x.route, x => x.index);
         var random = new Random(recipe.Seed);
         var input = routes.Select(_ => Enumerable.Range(0, recipe.HiddenUnits).Select(_ => random.NextDouble() - .5).ToArray()).ToArray();

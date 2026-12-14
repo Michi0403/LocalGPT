@@ -99,11 +99,18 @@ try
         rows.Add(new(id, "training-" + i, i >= 10));
     }
     var recipe = new NutsTrainingRecipe(6, 50, .08, 94);
+    var review = new DatasetReview(factory, json);
+    var settings = (TestRuntime)(object)runtime;
+    settings.LearningEnabled = false;
+    await review.RejectAsync(policies, new { scope, recipe, dataset = rows }, "enable Council learning");
+    settings.LearningEnabled = true;
+    var previewDigest = await review.CheckAsync(policies, scope, recipe, rows, controls: true);
     var train = new { action = "train", scope, recipe, dataset = rows };
     Check(!(await Act(train, confirmed:false)).Succeeded, "Training proceeded without the approved request.");
     var approval = Guid.NewGuid();
     var candidate = Value(await Act(train, approval)).GetProperty("Revision").GetString()!;
     var manifest = await Inspect(new { scope, policy = candidate });
+    Check(manifest.GetProperty("DatasetSha256").GetString() == previewDigest, "Training changed the reviewed dataset.");
     Check(manifest.GetProperty("Examples").GetArrayLength() == rows.Count && manifest.GetProperty("Routes").GetArrayLength() == 2 &&
         manifest.GetProperty("OutputWeights").GetArrayLength() == recipe.HiddenUnits, "Operator could not inspect training provenance and persisted weights.");
     Check(Value(await Act(train, approval)).GetProperty("Revision").GetString() == candidate &&
@@ -113,8 +120,10 @@ try
     Check(!(await Act(new { action = "train", scope, recipe, dataset = crossed })).Succeeded, "Family leaked across splits.");
     crossed[^1] = crossed[^1] with { Family = "ＴＲＡＩＮＩＮＧ-0" };
     Check(!(await Act(new { action = "train", scope, recipe, dataset = crossed })).Succeeded, "Unicode-equivalent family crossed splits.");
+    await review.RejectAsync(policies, new { scope, recipe, dataset = crossed }, "historical");
     var resplit = rows.Select(x => x with { Validation = !x.Validation }).ToArray();
     Check(!(await Act(new { action = "train", scope, recipe, dataset = resplit })).Succeeded, "Historical partitions were reversed.");
+    await review.RejectAsync(policies, new { scope, recipe, dataset = resplit }, "historical");
     var invented = rows.Append(new("unattested", "missing", false)).ToArray();
     Check(!(await Act(new { action = "train", scope, recipe, dataset = invented })).Succeeded, "Invented receipt was accepted.");
     var request = new MultiModelCouncilRequest { ProjectId = scope.ProjectId, ProjectRevisionId = scope.ProjectRevisionId,
@@ -358,6 +367,9 @@ try
     }
     var freeze = new { action = "freeze", scope, policy = candidate, trial };
     Check(Value(await Act(freeze, trialId)).GetProperty("PlannedRuns").GetInt32() == 306, "Incomplete plan.");
+    var reserved = rows.ToArray();
+    reserved[0] = reserved[0] with { Family = families[0].Id };
+    await review.RejectAsync(policies, new { scope, recipe, dataset = reserved }, "reserved held-out family");
     Check((await Inspect(new { scope, trialId, page = 1 })).GetProperty("Families").GetArrayLength() == 1, "Frozen trial contracts were not inspectable.");
     Check(!Value(await Act(new { action = "activate", scope, trialId })).GetProperty("Activated").GetBoolean(), "Missing trial activated.");
     var linkedMethod = typeof(NutsNeuralPolicyService).GetMethod("GetCandidateInterventionsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -453,7 +465,9 @@ try
             .Select(x => new NutsDatasetSelection(x.GetProperty("Id").GetString()!, x.GetProperty("Family").GetString()!,
                 x.GetProperty("Validation").GetBoolean())).ToArray();
         Check(nativeRows.Length == 3, "The three isolated training receipts were not recovered.");
+        var nativeDigest = await review.CheckAsync(policies, development, recipe, nativeRows);
         var trained = Value(await Act(new { action = "train", scope = development, recipe, dataset = nativeRows }));
+        Check(trained.GetProperty("DatasetSha256").GetString() == nativeDigest, "The native guest dataset changed after review.");
         policies = Open();
         Check((await Inspect(new { scope = development, policy = trained.GetProperty("Revision").GetString() }))
             .GetProperty("ProvenanceCurrent").GetBoolean(), "Native guest training provenance was lost.");
@@ -815,10 +829,13 @@ try
     var relabelled = guestDataset.Select(x => x with { Validation = !x.Validation }).ToArray();
     Check(!(await Act(new { action = "train", scope = guestScope, recipe, dataset = relabelled })).Succeeded,
         "Training accepted a split that differed from the preregistration.");
+    await review.RejectAsync(policies, new { scope = guestScope, recipe, dataset = relabelled }, "preregistered");
+    var guestDigest = await review.CheckAsync(policies, guestScope, recipe, guestDataset);
     var guestRevision = Value(await Act(new { action = "train", scope = guestScope, recipe, dataset = guestDataset }))
         .GetProperty("Revision").GetString();
     policies = Open();
-    Check((await Inspect(new { scope = guestScope, policy = guestRevision })).GetProperty("ProvenanceCurrent").GetBoolean(),
+    var guestManifest = await Inspect(new { scope = guestScope, policy = guestRevision });
+    Check(guestManifest.GetProperty("DatasetSha256").GetString() == guestDigest && guestManifest.GetProperty("ProvenanceCurrent").GetBoolean(),
         "Guest training provenance did not survive reloading.");
     using (var db = factory.CreateDbContext())
     {
@@ -828,6 +845,7 @@ try
         changed["RuntimeIdentity"]!["LauncherSha256"] = Digest("another launcher");
         receipt.Payload = changed.ToJsonString();
         await db.SaveChangesAsync();
+        await review.RejectAsync(policies, new { scope = guestScope, recipe, dataset = guestDataset }, "preregistered");
         Check(!(await Inspect(new { scope = guestScope, policy = guestRevision })).GetProperty("ProvenanceCurrent").GetBoolean() &&
             !(await Act(new { action = "train", scope = guestScope, recipe, dataset = guestDataset })).Succeeded,
             "Changed launch evidence was admitted to guest training.");
@@ -953,10 +971,13 @@ try
     Check(terminalRows.Length == 3, "The fixture lost a terminal guest verdict.");
     Check(!(await Act(new { action = "train", scope = guestScope, recipe, dataset = terminalRows.Concat(guestDataset) })).Succeeded,
         "Training accepted receipts from different source contracts.");
+    await review.RejectAsync(policies, new { scope = guestScope, recipe, dataset = terminalRows.Concat(guestDataset) }, "source selection");
+    var terminalDigest = await review.CheckAsync(policies, guestScope, recipe, terminalRows);
     var terminalRevision = Value(await Act(new { action = "train", scope = guestScope, recipe, dataset = terminalRows }))
         .GetProperty("Revision").GetString();
     policies = Open();
-    Check((await Inspect(new { scope = guestScope, policy = terminalRevision })).GetProperty("ProvenanceCurrent").GetBoolean(),
+    var terminalManifest = await Inspect(new { scope = guestScope, policy = terminalRevision });
+    Check(terminalManifest.GetProperty("DatasetSha256").GetString() == terminalDigest && terminalManifest.GetProperty("ProvenanceCurrent").GetBoolean(),
         "Terminal source training provenance did not survive reloading.");
     var terminalHoldout = trial with { Families = overlap.Families.Select((x, i) => x with
         { Id = "terminal-holdout-" + i, PromptSha256 = Digest("terminal holdout " + i) }).ToArray() };
@@ -977,8 +998,10 @@ finally
 
 public class TestRuntime : DispatchProxy
 {
+    internal bool LearningEnabled { get; set; } = true;
     protected override object Invoke(MethodInfo? method, object?[]? args) => method?.Name switch
     {
+        "GetInt" when (string?)args![0] == "CouncilLearningEnabled" => LearningEnabled ? 1 : 0,
         "GetInt" => 1,
         "GetString" when (string?)args![0] == "CouncilParticipantSystemPromptTemplate" => "Your model is __LOCALGPT_MODEL_NAME__. Council roster: __LOCALGPT_COUNCIL_MEMBERS__.",
         "GetString" => "",

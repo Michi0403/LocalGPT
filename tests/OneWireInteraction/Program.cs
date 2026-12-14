@@ -23,6 +23,17 @@ if (args is ["--learning-counts", var database])
     return 0;
 }
 
+if (args is ["--learning-inventory", var profileDatabase])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+    await using var db = QualificationDatabase.OpenReadOnly(profileDatabase);
+    var counts = await LearningInventory.ReadAsync(db, timeout.Token);
+    Console.WriteLine($"Consent records {counts.Consent}, committed sources {counts.Sources}, guest training plans {counts.GuestPlans}, guest verdicts {counts.GuestVerdicts}.");
+    Console.WriteLine($"Workbook proposals {counts.Proposals}, typed cells {counts.TypedCells}, original balances {counts.Balances}, ungraded readbacks {counts.ReceiverEffects}.");
+    Console.WriteLine($"Policies {counts.Policies}, trials {counts.Trials}. Counts alone do not qualify a dataset.");
+    return 0;
+}
+
 if (args is ["--handoff-suite", var workspace])
 {
     await CouncilReviewRecovery.RunAsync(workspace);

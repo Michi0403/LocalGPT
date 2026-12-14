@@ -53,12 +53,50 @@ public sealed class NutsNeuralPolicyFunction(NutsNeuralPolicyService policies, I
 /// <summary>Operator inspection provides admission IDs and revision history without exposing evaluator oracles to Council members.</summary>
 public sealed class NutsNeuralInspectFunction(NutsNeuralPolicyService policies, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
+    private sealed record ReviewInputs(JsonElement Scope, IReadOnlyList<NutsDatasetSelection> Dataset, NutsTrainingRecipe Recipe);
+
+    private async Task<DxAiFunctionInvocationResult> CheckDatasetAsync(JsonElement parameters, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            if (!parameters.TryGetProperty("dataset", out var rows) || rows.ValueKind != JsonValueKind.Array ||
+                rows.GetArrayLength() is < 3 or > 20000)
+                return json.InvalidParameters("Select between 3 and 20,000 saved observations for review.");
+            var options = new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false,
+                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true
+            };
+            var review = parameters.Deserialize<ReviewInputs>(options);
+            if (review?.Recipe == null || review.Scope.ValueKind != JsonValueKind.Object) throw new JsonException();
+            // The project and project revision can be omitted for a global scope.
+            var scope = review.Scope.Deserialize<NutsPolicyScope>(new JsonSerializerOptions(options)
+                { RespectRequiredConstructorParameters = false }) ?? throw new JsonException();
+            var report = await policies.ReviewDatasetAsync(scope, review.Dataset, review.Recipe, token).ConfigureAwait(false);
+            return json.Success(report);
+        }
+        catch (NutsDatasetValidationException ex) { return json.InvalidParameters(ex.Message); }
+        catch (JsonException)
+        {
+            return json.InvalidParameters("Supply only scope, dataset and recipe. Include a family and validation flag for every receipt.");
+        }
+        catch (InvalidDataException)
+        {
+            return json.InvalidParameters("The saved evidence could not be verified. Inspect the original records before proceeding.");
+        }
+    }
+
     public DxaichatFunctionInfo Descriptor { get; } = new("localgpt.nuts.inspect", "POST", "/api/dxai/functions/localgpt.nuts.inspect/invoke",
         "Inspects scoped neural training candidates and policy decisions, 50 receipts and journal records per page.",
-        "Supply scope with teamKey, role, projectId, projectRevisionId, evaluator, evaluatorRevision and a zero-based page. Supply policy for the dataset, recipe and weights, or trialId for the approved family, execution contracts and guest measurements.",
+        "Supply scope with teamKey, role, projectId, projectRevisionId, evaluator, evaluatorRevision and a zero-based page. Supply policy for the dataset, recipe and weights, or trialId for the approved family, execution contracts and guest measurements. To check a proposed training set before approval, send only scope, dataset and recipe. This returns split counts and the dataset digest without training, reserving families or changing policy.",
         "Read-only operator inspection.", IsReadOnly: true, AvailableToAi: false, SupportsDirectInvocation: true,
         SupportsAutomaticInvocation: false, Source: "DIHandler", ParameterSchemaJson: """
-        {"type":"object","required":["scope"],"additionalProperties":false,"properties":{"scope":{"type":"object","required":["teamKey","role","evaluator","evaluatorRevision"],"properties":{"teamKey":{"type":"string"},"role":{"type":"string"},"projectId":{"type":["string","null"]},"projectRevisionId":{"type":["string","null"]},"evaluator":{"type":"string"},"evaluatorRevision":{"type":"string"}}},"page":{"type":"integer","minimum":0,"maximum":60000},"policy":{"type":"string"},"trialId":{"type":"string"}}}
+        {"type":"object","required":["scope"],"additionalProperties":false,"properties":{"scope":{"type":"object","required":["teamKey","role","evaluator","evaluatorRevision"],"properties":{"teamKey":{"type":"string"},"role":{"type":"string"},"projectId":{"type":["string","null"]},"projectRevisionId":{"type":["string","null"]},"evaluator":{"type":"string"},"evaluatorRevision":{"type":"string"}}},
+        "page":{"type":"integer","minimum":0,"maximum":60000},"policy":{"type":"string"},"trialId":{"type":"string"},
+        "recipe":{"type":"object","additionalProperties":false,"required":["hiddenUnits","epochs","learningRate","seed"],"properties":{"hiddenUnits":{"type":"integer"},"epochs":{"type":"integer"},"learningRate":{"type":"number"},"seed":{"type":"integer"}}},
+        "dataset":{"type":"array","minItems":3,"maxItems":20000,"items":{"type":"object","additionalProperties":false,"required":["evidenceId","family","validation"],"properties":{"evidenceId":{"type":"string"},"family":{"type":"string"},"validation":{"type":"boolean"}}}}
+        }}
         """);
 
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
@@ -66,6 +104,9 @@ public sealed class NutsNeuralInspectFunction(NutsNeuralPolicyService policies, 
         try
         {
             if (!request.Parameters.TryGetProperty("scope", out var value)) return json.InvalidParameters("Supply a policy scope.");
+            if (request.Parameters.EnumerateObject().Any(x => x.Name.Equals("dataset", StringComparison.OrdinalIgnoreCase) ||
+                x.Name.Equals("recipe", StringComparison.OrdinalIgnoreCase)))
+                return await CheckDatasetAsync(request.Parameters, cancellationToken).ConfigureAwait(false);
             var scope = value.Deserialize<NutsPolicyScope>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (scope == null || string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role))
                 return json.InvalidParameters("Supply the exact Council team and role.");

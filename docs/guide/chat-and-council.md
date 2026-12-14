@@ -289,6 +289,24 @@ Open **Council learning candidates** in Chat. Filter by model, role, team, evalu
 
 For a neural policy trial, open DX Functions and select `localgpt.nuts.policy`. Review the team, role, project revision, evaluator, training and validation families before approving training. The resulting revision identifies the trained parameters. Freeze the held-out comparison and its executable output expectations before running either arm. Use **assess** to inspect coverage and the measured gain. Activation requires a separate approval for a qualifying trial. Rollback records the prior policy choice. For an incomplete or failed comparison, keep the results with the candidate.
 
+### Checking a dataset before training
+
+In **DX Functions**, select `localgpt.nuts.inspect`. Start with the exact team, role, project, project revision, evaluator and evaluator revision in `scope`. Read the candidate observations one page at a time. A saved observation can still be ineligible if its evidence changes.
+
+To check the proposed selection, send only these three fields to the same operator function.
+
+| Field | What to provide |
+| --- | --- |
+| `scope` | The same scope you used to find the observations. Omit the project fields for a global scope. |
+| `dataset` | One entry per saved receipt with its `evidenceId`, reviewed task `family` and an explicit `validation` flag. Keep the guest families and splits from the approved plan. |
+| `recipe` | The proposed `hiddenUnits`, `epochs`, `learningRate` and `seed`. |
+
+For example, consider two routes. Route A got a sum right and route B got a different sum wrong. Reserve a third task from a separate family for validation on route A. Rewording the first task does not create an independent family. For stock balances, reusing the same movements across splits also fails review.
+
+The report shows how many examples passed and failed in each split, the number of families and routes and the dataset SHA-256. These are counts of the original observations. There is no trained model or measured improvement at this stage. `WorkbookProposalOnly` limits the result to the proposal evaluator. Check delivery independently in PublisherStudio.
+
+If the selection passes, keep the dataset digest. Use `localgpt.nuts.policy` for the separate **train** request and review its exact details before approval. Training rechecks the evidence and reservations. Compare the returned dataset digest to the one you reviewed before advancing to a trial. A review does not reserve tasks, approve training or change which model runs.
+
 ### Checking a guest trial
 
 In DX Functions, open `localgpt.nuts.inspect` with the original scope, `trialId` and page zero. Each page lists up to 50 family contracts and up to 50 Council choices independently. Use `ChoiceCount` to find the last page of attempts. Match the Council run ID to the source receipt, original guest run, runtime identity and completion time. A later guided revision has its own history and cannot change the first grade.
