@@ -47,6 +47,10 @@ export function wordCues(text) {
 
 export function createPeanut() {
     const panel = document.getElementById('peanut');
+    // Keep both pieces together above the scrolling results and sticky column headers.
+    document.body.append(panel);
+    const replay = document.getElementById('peanut-replay');
+    let currentCues = [], hovering = false, reading = false;
     const face = document.querySelector('.hero .mascot').cloneNode(true);
     face.setAttribute('class','peanut-face');
     panel.prepend(face);
@@ -57,6 +61,7 @@ export function createPeanut() {
     try { enabled = localStorage.getItem('product-voice') !== 'off'; } catch { /* Tab only. */ }
 
     function stopVoice() {
+        reading = false;
         ++session;
         cancelAnimationFrame(frame);
         highlighted?.classList.remove('spoken');
@@ -71,30 +76,56 @@ export function createPeanut() {
             button.textContent = enabled ? 'Voice on' : 'Voice off';
         }
     }
+    // Request audio directly from the gesture. WebKit can interrupt a running context
+    // when the phone changes apps and may need a fresh tap to resume it.
+    async function resumeVoice() {
+        const Context = window.AudioContext || window.webkitAudioContext;
+        if (!enabled || !Context) return false;
+        try {
+            if (!audio || audio.state === 'closed') audio = new Context();
+            if (audio.state !== 'running')
+                await Promise.race([audio.resume(), new Promise(resolve => setTimeout(resolve, 750))]);
+            return audio.state === 'running';
+        } catch { return false; }
+    }
     updateVoice();
     for (const button of switches) button.addEventListener('click', () => {
         enabled = !enabled;
-        stopVoice();
         updateVoice();
+        if (!panel.hidden && enabled) play();
+        else if (enabled) void resumeVoice();
+        else {
+            stopVoice();
+            replay.textContent = 'Replay';
+            expire();
+        }
         try { localStorage.setItem('product-voice', enabled ? 'on' : 'off'); } catch { /* Tab only. */ }
     });
+    replay.addEventListener('click', play);
+    document.addEventListener('click', event => {
+        // Check the switch after its own handler has run, regardless of module load order.
+        if (event.target.id === 'touch-scratch' && event.target.getAttribute('aria-pressed') === 'true')
+            void resumeVoice();
+    });
 
+    function play() {
+        hold();
+        stopVoice();
+        reading = true;
+        void chatter(currentCues);
+    }
     async function chatter(cues) {
         const id = session;
         let start;
+        const ready = await resumeVoice();
+        if (session !== id) return;
         try {
-            if (enabled && window.AudioContext) {
-                audio ??= new AudioContext();
-                if (audio.state === 'suspended')
-                    await Promise.race([audio.resume(), new Promise(resolve => setTimeout(resolve, 300))]);
-                if (session !== id) return;
-                if (audio.state === 'running') {
-                    bus = audio.createGain();
-                    bus.gain.value = .055;
-                    bus.connect(audio.destination);
-                    start = audio.currentTime + .04;
-                    for (const cue of cues) vowel(cue.pitch, start + cue.start);
-                }
+            if (ready) {
+                bus = audio.createGain();
+                bus.gain.value = .055;
+                bus.connect(audio.destination);
+                start = audio.currentTime + .04;
+                for (const cue of cues) vowel(cue.pitch, start + cue.start);
             }
         } catch {
             if (session !== id) return;
@@ -102,16 +133,26 @@ export function createPeanut() {
             bus = null;
             start = undefined;
         }
+        replay.textContent = enabled && start === undefined ? 'Retry sound' : 'Replay';
         const silentStart = performance.now();
         let index = -1;
         panel.classList.add('talking');
         function advance(now) {
             if (id !== session) return;
+            if (start !== undefined && audio.state !== 'running') {
+                bus?.disconnect();
+                start = undefined;
+                replay.textContent = 'Retry sound';
+            }
             const elapsed = start === undefined ? (now - silentStart) / 1000 : audio.currentTime - start;
             while (index + 1 < cues.length && cues[index + 1].start <= elapsed) index++;
             if (index >= 0) {
                 const cue = cues[index], age = elapsed - cue.start;
-                if (age >= cue.duration && index === cues.length - 1) return stopVoice();
+                if (age >= cue.duration && index === cues.length - 1) {
+                    stopVoice();
+                    expire();
+                    return;
+                }
                 const current = age < cue.duration ? message.children[index] : null;
                 if (highlighted !== current) {
                     highlighted?.classList.remove('spoken');
@@ -143,29 +184,49 @@ export function createPeanut() {
         voice.start(t);
         voice.stop(t + .095);
     }
-    function dismiss() {
+    function hold() {
         clearTimeout(timer);
+        panel.classList.remove('fading');
+    }
+    function dismiss() {
+        hold();
         stopVoice();
+        hovering = false;
         panel.hidden = true;
     }
     document.getElementById('peanut-close').addEventListener('click', dismiss);
     document.addEventListener('keydown', event => { if (event.key === 'Escape') dismiss(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) dismiss(); });
-    panel.addEventListener('focusin', () => clearTimeout(timer));
-    panel.addEventListener('pointerenter', () => clearTimeout(timer));
+    panel.addEventListener('focusin', hold);
+    panel.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse' && matchMedia('(any-hover:hover)').matches) {
+            hovering = true;
+            hold();
+        }
+    });
     function expire() {
-        clearTimeout(timer);
-        if (!panel.contains(document.activeElement)) timer = setTimeout(dismiss, 16000);
+        hold();
+        if (panel.hidden || reading || hovering || panel.querySelector(':focus-visible')) return;
+        timer = setTimeout(() => {
+            panel.classList.add('fading');
+            timer = setTimeout(dismiss, 420);
+        }, 2200);
     }
-    panel.addEventListener('pointerleave', expire);
+    panel.addEventListener('pointerleave', () => {
+        if (!hovering) return;
+        hovering = false;
+        expire();
+    });
     panel.addEventListener('focusout', () => queueMicrotask(expire));
     function show(row, field, text, y, speak) {
+        hold();
         stopVoice();
+        replay.textContent = 'Replay';
         task.textContent = row.model + ' · ' + row.platform + ' · ' + field.description;
-        const cues = wordCues(text);
+        currentCues = wordCues(text);
         // Keep the entire sentence available to assistive technology even before playback.
         const words = document.createDocumentFragment();
-        for (const cue of cues) {
+        for (const cue of currentCues) {
             if (words.childNodes.length) words.append(' ');
             const span = document.createElement('span');
             span.textContent = cue.word;
@@ -174,8 +235,9 @@ export function createPeanut() {
         message.replaceChildren(words);
         panel.classList.toggle('above', y > innerHeight / 2);
         panel.hidden = false;
-        expire();
-        if (speak && cues.length) void chatter(cues);
+        panel.querySelector('.peanut-bubble').scrollTop = 0;
+        if (speak && currentCues.length) play();
+        else timer = setTimeout(expire, 13500);
     }
     return {show, dismiss};
 }

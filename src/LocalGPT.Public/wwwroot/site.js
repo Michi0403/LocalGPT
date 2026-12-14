@@ -39,7 +39,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.4.9').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.4.10').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -101,7 +101,7 @@ if (preview?.showModal) {
     }
 }
 // Basic controls and the CSS cursor work even when Edge cannot load the optional effects module.
-const sky = await import('./docfx-sky.js?v=1.4.9').catch(() => null);
+const sky = await import('./docfx-sky.js?v=1.4.10').catch(() => null);
 if (sky) attachEffects(sky);
 else {
     effects.dataset.unavailable = 'true';
@@ -136,11 +136,26 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     let drawing;
     let lastTrail = -Infinity;
     let waitingForPointer = false;
+    let touchMode = matchMedia('(pointer:coarse) and (hover:none)').matches;
+    const hasFinePointer = matchMedia('(any-pointer:fine)');
+    let dockTimer;
     function hidePaw() {
+        clearTimeout(dockTimer);
         delete root.dataset.paw;
         paw.hidden = true;
         trails.replaceChildren();
     }
+    // On a touch screen there is no hover between gestures. Rest the paw at the edge,
+    // away from the last score, even while the browser owns a native scroll gesture.
+    function restPaw() {
+        hidePaw();
+        if (!touchMode || root.dataset.cursor !== 'on' || preview?.open || document.hidden) return;
+        paw.style.removeProperty('left');
+        paw.style.removeProperty('top');
+        root.dataset.paw = 'rest';
+        paw.hidden = false;
+    }
+    restPaw();
     function overScrollbar(event) {
         if (event.clientX >= root.clientWidth || event.clientY >= root.clientHeight) return true;
         // Native grid scrollbars belong to the scroll container, outside its client area.
@@ -154,8 +169,12 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     function follow(event) {
         if (!event.isPrimary && event.pointerType !== 'mouse') return;
         if (root.dataset.cursor !== 'on') return;
+        // After scrolling, WebKit can synthesize mouse hover at the last tap coordinate.
+        if (touchMode && event.pointerType === 'mouse' && !hasFinePointer.matches && event.type !== 'pointerdown') return;
         if (waitingForPointer && event.type === 'pointerover') return;
         waitingForPointer = false;
+        clearTimeout(dockTimer);
+        touchMode = event.pointerType === 'touch';
         if (preview?.open || overScrollbar(event) ||
             event.target.closest('input,textarea,select,video,[contenteditable=true]')) {
             hidePaw();
@@ -187,13 +206,18 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         trails.append(mark);
         setTimeout(() => mark.remove(), 1180);
     }
-    document.documentElement.addEventListener('pointerleave', hidePaw);
+    document.documentElement.addEventListener('pointerleave', event => {
+        if (!touchMode && event.pointerType !== 'touch') hidePaw();
+    });
     document.addEventListener('pointerover', follow, {passive:true});
-    cursor.addEventListener('click', hidePaw);
-    contrast.addEventListener('change', hidePaw);
+    cursor.addEventListener('click', restPaw);
+    contrast.addEventListener('change', restPaw);
     preview?.addEventListener('beforetoggle', hidePaw);
-    effects.addEventListener('click', hidePaw);
-    reduced.addEventListener('change', hidePaw);
+    preview?.addEventListener('close', restPaw);
+    effects.addEventListener('click', restPaw);
+    reduced.addEventListener('change', restPaw);
+    window.addEventListener('focus', restPaw);
+    document.addEventListener('visibilitychange', restPaw);
     const table = document.getElementById('scores');
     const touch = document.getElementById('touch-scratch');
     touch?.addEventListener('click', () => {
@@ -248,7 +272,8 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         if (event.buttons & 1) extend(event);
     }, {passive:true});
     document.addEventListener('pointerup', event => {
-        if (event.pointerType === 'touch') hidePaw();
+        if (event.pointerType === 'touch' && event.isPrimary && touchMode)
+            dockTimer = setTimeout(restPaw, 850);
         if (drawing?.id !== event.pointerId) return;
         extend(event);
         const stroke = drawing;
@@ -266,14 +291,14 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
             ? end : stroke.start ?? end;
         target?.dispatchEvent(new CustomEvent('paw-scratch', {bubbles:true, detail:{y:event.clientY}}));
     }, {passive:true});
-    document.addEventListener('pointercancel', () => { cancelStroke(); hidePaw(); });
+    document.addEventListener('pointercancel', () => { cancelStroke(); restPaw(); });
     window.addEventListener('blur', () => { cancelStroke(); hidePaw(); });
     // Viewport coordinates must never leave a scratch on a different row after scrolling.
     document.addEventListener('scroll', () => {
         // Edge can capture a scrollbar drag without delivering pointer moves. Use the CSS
         // cursor until real input resumes, ignoring rows scrolling under a stationary mouse.
         waitingForPointer = true;
-        if (!paw.hidden) hidePaw();
+        if (root.dataset.paw !== 'rest' && !paw.hidden) restPaw();
         cancelStroke();
         overlay.querySelectorAll('.scratch').forEach(mark => mark.remove());
     }, {capture:true, passive:true});

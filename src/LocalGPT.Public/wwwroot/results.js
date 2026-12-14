@@ -120,7 +120,7 @@ export async function showResults() {
     get('matrix').hidden = false;
     showWorkbookComparison(models, fields.find(field => field.suite === 'workbook'));
     // Keep the filters, case counts and workbook usable if the optional mascot fails to load.
-    import('./peanut.js?v=1.4.9').then(({createPeanut, advice, suggestedField}) => {
+    import('./peanut.js?v=1.4.10').then(({createPeanut, advice, suggestedField}) => {
         peanut = createPeanut();
         function explain(cell, y, speak) {
             const row = sources.get(cell?.parentElement);
@@ -130,9 +130,23 @@ export async function showResults() {
             info.textContent = button.title;
             peanut.show(row, field, advice(models, row, field), y, speak);
         }
-        table.addEventListener('paw-scratch', event => explain(event.target, event.detail.y, true));
+        // A tap generates a trusted click even on WebKit versions where click has no pointerType.
+        // A real scratch may generate a second click on release. Speak only once per gesture.
+        let touchTap = false;
+        table.addEventListener('pointerdown', event => {
+            touchTap = event.isPrimary && event.pointerType === 'touch';
+        }, {passive:true});
+        table.addEventListener('pointercancel', () => { touchTap = false; });
+        table.addEventListener('paw-scratch', event => {
+            touchTap = false;
+            explain(event.target, event.detail.y, true);
+        });
         table.addEventListener('click', event => {
-            if (event.detail === 0 && event.target.matches('button'))
+            const tapped = touchTap;
+            touchTap = false;
+            if (tapped && event.detail !== 0)
+                explain(event.target.closest('tbody td, tbody th'), event.clientY, true);
+            else if (event.detail === 0 && event.target.matches('button'))
                 explain(event.target.closest('td'), event.target.getBoundingClientRect().top, false);
         });
         get('matrix').classList.add('has-peanut');

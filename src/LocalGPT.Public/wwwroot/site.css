@@ -117,11 +117,12 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .peanut-tools button,.peanut-bar button{padding:.32rem .62rem;font-size:.88rem}
 .peanut-tools button[aria-pressed=true],.peanut-bar button[aria-pressed=true]{color:var(--mint);border-color:currentColor}
 #matrix:not(.has-peanut) .peanut-tools,#touch-scratch{display:none}
-@media(any-pointer:coarse){#touch-scratch{display:inline-block}}
+@media(any-pointer:coarse){#touch-scratch{display:inline-block}#scores tbody th{cursor:pointer}}
 #scores.finger-scratch,#scores.finger-scratch button{touch-action:none}
-#peanut{position:fixed;right:1rem;bottom:1rem;width:min(34rem,100% - 2rem);display:flex;align-items:center;z-index:101;
+#peanut{position:fixed;right:1rem;bottom:max(1rem,env(safe-area-inset-bottom));width:min(34rem,100% - 2rem);display:flex;align-items:center;z-index:101;
   filter:drop-shadow(0 .6rem 1rem #0d092c66);pointer-events:none}
-#peanut.above{top:1rem;bottom:auto}
+#peanut.above{top:max(1rem,env(safe-area-inset-top));bottom:auto}
+#peanut.fading{opacity:0}
 #peanut{--face-size:clamp(4.5rem,9vw,7.7rem)}
 #peanut::after{content:"";position:absolute;left:var(--face-size);width:.9rem;height:.9rem;background:var(--solid);
   border:solid var(--lilac);border-width:0 0 2px 2px;transform:translateX(-42%) rotate(45deg)}
@@ -139,6 +140,7 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
   -webkit-box-decoration-break:clone;box-decoration-break:clone}
 .peanut-mouth{display:none}
 @media(prefers-reduced-motion:no-preference){
+  [data-effects=on] #peanut.fading{transition:opacity .4s ease-out}
   [data-effects=on] .peanut-face .peanut-body{transform-origin:50% 77%;transition:transform 85ms ease-out}
   [data-effects=on] .voicing .peanut-body{transform:translateY(-2.2%) rotate(3deg)}
   [data-effects=on] .voicing.accent .peanut-body{transform:translateY(-3.2%) rotate(-3deg)}
