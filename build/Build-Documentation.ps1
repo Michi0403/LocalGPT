@@ -2530,6 +2530,15 @@ function Invoke-LocalGptBrowserPdfWithRetry {
 }
 
 
+function Get-LocalGptPdfBatchSize {
+    param([int]$Remaining, [int]$Limit)
+    # Share a short tail between the final two batches. A single small page can
+    # produce a valid PDF below the minimum size required for a cached chunk.
+    if ($Remaining -le $Limit) { return $Remaining }
+    if ($Remaining -lt (2 * $Limit)) { return [int][Math]::Ceiling($Remaining / 2.0) }
+    return $Limit
+}
+
 function Invoke-LocalGptChunkedBrowserPdf {
     param(
         [Parameter(Mandatory)][string]$BrowserPath,
@@ -2548,7 +2557,7 @@ function Invoke-LocalGptChunkedBrowserPdf {
     $chunkRoot = Join-Path $WorkingRoot 'browser-chunks'
     Remove-LocalGptTemporaryPath -Path $chunkRoot
     New-Item -ItemType Directory -Path $chunkRoot -Force | Out-Null
-    $durableChunkRoot = Join-Path $ChunkCacheRoot ("v2-p{0}-n{1}" -f $ChunkPages,$TotalPageCount)
+    $durableChunkRoot = Join-Path $ChunkCacheRoot ("v3-p{0}-n{1}" -f $ChunkPages,$TotalPageCount)
     New-Item -ItemType Directory -Path $durableChunkRoot -Force | Out-Null
     $chunkPdfs = [System.Collections.Generic.List[string]]::new()
     $renderedChunks = 0
@@ -2591,11 +2600,13 @@ function Invoke-LocalGptChunkedBrowserPdf {
         }
 
         $chunkNumber = 0
-        for ($start = 0; $start -lt $TotalPageCount; $start += $ChunkPages) {
+        for ($start = 0; $start -lt $TotalPageCount; $start += $batchSize) {
+            $batchSize = Get-LocalGptPdfBatchSize -Remaining ($TotalPageCount - $start) -Limit $ChunkPages
             $chunkNumber++
             $htmlPath = Join-Path $chunkRoot ("chunk-{0:D3}.html" -f $chunkNumber)
             $chunkPdf = Join-Path $durableChunkRoot ("chunk-{0:D3}.pdf" -f $chunkNumber)
-            $writtenPages = New-LocalGptHtmlPrintBook -SiteRoot $SiteRoot -DestinationPath $htmlPath -StartIndex $start -MaximumPages $ChunkPages -SuppressFrontMatter
+            $writtenPages = New-LocalGptHtmlPrintBook -SiteRoot $SiteRoot -DestinationPath $htmlPath -StartIndex $start -MaximumPages $batchSize -SuppressFrontMatter
+            if ($writtenPages -ne $batchSize) { throw "Unexpected source-page count in PDF batch $chunkNumber." }
             $cachedChunkPresent = Test-Path -LiteralPath $chunkPdf -PathType Leaf
             if (-not $ForceRebuild -and (Test-LocalGptCompletePdf -Path $chunkPdf -MinimumBytes 65536)) {
                 $reusedChunks++

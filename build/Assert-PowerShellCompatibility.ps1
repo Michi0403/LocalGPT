@@ -278,7 +278,7 @@ if ((Test-Path -LiteralPath $buildStorageHelperPath -PathType Leaf) -and
         'Assert-LocalGptBrowserPdfPaths -PdfPath $renderPdfPath -ProfileCacheRoot $profileCacheRoot',
         'Move-Item -LiteralPath $renderPdfPath -Destination $PdfPath -Force -ErrorAction Stop',
         'Join-Path $documentationCacheEntryRoot ''p''',
-        '"v2-p{0}-n{1}"'
+        '"v3-p{0}-n{1}"'
     )) {
         if ($documentationEntryText.IndexOf($requiredPdfToken, [System.StringComparison]::Ordinal) -lt 0) {
             $failures.Add("build/Build-Documentation.ps1 lost a Windows-safe browser PDF path invariant: $requiredPdfToken")
