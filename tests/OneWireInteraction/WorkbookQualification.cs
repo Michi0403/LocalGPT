@@ -8,12 +8,65 @@ using LocalGPT.Controller;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 internal sealed partial class WorkbookGoalRecovery
 {
+    private sealed class WorkbookRequestBody : IHttpRequestBodyDetectionFeature
+    {
+        public bool CanHaveBody => true;
+    }
+
+    private async Task CheckMvcResponseAsync(IServiceProvider services, NutsWorkbookCheck request,
+        NutsWorkbookReport expected, CancellationToken token)
+    {
+        const string route = "api/goals/workbook-qualification";
+        var action = services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items
+            .OfType<ControllerActionDescriptor>().Single(x => x.AttributeRouteInfo?.Template == route &&
+                x.ControllerTypeInfo.AsType() == typeof(GoalExecutionController));
+        Require(action.MethodInfo.GetCustomAttribute<HttpPostAttribute>()?.Template == "workbook-qualification",
+            "expected the registered POST endpoint");
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        foreach (var forged in new[] { false, true })
+        {
+            await using var lifetime = services.CreateAsyncScope();
+            var http = new DefaultHttpContext { RequestServices = lifetime.ServiceProvider, RequestAborted = token };
+            http.Features.Set<IHttpRequestBodyDetectionFeature>(new WorkbookRequestBody());
+            var body = JsonSerializer.SerializeToNode(request, options)!;
+            if (forged) body["userConfirmed"] = true;
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(body);
+            http.Request.Method = HttpMethods.Post;
+            http.Request.Path = "/" + route;
+            http.Request.ContentType = "application/json";
+            http.Request.ContentLength = bytes.Length;
+            using var input = new MemoryStream(bytes);
+            using var output = new MemoryStream();
+            http.Request.Body = input;
+            http.Response.Body = output;
+            var context = new ActionContext(http, new RouteData(), action);
+            var invoker = http.RequestServices.GetRequiredService<IActionInvokerFactory>().CreateInvoker(context)!;
+            await invoker.InvokeAsync();
+            if (forged)
+            {
+                Require(http.Response.StatusCode == 400, "accepted an unexpected confirmation field");
+                continue;
+            }
+            Require(http.Response.StatusCode == 200 &&
+                http.Response.Headers.CacheControl.ToString().Contains("no-store", StringComparison.OrdinalIgnoreCase),
+                "MVC response missing or cacheable");
+            var actual = JsonSerializer.Deserialize<JsonElement>(output.ToArray(), options);
+            Require(JsonElement.DeepEquals(actual, JsonSerializer.SerializeToElement(expected, options)),
+                "unexpected workbook response fields or values");
+        }
+    }
+
     // Only --paired-workbook-audit uses a second disposable profile with synthetic training examples.
     private async Task CheckQualificationAsync(IServiceProvider services, LocalGptMemoryDbContext db, string profile,
         GoalExecutionCheckpoint checkpoint, bool saved, bool revised, CancellationToken token)
@@ -101,7 +154,7 @@ internal sealed partial class WorkbookGoalRecovery
         await Invalid(plan with { Families = [first with { NegativeControl = true }] });
         var test = plan with { GoalId = checkpoint.GoalId, Families = [first] };
         await Check(test with { GoalId = Guid.NewGuid(), Families = [families[^1]] }, "Unverified");
-        if (!saved) await Check(test, "Unverified");
+        if (!saved) await CheckMvcResponseAsync(services, test, await Check(test, "Unverified"), token);
         else
         {
             var run = checkpoint.Receipts.Single().CouncilRunId;
@@ -117,6 +170,7 @@ internal sealed partial class WorkbookGoalRecovery
             await Check(test with { Families = [target with { MovementsSha256 = Digest("wrong") }] }, "InputMismatch");
             await Check(test with { Families = [target with { Id = "Training 0" }] }, "TrainingOverlap");
             var match = await Check(test, "WorksheetMatch");
+            await CheckMvcResponseAsync(services, test, match, token);
             Require(match.MatchesExpectedWorksheet == true && match.OriginalBalancesMatched == !revised &&
                 match.CorrectedCellCount == (revised ? 3 : 0), "the team result replaced the original arithmetic grade");
             Require((await Check(test with { Families = [target with { ExpectedWorksheetSha256 = Digest("wrong") }] },
