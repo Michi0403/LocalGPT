@@ -52,6 +52,7 @@ jobs:
           dotnet restore src/LocalGPT.Public/LocalGPT.Public.csproj
           dotnet restore src/LocalGPT.SiteDeployment/LocalGPT.SiteDeployment.csproj
           dotnet run --project tests/PublicSite/PublicSite.csproj --configuration Release -p:UseSharedCompilation=false
+          pwsh -NoLogo -NoProfile -File build/Assert-PublicSiteAdvice.ps1
       - name: Recover documentation from the verified Linux release archive
         shell: bash
         env:
