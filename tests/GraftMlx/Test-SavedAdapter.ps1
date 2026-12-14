@@ -27,7 +27,9 @@ root = Path(sys.argv[1])
 spec = importlib.util.spec_from_file_location("trainer", sys.argv[2])
 trainer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trainer)
-attempt, = (root / "training/fixture/attempts").iterdir()
+attempt, = (root / "training").glob("*/attempts/*")
+if attempt.parent.parent.name != "fixture" and not attempt.parent.parent.name.startswith("exchange-v1-"):
+    raise ValueError("Unexpected synthetic job folder")
 cfg = json.loads((attempt / "config.json").read_text())
 output = attempt / "output"
 validation = output / "mlx_data/valid.jsonl"
@@ -65,6 +67,20 @@ class SavedAdapter(unittest.TestCase):
         with self.assertRaises(trainer.TrainerError) as error:
             trainer._verify_mlx_adapter({**cfg, "max_sequence_length": 8}, 2, validation, adapter)
         self.assertEqual(error.exception.key, "max_sequence_length")
+
+    @unittest.skipUnless(attempt.parent.parent.name.startswith("exchange-v1-"), "ordinary training fixture")
+    def test_portable_reload(self):
+        received, = (root / "recipient/LearningExchange/library").iterdir()
+        self.assertEqual({p.name for p in received.iterdir()},
+                         {"manifest.json", "adapters.safetensors", "adapter_config.json"})
+        self.assertEqual((received / "adapters.safetensors").read_bytes(),
+                         (adapter / "adapters.safetensors").read_bytes())
+        settings = json.loads((received / "adapter_config.json").read_text())
+        self.assertEqual(set(settings), {"fine_tune_type", "num_layers", "lora_parameters"})
+        self.assertEqual(set(settings["lora_parameters"]), {"rank", "scale", "dropout"})
+        for path, key in [(received, "eval_loss"), (None, "baseline_eval_loss"), (received, "eval_loss")]:
+            self.assertAlmostEqual(reference(path), metrics[key], delta=1e-5)
+        print("Portable MLX reload, fresh base and adapter reapplication matched all six target scores in aggregate.")
 
     def test_missing_targets(self):
         class Tokenizer:

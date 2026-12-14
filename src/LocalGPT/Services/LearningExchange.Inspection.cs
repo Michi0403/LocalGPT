@@ -16,21 +16,27 @@ public sealed partial class LearningExchange
         return bytes;
     }
 
+    private async Task<byte[]> ReadTensorHeaderAsync(FileStream stream, CancellationToken token)
+    {
+        if (stream.Length is < 12 or > 536870912) throw new InvalidDataException("Invalid adapter file size.");
+        var prefix = new byte[8];
+        await stream.ReadExactlyAsync(prefix, token);
+        var length = BinaryPrimitives.ReadInt64LittleEndian(prefix);
+        if (length is < 2 or > 4194304 || length >= stream.Length - 8)
+            throw new InvalidDataException("Invalid safetensors header length.");
+        var header = new byte[length];
+        await stream.ReadExactlyAsync(header, token);
+        return header;
+    }
+
     private async Task<Part> InspectFileAsync(string path, string format, CancellationToken token)
     {
         var name = Path.GetFileName(path);
         if (name.EndsWith(".safetensors", StringComparison.Ordinal))
         {
             await using var stream = File.OpenRead(path);
-            if (stream.Length is < 12 or > 536870912) throw new InvalidDataException("Invalid adapter file size.");
-            var prefix = new byte[8];
-            await stream.ReadExactlyAsync(prefix, token);
-            var length = BinaryPrimitives.ReadInt64LittleEndian(prefix);
-            if (length is < 2 or > 4194304 || length >= stream.Length - 8)
-                throw new InvalidDataException("Invalid safetensors header length.");
-            var header = new byte[length];
-            await stream.ReadExactlyAsync(header, token);
-            InspectTensors(header, stream.Length - length - 8, format);
+            var header = await ReadTensorHeaderAsync(stream, token);
+            InspectTensors(header, stream.Length - header.Length - 8, format);
             stream.Position = 0;
             return new(name, stream.Length, Convert.ToHexString(await SHA256.HashDataAsync(stream, token)));
         }
@@ -46,13 +52,17 @@ public sealed partial class LearningExchange
     private sealed record Tensor(string Dtype, int[] Shape,
         [property: System.Text.Json.Serialization.JsonPropertyName("data_offsets")] long[] Offsets);
 
-    private void InspectTensors(byte[] header, long size, string format)
+    private void InspectTensors(byte[] header, long size, string format, int? mlxRank = null)
     {
         var tensors = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(header, json)
             ?? throw new InvalidDataException("Missing tensor index.");
-        if (tensors.Remove("__metadata__", out var metadata) &&
+        // MLX writes an explicit null when saving weights without metadata.
+        if (tensors.Remove("__metadata__", out var metadata) && !(format == "mlx" && metadata.ValueKind == JsonValueKind.Null) &&
             (metadata.ValueKind != JsonValueKind.Object || metadata.EnumerateObject().Any(e => e.Value.ValueKind != JsonValueKind.String)))
             throw new InvalidDataException("Invalid adapter metadata.");
+        if (mlxRank.HasValue && metadata.ValueKind == JsonValueKind.Object &&
+            metadata.EnumerateObject().Any(e => e.Name != "format" || e.Value.GetString() is not ("mlx" or "pt" or "np")))
+            throw new InvalidDataException("MLX export requires weights without custom tensor metadata.");
         if (tensors.Count is < 2 or > 16384) throw new InvalidDataException("Unexpected tensor count.");
         var ranges = new List<(long Start, long End)>();
         foreach (var (name, value) in tensors)
@@ -72,6 +82,13 @@ public sealed partial class LearningExchange
                 if (!name.StartsWith("unet.", StringComparison.Ordinal) || (!down && !up) ||
                     !tensors.ContainsKey(partner) || t.Shape[down ? 0 : 1] > 256)
                     throw new InvalidDataException("Expected matching Stable Diffusion UNet pairs.");
+            }
+            if (mlxRank is { } rank)
+            {
+                var first = name.EndsWith(".lora_a", StringComparison.Ordinal);
+                if ((!first && !name.EndsWith(".lora_b", StringComparison.Ordinal)) || name.Length <= 7
+                    || t.Shape[first ? 1 : 0] != rank || !tensors.ContainsKey(name[..^1] + (first ? "b" : "a")))
+                    throw new InvalidDataException("Expected matching MLX LoRA pairs with the configured rank.");
             }
             var length = (long)t.Shape[0] * t.Shape[1] * (t.Dtype == "F32" ? 4 : 2);
             if (t.Offsets[0] < 0 || t.Offsets[1] > size || t.Offsets[1] - t.Offsets[0] != length)

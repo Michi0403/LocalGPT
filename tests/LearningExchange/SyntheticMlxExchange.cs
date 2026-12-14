@@ -1,0 +1,76 @@
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Services;
+
+// Write the portable package with the same sources exercised by the cross-platform tests.
+// GraftMlx reads it through the compiled application's public training API.
+public sealed class SyntheticMlxExchange(string scratch)
+{
+    public const string ModelId = "test/seeded-qwen2";
+    public const string InstallationId = "synthetic-only";
+    public static string Revision => new('a', 40);
+
+    private readonly LocalAiModelInstallation model = new()
+    {
+        ModelId = ModelId, InstallationId = InstallationId, Revision = Revision, LocalPath = Path.Combine(scratch, "base")
+    };
+
+    public async Task<string> ImportAsync()
+    {
+        var area = Path.Combine(scratch, "LearningExchange");
+        if (Directory.Exists(area) || File.Exists(area))
+            throw new InvalidOperationException("Use a fresh synthetic checkpoint directory.");
+        var library = new LearningExchange(new TestPaths(scratch));
+        library.Prepare();
+        var source = Directory.CreateDirectory(Path.Combine(area, "incoming", "demo"));
+        var rows = new ModelTrainingExample[] { new("1", "r"), new("2", "gb"), new("3", "b"), new("4", "r") };
+        File.WriteAllLines(Path.Combine(source.FullName, "examples.jsonl"), rows.Select(row => JsonSerializer.Serialize(row)));
+        var preview = await library.PreviewAsync(model, "demo", LearningExchange.Operation.Import,
+            new("examples", "Fixture", "test-only", "generated numeric rows"), default);
+        await library.CommitAsync(model, preview, confirmed: true, consentExamples: true, default);
+        await library.CreateReviewTemplateAsync(model, preview.Id, default);
+        File.WriteAllText(Path.Combine(area, "reviews", preview.Id + ".json"), JsonSerializer.Serialize(new
+        {
+            schema = 1, packageId = preview.Id,
+            trainingFamilies = new[] { "dev-1", "dev-2", "dev-3", "dev-4" },
+            evaluation = new[]
+            {
+                new { family = "held-1", prompt = "5", completion = "r" },
+                new { family = "held-2", prompt = "67", completion = "gbr" }
+            }
+        }));
+        return preview.Id;
+    }
+
+    public async Task SetArchivedAsync(string id, bool archived)
+    {
+        var library = new LearningExchange(new TestPaths(scratch));
+        var action = archived ? LearningExchange.Operation.Archive : LearningExchange.Operation.Restore;
+        var change = await library.PreviewAsync(model, id, action, null, default);
+        await library.CommitAsync(model, change, confirmed: true, consentExamples: true, default);
+    }
+
+    public async Task RoundTripAsync(string attempt)
+    {
+        var source = new LearningExchange(new TestPaths(scratch));
+        var input = Directory.CreateDirectory(Path.Combine(scratch, "LearningExchange", "incoming", "result"));
+        foreach (var name in new[] { "adapter_config.json", "adapters.safetensors" })
+            File.Copy(Path.Combine(attempt, "output", "adapter", name), Path.Combine(input.FullName, name));
+        var imported = await source.PreviewAsync(model, "result", LearningExchange.Operation.Import,
+            new("mlx", "Fixture", "test-only", "synthetic local training"), default);
+        await source.CommitAsync(model, imported, true, false, default);
+        var export = await source.PreviewAsync(model, imported.Id, LearningExchange.Operation.Export, null, default);
+        var id = export.ChildId ?? throw new InvalidDataException("Expected private MLX training settings.");
+        await source.CommitAsync(model, export, true, false, default);
+        var target = Path.Combine(scratch, "recipient");
+        var recipient = new LearningExchange(new TestPaths(target));
+        recipient.Prepare();
+        var inbox = Directory.CreateDirectory(Path.Combine(target, "LearningExchange", "incoming", "copy"));
+        foreach (var path in Directory.GetFiles(Path.Combine(scratch, "LearningExchange", "outgoing", id)))
+            File.Copy(path, Path.Combine(inbox.FullName, Path.GetFileName(path)));
+        var copy = await recipient.PreviewAsync(model, "copy", LearningExchange.Operation.Import, null, default);
+        if (copy.Id != id || copy.Package.Source.Parent != imported.Id)
+            throw new InvalidDataException("Portable adapter lineage mismatch.");
+        await recipient.CommitAsync(model, copy, true, false, default);
+    }
+}

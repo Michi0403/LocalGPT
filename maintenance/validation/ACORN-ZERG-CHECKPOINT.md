@@ -2,6 +2,22 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 portable MLX adapter qualification
+
+### LocalGPT 8.6.8 candidate
+
+[Private MLX verification](VALIDATION-20261214-MLX-EXCHANGE.md) covers synthetic example import, separate consent, archive and restore, job reuse, training in a disposable scheduler, export to a second isolated profile, CPU reload, return to the base and reapplication. The original MLX-LM config included four local paths. The outgoing copy excluded them and retained the exact weights. No user training data, model or adapter was transferred outside the machine. No installed policy or serving selection changed.
+
+At 02:30:44 UTC the live benchmark had 25,494 of 56,800 finals, including 13,636 correct and 18 terminal operational failures. There were 9,650 missing locally, one in flight and 21,655 assigned to the network host. Continuation snapshot `9405abd59292509af4c4a1158061901eb211236fc2d08aeb556afed6e025bcd5` passed independent replay. All 320 stock cases were accounted for. The installed typed EF check still returned ten ungraded observations, no neural records and no learning decisions. The parent had no terminal report. Leave it running without dispatching postponed cases.
+
+Verify CI on the integrated candidate. Continue with a separate, local MLX serving compatibility check using the exact checkpoint and a pinned library package. Require explicit selection, reject mismatched or archived inputs, verify rollback and leave installed model choices unchanged. Check PEFT training metadata independently before broadening portable export. Continue the [remaining work](#next-actions).
+
+### Paired releases
+
+The owner authorized publishing [LocalGPT 8.6.7](https://github.com/Michi0403/LocalGPT/releases/tag/v8.6.7) and [PublisherStudio 5.3.3](https://github.com/Michi0403/BlazorPublisher/releases/tag/v533). Both seven-target PowerShell builds passed. All 67 public assets matched local SHA-256 values and all eight Mac installers passed signing, Apple notarization and stapling checks. The neutral release text acknowledges the author's pioneering work and credits Codex for writing it. Both local Git backups include the release tags.
+
+The [8.6.7 package jobs](https://github.com/Michi0403/LocalGPT/actions/runs/49179943566) and [follow-up checks](https://github.com/Michi0403/LocalGPT/actions/runs/49192431498) passed. After changing isolated browser cleanup, [LocalGPT Pages](https://github.com/Michi0403/LocalGPT/actions/runs/49192431232) and [PublisherStudio Pages](https://github.com/Michi0403/BlazorPublisher/actions/runs/49192412096) passed on the original runner matrix. Both sites' homepages, API indexes and version metadata matched the local validated archives. No Plesk deployment or replacement of installed applications was part of this release.
+
 ## December 14 private training preparation
 
 ### LocalGPT 8.6.7 at 00:37 CET

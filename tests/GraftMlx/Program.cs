@@ -1,3 +1,6 @@
+extern alias PortableExchange;
+
+using SyntheticMlxExchange = PortableExchange::SyntheticMlxExchange;
 using System.Collections.Frozen;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -12,8 +15,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 // Only the synthetic local checkpoint and fresh split created by New-Checkpoint.ps1 are used.
-if (args.Length != 3)
-    throw new ArgumentException("Supply the new fixture directory, managed Python executable and compiled application directory.");
+if (args.Length != 3 && args is not [_, _, _, "--exchange"])
+    throw new ArgumentException("Supply the new fixture directory, managed Python executable, compiled application directory and optional --exchange.");
 var scratch = Path.GetFullPath(args[0]);
 var python = Path.GetFullPath(args[1]);
 var application = Path.GetFullPath(args[2]);
@@ -49,23 +52,59 @@ using var services = new ServiceCollection().AddLogging().BuildServiceProvider()
 using var scheduler = new PythonTaskOrchestrationService(null!, options, services.GetRequiredService<IServiceScopeFactory>(),
     NullLogger<PythonTaskOrchestrationService>.Instance, history);
 var env = Stub<IWebHostEnvironment>((_, _) => application);
-var training = new ModelTrainingService(policy, paths, null!, scheduler, platform, env, null!, null!, null!, null!, null!,
-    null!, null!, null!, NullLogger<ModelTrainingService>.Instance);
+var model = new LocalAiModelInstallation
+{
+    ModelId = SyntheticMlxExchange.ModelId, InstallationId = SyntheticMlxExchange.InstallationId,
+    Revision = SyntheticMlxExchange.Revision, LocalPath = checkpoint
+};
+var runtime = Stub<ILocalAiRuntimeService>((m, _) => m.Name == "GetInstalledModels"
+    ? new[] { model } : throw new NotSupportedException(m.Name));
+var training = new ModelTrainingService(policy, paths, runtime, scheduler, platform, env, null!, null!, null!, null!, null!,
+    null!, null!, null!, NullLogger<ModelTrainingService>.Instance, exchange: new LearningExchange(paths));
+ModelTrainingExchangeReview? review = null;
+if (args.Length == 4)
+{
+    var portable = new SyntheticMlxExchange(scratch);
+    var package = await portable.ImportAsync();
+    review = await training.ReviewExchangeAsync(model.InstallationId, package);
+    Check(review is { TrainSamples: 4, EvalSamples: 2, TrainFamilies: 4, EvalFamilies: 2, SharedAnswers: 1 }, "private split");
+    await Refuse(() => training.PrepareExchangeAsync(review, false), "prepared without consent");
+    job = await training.PrepareExchangeAsync(review, true);
+    attempts = Path.Combine(job, "attempts");
+    await portable.SetArchivedAsync(package, archived: true);
+    await Refuse(() => training.PrepareExchangeAsync(review, true), "reused an archived package");
+    await portable.SetArchivedAsync(package, archived: false);
+    Check(job == await training.PrepareExchangeAsync(review, true) && !Directory.Exists(attempts), "restored job");
+    Console.WriteLine("PASS private split, consent, archive refusal, restore and job reuse.");
+}
 var handler = new ModelTrainingRunFunction(training, null!, NullLogger<ModelTrainingRunFunction>.Instance);
 Check(handler.Descriptor.RequiresHumanConfirmation && handler.Descriptor.SupportsDeferredApprovalRequest
     && handler.Descriptor.ApprovalRequiredBeforeCompletion && !handler.Descriptor.SupportsAutomaticInvocation, "approval descriptor");
 var refusal = await handler.InvokeAsync(new()
 {
-    Parameters = JsonSerializer.SerializeToElement(new { jobFolder = job, baseModelFolder = checkpoint })
+    Parameters = review is null
+        ? JsonSerializer.SerializeToElement(new { jobFolder = job, baseModelFolder = checkpoint })
+        : JsonSerializer.SerializeToElement(new { jobFolder = job, checkpointInstallationId = model.InstallationId })
 });
 Check(!refusal.Succeeded && refusal.Error?.Contains("Approval is required", StringComparison.Ordinal) == true
     && !Directory.Exists(attempts), "unconfirmed call cannot create a training attempt");
 
 // Exercise service admission, subprocess launch and provenance in a private test scheduler.
-var result = JsonNode.Parse(await training.TrainAsync(job, checkpoint))!.AsObject();
+var result = JsonNode.Parse(review is null
+    ? await training.TrainAsync(job, checkpoint)
+    : await training.TrainAsync(job, new ModelTrainingBaseSelection(null, model.InstallationId, null, null)))!.AsObject();
 var attempt = Directory.EnumerateDirectories(attempts).Single();
 JsonNode Read(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(attempt, name)))!;
 var proof = Read("provenance.json");
+if (review is not null)
+{
+    Check(proof["Dataset"]!["Kind"]!.GetValue<string>() == "learning-exchange"
+        && proof["Dataset"]!["Exchange"]!.Deserialize<ModelTrainingExchangeReview>() == review
+        && proof["BaseSource"]!["InstallationId"]!.GetValue<string>() == model.InstallationId, "exchange provenance");
+    Check(!Directory.EnumerateFileSystemEntries(Path.Combine(scratch, "LearningExchange", "outgoing")).Any(), "unexpected export");
+    await new SyntheticMlxExchange(scratch).RoundTripAsync(attempt);
+    Console.WriteLine("PASS portable MLX export and separate local recipient import.");
+}
 var config = Read("config.json");
 var verification = result["adapter_verification"]!;
 Check(Read("attempt.json")["status"]!.GetValue<string>() == "completed"
@@ -99,6 +138,13 @@ foreach (var field in new[] { "adapter_sha256", "adapter_config_sha256", "evalua
     throw new InvalidOperationException("Accepted changed field " + field);
 }
 Console.WriteLine("PASS managed MLX training, approval refusal, provenance and 10 modified receipt controls.");
+
+static async Task Refuse(Func<Task> action, string label)
+{
+    try { await action(); }
+    catch (InvalidOperationException) { return; }
+    throw new InvalidOperationException(label);
+}
 
 static void Check(bool success, string label)
 {

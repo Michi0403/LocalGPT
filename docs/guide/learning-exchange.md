@@ -36,6 +36,14 @@ An archive is a local move. It does not free storage, revoke outgoing copies, st
 
 Each examples row must contain only nonempty `prompt` and `completion` strings. Inspect each row outside LocalGPT before confirming. The limits are 16 MiB, 10,000 rows and 65,536 characters per row. The library never exports chat history, Knowledge records or training evidence on its own. Review adapter metadata and configurations for private content too. Exchanged data does not become verified Knowledge or bypass an existing training or evaluation approval.
 
+## Sharing a portable MLX adapter
+
+Use a separate incoming folder containing only the final `adapter_config.json` and `adapters.safetensors`. Leave numbered checkpoints, datasets, private reviews and attempt receipts in their original folders. Review the author, license, origin and model identity before importing. Loading an external adapter for text generation still requires separate runtime support.
+
+In **Review for use or export**, check the outgoing package ID and configuration hash. The copy keeps the layer count, LoRA type, rank, scale, dropout and optional layer keys. MLX-LM can record local file paths and reporting settings in its training configuration. These stay in the private original. When the configuration changes, the outgoing manifest records the original ID as its parent. Already portable packages keep their identity.
+
+The export requires matching `lora_a` and `lora_b` weights with the configured rank. Custom tensor metadata, unsupported adapter types and unknown LoRA options block copying. Review layer names and the manifest yourself. A model can still memorize training data. Only distribute files you have permission to share. Review any older outgoing copies separately because this change leaves them untouched.
+
 ## Review training examples
 
 1. Inspect each example privately in the source file. In **Learning exchange**, select the pinned checkpoint and an active **examples** package. Choose **Review for use or export**. The panel shows counts without displaying the training text.

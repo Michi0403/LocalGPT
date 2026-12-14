@@ -13,7 +13,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     internal sealed record Manifest(int Schema, string Model, string Revision, string Checkpoint, Source Source, Part[] Files);
     internal enum Operation { Import, Export, Archive, Restore, Deduplicate }
     internal sealed record Preview(string Folder, string Id, Manifest Package, Operation Action, bool Raw,
-        ExampleSummary? Examples, string? ChildId);
+        ExampleSummary? Examples, string? ChildId, MlxExport? PortableMlx = null);
     internal sealed record LibraryItem(string Id, string Format, string Author, string? Parent);
     internal sealed record LibraryView(IReadOnlyList<LibraryItem> Items, int Unreadable);
     internal sealed record Layer(string Id, string Path, string Hash);
@@ -187,7 +187,14 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         var parts = await CheckpointAsync(model, token);
         var entry = await InspectAsync(root, name, model, Digest(parts), action != Operation.Import, raw, token);
         var childId = action == Operation.Deduplicate ? Digest(DistinctVersion(entry.Package, entry.Id, entry.Examples)) : null;
-        return new(name, entry.Id, entry.Package, action, raw is not null, entry.Examples, childId);
+        MlxExport? portable = null;
+        if (action == Operation.Export && entry.Package.Source.Format == "mlx")
+        {
+            portable = await PrepareMlxExportAsync(root, entry.Package, token);
+            if (portable.File != entry.Package.Files[0])
+                childId = Digest(MlxVersion(entry.Package, entry.Id, portable));
+        }
+        return new(name, entry.Id, entry.Package, action, raw is not null, entry.Examples, childId, portable);
     }
 
     private async Task<(string Id, Manifest Package, ExampleSummary? Examples)> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
@@ -247,7 +254,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         using var lease = OpenPackageLock(reviewed.Id, exclusive: true);
         var fresh = await PreviewAsync(model, reviewed.Folder, reviewed.Action, reviewed.Raw ? reviewed.Package.Source : null, token);
         if (fresh.Id != reviewed.Id || fresh.Id != Digest(reviewed.Package) || fresh.Examples != reviewed.Examples ||
-            fresh.ChildId != reviewed.ChildId)
+            fresh.ChildId != reviewed.ChildId || fresh.PortableMlx?.File != reviewed.PortableMlx?.File)
             throw new InvalidDataException("The selected package changed after preview.");
         var source = Folder(SourceArea(fresh.Action), fresh.Folder);
         if (fresh.Action is Operation.Archive or Operation.Restore)
@@ -260,7 +267,8 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
 
         using var childLease = fresh.ChildId is { } child ? OpenPackageLock(child, exclusive: true) : null;
         var targetId = fresh.ChildId ?? fresh.Id;
-        var package = fresh.ChildId is null ? fresh.Package : DistinctVersion(fresh.Package, fresh.Id, fresh.Examples);
+        var package = fresh.PortableMlx is { } portable ? MlxVersion(fresh.Package, fresh.Id, portable)
+            : fresh.ChildId is null ? fresh.Package : DistinctVersion(fresh.Package, fresh.Id, fresh.Examples);
         if (fresh.Action != Operation.Export && Path.Exists(Path.Combine(Area("archive"), targetId)))
             throw new InvalidOperationException("Restore the archived package instead of creating a second copy.");
         var target = Area(fresh.Action == Operation.Export ? "outgoing" : "library");
@@ -273,7 +281,12 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
                 var path = Path.Combine(source, part.Name);
                 Check(path, false);
                 await using var output = new FileStream(Path.Combine(stage, part.Name), FileMode.CreateNew, FileAccess.Write);
-                if (fresh.ChildId is not null)
+                if (fresh.PortableMlx is { } mlx && part.Name == mlx.File.Name)
+                {
+                    await output.WriteAsync(mlx.Content, token);
+                    continue;
+                }
+                if (fresh.Action == Operation.Deduplicate)
                 {
                     var written = await InspectExamplesAsync(path, output, token);
                     if (written.File != part || written.Summary != fresh.Examples)
@@ -294,6 +307,8 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             await using (var manifest = new FileStream(Path.Combine(stage, "manifest.json"), FileMode.CreateNew, FileAccess.Write))
                 await JsonSerializer.SerializeAsync(manifest, package, json, token);
             await InspectAsync(stage, targetId, model, package.Checkpoint, true, null, token);
+            if (fresh.PortableMlx is not null && (await PrepareMlxExportAsync(stage, package, token)).File != fresh.PortableMlx.File)
+                throw new InvalidDataException("The portable MLX configuration changed during preparation.");
             token.ThrowIfCancellationRequested();
             Directory.Move(stage, Path.Combine(target, targetId));
         }

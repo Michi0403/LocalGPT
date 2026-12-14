@@ -175,6 +175,63 @@ try
         await Reject<InvalidDataException>(Split, "Linked private review.");
     }
     Console.WriteLine("Passed private review template, package pin, family and prompt isolation, cancellation, archive and export separation.");
+
+    const string configName = "adapter_config.json";
+    const string weightsName = "adapters.safetensors";
+    const string settings = """{"rank":1,"scale":2,"dropout":0,"keys":["q_proj"]}""";
+    var config = $$"""{"model":"/home/private/model","data":"file:///private/train","report_to":"private","fine_tune_type":"lora","num_layers":1,"lora_parameters":{{settings}}}""";
+    var inputMlx = Directory.CreateDirectory(Folder("incoming", "mlx")).FullName;
+    async Task<string> StoreMlx(string configuration, byte[] weights)
+    {
+        File.WriteAllText(Path.Combine(inputMlx, configName), configuration);
+        File.WriteAllBytes(Path.Combine(inputMlx, weightsName), weights);
+        var item = await Review("mlx", Action.Import, "mlx");
+        await Commit(item);
+        return item.Id;
+    }
+
+    var mlxId = await StoreMlx(config, MlxWeights());
+    var mlxExport = await Review(mlxId, Action.Export);
+    var portableId = mlxExport.ChildId ?? throw new Exception("Missing MLX child.");
+    var target = Folder("outgoing", portableId);
+    var stored = Path.Combine(Folder("library", mlxId), configName);
+    Require(mlxExport.PortableMlx is not null && portableId != mlxId && !Directory.Exists(target), "MLX export preview.");
+    await Reject<InvalidOperationException>(() => Commit(mlxExport, confirmed: false), "Unconfirmed MLX export.");
+    await Reject<InvalidDataException>(() => Commit(mlxExport with { ChildId = mlxId }), "Changed outgoing identity.");
+    File.AppendAllText(stored, " ");
+    await Reject<InvalidDataException>(() => Commit(mlxExport), "Stale MLX source.");
+    File.WriteAllText(stored, config);
+    await Reject<OperationCanceledException>(() => service.CommitAsync(model, mlxExport, true, false, new(true)), "Cancelled MLX export.");
+    Require(!Directory.Exists(target), "Failed MLX export left a package.");
+    await Commit(mlxExport);
+    var clean = File.ReadAllText(Path.Combine(target, configName));
+    Require(!clean.Contains("private") && clean.Contains(settings) && File.ReadAllText(stored) == config &&
+        MlxWeights().SequenceEqual(File.ReadAllBytes(Path.Combine(target, weightsName))), "MLX privacy or payload changed.");
+    await Reject<IOException>(() => Commit(mlxExport), "Overwrote portable MLX export.");
+    var incoming = Directory.CreateDirectory(Folder("incoming", "recipient")).FullName;
+    foreach (var member in Directory.GetFiles(target)) File.Copy(member, Path.Combine(incoming, Path.GetFileName(member)));
+    var recipient = await Review("recipient", Action.Import);
+    Require(recipient.Id == portableId && recipient.Package.Source.Parent == mlxId, "Portable lineage.");
+    await Commit(recipient);
+    Require((await Review(portableId, Action.Export)).ChildId is null, "Canonical export should retain its identity.");
+    foreach (var bad in new[]
+    {
+        (config.Replace("\"rank\":1", "\"rank\":2"), MlxWeights()),
+        (config.Replace("q_proj", "../private"), MlxWeights()),
+        (config.Replace("\"lora\"", "\"dora\""), MlxWeights()),
+        (config, MlxWeights("other")),
+        (config, MlxWeights(metadata: true))
+    })
+    {
+        var id = await StoreMlx(bad.Item1, bad.Item2);
+        await Reject<InvalidDataException>(() => Review(id, Action.Export), "Unshareable MLX payload.");
+    }
+    await Reject<JsonException>(async () =>
+    {
+        var id = await StoreMlx(config.Replace("\"dropout\":0", "\"extra\":1,\"dropout\":0"), MlxWeights());
+        await Review(id, Action.Export);
+    }, "Unknown MLX layer setting.");
+    Console.WriteLine("Passed MLX private settings removal, confirmation, stale source, paired weights, lineage and re-import.");
 }
 finally { temp.Delete(true); }
 
@@ -193,6 +250,19 @@ static async Task Reject<T>(Func<Task> run, string error) where T : Exception
 static byte[] Weights()
 {
     const string header = """{"unet.q.lora.down.weight":{"dtype":"F32","shape":[1,1],"data_offsets":[0,4]},"unet.q.lora.up.weight":{"dtype":"F32","shape":[1,1],"data_offsets":[4,8]}}""";
+    return TensorPair(header);
+}
+
+static byte[] MlxWeights(string partner = "q_proj", bool metadata = false)
+{
+    const string header = """{"q_proj.lora_a":{"dtype":"F32","shape":[1,1],"data_offsets":[0,4]},"q_proj.lora_b":{"dtype":"F32","shape":[1,1],"data_offsets":[4,8]}}""";
+    var index = header.Replace("q_proj.lora_b", partner + ".lora_b");
+    index = index[..^1] + (metadata ? ",\"__metadata__\":{\"note\":\"private\"}}" : ",\"__metadata__\":null}");
+    return TensorPair(index);
+}
+
+static byte[] TensorPair(string header)
+{
     var bytes = Encoding.UTF8.GetBytes(header.PadRight((header.Length + 7) / 8 * 8));
     var payload = new byte[8 + bytes.Length + 8];
     BinaryPrimitives.WriteInt64LittleEndian(payload, bytes.Length);

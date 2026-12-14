@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../LearningExchange/LearningExchange.csproj" Aliases="PortableExchange" />
     <Reference Include="LocalGPT" HintPath="$(LocalGptBin)/LocalGPT.dll" />
   </ItemGroup>
 </Project>
