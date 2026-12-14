@@ -3,6 +3,7 @@
 @attribute [LocalGptUiLayoutSurface("page", "Home", "/", CanHide = false)]
 @inject NavigationUrlService NavigationUrls
 @inject IFirstRunOnboardingService Onboarding
+@inject ICustomVersion ReleaseInfo
 @inject ILogger<Index> Logger
 @inject IComponentActivityService ComponentActivity
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
@@ -12,7 +13,7 @@
 <DxFormLayout CssClass="razor-component-layout-owner Index">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext001">
-<PageTitle>@T("Welcome")</PageTitle>
+<PageTitle>@ReleaseInfo.ReleaseTitle · @T("Welcome")</PageTitle>
 
 <LocalGptFormLayoutSurface OwnerType="@typeof(Index)" SectionName="page" CanHide="false" CssClass="localgpt-route-layout-surface">
 
@@ -25,7 +26,7 @@
         <div class="first-run-onboarding" aria-labelledby="first-run-title">
             <header>
                 <div>
-                    <span class="first-run-kicker">LOCALGPT @_onboarding.Version · @L("Home.FirstRun.Kicker", "FIRST START")</span>
+                    <span class="first-run-kicker">@ReleaseInfo.ReleaseTitle · @L("Home.FirstRun.Kicker", "FIRST START")</span>
                     <h1 id="first-run-title">@L("Home.FirstRun.Title", "Prepare models, knowledge and a council quick start")</h1>
                     <p>@L("Home.FirstRun.Intro", "Install only the models and official Git sources you need. LocalGPT has already seeded the benchmark, game and development teams; the links below open them directly in Chat.")</p>
                 </div>

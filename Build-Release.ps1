@@ -275,6 +275,20 @@ function Assert-LocalGptDocumentationPayload {
 
 $appVersion = & (Join-Path $root 'build/Get-ProjectVersion.ps1') -ProjectPath $appProject
 $setupVersion = & (Join-Path $root 'build/Get-ProjectVersion.ps1') -ProjectPath $setupProject
+# The paired Undersuperiority Series title is display metadata. Tags and package names stay numeric.
+$releaseAnimal = ([xml](Get-Content -LiteralPath $appProject -Raw -Encoding UTF8)).SelectSingleNode('/Project/PropertyGroup/ReleaseCodename')
+if ($null -eq $releaseAnimal -or [string]::IsNullOrWhiteSpace($releaseAnimal.InnerText)) {
+    Write-Warning 'Choose the paired animal codename for this release.'
+}
+else {
+    $releaseTitle = "LocalGPT $appVersion $([char]0x00B7) $($releaseAnimal.InnerText.Trim())"
+    Write-Host "GitHub release title   $releaseTitle"
+    $releaseNotesPath = Join-Path $root 'RELEASE.md'
+    if (-not (Test-Path -LiteralPath $releaseNotesPath -PathType Leaf) -or
+        (Get-Content -LiteralPath $releaseNotesPath -Encoding UTF8 -TotalCount 1) -cne "# $releaseTitle") {
+        Write-Warning 'Check the release notes heading against the application version and animal codename.'
+    }
+}
 # Every publish below passes these versions explicitly, so a csproj edit during a long release run cannot mix versions between RIDs.
 if ($appVersion -notmatch '^\d+\.[0-9]\.[0-9]$') {
     throw "LocalGPT application release version '$appVersion' must follow the repository's Major.Minor.Patch convention with single-digit minor/patch fields. Update LocalGPT.csproj before packaging."

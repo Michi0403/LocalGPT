@@ -3,13 +3,14 @@
   "news": [
     {
       "date": "2026-12-14",
-      "title": "Check stock balances in PublisherStudio 5.3.3",
+      "title": "PublisherStudio 5.3.3 · Mediocre Meerkat",
       "text": "Use AI Assist with LocalGPT 8.6.7 to compare opening quantities, additions and removals against the saved workbook."
     }
   ],
   "changes": [
     {
       "version": "5.3.3",
+      "codename": "Mediocre Meerkat",
       "text": "Check workbook stock balances with a paired LocalGPT instance."
     },
     {

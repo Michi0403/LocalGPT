@@ -91,10 +91,7 @@ namespace WebView2_WinUI3_Sample
         /// <param name="baseUrl">Base url value supplied to the app operation and used when producing its result.</param>
         private void OpenMainWindow(string baseUrl)
         {
-            _window = new MainWindow(baseUrl)
-            {
-                Title = "LocalGPT by Michi0403"
-            };
+            _window = new MainWindow(baseUrl);
 
             var iconPath = Path.Combine(AppContext.BaseDirectory, "wwwroot", "favicon.ico");
             if (File.Exists(iconPath))

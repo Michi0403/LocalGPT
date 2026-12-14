@@ -1,4 +1,5 @@
 using LocalGPT.Interfaces;
+using System.Reflection;
 
 namespace LocalGPT.BusinessObjects
 {
@@ -13,6 +14,9 @@ namespace LocalGPT.BusinessObjects
         /// <value>The version value exposed by <see cref="CustomVersion"/>.</value>
         public string Version { get; set; }
 
+        /// <inheritdoc />
+        public string ReleaseTitle { get; }
+
         /// <summary>
         /// Initializes a new <see cref="CustomVersion"/> instance and captures the dependencies or initial state required by its custom version workflow.
         /// </summary>
@@ -20,6 +24,8 @@ namespace LocalGPT.BusinessObjects
         public CustomVersion(string version)
         {
             Version = version;
+            ReleaseTitle = typeof(CustomVersion).Assembly.GetCustomAttribute<AssemblyTitleAttribute>()?.Title
+                ?? $"LocalGPT {version}";
         }
 
 

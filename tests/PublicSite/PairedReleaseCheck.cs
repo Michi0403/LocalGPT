@@ -50,6 +50,12 @@ internal sealed class PairedReleaseCheck
                 throw new InvalidDataException($"Missing product or guide on {product}.");
             using var catalog = JsonDocument.Parse(await File.ReadAllBytesAsync(
                 Path.Combine(release, publisher ? "publisherstudio.json" : "catalog.json")));
+            var current = catalog.RootElement.GetProperty("changes")[0];
+            var codename = current.GetProperty("codename").GetString();
+            var releaseTitle = $"{product} {current.GetProperty("version").GetString()} · {codename}";
+            if (string.IsNullOrWhiteSpace(codename) || WebUtility.HtmlDecode(page).Split(releaseTitle).Length < 3 ||
+                !WebUtility.HtmlDecode(page).Contains($"<strong>{codename}</strong>"))
+                throw new InvalidDataException($"Missing release name in {product} downloads, news or changelog.");
             var downloads = catalog.RootElement.GetProperty("downloads");
             var gallery = Encoding.UTF8.GetString(await Read(prefix + "/features", "text/html"));
             if (!page.Contains("href=\"/impressum\"") || !gallery.Contains("href=\"/impressum\"") ||

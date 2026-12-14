@@ -3,7 +3,7 @@
   "news": [
     {
       "date": "2026-12-14",
-      "title": "LocalGPT 8.6.7 is available",
+      "title": "LocalGPT 8.6.7 · Mediocre Meerkat",
       "text": "Keep adapters and training examples in a private library. Preview missing NUTS cases and continue a stopped run without repeating completed grades."
     },
     {
@@ -15,6 +15,7 @@
   "changes": [
     {
       "version": "8.6.7",
+      "codename": "Mediocre Meerkat",
       "text": "Combine up to four compatible image adapters and check workbook stock balances with PublisherStudio 5.3.3."
     },
     {

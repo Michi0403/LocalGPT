@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace LocalGPT.PublicSite;
 
 internal sealed record Announcement(DateOnly Date, string Title, string Text);
-internal sealed record Change(string Version, string Text);
+internal sealed record Change(string Version, string Text, string? Codename = null);
 internal sealed record Download(string Name, string Label, long Bytes, string Sha256, string? Mirror)
 {
     internal string FilePath(string prefix) => Path.Combine(AppContext.BaseDirectory, prefix.TrimStart('/'), "downloads", Name);
@@ -23,7 +23,8 @@ internal sealed record SiteCatalog(int Schema, Announcement[] News, Change[] Cha
         var catalog = await JsonSerializer.DeserializeAsync<SiteCatalog>(stream, options);
         if (catalog is not { Schema: 1, News.Length: > 0 and <= 100, Changes.Length: > 0 and <= 100, Downloads.Length: <= 500 } ||
             catalog.News.Any(n => n is null || n.Date == default || string.IsNullOrWhiteSpace(n.Title) || string.IsNullOrWhiteSpace(n.Text)) ||
-            catalog.Changes.Any(c => c is null || !Version.TryParse(c.Version, out _) || string.IsNullOrWhiteSpace(c.Text)))
+            catalog.Changes.Any(c => c is null || !Version.TryParse(c.Version, out _) || string.IsNullOrWhiteSpace(c.Text) ||
+                c.Codename is { } name && (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Any(char.IsControl))))
             throw new InvalidDataException("Invalid public catalog.");
         var hosts = (configuration["PublicSite:MirrorHosts"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

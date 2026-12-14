@@ -10,5 +10,8 @@ namespace LocalGPT.Interfaces
         /// </summary>
         /// <value>The version value exposed by <see cref="ICustomVersion"/>.</value>
         string Version { get; set; }
+
+        /// <summary>Human-readable product, version and release codename for application surfaces.</summary>
+        string ReleaseTitle { get; }
     }
 }

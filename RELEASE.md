@@ -1,4 +1,6 @@
-# LocalGPT 8.7.7 test candidate
+# LocalGPT 8.7.7 · Inept Impala
+
+*The Undersuperiority Series · Test candidate*
 
 [Compare thinking effort](docs/guide/chat-and-council.md#compare-thinking-effort-on-the-model-card) on an Ollama model card. Choose one advertised level or measure every level against the same tasks. The resulting hardware preset keeps the selected effort alongside token and GPU settings.
 

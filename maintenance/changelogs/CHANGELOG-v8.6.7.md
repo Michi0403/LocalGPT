@@ -1,4 +1,4 @@
-# LocalGPT 8.6.7
+# LocalGPT 8.6.7 · Mediocre Meerkat
 
 - Prepare text training examples from an active package with a private family list and independent local evaluation file.
 - Review counts, shared answers and the exact review hash. Require separate consent to copy the data into a private training job.

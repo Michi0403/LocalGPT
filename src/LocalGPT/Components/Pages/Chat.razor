@@ -9,6 +9,7 @@
 @using Microsoft.JSInterop
 @using System.Text.Json
 @inject CouncilRuntimeService CouncilRuntime
+@inject ICustomVersion ReleaseInfo
 @inject ILocalGptRuntimePolicyDataService RuntimePolicy
 @inject CouncilTextService CouncilText
 @inject AsciiChatTextService AsciiText
@@ -58,7 +59,7 @@
 <DxFormLayout CssClass="razor-component-layout-owner Chat">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext001">
-<PageTitle>@L("Home.LocalChat.Title", "Local Chat")</PageTitle>
+<PageTitle>@ReleaseInfo.ReleaseTitle · @L("Home.LocalChat.Title", "Local Chat")</PageTitle>
 
 <LocalGptFormLayoutSurface OwnerType="@typeof(Chat)" SectionName="page" CanHide="false" CssClass="localgpt-route-layout-surface">
 
@@ -500,7 +501,7 @@
                             ValueChanged="@((string value) => OnChatProjectVersionChangedAsync(new ChangeEventArgs { Value = value }))"
                             Enabled="@(SelectedChatProjectDetails is not null)" />
             </label>
-            <span class="memory-status">LocalGPT @SessionContext.ApplicationVersion</span>
+            <span class="memory-status">@ReleaseInfo.ReleaseTitle</span>
         </div>
         </details>
         @if (RecentThoughts.Count > 0)

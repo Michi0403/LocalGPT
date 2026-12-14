@@ -17,6 +17,7 @@
     var currentPage = legal ? "/impressum" : features ? (publisher ? "/publisherstudio/features" : "/features") : home;
     var product = publisher ? Both.Publisher : Both.Local;
     var catalog = product.Catalog;
+    var current = catalog.Changes[0];
     var edition = product.Docs is { } docs ? $"DocFX · {docs.Edition}" : "DocFX · GitHub Pages";
 }
 <!DOCTYPE html>
@@ -165,6 +166,10 @@
                     <h2>Downloads</h2>
                     <a class="jump" href="@(product.Source + "/releases/latest")">GitHub release ↗</a>
                 </div>
+                @if (current.Codename is { } codename)
+                {
+                    <span class="kicker edition">@product.Name @current.Version · @codename</span>
+                }
                 <p>Choose your system and processor. Check the SHA-256 before installing.</p>
                 @foreach (var download in catalog.Downloads)
                 {
@@ -224,7 +229,15 @@
                         <Columns><DxGridLayoutColumn Width="4rem" /><DxGridLayoutColumn Width="1fr" /></Columns>
                         <Items>
                             <DxGridLayoutItem Area="version"><Template><strong>@entry.Version</strong></Template></DxGridLayoutItem>
-                            <DxGridLayoutItem Area="notes"><Template>@entry.Text</Template></DxGridLayoutItem>
+                            <DxGridLayoutItem Area="notes">
+                                <Template>
+                                    @if (entry.Codename is { } name)
+                                    {
+                                        <strong>@name</strong><br />
+                                    }
+                                    @entry.Text
+                                </Template>
+                            </DxGridLayoutItem>
                         </Items>
                     </DxGridLayout>
                 }

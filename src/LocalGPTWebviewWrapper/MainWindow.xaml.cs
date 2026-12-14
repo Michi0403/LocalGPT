@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using System;
 using System.Diagnostics;
+using System.Reflection;
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
 
@@ -145,7 +146,8 @@ namespace WebView2_WinUI3_Sample
         /// <param name="webView2">Web view2 value supplied to the main window operation and used when producing its result.</param>
         private void SetTitle(WebView2? webView2 = null)
         {
-            Title = $"LocalGPT by Michi0403";
+            var release = typeof(LocalGPT.Program).Assembly.GetCustomAttribute<AssemblyTitleAttribute>()?.Title;
+            Title = $"{release ?? "LocalGPT"} by Michi0403";
         }
 
         /// <summary>

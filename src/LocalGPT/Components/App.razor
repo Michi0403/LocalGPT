@@ -1,5 +1,6 @@
 @using Microsoft.AspNetCore.Mvc.ViewFeatures
 @inject IFileVersionProvider FileVersionProvider
+@inject ICustomVersion ReleaseInfo
 @inject ThemeService Themes
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
 @namespace LocalGPT.Components
@@ -39,7 +40,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <title>LocalGPT</title>
+    <title>@ReleaseInfo.ReleaseTitle</title>
     @DxResourceManager.RegisterTheme(Themes.ActiveComponentTheme.DevExpressTheme)
     @if (!string.IsNullOrEmpty(hlTheme))
     {

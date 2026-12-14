@@ -11,7 +11,7 @@ An open-source, local-first .NET 10 and Blazor platform for AI councils, model o
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![Local first](https://img.shields.io/badge/AI-local--first-2f855a)](#local-first-by-design)
 
-[Latest release](https://github.com/Michi0403/LocalGPT/releases/latest) · [Architecture](docs/architecture/system-overview.md) · [Project stance](docs/reference/design-evolution.md) · [Security](SECURITY.md) · [Release process](docs/engineering/release-and-docs.md) · [Release history](maintenance/changelogs/)
+[8.6.7 · Mediocre Meerkat](https://github.com/Michi0403/LocalGPT/releases/tag/v8.6.7) · [8.7.7 · Inept Impala preview](RELEASE.md) · [Architecture](docs/architecture/system-overview.md) · [Project stance](docs/reference/design-evolution.md) · [Security](SECURITY.md) · [Release process](docs/engineering/release-and-docs.md) · [Release history](maintenance/changelogs/)
 
 </div>
 

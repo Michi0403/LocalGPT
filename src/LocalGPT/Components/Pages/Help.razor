@@ -14,7 +14,7 @@
 <DxFormLayout CssClass="razor-component-layout-owner Help">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext001">
-<PageTitle>Documentation</PageTitle>
+<PageTitle>@Version.ReleaseTitle · Documentation</PageTitle>
 
 <LocalGptFormLayoutSurface OwnerType="@typeof(Help)" SectionName="page" CanHide="false" CssClass="localgpt-route-layout-surface">
 
@@ -24,7 +24,7 @@
         <Template Context="formItemContext002">
         <div class="help-hero">
         <div>
-            <p class="help-kicker">LocalGPT @Version.Version</p>
+            <p class="help-kicker">@Version.ReleaseTitle</p>
             <h1>Documentation</h1>
             <p>The maintained DocFX documentation and XML-backed API reference open inside LocalGPT, without navigating the application shell away from the current session.</p>
             <div class="help-status" aria-label="Documentation status">

@@ -1,4 +1,4 @@
-# LocalGPT 8.7.7
+# LocalGPT 8.7.7 · Inept Impala
 
 - Compare a model’s advertised Ollama thinking settings from **Actions → Benchmark**. The usual behavior remains the default. The task budget counts every measured setting.
 - Keep the measured thinking level in a local hardware preset. Council requests use it only on a matching model route and check the recorded revision when available.
