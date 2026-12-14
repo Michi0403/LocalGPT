@@ -31,7 +31,7 @@ An archive is a local move. It does not free storage, revoke outgoing copies, st
 | `sd-unet` | `pytorch_lora_weights.safetensors` | Review, copy and render with the original Stable Diffusion pipeline |
 | `instruct-pix2pix`, `cogvideo` | `pytorch_lora_weights.safetensors` | Store and exchange on a matching pipeline |
 | `peft` | `adapter_config.json`, `adapter_model.safetensors` | Store locally and export standard causal language model LoRAs |
-| `mlx` | `adapter_config.json`, `adapters.safetensors` | Exchange MLX LoRAs and compare one Qwen2 adapter locally on Apple silicon |
+| `mlx` | `adapter_config.json`, `adapters.safetensors` | Exchange MLX LoRAs and compare one or two Qwen2 adapters locally on Apple silicon |
 | `examples` | `examples.jsonl` | Review counts, save a new version and confirm each operation separately |
 
 Each examples row must contain only nonempty `prompt` and `completion` strings. Inspect each row outside LocalGPT before confirming. The limits are 16 MiB, 10,000 rows and 65,536 characters per row. The library never exports chat history, Knowledge records or training evidence on its own. Review adapter metadata and configurations for private content too. Exchanged data does not become verified Knowledge or bypass an existing training or evaluation approval.
@@ -46,15 +46,20 @@ The export requires matching `lora_a` and `lora_b` weights with the configured r
 
 ## Compare an MLX adapter on Apple silicon
 
-LocalGPT 8.7.1 can compare two answers to the same prompt in **Install → Learning exchange**. This local test uses a registered Qwen2 text checkpoint, its tokenizer and chat template, and one compatible MLX LoRA. It needs the managed Python environment with MLX, MLX-LM, Transformers and tokenizer support. Run on an Apple silicon Mac with enough memory for the base and adapter. The test uses CPU inference and opens no network model downloads.
+In **Install → Learning exchange**, you can test the same prompt on a Qwen2 base and with either one MLX LoRA or two compatible MLX LoRAs together. Use an Apple silicon Mac with enough memory for the base and your selection. Inference runs locally on CPU. The managed Python environment needs MLX, MLX-LM, Transformers and tokenizer support. A pair also needs Safetensors.
 
-1. Select the pinned checkpoint and a library adapter. For older packages, [review the templates](#reviewing-older-text-packages) and select the new copy.
-2. Choose **Review for use or export**. Check the author, model, revision, package ID and file hashes. The local comparison uses the selected library package. You can leave the export controls alone.
-3. Enter a local prompt of at most 1,024 characters. Choose **Review prompt tokens** to check the templated input. The limit is 512 input tokens, with room for another 32 tokens in the model's context. The panel shows the token count and a digest of the token IDs, checkpoint, adapter, end markers and runtime versions.
-4. Approve this prompt and adapter and choose **Compare once**. The first answer uses the base. The second uses the same prompt with the selected adapter and a fresh generation cache. Both use greedy decoding up to 32 tokens. The model unloads when the worker exits. The comparison never replaces your chat model or trains on the prompt.
-5. Choose **Stop text test** to cancel queued or active work. Editing the prompt clears the approval and previous answers. **Cancel review** or a model change clears the local prompt as well. A new comparison requires another review.
+1. Select the pinned text checkpoint and a library adapter. For older packages, [review the templates](#reviewing-older-text-packages) and select the new copy.
+2. Choose **Review for use or export**. Check the author, model, revision, package ID and file hashes. You can leave the export controls alone.
+3. For a pair, choose **Second MLX adapter (optional)**. The list shows other template-bound MLX packages for this checkpoint. Compatibility is checked during review. Clear this field to return to the first adapter alone.
+4. Enter a local prompt of at most 1,024 characters. Choose **Review prompt tokens**. The limit is 512 input tokens, with room for another 32 tokens in the model's context. Check the listed authors, licenses, package and weight identities, ranks and scales. The token signature covers the installation, ordered selection, inference settings, checkpoint, token IDs, end markers and runtime versions.
+5. Approve the comparison and choose **Compare once**. The first answer uses the base. The second uses the same prompt and a fresh generation cache with the chosen adapters. Both use greedy decoding up to 32 tokens. The model unloads when the worker exits. Chat and Council defaults stay unchanged.
+6. Choose **Stop text test** to cancel queued or active work. Editing the prompt or changing the selection clears the approval and previous answers. **Cancel review** or a model change clears the local prompt as well. A new comparison requires another review.
 
-If a file changes or the package is archived while waiting, review the exact restored files before trying again. During generation a shared lock prevents archiving the selected package. The worker also rechecks the input tokens and package contents. A mismatch fails the comparison without presenting an unadapted answer as an adapter result. A different answer alone does not establish a quality improvement.
+### Pair compatibility in 8.7.3
+
+Use two distinct weight files for the same unquantized Qwen2 checkpoint and template. Both adapters need matching layer counts, projection names, matrix dimensions outside the rank axes and corresponding data types. The ranks may differ and must add up to at most 1,024. LocalGPT combines their updates in memory at the scale recorded for each adapter. The base and package files remain separate. A pair has its own review even if you have already tried both packages individually.
+
+If either package is archived while waiting or a file changes, restore or reselect the files and review again. During a comparison both packages are protected against archiving. To check how much each adapter contributes, compare each one separately and then the pair using the same prompt. Judge quality on independently checked tasks. Different wording alone provides no measure of correctness.
 
 ## Sharing a portable PEFT adapter
 

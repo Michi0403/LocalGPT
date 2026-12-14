@@ -70,7 +70,12 @@ class SavedAdapter(unittest.TestCase):
 
     @unittest.skipUnless(attempt.parent.parent.name.startswith("exchange-v1-"), "ordinary training fixture")
     def test_portable_reload(self):
-        received, = (root / "recipient/LearningExchange/library").iterdir()
+        # A recipient can hold other adapters. Follow the exact manifest emitted by this training attempt.
+        exported, = (root / "LearningExchange/outgoing").iterdir()
+        received = root / "recipient/LearningExchange/library" / exported.name
+        manifest_bytes = (received / "manifest.json").read_bytes()
+        self.assertEqual(exported.name, hashlib.sha256(manifest_bytes).hexdigest().upper())
+        self.assertEqual(manifest_bytes, (exported / "manifest.json").read_bytes())
         self.assertEqual({p.name for p in received.iterdir()},
                          {"manifest.json", "adapters.safetensors", "adapter_config.json"})
         self.assertEqual((received / "adapters.safetensors").read_bytes(),
@@ -79,7 +84,7 @@ class SavedAdapter(unittest.TestCase):
         self.assertEqual(set(settings), {"fine_tune_type", "num_layers", "lora_parameters"})
         self.assertEqual(set(settings["lora_parameters"]), {"rank", "scale", "dropout"})
         base = root / "recipient/base"
-        manifest = json.loads((received / "manifest.json").read_text())
+        manifest = json.loads(manifest_bytes)
         self.assertEqual(manifest["schema"], 2)
         parts = [{"name": p.name, "bytes": p.stat().st_size,
                   "sha256": hashlib.sha256(p.read_bytes()).hexdigest().upper()} for p in sorted(base.iterdir())]

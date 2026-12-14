@@ -8,8 +8,14 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-F]{64}$')][string]$SecondPackage
 )
 $ErrorActionPreference = 'Stop'
+$root = Join-Path $PSScriptRoot '../../src/LocalGPT'
+$worker = Join-Path $root 'bin/Release/net10.0/Runtime/Python/localgpt_mlx_trial.py'
+if ((Get-FileHash $worker).Hash -ne (Get-FileHash (Join-Path $root 'Runtime/Python/localgpt_mlx_trial.py')).Hash) {
+    throw 'Build the current Release application first.'
+}
 @'
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -119,7 +125,7 @@ def dense(layers):
     return scores(model)
 
 
-first, first_id, second, second_id = sys.argv[1:]
+first, first_id, second, second_id, worker_path = sys.argv[1:]
 base, a, checkpoint = select(first, first_id, 2, 2)
 _, b, second_checkpoint = select(second, second_id, 3, 1)
 assert first_id != second_id and checkpoint == second_checkpoint
@@ -129,6 +135,36 @@ single = [scores(load_adapters(fresh(), str(path))) for path in (a, b)]
 both = combined(layers)
 reference = dense(layers)
 comparisons = [(single[i], dense([layers[i]])) for i in range(2)] + [(both, reference), (combined(layers[::-1]), reference)]
+spec = importlib.util.spec_from_file_location("mlx_trial", worker_path)
+worker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(worker)
+sources = [dict(folder=str(path), settings=json.loads(read(path / FILES[0])), files=inventory(path, FILES))
+           for path in (a, b)]
+config = json.loads(read(base / "config.json"))
+for group, expected in [([sources[0]], single[0]), ([sources[1]], single[1]),
+                        (sources, reference), (sources[::-1], reference)]:
+    if len(group) == 2:
+        worker.check_pair(base, group, config)
+    model = fresh()
+    worker.apply_adapters(model, group, mx)
+    comparisons.append((scores(model), expected))
+
+
+def refuse(group, model_config):
+    try:
+        worker.check_pair(base, group, model_config)
+    except ValueError:
+        return
+    raise AssertionError("Incompatible pair accepted.")
+
+
+refuse([sources[0], sources[0]], config)
+refuse(sources, dict(config, quantization={"bits": 4}))
+for change in [dict(rank=4), dict(scale=float("inf")), dict(keys=["self_attn.q_proj"])]:
+    altered = json.loads(json.dumps(sources))
+    altered[1]["settings"]["lora_parameters"].update(change)
+    refuse(altered, config)
+print("PASS packaged worker singles, pair and reverse, incompatible targets, shape, scale, duplicate and quantized refusal.")
 worst = max(float(np.max(np.abs(actual - expected))) for actual, expected in comparisons)
 assert worst < 2e-5, worst
 for previous in (plain, *single):
@@ -143,5 +179,5 @@ select(first, first_id, 2, 2)
 select(second, second_id, 3, 1)
 print(f"PASS two MLX ranks, seven projections, 48 logits per selection, max absolute error {worst:.9g}.")
 print("PASS reversed order, missing scale detected, removal of either adapter, base rollback and reapplication.")
-'@ | & $Python -I -B - $First $FirstPackage $Second $SecondPackage
+'@ | & $Python -I -B - $First $FirstPackage $Second $SecondPackage $worker
 if ($LASTEXITCODE -ne 0) { throw 'Synthetic MLX adapter composition check failed.' }

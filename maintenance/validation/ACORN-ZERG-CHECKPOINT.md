@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 reviewed MLX pair in 8.7.3
+
+[Application and numerical verification](VALIDATION-20261214-MLX-PAIR.md) covers two separately trained MLX adapters on one template-bound Qwen2 checkpoint. The panel and worker verified both sources after admission, held both packages through cancellation, required a fresh review for a changed selection and reproduced the single selection after removing the second. The pair matched the independent dense reference within 0.000001 absolute logit error. The base, both individual adapters and their combination each scored zero of three on exposed digit probes. No task improvement or policy qualification was established.
+
+At 06:43:48 UTC the installed benchmark had 26,147 of 56,800 finals, including 14,138 correct and 18 terminal operational failures. There were 8,997 missing locally, one active locally and 21,655 assigned to the network host. There were 73 of 99 complete routes. A stale snapshot was rejected when a new final arrived. Fresh snapshot `9ceb9fec542d9ca09c15cc9db89bee202984b3319869044694b8b7c76a7e1c88` passed independent replay. All 320 stock cases were covered. The installed EF Core read found ten ungraded observations, no neural records and no learning decisions. The parent had no terminal report.
+
+Next check the workbook training and evaluation path against the protected guest comparison protocol. Plan new families, independent verifier identities, common resource ceilings and concrete dispatch eligibility before freezing any real trial. Refuse unreviewed candidates and keep delivery separate from author grading. For learning exchange, extend the same review and rollback controls to a supported PEFT inference path. Continue parent reconciliation without child dispatch and retain the [remaining work](#next-actions).
+
 ## December 14 workbook evidence inspection in 8.7.2
 
 [Verification and limits](VALIDATION-20261214-WORKBOOK-EVIDENCE.md) cover the read-only association between a completed ACORN workbook decision, one ZERG attempt, the approved destination and payload, the independently verified XLSX and the ungraded Council team effect. All eight paired profiles passed. Memory-disabled profiles returned no association. Three corrected cells retained the original author's failed balance grade. No approved operation was repeated.

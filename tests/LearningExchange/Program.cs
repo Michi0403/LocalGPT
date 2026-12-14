@@ -301,6 +301,39 @@ try
     }, "Unknown MLX layer setting.");
     Console.WriteLine("Passed MLX private settings removal, confirmation, stale source, paired weights, lineage and re-import.");
 
+    Task<LearningExchange.MlxSource> Resolve(params string[] ids) => service.ResolveMlxAsync(model, ids, default);
+    await Reject<InvalidDataException>(() => Resolve(mlxId, mlxId), "Repeated MLX package.");
+    await Reject<InvalidDataException>(() => Resolve(mlxId, portableId), "Duplicate MLX weights with different manifests.");
+    await Reject<InvalidDataException>(() => Resolve(mlxId, portableId, mlxId), "Three MLX adapters.");
+    var otherWeights = MlxWeights();
+    otherWeights[^1] = 1;
+    var secondId = await StoreMlx(config.Replace("\"scale\":2", "\"scale\":1"), otherWeights);
+    var pair = await Resolve(mlxId, secondId);
+    Require(pair.Layers is [{ Settings.Parameters.Scale: 2 }, { Settings.Parameters.Scale: 1 }] &&
+        pair.Layers[0].Id == mlxId && pair.Layers[1].Id == secondId &&
+        !JsonSerializer.Serialize(pair).Contains("/home/private"), "Unordered or unsanitized MLX selection.");
+    using (service.HoldLayers([mlxId, secondId]))
+    {
+        foreach (var id in new[] { mlxId, secondId })
+        {
+            var archive = await Review(id, Action.Archive);
+            await Reject<IOException>(() => Commit(archive), "Archived an active MLX adapter.");
+        }
+    }
+    await Commit(await Review(secondId, Action.Archive));
+    await Reject<IOException>(() => Resolve(mlxId, secondId), "Used an archived second adapter.");
+    await Commit(await Review(secondId, Action.Restore));
+    Require((await Resolve(secondId, mlxId)).Layers[0].Id == secondId, "Lost reversed package order.");
+    var otherKey = await StoreMlx(config.Replace("q_proj", "k_proj"), otherWeights);
+    await Reject<InvalidDataException>(() => Resolve(mlxId, otherKey), "Different MLX layer keys.");
+    var otherDepth = await StoreMlx(config.Replace("\"num_layers\":1", "\"num_layers\":2"), otherWeights);
+    await Reject<InvalidDataException>(() => Resolve(mlxId, otherDepth), "Different MLX layer counts.");
+    const string largeHeader = """{"q_proj.lora_a":{"dtype":"F32","shape":[1,1024],"data_offsets":[0,4096]},"q_proj.lora_b":{"dtype":"F32","shape":[1024,1],"data_offsets":[4096,8192]}}""";
+    var large = await StoreMlx(config.Replace("\"rank\":1", "\"rank\":1024"), TensorPair(largeHeader, 8192));
+    Require((await Resolve(large)).Layers.Single().Settings.Parameters.Rank == 1024, "Single rank limit.");
+    await Reject<InvalidDataException>(() => Resolve(mlxId, large), "Excessive combined rank.");
+    Console.WriteLine("Passed MLX pair ordering, locks, archive, rollback, rank, duplicate weights and target restrictions.");
+
     const string peftWeights = "adapter_model.safetensors";
     const string peftConfig = """{"base_model_name_or_path":"C:\\private\\model","revision":"private","peft_type":"LORA","task_type":"CAUSAL_LM","bias":"none","inference_mode":true,"r":1,"lora_alpha":2,"lora_dropout":0,"target_modules":["q_proj"]}""";
     var peftFolder = Directory.CreateDirectory(Folder("incoming", "peft")).FullName;
@@ -397,10 +430,10 @@ static byte[] PeftWeights(string partner = "q_proj", bool metadata = false)
     return TensorPair(metadata ? index.Replace("\"format\":\"pt\"", "\"note\":\"private\"") : index);
 }
 
-static byte[] TensorPair(string header)
+static byte[] TensorPair(string header, int payloadBytes = 8)
 {
     var bytes = Encoding.UTF8.GetBytes(header.PadRight((header.Length + 7) / 8 * 8));
-    var payload = new byte[8 + bytes.Length + 8];
+    var payload = new byte[8 + bytes.Length + payloadBytes];
     BinaryPrimitives.WriteInt64LittleEndian(payload, bytes.Length);
     bytes.CopyTo(payload, 8);
     return payload;

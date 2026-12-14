@@ -163,16 +163,38 @@
             }
             @if (item.Action == PackageAction.Export && source.Format == "mlx" && Trial.IsSupported && Selected?.Capabilities.Count == 0)
             {
-                <h4>Compare this MLX adapter locally</h4>
+                <h4>Compare MLX adapters locally</h4>
                 <p>Use a Qwen2 checkpoint on Apple silicon. This test generates up to 32 tokens per answer on CPU and unloads the model afterward. Your chats and Council choices stay unchanged.</p>
-                <DxMemo @bind-Text="trialPrompt" @bind-Text:after="ResetTrial" BindValueMode="BindValueMode.OnInput"
+                @if (AdditionalAdapters is { Count: > 0 } options)
+                {
+                    <DxFormLayout CssClass="learning-exchange-fields">
+                        <DxFormLayoutItem Caption="Second MLX adapter (optional)" ColSpanMd="12">
+                            <DxComboBox Data="@options" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Id)"
+                                        @bind-Value="secondPackage" @bind-Value:after="EditTrial" Enabled="@(!busy)"
+                                        ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto"
+                                        NullText="Use the first adapter alone" />
+                        </DxFormLayoutItem>
+                    </DxFormLayout>
+                    <p>Pair different weights for the same layers and projections. Clear the second selection to test only the first.</p>
+                }
+                <DxMemo @bind-Text="trialPrompt" @bind-Text:after="EditTrial" BindValueMode="BindValueMode.OnInput"
                         NullText="Local test prompt" MaxLength="1024" ReadOnly="@busy" />
                 <DxButton Text="Review prompt tokens" Click="@(() => RunTrialAsync(false))"
                           Enabled="@(!busy && !string.IsNullOrWhiteSpace(trialPrompt))" />
                 @if (trialReview is { } reviewed)
                 {
+                    <ol>
+                        @foreach (var layer in new[] { reviewed.First, reviewed.Second }.OfType<MlxExchangeTrial.Adapter>())
+                        {
+                            <li>
+                                <p>@layer.Author · @layer.License · @layer.Origin</p>
+                                <p>Rank @layer.Rank · Scale @layer.Scale · Package <code>@layer.Id</code></p>
+                                <p>Weights SHA-256 <code>@layer.WeightsSha256</code></p>
+                            </li>
+                        }
+                    </ol>
                     <p>@reviewed.TokenCount prompt tokens · <code>@reviewed.TokenSignature</code></p>
-                    <DxCheckBox @bind-Checked="trialConsent" Enabled="@(!busy)">I approve one comparison with this prompt and adapter.</DxCheckBox>
+                    <DxCheckBox @bind-Checked="trialConsent" Enabled="@(!busy)">I approve one comparison with this prompt and the listed adapters.</DxCheckBox>
                     <DxButton Text="Compare once" Click="@(() => RunTrialAsync(true))" Enabled="@(!busy && trialConsent)" />
                 }
                 @if (trialCancellation is not null)
@@ -183,7 +205,7 @@
                 {
                     <h5>Base model</h5>
                     <p>@(answers.Original.Length == 0 ? "(No text)" : answers.Original)</p>
-                    <h5>With selected adapter</h5>
+                    <h5>@(secondPackage is null ? "With selected adapter" : "With both adapters")</h5>
                     <p>@(answers.WithAdapter.Length == 0 ? "(No text)" : answers.WithAdapter)</p>
                 }
             }
@@ -218,7 +240,7 @@
 </details>
 
 @code {
-    private sealed record Choice(string Id, string Label, bool RequiresTextReview = false);
+    private sealed record Choice(string Id, string Label, bool RequiresTextReview = false, string? Format = null);
     private readonly CancellationTokenSource lifetime = new();
     private readonly List<string> layers = [];
     private readonly string[] formats = ["manifest", "sd-unet", "instruct-pix2pix", "cogvideo", "mlx", "peft", "examples"];
@@ -288,7 +310,7 @@
         library = view.Items.Select(item => new Choice(item.Id,
             $"{item.Format} · {item.Author} · {item.Id[..12]}" +
             (item.Parent is { } previous ? $" · parent {previous[..12]}" : "") +
-            (item.RequiresTextReview ? " · review templates" : ""), item.RequiresTextReview)).ToList();
+            (item.RequiresTextReview ? " · review templates" : ""), item.RequiresTextReview, item.Format)).ToList();
         libraryStatus = (library.Count == 1 ? "1 matching manifest." : $"{library.Count} matching manifests.") +
             " Review checks the package files before use." + (view.Unreadable switch
             {
@@ -404,6 +426,9 @@
         if (result.Succeeded) artifact = result.ArtifactUrl;
     });
 
+    private IReadOnlyList<Choice> AdditionalAdapters => library.Where(option =>
+        option.Format == "mlx" && !option.RequiresTextReview && option.Id != review?.Id).ToArray();
+    private string? secondPackage;
     private string trialPrompt = "";
     private bool trialConsent;
     private MlxExchangeTrial.Review? trialReview;
@@ -415,6 +440,12 @@
         trialReview = null;
         trialConsent = false;
         comparison = null;
+    }
+
+    private void EditTrial()
+    {
+        ResetTrial();
+        status = "";
     }
 
     private void CancelTrial() => trialCancellation?.Cancel();
@@ -432,7 +463,8 @@
         {
             if (compare)
             {
-                if (previous is null || previous.Package != item.Id || previous.Installation != modelId)
+                if (previous is null || previous.Package != item.Id || previous.Installation != modelId ||
+                    previous.Second?.Id != secondPackage)
                     throw new InvalidOperationException("Review this selection first.");
                 status = "Comparing locally…";
                 comparison = await Trial.CompareAsync(previous, trialPrompt, confirmed, cancel.Token);
@@ -441,8 +473,10 @@
             else
             {
                 status = "Checking the local tokenizer…";
-                trialReview = await Trial.ReviewAsync(modelId, item.Id, trialPrompt, cancel.Token);
-                status = "Check your prompt and the selected package before confirming.";
+                trialReview = secondPackage is null
+                    ? await Trial.ReviewAsync(modelId, item.Id, trialPrompt, cancel.Token)
+                    : await Trial.ReviewPairAsync(modelId, item.Id, secondPackage, trialPrompt, cancel.Token);
+                status = "Check your prompt, adapter settings and package identities before confirming.";
             }
         }
         catch (OperationCanceledException)
@@ -454,7 +488,9 @@
         {
             ResetTrial();
             Logger.LogWarning("Local MLX comparison failed with {ExceptionType}.", exception.GetType().Name);
-            status = "Check the managed MLX environment, Qwen2 files and selected package. Use a prompt of up to 512 tokens, then review again.";
+            status = secondPackage is null
+                ? "Check the managed MLX environment, Qwen2 files and selected package. Use a prompt of up to 512 tokens, then review again."
+                : "Check both MLX packages against the same unquantized Qwen2 model. Use matching targets, a combined rank up to 1024 and a prompt of up to 512 tokens.";
         }
         finally { trialCancellation = null; }
     });
@@ -463,6 +499,7 @@
     {
         ResetTrial();
         trialPrompt = "";
+        secondPackage = null;
         review = null;
         split = null;
         preparedFolder = null;

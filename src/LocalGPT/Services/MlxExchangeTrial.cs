@@ -15,11 +15,21 @@ namespace LocalGPT.Services;
 public sealed class MlxExchangeTrial(LearningExchange library, ILocalAiRuntimeService runtime,
     PythonTaskOrchestrationService jobs, IWebHostEnvironment environment, IPlatformRuntimeService platform)
 {
+    /// <summary>Identity, provenance and inference settings for one selected layer.</summary>
+    public sealed record Adapter(string Id, string WeightsSha256, int Rank, double Scale,
+        string Author, string License, string Origin);
+
     /// <summary>Identity of the local choice and its tokenized prompt, with no prompt contents.</summary>
     public sealed record Review(string Installation, string Package, string Checkpoint, string PromptHash,
-        string TokenSignature, int TokenCount);
+        string TokenSignature, int TokenCount)
+    {
+        /// <summary>First reviewed adapter.</summary>
+        public Adapter? First { get; init; }
+        /// <summary>Optional second adapter applied together with the first.</summary>
+        public Adapter? Second { get; init; }
+    }
 
-    /// <summary>Plain text from the base and from the same model with one reviewed adapter.</summary>
+    /// <summary>Plain text from the base and from the same model with the reviewed selection.</summary>
     public sealed record Comparison(string Original, string WithAdapter);
 
     private sealed record Receipt(string Signature, int Count, string? Original, string? WithAdapter);
@@ -35,18 +45,29 @@ public sealed class MlxExchangeTrial(LearningExchange library, ILocalAiRuntimeSe
 
     /// <summary>Reviews the exact prompt and selected package without generating an answer.</summary>
     public async Task<Review> ReviewAsync(string installation, string package, string prompt, CancellationToken token = default)
-        => (await RunAsync(installation, package, prompt, null, token)).Review;
+        => (await RunAsync(installation, package, null, prompt, null, token)).Review;
+
+    /// <summary>Reviews two compatible local adapters in the order selected, without generating an answer.</summary>
+    public async Task<Review> ReviewPairAsync(string installation, string package, string secondPackage, string prompt,
+        CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(secondPackage);
+        return (await RunAsync(installation, package, secondPackage, prompt, null, token)).Review;
+    }
 
     /// <summary>Runs a confirmed one-shot comparison after revalidating the selection and input.</summary>
     public async Task<Comparison> CompareAsync(Review reviewed, string prompt, bool confirmed, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(reviewed);
         if (!confirmed) throw new InvalidOperationException("Confirm this local comparison first.");
-        return (await RunAsync(reviewed.Installation, reviewed.Package, prompt, reviewed, token)).Result
+        return (await RunAsync(reviewed.Installation, reviewed.Package, reviewed.Second?.Id, prompt, reviewed, token)).Result
             ?? throw new InvalidDataException("The worker returned no comparison.");
     }
 
-    private Task<(Review Review, Comparison? Result)> RunAsync(string installation, string package, string prompt,
+    private Adapter Describe(LearningExchange.MlxLayer layer) => new(layer.Id, layer.Files[1].Sha256,
+        layer.Settings.Parameters.Rank, layer.Settings.Parameters.Scale, layer.Origin.Author, layer.Origin.License, layer.Origin.Origin);
+
+    private Task<(Review Review, Comparison? Result)> RunAsync(string installation, string package, string? secondPackage, string prompt,
         Review? reviewed, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -61,14 +82,18 @@ public sealed class MlxExchangeTrial(LearningExchange library, ILocalAiRuntimeSe
         return jobs.RunMlxTrialAsync<(Review, Comparison?)>(reviewed is not null, async admitted =>
         {
             // Resolve after admission so an archived package or changed registration cannot survive the queue.
-            using var lease = library.HoldPackage(package);
+            string[] ids = secondPackage is null ? [package] : [package, secondPackage];
+            using var lease = library.HoldLayers(ids);
             var model = runtime.GetInstalledModels().Single(m => m.InstallationId == installation);
-            var source = await library.ResolveMlxAsync(model, package, admitted).ConfigureAwait(false);
-            if (reviewed is not null && reviewed.Checkpoint != source.Checkpoint)
-                throw new InvalidDataException("The checkpoint changed after review.");
+            var source = await library.ResolveMlxAsync(model, ids, admitted).ConfigureAwait(false);
+            var first = Describe(source.Layers[0]);
+            var second = source.Layers.Length == 2 ? Describe(source.Layers[1]) : null;
+            if (reviewed is not null && (reviewed.Checkpoint != source.Checkpoint ||
+                reviewed.First != first || reviewed.Second != second))
+                throw new InvalidDataException("The checkpoint or adapter selection changed after review.");
             var request = JsonSerializer.SerializeToElement(new
             {
-                package, source, prompt, expected = reviewed?.TokenSignature, count = reviewed?.TokenCount
+                installation, source, prompt, expected = reviewed?.TokenSignature, count = reviewed?.TokenCount
             }, json);
             var process = await jobs.InvokeMlxWorkerAsync(runtime.GetManagedPythonExecutable(), environment,
                 request, admitted).ConfigureAwait(false);
@@ -78,7 +103,10 @@ public sealed class MlxExchangeTrial(LearningExchange library, ILocalAiRuntimeSe
             if (result is not { Signature.Length: 64, Count: > 0 and <= 512 } ||
                 !result.Signature.All(char.IsAsciiHexDigitUpper))
                 throw new InvalidDataException("Missing MLX prompt receipt.");
-            var current = new Review(installation, package, source.Checkpoint, hash, result.Signature, result.Count);
+            var current = new Review(installation, package, source.Checkpoint, hash, result.Signature, result.Count)
+            {
+                First = first, Second = second
+            };
             if (reviewed is null && result is { Original: null, WithAdapter: null }) return (current, null);
             if (reviewed != current || result is not { Original.Length: <= 512, WithAdapter.Length: <= 512 })
                 throw new InvalidDataException("Review the changed tokenizer or adapter selection.");

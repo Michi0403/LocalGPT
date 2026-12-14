@@ -42,6 +42,26 @@ public sealed class SyntheticMlxExchange(string scratch)
         return preview.Id;
     }
 
+    public async Task<string> ImportSecondAsync(string folder)
+    {
+        var source = new DirectoryInfo(folder);
+        if (!source.Exists || source.LinkTarget is not null || source.Name.Length != 64 || !source.Name.All(char.IsAsciiHexDigitUpper))
+            throw new InvalidDataException("Expected a second generated MLX recipient package.");
+        var inbox = Directory.CreateDirectory(Path.Combine(scratch, "LearningExchange", "incoming", "second"));
+        foreach (var name in new[] { "manifest.json", "adapter_config.json", "adapters.safetensors" })
+        {
+            var part = new FileInfo(Path.Combine(source.FullName, name));
+            if (part.LinkTarget is not null || part.Length > 65536) throw new InvalidDataException("Expected a tiny fixture.");
+            part.CopyTo(Path.Combine(inbox.FullName, name));
+        }
+        var library = new LearningExchange(new TestPaths(scratch));
+        var review = await library.PreviewAsync(model, "second", LearningExchange.Operation.Import, null, default);
+        if (review.Id != source.Name || review.Package is not { Schema: 2, Source.Format: "mlx", Source.License: "test-only" })
+            throw new InvalidDataException("Unexpected MLX fixture.");
+        await library.CommitAsync(model, review, true, false, default);
+        return review.Id;
+    }
+
     public async Task SetArchivedAsync(string id, bool archived)
     {
         var library = new LearningExchange(new TestPaths(scratch));
