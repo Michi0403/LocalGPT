@@ -1,3 +1,9 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][ValidateRange(1,65535)][int]$FixturePort)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$driver = @'
 // Run against an isolated public-site fixture with playwright-core and Microsoft Edge.
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
@@ -92,3 +98,6 @@ async function check() {
 }
 
 check().catch(error => { console.error(error); process.exitCode = 1; });
+'@
+$driver | & node --input-type=commonjs - $FixturePort
+if ($LASTEXITCODE -ne 0) { throw 'Public site scrollbar regression.' }
