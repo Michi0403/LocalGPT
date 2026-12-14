@@ -40,9 +40,9 @@
     @* The DevExpress preload module registers with Blazor. The read-only site has no interactive circuits. *@
     <script src="/_framework/blazor.web.js" autostart="false"></script>
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
-    <link rel="stylesheet" href="/site.css?v=1.4.7" />
-    <link rel="stylesheet" href="/sky.css?v=1.4.7" />
-    <script type="module" src="/site.js?v=1.4.7"></script>
+    <link rel="stylesheet" href="/site.css?v=1.4.8" />
+    <link rel="stylesheet" href="/sky.css?v=1.4.8" />
+    <script type="module" src="/site.js?v=1.4.8"></script>
 </head>
 <body>
     <a class="skip" href="@(currentPage + "#content")">Skip to content</a>
@@ -150,14 +150,19 @@
                     <ellipse cx="180" cy="165" rx="165" ry="80" transform="rotate(32 180 165)" />
                     <circle cx="180" cy="165" r="141" stroke-dasharray="3 7" />
                 </g>
-                <g transform="rotate(14 180 165)">
+                <g class="peanut-body"><g transform="rotate(14 180 165)">
                     <path fill="#fcb072" d="M108 153Q106 251 180 267Q254 251 252 153Z" />
                     <path fill="none" stroke="#85d4b8" stroke-linecap="round" stroke-width="12" d="M180 104Q176 66 204 58" />
                     <path fill="#85d4b8" d="M177 86Q129 92 126 47Q170 47 177 86" />
                     <path fill="#e1c4ff" d="M95 158Q89 147 99 135Q106 90 180 90Q254 90 261 135Q271 147 265 158Q180 180 95 158" />
-                    <path stroke="#413751" stroke-width="6" stroke-linecap="round" fill="none" d="M149 192v7m62-7v7m-42 9q11 13 22 0" />
+                    <path stroke="#413751" stroke-width="6" stroke-linecap="round" fill="none" d="M149 192v7m62-7v7" />
+                    <path class="peanut-smile" stroke="#413751" stroke-width="6" stroke-linecap="round" fill="none" d="M169 208q11 13 22 0" />
+                    <g class="peanut-mouth">
+                        <path d="M167 208Q180 213 193 208C193 233 167 233 167 208Z" fill="#413751" stroke="#413751" stroke-width="3" stroke-linejoin="round" />
+                        <path d="M173 222Q179 215 187 222Q180 229 173 222Z" fill="#ffadbe" />
+                    </g>
                     <path stroke="#b085dc" stroke-width="4" stroke-linecap="round" fill="none" d="M126 136l12-12m17 18 20-20m13 19 18-18m10 17 10-10" />
-                </g>
+                </g></g>
                 <circle cx="67" cy="78" r="12" fill="#85d4b8"/><circle cx="310" cy="238" r="8" fill="#fcb072"/>
                 <circle cx="61" cy="252" r="7" fill="#e1c4ff"/><path d="M292 50l6 19 19 6-19 6-6 19-6-19-19-6 19-6z" fill="#ffdf94" />
                 }

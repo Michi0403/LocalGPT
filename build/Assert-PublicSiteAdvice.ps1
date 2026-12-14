@@ -24,7 +24,13 @@ for (const layer of ["bloom", "void", "rim"]) {
 assert.doesNotMatch(marks, /NaN|undefined/);
 assert.match(readFileSync("site.js", "utf8"), /kawaiiTearMarks\(claws\)/);
 const source = readFileSync("peanut.js").toString("base64");
-const {advice, suggestedField} = await import("data:text/javascript;base64," + source);
+const {advice, suggestedField, wordCues} = await import("data:text/javascript;base64," + source);
+const cues = wordCues("Try qwen2.5:7b, then 10/10. Ready?");
+assert.deepEqual(cues.map(c => c.word), ["Try", "qwen2.5:7b,", "then", "10/10.", "Ready?"]);
+assert.equal(cues[0].start, 0);
+assert.deepEqual(wordCues("  "), []);
+assert.ok(cues.every((c, i) => c.pitch > 0 && c.duration > .1 && (!i || c.start >= cues[i-1].start + cues[i-1].duration)));
+assert.ok(cues[4].start - cues[3].start > cues[2].start - cues[1].start);
 const {models, roles} = JSON.parse(readFileSync("council-results.json", "utf8"));
 const fields = roles.map((role, index) => ({...role, index}));
 const row = {model:"example", platform:"Mac", scores:[null,[10,10,9,0],[10,0,0,2],[10,4,4,0]]};

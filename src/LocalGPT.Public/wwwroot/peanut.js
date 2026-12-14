@@ -34,6 +34,17 @@ export function suggestedField(row, columns) {
     return columns.reduce((weakest, field) => rank(field) < rank(weakest) ? field : weakest);
 }
 
+// A single score drives the voice, the word highlight and the mascot's expression.
+export function wordCues(text) {
+    let time = 0;
+    return (text.match(/\S+/gu) ?? []).map(word => {
+        const start = time;
+        const duration = .14 + Math.min(word.length, 12) * .007;
+        time += duration + (/[.!?]$/.test(word) ? .135 : /[,;:]$/.test(word) ? .055 : 0);
+        return {word, start, duration, pitch: 205 + (word.length * 37) % 115};
+    });
+}
+
 export function createPeanut() {
     const panel = document.getElementById('peanut');
     const face = document.querySelector('.hero .mascot').cloneNode(true);
@@ -42,12 +53,15 @@ export function createPeanut() {
     const task = document.getElementById('peanut-task');
     const message = document.getElementById('peanut-tip');
     const switches = document.querySelectorAll('.peanut-voice');
-    let enabled = true, audio, bus, timer, talking;
+    let enabled = true, audio, bus, timer, frame, highlighted, session = 0;
     try { enabled = localStorage.getItem('product-voice') !== 'off'; } catch { /* Tab only. */ }
 
     function stopVoice() {
-        clearTimeout(talking);
-        panel.classList.remove('talking');
+        ++session;
+        cancelAnimationFrame(frame);
+        highlighted?.classList.remove('spoken');
+        highlighted = null;
+        panel.classList.remove('talking', 'accent', 'voicing');
         bus?.disconnect();
         bus = null;
     }
@@ -65,39 +79,69 @@ export function createPeanut() {
         try { localStorage.setItem('product-voice', enabled ? 'on' : 'off'); } catch { /* Tab only. */ }
     });
 
-    // One short, pitched vowel per word, generated locally after an intentional drag.
-    async function chatter(text) {
-        if (!enabled || !window.AudioContext) return;
+    async function chatter(cues) {
+        const id = session;
+        let start;
         try {
-            audio ??= new AudioContext();
-            const output = bus = audio.createGain();
-            if (audio.state === 'suspended') await audio.resume();
-            if (bus !== output || audio.state !== 'running') return;
-            output.gain.value = .055;
-            output.connect(audio.destination);
-            let t = audio.currentTime + .02;
-            for (const word of text.split(/\s+/)) {
-                const voice = audio.createOscillator(), envelope = audio.createGain();
-                const vowel = audio.createBiquadFilter();
-                voice.type = 'triangle';
-                const pitch = 205 + (word.length * 37) % 115;
-                voice.frequency.setValueAtTime(pitch * .73, t);
-                voice.frequency.linearRampToValueAtTime(pitch, t + .025);
-                voice.frequency.exponentialRampToValueAtTime(pitch * .8, t + .085);
-                vowel.type = 'peaking';
-                vowel.frequency.value = pitch * 3;
-                vowel.gain.value = 12;
-                envelope.gain.setValueAtTime(0, t);
-                envelope.gain.linearRampToValueAtTime(1, t + .014);
-                envelope.gain.linearRampToValueAtTime(0, t + .092);
-                voice.connect(vowel).connect(envelope).connect(output);
-                voice.start(t);
-                voice.stop(t + .095);
-                t += /[.!?]$/.test(word) ? .22 : .115;
+            if (enabled && window.AudioContext) {
+                audio ??= new AudioContext();
+                if (audio.state === 'suspended')
+                    await Promise.race([audio.resume(), new Promise(resolve => setTimeout(resolve, 300))]);
+                if (session !== id) return;
+                if (audio.state === 'running') {
+                    bus = audio.createGain();
+                    bus.gain.value = .055;
+                    bus.connect(audio.destination);
+                    start = audio.currentTime + .04;
+                    for (const cue of cues) vowel(cue.pitch, start + cue.start);
+                }
             }
-            panel.classList.add('talking');
-            talking = setTimeout(stopVoice, (t - audio.currentTime) * 1000);
-        } catch { stopVoice(); } // Audio policies must never prevent the text appearing.
+        } catch {
+            if (session !== id) return;
+            bus?.disconnect();
+            bus = null;
+            start = undefined;
+        }
+        const silentStart = performance.now();
+        let index = -1;
+        panel.classList.add('talking');
+        function advance(now) {
+            if (id !== session) return;
+            const elapsed = start === undefined ? (now - silentStart) / 1000 : audio.currentTime - start;
+            while (index + 1 < cues.length && cues[index + 1].start <= elapsed) index++;
+            if (index >= 0) {
+                const cue = cues[index], age = elapsed - cue.start;
+                if (age >= cue.duration && index === cues.length - 1) return stopVoice();
+                const current = age < cue.duration ? message.children[index] : null;
+                if (highlighted !== current) {
+                    highlighted?.classList.remove('spoken');
+                    current?.classList.add('spoken');
+                    highlighted = current;
+                    panel.classList.toggle('accent', index % 2 === 0);
+                }
+                panel.classList.toggle('voicing', age < .098);
+            }
+            frame = requestAnimationFrame(advance);
+        }
+        frame = requestAnimationFrame(advance);
+    }
+
+    function vowel(pitch, t) {
+        const voice = audio.createOscillator(), envelope = audio.createGain();
+        const filter = audio.createBiquadFilter();
+        voice.type = 'triangle';
+        voice.frequency.setValueAtTime(pitch * .73, t);
+        voice.frequency.linearRampToValueAtTime(pitch, t + .025);
+        voice.frequency.exponentialRampToValueAtTime(pitch * .8, t + .085);
+        filter.type = 'peaking';
+        filter.frequency.value = pitch * 3;
+        filter.gain.value = 12;
+        envelope.gain.setValueAtTime(0, t);
+        envelope.gain.linearRampToValueAtTime(1, t + .014);
+        envelope.gain.linearRampToValueAtTime(0, t + .092);
+        voice.connect(filter).connect(envelope).connect(bus);
+        voice.start(t);
+        voice.stop(t + .095);
     }
     function dismiss() {
         clearTimeout(timer);
@@ -118,11 +162,20 @@ export function createPeanut() {
     function show(row, field, text, y, speak) {
         stopVoice();
         task.textContent = row.model + ' · ' + row.platform + ' · ' + field.description;
-        message.textContent = text;
+        const cues = wordCues(text);
+        // Keep the entire sentence available to assistive technology even before playback.
+        const words = document.createDocumentFragment();
+        for (const cue of cues) {
+            if (words.childNodes.length) words.append(' ');
+            const span = document.createElement('span');
+            span.textContent = cue.word;
+            words.append(span);
+        }
+        message.replaceChildren(words);
         panel.classList.toggle('above', y > innerHeight / 2);
         panel.hidden = false;
         expire();
-        if (speak) void chatter(text);
+        if (speak && cues.length) void chatter(cues);
     }
     return {show, dismiss};
 }

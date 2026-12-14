@@ -132,11 +132,19 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .peanut-bar{margin-bottom:.55rem;color:var(--mint)}
 .peanut-bar strong{margin-right:auto;letter-spacing:.04em}
 #peanut-close{font-size:1.35rem;line-height:1}
-#peanut-tip{margin:.4em 0 0;color:var(--ink)}
+#peanut-tip{margin:.4em 0 0;color:var(--ink);line-height:1.55}
+#peanut-tip .spoken{color:var(--gold);background:color-mix(in srgb,var(--gold) 13%,transparent);
+  box-shadow:0 0 0 .11em color-mix(in srgb,var(--gold) 13%,transparent);border-radius:.23em;
+  text-decoration:underline;text-underline-offset:.16em;text-decoration-thickness:.12em;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone}
+.peanut-mouth{display:none}
 @media(prefers-reduced-motion:no-preference){
-  [data-effects=on] .talking .peanut-face{animation:chatter .23s ease-in-out infinite alternate}
+  [data-effects=on] .peanut-face .peanut-body{transform-origin:50% 77%;transition:transform 85ms ease-out}
+  [data-effects=on] .voicing .peanut-body{transform:translateY(-2.2%) rotate(3deg)}
+  [data-effects=on] .voicing.accent .peanut-body{transform:translateY(-3.2%) rotate(-3deg)}
+  [data-effects=on] .voicing .peanut-mouth{display:inline}
+  [data-effects=on] .voicing .peanut-smile{display:none}
 }
-@keyframes chatter{from{transform:rotate(-6deg)}to{transform:translateY(-.3rem) rotate(4deg)}}
 @media(max-width:520px){
   #peanut{right:.45rem;width:calc(100% - .9rem);font-size:.89rem;--face-size:3.75rem}
   .peanut-bubble{padding:.66rem}
