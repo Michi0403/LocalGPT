@@ -13,4 +13,4 @@ Touch playback now uses an in-memory mono WAV and a media element started direct
 - Edge dispatched touch drags across a model and over scores in free mode. Independent horizontal and vertical swipes moved the grid. A vertical swipe left no scratch or advice panel.
 - The Council advice tests covered 160 configurations and 35 roles. The ASP.NET tests passed for rendering, documentation, download integrity, range requests, read-only routes, deployment approvals and rollback. The two verified public documentation archives contain 2,242 LocalGPT and 950 PublisherStudio files.
 
-These are isolated browser tests on macOS. A physical iPhone speaker, a specific iOS version and native Windows behavior still need device confirmation.
+After HTTPS deployment the owner confirmed that the update worked on their iPhone. The automated checks ran on macOS. The iOS version was unspecified and native Windows behavior remains unverified.

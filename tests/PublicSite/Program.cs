@@ -85,6 +85,14 @@ try
     var fixtureSource = "https://github.com/Michi0403/LocalGPT/releases/download/v1/";
     var directPath = $"/downloads/{hash}/mirror.zip/file";
     var items = content["downloads"]!.AsArray();
+    var version = content["changes"]![0]!["version"]!.GetValue<string>();
+    foreach (var name in new[] { "winx64.zip", "setupwinx64.zip", "winx86.zip", "winarm64.zip", "setupwinarm64.zip" })
+    {
+        var tag = name == "setupwinarm64.zip" ? "0.0.0" : version;
+        items.Add(new { name, label = name, bytes = data.Length, sha256 = hash,
+            mirror = $"https://github.com/Michi0403/LocalGPT/releases/download/v{tag}/{name}" });
+        await File.WriteAllBytesAsync(Path.Combine(cache.FullName, $"{hash}-{name}"), data);
+    }
     foreach (var name in new[] { "mirror.zip", "corrupt.zip" })
     {
         items.Add(new { name, label = name, bytes = data.Length, sha256 = hash, mirror = fixtureSource + name });
@@ -125,6 +133,20 @@ try
             using var mirrorHead = await client.SendAsync(new(HttpMethod.Head, directPath));
             Require(mirrorHead.StatusCode == HttpStatusCode.OK && mirrorHead.Content.Headers.ContentLength == data.Length &&
                 mirrorHead.Headers.ETag?.Tag == $"\"{hash}\"", "Incorrect mirror metadata.");
+            foreach (var name in new[] { "winx64.zip", "setupwinx64.zip" })
+            {
+                using var windowsResponse = await client.GetAsync($"/downloads/windows/{name}/file");
+                Require(windowsResponse.StatusCode == HttpStatusCode.OK && windowsResponse.Headers.ETag?.Tag == mirrorHead.Headers.ETag?.Tag &&
+                    windowsResponse.Headers.CacheControl?.NoStore == true && (await windowsResponse.Content.ReadAsByteArrayAsync()).SequenceEqual(data),
+                    "The matching Windows pair must come from verified local bytes.");
+            }
+            foreach (var name in new[] { "winx86.zip", "winarm64.zip", "setupwinarm64.zip" })
+                Require((await client.GetAsync($"/downloads/windows/{name}/file")).StatusCode == HttpStatusCode.ServiceUnavailable,
+                    "Refuse a missing or cross-release Windows pair.");
+            Require((await client.GetAsync("/downloads/windows/mirror.zip/file")).StatusCode == HttpStatusCode.NotFound,
+                "The installer route must not expose other files.");
+            Require((await client.GetAsync("/publisherstudio/downloads/windows/winx64.zip/file")).StatusCode == HttpStatusCode.ServiceUnavailable,
+                "The installer route must not cross product boundaries.");
             using var resume = new HttpRequestMessage(HttpMethod.Get, directPath);
             resume.Headers.Range = new(2, null);
             using var partial = await client.SendAsync(resume);

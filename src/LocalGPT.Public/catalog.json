@@ -37,22 +37,43 @@
   ],
   "downloads": [
     {
+      "name": "setupwinx64.zip",
+      "label": "Windows setup · x64 · 8.6.7",
+      "bytes": 33379004,
+      "sha256": "b8129dd7228e29e5d2098f221122deb05063658dd668b31f20c0dfcecb95afe8",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.6.7/setupwinx64.zip"
+    },
+    {
+      "name": "setupwinarm64.zip",
+      "label": "Windows setup · ARM64 · 8.6.7",
+      "bytes": 31859671,
+      "sha256": "c0e353344ba78ac3ff1e92169c4458646b9ffad608d4a860b53341970d3fde2f",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.6.7/setupwinarm64.zip"
+    },
+    {
+      "name": "setupwinx86.zip",
+      "label": "Windows setup · x86 · 8.6.7",
+      "bytes": 31053201,
+      "sha256": "71e7cb8df33590068321f72025f15157028a99e1f6577c8d9ccd17882f2d111c",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.6.7/setupwinx86.zip"
+    },
+    {
       "name": "winx64.zip",
-      "label": "Windows · x64 · 8.6.7",
+      "label": "Windows app · x64 · 8.6.7",
       "bytes": 560824086,
       "sha256": "ef54b4bd07c989ad157f9de9c27be38088e7ce306642c72e26ea93592e5ebcb4",
       "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.6.7/winx64.zip"
     },
     {
       "name": "winarm64.zip",
-      "label": "Windows · ARM64 · 8.6.7",
+      "label": "Windows app · ARM64 · 8.6.7",
       "bytes": 551549259,
       "sha256": "f43a0beb9e4d94d22dc73b7901782a24e4e3e5bd3ebc39bcf6972b3db84bd4e7",
       "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.6.7/winarm64.zip"
     },
     {
       "name": "winx86.zip",
-      "label": "Windows · x86 · 8.6.7",
+      "label": "Windows app · x86 · 8.6.7",
       "bytes": 301463387,
       "sha256": "1320badca0e10a6c81dfea6299f33c808d703f9a3f4d738a7b23effb5a3f19bc",
       "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.6.7/winx86.zip"

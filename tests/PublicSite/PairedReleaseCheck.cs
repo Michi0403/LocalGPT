@@ -120,6 +120,13 @@ internal sealed class PairedReleaseCheck
                 if (head.StatusCode != HttpStatusCode.OK || head.Content.Headers.ContentLength != bytes ||
                     head.Headers.ETag?.Tag != $"\"{digest}\"")
                     throw new InvalidDataException($"Incorrect mirror headers for {name}.");
+                if (name.StartsWith("win", StringComparison.Ordinal) || name.StartsWith("setupwin", StringComparison.Ordinal))
+                {
+                    using var alias = await client.SendAsync(new(HttpMethod.Head, $"{prefix}/downloads/windows/{name}/file"));
+                    if (alias.StatusCode != HttpStatusCode.OK || alias.Content.Headers.ContentLength != bytes ||
+                        alias.Headers.ETag?.Tag != head.Headers.ETag?.Tag || alias.Headers.CacheControl?.NoStore != true)
+                        throw new InvalidDataException($"Incorrect Windows setup endpoint for {name}.");
+                }
                 using var request = new HttpRequestMessage(HttpMethod.Get, direct);
                 request.Headers.Range = new(bytes - 1, bytes - 1);
                 using var end = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);

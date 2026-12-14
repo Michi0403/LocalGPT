@@ -219,7 +219,13 @@ internal static class Program
         if (TryStartDetachedSetup(args))
             return 0;
         Console.WriteLine($"Your args to string {ArgsToString(args)}");
-        var options = CliOptions.Parse(args);
+        CliOptions options;
+        try { options = CliOptions.Parse(args); }
+        catch (ArgumentException error)
+        {
+            Console.Error.WriteLine(error.Message);
+            return 1;
+        }
         if(args.Length<=0)
         {
             Console.WriteLine($"args were initially empty !");
@@ -702,10 +708,14 @@ internal static class Program
             var zipPath = options.LocalGptZipPath ?? Path.Combine(Environment.CurrentDirectory, LocalGptZipName);
             var setupZipPath = options.LocalGptSetupZipPath ?? Path.Combine(Environment.CurrentDirectory, LocalGptSetupZipName);
 
-            await EnsureLocalGptReleaseAssetAsync(zipPath, options.LocalGptZipPath, applicationAsset, false, options, logger)
-                .ConfigureAwait(false);
-            await EnsureLocalGptReleaseAssetAsync(setupZipPath, options.LocalGptSetupZipPath, setupAsset, true, options, logger)
-                .ConfigureAwait(false);
+            using var releases = new WindowsReleaseDownloads(logger, SetupOperatorConsole.CancellationToken);
+            (zipPath, setupZipPath) = await releases.AcquireAsync(
+                options.ReleaseSource, applicationAsset, setupAsset, zipPath, setupZipPath,
+                options.LocalGptZipPath is not null, options.LocalGptSetupZipPath is not null,
+                setup => EnsureLocalGptReleaseAssetAsync(
+                    setup ? setupZipPath : zipPath,
+                    setup ? options.LocalGptSetupZipPath : options.LocalGptZipPath,
+                    setup ? setupAsset : applicationAsset, setup, options, logger)).ConfigureAwait(false);
 
             var applicationExecutable = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "LocalGPT.exe" : "LocalGPT";
             var setupExecutable = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "LocalGPTInstallerConsole.exe" : "LocalGPTInstallerConsole";
@@ -719,6 +729,7 @@ internal static class Program
             if (string.IsNullOrWhiteSpace(localAppData))
                 throw new InvalidOperationException("LOCALAPPDATA could not be resolved.");
             var targetPath = Path.Combine(localAppData, "LocalGPT");
+            releases.CheckInstalledVersion(targetPath, runtimeRoot);
             if (options.ForceDelete)
                 DeleteIfExists(targetPath, logger);
             Directory.CreateDirectory(targetPath);
@@ -3018,6 +3029,9 @@ internal sealed record GitHubSourceCacheManifest(
 /// </summary>
 internal sealed class CliOptions
 {
+    /// <summary>Source for Windows application and setup ZIPs. Explicit files take precedence.</summary>
+    public ReleaseSource ReleaseSource { get; private set; } = ReleaseSource.Auto;
+
     /// <summary>
     /// Gets or sets a value indicating whether show help applies to the CLI state.
     /// </summary>
@@ -3147,6 +3161,11 @@ internal sealed class CliOptions
     {
         List<string> argsList = args.ToList();
         var options = new CliOptions();
+        if (argsList.Count == 2 && argsList[0].Equals("--release-source", StringComparison.OrdinalIgnoreCase))
+        {
+            options.ReleaseSource = WindowsReleaseDownloads.Parse(argsList[1]);
+            argsList.Clear();
+        }
         if (argsList.Count == 0)
         {
             argsList.Add("--install-ollama");
@@ -3219,6 +3238,9 @@ internal sealed class CliOptions
                 case "--repo":
                     options.ExtraRepos.Add(NextValue(argsList, ref i, arg));
                     options.SetupLearningBase = true;
+                    break;
+                case "--release-source":
+                    options.ReleaseSource = WindowsReleaseDownloads.Parse(NextValue(argsList, ref i, arg));
                     break;
                 case "--localgpt-zip":
                     options.LocalGptZipPath = NextValue(argsList, ref i, arg);
@@ -3348,6 +3370,7 @@ Options:
   --repo <owner/repo>         Import one user-selected GitHub repository. Can be repeated; nothing in these examples is pulled automatically.
   --learnbase <path>          Learning base target path. Default: C:\learnbaseforlocalgpt.
   --start-localgpt           Start LocalGPT.exe from %LOCALAPPDATA%\LocalGPT.
+  --release-source <mode>   Windows ZIPs: auto (GitHub then website), github or website.
   --localgpt-zip <path>      Use the supplied LocalGPT application ZIP without downloading it.
   --localgpt-setup-zip <path> Use the supplied matching setup ZIP without downloading it.
   --localgpt-exe <path>      Override LocalGPT executable path.
