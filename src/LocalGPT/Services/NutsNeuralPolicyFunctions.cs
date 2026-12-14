@@ -97,7 +97,7 @@ public sealed class NutsNeuralInspectFunction(NutsNeuralPolicyService policies, 
         "recipe":{"type":"object","additionalProperties":false,"required":["hiddenUnits","epochs","learningRate","seed"],"properties":{"hiddenUnits":{"type":"integer"},"epochs":{"type":"integer"},"learningRate":{"type":"number"},"seed":{"type":"integer"}}},
         "dataset":{"type":"array","minItems":3,"maxItems":20000,"items":{"type":"object","additionalProperties":false,"required":["evidenceId","family","validation"],"properties":{"evidenceId":{"type":"string"},"family":{"type":"string"},"validation":{"type":"boolean"}}}}
         }}
-        """);
+        """) { WorkbenchOnly = true };
 
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {

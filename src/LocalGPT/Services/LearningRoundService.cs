@@ -99,7 +99,8 @@ public sealed partial class LearningRoundService(
                 })
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
 
-            var knowledge = await db.CouncilKnowledgeEntries.AsNoTracking()
+            var now = DateTime.UtcNow;
+            var knowledge = await db.KnowledgeWithPublicPassages(now).AsNoTracking()
                 .OrderByDescending(item => item.UpdatedAtUtc)
                 .Take(take)
                 .Select(item => new

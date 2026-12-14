@@ -44,7 +44,8 @@ public sealed partial class MultiModelCouncilService
                     take: runtimePolicy.GetJson<ServiceQueryRuntimeParameters>("ServiceQueryRuntimeParametersJson").KnowledgeMaximum,
                     cancellationToken: cancellationToken).ConfigureAwait(false) : [];
                 var references = entries.Where(entry => entry.IsUserApproved && entry.ReviewStatus == "Current" &&
-                        entry.VerificationStatus == "SourceBacked" && string.IsNullOrWhiteSpace(entry.StalenessReason) &&
+                        (entry.VerificationStatus == "SourceBacked" || (entry.Scope == CouncilKnowledgeEntry.PassageScope &&
+                         entry.VerificationStatus == "UserVerified")) && string.IsNullOrWhiteSpace(entry.StalenessReason) &&
                         (entry.Topic.Contains(".NET", StringComparison.OrdinalIgnoreCase) || entry.Topic.Contains("Blazor", StringComparison.OrdinalIgnoreCase)))
                     .OrderByDescending(entry => entry.Topic.Contains("source map", StringComparison.OrdinalIgnoreCase))
                     .ThenByDescending(entry => entry.LastVerifiedAtUtc).Take(4)

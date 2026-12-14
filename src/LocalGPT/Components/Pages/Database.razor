@@ -9,6 +9,7 @@
 @inject IChatMemoryService ChatMemory
 @inject IApplicationLogReaderService ApplicationLogs
 @inject ICouncilKnowledgeService CouncilKnowledge
+@inject LearnBasePassageService Passages
 @inject ISqliteTableEditorService TableEditor
 @inject ISqliteEditorPreferenceService EditorPreferences
 @inject IKnowledgeRatingService KnowledgeRatings
@@ -73,6 +74,19 @@
                       Click="NewKnowledgeEntry" />
         </div>
 
+        <div class="run-row">
+            <label>LearnBase source, text or file SHA-256
+                <DxTextBox @bind-Text="passageSearch" NullText="All passages" />
+            </label>
+            <DxButton Text="Review passages" Enabled="@(!isBusy)" Click="@(() => ShowKnowledgeAsync(0, passageSearch))" />
+            @if (passagePage >= 0)
+            {
+                <DxButton Text="Previous batch" Enabled="@(!isBusy && passagePage > 0)" Click="@(() => ShowKnowledgeAsync(passagePage - 1, appliedSearch))" />
+                <span aria-live="polite">Batch @(passagePage + 1) · @KnowledgeEntries.Count passages</span>
+                <DxButton Text="Next batch" Enabled="@(!isBusy && morePassages)" Click="@(() => ShowKnowledgeAsync(passagePage + 1, appliedSearch))" />
+                <DxButton Text="Return to notes" Enabled="@(!isBusy)" Click="@(() => ShowKnowledgeAsync(-1, string.Empty))" />
+            }
+        </div>
         <div class="knowledge-layout">
             <div>
                 <DxGrid Data="@KnowledgeEntries"
@@ -357,7 +371,7 @@
                 </fieldset>
 
                 <div class="run-row">
-                    <DxButton Text="Mark Current"
+                    <DxButton Text="@(KnowledgeEdit.Scope == CouncilKnowledgeEntry.PassageScope ? "Verify passage and mark current" : "Mark Current")"
                               RenderStyle="ButtonRenderStyle.Success"
                               RenderStyleMode="ButtonRenderStyleMode.Outline"
                               Enabled="@(!isBusy)"
@@ -594,6 +608,31 @@
     /// </summary>
     /// <value>The knowledge entries value exposed by <see cref="Database"/>.</value>
     List<CouncilKnowledgeEntry> KnowledgeEntries { get; set; } = [];
+    int passagePage = -1;
+    bool morePassages;
+    string passageSearch = string.Empty;
+    string appliedSearch = string.Empty;
+
+    async Task LoadKnowledgeListAsync(int page, string search)
+    {
+        if (page < 0)
+            KnowledgeEntries = CouncilRuntime.SortKnowledgeEntries(await CouncilKnowledge.GetNotesAsync(includeArchived: true, take: 250).ConfigureAwait(true), Logger);
+        else
+            (KnowledgeEntries, morePassages) = await Passages.ReviewPageAsync(search, page).ConfigureAwait(true);
+        appliedSearch = search;
+        passagePage = page;
+    }
+
+    Task ShowKnowledgeAsync(int page, string search) => RunUiActionAsync(async () =>
+    {
+        await LoadKnowledgeListAsync(page, search).ConfigureAwait(true);
+        if (KnowledgeEntries.FirstOrDefault() is { } first)
+        {
+            SelectKnowledgeEntry(first);
+            await RefreshSelectedKnowledgeRelationshipsAsync().ConfigureAwait(true);
+        }
+        else NewKnowledgeEntry();
+    }, nameof(ShowKnowledgeAsync));
     /// <summary>
     /// Gets or sets the selected knowledge entry value that forms part of the database state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -698,7 +737,7 @@
         {
             await RunUiActionAsync(async () =>
      {
-         KnowledgeEntries = CouncilRuntime.SortKnowledgeEntries(await CouncilKnowledge.GetEntriesAsync(includeArchived: true, take: 250).ConfigureAwait(true), Logger);
+         await LoadKnowledgeListAsync(passagePage, appliedSearch).ConfigureAwait(true);
          Tables = (await TableEditor.GetTablesAsync().ConfigureAwait(true)).ToList();
          await LoadRelationshipCatalogsAsync().ConfigureAwait(true);
          SelectedKnowledgeEntry = KnowledgeEntries.FirstOrDefault(entry => entry.Id == SelectedKnowledgeEntry?.Id) ?? KnowledgeEntries.FirstOrDefault();
@@ -790,7 +829,7 @@
             await RunUiActionAsync(async () =>
        {
            KnowledgeEdit = await CouncilKnowledge.SaveEntryAsync(KnowledgeEdit).ConfigureAwait(true);
-           KnowledgeEntries = CouncilRuntime.SortKnowledgeEntries(await CouncilKnowledge.GetEntriesAsync(includeArchived: true, take: 250).ConfigureAwait(true), Logger);
+           await LoadKnowledgeListAsync(KnowledgeEdit.Scope == CouncilKnowledgeEntry.PassageScope ? passagePage : -1, appliedSearch).ConfigureAwait(true);
            SelectedKnowledgeEntry = KnowledgeEntries.FirstOrDefault(entry => entry.Id == KnowledgeEdit.Id);
            if (SelectedKnowledgeEntry is not null)
            {
@@ -828,7 +867,7 @@
                 KnowledgeEdit = Catalog.CouncilKnowledgeEntryNew;
                 KnowledgeRegexRelationships = [];
                 KnowledgeProjectRelationships = [];
-                KnowledgeEntries = CouncilRuntime.SortKnowledgeEntries(await CouncilKnowledge.GetEntriesAsync(includeArchived: true, take: 250).ConfigureAwait(true), Logger);
+                await LoadKnowledgeListAsync(passagePage, appliedSearch).ConfigureAwait(true);
                 await RefreshTablesOnlyAsync(loadSelectedTable: true).ConfigureAwait(true);
                 statusText = "Deleted council knowledge note.";
                 Notifier.ShowSuccess(toastName, "Council knowledge deleted.", "Knowledge deleted");
@@ -924,7 +963,8 @@
                 case "Current":
                     KnowledgeEdit.IsArchived = false;
                     KnowledgeEdit.IsUserApproved = true;
-                    KnowledgeEdit.VerificationStatus = KnowledgeEdit.VerificationStatus == "SourceBacked"
+                    KnowledgeEdit.VerificationStatus = KnowledgeEdit.Scope != CouncilKnowledgeEntry.PassageScope &&
+                        KnowledgeEdit.VerificationStatus == "SourceBacked"
                         ? "SourceBacked"
                         : "UserVerified";
                     KnowledgeEdit.LastVerifiedAtUtc = now;

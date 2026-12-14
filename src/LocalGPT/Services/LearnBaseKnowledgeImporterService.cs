@@ -19,7 +19,9 @@ namespace LocalGPT.Services
     /// <param name="runtimePolicy">Local gpt runtime policy data service dependency used by the learn base knowledge importer workflow to provide the corresponding application capability.</param>
     /// <param name="regexPatterns">Regex pattern service dependency used by the learn base knowledge importer workflow to provide the corresponding application capability.</param>
     /// <param name="packages">ZIP-based document text inspection used when the configured selection permits a package.</param>
+    /// <param name="passages">Indexes selected files as ordinary, unverified Council knowledge.</param>
     public sealed partial class LearnBaseKnowledgeImporterService(
+        LearnBasePassageService passages,
         ICouncilKnowledgeService knowledgeService,
         ILogger<LearnBaseKnowledgeImporterService> logger,
         CouncilRuntimeService councilRuntime,
@@ -64,6 +66,23 @@ namespace LocalGPT.Services
                     return result;
                 }
 
+                if (request.ImportPassages)
+                {
+                    if ((File.GetAttributes(rootPath) & FileAttributes.ReparsePoint) != 0)
+                        throw new InvalidDataException("Choose a regular LearnBase directory.");
+                    var limit = catalog.MaxFiles;
+                    var files = FindSelectedFiles(rootPath, selection, limit == int.MaxValue ? limit : limit + 1, result)
+                        .Select(file => new RemoteKnowledgeImportFile
+                        {
+                            RelativePath = Path.GetRelativePath(rootPath, file.FullName), Length = file.Length, MatchesFilePolicy = true
+                        }).ToArray();
+                    var indexed = await passages.ProcessAsync(rootPath, files, [], rootPath, request.SaveToKnowledge,
+                        null, null, cancellationToken).ConfigureAwait(false);
+                    indexed.FilePolicy = result.FilePolicy;
+                    indexed.Warnings.AddRange(result.Warnings);
+                    if (files.Length == 0) indexed.Warnings.Add("No UTF-8 files matched the selected filters and size limit.");
+                    return indexed;
+                }
                 await knowledgeService.EnsureCreatedAsync(cancellationToken).ConfigureAwait(false);
                 if (request.ImportLearningSourceManifests)
                     await ImportLearningSourceManifestsAsync(rootPath, request, selection, result, cancellationToken).ConfigureAwait(false);
@@ -787,13 +806,15 @@ namespace LocalGPT.Services
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
+                    result.Warnings.Add("One unreadable LearnBase directory was skipped.");
                     logger.LogDebug(ex, "Skipped one unreadable LearnBase directory; path omitted from logs.");
                     continue;
                 }
 
                 foreach (var directory in directories)
                 {
-                    if (!selection.ExcludedDirectoryNames.Contains(Path.GetFileName(directory)))
+                    if (!selection.ExcludedDirectoryNames.Contains(Path.GetFileName(directory)) &&
+                        (File.GetAttributes(directory) & FileAttributes.ReparsePoint) == 0)
                         pending.Push(directory);
                 }
 
@@ -801,7 +822,7 @@ namespace LocalGPT.Services
                 {
                     var relative = Path.GetRelativePath(rootPath, file).Replace('\\', '/');
                     var info = new FileInfo(file);
-                    if (selection.Matches(relative, info.Length))
+                    if ((info.Attributes & FileAttributes.ReparsePoint) == 0 && selection.Matches(relative, info.Length))
                         files.Add(info);
                     if (files.Count >= maximumFiles)
                         break;

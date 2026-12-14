@@ -1935,7 +1935,8 @@ public sealed class ListCouncilKnowledgeFunction(
             var requestedTake = Math.Clamp(parameters.Take, 1, 30);
             var query = (parameters.Query ?? string.Empty).Trim();
             var sourceTake = string.IsNullOrWhiteSpace(query) ? requestedTake : 100;
-            var entries = await knowledge.GetEntriesAsync(parameters.IncludeArchived, sourceTake, cancellationToken).ConfigureAwait(false);
+            // Full documents have a separate, verified global lookup. Project passages need scoped consent.
+            var entries = await knowledge.GetNotesAsync(parameters.IncludeArchived, sourceTake, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(query))
             {
                 entries = entries.Where(entry =>

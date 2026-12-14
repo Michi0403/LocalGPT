@@ -415,7 +415,7 @@ public sealed class LocalGptMcpGatewayAccessor(
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-            var query = db.CouncilKnowledgeEntries.AsNoTracking();
+            var query = db.KnowledgeWithPublicPassages(DateTime.UtcNow).AsNoTracking();
             if (!Options.IncludeArchivedProjects)
                 query = query.Where(item => !item.IsArchived);
             if (!string.IsNullOrWhiteSpace(search))
@@ -468,7 +468,7 @@ public sealed class LocalGptMcpGatewayAccessor(
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-            var row = await db.CouncilKnowledgeEntries.AsNoTracking()
+            var row = await db.KnowledgeWithPublicPassages(DateTime.UtcNow).AsNoTracking()
                 .Where(item => item.Id == knowledgeId && (Options.IncludeArchivedProjects || !item.IsArchived))
                 .Select(item => new
                 {

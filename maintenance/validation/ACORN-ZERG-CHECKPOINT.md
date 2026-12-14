@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 reviewed LearnBase passages
+
+[LocalGPT 8.8.0 · Clumsy Capybara](VALIDATION-20261214-LEARNBASE-PASSAGES.md) preserved both Microsoft articles byte for byte. The operator workbench reported missing prerequisites and reference-assisted Acorn observations. The isolated suites checked GRAFT holdouts, review and delivery controls. Site 1.4.7 at `a9e8b6ad` restored the DocFX glow and passed all 14 live file checks.
+
+At 18:41:23 UTC the installed direct parent had 27,672 finals, one in flight and 29,127 missing. The plan puts all 99 M1 Max models before 61 RTX 3060 models. Both model lists matched. The RX 7900 XTX listed 65 models, and the Neo timed out. Include RX and Neo in separate new comparisons after checking the exact routes. **Defer Steam Deck integration and probes until all other architectures and remaining work are complete**, per the owner. Preserve the running parent. Next check CI, the eventual report and fresh paired reference comparisons under the [remaining work](#next-actions).
+
 ## December 14 NUTS dataset review
 
 [LocalGPT 8.7.9 · Bumbling Badger](VALIDATION-20261214-NUTS-DATASET-REVIEW.md) checks an operator's selection in `localgpt.nuts.inspect` before approval. The review and subsequent isolated training produced the same dataset digest for workbook, guest and source fixtures. The check rejected conflicting splits and changed evidence without writing to the journal. Six native guests, both comparison modes, the draft exhaustion fixture, signed workbook recovery, file exchange and host return controls passed. No installed policy changed.

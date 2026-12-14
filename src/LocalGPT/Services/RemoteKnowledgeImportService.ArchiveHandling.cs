@@ -77,8 +77,13 @@ namespace LocalGPT.Services
     {
     try
     {
-            foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Take(maxFiles))
+            foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
             {
+                if (result.Files.Count >= maxFiles)
+                {
+                    result.Warnings.Add("The file limit was reached. Only the listed part of the repository was inspected.");
+                    break;
+                }
                 var relative = Path.GetRelativePath(result.CacheRoot, path);
                 var matched = includeRegex.IsMatch(relative.Replace(Path.DirectorySeparatorChar, '/'));
                 result.Files.Add(new RemoteKnowledgeImportFile

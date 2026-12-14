@@ -30,7 +30,7 @@ namespace LocalGPT.Services
                 .Select(item => item.KnowledgeEntryId!.Value)
                 .ToHashSet();
             if (ids.Count == 0) return;
-            var entries = await knowledge.GetEntriesAsync(includeArchived: true, take: 500, cancellationToken).ConfigureAwait(false);
+            var entries = await knowledge.GetNotesAsync(includeArchived: true, take: 500, cancellationToken).ConfigureAwait(false);
             foreach (var entry in entries.Where(item => ids.Contains(item.Id)))
             {
                 entry.Tags = string.Join("; ", (entry.Tags.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -90,6 +90,8 @@ namespace LocalGPT.Services
     {
     try
     {
+            // A raw file is already a document. Never turn it into a download of the whole repository.
+            if (sourceUri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase)) return "Web";
             if (string.Equals(requested, "GitHub", StringComparison.OrdinalIgnoreCase)) return "GitHub";
             if (string.Equals(requested, "Web", StringComparison.OrdinalIgnoreCase) || string.Equals(requested, "Website", StringComparison.OrdinalIgnoreCase)) return "Web";
             return sourceUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ? "GitHub" : "Web";

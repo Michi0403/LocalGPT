@@ -86,7 +86,10 @@ public sealed partial class CouncilLearningCandidateService(
             ObservedUtc = step.CompletedAtUtc, RelatedRouteKey = relatedRoute, RelatedSourceSha256 = relatedSource,
             SourceSha256 = Hash(step.VisibleContentHtmlEncoded
                 ? System.Net.WebUtility.HtmlDecode(step.VisibleContent) : step.VisibleContent),
-            PromptSha256 = promptHash, ExecutionConditionsSha256 = evaluator == "council.source.commit"
+            // Only a successful provider receipt can establish that a reviewed reference reached a participant.
+            PromptSha256 = promptHash, ExecutionConditionsSha256 = evaluator == "council.source.commit" ||
+                (kind == "StructuredResponse" && step.ProjectContext?.OllamaResponses.Any(x =>
+                    x.Status is >= 200 and < 300 && x.IncludedKnowledgeIds.Length > 0) == true)
                 ? GetExecutionConditions(step.ProjectContext) : null
         };
         receipt.CandidateId = ParticipantCandidateId(receipt);

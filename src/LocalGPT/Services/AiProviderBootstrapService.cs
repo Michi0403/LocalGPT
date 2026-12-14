@@ -163,7 +163,7 @@ public sealed class AiProviderBootstrapService(
             await using var db = await databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
             var now = DateTime.UtcNow;
             var entries = await db.CouncilKnowledgeEntries.AsNoTracking()
-                .Where(entry => !entry.IsArchived &&
+                .Where(entry => entry.Scope != CouncilKnowledgeEntry.PassageScope && !entry.IsArchived &&
                     entry.ReviewStatus != "Archived" &&
                     entry.ReviewStatus != "Deprecated" &&
                     entry.ReviewStatus != "Superseded" &&

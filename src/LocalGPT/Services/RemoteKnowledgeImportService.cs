@@ -20,6 +20,7 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
     /// Stores the learn base knowledge importer service dependency used by <see cref="RemoteKnowledgeImportService"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
     private readonly ILearnBaseKnowledgeImporterService learnBaseImporter;
+    private readonly LearnBasePassageService passages;
     /// <summary>
     /// Stores the council knowledge service dependency used by <see cref="RemoteKnowledgeImportService"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
@@ -43,6 +44,7 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
 
     /// <summary>Initializes the type with its dependency-injected collaborators.</summary>
     /// <param name="learnBaseImporter">Injected dependency used by the RemoteKnowledgeImportService.</param>
+    /// <param name="passages">Reviewed text import and revision checks.</param>
     /// <param name="knowledge">Injected dependency used by the RemoteKnowledgeImportService.</param>
     /// <param name="regexPatterns">Injected dependency used by the RemoteKnowledgeImportService.</param>
     /// <param name="catalog">Injected dependency used by the RemoteKnowledgeImportService.</param>
@@ -51,6 +53,7 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
     /// <param name="logger">Injected dependency used by the RemoteKnowledgeImportService.</param>
     public RemoteKnowledgeImportService(
         ILearnBaseKnowledgeImporterService learnBaseImporter,
+        LearnBasePassageService passages,
         ICouncilKnowledgeService knowledge,
         IRegexPatternService regexPatterns,
         LocalGptCatalogService catalog,
@@ -59,6 +62,7 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
         ILogger<RemoteKnowledgeImportService> logger)
     {
         this.learnBaseImporter = learnBaseImporter;
+        this.passages = passages;
         this.knowledge = knowledge;
         this.regexPatterns = regexPatterns;
         this.catalog = catalog;
@@ -131,6 +135,7 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
         CancellationToken cancellationToken = default)
     {
         Uri? sourceUri = null;
+        DirectoryInfo? staging = null;
         try
         {
             ThrowIfDisposed();
@@ -139,6 +144,13 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
                 parsedSourceUri.Scheme is not ("http" or "https"))
                 throw new ArgumentException("A public absolute http/https SourceUrl is required.", nameof(request));
             sourceUri = parsedSourceUri;
+            if (sourceUri.UserInfo.Length != 0 || (request.ImportPassages && sourceUri.Query.Length != 0))
+                throw new ArgumentException("Supply a public URL without credentials or a signed query.");
+            if (!request.ImportPassages && !string.IsNullOrWhiteSpace(request.LearnBasePreset))
+                throw new InvalidOperationException("Choose full-text passages to use a configured LearnBase destination.");
+            if (request.ImportPassages && !request.PreviewOnly && (!request.UserConfirmed ||
+                !request.SaveToKnowledge || string.IsNullOrWhiteSpace(request.ReviewedSelectionSha256)))
+                throw new InvalidOperationException("Inspect the passage selection and confirm saving it before import.");
             if (!request.PreviewOnly && request.SaveToKnowledge && !request.UserConfirmed)
                 throw new InvalidOperationException("Fresh user confirmation is required before remote content is saved to Council knowledge.");
 
@@ -146,9 +158,15 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
             var includeRegex = BuildIncludeRegex(request.FileIncludeRegex);
             var maxFiles = request.MaxFiles > 0 ? Math.Min(request.MaxFiles, catalog.MaxFiles) : catalog.MaxFiles;
             var sourceKind = ResolveKind(request.SourceKind, sourceUri);
-            var cacheRoot = BuildCacheRoot(sourceUri);
-            Directory.CreateDirectory(cacheRoot);
-            ClearDirectory(cacheRoot);
+            var destination = passages.ResolveDestination(request.LearnBasePreset);
+            // Concurrent reviews of a moving branch must never clear each other's downloads.
+            if (request.ImportPassages) staging = Directory.CreateTempSubdirectory("LocalGPT-LearnBase-");
+            var cacheRoot = staging?.FullName ?? BuildCacheRoot(sourceUri);
+            if (staging == null)
+            {
+                Directory.CreateDirectory(cacheRoot);
+                ClearDirectory(cacheRoot);
+            }
 
             var result = new RemoteKnowledgeImportResult
             {
@@ -171,11 +189,21 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
             result.MatchedFileCount = result.Files.Count(item => item.MatchesFilePolicy);
             if (result.MatchedFileCount == 0)
             {
+                if (request.ImportPassages && !request.PreviewOnly)
+                    throw new InvalidOperationException("No reviewed files remain. Inspect the selection again.");
+                if (staging != null) result.CacheRoot = string.Empty;
                 result.Warnings.Add("The source downloaded successfully, but no returned file matched the configured regex/file-ending policy.");
                 return result;
             }
 
-            if (!request.PreviewOnly)
+            if (request.ImportPassages)
+            {
+                result.LearnBaseResult = await passages.ProcessAsync(result.CacheRoot, result.Files, result.AppliedTags,
+                    destination, !request.PreviewOnly, result, request.ReviewedSelectionSha256, cancellationToken).ConfigureAwait(false);
+                result.CacheRoot = request.PreviewOnly ? string.Empty : result.LearnBaseResult.RootPath;
+                result.ImportedKnowledgeCount = result.LearnBaseResult.SavedKnowledgeCount;
+            }
+            else if (!request.PreviewOnly)
             {
                 var selectedRoot = PrepareMatchedImportRoot(result);
                 result.LearnBaseResult = await learnBaseImporter.ImportAsync(new LearnBaseImportRequest
@@ -218,6 +246,17 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
                 "Remote knowledge import failed for host {SourceHost}; URL paths and downloaded content were omitted.",
                 sourceUri?.Host ?? "unresolved");
             throw;
+        }
+        finally
+        {
+            if (staging != null)
+            {
+                try { staging.Delete(recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Could not remove temporary LearnBase downloads ({ErrorType}).", ex.GetType().Name);
+                }
+            }
         }
     }
 }

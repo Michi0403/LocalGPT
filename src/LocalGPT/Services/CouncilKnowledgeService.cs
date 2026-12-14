@@ -55,6 +55,8 @@ namespace LocalGPT.Services
         /// <inheritdoc />
         public (string? ContentSha256, string? IneligibleReason) InspectTrainingRevision(CouncilKnowledgeEntry entry, DateTime snapshotUtc)
         {
+            if (entry.Scope == CouncilKnowledgeEntry.PassageScope && !entry.IsCurrentForCouncil(snapshotUtc))
+                return (null, "Review this passage and confirm that it is still current.");
             if (!entry.IsUserApproved || entry.VerificationStatus != "UserVerified")
                 return (null, "This revision needs user verification and approval.");
             if (entry.IsArchived || entry.SupersededByKnowledgeId.HasValue || entry.StalenessDetectedAtUtc.HasValue || entry.ExpiresAtUtc <= snapshotUtc)
@@ -92,10 +94,13 @@ namespace LocalGPT.Services
         public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetEntriesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default) =>
             ReadEntriesAsync(includeArchived, take, false, cancellationToken);
 
+        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetNotesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default) =>
+            ReadEntriesAsync(includeArchived, take, false, cancellationToken, notesOnly: true);
+
         public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetGlobalReferenceEntriesAsync(int take = 100, CancellationToken cancellationToken = default) =>
             ReadEntriesAsync(false, take, true, cancellationToken);
 
-        private async Task<IReadOnlyList<CouncilKnowledgeEntry>> ReadEntriesAsync(bool includeArchived, int take, bool globalReferencesOnly, CancellationToken cancellationToken)
+        private async Task<IReadOnlyList<CouncilKnowledgeEntry>> ReadEntriesAsync(bool includeArchived, int take, bool globalReferencesOnly, CancellationToken cancellationToken, bool notesOnly = false)
         {
             try
             {
@@ -105,7 +110,8 @@ namespace LocalGPT.Services
 
                 var now = DateTime.UtcNow;
                 var query = db.CouncilKnowledgeEntries.AsNoTracking();
-                if (globalReferencesOnly) query = query.Where(entry => !entry.ProjectTopicLinks.Any());
+                if (notesOnly) query = query.Where(entry => entry.Scope != CouncilKnowledgeEntry.PassageScope);
+                if (globalReferencesOnly) query = db.KnowledgeWithPublicPassages(now).AsNoTracking().Where(entry => !entry.ProjectTopicLinks.Any());
                 if (!includeArchived)
                     query = query.Where(entry =>
                         !entry.IsArchived &&

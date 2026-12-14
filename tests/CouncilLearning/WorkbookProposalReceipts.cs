@@ -75,6 +75,16 @@ internal static class WorkbookProposalReceipts
             var step = new MultiModelCouncilStep { Role = scope.Role, Phase = "Consensus", ModelName = route.SelectionKey,
                 ProviderName = route.ProviderName, ProviderEndpoint = route.Endpoint, ProviderModelName = model,
                 VisibleContent = texts[index], CompletedAtUtc = DateTime.UtcNow };
+            // Only the first provider received a document on its single successful transmission.
+            if (index != 3)
+            {
+                step.ProjectContext = new CouncilContextReceipt("enabled", [], [
+                    new(400, "failed", [Guid.NewGuid()]) { InputConditionsSha256 = new string('B', 64) },
+                    new(200, "accepted", index == 1 ? [] : [Guid.NewGuid()]) { InputConditionsSha256 = new string('A', 64) }
+                ]);
+                if (index == 2) step.ProjectContext.OllamaResponses.Add(new(200, "retry", [Guid.NewGuid()])
+                    { InputConditionsSha256 = new string('C', 64) });
+            }
             var run = new MultiModelCouncilResult { RunId = Guid.NewGuid(), ProjectId = scope.ProjectId,
                 ProjectRevisionId = scope.ProjectRevisionId, CouncilTeamKey = scope.TeamKey, ModelSelections = [route],
                 Steps = [step], FinalAnswer = step.VisibleContent };
@@ -104,6 +114,8 @@ internal static class WorkbookProposalReceipts
             await Observe();
             var receipts = (await learning.GetEvidenceAsync()).Where(row => row.RunId == run.RunId).ToArray();
             var receipt = receipts.Single(row => row.Evaluator == evaluator);
+            if (receipts.Any(row => row.ExecutionConditionsSha256 != (index == 0 ? new string('A', 64) : null)))
+                throw new InvalidDataException("Acorn misattributed a reference to a failed, empty or ambiguous transmission.");
             if (receipt.Passed != (index != 1) || receipt.ModelRevision != route.RevisionDigest || receipt.RouteKey != route.SelectionKey)
                 throw new InvalidOperationException("The workbook handoff parser's verdict was lost or assigned to another model.");
             dataset.Add(new(receipt.Id, family, index == 2));
@@ -166,6 +178,9 @@ internal static class WorkbookProposalReceipts
             var preview = await ReviewAsync(target, examples);
             var report = JsonSerializer.SerializeToElement(preview.Value);
             if (!preview.Succeeded || !report.GetProperty("WorkbookProposalOnly").GetBoolean() ||
+                report.GetProperty("TrainingWithReferences").GetInt32() != (target == balanceScope ? 0 : 1) ||
+                report.GetProperty("TrainingPassesWithReferences").GetInt32() != (target == balanceScope ? 0 : 1) ||
+                report.GetProperty("ValidationWithReferences").GetInt32() != 0 ||
                 report.GetProperty("TrainingExamples").GetInt32() != examples.Count(x => !x.Validation) ||
                 report.GetProperty("ValidationExamples").GetInt32() != examples.Count(x => x.Validation) ||
                 await audit.NutsNeuralRecords.CountAsync() != before)
@@ -185,6 +200,11 @@ internal static class WorkbookProposalReceipts
             });
             if (!inspection.Succeeded) throw new InvalidDataException(inspection.Error);
             var details = JsonSerializer.SerializeToElement(inspection.Value);
+            var assisted = details.GetProperty("Examples").EnumerateArray()
+                .Where(row => row.TryGetProperty("ReferenceInputSha256", out _)).ToArray();
+            if (assisted.Length != (target == balanceScope ? 0 : 1) ||
+                assisted.Any(row => row.GetProperty("ReferenceInputSha256").GetString() != new string('A', 64)))
+                throw new InvalidDataException("NUTS lost the reference input or counted an unassisted workbook example.");
             if (details.GetProperty("ExampleCount").GetInt32() != examples.Count ||
                 details.GetProperty("Target").GetString()!.Contains("SUM range", StringComparison.Ordinal) != (target == cellScope) ||
                 details.GetProperty("Target").GetString()!.Contains("stock movements", StringComparison.Ordinal) != (target == balanceScope) ||

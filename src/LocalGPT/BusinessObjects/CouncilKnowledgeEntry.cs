@@ -9,6 +9,8 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public class CouncilKnowledgeEntry
     {
+        internal const string PassageScope = "LearnBase passage";
+
         internal string CouncilConsentFingerprint() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { Id, Source, SourceHash, SourceDateUtc, Topic, Content })));
 

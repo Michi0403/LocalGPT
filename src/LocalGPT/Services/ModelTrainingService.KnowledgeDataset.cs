@@ -19,7 +19,29 @@ public sealed partial class ModelTrainingService
 
     private sealed record FamilyRow(string Family, bool Evaluation, string PromptSha256, string RowSha256, string Source, string SourceRevision);
     private sealed record FamilyManifest(int SchemaVersion, IReadOnlyList<FamilyRow> Rows);
-    private sealed record KnowledgeRevision(Guid KnowledgeId, string ContentSha256, bool Evaluation);
+    private sealed record KnowledgeRevision(Guid KnowledgeId, string ContentSha256, bool Evaluation)
+    {
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? PassageRevision { get; init; }
+    }
+
+    // Two different excerpts (or revisions) of the same article are not independent validation material.
+    private string? CheckPassageSplit(CouncilKnowledgeEntry entry, bool evaluation, Dictionary<string, bool> splits)
+    {
+        if (entry.Scope != CouncilKnowledgeEntry.PassageScope) return null;
+        var document = entry.Tags.Split(';', StringSplitOptions.TrimEntries)
+            .FirstOrDefault(t => t.StartsWith("document:", StringComparison.Ordinal))?["document:".Length..];
+        if (document is not { Length: 64 } || !document.All(Uri.IsHexDigit) ||
+            entry.SourceHash.Length != 64 || !entry.SourceHash.All(Uri.IsHexDigit))
+            throw new InvalidOperationException("Keep the passage's original document identity and revision.");
+        foreach (var key in new[] { document, entry.SourceHash })
+        {
+            if (splits.TryGetValue(key, out var previous) && previous != evaluation)
+                throw new InvalidOperationException("Keep all passages of one document in the same split. Hold out a different source.");
+            splits[key] = evaluation;
+        }
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(document + entry.CouncilConsentFingerprint())));
+    }
     private sealed record CheckpointFileReceipt(string FileName, string Sha256);
 
     /// <inheritdoc />
@@ -40,6 +62,7 @@ public sealed partial class ModelTrainingService
             var train = new List<string>();
             var evaluation = new List<string>();
             var provenance = new List<KnowledgeRevision>();
+            var documents = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             var families = new List<FamilyRow>();
             var seenHashes = new HashSet<string>(StringComparer.Ordinal);
             foreach (var sample in samples)
@@ -57,7 +80,8 @@ public sealed partial class ModelTrainingService
                 var line = JsonSerializer.Serialize(new ModelTrainingExample(sample.Prompt, entry.Content));
                 destination.Add(line);
                 families.Add(FamilyReceipt(sample.Family, sample.Evaluation, sample.Prompt, line, sample.KnowledgeId.ToString("D"), hash));
-                provenance.Add(new(sample.KnowledgeId, hash, sample.Evaluation));
+                provenance.Add(new(sample.KnowledgeId, hash, sample.Evaluation)
+                    { PassageRevision = CheckPassageSplit(entry, sample.Evaluation, documents) });
             }
 
             RequireReviewedSplit(families);
@@ -179,10 +203,12 @@ public sealed partial class ModelTrainingService
                 || revisions.DistinctBy(r => r.ContentSha256).Count() != revisions.Count)
                 throw new InvalidOperationException("The prepared dataset is missing its reviewed source revisions.");
             var snapshotUtc = DateTime.UtcNow;
+            var documents = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             foreach (var revision in revisions)
             {
                 var entry = await knowledge.GetEntryAsync(revision.KnowledgeId, cancellationToken).ConfigureAwait(false);
-                if (entry is null || knowledge.InspectTrainingRevision(entry, snapshotUtc).ContentSha256 != revision.ContentSha256)
+                if (entry is null || knowledge.InspectTrainingRevision(entry, snapshotUtc).ContentSha256 != revision.ContentSha256 ||
+                    CheckPassageSplit(entry, revision.Evaluation, documents) != revision.PassageRevision)
                     throw new InvalidOperationException($"Knowledge entry {revision.KnowledgeId} needs a current reviewed revision. Prepare the dataset again.");
             }
         }

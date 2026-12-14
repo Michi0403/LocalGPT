@@ -110,9 +110,13 @@
                         <p>@Catalog.LearnBaseDuplicatePolicySummary</p>
                     </div>
                     <div class="learnbase-mode-grid">
-                        <label><DxCheckBox @bind-Checked="learnBaseImportManifests" /> Import installer learning-source manifests</label>
-                        <label><DxCheckBox @bind-Checked="learnBaseImportDocumentation" /> Detect known documentation corpora</label>
-                        <label><DxCheckBox @bind-Checked="learnBaseImportProjects" /> Build project architecture summaries</label>
+                        <label><DxCheckBox @bind-Checked="localPassages" /> Keep complete UTF-8 files as ordered passages for review</label>
+                        @if (!localPassages)
+                        {
+                            <label><DxCheckBox @bind-Checked="learnBaseImportManifests" /> Import installer learning-source manifests</label>
+                            <label><DxCheckBox @bind-Checked="learnBaseImportDocumentation" /> Detect known documentation corpora</label>
+                            <label><DxCheckBox @bind-Checked="learnBaseImportProjects" /> Build project architecture summaries</label>
+                        }
                         <label><DxCheckBox @bind-Checked="saveToKnowledge" /> Save or update SQLite Council knowledge</label>
                     </div>
                 </div>
@@ -197,8 +201,23 @@
             <div class="remote-import-options" role="group" aria-label="Remote knowledge import selections">
                 <label class="remote-import-option">
                     <DxCheckBox @bind-Checked="remoteSaveToKnowledge" @bind-Checked:after="ResetRemoteApproval" />
-                    <span><strong>Save to Council knowledge</strong><small>Enable this to write compact source maps into the SQLite knowledge database.</small></span>
+                    <span><strong>Save to Council knowledge</strong><small>Save a compact source map or the selected text for review.</small></span>
                 </label>
+                @if (remoteSaveToKnowledge)
+                {
+                    <label class="remote-import-option">
+                        <DxCheckBox @bind-Checked="remotePassages" @bind-Checked:after="ResetRemoteApproval" />
+                        <span><strong>Keep complete UTF-8 passages</strong><small>Save the original files and their text in order. Training requires separate verification.</small></span>
+                    </label>
+                    @if (remotePassages)
+                    {
+                        <label class="test-lab-field">
+                            <span>LearnBase destination</span>
+                            <DxComboBox Data="@RemoteDestinations" @bind-Value="remoteDestination" @bind-Value:after="ResetRemoteApproval"
+                                        ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" NullText="LocalGPT LearningBase" />
+                        </label>
+                    }
+                }
                 @if (remoteImportResult is not null)
                 {
                     <label class="remote-import-option remote-import-approval">
@@ -215,6 +234,14 @@
             @if (remoteImportResult is not null)
             {
                 <p class="test-lab-muted">@remoteImportResult.DownloadedFileCount downloaded · @remoteImportResult.MatchedFileCount matched · @remoteImportResult.ImportedKnowledgeCount @(remoteImportResult.ImportedKnowledgeCount == 1 ? "knowledge entry" : "knowledge entries")</p>
+                @if (remoteImportResult is { SelectionSha256: not null, LearnBaseResult: { } report })
+                {
+                    <p class="test-lab-muted">@report.PassageCount passages in @report.PassageFileCount files · @report.ExistingPassageCount already saved</p>
+                    <details><summary>Review file revision and folder</summary>
+                        <p>@report.RootPath</p>
+                        <code>@remoteImportResult.SelectionSha256</code>
+                    </details>
+                }
                 @if (remoteImportResult.Files is [{ Article: { } article }])
                 {
                     <p class="test-lab-muted"><strong>@article.Title</strong> · @article.Description</p>
@@ -526,6 +553,11 @@
     /// Stores the internal remote save to knowledge state used by <see cref="TestLab"/> while executing its surrounding workflow.
     /// </summary>
     private bool remoteSaveToKnowledge = true;
+    private bool remotePassages;
+    private bool localPassages;
+    private string? remoteDestination;
+    private string[] RemoteDestinations => Catalog.LearnBasePresets.Where(item => !string.IsNullOrWhiteSpace(item.RootPath))
+        .Select(item => item.Label).ToArray();
     /// <summary>
     /// Stores the internal remote import approved state used by <see cref="TestLab"/> while executing its surrounding workflow.
     /// </summary>
@@ -806,11 +838,15 @@
         var reviewedSha = !previewOnly && remoteImportResult?.Files is [{ Article: { } reviewed }]
             ? reviewed.Sha256 : null;
         var approved = !previewOnly && remoteImportApproved;
+        var selection = previewOnly ? null : remoteImportResult?.SelectionSha256;
         ResetRemoteApproval();
         var revision = remoteSelectionRevision;
         var result = await RemoteKnowledgeImporter.ImportAsync(new RemoteKnowledgeImportRequest
         {
             SourceUrl = remoteSourceUrl,
+            ImportPassages = remotePassages && remoteSaveToKnowledge,
+            LearnBasePreset = remotePassages && remoteSaveToKnowledge ? remoteDestination : null,
+            ReviewedSelectionSha256 = selection,
             SourceKind = remoteSourceKind,
             Branch = remoteBranch,
             FileIncludeRegex = remoteFileRegex,
@@ -832,7 +868,10 @@
         }
         remoteImportResult = result;
         resultText = JsonSerializer.Serialize(remoteImportResult, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
-        statusText = previewOnly
+        statusText = result.LearnBaseResult is { } report && result.SelectionSha256 != null
+            ? previewOnly ? $"Review {report.PassageCount} passages before saving." :
+                $"Saved {report.SavedKnowledgeCount} new passages. {report.ExistingPassageCount} were already present."
+            : previewOnly
             ? $"Inspected {remoteImportResult.DownloadedFileCount} file(s); {remoteImportResult.MatchedFileCount} match the file policy."
             : remoteImportResult is { ImportedKnowledgeCount: 1, MatchedFileCount: 1 }
                 ? "Saved one Council knowledge entry from the reviewed file."
@@ -920,6 +959,7 @@
         var result = await LearnBaseImporter.ImportAsync(new LearnBaseImportRequest
         {
             RootPath = learnBaseRoot.Trim(),
+            ImportPassages = localPassages,
             MaxProjects = Math.Clamp(maxProjects, 1, 120),
             SaveToKnowledge = saveToKnowledge,
             FileExtensions = selectedLearnBaseExtensions.OrderBy(extension => extension, StringComparer.OrdinalIgnoreCase).ToList(),
@@ -932,7 +972,9 @@
             ImportProjectArchitecture = learnBaseImportProjects
         }).ConfigureAwait(false);
         resultText = JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
-        statusText = $"Imported {result.ProjectCount} compact project/corpus summaries; {result.SavedKnowledgeCount} knowledge entries saved.";
+        statusText = localPassages
+            ? $"{result.PassageCount} passages in {result.PassageFileCount} files. {result.SavedKnowledgeCount} saved and {result.ExistingPassageCount} already present."
+            : $"Imported {result.ProjectCount} compact project/corpus summaries. {result.SavedKnowledgeCount} knowledge entries saved.";
     }, "RunLearnBaseImportAsync").ConfigureAwait(false);
         }
         catch (Exception __componentMethodException)

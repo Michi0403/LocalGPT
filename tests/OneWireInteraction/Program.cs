@@ -40,7 +40,7 @@ if (args is ["--handoff-suite", var workspace])
     return 0;
 }
 
-if (args.Length == 0)
+if (args.Length == 0 || args is ["--passages" or "--passages-github"])
 {
     var profile = Directory.CreateTempSubdirectory("localgpt-wire-test-");
     try
@@ -48,6 +48,7 @@ if (args.Length == 0)
         var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
         if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             start.ArgumentList.Add(typeof(Program).Assembly.Location);
+        if (args.Length != 0) start.ArgumentList.Add(args[0]);
         start.ArgumentList.Add(profile.FullName);
         // Foundation resolves macOS Application Support from its fixed user home.
         if (OperatingSystem.IsMacOS())
@@ -78,13 +79,20 @@ var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-
 var workbookOrder = args is ["--workbook-order-request" or "--workbook-order-interrupt" or "--workbook-order-reopen" or "--workbook-order-declined", _];
 var graftWire = workbookOrder || args is ["--graft-video-create" or "--graft-video-replay" or "--story-status-read" or "--story-status-replay", _];
 var sshFixture = args is ["--ssh" or "--ssh-loopback", _];
-var root = Path.GetFullPath(sshFixture || workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
+var passageFixture = args is ["--passages" or "--passages-github", _];
+var root = Path.GetFullPath(passageFixture || sshFixture || workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
     Environment.SpecialFolderOption.DoNotVerify);
 if (!UnderProfile(root, profileRoot))
     throw new InvalidOperationException("The operating system did not select the disposable test profile.");
 
 await using var app = LocalGPT.Program.BuildWebApp([]);
+if (passageFixture)
+{
+    await new LearnBasePassages().RunAsync(app.Services, root, args[0] == "--passages-github");
+    await CheckFinalLogAsync(app.Services);
+    return 0;
+}
 if (sshFixture)
 {
     if (args[0] == "--ssh-loopback") await ManagedSshFixture.LoopbackAsync(app.Services, root);

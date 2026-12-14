@@ -5,6 +5,13 @@ namespace LocalGPT.BusinessObjects;
 /// </summary>
 public sealed class RemoteKnowledgeImportRequest
 {
+    /// <summary>Store ordered UTF-8 passages instead of compact source maps.</summary>
+    public bool ImportPassages { get; set; }
+    /// <summary>Label of a locally configured LearnBase preset. A caller cannot supply a destination path.</summary>
+    public string? LearnBasePreset { get; set; }
+    /// <summary>Required on a full-text import. Obtained from the preceding inspection.</summary>
+    public string? ReviewedSelectionSha256 { get; set; }
+
     /// <summary>
     /// Gets or sets the source URL that identifies the network or application endpoint associated with this remote knowledge import state.
     /// </summary>
@@ -70,6 +77,8 @@ public sealed class RemoteKnowledgeImportRequest
 /// </summary>
 public sealed class RemoteKnowledgeImportFile
 {
+    public string? Sha256 { get; set; }
+    public int PassageCount { get; set; }
     internal MarkdownArticle? Article { get; init; }
 
     /// <summary>
@@ -109,6 +118,7 @@ public sealed class RemoteKnowledgeImportFile
 /// </summary>
 public sealed class RemoteKnowledgeImportResult
 {
+    public string? SelectionSha256 { get; set; }
     /// <summary>
     /// Gets or sets the source URL that identifies the network or application endpoint associated with this remote knowledge import state.
     /// </summary>

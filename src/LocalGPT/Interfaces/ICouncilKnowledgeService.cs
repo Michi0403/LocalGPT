@@ -34,6 +34,9 @@ namespace LocalGPT.Interfaces
         /// <returns>The collection produced by the operation.</returns>
         Task<IReadOnlyList<CouncilKnowledgeEntry>> GetEntriesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default);
 
+        /// <summary>Reads ordinary notes without treating document text as configuration or crowding out the note list.</summary>
+        Task<IReadOnlyList<CouncilKnowledgeEntry>> GetNotesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default);
+
         Task<IReadOnlyList<CouncilKnowledgeEntry>> GetGlobalReferenceEntriesAsync(int take = 100, CancellationToken cancellationToken = default);
         /// <summary>Retrieves one persisted knowledge entry by its stable identifier.</summary>
         /// <param name="id">Identifier of the resource to use for this operation.</param>

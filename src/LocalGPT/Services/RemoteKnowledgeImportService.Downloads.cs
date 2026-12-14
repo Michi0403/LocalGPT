@@ -158,6 +158,7 @@ namespace LocalGPT.Services
                     foreach (var hrefValue in ExtractHrefValues(html))
                     {
                         if (!Uri.TryCreate(uri, WebUtility.HtmlDecode(hrefValue), out var linked)) continue;
+                        if (linked.UserInfo.Length != 0 || (request.ImportPassages && linked.Query.Length != 0)) continue;
                         if (linked.Scheme is not ("http" or "https") || !string.Equals(linked.Host, sourceUri.Host, StringComparison.OrdinalIgnoreCase)) continue;
                         var candidateName = Path.GetFileName(linked.AbsolutePath);
                         if (string.IsNullOrWhiteSpace(candidateName) || includeRegex.IsMatch(candidateName) || linked.AbsolutePath.EndsWith('/'))

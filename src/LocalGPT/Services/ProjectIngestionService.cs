@@ -110,7 +110,7 @@ public sealed class ProjectIngestionService(
             record.Domains.AddRange(classified.Domains);
             record.MatchedEvidenceRules.AddRange(classified.MatchedRuleNames);
             record.Repositories = classified.Repositories.ToList();
-            var approvedKnowledge = await knowledge.GetEntriesAsync(false, 500, cancellationToken).ConfigureAwait(false);
+            var approvedKnowledge = await knowledge.GetGlobalReferenceEntriesAsync(500, cancellationToken).ConfigureAwait(false);
             var evidenceTerms = record.Toolchains.Concat(record.ProjectKinds).Concat(record.Domains).ToList();
             record.ApprovedKnowledgeHints = approvedKnowledge
                 .Where(entry => entry.IsUserApproved && !entry.IsArchived && evidenceTerms.Any(term =>

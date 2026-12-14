@@ -5,6 +5,7 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class LearnBaseImportRequest
     {
+        public bool ImportPassages { get; set; }
         internal ReviewedMarkdownArticle? ReviewedArticle { get; init; }
 
         /// <summary>
@@ -79,6 +80,9 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class LearnBaseImportResult
     {
+        public int PassageCount { get; set; }
+        public int ExistingPassageCount { get; set; }
+        public int PassageFileCount { get; set; }
         /// <summary>
         /// Gets or sets the root path used by this learn base import instance to locate the associated file-system resource.
         /// </summary>

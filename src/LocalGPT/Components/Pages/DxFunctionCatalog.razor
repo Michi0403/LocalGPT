@@ -261,6 +261,10 @@
                                                             TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)" />
                                             </DxFormLayoutItem>
                                             <DxFormLayoutItem Caption="JSON parameters" ColSpanMd="12">
+                                                @if (_workbenchFunctionName == "localgpt.nuts.inspect")
+                                                {
+                                                    <p>Start with a scope containing teamKey, role, evaluator and evaluatorRevision. For project work include projectId and projectRevisionId. Preview checks the request. Execute to read the counts and next steps, or supply a dataset and recipe to check the split without training.</p>
+                                                }
                                                 <DxMemo @bind-Text="_workbenchParametersJson" BindValueMode="BindValueMode.OnInput" Rows="6" />
                                             </DxFormLayoutItem>
                                             <DxFormLayoutItem ColSpanMd="12">
@@ -276,7 +280,7 @@
                                                 </div>
                                             </DxFormLayoutItem>
                                         </DxFormLayout>
-                                        @if (_workbenchPreview is not null)
+                                        @if (WorkbenchSelectionMatches && _workbenchPreview is not null)
                                         {
                                             <div class="dx-stage-empty" role="status">
                                                 <strong>Preview: @_workbenchPreview.Status</strong>
@@ -293,13 +297,19 @@
                                                 }
                                             </div>
                                         }
-                                        @if (_workbenchExecution is not null)
+                                        @if (WorkbenchSelectionMatches && _workbenchExecution is not null)
                                         {
                                             <div class="alert @((_workbenchOutcome?.Succeeded ?? _workbenchExecution.Succeeded) ? "alert-info" : "alert-warning")" role="status">
                                                 <strong>@(_workbenchOutcome?.Status ?? _workbenchExecution.Status)</strong> · operation @_workbenchExecution.OperationId
                                                 @if (_workbenchOutcome is null && !string.IsNullOrWhiteSpace(_workbenchExecution.Error))
                                                 {
                                                     <span>@_workbenchExecution.Error</span>
+                                                }
+                                                @if (_workbenchExecution is { Succeeded: true, Value: not null } completed &&
+                                                    completed.FunctionName == _workbenchFunctionName &&
+                                                    completed.FunctionName is "localgpt.nuts.inspect" or "localgpt.knowledge.passages")
+                                                {
+                                                    <pre class="dx-function-workbench-schema" aria-label="Read-only inspection result">@System.Text.Json.JsonSerializer.Serialize(completed.Value, _inspectionJson)</pre>
                                                 }
                                             </div>
                                         }
@@ -441,6 +451,9 @@
     /// Stores the internal workbench preview parameters state used by <see cref="DxFunctionCatalog"/> while executing its surrounding workflow.
     /// </summary>
     private string _workbenchPreviewParameters = string.Empty;
+    private readonly System.Text.Json.JsonSerializerOptions _inspectionJson = new(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true };
+    private bool WorkbenchSelectionMatches => _workbenchPreviewFunctionName == _workbenchFunctionName &&
+        _workbenchPreviewParameters == _workbenchParametersJson;
     /// <summary>
     /// Stores the internal workbench preview state used by <see cref="DxFunctionCatalog"/> while executing its surrounding workflow.
     /// </summary>

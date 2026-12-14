@@ -1,6 +1,8 @@
-# LocalGPT 8.7.9 · Bumbling Badger
+# LocalGPT 8.8.0 · Clumsy Capybara
 
 *The Undersuperiority Series · Test candidate*
+
+[Keep complete LearnBase passages](docs/guide/chat-and-council.md#review-complete-learnbase-passages) from GitHub and local folders. Verify sources for Council questions, propose recognition patterns and build training sets with an independent document held out. The NUTS review now counts graded responses with recorded reference delivery, including Acorn workbook proposals.
 
 [Check a proposed training dataset](docs/guide/chat-and-council.md#checking-a-dataset-before-training) in DX Functions. Review the split counts, route coverage and dataset digest before requesting training. The check also catches reused stock movements and guest evidence that no longer matches the original plan.
 
@@ -12,6 +14,6 @@
 
 The shared site adds walkthroughs of the chat controls, ASCII terminal, hardware profiles and linked PublisherStudio workflows. Videos show website export, tab recording and conversion.
 
-[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Changes](maintenance/changelogs/CHANGELOG-v8.7.9.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
+[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Changes](maintenance/changelogs/CHANGELOG-v8.8.0.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
 
 Release text written and contributed by Codex.

@@ -40,7 +40,7 @@ public sealed class UploadProcessingRecommendationService(
             var gate = await ingestion.GetAsync(request.WorkspaceName, cancellationToken).ConfigureAwait(false)
                 ?? await ingestion.InspectAsync(request.WorkspaceName, cancellationToken).ConfigureAwait(false);
             var availableTeams = await teams.GetTeamsAsync(false, cancellationToken).ConfigureAwait(false);
-            var approvedKnowledge = await knowledge.GetEntriesAsync(false, 500, cancellationToken).ConfigureAwait(false);
+            var approvedKnowledge = await knowledge.GetGlobalReferenceEntriesAsync(500, cancellationToken).ConfigureAwait(false);
             var relevantKnowledge = SelectKnowledge(gate, approvedKnowledge);
             var processingRoutes = processingCapabilities.Evaluate(gate.Files);
             var imageOnly = processingRoutes.Count > 0 && processingRoutes.All(route =>

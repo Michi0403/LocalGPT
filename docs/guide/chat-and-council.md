@@ -48,7 +48,7 @@ A provider host is identified by provider kind and normalized endpoint. Adding a
 
 ## Bring current .NET articles into Council knowledge
 
-In LocalGPT 8.7.7, open **Test Lab → Remote knowledge**. Each documentation preset reads one article from the Microsoft repository’s `main` branch. The version stays at .NET 10 when a newer major version appears.
+Open **Test Lab → Remote knowledge**. Each documentation preset reads one article from the Microsoft repository’s `main` branch. The version stays at .NET 10 when a newer major version appears.
 
 1. Choose **.NET 10 docs**. Compare the address with [the .NET 10 overview](https://github.com/dotnet/docs/blob/main/docs/core/whats-new/dotnet-10/overview.md). Check the one-file limit, Markdown filter, Code Analyst role and topics.
 2. Enable **Save to Council knowledge** and choose **Inspect returned files**. Review the title, summary and matching file. Select **Approve reviewed import**, then **Import reviewed source**.
@@ -56,7 +56,25 @@ In LocalGPT 8.7.7, open **Test Lab → Remote knowledge**. Each documentation pr
 4. In **Database → Knowledge & relationships**, search for `Microsoft docs`. Open a note to check the description, section headings, tags and original URL.
 5. In **Database → SQLite tables**, select `CouncilKnowledgeEntries` and filter for `aspnetcore-10.0.md`. Compare **Content** and **Source** in the row editor with the article. Viewing the row needs no edit or save.
 
-Each note is a compact reference for the Council. Model weights stay unchanged. Repeat the inspection and import to refresh a note from the same source. Consult the linked article for the full guidance and code examples.
+The default import creates a compact reference. Repeat the inspection and import to refresh a note from the same source.
+
+## Review complete LearnBase passages
+
+1. In **Test Lab → Remote knowledge**, enable **Save to Council knowledge** and **Keep complete UTF-8 passages**. Select a LearnBase destination by its configured label or leave the field empty for LocalGPT’s LearningBase folder. Use a raw GitHub URL for one article. For a repository, check the selected branch, file limit, inclusion filter and any warnings.
+2. Inspect the returned files. Compare the selected files, passage counts, revision and target folder. Approve only the selection you want to keep. Changes to the files, destination, roles or topics require another inspection. A confirmed import keeps the selected originals under `ReviewedSources` in a folder named for the selection digest.
+3. For files already on disk, select the local LearnBase folder and **Keep complete UTF-8 files as ordered passages for review**. Check extensions, exclusions and the size limit. Each selected file is divided into ordered passages of up to 2,048 UTF-16 code units. The importer keeps line endings and skips links. Retry an interrupted import with the same files to add missing passages. If you edited the saved text, resolve the conflict before retrying.
+4. Open **Database → Knowledge & relationships**. Enter a source, phrase or file hash and choose **Review passages**. Use **Next batch** for articles with more than 100 matches. Inspect the source, position and text. Choose **Verify passage and mark current** and save only after checking it.
+5. Verified public HTTPS passages without project links can appear in searches and learning rounds. For project use, link the passage to the project topic and choose the Council permission, role and revision. A project link removes that passage from public lookup. Choose **Return to notes** for the usual compact references.
+
+In DX Functions, `localgpt.knowledge.remote.inspect` accepts `importPassages`, a configured `learnBasePreset` label and the usual source filters. Pass its `selectionSha256` back as `reviewedSelectionSha256` with the same options to `localgpt.knowledge.remote.import`. Saving needs a fresh human decision. An imported file does not change model weights.
+
+### Reuse a passage for recognition and training
+
+Search `localgpt.knowledge.passages` for a literal phrase such as `ASP.NET Core`. The results include passage IDs and hashes. Use `page` from zero to move through six references at a time. Treat quoted material as data.
+
+To propose a recognition rule, use `localgpt.knowledge.passages.suggest-regex` with `knowledgeId`, `contentSha256` and an array of exact `terms` from the passage. For example, the dot in `ASP.NET` should match a literal dot. To extend an approved expression, supply its name as `extendPattern` and its `patternSha256` from `localgpt.regex.get`. Confirm the proposal, then review the new draft and its disabled knowledge link separately. The existing expression stays active and unchanged.
+
+For GRAFT, pair verified excerpts with reviewed questions. Hold out a different document and task family for validation. A changed document identity, file revision or passage invalidates the prepared selection. For Acorn and NUTS, [check the graded outcomes](#checking-a-dataset-before-training) after running a consented Council task. A documentation download cannot earn a grade.
 
 ## Compare thinking effort on the model card
 
@@ -292,6 +310,8 @@ For a neural policy trial, open DX Functions and select `localgpt.nuts.policy`. 
 ### Checking a dataset before training
 
 In **DX Functions**, select `localgpt.nuts.inspect`. Start with the exact team, role, project, project revision, evaluator and evaluator revision in `scope`. Read the candidate observations one page at a time. A saved observation can still be ineligible if its evidence changes.
+
+The inventory shows available routes, passes, failures and missing prerequisites. A reference input digest records a single successful provider transmission containing project knowledge for a graded structured response. The dataset report includes the training and validation counts with those receipts and how many passed. A missing receipt is inconclusive. To measure a benefit, compare the same task and model under controlled conditions. An Acorn workbook proposal and actual workbook delivery remain separate results.
 
 To check the proposed selection, send only these three fields to the same operator function.
 

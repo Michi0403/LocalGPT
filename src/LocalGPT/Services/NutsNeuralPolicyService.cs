@@ -57,6 +57,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             x.RunId == item.RunId && x.Route.RouteKey == item.RouteKey && x.Route.ModelRevision == item.ModelRevision &&
             x.EvidenceKind == item.EvidenceKind && x.Passed == item.Passed && EqualDigest(x.SourceSha256, item.SourceSha256) &&
             EqualDigest(x.PromptSha256, item.PromptSha256) && policy.Scope.Role == item.Role && policy.Scope.TeamKey == item.TeamKey &&
+            (item.EvidenceKind != "StructuredResponse" || x.ReferenceInputSha256 == item.ExecutionConditionsSha256) &&
             policy.Scope.ProjectId == item.ProjectId && policy.Scope.ProjectRevisionId == item.ProjectRevisionId &&
             policy.Scope.Evaluator == item.Evaluator && policy.Scope.EvaluatorRevision == item.EvaluatorRevision &&
             (policy.Scope.Evaluator != CouncilLearningCandidateService.WorkbookBalanceEvaluator ||
@@ -156,9 +157,12 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             }
             if (balance && !ranker.IsDigest(item.RelatedSourceSha256))
                 throw new NutsDatasetValidationException("Each balance verdict needs the digest of the independently supplied movements.");
+            var input = item.EvidenceKind == "StructuredResponse" ? item.ExecutionConditionsSha256 : null;
+            if (input != null && !ranker.IsDigest(input))
+                throw new NutsDatasetValidationException("Check the recorded provider input for this reference-assisted response.");
             rows.Add(new(item.Id, item.RunId, selection.Family, selection.Validation, new(item.RouteKey, item.ModelRevision),
                 item.PromptSha256, item.SourceSha256, passed, item.EvidenceKind)
-                { WorkbookMovementsSha256 = balance ? item.RelatedSourceSha256 : null });
+                { WorkbookMovementsSha256 = balance ? item.RelatedSourceSha256 : null, ReferenceInputSha256 = input });
         }
         var reserved = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families);
         RejectOverlap(rows, reserved);
@@ -407,17 +411,34 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             };
         }
         var kind = TrainingEvidenceKind(scope);
-        var evidence = await db.CouncilLearningEvidence.AsNoTracking().Where(x => x.TeamKey == scope.TeamKey && x.Role == scope.Role &&
+        var candidates = db.CouncilLearningEvidence.AsNoTracking().Where(x => x.TeamKey == scope.TeamKey && x.Role == scope.Role &&
                 x.ProjectId == scope.ProjectId && x.ProjectRevisionId == scope.ProjectRevisionId && x.Evaluator == scope.Evaluator &&
-                x.EvaluatorRevision == scope.EvaluatorRevision && x.EvidenceKind == kind && x.Passed != null && x.ModelRevision != "")
-            .OrderBy(x => x.Id).Skip(page * 50).Take(50)
+                x.EvaluatorRevision == scope.EvaluatorRevision && x.EvidenceKind == kind && x.Passed != null &&
+                x.ModelRevision.Trim() != "" && x.RouteKey.Trim() != "");
+        var inventory = await candidates.GroupBy(x => x.Passed).Select(g => new { Passed = g.Key, Count = g.Count() })
+            .ToListAsync(token).ConfigureAwait(false);
+        var routes = await candidates.Select(x => x.RouteKey.ToUpper()).Distinct().CountAsync(token).ConfigureAwait(false);
+        var passes = inventory.Where(x => x.Passed == true).Sum(x => x.Count);
+        var failures = inventory.Where(x => x.Passed == false).Sum(x => x.Count);
+        var next = new List<string>();
+        if (!learning.Enabled) next.Add("Council learning is disabled. Enable it before collecting new graded work.");
+        if (passes + failures == 0)
+            next.Add("Collect graded Council work with learning consent in this exact scope. Imported passages and direct calibration scores do not count as outcomes.");
+        if (routes < 2) next.Add("Collect objective results from at least two routes with known model revisions.");
+        if (passes == 0 || failures == 0) next.Add("Training needs both a pass and a failure.");
+        if (passes + failures < 3) next.Add("Reserve a different task family on a known route for validation.");
+        if (scope.Evaluator == GuestEvaluator) next.Add("Use the preregistered guest families and splits.");
+        if (next.Count == 0) next.Add("Review families and compare like inputs. Check the exact dataset and recipe before training.");
+        var evidence = await candidates.OrderBy(x => x.Id).Skip(page * 50).Take(50)
             .ToListAsync(token).ConfigureAwait(false);
         var journal = await db.NutsNeuralRecords.AsNoTracking().Where(x => x.Scope == key && x.Kind != "guest-proof")
             .OrderByDescending(x => x.Sequence).Skip(page * 50).Take(50).ToListAsync(token).ConfigureAwait(false);
-        return new { Scope = scope, Page = page, AdmissionCandidates = evidence.Select(x =>
+        return new { Scope = scope, Page = page, Inventory = new { Routes = routes, Passes = passes, Failures = failures, NextSteps = next },
+            AdmissionCandidates = evidence.Select(x =>
         {
             var family = scope.Evaluator == GuestEvaluator ? GuestTrainingFamily(db, scope, x) : null;
             return new { x.Id, x.RunId, x.RouteKey, x.ModelRevision, x.PromptSha256, x.SourceSha256, x.Passed, x.ObservedUtc,
+                ReferenceInputSha256 = kind == "StructuredResponse" ? x.ExecutionConditionsSha256 : null,
                 WorkbookMovementsSha256 = scope.Evaluator == CouncilLearningCandidateService.WorkbookBalanceEvaluator
                     ? x.RelatedSourceSha256 : null,
                 Family = family?.Family.Id, Validation = family?.Family.Validation, SourceSelection = family?.SourceSelection };

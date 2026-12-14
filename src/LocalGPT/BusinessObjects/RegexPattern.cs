@@ -31,6 +31,11 @@ namespace LocalGPT.BusinessObjects
         /// <value>The flags value exposed by <see cref="RegexPattern"/>.</value>
         [MaxLength(32)]
         public string? Flags { get; set; }
+
+        /// <summary>Pin both the expression and options when proposing an extension.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public string PatternSha256 => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { Pattern, Flags })));
         /// <summary>
         /// Gets or sets the created on value that forms part of the regex pattern state consumed or produced by the surrounding workflow.
         /// </summary>

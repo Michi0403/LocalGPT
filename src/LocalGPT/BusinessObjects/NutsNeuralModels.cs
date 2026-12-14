@@ -22,6 +22,10 @@ public sealed record NutsTrainingExample(string EvidenceId, Guid RunId, string F
     // Omit the field for pre-existing policies so their saved revision hashes remain valid.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public string? WorkbookMovementsSha256 { get; init; }
+
+    /// <summary>Observed provider input for a structured response that received approved project knowledge.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? ReferenceInputSha256 { get; init; }
 }
 public sealed record NutsTrainingRecipe(int HiddenUnits, int Epochs, double LearningRate, int Seed);
 public sealed record NutsRankerWeights(double[][] Input, double[] HiddenBias, double[] Output, double OutputBias);

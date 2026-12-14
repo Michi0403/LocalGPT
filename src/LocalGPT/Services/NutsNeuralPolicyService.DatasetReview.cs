@@ -9,7 +9,8 @@ internal sealed class NutsDatasetValidationException(string message) : InvalidOp
 
 internal sealed record NutsDatasetReview(string DatasetSha256, int Routes, int TrainingExamples, int TrainingFamilies,
     int TrainingPasses, int TrainingFailures, int ValidationExamples, int ValidationFamilies, int ValidationPasses,
-    int ValidationFailures, bool WorkbookProposalOnly);
+    int ValidationFailures, bool WorkbookProposalOnly,
+    int TrainingWithReferences, int TrainingPassesWithReferences, int ValidationWithReferences, int ValidationPassesWithReferences);
 
 public sealed partial class NutsNeuralPolicyService
 {
@@ -32,6 +33,8 @@ public sealed partial class NutsNeuralPolicyService
             training.Length, training.DistinctBy(x => new NutsTaskText(x.Family).Normalized).Count(),
             training.Count(x => x.Passed), training.Count(x => !x.Passed),
             validation.Length, validation.DistinctBy(x => new NutsTaskText(x.Family).Normalized).Count(),
-            validation.Count(x => x.Passed), validation.Count(x => !x.Passed), IsWorkbookProposal(scope));
+            validation.Count(x => x.Passed), validation.Count(x => !x.Passed), IsWorkbookProposal(scope),
+            training.Count(x => x.ReferenceInputSha256 != null), training.Count(x => x.ReferenceInputSha256 != null && x.Passed),
+            validation.Count(x => x.ReferenceInputSha256 != null), validation.Count(x => x.ReferenceInputSha256 != null && x.Passed));
     }
 }

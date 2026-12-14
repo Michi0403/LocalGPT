@@ -531,7 +531,7 @@ namespace LocalGPT.Controller
             try
             {
                 await RunEnsureCreateAsyncOnce(null, null, knowledge).ConfigureAwait(false);
-                var entries = await knowledge.GetEntriesAsync(includeArchived == true, take ?? 50, ct).ConfigureAwait(false);
+                var entries = await knowledge.GetNotesAsync(includeArchived == true, take ?? 50, ct).ConfigureAwait(false);
                 return Results.Ok(new
                 {
                     knowledge.DatabasePath,

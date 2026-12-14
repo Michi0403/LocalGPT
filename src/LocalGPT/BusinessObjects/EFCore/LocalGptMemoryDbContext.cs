@@ -31,6 +31,15 @@ namespace LocalGPT.BusinessObjects.EFCore
         /// </summary>
         /// <value>The council knowledge entries value exposed by <see cref="LocalGptMemoryDbContext"/>.</value>
         public DbSet<CouncilKnowledgeEntry> CouncilKnowledgeEntries => Set<CouncilKnowledgeEntry>();
+
+        // Shared by public search, global briefings and learning rounds. Project access uses explicit consent.
+        internal IQueryable<CouncilKnowledgeEntry> KnowledgeWithPublicPassages(DateTime now) =>
+            CouncilKnowledgeEntries.Where(x => x.Scope != CouncilKnowledgeEntry.PassageScope ||
+                (x.Source.StartsWith("https://") && !x.ProjectTopicLinks.Any() &&
+                 x.IsUserApproved && x.VerificationStatus == "UserVerified" && x.ReviewStatus == "Current" &&
+                 !x.IsArchived && x.SupersededByKnowledgeId == null && x.StalenessDetectedAtUtc == null &&
+                 x.StalenessReason.Trim() == "" && x.Content.Trim() != "" && (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now)));
+
         public DbSet<CouncilLearningEvidence> CouncilLearningEvidence => Set<CouncilLearningEvidence>();
         public DbSet<CouncilLearningDecision> CouncilLearningDecisions => Set<CouncilLearningDecision>();
         /// <summary>
