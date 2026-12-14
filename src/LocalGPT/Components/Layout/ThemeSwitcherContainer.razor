@@ -89,6 +89,21 @@
                     <small>@T("The result can depend on selection order. This is the stored path that produced the current mix.")</small>
                 </div>
                 <div class="theme-route-content" aria-live="polite">
+                    <div class="theme-sky-options">
+                        <DxCheckBox ValidationEnabled="false" Checked="@Themes.Sky.Enabled" CheckedChanged="@((bool value) => SaveSkyAsync(value, Themes.Sky.Accent))"
+                                    Enabled="@(!savingSky && Themes.ThemeChangeRequestDispatcher != null)">@T("Starry sky")</DxCheckBox>
+                        <div class="theme-sky-sample" aria-hidden="true"></div>
+                        <div class="theme-sky-tint">
+                            <DxTextBox ValidationEnabled="false" Text="@(skyInput ?? Themes.Sky.Accent ?? string.Empty)" TextChanged="@EditSkyColor"
+                                       BindValueMode="BindValueMode.OnInput" NullText="@T("Base theme color")" aria-label="@T("Sky accent")"
+                                       Enabled="@(!savingSky && Themes.Sky.Enabled)" />
+                        </div>
+                        <DxButton Text="@T("Apply color")" Click="@(() => SaveSkyAsync(true, skyInput))"
+                                  Enabled="@(!savingSky && Themes.Sky.Enabled && skyInput != null)" />
+                        <DxButton Text="@T("Use base color")" Click="@(() => SaveSkyAsync(Themes.Sky.Enabled, null))"
+                                  Enabled="@(!savingSky && (skyInput != null || Themes.Sky.Accent != null))" />
+                        <small class="theme-sky-help">@(skyMessage ?? T("The sky follows the base theme. Enter a color like #82B9FF to keep a custom tint in this browser."))</small>
+                    </div>
                     <div class="theme-route-current">
                         <span><strong>@T("Base"):</strong> @Themes.ActiveShellTheme.Title</span>
                         <span><strong>@T("Style"):</strong> @Themes.ActiveComponentTheme.Title</span>

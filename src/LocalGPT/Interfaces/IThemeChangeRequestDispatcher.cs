@@ -7,6 +7,9 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface IThemeChangeRequestDispatcher
 {
+    /// <summary>Apply a browser-local sky preference independently of either theme layer.</summary>
+    Task SaveSkyAsync(ThemeSkySettings sky);
+
     /// <summary>
     /// Performs request theme change for <see cref="IThemeChangeRequestDispatcher"/>, keeping the operation consistent with the state and invariants of the surrounding theme change request dispatcher workflow.
     /// </summary>

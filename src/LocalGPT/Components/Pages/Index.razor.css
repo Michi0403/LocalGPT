@@ -30,14 +30,19 @@
     box-shadow: 0px 4px 6px -1px rgba(var(--localgpt-body-color-rgb, 33, 37, 41), 0.1), 0px 2px 4px -2px rgba(var(--localgpt-body-color-rgb, 33, 37, 41), 0.1);
     transition: box-shadow 0.2s;
     border-radius: 1rem;
-    color: var(--bs-link-color, var(--dxds-primary-90));
+    background: color-mix(in srgb, var(--localgpt-shell-surface-bg) 94%, transparent);
+    border: 1px solid var(--localgpt-shell-border);
+    color: var(--localgpt-ink-accent);
     gap: 1.5rem;
     text-decoration: none;
     position: relative;
 }
 
-::deep .welcome-card:hover {
-    box-shadow: 0px 20px 25px -5px rgba(var(--localgpt-body-color-rgb, 33, 37, 41), 0.1), 0px 8px 10px -6px rgba(var(--localgpt-body-color-rgb, 33, 37, 41), 0.1);
+::deep .welcome-card:hover,
+::deep .welcome-card:focus-visible {
+    color: var(--localgpt-shell-foreground);
+    border-color: var(--localgpt-shell-accent);
+    box-shadow: var(--localgpt-shadow-soft);
 }
 
 ::deep .welcome-card .welcome-card-img {
@@ -67,10 +72,11 @@
 .first-run-onboarding {
     margin: 1.25rem;
     padding: clamp(1rem, 2vw, 2rem);
-    border: 1px solid color-mix(in srgb, var(--localgpt-accent, #b020f0) 45%, transparent);
+    border: 1px solid color-mix(in srgb, var(--localgpt-shell-accent) 24%, var(--localgpt-shell-border));
     border-radius: 1rem;
-    background: color-mix(in srgb, var(--localgpt-panel, #303030) 92%, transparent);
-    box-shadow: 0 1rem 3rem rgba(0, 0, 0, .2);
+    background: var(--localgpt-sky-field, none), var(--localgpt-shell-background);
+    color: var(--localgpt-shell-foreground);
+    box-shadow: var(--localgpt-shadow-soft);
 }
 
 .first-run-onboarding > header {
@@ -85,10 +91,14 @@
     font-size: .75rem;
     font-weight: 700;
     letter-spacing: .08em;
-    opacity: .75;
+    color: var(--localgpt-ink-accent);
 }
 
-.first-run-onboarding h1 { margin: .25rem 0 .5rem; }
+.first-run-onboarding h1 { margin: .4rem 0 .55rem; font-size: clamp(1.65rem, 2.45vw, 2.35rem); line-height: 1.16; }
+.first-run-onboarding header p { max-width: 77ch; line-height: 1.55; }
+@media (min-width: 781px) {
+    .first-run-onboarding > header { padding-inline-end: 10.5rem; }
+}
 .first-run-onboarding h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
 
 .first-run-status-grid,
@@ -102,9 +112,9 @@
 .first-run-status-card,
 .first-run-profile,
 .first-run-quickstart {
-    border: 1px solid rgba(255,255,255,.13);
+    border: 1px solid var(--localgpt-shell-border);
     border-radius: .75rem;
-    background: rgba(0,0,0,.16);
+    background: var(--localgpt-shell-surface-bg);
 }
 
 .first-run-status-card {
@@ -116,7 +126,11 @@
 .first-run-status-card.approved { border-left: .35rem solid #4ecb71; }
 .first-run-status-card.warning { border-left: .35rem solid #f0b441; }
 .first-run-status-card a,
-.first-run-quickstart { color: var(--localgpt-link, #dc7cff); }
+.first-run-quickstart { color: var(--localgpt-ink-accent); text-underline-offset: .2em; }
+.first-run-quickstart:is(:hover, :focus-visible), .first-run-profile[open] {
+    border-color: var(--localgpt-shell-accent);
+    box-shadow: var(--localgpt-shadow-soft);
+}
 
 .first-run-warnings { display: grid; gap: .25rem; margin-top: .75rem; color: #f0c36a; }
 .first-run-profile { padding: .75rem 1rem; margin-bottom: .65rem; }

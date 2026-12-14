@@ -353,6 +353,25 @@
     overflow: auto;
 }
 
+.theme-sky-options {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .55rem;
+    padding-block: .25rem .75rem;
+    border-bottom: 1px solid var(--localgpt-border-color);
+}
+.theme-sky-sample {
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 50%;
+    background: var(--localgpt-sky-tint);
+    border: 1px solid var(--localgpt-border-color);
+    box-shadow: 0 0 0 .2rem var(--localgpt-sky-glow);
+}
+.theme-sky-tint { flex: 0 1 11rem; min-width: 0; }
+.theme-sky-help { flex-basis: 100%; }
+
 .theme-route-current {
     display: grid;
     gap: .4rem;

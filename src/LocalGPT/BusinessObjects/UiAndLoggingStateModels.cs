@@ -1,10 +1,15 @@
 namespace LocalGPT.BusinessObjects;
 
+/// <summary>Browser-local shell decoration. An empty accent follows the active base theme.</summary>
+public sealed record ThemeSkySettings(bool Enabled = true, string? Accent = null);
+
 /// <summary>
 /// Represents browser theme state exchanged or persisted by the surrounding application workflow, with each member describing one part of that state.
 /// </summary>
 internal sealed class BrowserThemeState
 {
+    public ThemeSkySettings? Sky { get; set; }
+
     /// <summary>
     /// Gets or sets the shell theme name value that forms part of the browser theme state consumed or produced by the surrounding workflow.
     /// </summary>

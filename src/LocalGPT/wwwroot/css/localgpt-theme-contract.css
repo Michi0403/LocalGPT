@@ -48,6 +48,36 @@ html[data-bs-theme="dark"] {
     color-scheme: dark;
 }
 
+/* Decoration belongs to the base theme. Keep text, focus and status colors independent
+   of the optional tint. The gradients paint behind content without adding a hit layer. */
+:root {
+    --localgpt-sky-tint: var(--localgpt-sky-accent, var(--localgpt-shell-accent, var(--localgpt-primary)));
+    --localgpt-sky-light: color-mix(in srgb, var(--localgpt-sky-tint) 48%, var(--localgpt-shell-foreground, var(--localgpt-body-color)));
+    --localgpt-sky-glow: color-mix(in srgb, var(--localgpt-sky-tint) 10%, transparent);
+    --localgpt-sky-star: color-mix(in srgb, var(--localgpt-sky-light) 29%, transparent);
+    --localgpt-sky-dust: color-mix(in srgb, var(--localgpt-sky-light) 14%, transparent);
+    --localgpt-sky-field:
+        radial-gradient(ellipse 4px 1px at 67% 12%, var(--localgpt-sky-star), transparent) 0 0 / 421px 283px,
+        radial-gradient(ellipse 1px 4px at 67% 12%, var(--localgpt-sky-star), transparent) 0 0 / 421px 283px,
+        radial-gradient(circle at 81% 39%, var(--localgpt-sky-star) .75px, transparent 1.55px) 0 0 / 233px 153px,
+        radial-gradient(circle at 17% 9%, var(--localgpt-sky-star) .5px, transparent 1.35px) 0 0 / 349px 211px,
+        radial-gradient(circle at 42% 77%, var(--localgpt-sky-dust) .7px, transparent 1.35px) 0 0 / 151px 109px,
+        radial-gradient(circle at 15% 28%, var(--localgpt-sky-dust) .55px, transparent 1.25px) 0 0 / 127px 83px,
+        radial-gradient(circle at 66% 38%, var(--localgpt-sky-dust) .5px, transparent 1.2px) 0 0 / 191px 113px,
+        radial-gradient(ellipse 55% 22rem at 12% 0%, var(--localgpt-sky-glow), transparent),
+        radial-gradient(ellipse 44% 34rem at 98% 20%, var(--localgpt-sky-glow), transparent);
+    --localgpt-ink-accent: color-mix(in srgb, var(--localgpt-shell-accent, var(--localgpt-primary)) 42%, var(--localgpt-shell-foreground, var(--localgpt-body-color)));
+}
+html[data-bs-theme="dark"] {
+    --localgpt-sky-star: color-mix(in srgb, var(--localgpt-sky-light) 68%, transparent);
+    --localgpt-sky-dust: color-mix(in srgb, var(--localgpt-sky-light) 36%, transparent);
+    --localgpt-sky-glow: color-mix(in srgb, var(--localgpt-sky-tint) 16%, transparent);
+}
+html[data-localgpt-sky="off"] { --localgpt-sky-field: none; }
+@media (forced-colors: active), print {
+    :root { --localgpt-sky-field: none; }
+}
+
 html,
 body {
     background-color: var(--localgpt-body-bg);

@@ -2,6 +2,10 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 at 19:49 UTC
+
+The private continuation snapshot at 19:49:56 UTC passed the plan-pinned replay with 28,484 of 56,800 finals, including 15,860 correct, and one in progress. Of the 28,316 outstanding cases, 6,661 belong to loopback and 21,655 to the RTX 3060 endpoint. The snapshot digest is `67eb1e9c4898709385e7e270d4ce455778fade76429cc5ff15aff2188c547f6d`. The read-only learning inventory still has ten observations and no graded records, committed sources or trials. Keep the parent running. No dispatch or installation accompanied the [8.8.2 UI checks](VALIDATION-20261214-THEME-SKY.md).
+
 ## December 14 first-attempt progression
 
 [LocalGPT 8.8.1 · Bungling Beetle](VALIDATION-20261214-NUTS-DIFFICULTY.md) prepares a harder level at four distinct first-pass model revisions per case. The live 8.4.0 run predates frozen revision digests. A separate replay of 28,409 finals at 19:20:27 UTC generated 71 provisional questions by model label. All 71 answer keys passed an independent calculation. No new assessment was dispatched. Preserve the active parent and reconcile all 56,800 cases, including 21,655 remaining on RTX 3060.

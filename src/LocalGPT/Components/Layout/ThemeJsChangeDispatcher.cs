@@ -134,6 +134,7 @@ public sealed class ThemeJsChangeDispatcher : ComponentBase, IThemeChangeRequest
 
             Themes.SetActiveShellTheme(shellTheme);
             Themes.SetActiveComponentTheme(componentTheme);
+            Themes.Sky = browserState?.Sky ?? new();
             await DevExpressThemeChangeService
                 .SetTheme(componentTheme.DevExpressTheme).ConfigureAwait(true) /* renderer-affine lifecycle continuation */
                 ;
@@ -322,6 +323,23 @@ public sealed class ThemeJsChangeDispatcher : ComponentBase, IThemeChangeRequest
             Logger.LogError(ex, "Theme JavaScript module initialization failed.");
             ComponentActivity.RecordFailure(nameof(ThemeJsChangeDispatcher), nameof(EnsureModuleAsync), ex);
             throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task SaveSkyAsync(ThemeSkySettings sky)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _changeGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await EnsureModuleAsync().ConfigureAwait(false);
+            await _module!.InvokeVoidAsync("saveSky", sky).ConfigureAwait(false);
+            Themes.Sky = sky;
+        }
+        finally
+        {
+            _changeGate.Release();
         }
     }
 

@@ -12,6 +12,9 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed class ThemeService
 {
+    /// <summary>Decoration for the current browser. Color falls back to the shell palette.</summary>
+    public ThemeSkySettings Sky { get; internal set; } = new();
+
     /// <summary>
     /// Defines the default theme name constant used by <see cref="ThemeService"/> so callers and internal logic share the same stable value.
     /// </summary>

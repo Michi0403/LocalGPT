@@ -1,6 +1,8 @@
-# LocalGPT 8.8.1 · Bungling Beetle
+# LocalGPT 8.8.2 · Baffled Budgie
 
 *The Undersuperiority Series · Test candidate*
+
+[Customize the night sky](docs/guide/getting-started.md#theme-and-documentation-preference) in Theme Fusion. Stars follow the base theme, with a separate tint and an off switch. The navigation, headings and floating tools have a lighter touch, and the same controls stay in reach on narrow screens.
 
 [Unlock a harder NUTS exercise](docs/guide/chat-and-council.md#unlock-a-harder-nuts-exercise) when four different model revisions solve the same case on their first attempt. Review each new question and answer key in Benchmark Council. A harder case can earn another level under the same rule.
 
@@ -16,6 +18,6 @@
 
 The shared site adds walkthroughs of the chat controls, ASCII terminal, hardware profiles and linked PublisherStudio workflows. Videos show website export, tab recording and conversion.
 
-[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Changes](maintenance/changelogs/CHANGELOG-v8.8.1.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
+[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Changes](maintenance/changelogs/CHANGELOG-v8.8.2.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
 
 Release text written and contributed by Codex.

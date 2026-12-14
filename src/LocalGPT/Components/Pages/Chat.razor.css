@@ -960,8 +960,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--bs-secondary-color, #667085);
+    color: color-mix(in srgb, currentColor 82%, transparent);
     font-weight: 600;
+}
+
+/* Leave the trailing edge free for the floating Council controls. */
+@media (min-width: 781px) {
+    .chat-primary-actions,
+    .chat-configuration-ribbon:not([open]) > summary {
+        padding-inline-end: 10.5rem;
+    }
+
+    .chat-configuration-ribbon > summary > span { flex-shrink: 0; }
 }
 
 .chat-configuration-ribbon[open] {

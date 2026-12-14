@@ -133,6 +133,42 @@ function persistCookie(name, value) {
     }
 }
 
+const skyKey = "LocalGPT.ShellSky";
+
+function applySky(sky) {
+    const root = document.documentElement;
+    root.dataset.localgptSky = sky.enabled ? 'on' : 'off';
+    if (sky.accent) root.style.setProperty('--localgpt-sky-accent', sky.accent);
+    else root.style.removeProperty('--localgpt-sky-accent');
+    return sky;
+}
+
+function skySettings(value) {
+    const accent = value?.accent;
+    return {
+        enabled: value?.enabled !== false,
+        accent: typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent) ? accent : null
+    };
+}
+
+function restoreSky() {
+    try {
+        return applySky(skySettings(JSON.parse(readStoredValue(skyKey))));
+    } catch (error) {
+        diagnostics.report("theme-controller.restoreSky", error);
+        return applySky(skySettings(null));
+    }
+}
+
+export function saveSky(value) {
+    const sky = skySettings(value);
+    if (value.accent !== sky.accent || typeof value.enabled !== 'boolean' || !storeValue(skyKey, JSON.stringify(sky)))
+        throw new Error("Cannot save the sky preference.");
+    applySky(sky);
+}
+
+restoreSky();
+
 export function readThemeState() {
     try {
         const legacyThemeName = readCookie("ActiveTheme") || readStoredValue("LocalGPT.ActiveTheme");
@@ -143,6 +179,7 @@ export function readThemeState() {
             componentThemeName: readCookie("ActiveComponentTheme")
                 || readStoredValue("LocalGPT.ActiveComponentTheme")
                 || legacyThemeName,
+            sky: restoreSky(),
             fusionRoute: readFusionRoute()
         };
     } catch (error) {
