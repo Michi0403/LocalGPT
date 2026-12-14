@@ -24,8 +24,64 @@ body{isolation:isolate}
 @keyframes twinkle{from{opacity:var(--localgpt-star-min-opacity)}to{opacity:var(--localgpt-star-max-opacity)}}
 @keyframes drift{to{transform:translate(var(--localgpt-star-dx),var(--localgpt-star-dy))}}
 @keyframes orbit{to{transform:translate(var(--localgpt-satellite-dx),var(--localgpt-satellite-dy)) rotate(var(--localgpt-satellite-rotate))}}
-.paw-overlay{z-index:10}
-.paw{position:absolute;width:2.3rem;top:0;left:0;filter:drop-shadow(0 2px 6px #59389973)}
+.paw-overlay{z-index:10000}
+.localgpt-cursor-paw,.localgpt-paw-trail{position:absolute;pointer-events:none;user-select:none;top:0;left:0}
+.localgpt-cursor-paw{z-index:2}
+.localgpt-paw-trail{font-family:"Segoe UI Emoji","Apple Color Emoji",sans-serif}
+.localgpt-paw-trail {
+  animation: localgpt-paw-fade 1.18s ease-out forwards;
+  color: color-mix(in srgb, var(--lilac) 72%, #ffffff);
+  font-size: .96rem;
+  left: 0;
+  opacity: .9;
+  top: 0;
+  transform: translate(-50%, -50%) rotate(var(--localgpt-trail-rotate, 0deg));
+}
+
+@keyframes localgpt-paw-fade {
+  0% { opacity: .9; transform: translate(-50%, -50%) scale(1) rotate(var(--localgpt-trail-rotate, 0deg)); }
+  100% { opacity: 0; transform: translate(-50%, -85%) scale(.68) rotate(calc(var(--localgpt-trail-rotate, 0deg) + 12deg)); }
+}
+.localgpt-cursor-paw {
+  --localgpt-paw-fur: #343048;
+  --localgpt-paw-fur-stroke: #b5a4d4;
+  --localgpt-paw-fur-detail: #bbb0dc;
+  width: 3.4rem;
+  height: 3.4rem;
+  transform: translate(-.35rem, -.55rem);
+  filter: drop-shadow(0 0 1px rgba(245, 252, 255, .95))
+          drop-shadow(0 0 3px rgba(75, 225, 255, .90))
+          drop-shadow(0 0 8px rgba(92, 155, 255, .68))
+          drop-shadow(0 0 12px rgba(165, 89, 244, .42));
+}
+.localgpt-cursor-paw svg { display: block; width: 100%; height: 100%; }
+.localgpt-cursor-paw .localgpt-paw-fur {
+  fill: var(--localgpt-paw-fur);
+  stroke: var(--localgpt-paw-fur-stroke);
+  stroke-width: 1.8;
+}
+.localgpt-cursor-paw .localgpt-paw-fur-detail {
+  stroke: var(--localgpt-paw-fur-detail);
+  opacity: .65;
+}
+/* Pale backgrounds benefit from depth, not an intense bright halo. Keep the outer
+   rim faint while a short, soft plum shadow makes the cursor legible on white. */
+[data-theme=day] .localgpt-cursor-paw {
+  --localgpt-paw-fur: rgba(73, 62, 93, .12);
+  --localgpt-paw-fur-stroke: rgba(71, 57, 95, .74);
+  --localgpt-paw-fur-detail: rgba(123, 101, 152, .78);
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, .98))
+          drop-shadow(0 0 2px rgba(59, 44, 82, .94))
+          drop-shadow(0 0 5px rgba(59, 44, 82, .82))
+          drop-shadow(0 0 9px rgba(106, 151, 232, .34));
+}
+[data-theme=day] .localgpt-cursor-paw .localgpt-paw-fur {
+  opacity: .46;
+  stroke-width: 1.55;
+}
+[data-theme=day] .localgpt-cursor-paw .localgpt-paw-fur-detail {
+  opacity: .82;
+}
 .scratch{width:100%;height:100%;position:absolute;inset:0;fill:var(--lilac);stroke:var(--pink);stroke-width:.7;filter:drop-shadow(1px 2px 2px #25143588);animation:fade 1.1s both}
 @keyframes fade{0%,28%{opacity:.86}to{opacity:0}}
 [data-theme=day] .localgpt-kawaii-sky span{filter:opacity(.44)}

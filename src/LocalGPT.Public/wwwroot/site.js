@@ -1,4 +1,4 @@
-import {createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline} from './docfx-sky.js?v=1.2.0';
+import {createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline} from './docfx-sky.js?v=1.3.0';
 
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -30,7 +30,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.2.0').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.3.0').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -53,13 +53,48 @@ const overlay = document.createElement('div');
 overlay.className = 'paw-overlay';
 overlay.setAttribute('aria-hidden', 'true');
 const paw = document.createElement('div');
-paw.className = 'paw';
+paw.className = 'localgpt-cursor-paw';
 paw.innerHTML = makeKawaiiGalaxyPaw();
+// The site has a root <base>, but the gradient IDs belong to this page.
+for (const part of paw.querySelectorAll('[fill^="url(#"]')) {
+    const paint = part.getAttribute('fill');
+    const page = location.href.split('#')[0];
+    part.setAttribute('fill', 'url("' + page + paint.slice(4, -1) + '")');
+}
 paw.hidden = true;
-overlay.append(paw);
+const trails = document.createElement('div');
+overlay.append(trails, paw);
 document.body.append(overlay);
 let drawing;
-let hide;
+let lastTrail = -Infinity;
+function hidePaw() {
+    paw.hidden = true;
+    trails.replaceChildren();
+    drawing = null;
+}
+function follow(event) {
+    if (!event.isPrimary || event.pointerType !== 'mouse' || root.dataset.effects !== 'on' || preview?.open) {
+        hidePaw();
+        return;
+    }
+    paw.hidden = false;
+    paw.style.left = event.clientX + 'px';
+    paw.style.top = event.clientY + 'px';
+    if (event.timeStamp - lastTrail < 95) return;
+    lastTrail = event.timeStamp;
+    const mark = document.createElement('span');
+    mark.className = 'localgpt-paw-trail';
+    mark.textContent = Math.random() < .75 ? '🐾' : 'ฅ^•ﻌ•^ฅ';
+    mark.style.left = paw.style.left;
+    mark.style.top = paw.style.top;
+    mark.style.setProperty('--localgpt-trail-rotate', Math.round(Math.random() * 34 - 17) + 'deg');
+    if (trails.childElementCount >= 12) trails.firstElementChild.remove();
+    trails.append(mark);
+    setTimeout(() => mark.remove(), 1180);
+}
+document.documentElement.addEventListener('pointerleave', hidePaw);
+effects.addEventListener('click', hidePaw);
+reduced.addEventListener('change', hidePaw);
 function decorative(event) {
     return event.isPrimary && root.dataset.effects === 'on' &&
         !event.target.closest('a,button,input,select,label,summary,dialog,table,code,details,.scroll') &&
@@ -70,23 +105,19 @@ document.addEventListener('pointerdown', event => {
     drawing = {id:event.pointerId, points:[{x:event.clientX, y:event.clientY}]};
 }, {passive:true});
 document.addEventListener('pointermove', event => {
+    follow(event);
     if (!decorative(event)) {
-        paw.hidden = true;
         drawing = null;
         return;
     }
     const x = event.clientX, y = event.clientY;
-    paw.hidden = false;
-    paw.style.transform = 'translate(' + (x + 9) + 'px,' + (y + 10) + 'px) rotate(14deg)';
-    clearTimeout(hide);
-    hide = setTimeout(() => paw.hidden = true, 950);
     if (drawing?.id === event.pointerId) {
         const last = drawing.points.at(-1);
         if (drawing.points.length < 60 && Math.hypot(last.x-x,last.y-y) > 5) drawing.points.push({x,y});
     }
 }, {passive:true});
 document.addEventListener('pointercancel', () => drawing = null);
-window.addEventListener('blur', () => { drawing = null; paw.hidden = true; });
+window.addEventListener('blur', hidePaw);
 document.addEventListener('pointerup', event => {
     const stroke = drawing;
     drawing = null;
@@ -98,7 +129,7 @@ document.addEventListener('pointerup', event => {
         path.setAttribute('d', kawaiiTearOutline(kawaiiTearGeometry(stroke.points, i)));
         svg.append(path);
     }
-    if (overlay.childElementCount > 4) overlay.lastElementChild.remove();
+    if (overlay.childElementCount > 5) overlay.lastElementChild.remove();
     overlay.insertBefore(svg,paw.nextSibling);
     setTimeout(() => svg.remove(), 1150);
 }, {passive:true});

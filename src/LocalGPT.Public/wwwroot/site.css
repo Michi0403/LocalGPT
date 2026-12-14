@@ -75,6 +75,9 @@ code{color:var(--mint)}
 .installer{gap:.55rem}
 .installer svg{width:1.25rem;height:1.25rem;fill:none;stroke:var(--mint);stroke-width:2;stroke-linejoin:round;flex:none}
 .download details{font-size:.84rem;color:var(--muted)}
+.imprint{margin:var(--gap) auto;max-width:48rem;overflow-wrap:anywhere}
+.imprint address{font-style:normal;line-height:1.55}
+.imprint h1{font-size:clamp(2rem,4vw,3rem)}
 .download details[open]{width:100%}
 .download p{margin:.5rem 0}
 #news article{margin-top:.7rem}

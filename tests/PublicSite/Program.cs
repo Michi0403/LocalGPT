@@ -11,9 +11,9 @@ if (args is ["--build-examples", var destination])
     return;
 }
 
-if (args is ["--check-paired", var release, var origin])
+if (args is ["--check-paired" or "--check-mirrors", var release, var origin])
 {
-    try { await new PairedReleaseCheck().VerifyAsync(release, origin); }
+    try { await new PairedReleaseCheck().VerifyAsync(release, origin, args[0] == "--check-mirrors"); }
     catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or UnauthorizedAccessException
         or OperationCanceledException or ArgumentException or JsonException or KeyNotFoundException or InvalidOperationException)
     {
@@ -79,6 +79,20 @@ try
     await File.WriteAllBytesAsync(tiny, data);
     await Run(true, app, "--verify");
 
+    var settingsPath = Path.Combine(site, "site-settings.json");
+    await File.WriteAllTextAsync(settingsPath, """{"mirrorReleases":true,"address":["A <test> & B"]}""");
+    var cache = Directory.CreateDirectory(Path.Combine(site, "release-files"));
+    var fixtureSource = "https://github.com/Michi0403/LocalGPT/releases/download/v1/";
+    var directPath = $"/downloads/{hash}/mirror.zip/file";
+    var items = content["downloads"]!.AsArray();
+    foreach (var name in new[] { "mirror.zip", "corrupt.zip" })
+    {
+        items.Add(new { name, label = name, bytes = data.Length, sha256 = hash, mirror = fixtureSource + name });
+        await File.WriteAllBytesAsync(Path.Combine(cache.FullName, $"{hash}-{name}"),
+            name == "mirror.zip" ? data : new byte[data.Length]);
+    }
+    await File.WriteAllTextAsync(catalog, content.ToJsonString());
+
     using (var host = Start(app, "--urls", "http://127.0.0.1:0"))
     {
         try
@@ -96,6 +110,28 @@ try
             Require(new[] { "Get LocalGPT", "dxbl-gridlayout", "/downloads/fixture.zip", "Changelog", "Project news", "/docs/", "/releases/latest" }
                 .All(home.Contains), "Incomplete website.");
             var paired = await client.GetStringAsync("/publisherstudio");
+            foreach (var page in new[] { home, paired, await client.GetStringAsync("/features"), await client.GetStringAsync("/publisherstudio/features") })
+                Require(page.Contains("href=\"/impressum\""), "Missing Impressum.");
+            var notice = await client.GetStringAsync("/impressum");
+            Require(notice.Contains("mailto:info@legendarymichi.eu") && notice.Contains("A &lt;test&gt; &amp; B"), "Wrong legal contact.");
+            for (int i = 0; i < 50 && !home.Contains(directPath); i++)
+            {
+                await Task.Delay(50);
+                home = await client.GetStringAsync("/");
+            }
+            Require(home.Contains(directPath) && home.Contains(fixtureSource + "mirror.zip") &&
+                home.Contains(fixtureSource + "corrupt.zip") && !home.Contains("/corrupt.zip/file"), "Incorrect mirror or fallback.");
+            using var mirrorHead = await client.SendAsync(new(HttpMethod.Head, directPath));
+            Require(mirrorHead.StatusCode == HttpStatusCode.OK && mirrorHead.Content.Headers.ContentLength == data.Length &&
+                mirrorHead.Headers.ETag?.Tag == $"\"{hash}\"", "Incorrect mirror metadata.");
+            using var resume = new HttpRequestMessage(HttpMethod.Get, directPath);
+            resume.Headers.Range = new(2, null);
+            using var partial = await client.SendAsync(resume);
+            Require(partial.StatusCode == HttpStatusCode.PartialContent &&
+                (await partial.Content.ReadAsByteArrayAsync()).SequenceEqual(data[2..]), "Mirror cannot resume.");
+            foreach (var path in new[] { "/site-settings.json", "/publisherstudio" + directPath, $"/release-files/{hash}-mirror.zip",
+                $"/downloads/{hash}/corrupt.zip/file", "/downloads/unknown/mirror.zip/file" })
+                Require((await client.GetAsync(path)).StatusCode == HttpStatusCode.NotFound, path);
             Require(paired.Contains("Get PublisherStudio") && paired.Contains("Michi0403/BlazorPublisher/releases/latest") &&
                 paired.Contains("/publisherstudio/downloads/fixture.zip") && !paired.Contains("Get LocalGPT") &&
                 paired.Contains("https://michi0403.github.io/BlazorPublisher/") && !home.Contains("Publisher fixture"),
@@ -122,6 +158,10 @@ try
         }
         finally { if (!host.HasExited) { host.Kill(); await host.WaitForExitAsync(); } }
     }
+
+    File.Delete(settingsPath);
+    cache.Delete(true);
+    await Catalog(null);
 
     async Task<string> Package()
     {

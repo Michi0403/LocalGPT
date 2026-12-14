@@ -11,8 +11,8 @@ internal sealed class PairedReleaseCheck
         string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase) ||
         (expected == "text/javascript" && string.Equals(actual, "application/javascript", StringComparison.OrdinalIgnoreCase));
 
-    // Use fixed public paths. Do not follow redirects, forward cookies, or fetch installer URLs.
-    internal async Task VerifyAsync(string release, string origin)
+    // Use fixed public paths. Do not follow redirects, forward cookies or fetch remote installer URLs.
+    internal async Task VerifyAsync(string release, string origin, bool requireDirect = false)
     {
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var address) ||
             !(address.Scheme == "https" || address is { Scheme: "http", IsLoopback: true }) ||
@@ -35,6 +35,10 @@ internal sealed class PairedReleaseCheck
         }
 
         PublicScores.Check(Path.Combine(release, "wwwroot", "council-results.json"));
+        var notice = Encoding.UTF8.GetString(await Read("/impressum", "text/html"));
+        if (!notice.Contains("<h1>Impressum</h1>") || !notice.Contains("mailto:info@legendarymichi.eu") ||
+            (await client.GetAsync("/site-settings.json")).StatusCode != HttpStatusCode.NotFound)
+            throw new InvalidDataException("Incorrect contact page or exposed site configuration.");
         foreach (var publisher in new[] { false, true })
         {
             var prefix = publisher ? "/publisherstudio" : "";
@@ -48,7 +52,8 @@ internal sealed class PairedReleaseCheck
                 Path.Combine(release, publisher ? "publisherstudio.json" : "catalog.json")));
             var downloads = catalog.RootElement.GetProperty("downloads");
             var gallery = Encoding.UTF8.GetString(await Read(prefix + "/features", "text/html"));
-            if (!page.Contains($"href=\"{prefix}/features\"") || !gallery.Contains("Feature gallery") || !gallery.Contains("<base href=\"/\"") ||
+            if (!page.Contains("href=\"/impressum\"") || !gallery.Contains("href=\"/impressum\"") ||
+                !page.Contains($"href=\"{prefix}/features\"") || !gallery.Contains("Feature gallery") || !gallery.Contains("<base href=\"/\"") ||
                 (!publisher && !page.Contains("id=\"models\"")) ||
                 (publisher && (!gallery.Contains("/examples/photo-blog.html") || !gallery.Contains("/examples/business-presentation.html"))))
                 throw new InvalidDataException("Missing gallery, samples or Council grid.");
@@ -73,6 +78,26 @@ internal sealed class PairedReleaseCheck
                 var hash = $"<code>{asset.GetProperty("sha256").GetString()}</code>";
                 if (cards.Count(card => card.Contains(target) && card.Contains(hash)) != 1)
                     throw new InvalidDataException($"Wrong download link or digest on {product}.");
+                if (!requireDirect) continue;
+                var name = asset.GetProperty("name").GetString()!;
+                var digest = asset.GetProperty("sha256").GetString()!;
+                var bytes = asset.GetProperty("bytes").GetInt64();
+                if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,159}\z") ||
+                    digest.Length != 64 || !digest.All(char.IsAsciiHexDigit) || bytes <= 0)
+                    throw new InvalidDataException("Invalid mirror metadata.");
+                var direct = $"{prefix}/downloads/{digest}/{name}/file";
+                if (!cards.Single(card => card.Contains(hash) && card.Contains(target)).Contains($"class=\"installer\" href=\"{direct}\""))
+                    throw new InvalidDataException($"Primary link for {name} has not switched to the website.");
+                using var head = await client.SendAsync(new(HttpMethod.Head, direct));
+                if (head.StatusCode != HttpStatusCode.OK || head.Content.Headers.ContentLength != bytes ||
+                    head.Headers.ETag?.Tag != $"\"{digest}\"")
+                    throw new InvalidDataException($"Incorrect mirror headers for {name}.");
+                using var request = new HttpRequestMessage(HttpMethod.Get, direct);
+                request.Headers.Range = new(bytes - 1, bytes - 1);
+                using var end = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                if (end.StatusCode != HttpStatusCode.PartialContent || end.Content.Headers.ContentLength != 1 ||
+                    end.Content.Headers.ContentRange?.From != bytes - 1 || end.Content.Headers.ContentRange?.Length != bytes)
+                    throw new InvalidDataException($"Range requests unavailable for {name}.");
             }
             using var archive = ZipFile.OpenRead(Path.Combine(release, publisher ? "publisherstudio-docfx.zip" : "docfx.zip"));
             string[] pages = publisher

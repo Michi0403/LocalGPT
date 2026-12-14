@@ -142,3 +142,7 @@ src/LocalGPT/Runtime/Python/__pycache__/
 # Generated output beneath the allow-listed build source tree.
 /build/HyperlightRuntimePackages/bin/
 /build/HyperlightRuntimePackages/obj/
+
+# Site-specific contact details and verified installer copies stay on the host.
+/src/LocalGPT.Public/site-settings.json
+/src/LocalGPT.Public/release-files/

@@ -49,6 +49,14 @@ An optional download entry contains `name`, `label`, `bytes`, `sha256` and `mirr
 
 For large files set `mirror` to an HTTPS URL ending in the exact file name. Configure a comma-separated `PublicSite__MirrorHosts` allowlist on the website host and during verification. The project's GitHub release download path is accepted by default. Remote links are checked for allowed destinations. Verify the bytes separately on each mirror before advertising them. Avoid query tokens, credentials, private training examples and unreviewed user submissions.
 
+### Serve installers from the product website
+
+After extracting a reviewed site into a new private application directory, put `site-settings.json` beside `LocalGPT.Public.dll`, outside `wwwroot`. The deployment repository excludes this file. Keep the existing operator details when updating. Enable the local mirror with `{"mirrorReleases":true}`. The worker fetches only numeric release tags from each product's own GitHub repository. It checks the byte count and SHA-256 before moving each download into place. An unavailable file keeps its GitHub link while the worker retries. External mirror hosts remain links.
+
+For a release that is already built locally, the operator can place verified files directly in the private `release-files` directory as `<sha256>-<name>` before startup. Grant the application access to this directory. Leave the installer names and digests exactly as listed in the matching catalog. The site checks existing copies at startup and leaves unexpected files unpublished. Compare the primary links, response lengths, ETags and range responses to the reviewed artifacts after deployment. Use the GitHub link in the checksum details as a backup. Run `dotnet run --project tests/PublicSite -c Release -- --check-mirrors <published-folder> <https-origin>` after the mirror finishes. This check also verifies both galleries, DocFX guides, Impressum links and private settings isolation.
+
+Both products link to `/impressum`. The optional settings fields `operator` (name), `address` (lines) and `additionalDetails` (paragraphs) appear publicly as plain text. Supply the applicable provider details for each deployment. Keep the settings outside version control and use only values intended for publication.
+
 ### Build and stage
 
 Start from an audited checkout. Use fresh output directories outside the source tree. Replace the sample directories with private operator paths. The packer expects a clean publish output.
@@ -70,7 +78,7 @@ A second transport uses only the public publish output. Restore the two public p
 pwsh -NoLogo -NoProfile -File build/New-PublicSiteDeployment.ps1 -Destination /private/deployments
 ```
 
-To serve both guides locally, include `-PublisherDocumentation ../BlazorPublisher/.github/pages/publisherstudio-kawaii-docs.zip`. The script requires the reviewed PublisherStudio 5.3.0 snapshot. To update the guide, review the contents of the new archive and update the SHA-256 pin. Without this optional input, the PublisherStudio page links to the project's published GitHub Pages guide. The paired package serves DocFX at `/docs/` and `/publisherstudio/docs/`. Keep both archives and catalogs outside `wwwroot`.
+To serve both guides locally, include `-PublisherDocumentation ../BlazorPublisher/.github/pages/publisherstudio-kawaii-docs.zip`. The script requires the reviewed PublisherStudio 5.3.3 snapshot. To update the guide, review the contents of the new archive and update the SHA-256 pin. Without this optional input, the PublisherStudio page links to the project's published GitHub Pages guide. The paired package serves DocFX at `/docs/` and `/publisherstudio/docs/`. Keep both archives and catalogs outside `wwwroot`.
 
 The script verifies the catalogs and documentation, produces the ZIP described above and records the same files in an independent bare Git repository named `public-site.git`. Each build adds a commit to `codex/public-site`. No source history, SSH service, deployment utility, credentials or application database belongs in that repository. Treat even this compiled output as private until its redistribution and publication are approved.
 
