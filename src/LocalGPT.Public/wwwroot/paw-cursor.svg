@@ -1,0 +1,21 @@
+<!-- DocFX makeKawaiiGalaxyPaw, with a 6px by 9px hotspot for CSS cursors. -->
+<svg width="54" height="54" viewBox="0 0 92 92" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="localgpt-paw-gradient" x1=".15" y1=".1" x2=".88" y2=".92"><stop stop-color="#ffd0ef"/><stop offset=".38" stop-color="#f48ecf"/><stop offset=".7" stop-color="#bd83ff"/><stop offset="1" stop-color="#7adff9"/></linearGradient>
+      <radialGradient id="localgpt-paw-shine"><stop stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    </defs>
+    <path fill="#343048" stroke="#b5a4d4" stroke-width="1.5" d="M22 51 Q16 48 13 56 Q9 62 15 69 Q11 79 22 83 Q30 89 43 85 Q53 91 64 84 Q76 84 78 72 Q84 63 77 54 Q70 47 62 52 Q47 44 36 50 Q28 45 22 51 Z"/>
+    <g fill="url(#localgpt-paw-gradient)" stroke="#fce8ff" stroke-opacity=".88" stroke-width="1.7">
+      <ellipse cx="19" cy="37" rx="8" ry="11" transform="rotate(-24 19 37)"/>
+      <ellipse cx="36" cy="23" rx="8" ry="11" transform="rotate(-10 36 23)"/>
+      <ellipse cx="56" cy="24" rx="8" ry="11" transform="rotate(12 56 24)"/>
+      <ellipse cx="72" cy="37" rx="8" ry="11" transform="rotate(26 72 37)"/>
+      <path d="M25 67 C24 57 34 48 39 43 Q46 39 52 43 C59 48 69 58 68 67 C67 78 58 80 48 77 C37 74 26 81 25 67 Z"/>
+    </g>
+    <ellipse cx="35" cy="55" rx="18" ry="11" fill="url(#localgpt-paw-shine)" opacity=".58"/>
+    <g fill="#fff" opacity=".86"><circle cx="33" cy="18" r="2"/><circle cx="61" cy="56" r="1.7"/><circle cx="46" cy="68" r="1.4"/></g>
+    <g stroke="#bbb0dc" opacity=".65" fill="none" stroke-linecap="round" stroke-width="1.1">
+      <path d="M18 73 l-3 3 M23 79 l-2 4 M31 83 l-1 3 M62 82 l2 3 M70 77 l4 3 M75 65 l4 1"/>
+    </g>
+    <circle cx="10.22" cy="15.33" r="4" fill="white" stroke="#343048" stroke-width="1.7"/>
+</svg>

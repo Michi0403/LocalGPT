@@ -59,6 +59,8 @@ internal sealed class PairedReleaseCheck
                 throw new InvalidDataException($"Missing release name in {product} downloads, news or changelog.");
             var downloads = catalog.RootElement.GetProperty("downloads");
             var gallery = Encoding.UTF8.GetString(await Read(prefix + "/features", "text/html"));
+            if (new[] { page, gallery }.Any(html => !html.Contains("id=\"paw\"") || !html.Contains("id=\"effects\"")))
+                throw new InvalidDataException($"Missing independent cursor controls on {product}.");
             if (!page.Contains("href=\"/impressum\"") || !gallery.Contains("href=\"/impressum\"") ||
                 !page.Contains($"href=\"{prefix}/features\"") || !gallery.Contains("Feature gallery") || !gallery.Contains("<base href=\"/\"") ||
                 (!publisher && !page.Contains("id=\"models\"")) ||
@@ -132,7 +134,7 @@ internal sealed class PairedReleaseCheck
             Console.WriteLine($"Passed {product} with {downloads.GetArrayLength()} downloads and {pages.Length} DocFX pages.");
         }
         foreach (var (asset, type) in new[] { ("site.css", "text/css"), ("icon.png", "image/png"),
-            ("_framework/blazor.web.js", "text/javascript"), ("sky.css", "text/css"), ("site.js", "text/javascript"), ("docfx-sky.js", "text/javascript"),
+            ("_framework/blazor.web.js", "text/javascript"), ("sky.css", "text/css"), ("paw-cursor.svg", "image/svg+xml"), ("site.js", "text/javascript"), ("docfx-sky.js", "text/javascript"),
             ("results.js", "text/javascript"), ("council-results.json", "application/json"),
             ("clips/lesson-cover.jpg", "image/jpeg"),
             ("examples/photo-blog.html", "text/html"), ("examples/business-presentation.html", "text/html") })

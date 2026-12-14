@@ -133,13 +133,16 @@ try
             foreach (var path in new[] { "/site-settings.json", "/publisherstudio" + directPath, $"/release-files/{hash}-mirror.zip",
                 $"/downloads/{hash}/corrupt.zip/file", "/downloads/unknown/mirror.zip/file" })
                 Require((await client.GetAsync(path)).StatusCode == HttpStatusCode.NotFound, path);
+            foreach (var page in new[] { home, paired })
+                Require(page.Contains("id=\"paw\"") && page.Contains("aria-label=\"Cat paw cursor\"") &&
+                    page.Contains("id=\"effects\""), "The paw cursor must have its own control.");
             Require(paired.Contains("Get PublisherStudio") && paired.Contains("Michi0403/BlazorPublisher/releases/latest") &&
                 paired.Contains("/publisherstudio/downloads/fixture.zip") && !paired.Contains("Get LocalGPT") &&
                 paired.Contains("https://michi0403.github.io/BlazorPublisher/") && !home.Contains("Publisher fixture"),
                 "Product content leaked across pages.");
             Require((await client.GetByteArrayAsync("/publisherstudio/downloads/fixture.zip")).SequenceEqual(otherData),
                 "Same-name downloads must use the selected project.");
-            foreach (var path in new[] { "/", "/publisherstudio", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png", "/features", "/publisherstudio/features", "/sky.css", "/docfx-sky.js", "/site.js", "/results.js", "/council-results.json", "/examples/photo-blog.html", "/examples/business-presentation.html" })
+            foreach (var path in new[] { "/", "/publisherstudio", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png", "/features", "/publisherstudio/features", "/sky.css", "/paw-cursor.svg", "/docfx-sky.js", "/site.js", "/results.js", "/council-results.json", "/examples/photo-blog.html", "/examples/business-presentation.html" })
             {
                 using var head = await client.SendAsync(new(HttpMethod.Head, path));
                 Require(head.StatusCode == HttpStatusCode.OK, "HEAD " + path);

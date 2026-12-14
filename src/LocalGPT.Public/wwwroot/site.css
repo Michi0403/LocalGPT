@@ -35,6 +35,8 @@ nav[aria-label=Main]{margin-left:auto;gap:clamp(.85rem,1.6vw,2.3rem)}
 .tools button{display:grid;place-items:center;background:var(--soft);width:2.55rem;height:2.55rem;padding:.44rem}
 .tools svg{width:1.35rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 #effects[aria-pressed=true] svg{fill:var(--lilac);stroke:none}
+#paw[aria-pressed=true] svg{fill:var(--pink);stroke:none}
+.tools button:disabled{opacity:.5;cursor:default}
 #theme svg{color:var(--gold)}
 .skip{position:absolute;top:-5rem;background:var(--solid);padding:.7rem;z-index:5}
 .skip:focus{top:.5rem}
@@ -210,7 +212,7 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
   .updates{display:contents}
   nav .wide{display:none}
 }
-@media(max-width:890px){
+@media(max-width:980px){
   header{flex-wrap:wrap;gap:.5rem}
   nav[aria-label=Main]{order:3;flex:1 0 100%;justify-content:space-around}
   nav .wide{display:block}
@@ -236,14 +238,14 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
   thead th{min-width:8.5rem}
   .legend{font-size:.85em;gap:.25rem .75rem}
 }
-@media(max-width:435px){
+@media(max-width:455px){
   .brand img,.brand svg{display:none}
   .products .brand{font-size:.86rem}
   .filters label:nth-child(n){flex-basis:100%}
   .section-title{gap:.4rem}
   .actions{font-size:.85em}
 }
-@media(max-width:355px){
+@media(max-width:365px){
   .products .brand{font-size:.79rem;padding:.38rem .29rem}
   .tools button{width:2.03rem;height:2.03rem}
   nav[aria-label=Main]{font-size:.8rem}
