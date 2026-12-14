@@ -298,6 +298,10 @@ Training progress can show a different value because the last validation may pre
 
 ## Continue postponed direct NUTS cases
 
+New saved direct NUTS runs alternate models between hosts. For example, with three models on the Mac and two on a PC, the order is Mac 1, PC 1, Mac 2, PC 2, Mac 3. Only one model runs at a time. Each model keeps its original profiles, case order and provider.
+
+After a connection failure or timeout, the next case on that Ollama host waits for the selected model using the Council availability policy. The default wait is between 30 and 120 seconds. When the exact route, revision and capabilities match, the next unstarted case runs automatically. The failed call is recorded separately. If the check fails, the remaining cases for that model stay unstarted. Later targets on the affected host get a single probe until it returns. A changed or unknown revision prevents automatic continuation. You can cancel during the wait.
+
 Use **Benchmark Council** for a saved direct NUTS run. Select exactly one original installed Ollama route. Load the original scenario in **NUTS role assessment**, open **Continue postponed direct cases**, and enter the parent run ID. Preview checks model availability and the plan, scenario and receipt identities. It sends no benchmark cases.
 
 - **Preview missing cases** finds work without a receipt. A completed answer remains final even when its grade was wrong.

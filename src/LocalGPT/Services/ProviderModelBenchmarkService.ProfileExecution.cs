@@ -47,6 +47,12 @@ namespace LocalGPT.Services
         for (var taskIndex = 0; taskIndex < tasks.Count; taskIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (profile.Host is { } host &&
+                !await CheckDirectHostAsync(host, model, profile.PinnedRevision, maxSeconds, publish, cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                break;
+            }
             var task = tasks[taskIndex];
             publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} started for {model.DisplayName} at {profile.Name} ({profile.ContextTokens:N0} ctx / {profile.OutputTokens:N0} out).");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -322,6 +328,9 @@ namespace LocalGPT.Services
                 taskResult.ProviderTraceTruncated = traceTruncated;
                 taskResult.EvidenceArtifactId = await SaveTaskEvidenceAsync().ConfigureAwait(false);
             }
+            if (profile.Host is { } activeHost &&
+                taskResult.Failure is ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.TimedOut)
+                activeHost.NeedsCheck = true;
             if (profile.IsContinuation && (string.IsNullOrEmpty(taskResult.EvidenceArtifactId) ||
                 taskResult.Failure is ProviderBenchmarkTaskFailure.ProviderConnectionFailure or
                 ProviderBenchmarkTaskFailure.ProviderHttpFailure or ProviderBenchmarkTaskFailure.ProviderFailure))

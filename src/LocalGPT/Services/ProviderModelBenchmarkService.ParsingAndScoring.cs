@@ -348,6 +348,8 @@ namespace LocalGPT.Services
     private sealed record BenchmarkProfile(string Name, int ContextTokens, int OutputTokens, int? OllamaNumGpu)
     {
         internal bool IsContinuation { get; init; }
+        internal DirectHost? Host { get; init; }
+        internal string? PinnedRevision { get; init; }
     }
 
     }

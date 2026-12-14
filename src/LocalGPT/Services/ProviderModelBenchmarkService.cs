@@ -133,9 +133,13 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             requestedTargets.Concat(request.CouncilReviewers),
             cancellationToken).ConfigureAwait(false);
         var targets = requestedTargets.Where(model => model.SupportsBenchmark).ToList();
+        var hosts = new Dictionary<string, DirectHost>(StringComparer.OrdinalIgnoreCase);
         if (directWriter is not null)
+        {
+            targets = AlternateHosts(targets);
             report.DirectRouteRevisions = targets.Where(t => !string.IsNullOrWhiteSpace(t.RevisionDigest))
                 .ToDictionary(t => t.SelectionKey, t => t.RevisionDigest, StringComparer.Ordinal);
+        }
         report.RequestedTargets = requestedTargets.Select(model => model.SelectionKey).ToList();
         report.EffectiveTargets = targets.Select(model => model.SelectionKey).ToList();
         report.BlockedTargets = requestedTargets.Where(model => !model.SupportsBenchmark).Select(model => model.SelectionKey).ToList();
@@ -264,6 +268,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                 $"_Limits: {maxSeconds}s per call · context ≤ {maximumContext:N0} · output ≤ {maximumOutput:N0} · stop threshold {threshold:0.#}% · " +
                 $"repetition watchdog recovery ≤ {repetitionRecoveryAttempts} same-subject retr{(repetitionRecoveryAttempts == 1 ? "y" : "ies")} per measured task._\n");
 
+            if (directWriter is not null)
+                Publish("_Direct NUTS alternates hosts by model. Connection checks can add time beyond the measurement budget. Failed calls stay recorded._");
+
             for (var targetIndex = 0; targetIndex < targets.Count; targetIndex++)
             {
                 runToken.ThrowIfCancellationRequested();
@@ -275,13 +282,25 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                 try
                 {
                     var profiles = plannedProfiles[target.SelectionKey];
+                    DirectHost? host = null;
+                    if (directWriter is not null && target.ProviderKind == ProviderModelKinds.Ollama)
+                    {
+                        if (!hosts.TryGetValue(target.Endpoint, out host))
+                            hosts[target.Endpoint] = host = new DirectHost();
+                        host.Deferred = false;
+                        host.NeedsCheck |= !target.IsReachable;
+                    }
                     var bestScore = double.MinValue;
                     var consecutiveNonImprovingProfiles = 0;
                     var consecutiveFailedProfiles = 0;
                     for (var profileIndex = 0; profileIndex < profiles.Count; profileIndex++)
                     {
                         runToken.ThrowIfCancellationRequested();
-                        var profile = profiles[profileIndex];
+                        var profile = profiles[profileIndex] with
+                        {
+                            Host = host,
+                            PinnedRevision = report.DirectRouteRevisions?.GetValueOrDefault(target.SelectionKey)
+                        };
                         Publish($"- Profile {profileIndex + 1}/{profiles.Count}: **{profile.Name}** · context {profile.ContextTokens:N0} · output {profile.OutputTokens:N0}" +
                             (profile.OllamaNumGpu is int numGpu ? $" · Ollama num_gpu {numGpu}" : string.Empty));
 
@@ -308,6 +327,13 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                                 ? () => liveSessions.Append(report.RunId, $"\n\n<!--localgpt-council-stream-complete:{Guid.NewGuid():N}-->\n\n")
                                 : null,
                             runToken).ConfigureAwait(false);
+
+                        if (host?.Deferred == true)
+                        {
+                            targetResult.Error = "The original Ollama route could not be verified. Unstarted cases are saved for continuation.";
+                            Publish("- " + targetResult.Error);
+                            break;
+                        }
 
                         if (profileResult.Tasks.Any(task => task.Succeeded))
                         {
@@ -358,6 +384,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                         }
                     }
 
+                    if (host?.Deferred == true) continue;
                     var best = targetResult.Profiles
                         .Where(profile => profile.Tasks.Any(task => task.Succeeded))
                         .OrderByDescending(profile => profile.Score)

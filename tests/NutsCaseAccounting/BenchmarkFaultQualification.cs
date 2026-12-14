@@ -27,6 +27,7 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
     {
         VerifyReviewerDiagnostics();
         await VerifyContinuationAsync();
+        await VerifyHostRecoveryAsync();
         foreach (var (fault, failure, calls) in new[]
         {
             ("malformed", ProviderBenchmarkTaskFailure.InvalidResponseFormat, 1),
@@ -170,6 +171,10 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
                 MinimumSecondsPerCall = 1, MaximumSecondsPerCall = 120, EvidenceStreamBufferBytes = 4096, MaximumTaskPromptEvidenceCharacters = 4096, MaximumResponseEvidenceCharacters = 4096,
                 MaximumProviderTraceEvidenceCharacters = 4096, MaximumRepetitionRecoveryAttempts = 1, ResponsePreviewCharacters = 128
             },
+            "GetJson" when method.ReturnType == typeof(CouncilExecutionRuntimeParameters) => new CouncilExecutionRuntimeParameters
+            {
+                MinimumAvailabilityWaitSeconds = 1, MaximumAvailabilityWaitSeconds = 7, AvailabilityWaitDivisor = 2
+            },
             "GetJson" when method.ReturnType == typeof(ProviderModelRuntimeParameters) => new ProviderModelRuntimeParameters(),
             _ => throw new InvalidOperationException(method.Name)
         });
@@ -184,8 +189,9 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
             "Dispose" => null,
             _ => throw new InvalidOperationException(method.Name)
         });
-        var providers = FaultProxy.For<IProviderModelRuntimeService>((method, _) => method.Name switch
+        var providers = FaultProxy.For<IProviderModelRuntimeService>((method, args) => method.Name switch
         {
+            "WaitForAvailabilityAsync" => SimulateReturn((ProviderModelReference)args[0]!, (TimeSpan)args[1]!, (CancellationToken)args[2]!),
             "GetCandidatesAsync" => Task.FromResult<IReadOnlyList<MultiModelCouncilModelCandidate>>(
                 routePresent ? [new(model.ModelName, model.ProviderName, model.Endpoint, true, true, true, null) { RevisionDigest = routeRevision }] : []),
             "InspectSelectedModelCapabilitiesAsync" => Task.CompletedTask,
@@ -202,6 +208,12 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
 
     private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(string fault, [EnumeratorCancellation] CancellationToken token)
     {
+        if (fault == "host-return")
+        {
+            if (++hostSends == 1) throw new HttpRequestException("Temporary fixture outage.");
+            yield return new ChatResponseUpdate(ChatRole.Assistant, "{\"sum\":15}");
+            yield break;
+        }
         if (fault == "continuation")
         {
             continuationCalls++;
