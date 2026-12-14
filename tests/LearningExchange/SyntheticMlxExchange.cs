@@ -42,13 +42,19 @@ public sealed class SyntheticMlxExchange(string scratch)
         return preview.Id;
     }
 
-    public async Task<string> ImportSecondAsync(string folder)
+    public async Task<string> ImportSecondAsync(string folder, string format = "mlx")
     {
+        var weights = format switch
+        {
+            "peft" => "adapter_model.safetensors",
+            "mlx" => "adapters.safetensors",
+            _ => throw new InvalidDataException("Expected a text adapter.")
+        };
         var source = new DirectoryInfo(folder);
         if (!source.Exists || source.LinkTarget is not null || source.Name.Length != 64 || !source.Name.All(char.IsAsciiHexDigitUpper))
-            throw new InvalidDataException("Expected a second generated MLX recipient package.");
+            throw new InvalidDataException("Expected a second generated recipient package.");
         var inbox = Directory.CreateDirectory(Path.Combine(scratch, "LearningExchange", "incoming", "second"));
-        foreach (var name in new[] { "manifest.json", "adapter_config.json", "adapters.safetensors" })
+        foreach (var name in new[] { "manifest.json", "adapter_config.json", weights })
         {
             var part = new FileInfo(Path.Combine(source.FullName, name));
             if (part.LinkTarget is not null || part.Length > 65536) throw new InvalidDataException("Expected a tiny fixture.");
@@ -56,8 +62,9 @@ public sealed class SyntheticMlxExchange(string scratch)
         }
         var library = new LearningExchange(new TestPaths(scratch));
         var review = await library.PreviewAsync(model, "second", LearningExchange.Operation.Import, null, default);
-        if (review.Id != source.Name || review.Package is not { Schema: 2, Source.Format: "mlx", Source.License: "test-only" })
-            throw new InvalidDataException("Unexpected MLX fixture.");
+        if (review.Id != source.Name || review.Package is not { Schema: 2, Source.License: "test-only" } ||
+            review.Package.Source.Format != format)
+            throw new InvalidDataException("Unexpected text fixture.");
         await library.CommitAsync(model, review, true, false, default);
         return review.Id;
     }

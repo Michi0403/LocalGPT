@@ -1,11 +1,26 @@
 # Run after the portable LearningExchange Release suite. All weights and token sequences are generated here.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Python)
+param([Parameter(Mandatory)][string]$Python, [switch]$CheckPanel)
 
 $ErrorActionPreference = 'Stop'
 $suite = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../LearningExchange/bin/Release/net10.0/LearningExchange.dll')).Path
+$app = Join-Path $PSScriptRoot '../../src/LocalGPT/bin/Release/net10.0'
+$panel = Join-Path $PSScriptRoot '../GraftMlx/bin/Release/net10.0/GraftMlx.dll'
+if ($CheckPanel) {
+    foreach ($worker in @('localgpt_text_trial.py', 'localgpt_peft_trial.py')) {
+        $script = Join-Path $PSScriptRoot "../../src/LocalGPT/Runtime/Python/$worker"
+        if ((Get-FileHash $script).Hash -ne (Get-FileHash (Join-Path $app "Runtime/Python/$worker")).Hash) {
+            throw 'Rebuild LocalGPT before checking the packaged worker.'
+        }
+    }
+    $panelAssembly = Join-Path (Split-Path -Parent $panel) 'LocalGPT.dll'
+    if ((Get-FileHash (Join-Path $app 'LocalGPT.dll')).Hash -ne (Get-FileHash $panelAssembly).Hash) {
+        throw 'Rebuild the panel test against the current Release application.'
+    }
+}
 @'
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -20,7 +35,7 @@ os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_T
 import peft
 import torch
 from safetensors.torch import load_file
-from transformers import Qwen2Config, Qwen2ForCausalLM
+from transformers import Qwen2Config, Qwen2ForCausalLM, Qwen2Tokenizer
 
 if not __debug__:
     raise RuntimeError("Run the verification with assertions enabled.")
@@ -125,11 +140,74 @@ def dense_reference(base, selection):
     return logits(model)
 
 
+@torch.no_grad()
+def answer(model, tokenizer):
+    # Independent reference, recomputing the full prefix every step rather than using the worker cache.
+    tokens = [2, 7, 8, 9, 1, 3]
+    for _ in range(32):
+        logits = model(input_ids=torch.tensor([tokens]), use_cache=False).logits[0, -1]
+        token = logits.argmax().item()
+        if token == 1:
+            break
+        tokens.append(token)
+    return sha(tokenizer.decode(tokens[6:], skip_special_tokens=True).encode())
+
+
+def check_worker(base, first, second, left, right, pair):
+    script = Path(sys.argv[2]) / "Runtime/Python/localgpt_peft_trial.py"
+    spec = importlib.util.spec_from_file_location("peft_trial", script)
+    worker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(worker)
+    _, projections = worker.review_base(base)
+    # Mutations live in a separate directory. Do not patch either recipient.
+    with tempfile.TemporaryDirectory(prefix="peft-negative-") as directory:
+        invalid = Path(directory) / "base"
+        shutil.copytree(base, invalid)
+        for file, changes, review in (
+            ("config.json", {"quantization_config": {"bits": 4}}, worker.review_base),
+            ("config.json", {"vocab_size": 18}, worker.review_base),
+            ("tokenizer_config.json", {"tokenizer_file": "../other.json"}, worker.review_tokenizer),
+            ("tokenizer_config.json", {"auto_map": {"AutoTokenizer": "other"}}, worker.review_tokenizer)
+        ):
+            original = json.loads((base / file).read_bytes())
+            (invalid / file).write_text(json.dumps({**original, **changes}), encoding="utf-8")
+            try:
+                review(invalid)
+            except ValueError:
+                continue
+            raise AssertionError("Incompatible checkpoint metadata reached generation.")
+
+    def layer(folder):
+        settings = json.loads((folder / FILES[0]).read_bytes())
+        return dict(folder=str(folder), settings=settings, files=inventory(folder)[:2])
+    a, b = layer(first), layer(second)
+    for group, expected in (([a], left), ([b], right), ([a,b], pair), ([b,a], pair)):
+        worker.review_layers(group, projections)
+        # Compare live PEFT layer application to the separate native PEFT folder loader.
+        torch.testing.assert_close(logits(worker.apply_adapters(base_model(base), group)), expected, rtol=0, atol=1e-6)
+    for group in ([a,a], [a,dict(b, settings=dict(b["settings"], r=5))],
+                  [a,dict(b, settings=dict(b["settings"], target_modules=["q_proj"]))],
+                  [dict(a, settings=dict(a["settings"], lora_alpha=0))]):
+        try:
+            worker.review_layers(group, projections)
+        except ValueError:
+            continue
+        raise AssertionError("Incompatible selection reached generation.")
+    print("PASS packaged PEFT weights, shapes, scales, duplicates, targets, quantization and tokenizer guards.", flush=True)
+
+
 def run(root):
     torch.manual_seed(123)
     config = Qwen2Config(vocab_size=16, hidden_size=16, num_attention_heads=2, num_key_value_heads=1,
                          num_hidden_layers=1, intermediate_size=32)
+    config.eos_token_id = 1
     Qwen2ForCausalLM(config).save_pretrained(root / "base")
+    words = "<|endoftext|> <end> U A r b g 1 2 3 4 5 6 7 8 9".split()
+    tokenizer = Qwen2Tokenizer(
+        vocab={word: i for i, word in enumerate(words)}, merges=[], eos_token="<end>",
+        chat_template=("{% for m in messages %}{{ 'U' if m.role == 'user' else 'A' }}{{ m.content }}<end>{% endfor %}"
+                       "{% if add_generation_prompt %}A{% endif %}"))
+    tokenizer.save_pretrained(root / "base")
     base, first, left = train_and_exchange(root, 41, 2, 13, 2, 4)
     other, second, right = train_and_exchange(root, 73, 3, 14, 3, 3)
     assert inventory(base) == inventory(other) and first.name != second.name
@@ -164,7 +242,9 @@ def run(root):
             errors.append((values - ref).abs().max().item())
         matches = (values.argmax(-1) == ANSWERS).reshape(2, len(PROBE)).sum(1).tolist()
         scores.append(f"{name}={matches[0]}/{matches[1]}")
+    expected_answers = {"base": answer(base_model(base), tokenizer), "pair": answer(model, tokenizer)}
     select(["first"])
+    expected_answers["first"] = answer(model, tokenizer)
     model.delete_adapter("second")
     assert set(model.peft_config) == {"first"} and torch.equal(left, logits(model))
     assert torch.equal(plain, logits(model.base_model.unload()))
@@ -179,9 +259,16 @@ def run(root):
     print(f"PASS PEFT {peft.__version__}, 4 x {plain.numel()} logits, maximum absolute error {max(errors):.9g}.")
     print("PASS exact disable, re-enable, removal, unload and fresh reapplication. Unchanged model and recipients.")
     print("Synthetic probe counts for tasks A/B (three each): " + ", ".join(scores))
+    if sys.argv[4] == "True":
+        check_worker(base, first, second, left, right, pair)
+        scratch = base.parent.parent
+        (scratch / "answers.json").write_text(json.dumps(expected_answers), encoding="utf-8")
+        subprocess.run(["dotnet", sys.argv[3], str(scratch), sys.executable, sys.argv[2],
+                        "--exchange", "--peft-pair", str(second)], check=True, timeout=300)
+        assert before == [inventory(path) for path in (base, other, first, second)]
 
 
 with tempfile.TemporaryDirectory(prefix="peft-pair-") as temp:
     run(Path(temp))
-'@ | & $Python -I -B - $suite
+'@ | & $Python -I -B - $suite $app $panel $CheckPanel.IsPresent
 if ($LASTEXITCODE -ne 0) { throw 'Synthetic PEFT composition verification failed.' }

@@ -15,8 +15,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-// Only the synthetic local checkpoint and fresh split created by New-Checkpoint.ps1 are used.
-if (args.Length != 3 && args is not [_, _, _, "--exchange"] and not [_, _, _, "--exchange", "--pair", _])
+// Both modes use only generated, disposable fixtures.
+var peft = args is [_, _, _, "--exchange", "--peft-pair", _];
+if (!peft && args.Length != 3 && args is not [_, _, _, "--exchange"] and not [_, _, _, "--exchange", "--pair", _])
     throw new ArgumentException("Supply the new fixture directory, managed Python executable, compiled application directory and optional --exchange [--pair second-package-directory].");
 var scratch = Path.GetFullPath(args[0]);
 var python = Path.GetFullPath(args[1]);
@@ -24,7 +25,7 @@ var application = Path.GetFullPath(args[2]);
 var job = Path.Combine(scratch, "training", "fixture");
 var checkpoint = Path.Combine(scratch, "base");
 var attempts = Path.Combine(job, "attempts");
-var recipe = File.ReadAllText(Path.Combine(scratch, "recipe.json"));
+var recipe = peft ? "{}" : File.ReadAllText(Path.Combine(scratch, "recipe.json"));
 Check(!Directory.Exists(attempts) && new FileInfo(Path.Combine(checkpoint, "model.safetensors")).Length < 65536,
     "fresh tiny fixture");
 var policy = Stub<ILocalGptRuntimePolicyDataService>((method, arguments) => (method.Name, arguments![0]) switch
@@ -47,12 +48,20 @@ var platform = new UnixPlatformRuntimeService();
 var history = new TrainingAttemptMonitor(paths, policy, platform, NullLogger<TrainingAttemptMonitor>.Instance);
 var options = Stub<IOptionsMonitor<ConfigurationRoot>>((_, _) => new ConfigurationRoot
 {
-    PythonCore = new PythonCoreOptions { ModelRoot = checkpoint, PythonExecutable = python, DefaultDevice = "mlx", QueueCapacity = 1 }
+    PythonCore = new PythonCoreOptions { ModelRoot = checkpoint, PythonExecutable = python, DefaultDevice = peft ? "cpu" : "mlx", QueueCapacity = 1 }
 });
 using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
 using var scheduler = new PythonTaskOrchestrationService(null!, options, services.GetRequiredService<IServiceScopeFactory>(),
     NullLogger<PythonTaskOrchestrationService>.Instance, history);
 var env = Stub<IWebHostEnvironment>((_, _) => application);
+if (peft)
+{
+    Check(Guid.TryParseExact(Path.GetFileName(scratch), "N", out _) &&
+        new DirectoryInfo(scratch).Parent!.Name.StartsWith("peft-pair-", StringComparison.Ordinal) &&
+        new DirectoryInfo(scratch).LinkTarget is null, "expected a generated PEFT pair");
+    await CheckTrialAsync();
+    return;
+}
 var model = new LocalAiModelInstallation
 {
     ModelId = SyntheticMlxExchange.ModelId, InstallationId = SyntheticMlxExchange.InstallationId,
@@ -173,13 +182,22 @@ async Task CheckTrialAsync()
         throw new Exception("Unsupported host admitted MLX.");
     }
     catch (PlatformNotSupportedException) { }
-    var trial = Consumer();
+    var format = peft ? "peft" : "mlx";
+    var weightsFile = peft ? "adapter_model.safetensors" : "adapters.safetensors";
+    var trial = peft ? unsupported : Consumer();
+    Check(trial.Supports(format) && !trial.Supports("unknown"), "backend availability");
+    Task<TextExchangeTrial.Review> ReviewSingle(string selected, string question) => peft
+        ? trial.ReviewSelectionAsync(format, local.InstallationId, selected, null, question)
+        : trial.ReviewAsync(local.InstallationId, selected, question);
+    Task<TextExchangeTrial.Review> ReviewPair(string first, string second, string question) => peft
+        ? trial.ReviewSelectionAsync(format, local.InstallationId, first, second, question)
+        : trial.ReviewPairAsync(local.InstallationId, first, second, question);
     var folder = Directory.GetDirectories(Path.Combine(recipient, "LearningExchange", "library")).Single();
     var id = Path.GetFileName(folder);
     var exchange = new SyntheticMlxExchange(recipient);
     const string input = "123";
-    var choice = await trial.ReviewAsync(local.InstallationId, id, input);
-    Check(choice.TokenCount == 6 && choice.Package == id && choice.TokenSignature.Length == 64, "prompt receipt");
+    var choice = await ReviewSingle(id, input);
+    Check(choice.Format == format && choice.TokenCount == 6 && choice.Package == id && choice.TokenSignature.Length == 64, "prompt receipt");
     await Refuse(() => trial.CompareAsync(choice, input, false), "unconfirmed trial");
     await Refuse(() => trial.CompareAsync(choice, "124", true), "changed prompt");
     await Refuse(() => trial.CompareAsync(choice with { TokenSignature = new string('0', 64) }, input, true), "changed tokenizer proof");
@@ -192,7 +210,7 @@ async Task CheckTrialAsync()
     }
 
     foreach (var file in new[] { Path.Combine(local.LocalPath, "chat_template.jinja"),
-        Path.Combine(folder, "adapters.safetensors"), Path.Combine(folder, "adapter_config.json") })
+        Path.Combine(folder, weightsFile), Path.Combine(folder, "adapter_config.json") })
     {
         var before = File.ReadAllBytes(file);
         try
@@ -223,7 +241,7 @@ async Task CheckTrialAsync()
     admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     var active = trial.CompareAsync(choice, input, true);
     await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-    var running = scheduler.ListJobs().Single(j => j.Operation == "learning.mlx.compare" && j.CanCancel);
+    var running = scheduler.ListJobs().Single(j => j.Operation == $"learning.{format}.compare" && j.CanCancel);
     var blocked = false;
     try { await exchange.SetArchivedAsync(id, true); }
     catch (IOException) { blocked = true; }
@@ -234,7 +252,7 @@ async Task CheckTrialAsync()
     await exchange.SetArchivedAsync(id, true);
     await RejectSource();
     await exchange.SetArchivedAsync(id, false);
-    Console.WriteLine("PASS MLX trial confirmation, prompt and token pin, changed sources, queue, active lease, cancellation, archive and restore.");
+    Console.WriteLine($"PASS {format} trial confirmation, prompt and token pin, changed sources, queue, active lease, cancellation, archive and restore.");
 
     // Exercise the compiled operator panel without connecting to an installed profile.
     using var panel = new LearningExchangePanel();
@@ -245,7 +263,7 @@ async Task CheckTrialAsync()
     object? Read(string name) => type.GetField(name, flags)!.GetValue(panel);
     Task Invoke(string name, params object[] args) => (Task)type.GetMethod(name, flags)!.Invoke(panel, args)!;
     Inject("Exchange", new LearningExchange(testPaths));
-    Inject("Trial", Consumer());
+    Inject("Trial", trial);
     Inject("Runtime", registrations);
     Inject("Logger", NullLogger<LearningExchangePanel>.Instance);
     await Invoke("RefreshAsync");
@@ -278,7 +296,7 @@ async Task CheckTrialAsync()
     int original = 0, adapted = 0, changed = 0;
     foreach (var (question, target) in probes)
     {
-        var review = question == input ? choice : await trial.ReviewAsync(local.InstallationId, id, question);
+        var review = question == input ? choice : await ReviewSingle(id, question);
         var pair = await trial.CompareAsync(review, question, true);
         if (question == input)
             Check(pair == displayed, "fresh process replay");
@@ -289,7 +307,7 @@ async Task CheckTrialAsync()
     Console.WriteLine($"PASS isolated CPU trial replay. Ascending digit probes, exact base {original}/3, adapter {adapted}/3, changed {changed}/3.");
 
     if (args.Length != 6) return;
-    var other = await exchange.ImportSecondAsync(args[5]);
+    var other = await exchange.ImportSecondAsync(args[5], format);
     var otherFolder = Path.Combine(recipient, "LearningExchange", "library", other);
     async Task RejectPair(Func<Task> run, string label)
     {
@@ -297,9 +315,9 @@ async Task CheckTrialAsync()
         catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException) { return; }
         throw new InvalidOperationException(label);
     }
-    await RejectPair(() => trial.ReviewPairAsync(local.InstallationId, id, id, input), "repeated package");
-    var reviewedPair = await trial.ReviewPairAsync(local.InstallationId, id, other, input);
-    var reverse = await trial.ReviewPairAsync(local.InstallationId, other, id, input);
+    await RejectPair(() => ReviewPair(id, id, input), "repeated package");
+    var reviewedPair = await ReviewPair(id, other, input);
+    var reverse = await ReviewPair(other, id, input);
     Check(reviewedPair.First is { Rank: 2, Scale: 2 } && reviewedPair.Second is { Rank: 3, Scale: 1 } &&
         reviewedPair.Second.Id == other && reviewedPair.TokenSignature != reverse.TokenSignature &&
         reviewedPair.TokenSignature != choice.TokenSignature, "pair order or settings missing from review");
@@ -308,7 +326,7 @@ async Task CheckTrialAsync()
         input, true), "changed scale");
     await RejectPair(() => trial.CompareAsync(reverse with { TokenSignature = reviewedPair.TokenSignature },
         input, true), "reused review after swap");
-    var altered = Path.Combine(otherFolder, "adapters.safetensors");
+    var altered = Path.Combine(otherFolder, weightsFile);
     var saved = File.ReadAllBytes(altered);
     try
     {
@@ -347,7 +365,7 @@ async Task CheckTrialAsync()
     }
     finally
     {
-        var jobInfo = scheduler.ListJobs().Single(j => j.Operation == "learning.mlx.compare" && j.CanCancel);
+        var jobInfo = scheduler.ListJobs().Single(j => j.Operation == $"learning.{format}.compare" && j.CanCancel);
         Check(scheduler.CancelJob(jobInfo.JobId), "pair cancellation request");
     }
     try { await pairedJob; throw new Exception("Pair cancellation ignored."); }
@@ -357,7 +375,7 @@ async Task CheckTrialAsync()
         await exchange.SetArchivedAsync(selected, true);
         await exchange.SetArchivedAsync(selected, false);
     }
-    Console.WriteLine("PASS MLX pair consent, ordered token signatures, changed scale, stale source, queued archive and two active leases.");
+    Console.WriteLine($"PASS {format} pair consent, ordered token signatures, changed scale, stale source, queued archive and two active leases.");
 
     await Invoke("ChangeModelAsync");
     Set("package", id);
@@ -387,6 +405,15 @@ async Task CheckTrialAsync()
     var together = (MlxExchangeTrial.Comparison?)Read("comparison");
     Check(together is not null && together.Original == displayed!.Original && !(bool)Read("trialConsent")! &&
         Read("trialReview") is null, "paired panel result or one-shot approval");
+    if (peft)
+    {
+        var expected = JsonNode.Parse(File.ReadAllText(Path.Combine(scratch, "answers.json")))!;
+        string Digest(string value) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+        Check(Digest(displayed!.Original) == (string?)expected["base"] &&
+            Digest(displayed.WithAdapter) == (string?)expected["first"] &&
+            Digest(together!.WithAdapter) == (string?)expected["pair"], "independent full-prefix reference");
+        Console.WriteLine("PASS base, first and paired answers matched independent CPU generation.");
+    }
     SelectSecond(null);
     await Invoke("RunTrialAsync", false);
     Set("trialConsent", true);
@@ -399,7 +426,7 @@ async Task CheckTrialAsync()
     foreach (var (question, target) in probes)
     {
         var resultPair = question == input ? together! : await trial.CompareAsync(
-            await trial.ReviewPairAsync(local.InstallationId, id, other, question), question, true);
+            await ReviewPair(id, other, question), question, true);
         if (resultPair.WithAdapter == target) pairCorrect++;
         if (resultPair.Original != resultPair.WithAdapter) differentFromBase++;
     }
@@ -407,7 +434,7 @@ async Task CheckTrialAsync()
     SelectSecond(other);
     await Invoke("ChangeModelAsync");
     Check(Read("secondPackage") is null && (string)Read("trialPrompt")! == "", "model change retained the pair");
-    Console.WriteLine("PASS compiled MLX pair selector, consent invalidation, removal, single rollback, reversed order and reapplication.");
+    Console.WriteLine($"PASS compiled {format} pair selector, consent invalidation, removal, single rollback, reversed order and reapplication.");
 }
 
 static async Task Refuse(Func<Task> action, string label)

@@ -228,8 +228,15 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
                 job.Snapshot.TrainingProgress = progress;
         }, token), _ => true, cancellationToken, exclusive: true, attemptId);
 
-    internal Task<TResult> RunMlxTrialAsync<TResult>(bool compare, Func<CancellationToken, Task<TResult>> work,
-        CancellationToken token) => RunAdmittedProcessAsync(compare ? "learning.mlx.compare" : "learning.mlx.review",
+    internal Task<TResult> RunTextTrialAsync<TResult>(string format, bool compare, Func<CancellationToken, Task<TResult>> work,
+        CancellationToken token) => RunAdmittedProcessAsync((format, compare) switch
+            {
+                ("mlx", true) => "learning.mlx.compare",
+                ("mlx", false) => "learning.mlx.review",
+                ("peft", true) => "learning.peft.compare",
+                ("peft", false) => "learning.peft.review",
+                _ => throw new InvalidOperationException("Unsupported adapter format.")
+            },
             ResourceLane(null), (_, admitted) => work(admitted), _ => true, token, exclusive: true);
 
     private async Task<TResult> RunAdmittedProcessAsync<TResult>(string operation, string lane,
@@ -313,13 +320,13 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
         }
     }
 
-    internal Task<PythonPluginProcessResult> InvokeMlxWorkerAsync(string python, IWebHostEnvironment environment,
+    internal Task<PythonPluginProcessResult> InvokeTextWorkerAsync(string python, IWebHostEnvironment environment,
         JsonElement request, CancellationToken token)
     {
         var folder = Path.Combine(environment.ContentRootPath, "Runtime", "Python");
-        var script = Path.Combine(folder, "localgpt_mlx_trial.py");
+        var script = Path.Combine(folder, "localgpt_text_trial.py");
         if (!File.Exists(script) || new FileInfo(script).LinkTarget is not null)
-            throw new InvalidOperationException("The packaged MLX worker is missing.");
+            throw new InvalidOperationException("The packaged text comparison worker is missing.");
         var start = new ProcessStartInfo
         {
             FileName = python, WorkingDirectory = folder,
@@ -329,12 +336,15 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
         foreach (var argument in new[] { "-I", "-B", "-X", "utf8", script })
             start.ArgumentList.Add(argument);
         start.Environment.Clear();
-        foreach (var name in new[] { "HOME", "TMPDIR", "LANG", "LC_ALL" })
+        foreach (var name in new[] { "HOME", "TMPDIR", "LANG", "LC_ALL", "SystemRoot", "USERPROFILE", "TEMP", "TMP" })
             if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
         start.Environment["HF_HUB_OFFLINE"] = "1";
         start.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
         start.Environment["TRANSFORMERS_OFFLINE"] = "1";
         start.Environment["TOKENIZERS_PARALLELISM"] = "false";
+        start.Environment["OMP_NUM_THREADS"] = "1";
+        start.Environment["MKL_NUM_THREADS"] = "1";
+        start.Environment["OPENBLAS_NUM_THREADS"] = "1";
         return RunRedirectedAsync(start, request, token);
     }
 

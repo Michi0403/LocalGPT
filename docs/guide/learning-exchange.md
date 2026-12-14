@@ -30,7 +30,7 @@ An archive is a local move. It does not free storage, revoke outgoing copies, st
 | --- | --- | --- |
 | `sd-unet` | `pytorch_lora_weights.safetensors` | Review, copy and render with the original Stable Diffusion pipeline |
 | `instruct-pix2pix`, `cogvideo` | `pytorch_lora_weights.safetensors` | Store and exchange on a matching pipeline |
-| `peft` | `adapter_config.json`, `adapter_model.safetensors` | Store locally and export standard causal language model LoRAs |
+| `peft` | `adapter_config.json`, `adapter_model.safetensors` | Export standard causal language model LoRAs and compare one or two compatible Qwen2 adapters on CPU |
 | `mlx` | `adapter_config.json`, `adapters.safetensors` | Exchange MLX LoRAs and compare one or two Qwen2 adapters locally on Apple silicon |
 | `examples` | `examples.jsonl` | Review counts, save a new version and confirm each operation separately |
 
@@ -60,6 +60,20 @@ In **Install → Learning exchange**, you can test the same prompt on a Qwen2 ba
 Use two distinct weight files for the same unquantized Qwen2 checkpoint and template. Both adapters need matching layer counts, projection names, matrix dimensions outside the rank axes and corresponding data types. The ranks may differ and must add up to at most 1,024. LocalGPT combines their updates in memory at the scale recorded for each adapter. The base and package files remain separate. A pair has its own review even if you have already tried both packages individually.
 
 If either package is archived while waiting or a file changes, restore or reselect the files and review again. During a comparison both packages are protected against archiving. To check how much each adapter contributes, compare each one separately and then the pair using the same prompt. Judge quality on independently checked tasks. Different wording alone provides no measure of correctness.
+
+## Compare PEFT adapters on CPU
+
+In **Install → Learning exchange**, choose a registered Qwen2 text checkpoint with a chat template and a **peft** library package for that exact revision. The comparison uses the local managed Python environment with CPU Torch, PEFT, Transformers, Safetensors and tokenizer support. It runs in a separate process and leaves chat and Council defaults unchanged. The application must be 64-bit.
+
+1. Choose **Review for use or export**. For a legacy package, [review the templates](#reviewing-older-text-packages) first. A local comparison requires no outgoing copy.
+2. Enter a short prompt and select **Review prompt tokens**. This checks the selected template, token count, checkpoint and adapter files without generating a response. Use at most 1,024 characters and 512 prompt tokens, leaving room for 32 more tokens in the model's context.
+3. Check the author, license, origin, rank, scale, package identifiers and hashes. The scale is the adapter's alpha divided by its rank. Approve one comparison and select **Compare once**. Compare the base answer with the adapted answer against an independent expected result.
+4. To check a pair, test each adapter alone, then select **Second adapter (optional)** and repeat the same prompt. A pair can improve one task while losing a correct answer on another. Clear the second selection to return to the first adapter. Changing the selection or prompt clears the approval.
+5. Use **Stop text test** to cancel. The model unloads when the process exits. Both packages remain protected against archiving while the worker is reading them. If a package is archived in the queue, restore it and review again.
+
+Use a single unquantized `model.safetensors` file with up to one billion stored model weights. The worker loads the model on CPU in 32-bit floating point. Allow memory for the model, adapters and temporary tensors. Both adapters need distinct weights, the same target modules and matching input and output dimensions on the same base. Different ranks and scales are supported. Combined rank is limited to 1,024 and combined adapter weights to 100 million elements. Each adapter must use standard causal LoRA with explicit targets and no bias. MLX packages use the [separate Apple silicon comparison](#compare-an-mlx-adapter-on-apple-silicon).
+
+When the review fails, check the installed model files, tokenizer, template and package version. An unsupported adapter can stay in your library. Keep the original unchanged and select a compatible version for comparison.
 
 ## Sharing a portable PEFT adapter
 

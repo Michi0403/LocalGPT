@@ -1,3 +1,4 @@
+using LocalGPT.BusinessObjects;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -7,7 +8,7 @@ public sealed partial class LearningExchange
 {
     // Never copy the trainer's base_model_name_or_path. The exchange manifest already pins the base.
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
-    private sealed record PeftConfig(
+    internal sealed record PeftConfig(
         [property: JsonPropertyName("peft_type")] string Type,
         [property: JsonPropertyName("task_type")] string Task,
         [property: JsonPropertyName("r")] int Rank,
@@ -15,7 +16,20 @@ public sealed partial class LearningExchange
         [property: JsonPropertyName("lora_dropout"), JsonRequired] double Dropout,
         string Bias,
         [property: JsonPropertyName("inference_mode")] bool Inference,
-        [property: JsonPropertyName("target_modules")] string[] Targets);
+        [property: JsonPropertyName("target_modules")] string[] Targets) : ITrialSettings
+    {
+        double ITrialSettings.Scale => Alpha / Rank;
+    }
+
+    internal async Task<TextSource<PeftConfig>> ResolvePeftAsync(LocalAiModelInstallation model,
+        IReadOnlyList<string> ids, CancellationToken token)
+    {
+        var source = await ResolveTextAsync<PeftConfig>(model, ids, "peft", token);
+        if (source.Layers is [var first, var second] &&
+            !first.Settings.Targets.ToHashSet(StringComparer.Ordinal).SetEquals(second.Settings.Targets))
+            throw new InvalidDataException("Choose matching PEFT target modules.");
+        return source;
+    }
 
     private AdapterSettings PeftSettings(byte[] bytes)
     {

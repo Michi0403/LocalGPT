@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 reviewed PEFT adapters in 8.7.5
+
+[Supervised PEFT comparison](VALIDATION-20261214-PEFT-REVIEW.md) now supports a single local adapter or a compatible pair on a pinned Qwen2 checkpoint. The compiled panel and worker passed token review, one-shot consent, stale selection and template rejection, queue and reader protection, cancellation, rollback and reapplication. The base, first and paired answers matched independent CPU generation on the fixed fixture prompt. Pairing cost one correct answer on one synthetic task. All three selections scored zero of three on separate ascending-digit prompts. No general improvement was established. The installed model check read the configuration, tokenizer and tensor headers only.
+
+At 08:43:31 UTC the installed benchmark had 26,409 of 56,800 finals, including 14,341 correct and 18 terminal operational failures. There were 8,735 missing locally, one active locally and 21,655 assigned to the network host. There were 74 of 99 complete routes. Snapshot `2713d3d744b16c3ab196d1d71062f361301a3e8f330962d9bd31d232411e890d` passed independent replay. All 320 stock cases were covered. Installed EF Core readback showed ten ungraded observations, no neural records and no learning decisions. The parent had no terminal report.
+
+Next bind independent expected worksheets and explicit refusal rules to fresh assessment families before any assignment, preserve the approved comparison conditions and verify actual route revisions and terminal effects. Workbook candidates remain training-only. For learning exchange, evaluate the base and each selected adapter separately on private, independently checked held-out tasks before drawing conclusions about the pair. Continue parent reconciliation without dispatching postponed cases. Retain the [remaining work](#next-actions).
+
 ## December 14 workbook qualification checks in 8.7.4
 
 [Workbook qualification verification](VALIDATION-20261214-WORKBOOK-QUALIFICATION.md) covers the candidate and source checks, screening of proposed families and one-goal comparisons against a separate worksheet reference. The eight ordinary delivery profiles and four additional isolated qualification profiles passed. Two files with different byte hashes matched the same independently calculated typed worksheet digest. The corrected example retained the original failed model grade and three changed cells. A missing result or failed goal could not satisfy a refusal control. Training-only enforcement remains in effect.

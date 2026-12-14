@@ -301,7 +301,7 @@ try
     }, "Unknown MLX layer setting.");
     Console.WriteLine("Passed MLX private settings removal, confirmation, stale source, paired weights, lineage and re-import.");
 
-    Task<LearningExchange.MlxSource> Resolve(params string[] ids) => service.ResolveMlxAsync(model, ids, default);
+    Task<LearningExchange.TextSource<LearningExchange.MlxConfig>> Resolve(params string[] ids) => service.ResolveMlxAsync(model, ids, default);
     await Reject<InvalidDataException>(() => Resolve(mlxId, mlxId), "Repeated MLX package.");
     await Reject<InvalidDataException>(() => Resolve(mlxId, portableId), "Duplicate MLX weights with different manifests.");
     await Reject<InvalidDataException>(() => Resolve(mlxId, portableId, mlxId), "Three MLX adapters.");
@@ -375,6 +375,35 @@ try
     Require(copy.Id == peftOutgoing && copy.Package.Source.Parent == originalPeft &&
         (await Review(copy.Id, Action.Export)).ChildId is null, "PEFT copy lost lineage or changed identity.");
 
+    Task<LearningExchange.TextSource<LearningExchange.PeftConfig>> Peft(params string[] ids) =>
+        service.ResolvePeftAsync(model, ids, default);
+    await Reject<InvalidDataException>(() => Peft(originalPeft, copy.Id), "Duplicate PEFT weights across lineage.");
+    await Reject<InvalidDataException>(() => Peft(originalPeft, originalPeft), "Repeated PEFT package.");
+    await Reject<InvalidOperationException>(() => Peft(originalPeft, mlxId), "Mixed MLX and PEFT.");
+    await Reject<InvalidOperationException>(() => Resolve(mlxId, originalPeft), "Mixed PEFT and MLX.");
+    var otherPeftWeights = PeftWeights();
+    otherPeftWeights[^1] = 1;
+    var secondPeft = await StorePeft(peftConfig.Replace("\"lora_alpha\":2", "\"lora_alpha\":1"), otherPeftWeights);
+    var peftPair = await Peft(originalPeft, secondPeft);
+    Require(peftPair.Layers is [{ Settings.Alpha: 2 }, { Settings.Alpha: 1 }] &&
+        peftPair.Layers[0].Id == originalPeft && peftPair.Layers[1].Id == secondPeft &&
+        !JsonSerializer.Serialize(peftPair).Contains("private"), "PEFT order or reduced settings.");
+    using (service.HoldLayers([originalPeft, secondPeft]))
+    {
+        foreach (var id in new[] { originalPeft, secondPeft })
+        {
+            var archive = await Review(id, Action.Archive);
+            await Reject<IOException>(() => Commit(archive), "Archived a PEFT reader.");
+        }
+    }
+    await Commit(await Review(secondPeft, Action.Archive));
+    await Reject<IOException>(() => Peft(originalPeft, secondPeft), "Used archived PEFT weights.");
+    await Commit(await Review(secondPeft, Action.Restore));
+    Require((await Peft(secondPeft, originalPeft)).Layers[0].Id == secondPeft, "Lost reversed PEFT order.");
+    var differentPeftTarget = await StorePeft(peftConfig.Replace("q_proj", "v_proj"), PeftWeights("v_proj", first: "v_proj"));
+    await Reject<InvalidDataException>(() => Peft(originalPeft, differentPeftTarget), "Different PEFT targets.");
+    Console.WriteLine("Passed PEFT pair ordering, locks, archive, rollback, duplicate weights, mixed formats and target restrictions.");
+
     foreach (var bad in new[]
     {
         (peftConfig.Replace("\"r\":1", "\"r\":2"), PeftWeights()),
@@ -423,10 +452,10 @@ static byte[] MlxWeights(string partner = "q_proj", bool metadata = false)
     return TensorPair(index);
 }
 
-static byte[] PeftWeights(string partner = "q_proj", bool metadata = false)
+static byte[] PeftWeights(string partner = "q_proj", bool metadata = false, string first = "q_proj")
 {
     const string header = """{"base_model.model.layer.q_proj.lora_A.weight":{"dtype":"F32","shape":[1,1],"data_offsets":[0,4]},"base_model.model.layer.q_proj.lora_B.weight":{"dtype":"F32","shape":[1,1],"data_offsets":[4,8]},"__metadata__":{"format":"pt"}}""";
-    var index = header.Replace("q_proj.lora_B", partner + ".lora_B");
+    var index = header.Replace("q_proj.lora_A", first + ".lora_A").Replace("q_proj.lora_B", partner + ".lora_B");
     return TensorPair(metadata ? index.Replace("\"format\":\"pt\"", "\"note\":\"private\"") : index);
 }
 
