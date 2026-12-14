@@ -89,7 +89,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         var terminal = archive?.Report;
         if (balanceLedgerSha256 is not null && terminal?.Disposition != ProviderBenchmarkRunDisposition.Completed)
             throw new InvalidDataException("Balance review requires a completed calibration report.");
-        var balances = balanceLedgerSha256 is null ? null : new StockBalanceReplay();
+        var balances = balanceLedgerSha256 is null ? null : new StockBalanceReplay(ledger!);
         if (archive is not null && (archive.SchemaVersion != plan.SchemaVersion || terminal is null ||
             terminal.Disposition is not (ProviderBenchmarkRunDisposition.Completed or ProviderBenchmarkRunDisposition.Cancelled
                 or ProviderBenchmarkRunDisposition.Failed) ||
@@ -209,7 +209,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                             if (correct) exactReady++;
                             var workbook = (JsonElement)bound[2]!;
                             stock?.Record(i, workbook, correct);
-                            balances?.Record(Array.IndexOf(endpoints, byProfile[profile]) + 1, i, ledger!.Cases[i], workbook);
+                            balances?.Record(Array.IndexOf(endpoints, byProfile[profile]) + 1, i, workbook);
                         }
                     }
                 }

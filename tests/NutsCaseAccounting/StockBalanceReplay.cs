@@ -1,12 +1,18 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LocalGPT.Services.OneWire;
 
 // A counterfactual on a completed calibration only. The policy sees operator facts and the proposal.
 // The independent ledger checks the result afterward. Neither the scorer nor this harness can approve a handoff.
-internal sealed class StockBalanceReplay
+internal sealed class StockBalanceReplay(StockLedger ledger)
 {
+    private readonly StockWorksheetReference[] references = ledger.Cases.Select(StockWorksheetReference.Create).ToArray();
+    private delegate bool Measure(JsonElement workbook, out string? digest);
+    private readonly Measure measure = typeof(AcornWorkbookPolicy)
+        .GetMethod("TryMeasureWorksheet", BindingFlags.Instance | BindingFlags.NonPublic)!
+        .CreateDelegate<Measure>(new AcornWorkbookPolicy());
     internal sealed record Outcome(bool Refused, bool Matched, int Cells);
     private delegate bool Review(JsonElement movements, JsonElement proposed, out JsonElement reviewed,
         out string[] changes);
@@ -21,24 +27,33 @@ internal sealed class StockBalanceReplay
 
     private readonly List<Observation> results = [];
 
-    internal Outcome Record(int host, int index, StockSheet sheet, JsonElement proposal)
+    internal Outcome Record(int host, int index, JsonElement proposal)
     {
-        var finding = sheet.Diagnose(proposal);
-        var movements = JsonSerializer.SerializeToElement(sheet.Items.Select(item =>
-            new object[] { item.Item, item.Opening, item.Received, item.Issued }));
+        var sheet = ledger.Cases[index];
+        var reference = references[index];
+        var finding = Check(proposal);
         var outcome = new Outcome(true, false, 0);
-        if (review(movements, proposal, out var reviewed, out var changes))
+        if (review(reference.Movements, proposal, out var reviewed, out var changes))
         {
             VerifyChanges(proposal, reviewed, changes);
-            if (!review(movements, reviewed, out var repeated, out var retry) || retry.Length != 0 ||
+            if (!review(reference.Movements, reviewed, out var repeated, out var retry) || retry.Length != 0 ||
                 !JsonElement.DeepEquals(reviewed, repeated))
                 throw new InvalidDataException("A repeated balance check changed the reviewed worksheet.");
-            outcome = new(false, sheet.Diagnose(reviewed) == "matched", changes.Length);
+            outcome = new(false, Check(reviewed) == "matched", changes.Length);
         }
         if (finding == "matched" && (!outcome.Matched || outcome.Cells != 0))
             throw new InvalidDataException("The balance check regressed a correct proposal.");
         results.Add(new(host, index + 1, finding, outcome));
         return outcome;
+
+        string Check(JsonElement workbook)
+        {
+            var diagnosis = sheet.Diagnose(workbook);
+            var typedMatch = measure(workbook, out var digest) && digest == reference.Sha256;
+            if (typedMatch != (diagnosis == "matched"))
+                throw new InvalidDataException("Independent worksheet reference and stock diagnostic disagree.");
+            return diagnosis;
+        }
     }
 
     internal static void VerifyChanges(JsonElement proposed, JsonElement reviewed, string[] changes)
@@ -62,6 +77,9 @@ internal sealed class StockBalanceReplay
     internal void Write(TextWriter writer)
     {
         writer.WriteLine("Simulated balance review on copies only. No delivery, training or grade changes.");
+        var referenceId = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(references.Select(x => x.Sha256))));
+        writer.WriteLine($"  Typed worksheet references {referenceId}: {results.Count} originals, " +
+            $"{results.Count(r => !r.After.Refused)} after review. All agreed with the independent stock diagnostic.");
         foreach (var group in results.GroupBy(r => (r.Host, r.Case)).OrderBy(g => g.Key))
             Report($"Endpoint {group.Key.Host}, case {group.Key.Case}", group.ToArray());
         foreach (var group in results.Where(r => !r.Original).GroupBy(r => r.Finding).OrderBy(g => g.Key, StringComparer.Ordinal))
