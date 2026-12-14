@@ -26,11 +26,29 @@
             <li><b class="trained">◆</b> Gain after training</li>
         </ul>
         <div class="section-title status"><span id="showing" role="status"></span>
-            <span>Scroll across for more roles or filter by capability.</span></div>
+            <div class="peanut-tools">
+                <span>Drag across a score or model for Peanut’s advice. Shift-drag selects text.</span>
+                <button type="button" id="touch-scratch" aria-pressed="false">Finger scratching</button>
+                <button type="button" class="peanut-voice" aria-pressed="true" aria-label="Peanut’s voice">Voice on</button>
+            </div>
+        </div>
         <div class="scroll" tabindex="0" role="region" aria-label="Model results by Council role" aria-describedby="cell-info">
             <table id="scores"></table>
         </div>
-        <p id="cell-info" role="status">Select a symbol for the team, role and case counts.</p>
+        <p id="cell-info" role="status">Select a symbol for the team, role and case counts. Scroll across for more roles.</p>
+        <div id="peanut" hidden>
+            <div class="peanut-bubble">
+                <div class="peanut-bar">
+                    <strong>Peanut</strong>
+                    <button type="button" class="peanut-voice" aria-pressed="true" aria-label="Peanut’s voice">Voice on</button>
+                    <button type="button" id="peanut-close" aria-label="Dismiss Peanut">×</button>
+                </div>
+                <div role="status" aria-atomic="true">
+                    <strong id="peanut-task"></strong>
+                    <p id="peanut-tip"></p>
+                </div>
+            </div>
+        </div>
     </div>
     <noscript>Use the JSON download for individual scores or enable JavaScript for the interactive table.</noscript>
     <details class="method">

@@ -113,6 +113,34 @@ tr:hover td,tr:focus-within td{background:var(--soft)}
 td button{font-size:1.4rem;line-height:1;display:block;width:100%;background:transparent;border:0;border-radius:0;height:100%;min-height:3.3rem}
 td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3px}
 .pending,.partial{color:var(--muted)}
+.peanut-tools,.peanut-bar{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.peanut-tools button,.peanut-bar button{padding:.32rem .62rem;font-size:.88rem}
+.peanut-tools button[aria-pressed=true],.peanut-bar button[aria-pressed=true]{color:var(--mint);border-color:currentColor}
+#matrix:not(.has-peanut) .peanut-tools,#touch-scratch{display:none}
+@media(any-pointer:coarse){#touch-scratch{display:inline-block}}
+#scores.finger-scratch,#scores.finger-scratch button{touch-action:none}
+#peanut{position:fixed;right:1rem;bottom:1rem;width:min(34rem,100% - 2rem);display:flex;align-items:center;z-index:101;
+  filter:drop-shadow(0 .6rem 1rem #0d092c66);pointer-events:none}
+#peanut.above{top:1rem;bottom:auto}
+#peanut{--face-size:clamp(4.5rem,9vw,7.7rem)}
+#peanut::after{content:"";position:absolute;left:var(--face-size);width:.9rem;height:.9rem;background:var(--solid);
+  border:solid var(--lilac);border-width:0 0 2px 2px;transform:translateX(-42%) rotate(45deg)}
+.peanut-face{width:var(--face-size);flex:none;filter:drop-shadow(0 0 .45rem var(--bg));border-radius:50%;
+  background:radial-gradient(closest-side,var(--solid) 65%,transparent)}
+.peanut-bubble{position:relative;background:var(--solid);border:2px solid var(--lilac);border-radius:1.2rem;
+  max-height:72svh;overflow:auto;overflow-wrap:anywhere;padding:.8rem 1rem;pointer-events:auto}
+.peanut-bar{margin-bottom:.55rem;color:var(--mint)}
+.peanut-bar strong{margin-right:auto;letter-spacing:.04em}
+#peanut-close{font-size:1.35rem;line-height:1}
+#peanut-tip{margin:.4em 0 0;color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){
+  [data-effects=on] .talking .peanut-face{animation:chatter .23s ease-in-out infinite alternate}
+}
+@keyframes chatter{from{transform:rotate(-6deg)}to{transform:translateY(-.3rem) rotate(4deg)}}
+@media(max-width:520px){
+  #peanut{right:.45rem;width:calc(100% - .9rem);font-size:.89rem;--face-size:3.75rem}
+  .peanut-bubble{padding:.66rem}
+}
 #cell-info{margin:.8rem 0;color:var(--mint)}
 .method{border-block:1px solid var(--line);padding:.8rem 0;margin-bottom:1.2rem}
 .method summary{font-weight:650}
@@ -167,17 +195,30 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .gallery article{overflow:hidden;padding:0;align-self:stretch}
 .gallery img{width:100%;height:auto;display:block}
 .gallery article>div{padding:1rem 1.2rem}
-.lesson{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(22rem,1fr);align-items:center;gap:clamp(1rem,2vw,2.5rem);scroll-margin-top:1rem}
+.lesson{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(24rem,1fr);align-items:start;gap:clamp(1rem,2vw,2.5rem);scroll-margin-top:1rem}
 .lesson video{display:block;width:100%;aspect-ratio:1440/944;background:#181632;border-radius:.85rem}
 .lesson h2{margin:.35rem 0}
 .lesson details{margin:.85rem 0 0}
 .lesson summary{color:var(--lilac);font-weight:600}
 .lesson p{overflow-wrap:anywhere}
-.chapters{margin:0;padding:0;list-style:none;display:grid;gap:.22rem}
+.lesson #learn-summary{margin-bottom:0}
+.guide{display:grid;gap:.5rem}
+.guide-step{background:var(--soft);border:1px solid var(--line);border-radius:.85rem;padding:.8rem 1rem;min-width:0}
+.guide-step.current{border-inline-start:4px solid var(--lilac)}
+.guide-step p{margin:.4em 0 0}
+.guide.following .guide-step{grid-area:1/1}
+.guide.following .guide-step:not(.current){visibility:hidden}
+.guide-value{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2em .7em;margin-top:.6em;font-size:.93em}
+.guide-value code{font-size:1.04em;color:var(--mint);overflow-wrap:anywhere;user-select:all}
+.guide-mode{background:transparent;color:var(--lilac);border-color:transparent;text-decoration:underline;text-underline-offset:.2em;padding:.6rem 0}
+.chapters{margin:.65rem 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.22rem}
 .chapters button{width:100%;text-align:left;background:transparent;border-color:transparent;padding:.42rem .5rem;display:flex;align-items:baseline;gap:.75rem}
 .chapters span{font-variant-numeric:tabular-nums;font-weight:650;color:var(--mint)}
 .chapters button:hover,.chapters button[aria-current=step]{background:var(--soft);border-color:var(--line)}
+.chapters button[aria-current=step]{border-color:var(--mint)}
+@media(min-width:1021px){.lesson video{position:sticky;top:.8rem;max-height:calc(100svh - 1.6rem)}}
 @media(max-width:1020px){.lesson{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.chapters{grid-template-columns:minmax(0,1fr)}}
 .gallery-group{margin:1.55rem 0}
 .gallery-group>h2{scroll-margin:1rem;margin-bottom:.75rem}
 .intro .build-note{font-size:.86em}

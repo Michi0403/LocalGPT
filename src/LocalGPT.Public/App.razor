@@ -40,9 +40,9 @@
     @* The DevExpress preload module registers with Blazor. The read-only site has no interactive circuits. *@
     <script src="/_framework/blazor.web.js" autostart="false"></script>
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
-    <link rel="stylesheet" href="/site.css?v=1.4.5" />
-    <link rel="stylesheet" href="/sky.css?v=1.4.5" />
-    <script type="module" src="/site.js?v=1.4.5"></script>
+    <link rel="stylesheet" href="/site.css?v=1.4.6" />
+    <link rel="stylesheet" href="/sky.css?v=1.4.6" />
+    <script type="module" src="/site.js?v=1.4.6"></script>
 </head>
 <body>
     <a class="skip" href="@(currentPage + "#content")">Skip to content</a>
@@ -69,7 +69,7 @@
             <button type="button" id="theme" aria-label="Day theme" aria-pressed="false" title="Switch between day and night">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
             </button>
-            <button type="button" id="effects" aria-label="Animated stars, trails and scratches" aria-pressed="true" title="Toggle animated stars, trails and scratches">
+            <button type="button" id="effects" aria-label="Animated stars and trails" aria-pressed="true" title="Toggle animated stars and trails">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 11 11 18 13 11 15 9 22 7 15 1 13 7 11Z" stroke-linejoin="round"/><path d="m18 1 1.4 4.6L24 7l-4.6 1.4L18 13l-1.4-4.6L12 7l4.6-1.4Z" stroke-width="1"/></svg>
             </button>
             <button type="button" id="paw" aria-label="Cat paw cursor" aria-pressed="true" title="Toggle cat paw cursor">

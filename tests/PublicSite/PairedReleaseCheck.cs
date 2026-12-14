@@ -79,9 +79,19 @@ internal sealed class PairedReleaseCheck
             }
             var clips = gallery.Split("src=\"/clips/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
             if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : new[] { "learn-dotnet.mp4" }) ||
-                (!publisher && (gallery.Split("data-start=\"").Length != 7 || !gallery.Contains("CouncilKnowledgeEntries"))) ||
                 gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != clips.Length + 1)
                 throw new InvalidDataException("Unexpected walkthroughs or playback controls.");
+            if (!publisher)
+            {
+                var starts = gallery.Split("data-start=\"").Skip(1).Select(part => part.Split('"')[0]).ToArray();
+                if (!starts.SequenceEqual(["0", "8", "20", "32", "40", "56"]) ||
+                    starts.Any(start => !gallery.Contains($"id=\"step-{start}\"") ||
+                        !gallery.Contains($"aria-controls=\"learn-film step-{start}\"")) ||
+                    !gallery.Contains("Read all steps") || !gallery.Contains("CouncilKnowledgeEntries") ||
+                    !WebUtility.HtmlDecode(gallery).Contains(".NET 10; C# 14; Microsoft docs") ||
+                    !WebUtility.HtmlDecode(gallery).Contains("ASP.NET Core 10; Blazor; Microsoft docs"))
+                    throw new InvalidDataException("Missing LocalGPT walkthrough chapters, field values or reading guide.");
+            }
             foreach (var clip in clips)
                 if (!(await Read("/clips/" + clip, "video/mp4")).SequenceEqual(File.ReadAllBytes(Path.Combine(release, "wwwroot", "clips", clip))))
                     throw new InvalidDataException("Different walkthrough video.");
@@ -135,7 +145,7 @@ internal sealed class PairedReleaseCheck
         }
         foreach (var (asset, type) in new[] { ("site.css", "text/css"), ("icon.png", "image/png"),
             ("_framework/blazor.web.js", "text/javascript"), ("sky.css", "text/css"), ("paw-cursor.svg", "image/svg+xml"), ("site.js", "text/javascript"), ("docfx-sky.js", "text/javascript"),
-            ("results.js", "text/javascript"), ("council-results.json", "application/json"),
+            ("results.js", "text/javascript"), ("peanut.js", "text/javascript"), ("council-results.json", "application/json"),
             ("clips/lesson-cover.jpg", "image/jpeg"),
             ("examples/photo-blog.html", "text/html"), ("examples/business-presentation.html", "text/html") })
         {

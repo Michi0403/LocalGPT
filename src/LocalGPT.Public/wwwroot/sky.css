@@ -29,9 +29,9 @@ body{isolation:isolate}
 .localgpt-cursor-paw{z-index:2}
 /* Use the native SVG until a visible overlay takes over. Never suppress the system cursor on its own. */
 @media (any-pointer:fine) and (forced-colors:none) {
-  html[data-cursor=on] { --paw-pointer:url("/paw-cursor.svg?v=1.4.5") 6 9, auto; }
+  html[data-cursor=on] { --paw-pointer:url("/paw-cursor.svg?v=1.4.6") 6 9, auto; }
   @media (prefers-reduced-motion:no-preference) {
-    html:not([data-cursor]) { --paw-pointer:url("/paw-cursor.svg?v=1.4.5") 6 9, auto; }
+    html:not([data-cursor]) { --paw-pointer:url("/paw-cursor.svg?v=1.4.6") 6 9, auto; }
   }
   html:not([data-cursor=off]):not(:has(dialog[open])) { cursor:var(--paw-pointer,auto); }
   html:not([data-cursor=off]):not(:has(dialog[open])) :is(a,button,summary) { cursor:var(--paw-pointer,pointer); }
@@ -101,9 +101,10 @@ html[data-cursor=on]:is([data-paw=mouse],[data-paw=pen]):not(:has(dialog[open]))
 [data-theme=day] .localgpt-cursor-paw .localgpt-paw-fur-detail {
   opacity: .82;
 }
-.scratch{width:100%;height:100%;position:absolute;inset:0;fill:var(--lilac);stroke:var(--pink);stroke-width:.7;filter:drop-shadow(1px 2px 2px #25143588);animation:fade 1.1s both}
-@keyframes fade{0%,28%{opacity:.86}to{opacity:0}}
+.scratch{width:100%;height:100%;position:absolute;inset:0;fill:var(--bg);stroke:var(--pink);stroke-width:1.55;filter:drop-shadow(1px 2px 1px #27103acc)}
+.scratch.finished{animation:fade 5s both}
+@keyframes fade{0%,68%{opacity:.96}to{opacity:0}}
 [data-theme=day] .localgpt-kawaii-sky span{filter:opacity(.44)}
 [data-effects=off] .localgpt-kawaii-sky span{animation-play-state:paused}
-[data-effects=off] :is(.localgpt-paw-trail,.scratch,.localgpt-kawaii-shooting-star){display:none}
-@media(prefers-reduced-motion:reduce){.localgpt-kawaii-sky span{animation:none}.localgpt-paw-trail,.scratch,.localgpt-kawaii-shooting-star{display:none}}
+[data-effects=off] :is(.localgpt-paw-trail,.localgpt-kawaii-shooting-star){display:none}
+@media(prefers-reduced-motion:reduce){.localgpt-kawaii-sky span,.scratch.finished{animation:none}.localgpt-paw-trail,.localgpt-kawaii-shooting-star{display:none}}

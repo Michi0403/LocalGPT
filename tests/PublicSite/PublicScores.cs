@@ -10,7 +10,9 @@ internal static class PublicScores
 
     internal static void CheckExamples(string page)
     {
-        if (!page.Contains("id=\"training\"") || page.Split("class=\"comparison\"").Length != 7 ||
+        if (!page.Contains("id=\"peanut\"") || !page.Contains("id=\"touch-scratch\"") ||
+            page.Split("class=\"peanut-voice\"").Length != 3 ||
+            !page.Contains("id=\"training\"") || page.Split("class=\"comparison\"").Length != 7 ||
             !page.Contains("20 of 81") || !page.Contains("43 of 81") || !page.Contains("0 of 4") ||
             !page.Contains("id=\"workbook-example\"") || !page.Contains("25 packs") ||
             !page.Contains("21 packs") || !page.Contains("=SUM(B2:B3)") ||

@@ -47,24 +47,36 @@ else
     <section class="lesson surface" aria-labelledby="lesson-title" id="learn-dotnet">
         <video controls muted playsinline preload="metadata" id="learn-film" poster="/clips/lesson-cover.jpg" src="/clips/learn-dotnet.mp4"
                aria-labelledby="lesson-title" aria-describedby="learn-summary"></video>
-        <div>
-            <span class="kicker">LocalGPT 8.7.7 preview · 37 seconds · Silent</span>
+        <div class="lesson-notes">
+            <span class="kicker">LocalGPT 8.7.7 preview · 1 min 12 sec · Silent</span>
             <h2 id="lesson-title">Bring Microsoft’s .NET docs into the Council</h2>
-            <p id="learn-summary">Add two current articles from GitHub to the local knowledge database. The Council can consult the saved notes and links without retraining a model.</p>
+            <p id="learn-summary">Save two GitHub articles as notes the Council can consult without retraining. Follow the purple arrows or jump to any step.</p>
+            <button type="button" class="guide-mode" aria-controls="lesson-guide" aria-expanded="false" hidden>Read all steps</button>
+            <div class="guide" id="lesson-guide">
+                @for (int i = 0; i < Chapters.Length; i++)
+                {
+                    var chapter = Chapters[i];
+                    <div class="guide-step" id="step-@chapter.Start">
+                        <span class="kicker">Step @(i + 1) of @Chapters.Length</span>
+                        <h3>@chapter.Title</h3>
+                        <p>@chapter.Action</p>
+                        <div class="guide-value"><strong>@chapter.Field</strong> <code>@chapter.Value</code></div>
+                        <p>@chapter.Reason</p>
+                    </div>
+                }
+            </div>
             <ol class="chapters" aria-label="Video chapters">
                 @foreach (var chapter in Chapters)
                 {
                     <li>
-                        <button type="button" data-start="@chapter.Start" aria-controls="learn-film">
-                            <span>@($"0:{chapter.Start:00}")</span> @chapter.Title
+                        <button type="button" data-start="@chapter.Start" aria-controls="learn-film step-@chapter.Start" disabled>
+                            <span>@($"{chapter.Start / 60}:{chapter.Start % 60:00}")</span> @chapter.Title
                         </button>
                     </li>
                 }
             </ol>
             <details>
-                <summary>Follow the steps and open the sources</summary>
-                <p>In Test Lab → Remote knowledge, select .NET 10 docs. Check the URL, file limit, role and topics. Inspect the returned file, review its title and grant approval before importing. Repeat for ASP.NET Core 10 docs.</p>
-                <p>Open Database → Knowledge &amp; relationships. Search for <strong>Microsoft docs</strong>, select a note and compare its sections and source with the original. In SQLite tables, open <strong>CouncilKnowledgeEntries</strong> and search for <strong>aspnetcore-10.0.md</strong> to inspect the row.</p>
+                <summary>Open the two Microsoft articles</summary>
                 <p>These presets read individual Markdown files from the main branches of <a href="https://github.com/dotnet/docs/blob/main/docs/core/whats-new/dotnet-10/overview.md">dotnet/docs</a> and <a href="https://github.com/dotnet/AspNetCore.Docs/blob/main/aspnetcore/release-notes/aspnetcore-10.0.md">dotnet/AspNetCore.Docs</a>. Review and reimport to refresh the notes when Microsoft updates the articles.</p>
             </details>
         </div>
@@ -103,14 +115,33 @@ else
 
 @code {
     [Parameter] public bool Publisher { get; set; }
-    private static readonly (int Start, string Title)[] Chapters =
+    private sealed record Chapter(int Start, string Title, string Action, string Field, string Value, string Reason);
+    private static readonly Chapter[] Chapters =
     [
-        (0, "Choose .NET 10 docs in Test Lab"),
-        (5, "Set the role, topics and file filter"),
-        (10, "Approve the reviewed article"),
-        (14, "Add the ASP.NET Core release notes"),
-        (20, "Find both notes in Council knowledge"),
-        (27, "Check the saved row in the SQLite editor")
+        new(0, "Choose the .NET article",
+            "In Test Lab → Remote knowledge, click .NET 10 docs. The preset fills in the GitHub URL. Check the end of the address.",
+            "URL ends in", "dotnet-10/overview.md",
+            "This selects Microsoft’s .NET 10 overview, so you only need one file."),
+        new(8, "Set the import fields",
+            @"Keep Max files at 1 and File include regex at (?i)\.md$. Check that Additional/new role keys shows Code Analyst.",
+            "Topics", ".NET 10; C# 14; Microsoft docs",
+            "The last tag connects both notes. Leave Save to Council knowledge on and click Inspect returned files to preview the match."),
+        new(20, "Review and save",
+            "Check that one Markdown file matched and read the preview. Only continue if the title and source are correct.",
+            "Expected title", "What’s new in .NET 10",
+            "Tick Approve reviewed import to enable Import reviewed source. Click it and look for one saved entry in Status."),
+        new(32, "Add ASP.NET Core",
+            "Choose ASP.NET Core 10 docs. Check the new URL and topics, then click Inspect returned files again.",
+            "Topics", "ASP.NET Core 10; Blazor; Microsoft docs",
+            "The new article needs its own review. Verify the ASP.NET Core title, approve the import and click Import reviewed source."),
+        new(40, "Find both notes",
+            "Open Database → Knowledge & relationships. Type the shared topic into the search box to find the two titles.",
+            "Search", "Microsoft docs",
+            "Choose the ASP.NET Core note below the results. Compare Content and Tags with the article linked in Helpful Sources."),
+        new(56, "Verify the SQLite row",
+            "In Database → SQLite tables, choose CouncilKnowledgeEntries. Search the records by filename to isolate the ASP.NET Core note.",
+            "Search", "aspnetcore-10.0.md",
+            "Select the row. Check that Content matches the note and Source points to Microsoft’s release notes. No edits are needed.")
     ];
 
     private sealed record Card(string File, string Tool, string Title, string Alt, string Description);

@@ -142,7 +142,7 @@ try
                 "Product content leaked across pages.");
             Require((await client.GetByteArrayAsync("/publisherstudio/downloads/fixture.zip")).SequenceEqual(otherData),
                 "Same-name downloads must use the selected project.");
-            foreach (var path in new[] { "/", "/publisherstudio", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png", "/features", "/publisherstudio/features", "/sky.css", "/paw-cursor.svg", "/docfx-sky.js", "/site.js", "/results.js", "/council-results.json", "/examples/photo-blog.html", "/examples/business-presentation.html" })
+            foreach (var path in new[] { "/", "/publisherstudio", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png", "/features", "/publisherstudio/features", "/sky.css", "/paw-cursor.svg", "/docfx-sky.js", "/site.js", "/results.js", "/peanut.js", "/council-results.json", "/examples/photo-blog.html", "/examples/business-presentation.html" })
             {
                 using var head = await client.SendAsync(new(HttpMethod.Head, path));
                 Require(head.StatusCode == HttpStatusCode.OK, "HEAD " + path);

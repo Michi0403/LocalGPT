@@ -39,29 +39,52 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.4.5').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.4.6').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
 const lesson = document.getElementById('learn-film');
 if (lesson) {
     const chapters = [...document.querySelectorAll('.chapters button[data-start]')];
+    const guide = document.getElementById('lesson-guide');
+    const mode = document.querySelector('.guide-mode');
+    const setExpanded = expanded => {
+        guide.classList.toggle('following', !expanded);
+        mode.setAttribute('aria-expanded', String(expanded));
+        mode.textContent = expanded ? 'Follow the video' : 'Read all steps';
+    };
+    mode.addEventListener('click', () => {
+        const expanded = mode.getAttribute('aria-expanded') !== 'true';
+        if (expanded) lesson.pause();
+        setExpanded(expanded);
+        mode.scrollIntoView({block: 'nearest'});
+    });
     for (const chapter of chapters) {
+        chapter.disabled = false;
         chapter.addEventListener('click', () => {
+            setExpanded(false);
             lesson.currentTime = Number(chapter.dataset.start);
             lesson.scrollIntoView({block: 'nearest'});
             lesson.play().catch(() => lesson.focus());
         });
     }
+    let active;
     const showChapter = () => {
-        const current = chapters.filter(item => Number(item.dataset.start) <= lesson.currentTime).at(-1);
+        const current = chapters.findLast(item => Number(item.dataset.start) <= lesson.currentTime);
+        if (active === current) return;
+        active = current;
         for (const chapter of chapters) {
+            const step = document.getElementById('step-' + chapter.dataset.start);
+            step.classList.toggle('current', chapter === current);
             if (chapter === current) chapter.setAttribute('aria-current', 'step');
             else chapter.removeAttribute('aria-current');
         }
     };
+    lesson.addEventListener('seeking', showChapter);
     lesson.addEventListener('timeupdate', showChapter);
     showChapter();
+    setExpanded(false);
+    mode.hidden = false;
 }
 const preview = document.querySelector('dialog');
 if (preview?.showModal) {
@@ -78,7 +101,7 @@ if (preview?.showModal) {
     }
 }
 // Basic controls and the CSS cursor work even when Edge cannot load the optional effects module.
-const sky = await import('./docfx-sky.js?v=1.4.5').catch(() => null);
+const sky = await import('./docfx-sky.js?v=1.4.6').catch(() => null);
 if (sky) attachEffects(sky);
 else {
     effects.dataset.unavailable = 'true';
@@ -111,7 +134,6 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         delete root.dataset.paw;
         paw.hidden = true;
         trails.replaceChildren();
-        drawing = null;
     }
     function follow(event) {
         if (!event.isPrimary && event.pointerType !== 'mouse') return;
@@ -154,44 +176,87 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     preview?.addEventListener('beforetoggle', hidePaw);
     effects.addEventListener('click', hidePaw);
     reduced.addEventListener('change', hidePaw);
-    function decorative(event) {
-        return event.isPrimary && root.dataset.effects === 'on' &&
-            !event.target.closest('a,button,input,select,label,summary,dialog,table,code,details,.scroll') &&
-            (event.pointerType === 'mouse' || event.target.closest('.mascot'));
+    const table = document.getElementById('scores');
+    const touch = document.getElementById('touch-scratch');
+    touch?.addEventListener('click', () => {
+        const enabled = table.classList.toggle('finger-scratch');
+        touch.setAttribute('aria-pressed', String(enabled));
+        touch.textContent = enabled ? 'Return to scrolling' : 'Finger scratching';
+    });
+    const cell = target => target?.closest('#scores tbody td, #scores tbody th');
+    function paint(stroke) {
+        stroke.paths.forEach((path, i) =>
+            path.setAttribute('d', kawaiiTearOutline(kawaiiTearGeometry(stroke.points, i))));
+    }
+    function extend(event) {
+        if (drawing?.id !== event.pointerId) return;
+        const {points} = drawing;
+        const {x,y} = points.at(-1);
+        if (Math.hypot(event.clientX - x, event.clientY - y) < 5) return;
+        points.push({x:event.clientX, y:event.clientY});
+        if (points.length > 200) points.splice(1,1);
+        if (drawing.frame) return;
+        const stroke = drawing;
+        stroke.frame = requestAnimationFrame(() => {
+            stroke.frame = 0;
+            paint(stroke);
+        });
+    }
+    function cancelStroke() {
+        if (!drawing) return;
+        cancelAnimationFrame(drawing.frame);
+        drawing.svg.remove();
+        drawing = null;
     }
     document.addEventListener('pointerdown', event => {
         follow(event);
-        if (event.button !== 0 || !decorative(event)) return;
-        drawing = {id:event.pointerId, points:[{x:event.clientX, y:event.clientY}]};
-    }, {passive:true});
-    document.addEventListener('pointermove', event => {
-        follow(event);
-        if (!decorative(event)) {
-            drawing = null;
-            return;
-        }
-        const x = event.clientX, y = event.clientY;
-        if (drawing?.id === event.pointerId) {
-            const last = drawing.points.at(-1);
-            if (drawing.points.length < 60 && Math.hypot(last.x-x,last.y-y) > 5) drawing.points.push({x,y});
-        }
-    }, {passive:true});
-    document.addEventListener('pointercancel', hidePaw);
-    window.addEventListener('blur', hidePaw);
-    document.addEventListener('pointerup', event => {
-        const stroke = drawing;
-        drawing = null;
-        if (event.pointerType === 'touch') hidePaw();
-        if (stroke?.id !== event.pointerId || !decorative(event) || !getSelection()?.isCollapsed) return;
+        if (!event.isPrimary || event.button !== 0 || event.shiftKey || event.defaultPrevented) return;
+        const start = cell(event.target);
+        if (!start && (root.dataset.cursor !== 'on' && root.dataset.effects !== 'on' ||
+            event.target.closest('a,button,input,textarea,select,label,summary,dialog,table,code,details,.scroll,video,.guide,#peanut,[contenteditable=true]'))) return;
+        if (event.pointerType === 'touch' && !event.target.closest('.mascot, #scores.finger-scratch')) return;
+        if (!start || !event.target.closest('button')) event.preventDefault();
+        cancelStroke();
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('class','scratch');
         for (let i=0; i<3; i++) {
             const path = document.createElementNS(svg.namespaceURI, 'path');
-            path.setAttribute('d', kawaiiTearOutline(kawaiiTearGeometry(stroke.points, i)));
             svg.append(path);
         }
-        if (overlay.childElementCount > 5) overlay.lastElementChild.remove();
-        overlay.insertBefore(svg,paw.nextSibling);
-        setTimeout(() => svg.remove(), 1150);
+        drawing = {id:event.pointerId, start, svg, paths:[...svg.children], frame:0,
+            points:[{x:event.clientX, y:event.clientY}]};
+        if (overlay.childElementCount >= 10) overlay.querySelector('.scratch')?.remove();
+        overlay.append(svg);
+        if (!start) paint(drawing);
+    }, {passive:false});
+    document.addEventListener('pointermove', event => {
+        follow(event);
+        if (event.buttons & 1) extend(event);
     }, {passive:true});
+    document.addEventListener('pointerup', event => {
+        if (event.pointerType === 'touch') hidePaw();
+        if (drawing?.id !== event.pointerId) return;
+        extend(event);
+        const stroke = drawing;
+        drawing = null;
+        cancelAnimationFrame(stroke.frame);
+        if (stroke.start && stroke.points.length === 1) {
+            stroke.svg.remove();
+            return;
+        }
+        paint(stroke);
+        stroke.svg.classList.add('finished');
+        setTimeout(() => stroke.svg.remove(), 5200);
+        const end = cell(document.elementFromPoint(event.clientX, event.clientY));
+        const target = stroke.start?.matches('th') && end?.parentElement === stroke.start.parentElement
+            ? end : stroke.start ?? end;
+        target?.dispatchEvent(new CustomEvent('paw-scratch', {bubbles:true, detail:{y:event.clientY}}));
+    }, {passive:true});
+    document.addEventListener('pointercancel', () => { cancelStroke(); hidePaw(); });
+    window.addEventListener('blur', () => { cancelStroke(); hidePaw(); });
+    // Viewport coordinates must never leave a scratch on a different row after scrolling.
+    document.addEventListener('scroll', () => {
+        cancelStroke();
+        overlay.querySelectorAll('.scratch').forEach(mark => mark.remove());
+    }, {capture:true, passive:true});
 }

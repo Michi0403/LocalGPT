@@ -54,9 +54,12 @@ export async function showResults() {
     const hint = info.textContent;
     const search = get('find-model'), platform = get('platform'), capability = get('capability'), coverage = get('coverage');
     const filters = [search, platform, capability, coverage];
+    let columns, peanut;
+    const sources = new WeakMap();
     function render() {
+        peanut?.dismiss();
         const query = search.value.trim().toLowerCase();
-        const columns = fields.filter(f => !capability.value || f.index === Number(capability.value));
+        columns = fields.filter(f => !capability.value || f.index === Number(capability.value));
         const rows = [];
         for (const {model, platform:host, scores} of models) {
             if (!model.toLowerCase().includes(query) || (platform.value && host !== platform.value)) continue;
@@ -82,6 +85,7 @@ export async function showResults() {
         }
         for (const {model, host, scores, passed} of rows) {
             const row = body.insertRow();
+            sources.set(row, {model, platform:host, scores});
             const name = tag('th', model);
             name.scope = 'row';
             name.append(tag('small', host + ' · ' + passed + '/' + columns.length));
@@ -115,6 +119,24 @@ export async function showResults() {
     render();
     get('matrix').hidden = false;
     showWorkbookComparison(models, fields.find(field => field.suite === 'workbook'));
+    // Keep the filters, case counts and workbook usable if the optional mascot fails to load.
+    import('./peanut.js?v=1.4.6').then(({createPeanut, advice, suggestedField}) => {
+        peanut = createPeanut();
+        function explain(cell, y, speak) {
+            const row = sources.get(cell?.parentElement);
+            if (!row || !columns.length) return;
+            const field = cell.cellIndex ? columns[cell.cellIndex - 1] : suggestedField(row, columns);
+            const button = cell.parentElement.cells[columns.indexOf(field) + 1].querySelector('button');
+            info.textContent = button.title;
+            peanut.show(row, field, advice(models, row, field), y, speak);
+        }
+        table.addEventListener('paw-scratch', event => explain(event.target, event.detail.y, true));
+        table.addEventListener('click', event => {
+            if (event.detail === 0 && event.target.matches('button'))
+                explain(event.target.closest('td'), event.target.getBoundingClientRect().top, false);
+        });
+        get('matrix').classList.add('has-peanut');
+    }).catch(() => { get('cell-info').textContent = 'Peanut is unavailable. Select a score for the case counts.'; });
     // Let the browser finish anchoring the original layout before aligning the expanded grid.
     const anchor = location.hash;
     if (anchor === '#training' || anchor === '#workbook-example') {
