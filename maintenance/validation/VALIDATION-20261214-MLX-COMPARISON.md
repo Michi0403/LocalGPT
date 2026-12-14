@@ -50,6 +50,21 @@ The [first Linux preflight](https://github.com/Michi0403/LocalGPT/actions/runs/4
 
 The corrected Release build passed with four existing nullable warnings. The CouncilLearning and NutsNeural fixtures exercised typed SQLite receipts, consent, restart, source attribution, workbook candidate training, refusal of activation on proposal evidence alone and guest verdict admission. The system interpreter lacked the tokenizer dependency. Running the input suite with the managed interpreter passed seven dataset controls, one recipe control and three tokenizer vocabulary checks. No installed policy or training record was changed.
 
+## Paired workbook evidence on corrected binaries
+
+The first scratch location was rejected by the receiver's macOS profile isolation check before launch. The [documented paired workbook directory](VALIDATION-20261213-PAIRED-WORKBOOK.md) then passed with the same checks enabled. The native PublisherStudio receiver saved and reopened the document, handled a lost acknowledgement and concurrent replay, and rejected conflicting input. The transport and Council proposal were fixture inputs. No live delivery was requested.
+
+The [sender checks](../../tests/OneWireInteraction/PairedWorkbookGoal.cs) linked the ACORN decision, ZERG attempt, receiver document, input, worksheet and dispatch to the originating run. Independent ZIP and XML inspection confirmed 14 typed cells, two absent cells, preserved whitespace, a leading-zero string, literal formula-like text and a single sum with a cached result of 20. The 3,544-byte workbook matched the receiver bytes and had SHA-256 `514EAB3BD8DEDD735BC2EA9D7BF43020BDC84597FEFFA68F7C0A724D4934FB25`.
+
+| Sender variant | Memory on, observations / graded | Memory off, observations / graded |
+| --- | --- | --- |
+| Canonical | 4 / 2 | 0 / 0 |
+| Encoded with name override | 4 / 2 | 0 / 0 |
+| Matching balances | 5 / 3 | 0 / 0 |
+| Revised balances | 5 / 3 | 0 / 0 |
+
+All eight typed EF Core reads reported zero neural records and zero learning decisions. The original wrong balance retained its failed grade after correction. Verified team delivery remained ungraded. The synthetic transfer suite also passed 45 three-strategy controls. These validate the evaluation rules and receipt handling. They do not measure actual model transfer.
+
 ## Reproduction
 
 Follow the [ordinary and exchange fixture instructions](VALIDATION-20261214-MLX-EXCHANGE.md#reproduction) on Apple silicon with fresh scratch directories. Build the Release application and portable exchange suite first. The `--exchange` run now exercises both service and panel. Keep model downloads disabled. Use the independent selection script on the new recipient with its explicit package ID. Do not supply an installed application profile or real training data.
