@@ -13,7 +13,7 @@ internal sealed partial class WorkbookGoalRecovery
         string FrameHash);
 
     internal async Task CheckSignedOrderAsync(IServiceProvider services, string root, string frame, string reviewFrame,
-        string peer, CancellationToken token)
+        string peer, bool interrupt, CancellationToken token)
     {
         await using var scope = services.CreateAsyncScope();
         var source = scope.ServiceProvider;
@@ -30,8 +30,10 @@ internal sealed partial class WorkbookGoalRecovery
             """Keep exactly this order ["Acorn North","Chipmunk"].""", token);
         Require(order.Goal != held.Goal && order.Correlation != held.Correlation && order.Session == held.Session &&
             order.ContextHash == held.ContextHash && order.PromptHash != held.PromptHash, "orders were mixed across requests");
-        await SubmitForReviewAsync(source, root, consistent, order, peer, token);
-        Console.WriteLine("PASS authenticated workbook context, conflicting order held and consistent order queued once.");
+        await SubmitForReviewAsync(source, root, consistent, order, peer, interrupt, token);
+        Console.WriteLine(interrupt
+            ? "PASS interrupted workbook queue after the exact approval card was saved."
+            : "PASS authenticated workbook context, conflicting order held and consistent order queued once.");
     }
 
     private async Task<(GoalExecutionRequest Input, SignedOrder Order)> ReadSignedOrderAsync(IServiceProvider source,

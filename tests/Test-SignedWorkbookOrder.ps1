@@ -40,11 +40,11 @@ def run(phase):
     with tempfile.TemporaryFile() as a, tempfile.TemporaryFile() as b:
         jobs = []
         try:
-            if phase == 'request':
-                jobs.append((start(publisher, 'NativeDelivery', editor / 'profile', editor, phase, a),
+            if phase in ('request', 'interrupt'):
+                jobs.append((start(publisher, 'NativeDelivery', editor / 'profile', editor, 'request', a),
                              a, b'PASS signed editor requests'))
-            markers = {'request': b'PASS authenticated workbook context', 'reopen': b'PASS pending workbook',
-                       'declined': b'PASS declined workbook'}
+            markers = {'request': b'PASS authenticated workbook context', 'interrupt': b'PASS interrupted workbook queue',
+                       'reopen': b'PASS pending workbook', 'declined': b'PASS declined workbook'}
             jobs.append((start(local, 'OneWireInteraction', root, root, phase, b), b, markers[phase]))
             deadline = time.monotonic() + 90
             while any(process.poll() is None for process, _, _ in jobs):
@@ -56,6 +56,13 @@ def run(phase):
                 matches = [line for line in log if line.startswith(marker)]
                 if process.poll() != 0 or len(matches) != 1:
                     raise RuntimeError(f'{Path(process.args[1]).stem} failed {phase}, exit {process.poll()}')
+                if phase == 'reopen':
+                    log.seek(0)
+                    late = [line for line in log if line.startswith(b'PASS first deferred write')]
+                    if len(late) != int(initial == 'interrupt'):
+                        raise RuntimeError('Unexpected recovery path for the first deferred write')
+                    if late:
+                        print(late[0].decode().strip())
                 print(matches[0].decode().strip())
         finally:
             for process, _, _ in jobs:
@@ -70,19 +77,20 @@ work = local / 'artifacts' / 'validation'
 if not work.resolve().is_relative_to(local):
     raise ValueError('Expected the repository validation directory')
 work.mkdir(parents=True, exist_ok=True)
-with tempfile.TemporaryDirectory(prefix='signed-workbook-', dir=work) as scratch:
-    root = Path(scratch).resolve()
-    editor = root / 'receiver'
-    (editor / 'profile').mkdir(parents=True)
-    (editor / 'create').mkdir()
-    run('request')
-    pins = {path: path.read_bytes() for path in (root / 'held-order.json', root / 'review-order.json')}
-    for phase in ('reopen', 'declined'):
-        run(phase)
-        if phase == 'reopen':
-            proof = root / 'declined-order.sha256'
-            pins[proof] = proof.read_bytes()
-        if any(path.read_bytes() != pin for path, pin in pins.items()):
-            raise ValueError('Cold inspection changed a pinned Goal or review reference')
+for initial in ('request', 'interrupt'):
+    with tempfile.TemporaryDirectory(prefix='signed-workbook-', dir=work) as scratch:
+        root = Path(scratch).resolve()
+        editor = root / 'receiver'
+        (editor / 'profile').mkdir(parents=True)
+        (editor / 'create').mkdir()
+        run(initial)
+        pins = {path: path.read_bytes() for path in (root / 'held-order.json', root / 'review-order.json')}
+        for phase in ('reopen', 'declined'):
+            run(phase)
+            if phase == 'reopen':
+                proof = root / 'declined-order.sha256'
+                pins[proof] = proof.read_bytes()
+            if any(path.read_bytes() != pin for path, pin in pins.items()):
+                raise ValueError('Cold inspection changed a pinned Goal or review reference')
 '@ | & $Python -I -B - (Split-Path -Parent $PSScriptRoot) $PublisherRoot
 if ($LASTEXITCODE -ne 0) { throw 'Signed workbook order test failed.' }

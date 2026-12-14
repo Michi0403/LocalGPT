@@ -8,14 +8,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 internal sealed partial class WorkbookGoalRecovery
 {
-    private sealed record SignedReview(SignedOrder Order, Guid Run, Guid Card, Guid Action, string ParametersHash,
+    private sealed record SignedReview(SignedOrder Order, Guid Run, Guid Card, Guid? Action, string ParametersHash,
         string CorrelationHash, string ReviewHash);
 
     private const string OrderedRows = """[["Item","Quantity"],["Acorn North",18],["Chipmunk",2],["Total",{"sum":"B2:B3"}]]""";
     private const string OrderedAnswer = """{"sheetName":"Inventory","rows":""" + OrderedRows + "}";
 
     private async Task SubmitForReviewAsync(IServiceProvider source, string root, GoalExecutionRequest input,
-        SignedOrder order, string peer, CancellationToken token)
+        SignedOrder order, string peer, bool interrupt, CancellationToken token)
     {
         var descriptor = source.GetServices<IDxAiFunctionHandler>().Single(x => x.Descriptor.Name == Broker).Descriptor;
         Require(descriptor is { RequiresHumanConfirmation: true, SupportsAutomaticInvocation: false,
@@ -37,12 +37,32 @@ internal sealed partial class WorkbookGoalRecovery
         var result = new MultiModelCouncilResult { RunId = run, FinalAnswer = OrderedAnswer };
         Task<bool> Handoff() => (Task<bool>)Call(goals, "RequestWorkbookHandoffAsync", checkpoint,
             input.CouncilRequest, result, token)!;
-        Require(checkpoint.RequestingPeerId == peer && await Handoff() && !await Handoff(),
-            "a consistent proposal should request review exactly once");
-        var action = await db.DeferredDxAiInvocations.AsNoTracking().SingleAsync(token);
-        var binding = new SignedReview(order, run, action.ApprovalRequestId, action.Id, DigestOrder(action.ParametersJson),
-            DigestOrder(action.CorrelationId), checkpoint.Receipts.Single().Evidence.Single().BalanceCheck!.ReviewSha256!);
-        await VerifyReviewAsync(source, binding, false, token);
+        Require(checkpoint.RequestingPeerId == peer, "unexpected workbook peer");
+        DeferredDxAiInvocation action;
+        if (interrupt)
+        {
+            using var fault = new HandoffSaveFailure(db, run, "--workbook-order-interrupt");
+            try
+            {
+                await Handoff();
+                throw new InvalidDataException("Expected a failed first queue write.");
+            }
+            catch (DbUpdateException) { fault.Verify(1); }
+            action = fault.InterruptedWorkbook ?? throw new InvalidDataException("Missing deferred write.");
+        }
+        else
+        {
+            Require(await Handoff(), "a consistent proposal should request review");
+            action = await db.DeferredDxAiInvocations.AsNoTracking().SingleAsync(token);
+        }
+        Require(!await Handoff(), "a repeated handoff requested another review");
+        var binding = new SignedReview(order, run, action.ApprovalRequestId, interrupt ? null : action.Id,
+            DigestOrder(action.ParametersJson), DigestOrder(action.CorrelationId),
+            checkpoint.Receipts.Single().Evidence.Single().BalanceCheck!.ReviewSha256!);
+        if (interrupt)
+            await InspectMissingActionAsync(source, binding, false, token);
+        else
+            await VerifyReviewAsync(source, binding, false, token);
         await using var output = new FileStream(Path.Combine(root, "review-order.json"), FileMode.CreateNew, FileAccess.Write);
         await JsonSerializer.SerializeAsync(output, binding, cancellationToken: token);
     }
@@ -56,14 +76,19 @@ internal sealed partial class WorkbookGoalRecovery
             binding.Order.Correlation != held.Correlation, "the held proposal acquired the review");
         await CheckRevokedAsync(source, root, "review.request", binding.Order, token);
         var proofFile = Path.Combine(root, "declined-order.sha256");
-        var (card, action, originalProof) = await VerifyReviewAsync(source, binding, declined, token);
         if (!declined)
         {
-            // Exercise the compiled card with a stale second click. Never send a positive decision.
-            await new CouncilPlanningOutcome().DeclineTwiceAsync(source, card);
+            if (binding.Action is null)
+                await DeliverLateQueueAsync(source, binding, token);
+            else
+            {
+                var (pending, _, _) = await VerifyReviewAsync(source, binding, false, token);
+                await new CouncilPlanningOutcome().DeclineTwiceAsync(source, pending);
+            }
         }
         else
         {
+            var (card, action, originalProof) = await VerifyReviewAsync(source, binding, true, token);
             Require(await File.ReadAllTextAsync(proofFile, token) == originalProof, "restart changed the saved decision");
             // Simulate a delayed duplicate of the original queue write, after the decision was persisted.
             await source.GetRequiredService<IDeferredDxAiInvocationService>().QueueAsync(Broker,
@@ -75,7 +100,7 @@ internal sealed partial class WorkbookGoalRecovery
         }
         var (_, _, proof) = await VerifyReviewAsync(source, binding, true, token);
         if (declined)
-            Require(proof == originalProof, "a late queue write replaced the decision");
+            Require(await File.ReadAllTextAsync(proofFile, token) == proof, "a late queue write replaced the decision");
         else
         {
             await using var output = new FileStream(proofFile, FileMode.CreateNew, FileAccess.Write);
@@ -83,8 +108,8 @@ internal sealed partial class WorkbookGoalRecovery
         }
     }
 
-    private async Task<(HumanCollaborationRequest, DeferredDxAiInvocation, string)> VerifyReviewAsync(IServiceProvider source,
-        SignedReview binding, bool declined, CancellationToken token)
+    private async Task<(GoalExecutionCheckpoint Goal, HumanCollaborationRequest Card, Guid? Feedback)> ReadReviewAsync(
+        IServiceProvider source, LocalGptMemoryDbContext db, SignedReview binding, bool declined, CancellationToken token)
     {
         var order = binding.Order;
         var goals = source.GetRequiredService<IGoalExecutionService>();
@@ -101,8 +126,6 @@ internal sealed partial class WorkbookGoalRecovery
             await goals.GetWorkbookEvidenceAsync(order.Goal, token) is null, "lost the original, undelivered proposal");
 
         var vocabulary = source.GetRequiredService<ILocalGptVocabularyService>().Get();
-        await using var db = await source.GetRequiredService<IDbContextFactory<LocalGptMemoryDbContext>>().CreateDbContextAsync(token);
-        var action = await db.DeferredDxAiInvocations.AsNoTracking().SingleAsync(token);
         var inbox = await db.HumanCollaborationRequests.AsNoTracking().ToListAsync(token);
         var card = inbox.Single(row => row.RequestKind == vocabulary.HumanRequestApproval);
         var feedback = inbox.SingleOrDefault(row => row.OperationKey == "human.decline.feedback");
@@ -111,20 +134,36 @@ internal sealed partial class WorkbookGoalRecovery
                 feedback.CouncilRunId == binding.Run && feedback.CorrelationId == $"decline-feedback:{card.Id:N}:1" &&
                 feedback.ParameterFingerprint == card.ParameterFingerprint
             : feedback is null), "the decline feedback was lost, duplicated or attached to the wrong version");
+        Require(card.Id == binding.Card && card.OperationKey == $"dxai.function.{Broker}" && card.CouncilRunId == binding.Run &&
+            card.ParameterFingerprint.Length > 0 && card.CorrelationId == $"dxai:{Broker}:{card.ParameterFingerprint}" &&
+            DigestOrder(card.CorrelationId) == binding.CorrelationHash && card.Description.Contains(binding.ReviewHash, StringComparison.Ordinal) &&
+            card.ConsumeApproval && card.ConsumedAtUtc is null && card.ApprovalReuseScope == HumanApprovalReuseScope.ExactRequestOnce &&
+            card.DecisionVersion == (declined ? 1 : 0) && card.DecidedAtUtc.HasValue == declined &&
+            card.Status == (declined ? vocabulary.HumanStatusDeclined : vocabulary.HumanStatusPending),
+            "unexpected approval binding, decision or consumption");
+        Require(!await db.CouncilLearningEvidence.AnyAsync(token) && !await db.CouncilLearningDecisions.AnyAsync(token) &&
+            !await db.NutsNeuralRecords.AnyAsync(token), "review created learning credit");
+        return (stored, card, feedback?.Id);
+    }
+
+    private async Task<(HumanCollaborationRequest, DeferredDxAiInvocation, string)> VerifyReviewAsync(IServiceProvider source,
+        SignedReview binding, bool declined, CancellationToken token)
+    {
+        var order = binding.Order;
+        var goals = source.GetRequiredService<IGoalExecutionService>();
+        var vocabulary = source.GetRequiredService<ILocalGptVocabularyService>().Get();
+        await using var db = await source.GetRequiredService<IDbContextFactory<LocalGptMemoryDbContext>>().CreateDbContextAsync(token);
+        var (stored, card, feedback) = await ReadReviewAsync(source, db, binding, declined, token);
+        var action = await db.DeferredDxAiInvocations.AsNoTracking().SingleAsync(token);
         Require(await source.GetRequiredService<IDeferredDxAiInvocationService>().HasPendingApprovalForRunAsync(binding.Run, token)
             == !declined, "the pending approval lookup did not match the saved decision");
-        Require(card.Id == binding.Card && action.Id == binding.Action && action.ApprovalRequestId == card.Id &&
-            action.OperationId == order.Goal && action.FunctionName == Broker && card.OperationKey == $"dxai.function.{Broker}" &&
-            action.CouncilRunId == binding.Run && card.CouncilRunId == binding.Run && card.CorrelationId == action.CorrelationId &&
-            card.ParameterFingerprint.Length > 0 && card.CorrelationId == $"dxai:{Broker}:{card.ParameterFingerprint}" &&
-            DigestOrder(action.CorrelationId) == binding.CorrelationHash && DigestOrder(action.ParametersJson) == binding.ParametersHash,
-            "the exact request changed in the deferred inbox");
-        Require(card.RequestKind == vocabulary.HumanRequestApproval && card.ConsumeApproval && card.ConsumedAtUtc is null &&
-            card.ApprovalReuseScope == HumanApprovalReuseScope.ExactRequestOnce && card.DecisionVersion == (declined ? 1 : 0) &&
-            card.Status == (declined ? vocabulary.HumanStatusDeclined : vocabulary.HumanStatusPending) &&
-            action.Status == (declined ? vocabulary.DeferredDeclined : vocabulary.DeferredPendingApproval) &&
-            card.DecidedAtUtc.HasValue == declined && action.CompletedAtUtc.HasValue == declined &&
-            action.AttemptCount == 0 && action.LastAttemptAtUtc is null, "unexpected decision, approval consumption or execution");
+        Require(action.Id != Guid.Empty && (binding.Action is null || action.Id == binding.Action) &&
+            action.ApprovalRequestId == card.Id && action.OperationId == order.Goal && action.FunctionName == Broker &&
+            action.CouncilRunId == binding.Run && card.CorrelationId == action.CorrelationId &&
+            DigestOrder(action.ParametersJson) == binding.ParametersHash, "the exact request changed in the deferred inbox");
+        Require(action.Status == (declined ? vocabulary.DeferredDeclined : vocabulary.DeferredPendingApproval) &&
+            action.CompletedAtUtc.HasValue == declined && action.AttemptCount == 0 && action.LastAttemptAtUtc is null,
+            "unexpected deferred status or execution");
 
         // Inspect the scoped projection on a detached checkpoint. A balanced worksheet alone cannot finish the Goal.
         var observed = await (Task<List<GoalExecutionEvidence>>)Call(goals, "ObserveApprovalGatedRequestsAsync",
@@ -134,7 +173,15 @@ internal sealed partial class WorkbookGoalRecovery
             observation.CouncilRunId == binding.Run && observation.CapabilityKey == Capability &&
             observation.Source.EndsWith(action.Id.ToString("N"), StringComparison.Ordinal) &&
             observation.DeliveryDispatch is null && observation.WorkbookExecution is null, "unexpected Goal delivery status");
-        receipt.Evidence.Add(observation);
+        var other = new GoalExecutionCheckpoint
+        {
+            RequestingPeerId = stored.RequestingPeerId, RequiredCapabilities = [Capability],
+            ExternalProjectContextJson = JsonSerializer.Serialize(new { SessionId = Guid.NewGuid() })
+        };
+        var unrelated = await (Task<List<GoalExecutionEvidence>>)Call(goals, "ObserveApprovalGatedRequestsAsync",
+            other, binding.Run, token)!;
+        Require(unrelated.Count == 0, "another editor acquired this action");
+        stored.Receipts.Single().Evidence.Add(observation);
         var review = new GoalKeyaccountReview { Complete = true, NextObjective = "retry" };
         Call(goals, "ApplyApprovalGatedDeliveryRule", stored, review);
         Require(review.NeedsHumanReview && !review.Complete && review.NextObjective.Length == 0,
@@ -154,11 +201,9 @@ internal sealed partial class WorkbookGoalRecovery
             (string)Call(source.GetRequiredService<AcornWorkbookPolicy>(), "Hash", workbook)! == binding.ReviewHash &&
             card.Description.Contains($"(4 rows) for editor {order.Session:D}, page {page}.", StringComparison.Ordinal) &&
             card.Description.Contains(binding.ReviewHash, StringComparison.Ordinal), "the card lost its exact editor or worksheet");
-        Require(!await db.CouncilLearningEvidence.AnyAsync(token) && !await db.CouncilLearningDecisions.AnyAsync(token) &&
-            !await db.NutsNeuralRecords.AnyAsync(token), "review created learning credit");
         var proof = DigestOrder(JsonSerializer.Serialize(new
         {
-            card.Id, card.DecisionVersion, card.DecidedAtUtc, action.CompletedAtUtc, Feedback = feedback?.Id
+            card.Id, card.DecisionVersion, card.DecidedAtUtc, Action = action.Id, action.CompletedAtUtc, Feedback = feedback
         }));
         return (card, action, proof);
     }

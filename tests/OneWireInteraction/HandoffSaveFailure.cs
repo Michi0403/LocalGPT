@@ -14,6 +14,7 @@ internal sealed class HandoffSaveFailure : IObserver<KeyValuePair<string, object
     private readonly string phase;
     private readonly IDisposable subscription;
     private int hits;
+    internal DeferredDxAiInvocation? InterruptedWorkbook { get; private set; }
     private volatile bool disposed;
 
     public HandoffSaveFailure(LocalGptMemoryDbContext db, Guid run, string phase)
@@ -37,6 +38,7 @@ internal sealed class HandoffSaveFailure : IObserver<KeyValuePair<string, object
         if (disposed || context.Database.GetDbConnection().DataSource != database) return;
         var matches = phase switch
         {
+            "--workbook-order-interrupt" => CaptureWorkbook(context),
             "--handoff-review" => context.ChangeTracker.Entries<HumanCollaborationRequest>().Any(e =>
                 e.State == EntityState.Added && e.Entity.CouncilRunId == run &&
                 e.Entity.OperationKey == "dxai.function.codegen.review.execute"),
@@ -58,6 +60,16 @@ internal sealed class HandoffSaveFailure : IObserver<KeyValuePair<string, object
             context.SavedChanges += (_, _) => Interrupt();
         }
         else Interrupt();
+    }
+
+    private bool CaptureWorkbook(LocalGptMemoryDbContext context)
+    {
+        var row = context.ChangeTracker.Entries<DeferredDxAiInvocation>().SingleOrDefault(e =>
+            e.State == EntityState.Added && e.Entity.CouncilRunId == run && e.Entity.FunctionName == "organic.plugin.invoke");
+        if (row is null) return false;
+        // A later audit write uses its own context. Keep the original interrupted row.
+        InterruptedWorkbook = row.Entity;
+        return true;
     }
 
     private void Interrupt()

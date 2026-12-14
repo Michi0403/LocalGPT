@@ -29,7 +29,7 @@ internal static partial class GraftWireSender
     ];
 
     internal static async Task VerifyAsync(IServiceProvider services, string root, bool replay, Func<string, string> totp,
-        bool storyStatus = false, bool workbookOrder = false)
+        bool storyStatus = false, bool workbookOrder = false, bool interruptOrder = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
@@ -60,7 +60,7 @@ internal static partial class GraftWireSender
             {
                 var frame = await exchange.ReceiveAsync("workbook.request");
                 var review = await exchange.ReceiveAsync("review.request");
-                await new WorkbookGoalRecovery().CheckSignedOrderAsync(services, root, frame, review, peer, token);
+                await new WorkbookGoalRecovery().CheckSignedOrderAsync(services, root, frame, review, peer, interruptOrder, token);
             }
             finally { Check(await security.RevokeTrustAsync(peer), "Workbook fixture trust cleanup failed."); }
             return;
