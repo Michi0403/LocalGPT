@@ -39,8 +39,8 @@ metrics = json.loads((output / "metrics.json").read_text())
 examples = [(4, [2, 11, 1, 3, 4, 1]), (5, [2, 12, 13, 1, 3, 6, 5, 4, 1])]
 
 
-def reference(path):
-    model, _ = load(str(root / "base"), adapter_path=str(path) if path else None)
+def reference(path, base=root / "base"):
+    model, _ = load(str(base), adapter_path=str(path) if path else None)
     model.eval()
     losses = []
     for offset, row in examples:
@@ -78,8 +78,27 @@ class SavedAdapter(unittest.TestCase):
         settings = json.loads((received / "adapter_config.json").read_text())
         self.assertEqual(set(settings), {"fine_tune_type", "num_layers", "lora_parameters"})
         self.assertEqual(set(settings["lora_parameters"]), {"rank", "scale", "dropout"})
+        base = root / "recipient/base"
+        manifest = json.loads((received / "manifest.json").read_text())
+        self.assertEqual(manifest["schema"], 2)
+        parts = [{"name": p.name, "bytes": p.stat().st_size,
+                  "sha256": hashlib.sha256(p.read_bytes()).hexdigest().upper()} for p in sorted(base.iterdir())]
+        digest = hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest().upper()
+        self.assertEqual(digest, manifest["checkpoint"])
+        from transformers import AutoTokenizer
+        def prompt_ids(folder):
+            tok = AutoTokenizer.from_pretrained(str(folder), local_files_only=True, trust_remote_code=False)
+            return list(tok.apply_chat_template([dict(role="user", content="5")], tokenize=True,
+                                                add_generation_prompt=True, return_dict=False))
+        self.assertEqual(prompt_ids(base), examples[0][1][:examples[0][0]])
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            changed = Path(tmp) / "changed"
+            shutil.copytree(base, changed)
+            template = changed / "chat_template.jinja"
+            template.write_bytes(b"1" + template.read_bytes())
+            self.assertNotEqual(prompt_ids(base), prompt_ids(changed))
         for path, key in [(received, "eval_loss"), (None, "baseline_eval_loss"), (received, "eval_loss")]:
-            self.assertAlmostEqual(reference(path), metrics[key], delta=1e-5)
+            self.assertAlmostEqual(reference(path, base), metrics[key], delta=1e-5)
         print("Portable MLX reload, fresh base and adapter reapplication matched all six target scores in aggregate.")
 
     def test_missing_targets(self):

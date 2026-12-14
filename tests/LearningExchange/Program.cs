@@ -72,7 +72,12 @@ try
     Require((await service.BrowseAsync(model, true, default)).Items.Single().Id == layer.Id, "Archive missing after restart.");
     await Reject<IOException>(() => service.ResolveAsync(model, [layer.Id], default), "Archived adapter was selected.");
     await Commit(await Review(layer.Id, Action.Restore));
-    await service.ResolveAsync(model, [layer.Id], default);
+    var chatTemplate = Path.Combine(model.LocalPath, "chat_template.jinja");
+    File.WriteAllText(chatTemplate, "unrelated text template");
+    var imageStack = await service.ResolveAsync(model, [layer.Id], default);
+    Require(layer.Package.Schema == 1 && imageStack.Checkpoint == layer.Package.Checkpoint
+        && !imageStack.BaseFiles.Any(p => p.Name.EndsWith(".jinja")), "Changed v1 image identity.");
+    File.Delete(chatTemplate);
     await Reject<InvalidOperationException>(() => Review(layer.Id, Action.Deduplicate), "Adapter treated as examples.");
     Console.WriteLine("Passed concurrent reads, writer refusal, reader interruption, archive, restart and restore.");
 
@@ -167,6 +172,59 @@ try
     await Reject<IOException>(Split, "Archived package supplied training rows.");
     await Commit(await Review(text.Id, Action.Restore), consent: true);
     Require((await Split()).Summary == split.Summary, "Restore lost private split identity.");
+
+    // At this point no separate template exists, so both versions have the same file inventory.
+    var legacyInput = Directory.CreateDirectory(Folder("incoming", "legacy")).FullName;
+    File.Copy(Path.Combine(outgoing, "examples.jsonl"), Path.Combine(legacyInput, "examples.jsonl"));
+    var v1 = File.ReadAllText(Path.Combine(outgoing, "manifest.json")).Replace("\"schema\":2", "\"schema\":1");
+    File.WriteAllText(Path.Combine(legacyInput, "manifest.json"), v1);
+    var legacy = await Review("legacy", Action.Import);
+    Require(text.Package.Schema == 2 && legacy.Package.Schema == 1 && legacy.Id != text.Id, "Ambiguous text schema.");
+    await Commit(legacy, consent: true);
+    var oldReview = Folder("reviews", legacy.Id + ".json");
+    File.WriteAllText(oldReview, ReviewText(pin: legacy.Id));
+    await Reject<InvalidOperationException>(() => service.ReadTrainingInputsAsync(model, legacy.Id, default), "v1 training.");
+    await Reject<InvalidOperationException>(() => Review(legacy.Id, Action.Export), "v1 export.");
+    await Reject<InvalidOperationException>(() => Review(legacy.Id, Action.Deduplicate), "v1 deduplication.");
+    await Reject<InvalidOperationException>(() => Review(text.Id, Action.PinText), "Rebound a current package.");
+
+    File.WriteAllText(chatTemplate, "template alpha");
+    await Reject<InvalidDataException>(Split, "New template did not invalidate training.");
+    var oldItem = (await service.BrowseAsync(model, false, default)).Items.Single(i => i.Id == legacy.Id);
+    Require(oldItem.RequiresTextReview, "Missing legacy warning.");
+    var pin = await Review(legacy.Id, Action.PinText);
+    var pinned = pin.ChildId ?? throw new Exception("Missing bound copy.");
+    Require(pin.TextCheckpoint != legacy.Package.Checkpoint, "Missing template hash.");
+    await Reject<InvalidOperationException>(() => Commit(pin), "Missing example consent.");
+    await Reject<InvalidOperationException>(() => Commit(pin, confirmed: false, consent: true), "Unconfirmed template review.");
+    await Reject<InvalidDataException>(() => Commit(pin with { TextCheckpoint = legacy.Package.Checkpoint }, consent: true), "Changed template receipt.");
+    File.WriteAllText(chatTemplate, "template omega");
+    await Reject<InvalidDataException>(() => Commit(pin, consent: true), "Accepted changed template after review.");
+    Require(!Directory.Exists(Folder("library", pinned)), "Stale pin left a package.");
+    File.WriteAllText(chatTemplate, "template alpha");
+    await Commit(pin, consent: true);
+    var current = await Review(pinned, Action.Export);
+    Require(current.Package.Schema == 2 && current.Package.Source.Parent == legacy.Id
+        && current.Package.Checkpoint == pin.TextCheckpoint && File.ReadAllText(Dataset(pinned)) == File.ReadAllText(Dataset(legacy.Id))
+        && !File.Exists(Folder("reviews", pinned + ".json")) && File.ReadAllText(oldReview) == ReviewText(pin: legacy.Id)
+        && File.ReadAllText(Path.Combine(Folder("library", legacy.Id), "manifest.json")) == v1, "Migration lost identity or reused consent.");
+    await Reject<IOException>(() => Commit(pin, consent: true), "Overwrote bound package.");
+    var nested = Directory.CreateDirectory(Path.Combine(model.LocalPath, "chat_templates")).FullName;
+    foreach (var name in new[] { "named.jinja", "other.JINJA2", "encoder.bpe", "vocabulary.spm", "tokenizer.JSON" })
+    {
+        var part = Path.Combine(nested, name);
+        File.WriteAllText(part, "fixture");
+        await Reject<InvalidDataException>(() => Commit(current, consent: true), "Ignored tokenizer component " + name);
+        File.Delete(part);
+    }
+    await Commit(await Review(legacy.Id, Action.Archive), consent: true);
+    service = new LearningExchange(paths);
+    await Commit(await Review(legacy.Id, Action.Restore), consent: true);
+    await Commit(current, consent: true);
+    File.Delete(chatTemplate);
+    await Reject<InvalidDataException>(() => Review(pinned, Action.Export), "Removed template accepted.");
+    Require((await Split()).Summary == split.Summary, "Original text receipt did not recover.");
+    Console.WriteLine("Passed v1 preservation, v2 template review, consent, mutation, nested components and rollback.");
     if (!OperatingSystem.IsWindows())
     {
         var saved = local + ".saved";
@@ -192,6 +250,10 @@ try
 
     var mlxId = await StoreMlx(config, MlxWeights());
     var mlxExport = await Review(mlxId, Action.Export);
+    Require(mlxExport.Package.Schema == 2, "Unbound MLX package.");
+    File.WriteAllText(chatTemplate, "changed");
+    await Reject<InvalidDataException>(() => Commit(mlxExport), "MLX template changed before export.");
+    File.Delete(chatTemplate);
     var portableId = mlxExport.ChildId ?? throw new Exception("Missing MLX child.");
     var target = Folder("outgoing", portableId);
     var stored = Path.Combine(Folder("library", mlxId), configName);

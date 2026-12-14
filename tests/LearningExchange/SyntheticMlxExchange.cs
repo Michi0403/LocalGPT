@@ -68,9 +68,25 @@ public sealed class SyntheticMlxExchange(string scratch)
         var inbox = Directory.CreateDirectory(Path.Combine(target, "LearningExchange", "incoming", "copy"));
         foreach (var path in Directory.GetFiles(Path.Combine(scratch, "LearningExchange", "outgoing", id)))
             File.Copy(path, Path.Combine(inbox.FullName, Path.GetFileName(path)));
-        var copy = await recipient.PreviewAsync(model, "copy", LearningExchange.Operation.Import, null, default);
-        if (copy.Id != id || copy.Package.Source.Parent != imported.Id)
+        var recipientBase = Directory.CreateDirectory(Path.Combine(target, "base")).FullName;
+        var destination = new LocalAiModelInstallation
+        {
+            ModelId = ModelId, InstallationId = "recipient-only", Revision = Revision, LocalPath = recipientBase
+        };
+        foreach (var name in new[] { "config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja" })
+            File.Copy(Path.Combine(model.LocalPath, name), Path.Combine(recipientBase, name));
+        var copy = await recipient.PreviewAsync(destination, "copy", LearningExchange.Operation.Import, null, default);
+        if (copy.Package.Schema != 2 || copy.Id != id || copy.Package.Source.Parent != imported.Id)
             throw new InvalidDataException("Portable adapter lineage mismatch.");
-        await recipient.CommitAsync(model, copy, true, false, default);
+        var template = Path.Combine(recipientBase, "chat_template.jinja");
+        var before = File.ReadAllBytes(template);
+        File.WriteAllBytes(template, [(byte)'1', .. before]);
+        var rejected = false;
+        try { await recipient.CommitAsync(destination, copy, true, false, default); }
+        catch (InvalidDataException) { rejected = true; }
+        if (!rejected || Directory.EnumerateDirectories(Path.Combine(target, "LearningExchange", "library")).Any())
+            throw new InvalidDataException("Recipient accepted a changed chat template.");
+        File.WriteAllBytes(template, before);
+        await recipient.CommitAsync(destination, copy, true, false, default);
     }
 }

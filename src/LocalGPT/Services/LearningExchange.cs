@@ -11,10 +11,10 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     internal sealed record Part(string Name, long Bytes, string Sha256);
     internal sealed record Source(string Format, string Author, string License, string Origin, string? Parent = null);
     internal sealed record Manifest(int Schema, string Model, string Revision, string Checkpoint, Source Source, Part[] Files);
-    internal enum Operation { Import, Export, Archive, Restore, Deduplicate }
+    internal enum Operation { Import, Export, Archive, Restore, Deduplicate, PinText }
     internal sealed record Preview(string Folder, string Id, Manifest Package, Operation Action, bool Raw,
-        ExampleSummary? Examples, string? ChildId, MlxExport? PortableMlx = null);
-    internal sealed record LibraryItem(string Id, string Format, string Author, string? Parent);
+        ExampleSummary? Examples, string? ChildId, MlxExport? PortableMlx = null, string? TextCheckpoint = null);
+    internal sealed record LibraryItem(string Id, string Format, string Author, string? Parent, bool RequiresTextReview);
     internal sealed record LibraryView(IReadOnlyList<LibraryItem> Items, int Unreadable);
     internal sealed record Layer(string Id, string Path, string Hash);
     internal sealed record Stack(string Digest, string Checkpoint, Layer[] Layers, Part[] BaseFiles)
@@ -96,7 +96,20 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         _ = Members(source.Format);
     }
 
-    private async Task<Part[]> CheckpointAsync(LocalAiModelInstallation model, CancellationToken token)
+    private bool IsText(string format) => format is "examples" or "mlx" or "peft";
+    private bool RequiresTextReview(Manifest item) => item.Schema == 1 && IsText(item.Source.Format);
+
+    private sealed record CheckpointInventory(string Original, string WithTemplates, Part[] OriginalFiles)
+    {
+        internal string ForSchema(int schema) => schema switch
+        {
+            1 => Original,
+            2 => WithTemplates,
+            _ => throw new InvalidDataException("Unknown learning package schema.")
+        };
+    }
+
+    private async Task<CheckpointInventory> CheckpointAsync(LocalAiModelInstallation model, CancellationToken token)
     {
         if (model.TrustRemoteCode || string.IsNullOrWhiteSpace(model.ModelId) ||
             model.Revision is not { Length: 40 } || !model.Revision.All(char.IsAsciiHexDigit))
@@ -108,7 +121,17 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         await Visit(root, 0);
         if (!entries.Any(e => e.Name.EndsWith(".safetensors", StringComparison.Ordinal)))
             throw new InvalidDataException("A complete local safetensors checkpoint is required.");
-        return entries.OrderBy(e => e.Name, StringComparer.Ordinal).ToArray();
+        // Keep v1 identities and image runtime inventories stable, including when a template is added later.
+        var all = entries.OrderBy(e => e.Name, StringComparer.Ordinal).ToArray();
+        var original = all.Where(e => OriginalFile(e.Name)).ToArray();
+        var legacy = Digest(original);
+        return new(legacy, all.Length == original.Length ? legacy : Digest(all), original);
+
+        bool OriginalFile(string file) => Path.GetExtension(file) is ".json" or ".safetensors" or ".txt" or ".model" or ".vocab" or ".tiktoken";
+
+        // Tokenizers can open these files on case-insensitive volumes even when the casing differs.
+        bool TextFile(string file) => OriginalFile(file.ToLowerInvariant()) ||
+            Path.GetExtension(file).ToLowerInvariant() is ".jinja" or ".jinja2" or ".bpe" or ".spm";
 
         async Task Visit(string directory, int depth)
         {
@@ -122,8 +145,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
                     if (Path.GetFileName(file) is not (".cache" or ".git")) await Visit(file, depth + 1);
                     continue;
                 }
-                if (Path.GetExtension(file) is not (".json" or ".safetensors" or ".txt" or ".model" or ".vocab" or ".tiktoken"))
-                    continue;
+                if (!TextFile(file)) continue;
                 Check(file, false);
                 var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
                 await using var stream = File.OpenRead(file);
@@ -138,9 +160,11 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         Check(path, false);
         var bytes = await ReadLimitedAsync(path, 16384, token);
         var manifest = JsonSerializer.Deserialize<Manifest>(bytes, json) ?? throw new InvalidDataException("Missing manifest.");
-        if (manifest.Schema != 1 || !bytes.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(manifest, json)))
+        if (manifest.Schema is not (1 or 2) || !bytes.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(manifest, json)))
             throw new InvalidDataException("Invalid package schema or canonical form.");
         ValidateSource(manifest.Source);
+        if (manifest.Schema == 2 && !IsText(manifest.Source.Format))
+            throw new InvalidDataException("Schema 2 is reserved for text packages.");
         return manifest;
     }
 
@@ -150,7 +174,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         token.ThrowIfCancellationRequested();
         var items = new List<LibraryItem>();
         int unreadable = 0;
-        string? checkpoint = null;
+        CheckpointInventory? checkpoint = null;
         var area = archived ? "archive" : "library";
         foreach (var id in Directory.EnumerateDirectories(Area(area)).Select(Path.GetFileName).OfType<string>().Where(IsId))
         {
@@ -171,9 +195,9 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             }
 
             if (entry.Model != model.ModelId || entry.Revision != model.Revision) continue;
-            checkpoint ??= Digest(await CheckpointAsync(model, token));
-            if (entry.Checkpoint == checkpoint)
-                items.Add(new(id, entry.Source.Format, entry.Source.Author, entry.Source.Parent));
+            checkpoint ??= await CheckpointAsync(model, token);
+            if (entry.Checkpoint == checkpoint.ForSchema(entry.Schema))
+                items.Add(new(id, entry.Source.Format, entry.Source.Author, entry.Source.Parent, RequiresTextReview(entry)));
         }
         return new(items.OrderBy(item => item.Format, StringComparer.Ordinal)
             .ThenBy(item => item.Author, StringComparer.Ordinal).ThenBy(item => item.Id, StringComparer.Ordinal).ToList(), unreadable);
@@ -184,8 +208,18 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
     {
         if (action != Operation.Import && raw is not null) throw new InvalidDataException("A stored manifest is required.");
         var root = Folder(SourceArea(action), name);
-        var parts = await CheckpointAsync(model, token);
-        var entry = await InspectAsync(root, name, model, Digest(parts), action != Operation.Import, raw, token);
+        var checkpoint = await CheckpointAsync(model, token);
+        var entry = await InspectAsync(root, name, model, checkpoint, action != Operation.Import, raw, token);
+        if (action == Operation.PinText)
+        {
+            if (!RequiresTextReview(entry.Package))
+                throw new InvalidOperationException("Choose a legacy text package for review.");
+            var child = PinText(entry.Package, entry.Id, checkpoint.WithTemplates);
+            return new(name, entry.Id, entry.Package, action, false, entry.Examples, Digest(child),
+                TextCheckpoint: checkpoint.WithTemplates);
+        }
+        if (RequiresTextReview(entry.Package) && action is Operation.Export or Operation.Deduplicate)
+            throw new InvalidOperationException("Review the current tokenizer and chat templates before using this legacy package.");
         var childId = action == Operation.Deduplicate ? Digest(DistinctVersion(entry.Package, entry.Id, entry.Examples)) : null;
         MlxExport? portable = null;
         if (action == Operation.Export && entry.Package.Source.Format == "mlx")
@@ -197,16 +231,22 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         return new(name, entry.Id, entry.Package, action, raw is not null, entry.Examples, childId, portable);
     }
 
-    private async Task<(string Id, Manifest Package, ExampleSummary? Examples)> InspectAsync(string root, string name, LocalAiModelInstallation model, string checkpoint,
+    private Manifest PinText(Manifest item, string parent, string checkpoint) => item with
+    {
+        Schema = 2, Checkpoint = checkpoint, Source = item.Source with { Parent = parent }
+    };
+
+    private async Task<(string Id, Manifest Package, ExampleSummary? Examples)> InspectAsync(string root, string name, LocalAiModelInstallation model, CheckpointInventory inventory,
         bool stored, Source? raw, CancellationToken token, List<ModelTrainingExample>? training = null)
     {
         var original = stored || raw is null ? await ReadManifestAsync(root, token) : null;
+        var source = original?.Source ?? raw ?? throw new InvalidDataException("Missing source.");
+        if (original is null) ValidateSource(source);
+        var schema = original?.Schema ?? (IsText(source.Format) ? 2 : 1);
+        var checkpoint = inventory.ForSchema(schema);
         if (original is not null && (original.Model != model.ModelId || original.Revision != model.Revision ||
             original.Checkpoint != checkpoint))
             throw new InvalidDataException("Package model or base checkpoint differs.");
-
-        var source = original?.Source ?? raw ?? throw new InvalidDataException("Missing source.");
-        if (original is null) ValidateSource(source);
         if (source.Format is "sd-unet" or "instruct-pix2pix" or "cogvideo")
         {
             var indexPath = Path.Combine(model.LocalPath, "model_index.json");
@@ -238,7 +278,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             }
             else files.Add(await InspectFileAsync(path, source.Format, token));
         }
-        var package = new Manifest(1, model.ModelId, model.Revision, checkpoint, source, files.ToArray());
+        var package = new Manifest(schema, model.ModelId, model.Revision, checkpoint, source, files.ToArray());
         var id = Digest(package);
         if (original is not null && Digest(original) != id || stored && id != name)
             throw new InvalidDataException("Learning package identity changed.");
@@ -254,7 +294,8 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         using var lease = OpenPackageLock(reviewed.Id, exclusive: true);
         var fresh = await PreviewAsync(model, reviewed.Folder, reviewed.Action, reviewed.Raw ? reviewed.Package.Source : null, token);
         if (fresh.Id != reviewed.Id || fresh.Id != Digest(reviewed.Package) || fresh.Examples != reviewed.Examples ||
-            fresh.ChildId != reviewed.ChildId || fresh.PortableMlx?.File != reviewed.PortableMlx?.File)
+            fresh.ChildId != reviewed.ChildId || fresh.PortableMlx?.File != reviewed.PortableMlx?.File ||
+            fresh.TextCheckpoint != reviewed.TextCheckpoint)
             throw new InvalidDataException("The selected package changed after preview.");
         var source = Folder(SourceArea(fresh.Action), fresh.Folder);
         if (fresh.Action is Operation.Archive or Operation.Restore)
@@ -267,8 +308,13 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
 
         using var childLease = fresh.ChildId is { } child ? OpenPackageLock(child, exclusive: true) : null;
         var targetId = fresh.ChildId ?? fresh.Id;
-        var package = fresh.PortableMlx is { } portable ? MlxVersion(fresh.Package, fresh.Id, portable)
-            : fresh.ChildId is null ? fresh.Package : DistinctVersion(fresh.Package, fresh.Id, fresh.Examples);
+        var package = fresh.Action switch
+        {
+            Operation.PinText => PinText(fresh.Package, fresh.Id, fresh.TextCheckpoint!),
+            Operation.Deduplicate => DistinctVersion(fresh.Package, fresh.Id, fresh.Examples),
+            Operation.Export when fresh.PortableMlx is { } portable => MlxVersion(fresh.Package, fresh.Id, portable),
+            _ => fresh.Package
+        };
         if (fresh.Action != Operation.Export && Path.Exists(Path.Combine(Area("archive"), targetId)))
             throw new InvalidOperationException("Restore the archived package instead of creating a second copy.");
         var target = Area(fresh.Action == Operation.Export ? "outgoing" : "library");
@@ -306,7 +352,8 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             }
             await using (var manifest = new FileStream(Path.Combine(stage, "manifest.json"), FileMode.CreateNew, FileAccess.Write))
                 await JsonSerializer.SerializeAsync(manifest, package, json, token);
-            await InspectAsync(stage, targetId, model, package.Checkpoint, true, null, token);
+            var current = await CheckpointAsync(model, token);
+            await InspectAsync(stage, targetId, model, current, true, null, token);
             if (fresh.PortableMlx is not null && (await PrepareMlxExportAsync(stage, package, token)).File != fresh.PortableMlx.File)
                 throw new InvalidDataException("The portable MLX configuration changed during preparation.");
             token.ThrowIfCancellationRequested();
@@ -323,8 +370,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
         if (ids.Count is < 1 or > 4 || ids.Distinct().Count() != ids.Count ||
             !model.Capabilities.Contains(LocalAiCapability.ImageGeneration))
             throw new InvalidDataException("Select one to four distinct Stable Diffusion adapters.");
-        var parts = await CheckpointAsync(model, token);
-        var checkpoint = Digest(parts);
+        var checkpoint = await CheckpointAsync(model, token);
         var layers = new List<Layer>();
         foreach (var id in ids)
         {
@@ -335,6 +381,6 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
                 throw new InvalidDataException("Only distinct Stable Diffusion UNet weights can be combined here.");
             layers.Add(new(id, Path.Combine(folder, part.Name), part.Sha256));
         }
-        return new(Digest(ids), checkpoint, layers.ToArray(), parts);
+        return new(Digest(ids), checkpoint.Original, layers.ToArray(), checkpoint.OriginalFiles);
     }
 }

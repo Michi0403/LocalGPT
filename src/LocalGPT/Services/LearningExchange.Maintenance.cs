@@ -5,7 +5,7 @@ public sealed partial class LearningExchange
     private string SourceArea(Operation action) => action switch
     {
         Operation.Import => "incoming",
-        Operation.Export or Operation.Archive or Operation.Deduplicate => "library",
+        Operation.Export or Operation.Archive or Operation.Deduplicate or Operation.PinText => "library",
         Operation.Restore => "archive",
         _ => throw new InvalidDataException("Unsupported learning package operation.")
     };

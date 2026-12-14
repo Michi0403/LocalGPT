@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 text package compatibility in 8.6.9
+
+[Verification and reproducible checks](VALIDATION-20261214-TEXT-PACKAGE-TEMPLATES.md) cover the standalone template mismatch found during the previous MLX replay. New text manifests include the template files. Explicit review creates a new local package for a legacy copy without carrying over its private review or approvals. A one-byte change on the recipient altered prompt tokens and blocked import. The unchanged recipient reproduced both losses after rollback and reapplication. No installed model, policy or training selection changed.
+
+At 03:34:00 UTC, the parent had 25,652 of 56,800 finals, 13,747 correct, 18 terminal operational failures and 72 of 99 complete routes. There were 9,492 missing locally, one in flight and 21,655 assigned to the network host. Continuation snapshot `48ad015e602cc7adc12c4bde81800a4e39a6f32294313f13cc7684171e699415` passed independent replay. All 320 stock cases were covered. Typed EF counts remained at ten ungraded observations, zero neural records and zero learning decisions. The parent had no terminal report. Leave it running without dispatching postponed cases.
+
+Next verify explicit selection of a reviewed schema 2 MLX adapter for isolated offline inference. Hold the package lease through use, check tokenizer behavior at execution and test changed weights, archived choices, removal and return to the base. Inspect PEFT training metadata separately. Keep the [remaining work](#next-actions) and installed approvals separate.
+
 ## December 14 portable MLX adapter qualification
 
 ### LocalGPT 8.6.8 candidate

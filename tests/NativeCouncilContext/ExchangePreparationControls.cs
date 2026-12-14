@@ -15,7 +15,7 @@ internal static class ExchangePreparationControls
         var temp = Directory.CreateTempSubdirectory("private-split-");
         try { await ExerciseAsync(temp.FullName); }
         finally { temp.Delete(true); }
-        Console.WriteLine("Passed private split, consent reset, checkpoint pin, immutable job, restart, refusal and queued source change.");
+        Console.WriteLine("Passed private split, consent reset, legacy review, checkpoint pin, restart, refusal and queued source and template changes.");
     }
 
     private static async Task ExerciseAsync(string root)
@@ -40,13 +40,16 @@ internal static class ExchangePreparationControls
         var weights = Path.Combine(checkpoint, "model.safetensors");
         File.WriteAllBytes(weights, [7, 8, 9]);
         File.WriteAllText(Path.Combine(checkpoint, "config.json"), """{"model_type":"fixture"}""");
+        var template = Path.Combine(checkpoint, "chat_template.jinja");
+        File.WriteAllText(template, "original template");
         var queued = 0;
         var local = "";
         var scheduler = FixtureProxy.Create<IPythonJobOrchestrationService>((name, args) =>
         {
             if (name != "RunPackagedTrainingAsync") throw new UnexpectedMethodException(name);
             queued++;
-            File.AppendAllText(local, " ");
+            if (queued == 1) File.AppendAllText(local, " ");
+            else File.WriteAllText(template, "modified template");
             var work = (Func<Action<PythonTrainingProgress>, CancellationToken, Task<string>>)args![0]!;
             return work(_ => throw new Exception("Trainer started on changed data."), CancellationToken.None);
         });
@@ -103,6 +106,9 @@ internal static class ExchangePreparationControls
         File.AppendAllText(local, " ");
         await Refuse(() => training.PrepareExchangeAsync(summary, true));
         File.WriteAllText(local, reviewedText);
+        File.WriteAllText(template, "modified template");
+        await Refuse(() => training.PrepareExchangeAsync(summary, true));
+        File.WriteAllText(template, "original template");
         Check(!Directory.Exists(Path.Combine(root, "jobs")), "Wrote an unconfirmed job.");
         Set("preparationConsent", true);
         await Invoke("PrepareDatasetAsync");
@@ -124,6 +130,9 @@ internal static class ExchangePreparationControls
         });
         Check(!refusal.Succeeded && !Directory.Exists(Path.Combine(job, "attempts")), "Unapproved training started.");
         await Refuse(() => training.TrainAsync(job, checkpoint));
+        File.WriteAllText(template, "modified template");
+        await Refuse(() => training.TrainAsync(job, request));
+        File.WriteAllText(template, "original template");
         File.WriteAllBytes(weights, [9]);
         await Refuse(() => training.TrainAsync(job, request));
         File.WriteAllBytes(weights, [7, 8, 9]);
@@ -151,10 +160,45 @@ internal static class ExchangePreparationControls
         await Refuse(() => training.TrainAsync(job, request));
         Check(queued == 1 && File.ReadAllText(local) == reviewedText + " ", "The queue guard was never exercised.");
         File.WriteAllText(local, reviewedText);
+        await Refuse(() => training.TrainAsync(job, request));
+        Check(queued == 2 && File.ReadAllText(template) == "modified template", "The queued template change was not exercised.");
+        File.WriteAllText(template, "original template");
         Check(await training.PrepareExchangeAsync(summary, true) == job, "Interrupted job did not recover.");
         Set("modelId", "");
         await Invoke("ChangeModelAsync");
         Check(Read("preparedFolder") is null && Read("split") is null, "Changed model retained a private job.");
+
+        // Recreate the old two-file checkpoint hash independently of the schema 2 implementation.
+        var oldParts = new[] { "config.json", "model.safetensors" }.Select(name =>
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(checkpoint, name));
+            return new { name, bytes = bytes.Length, sha256 = Convert.ToHexString(SHA256.HashData(bytes)) };
+        }).ToArray();
+        var legacy = JsonNode.Parse(File.ReadAllText(Path.Combine(area, "library", id, "manifest.json")))!;
+        legacy["schema"] = 1;
+        legacy["checkpoint"] = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(oldParts)));
+        File.WriteAllText(Path.Combine(incoming, "manifest.json"), legacy.ToJsonString());
+        await Invoke("RefreshAsync");
+        Set("modelId", model.InstallationId);
+        await Invoke("ChangeModelAsync");
+        Set("folder", "demo");
+        Set("format", "manifest");
+        await Preview("Import");
+        Set("consent", true);
+        await Invoke("CommitAsync");
+        var oldId = (string)Read("package")!;
+        Check(oldId != id && !(bool)Read("consent")!, "Legacy import lost identity or retained consent.");
+        await Preview("PinText");
+        var proposal = Read("review")!;
+        var child = (string)proposal.GetType().GetProperty("ChildId")!.GetValue(proposal)!;
+        Check(!(bool)Read("consent")! && child != oldId && !Directory.Exists(Path.Combine(area, "library", child)),
+            "Legacy review wrote a package without a separate confirmation.");
+        Set("consent", true);
+        await Invoke("CommitAsync");
+        Check((string)Read("package")! == child && !(bool)Read("consent")!
+            && !File.Exists(Path.Combine(area, "reviews", child + ".json"))
+            && File.ReadAllText(Path.Combine(area, "library", oldId, "manifest.json")) == legacy.ToJsonString(),
+            "The reviewed copy lost the original package or inherited a private review.");
     }
 
     private static void Check(bool success, string reason)

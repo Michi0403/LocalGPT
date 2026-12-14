@@ -52,7 +52,14 @@
                     }
                     else
                     {
-                        <DxButton Text="Review for use or export" Click="@(() => PreviewAsync(PackageAction.Export))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                        @if (library.Any(choice => choice.Id == package && choice.RequiresTextReview))
+                        {
+                            <DxButton Text="Review tokenizer and templates" Click="@(() => PreviewAsync(PackageAction.PinText))" Enabled="@(!busy)" />
+                        }
+                        else
+                        {
+                            <DxButton Text="Review for use or export" Click="@(() => PreviewAsync(PackageAction.Export))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                        }
                         <DxButton Text="Review for archiving" Click="@(() => PreviewAsync(PackageAction.Archive))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
                     }
                 </DxFormLayoutItem>
@@ -79,6 +86,16 @@
             <p>@item.Package.Model · @item.Package.Revision</p>
             <p>Package <code>@item.Id</code></p>
             <p>Checkpoint <code>@item.Package.Checkpoint</code></p>
+            @if (item.Action == PackageAction.PinText)
+            {
+                <p>This older package did not record separate chat templates. Check the tokenizer and templates against the author's model before confirming. This binds a new local copy to your current files and keeps the original. Private reviews and previous approvals stay with the original.</p>
+                <p>Current checkpoint including templates <code>@item.TextCheckpoint</code></p>
+                <p>New package <code>@item.ChildId</code></p>
+            }
+            else if (item.Package.Schema == 2)
+            {
+                <p>The checkpoint includes the tokenizer files and chat templates. Review the model identity and file hashes before use.</p>
+            }
             @if (source.Parent is not null)
             {
                 <p>Declared parent <code>@source.Parent</code></p>
@@ -104,7 +121,7 @@
                 {
                     <DxButton Text="Review duplicate removal" Click="@(() => PreviewAsync(PackageAction.Deduplicate))" Enabled="@(!busy)" />
                 }
-                @if (item.ChildId is { } next && rows.DistinctFile is { } file)
+                @if (item.Action == PackageAction.Deduplicate && item.ChildId is { } next && rows.DistinctFile is { } file)
                 {
                     <p>Keep the first occurrence of each exact prompt and answer pair in its original order.
                         The new library version will have @(rows.Rows - rows.Repeats) rows. The original stays available.</p>
@@ -174,7 +191,7 @@
 </details>
 
 @code {
-    private sealed record Choice(string Id, string Label);
+    private sealed record Choice(string Id, string Label, bool RequiresTextReview = false);
     private readonly CancellationTokenSource lifetime = new();
     private readonly List<string> layers = [];
     private readonly string[] formats = ["manifest", "sd-unet", "instruct-pix2pix", "cogvideo", "mlx", "peft", "examples"];
@@ -193,6 +210,7 @@
         PackageAction.Archive => "Confirm move to archive",
         PackageAction.Restore => "Confirm restore to library",
         PackageAction.Deduplicate => "Confirm new library version",
+        PackageAction.PinText => "Confirm local copy with current templates",
         _ => throw new InvalidOperationException()
     };
     private string? modelId, folder, package, artifact;
@@ -242,7 +260,8 @@
         var view = await Exchange.BrowseAsync(model, archived, lifetime.Token);
         library = view.Items.Select(item => new Choice(item.Id,
             $"{item.Format} · {item.Author} · {item.Id[..12]}" +
-            (item.Parent is { } previous ? $" · parent {previous[..12]}" : ""))).ToList();
+            (item.Parent is { } previous ? $" · parent {previous[..12]}" : "") +
+            (item.RequiresTextReview ? " · review templates" : ""), item.RequiresTextReview)).ToList();
         libraryStatus = (library.Count == 1 ? "1 matching manifest." : $"{library.Count} matching manifests.") +
             " Review checks the package files before use." + (view.Unreadable switch
             {
@@ -333,6 +352,7 @@
             PackageAction.Archive => "Moved to the private archive. Choose Show archived packages to restore it.",
             PackageAction.Restore => "Restored to the library. Nothing was activated.",
             PackageAction.Deduplicate => "Saved a new local version. No examples were exported or used for training.",
+            PackageAction.PinText => "Saved the reviewed version locally. The original is unchanged. Review this new copy separately before use.",
             _ => "Imported into the library. Nothing was activated."
         };
     });

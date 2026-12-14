@@ -52,8 +52,10 @@ public sealed partial class LearningExchange
             throw new InvalidOperationException("Use one family per training row and reserve independent local evaluation examples.");
 
         var training = new List<ModelTrainingExample>();
-        var checkpoint = Digest(await CheckpointAsync(model, token));
+        var checkpoint = await CheckpointAsync(model, token);
         var item = await InspectAsync(Folder("library", id), id, model, checkpoint, true, null, token, training);
+        if (RequiresTextReview(item.Package))
+            throw new InvalidOperationException("Review this legacy package against the current tokenizer and templates before training.");
         if (model.Capabilities.Count != 0 || item.Examples is null || training.Count != review.TrainingFamilies.Length)
             throw new InvalidOperationException("The selected text package and its private family list must match.");
 
@@ -72,7 +74,7 @@ public sealed partial class LearningExchange
         if (trainingFamilies.Overlaps(evaluationFamilies))
             throw new InvalidOperationException("Keep each task family entirely in training or entirely in evaluation.");
 
-        return new(new(model.InstallationId, id, checkpoint, Convert.ToHexString(SHA256.HashData(bytes)),
+        return new(new(model.InstallationId, id, item.Package.Checkpoint, Convert.ToHexString(SHA256.HashData(bytes)),
             training.Count, review.Evaluation.Length, trainingFamilies.Count, evaluationFamilies.Count, shared.Count), rows);
 
         void Add(string family, ModelTrainingExample row, bool evaluation)
