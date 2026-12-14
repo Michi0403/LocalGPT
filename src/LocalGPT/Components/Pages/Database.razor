@@ -81,18 +81,18 @@
                         TextWrapEnabled="true"
                         CssClass="database-grid">
                     <Columns>
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.Topic)" Caption="Topic" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.Scope)" Caption="Scope" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.Tags)" Caption="Tags" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.Confidence)" Caption="Confidence" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.VerificationStatus)" Caption="Status" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.ReviewStatus)" Caption="Review" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.ExpiresAtUtc)" Caption="Expires UTC" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.LastVerifiedAtUtc)" Caption="Verified UTC" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.LastUsedAtUtc)" Caption="Used UTC" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.UpdatedAtUtc)" Caption="Updated UTC" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.IsUserApproved)" Caption="User Approved" />
-                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.IsPinned)" Caption="Pinned" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.Topic)" Caption="Topic" Width="285px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.Scope)" Caption="Scope" Width="155px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.Tags)" Caption="Tags" Width="315px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.Confidence)" Caption="Confidence" Width="120px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.VerificationStatus)" Caption="Status" Width="142px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.ReviewStatus)" Caption="Review" Width="158px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.ExpiresAtUtc)" Caption="Expires UTC" Width="170px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.LastVerifiedAtUtc)" Caption="Verified UTC" Width="170px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.LastUsedAtUtc)" Caption="Used UTC" Width="170px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.UpdatedAtUtc)" Caption="Updated UTC" Width="170px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.IsUserApproved)" Caption="User Approved" Width="150px" />
+                        <DxGridDataColumn FieldName="@nameof(CouncilKnowledgeEntry.IsPinned)" Caption="Pinned" Width="94px" />
                     </Columns>
                 </DxGrid>
                 <div class="selector-row">
@@ -456,15 +456,15 @@
                     <DxGrid Data="@GridRows"
                             PageSize="15"
                             ShowSearchBox="true"
-                            TextWrapEnabled="true"
+                            TextWrapEnabled="false"
                             CssClass="database-grid database-grid-preview">
                         <Columns>
-                            <DxGridDataColumn FieldName="__record" Caption="Record" />
+                            <DxGridDataColumn FieldName="__record" Caption="Record" Width="380px" />
                             @foreach (var column in CurrentTable.Columns)
                             {
-                                <DxGridDataColumn FieldName="@column.Name" Caption="@column.Name" />
+                                <DxGridDataColumn FieldName="@column.Name" Caption="@column.Name" Width="220px" />
                             }
-                            <DxGridDataColumn FieldName="__rowid" Caption="rowid" />
+                            <DxGridDataColumn FieldName="__rowid" Caption="rowid" Width="90px" />
                         </Columns>
                     </DxGrid>
                 </div>

@@ -5,6 +5,8 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class LearnBaseImportRequest
     {
+        internal ReviewedMarkdownArticle? ReviewedArticle { get; init; }
+
         /// <summary>
         /// Gets or sets the root path used by this learn base import instance to locate the associated file-system resource.
         /// </summary>

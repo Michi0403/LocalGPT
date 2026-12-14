@@ -163,6 +163,10 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
             else
                 await DownloadWebAsync(sourceUri, request, result, includeRegex, maxFiles, cancellationToken).ConfigureAwait(false);
 
+            var article = result.Files is [{ Article: { } single }] ? single : null;
+            if (request.ReviewedArticleSha256 is { } reviewed && article?.Sha256 != reviewed)
+                throw new InvalidOperationException("The article changed. Inspect the returned file again before importing it.");
+
             result.DownloadedFileCount = result.Files.Count;
             result.MatchedFileCount = result.Files.Count(item => item.MatchesFilePolicy);
             if (result.MatchedFileCount == 0)
@@ -177,11 +181,13 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
                 result.LearnBaseResult = await learnBaseImporter.ImportAsync(new LearnBaseImportRequest
                 {
                     RootPath = selectedRoot,
+                    ReviewedArticle = article is null ? null : new(article, result.SourceUrl, result.AppliedTags.ToArray()),
                     MaxProjects = Math.Clamp(Math.Min(catalog.GetRuntimeParameters<RemoteKnowledgeRuntimeParameters>("RemoteKnowledgeRuntimeParametersJson").MaximumProjects, Math.Max(1, result.MatchedFileCount)), 1, catalog.GetRuntimeParameters<RemoteKnowledgeRuntimeParameters>("RemoteKnowledgeRuntimeParametersJson").MaximumProjects),
                     SaveToKnowledge = request.SaveToKnowledge
                 }, cancellationToken).ConfigureAwait(false);
                 result.ImportedKnowledgeCount = result.LearnBaseResult.SavedKnowledgeCount;
-                await ApplyRoleAndTopicTagsAsync(result, cancellationToken).ConfigureAwait(false);
+                if (article is null)
+                    await ApplyRoleAndTopicTagsAsync(result, cancellationToken).ConfigureAwait(false);
                 foreach (var file in result.Files.Where(item => item.MatchesFilePolicy))
                 {
                     file.Imported = request.SaveToKnowledge && result.ImportedKnowledgeCount > 0;

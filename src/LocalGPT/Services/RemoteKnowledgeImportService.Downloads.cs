@@ -128,6 +128,9 @@ namespace LocalGPT.Services
                 var matched = includeRegex.IsMatch(fileName);
                 result.Files.Add(new RemoteKnowledgeImportFile
                 {
+                    Article = matched && extension.Equals(".md", StringComparison.OrdinalIgnoreCase) && fileInfo.Length <= 256000
+                        ? DescribeMarkdown(await File.ReadAllBytesAsync(localPath, cancellationToken).ConfigureAwait(false))
+                        : null,
                     RelativePath = Path.GetRelativePath(result.CacheRoot, localPath),
                     SourceUrl = uri.AbsoluteUri,
                     Length = fileInfo.Length,

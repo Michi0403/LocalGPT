@@ -163,6 +163,8 @@
             <h2>GitHub / Website Knowledge</h2>
             <p>Download a public repository or webpage into LocalGPT's bounded source cache, inspect the returned files, apply a regex/file-ending policy, and optionally pass the result into the existing learn-base database importer.</p>
             <div class="test-lab-actions remote-source-presets" aria-label="Remote source presets">
+                <DxButton Click='@(() => SelectRemoteSourcePreset("dotnet"))'>.NET 10 docs</DxButton>
+                <DxButton Click='@(() => SelectRemoteSourcePreset("aspnet"))'>ASP.NET Core 10 docs</DxButton>
                 <DxButton Click='@(() => SelectRemoteSourcePreset("doom"))'>DOOM source</DxButton>
                 <DxButton Click='@(() => SelectRemoteSourcePreset("lotgd"))'>Green Dragon source</DxButton>
                 <DxButton Click='@(() => SelectRemoteSourcePreset("php"))'>PHP manual</DxButton>
@@ -173,28 +175,28 @@
                 <DxTextBox @bind-Text="remoteSourceUrl" @bind-Text:after="ResetRemoteApproval" NullText="https://github.com/owner/repository or https://example.org/docs" />
             </label>
             <div class="test-lab-custom remote-knowledge-fields remote-source-fields">
-                <label class="test-lab-field compact-field"><span>Source kind</span><DxComboBox Data="@RemoteSourceKindOptions" @bind-Value="remoteSourceKind" /></label>
-                <label class="test-lab-field compact-field"><span>Branch</span><DxTextBox @bind-Text="remoteBranch" /></label>
-                <label class="test-lab-field compact-field"><span>Max files</span><DxSpinEdit @bind-Value="remoteMaxFiles" MinValue="1" MaxValue="20000" /></label>
+                <label class="test-lab-field compact-field"><span>Source kind</span><DxComboBox Data="@RemoteSourceKindOptions" @bind-Value="remoteSourceKind" @bind-Value:after="ResetRemoteApproval" /></label>
+                <label class="test-lab-field compact-field"><span>Branch</span><DxTextBox @bind-Text="remoteBranch" @bind-Text:after="ResetRemoteApproval" /></label>
+                <label class="test-lab-field compact-field"><span>Max files</span><DxSpinEdit @bind-Value="remoteMaxFiles" @bind-Value:after="ResetRemoteApproval" MinValue="1" MaxValue="20000" /></label>
             </div>
             <label class="test-lab-field">
                 <span>File include regex</span>
-                <DxTextBox @bind-Text="remoteFileRegex" />
+                <DxTextBox @bind-Text="remoteFileRegex" @bind-Text:after="ResetRemoteApproval" />
             </label>
             <div class="test-lab-custom remote-knowledge-fields remote-role-fields">
                 <label class="test-lab-field compact-field">
                     <span>Existing Council role</span>
-                    <DxComboBox Data="@availableRemoteRoleKeys" @bind-Value="remoteSelectedRoleKey" NullText="No preset role" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                    <DxComboBox Data="@availableRemoteRoleKeys" @bind-Value="remoteSelectedRoleKey" @bind-Value:after="ResetRemoteApproval" NullText="No preset role" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
                 </label>
                 <label class="test-lab-field">
                     <span>Additional/new role keys (semicolon separated)</span>
-                    <DxTextBox @bind-Text="remoteRoleKeys" NullText="Map Architect; ASCII Frame Renderer" />
+                    <DxTextBox @bind-Text="remoteRoleKeys" @bind-Text:after="ResetRemoteApproval" NullText="Map Architect; ASCII Frame Renderer" />
                 </label>
             </div>
-            <label class="test-lab-field"><span>Topics (semicolon separated)</span><DxTextBox @bind-Text="remoteTopics" NullText="DOOM source architecture; C rendering" /></label>
+            <label class="test-lab-field"><span>Topics (semicolon separated)</span><DxTextBox @bind-Text="remoteTopics" @bind-Text:after="ResetRemoteApproval" NullText="DOOM source architecture; C rendering" /></label>
             <div class="remote-import-options" role="group" aria-label="Remote knowledge import selections">
                 <label class="remote-import-option">
-                    <DxCheckBox @bind-Checked="remoteSaveToKnowledge" />
+                    <DxCheckBox @bind-Checked="remoteSaveToKnowledge" @bind-Checked:after="ResetRemoteApproval" />
                     <span><strong>Save to Council knowledge</strong><small>Enable this to write compact source maps into the SQLite knowledge database.</small></span>
                 </label>
                 @if (remoteImportResult is not null)
@@ -212,7 +214,11 @@
             </div>
             @if (remoteImportResult is not null)
             {
-                <p class="test-lab-muted">@remoteImportResult.DownloadedFileCount downloaded · @remoteImportResult.MatchedFileCount matched · @remoteImportResult.ImportedKnowledgeCount knowledge entries</p>
+                <p class="test-lab-muted">@remoteImportResult.DownloadedFileCount downloaded · @remoteImportResult.MatchedFileCount matched · @remoteImportResult.ImportedKnowledgeCount @(remoteImportResult.ImportedKnowledgeCount == 1 ? "knowledge entry" : "knowledge entries")</p>
+                @if (remoteImportResult.Files is [{ Article: { } article }])
+                {
+                    <p class="test-lab-muted"><strong>@article.Title</strong> · @article.Description</p>
+                }
                 <details class="remote-file-preview">
                     <summary>Returned files (@remoteImportResult.Files.Count)</summary>
                     <div>
@@ -510,7 +516,8 @@
     /// <summary>
     /// Stores the internal remote file regex state used by <see cref="TestLab"/> while executing its surrounding workflow.
     /// </summary>
-    private string remoteFileRegex = @"(?i)\.(cs|razor|csproj|sln|json|xml|md|txt|ps1|cmd|sh|py|js|ts|tsx|css|html|php|c|h|cpp|hpp|java|kt|go|rs|sql|yml|yaml)$";
+    private const string DefaultRemoteFileRegex = @"(?i)\.(cs|razor|csproj|sln|json|xml|md|txt|ps1|cmd|sh|py|js|ts|tsx|css|html|php|c|h|cpp|hpp|java|kt|go|rs|sql|yml|yaml)$";
+    private string remoteFileRegex = DefaultRemoteFileRegex;
     /// <summary>
     /// Stores the internal remote max files state used by <see cref="TestLab"/> while executing its surrounding workflow.
     /// </summary>
@@ -522,6 +529,8 @@
     /// <summary>
     /// Stores the internal remote import approved state used by <see cref="TestLab"/> while executing its surrounding workflow.
     /// </summary>
+    private long remoteSelectionRevision;
+    private (int Limit, string Filter)? previousRepositorySettings;
     private bool remoteImportApproved;
     /// <summary>
     /// Stores the internal remote role keys state used by <see cref="TestLab"/> while executing its surrounding workflow.
@@ -748,7 +757,7 @@
     {
         try
         {
-        remoteImportApproved = false;
+        ResetRemoteApproval();
         return RunRemoteKnowledgeAsync(previewOnly: true);
     
         }
@@ -794,7 +803,12 @@
             await RunUiActionAsync(async () =>
     {
         statusText = previewOnly ? "Inspecting remote source and returned files..." : "Importing reviewed remote source...";
-        remoteImportResult = await RemoteKnowledgeImporter.ImportAsync(new RemoteKnowledgeImportRequest
+        var reviewedSha = !previewOnly && remoteImportResult?.Files is [{ Article: { } reviewed }]
+            ? reviewed.Sha256 : null;
+        var approved = !previewOnly && remoteImportApproved;
+        ResetRemoteApproval();
+        var revision = remoteSelectionRevision;
+        var result = await RemoteKnowledgeImporter.ImportAsync(new RemoteKnowledgeImportRequest
         {
             SourceUrl = remoteSourceUrl,
             SourceKind = remoteSourceKind,
@@ -806,12 +820,23 @@
             PreviewOnly = previewOnly,
             RoleKeys = RemoteKnowledgeImporter.ParseLabels(remoteSelectedRoleKey, remoteRoleKeys),
             Topics = RemoteKnowledgeImporter.ParseLabels(remoteTopics),
-            UserConfirmed = !previewOnly && remoteImportApproved
-        }).ConfigureAwait(false);
+            ReviewedArticleSha256 = reviewedSha,
+            UserConfirmed = approved
+        });
+        if (revision != remoteSelectionRevision)
+        {
+            statusText = previewOnly
+                ? "The selection changed. Inspect the new settings before importing."
+                : $"The previous selection finished with {result.ImportedKnowledgeCount} entries saved. Inspect the new settings before importing.";
+            return;
+        }
+        remoteImportResult = result;
         resultText = JsonSerializer.Serialize(remoteImportResult, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
         statusText = previewOnly
             ? $"Inspected {remoteImportResult.DownloadedFileCount} file(s); {remoteImportResult.MatchedFileCount} match the file policy."
-            : $"Imported {remoteImportResult.ImportedKnowledgeCount} knowledge entry/entries from {remoteImportResult.MatchedFileCount} matched file(s).";
+            : remoteImportResult is { ImportedKnowledgeCount: 1, MatchedFileCount: 1 }
+                ? "Saved one Council knowledge entry from the reviewed file."
+                : $"Council notes saved: {remoteImportResult.ImportedKnowledgeCount}. Files matched: {remoteImportResult.MatchedFileCount}.";
     }, previewOnly ? "PreviewRemoteKnowledge" : "ImportRemoteKnowledge").ConfigureAwait(false);
         }
         catch (Exception __componentMethodException)
@@ -829,6 +854,7 @@
     {
         try
         {
+        remoteSelectionRevision++;
         remoteImportApproved = false;
         remoteImportResult = null;
     
@@ -848,8 +874,23 @@
     {
         try
         {
+        var article = key is "dotnet" or "aspnet";
+        if (article)
+        {
+            previousRepositorySettings ??= (remoteMaxFiles, remoteFileRegex);
+            remoteMaxFiles = 1;
+            remoteFileRegex = @"(?i)\.md$";
+        }
+        else if (previousRepositorySettings is { } previous)
+        {
+            (remoteMaxFiles, remoteFileRegex) = previous;
+            previousRepositorySettings = null;
+        }
+        remoteSelectedRoleKey = string.Empty;
         (remoteSourceUrl, remoteSourceKind, remoteBranch, remoteRoleKeys, remoteTopics) = key switch
         {
+            "dotnet" => ("https://raw.githubusercontent.com/dotnet/docs/main/docs/core/whats-new/dotnet-10/overview.md", "Web", "main", "Code Analyst", ".NET 10; C# 14; Microsoft docs"),
+            "aspnet" => ("https://raw.githubusercontent.com/dotnet/AspNetCore.Docs/main/aspnetcore/release-notes/aspnetcore-10.0.md", "Web", "main", "Code Analyst", "ASP.NET Core 10; Blazor; Microsoft docs"),
             "lotgd" => ("https://github.com/lotgd/lotgd", "GitHub", "master", "Story Director; World Actor; NPC", "open-source text RPG architecture; runtime story events; houses and NPCs"),
             "php" => ("https://github.com/php/doc-en", "GitHub", "master", "Knowledge Curator", "PHP language manual; documentation architecture"),
             "llvm" => ("https://github.com/llvm/llvm-project", "GitHub", "main", "Code Analyst", "compiler architecture; C and C++ source"),

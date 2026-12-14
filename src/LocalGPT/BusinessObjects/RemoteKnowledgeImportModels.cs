@@ -60,6 +60,9 @@ public sealed class RemoteKnowledgeImportRequest
     /// </summary>
     /// <value>The user confirmed value exposed by <see cref="RemoteKnowledgeImportRequest"/>.</value>
     public bool UserConfirmed { get; set; }
+
+    /// <summary>Bind the Test Lab approval to the individual Markdown article shown for review.</summary>
+    internal string? ReviewedArticleSha256 { get; set; }
 }
 
 /// <summary>
@@ -67,6 +70,8 @@ public sealed class RemoteKnowledgeImportRequest
 /// </summary>
 public sealed class RemoteKnowledgeImportFile
 {
+    internal MarkdownArticle? Article { get; init; }
+
     /// <summary>
     /// Gets or sets the relative path used by this remote knowledge import file instance to locate the associated file-system resource.
     /// </summary>

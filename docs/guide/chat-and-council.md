@@ -46,6 +46,18 @@ Mixed-provider Councils can combine multiple Ollama hosts, LM Studio or another 
 
 A provider host is identified by provider kind and normalized endpoint. Adding a second Ollama does not replace the first: the existing primary remains the default and the new endpoint becomes an additional host unless the user explicitly promotes it. On refresh/run preflight, stale provider-qualified selections are deselected or rejected with their exact endpoint; LocalGPT never substitutes a same-name model from another host.
 
+## Bring current .NET articles into Council knowledge
+
+In LocalGPT 8.7.7, open **Test Lab → Remote knowledge**. Each documentation preset reads one article from the Microsoft repository’s `main` branch. The version stays at .NET 10 when a newer major version appears.
+
+1. Choose **.NET 10 docs**. Compare the address with [the .NET 10 overview](https://github.com/dotnet/docs/blob/main/docs/core/whats-new/dotnet-10/overview.md). Check the one-file limit, Markdown filter, Code Analyst role and topics.
+2. Enable **Save to Council knowledge** and choose **Inspect returned files**. Review the title, summary and matching file. Select **Approve reviewed import**, then **Import reviewed source**.
+3. Choose **ASP.NET Core 10 docs** and repeat the review for [the ASP.NET Core 10 release notes](https://github.com/dotnet/AspNetCore.Docs/blob/main/aspnetcore/release-notes/aspnetcore-10.0.md). Changes to the selection clear the approval. If the article changes between inspection and import, inspect it again.
+4. In **Database → Knowledge & relationships**, search for `Microsoft docs`. Open a note to check the description, section headings, tags and original URL.
+5. In **Database → SQLite tables**, select `CouncilKnowledgeEntries` and filter for `aspnetcore-10.0.md`. Compare **Content** and **Source** in the row editor with the article. Viewing the row needs no edit or save.
+
+Each note is a compact reference for the Council. Model weights stay unchanged. Repeat the inspection and import to refresh a note from the same source. Consult the linked article for the full guidance and code examples.
+
 ## Compare thinking effort on the model card
 
 Open **Chat configuration → Provider → Individual model properties and benchmarking**. On a reachable Ollama model, choose **Actions → Benchmark**. LocalGPT reads [the model’s thinking values](https://docs.ollama.com/capabilities/thinking) from the selected host. Some models offer a switch, others offer named levels. If there are no usable values, the extra control stays hidden.

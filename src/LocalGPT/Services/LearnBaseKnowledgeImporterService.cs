@@ -97,7 +97,15 @@ namespace LocalGPT.Services
                             result.Warnings.Add($"No selected source files matched in {Path.GetFileName(projectDirectory)}.");
                             continue;
                         }
-                        var summary = councilRuntime.BuildProjectSummary(rootPath, projectDirectory, selectedFiles, logger);
+                        var reviewed = selectedFiles.Count == 1 ? request.ReviewedArticle : null;
+                        var article = reviewed?.Article;
+                        var summary = article is null
+                            ? councilRuntime.BuildProjectSummary(rootPath, projectDirectory, selectedFiles, logger)
+                            : new LearnBaseProjectSummary
+                            {
+                                Name = article.Title, SourcePath = projectDirectory, SourceFileCount = 1,
+                                Architecture = "Markdown documentation", ImportantFiles = selectedFiles.First().Name
+                            };
                         if (summary is null)
                         {
                             result.Warnings.Add($"Could not build an architecture summary for {Path.GetFileName(projectDirectory)}.");
@@ -113,6 +121,27 @@ namespace LocalGPT.Services
                             }
                             else
                             {
+                                if (article is not null && reviewed is not null)
+                                {
+                                    knowledgeEntry.Topic = article.Title;
+                                    knowledgeEntry.Scope = "Documentation";
+                                    knowledgeEntry.Content = string.Join(Environment.NewLine, new[]
+                                    {
+                                        article.Description,
+                                        article.Sections.Length == 0 ? "" : "Sections · " + string.Join(" · ", article.Sections)
+                                    }.Where(value => value.Length > 0).Prepend(article.Title));
+                                    knowledgeEntry.Source = reviewed.SourceUrl;
+                                    knowledgeEntry.HelpfulSources = "Check the original article for exact examples and current guidance."
+                                        + Environment.NewLine + reviewed.SourceUrl;
+                                    knowledgeEntry.Tags = string.Join("; ", new[] { "learn-base", "source-backed", "documentation", "markdown" }
+                                        .Concat(reviewed.Tags).Distinct(StringComparer.OrdinalIgnoreCase));
+                                    knowledgeEntry.IsUserApproved = true;
+                                    knowledgeEntry.VerificationStatus = "SourceBacked";
+                                    knowledgeEntry.LastVerifiedAtUtc = DateTime.UtcNow;
+                                    knowledgeEntry.SourceHash = article.Sha256;
+                                    knowledgeEntry.StalenessReason = "Review the article before using it as generation guidance.";
+                                    knowledgeEntry.IsPinned = false;
+                                }
                                 var entry = await knowledgeService.SaveEntryAsync(knowledgeEntry, cancellationToken).ConfigureAwait(false);
                                 summary.KnowledgeEntryId = entry.Id;
                                 result.SavedKnowledgeCount++;
