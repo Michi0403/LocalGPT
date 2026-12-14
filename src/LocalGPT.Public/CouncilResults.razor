@@ -1,7 +1,11 @@
 <section class="surface" id="models" aria-labelledby="results-title">
     <div class="section-title">
         <h2 id="results-title">Council capabilities</h2>
-        <a class="jump" href="/council-results.json" download>Results JSON ↓</a>
+        <div class="actions">
+            <a class="jump" href="#training">Training results ↓</a>
+            <a class="jump" href="#workbook-example">Compare models ↓</a>
+            <a class="jump" href="/council-results.json" download>Results JSON ↓</a>
+        </div>
     </div>
     <p id="snapshot">Local model tests · NUTS benchmark and ACORN stock workbook</p>
     <div id="matrix" hidden>
@@ -35,27 +39,87 @@
         <p>Roles use short, automatically graded test cases across five settings. The stock workbook has a separate two-case control. Results apply to these tasks and settings. They do not establish that a model can perform the entire job.</p>
         <a href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261212-NUTS-DIRECT-RESULTS.md">Benchmark method and baseline ↗</a>
     </details>
-    <h3>What changed after training?</h3>
-    <p>We reserve <b class="trained">◆</b> for a model that failed a task before training and passed the same test with its adapter. No Council role has earned that mark yet. These separate experiments include small synthetic models used to test the training software.</p>
+    <h3 id="training">What changed after training?</h3>
+    <p>On four short answers, Qwen predicted <strong>23 more tokens correctly</strong> after training.
+        A token can be a word or part of one. For a task where the whole answer matters,
+        <a href="#workbook-example">compare two models on a stock workbook</a>.</p>
     <div class="experiments">
-        @foreach (var (model, task, outcome, report) in Experiments)
+        @foreach (var trial in Experiments)
         {
             <article>
-                <span class="kicker">@task</span>
-                <h4><a href="@("https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261213-" + report + ".md")">@model ↗</a></h4>
-                <p>@outcome</p>
+                <span class="kicker">@trial.Task</span>
+                <h4><a href="@Report(trial.Report)">@trial.Model ↗</a></h4>
+                <p>@trial.Measure</p>
+                <dl class="comparison">
+                    <div><dt>@trial.BeforeLabel</dt><dd>@trial.Before</dd></div>
+                    <div><dt>@trial.AfterLabel</dt><dd>@trial.After</dd></div>
+                </dl>
+                <p><strong class="outcome-label">@trial.GoalLabel</strong> @trial.Goal</p>
             </article>
         }
     </div>
+
+    <p class="training-key">Look for <b class="trained">◆</b> in the grid when a trained adapter turns a missed task into a pass.
+        These six experiments measure individual skills and adapter behavior. No Council role has earned the diamond yet.</p>
+
+    <div class="section-title" id="workbook-example">
+        <h3>Which model got the workbook right?</h3>
+        <a class="jump" href="@Report("ACORN-STOCK-REPLAY")">How we checked the sheets ↗</a>
+    </div>
+    <p>Compare how different models handled the same two stock questions. These are first attempts with the installed models, separate from the training tests above.</p>
+    <div class="stock-example">
+        <div>
+            <h4>What should the sheet show?</h4>
+            <p>A shop sold 4 of its 15 Aster packs. It started with 12 Poppy packs. What if 2 more arrived? What if it shipped 2 instead?</p>
+            <table class="stock-answer" aria-label="Expected stock workbook results">
+                <thead><tr><th scope="col">Variety</th><th scope="col">Received 2</th><th scope="col">Shipped 2</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Aster</th><td>15 − 4 = 11</td><td>15 − 4 = 11</td></tr>
+                    <tr><th scope="row">Poppy</th><td>12 + 2 = 14</td><td>12 − 2 = 10</td></tr>
+                    <tr><th scope="row">Total</th><td>25 packs</td><td>21 packs</td></tr>
+                </tbody>
+            </table>
+            <p>Each sheet needs a working <code>=SUM(B2:B3)</code> formula so the total updates when a quantity changes.</p>
+        </div>
+        <div>
+            <h4>First-try results</h4>
+            <p>On the Mac, Qwen2.5 Coder 14B passed both cases. The 7B model passed one. Pick any two model and hardware combinations to see their scores.</p>
+            <div id="stock-pair" hidden>
+                @foreach (var size in new[] { "7b", "14b" })
+                {
+                    var id = "stock-" + size;
+                    <div class="stock-choice">
+                        <label for="@id">@(size == "7b" ? "Model A" : "Model B")</label>
+                        <select id="@id" data-model="@("qwen2.5-coder:" + size)"></select>
+                        <output for="@id"></output>
+                    </div>
+                }
+            </div>
+            <p>A pass requires the right sheet name, row order, quantities and formula. Each result covers just these two examples.</p>
+        </div>
+    </div>
 </section>
 @code {
-    private static readonly (string Model, string Task, string Outcome, string Report)[] Experiments =
+    private static string Report(string id) =>
+        $"https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261213-{id}.md";
+
+    private sealed record Experiment(string Model, string Task, string Measure, string Before, string After, string Goal,
+        string Report, string BeforeLabel = "Before", string AfterLabel = "After", string GoalLabel = "Goal");
+
+    private static readonly Experiment[] Experiments =
     [
-        ("Qwen2.5 0.5B Instruct", "Text · two adapters", "Loss fell, but neither adapter matched any of six complete answers, even with the correct prefix.", "GRAFT-QWEN-MLX"),
-        ("Whisper Tiny", "Transcription · three clips", "Five errors in 26 reference words before and after training. The transcripts were identical.", "GRAFT-WHISPER-RELOAD"),
-        ("CogVideoX fixtures", "Text and image to video", "Each test decoded nine frames. None passed the color, position and background checks.", "GRAFT-MOTION"),
-        ("InstructPix2Pix fixture", "Image editing", "Both the base and the trained adapter missed the target on a held-out edit.", "GRAFT-EDIT-TASK"),
-        ("Qwen2 fixture", "Text · MLX reload", "Validation loss fell from 3.08 to 2.71 after loading the saved weights. Answer quality remains untested.", "GRAFT-MLX-RELOAD"),
-        ("Stable Diffusion fixture", "Image · adapter exchange", "The imported adapter changed the image. Unloading restored the original output. This checks reversibility.", "LEARNING-EXCHANGE")
+        new("Qwen2.5 0.5B Instruct", "Text · identity adapter", "Correct next tokens when given the right text so far.",
+            "20 of 81", "43 of 81", "Match every token in an answer. Both scored 0 of 4. A second adapter for knowledge questions improved from 3 to 7 of 10 tokens, with 0 of 2 full matches.", "GRAFT-QWEN-MLX"),
+        new("Whisper Tiny", "Speech · three clips", "Transcription errors across 26 reference words.",
+            "5 errors", "5 errors", "Reduce errors on new speakers. On the first nine-word clip, for example, both versions made the same two mistakes.", "GRAFT-WHISPER-RELOAD"),
+        new("Qwen2 test model", "Text · saved adapter", "Prediction loss after reloading the model. Lower is better.",
+            "3.08", "2.71", "An independent CPU check reproduced the scores across six tokens. The next test is whether the model gives better answers.", "GRAFT-MLX-RELOAD", GoalLabel: "Verified"),
+        new("CogVideoX test models", "Video · text or image input", "Frames matching the target in each of two nine-frame clips.",
+            "0 of 9", "0 of 9", "Show a blue disk moving left across a dark background. All nine frames must match and every step must move left.", "GRAFT-MOTION"),
+        new("InstructPix2Pix test model", "Image editing · one square", "Pixels that turned from red to blue in the first test.",
+            "1 of 289", "2 of 289", "Turn at least 90% of the square blue while preserving its shape, the line and the background. A second run scored zero for both.", "GRAFT-EDIT-TASK"),
+        new("Stable Diffusion test model", "Image · adapter exchange", "Can you switch between two adapters and undo both changes?",
+            "Image changed", "Original restored", "Removing the second adapter restored the first image. Removing both brought back the original, byte for byte.", "LEARNING-EXCHANGE",
+            "Both loaded", "Both removed", "Verified")
     ];
 }

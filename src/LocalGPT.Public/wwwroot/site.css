@@ -115,8 +115,50 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .method{border-block:1px solid var(--line);padding:.8rem 0;margin-bottom:1.2rem}
 .method summary{font-weight:650}
 .experiments,.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
-.experiments article{background:var(--soft);border-radius:.75rem;padding:.8rem 1rem;align-self:stretch}
-.experiments p,.gallery p{margin-bottom:0;font-size:.95em}
+.experiments article,.stock-example>div{background:var(--soft);border:1px solid var(--line);border-radius:.9rem;padding:.9rem 1rem;min-width:0}
+.experiments article{align-self:stretch}
+@supports(grid-template-rows:subgrid){
+  .experiments{row-gap:0}
+  .experiments article{display:grid;grid-row:span 5;grid-template-rows:subgrid;align-items:start;margin-bottom:var(--gap)}
+  .experiments .comparison{align-self:stretch;margin-bottom:.3rem}
+  .experiments+.training-key{margin-top:0}
+}
+.experiments p,.gallery p,.stock-example p{margin-bottom:0;font-size:.95em}
+#training,#workbook-example h3{font-size:clamp(1.25rem,1.45vw,1.75rem)}
+#training+p strong,.experiments strong{color:var(--ink)}
+.outcome-label{display:inline-block;font-size:.81em;text-transform:uppercase;letter-spacing:.07em;padding-right:.3rem}
+.training-key{font-size:.92em}
+.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:.75rem 0;background:var(--panel);border-radius:.7rem}
+.comparison div{padding:.52rem .7rem}
+.comparison div+div{border-left:1px solid var(--line)}
+.comparison dt,.stock-choice label{color:var(--muted);font-size:.88em}
+.comparison dd{margin:0;font-size:1.13em;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.comparison div+div dd{color:var(--lilac)}
+#workbook-example{margin-top:1.35rem}
+.stock-example{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
+.stock-answer{width:100%;margin:.7rem 0;border-spacing:0;border:1px solid var(--line);border-radius:.7rem;overflow:hidden;font-variant-numeric:tabular-nums;font-size:.92em}
+.stock-answer th,.stock-answer td{padding:.35rem .5rem}
+.stock-answer tr>th{position:static;min-width:0;background:transparent}
+.stock-answer tr>:last-child{border-right:0}
+.stock-answer tbody tr:last-child>*{border-bottom:0;color:var(--mint);font-weight:700}
+.stock-answer thead,.stock-answer tbody tr:last-child{background:var(--panel)}
+#stock-pair{display:grid;gap:.65rem;margin:.75rem 0}
+.stock-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.15rem .65rem}
+.stock-choice label{grid-column:1/-1}
+.stock-choice select{width:100%;font-size:.92em}
+.stock-choice output{font-size:.9em;font-weight:650;text-align:right;font-variant-numeric:tabular-nums}
+@media(min-width:751px) and (max-width:1090px),(max-width:550px){
+  .stock-choice{grid-template-columns:1fr auto}
+  .stock-choice select{grid-row:2;grid-column:1/-1}
+  .stock-choice label{grid-column:1}
+}
+@media(max-width:750px){.stock-example{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:460px){
+  .stock-answer{font-size:.85em}
+  .stock-answer th,.stock-answer td{padding:.35rem .2rem}
+  .comparison dd{font-size:1em}
+  .comparison div{padding:.5rem}
+}
 .intro{padding:1.4rem 0}
 .intro p{margin-bottom:0}
 .gallery article{overflow:hidden;padding:0;align-self:stretch}

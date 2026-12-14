@@ -119,6 +119,7 @@ try
                 await Task.Delay(50);
                 home = await client.GetStringAsync("/");
             }
+            PublicScores.CheckExamples(home);
             Require(home.Contains(directPath) && home.Contains(fixtureSource + "mirror.zip") &&
                 home.Contains(fixtureSource + "corrupt.zip") && !home.Contains("/corrupt.zip/file"), "Incorrect mirror or fallback.");
             using var mirrorHead = await client.SendAsync(new(HttpMethod.Head, directPath));

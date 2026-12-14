@@ -44,6 +44,7 @@ internal sealed class PairedReleaseCheck
             var prefix = publisher ? "/publisherstudio" : "";
             var product = publisher ? "PublisherStudio" : "LocalGPT";
             var page = Encoding.UTF8.GetString(await Read(publisher ? prefix : "/", "text/html"));
+            if (!publisher) PublicScores.CheckExamples(page);
             if (!page.Contains($"Get {product}") || !page.Contains("dxbl-gridlayout") ||
                 !page.Contains($"href=\"{prefix}/docs/\"") || !page.Contains("articles/localgpt-and-onewire.html") ||
                 !page.Contains("Project news") || !page.Contains("Changelog"))

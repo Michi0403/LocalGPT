@@ -114,4 +114,32 @@ export async function showResults() {
     filters.forEach(input => input.addEventListener('input', render));
     render();
     get('matrix').hidden = false;
+    showWorkbookComparison(models, fields.find(field => field.suite === 'workbook'));
+    // Revealing the full grid moves the examples below the original browser anchor.
+    if (location.hash === '#training' || location.hash === '#workbook-example')
+        get(location.hash.slice(1))?.scrollIntoView({behavior: 'instant'});
+}
+
+function showWorkbookComparison(models, workbook) {
+    const pair = get('stock-pair');
+    if (!pair || !workbook) return;
+    const choices = models.filter(row => row.scores[workbook.index]?.[0] === workbook.planned);
+    if (!choices.length) return;
+    for (const select of pair.querySelectorAll('select')) {
+        const output = select.nextElementSibling;
+        for (const [index, row] of choices.entries()) {
+            const selected = row.platform === 'Mac' && row.model === select.dataset.model;
+            select.add(new Option(row.model + ' · ' + row.platform, index, selected, selected));
+        }
+        function showScore() {
+            const [, , first, ungraded] = choices[select.value].scores[workbook.index];
+            const graded = workbook.planned - ungraded;
+            output.textContent = !graded ? ungraded + ' ungraded' :
+                first + ' of ' + graded + ' passed' + (ungraded ? ' · ' + ungraded + ' ungraded' : '');
+            output.className = ungraded ? 'unknown' : first === workbook.planned ? 'direct' : first ? 'mixed' : 'miss';
+        }
+        select.addEventListener('change', showScore);
+        showScore();
+    }
+    pair.hidden = false;
 }
