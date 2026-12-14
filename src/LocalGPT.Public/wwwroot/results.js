@@ -115,9 +115,14 @@ export async function showResults() {
     render();
     get('matrix').hidden = false;
     showWorkbookComparison(models, fields.find(field => field.suite === 'workbook'));
-    // Revealing the full grid moves the examples below the original browser anchor.
-    if (location.hash === '#training' || location.hash === '#workbook-example')
-        get(location.hash.slice(1))?.scrollIntoView({behavior: 'instant'});
+    // Let the browser finish anchoring the original layout before aligning the expanded grid.
+    const anchor = location.hash;
+    if (anchor === '#training' || anchor === '#workbook-example') {
+        await document.fonts.ready;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (location.hash === anchor) get(anchor.slice(1))?.scrollIntoView({behavior: 'instant', block: 'start'});
+        }));
+    }
 }
 
 function showWorkbookComparison(models, workbook) {

@@ -1,4 +1,4 @@
-import {createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline} from './docfx-sky.js?v=1.3.0';
+import {createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline} from './docfx-sky.js?v=1.4.4';
 
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -30,7 +30,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.4.3').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.4.4').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -64,6 +64,7 @@ if (preview?.showModal) {
             image.src = link.href;
             image.alt = link.querySelector('img').alt;
             preview.querySelector('strong').textContent = link.closest('article').querySelector('h3').textContent;
+            hidePaw();
             preview.showModal();
         });
     }
@@ -88,19 +89,30 @@ document.body.append(overlay);
 let drawing;
 let lastTrail = -Infinity;
 function hidePaw() {
+    delete root.dataset.paw;
     paw.hidden = true;
     trails.replaceChildren();
     drawing = null;
 }
 function follow(event) {
-    if (!event.isPrimary || event.pointerType !== 'mouse' || root.dataset.effects !== 'on' || preview?.open) {
+    if (!event.isPrimary) return;
+    if (root.dataset.effects !== 'on' || preview?.open ||
+        event.target.closest('input,textarea,select,video,[contenteditable=true]')) {
         hidePaw();
         return;
     }
-    paw.hidden = false;
+    if (paw.hidden || root.dataset.paw !== event.pointerType) {
+        paw.hidden = false;
+        // Only replace the native pointer when the SVG and its stylesheet are actually visible.
+        if (getComputedStyle(overlay).position !== 'fixed' || !paw.querySelector('svg')?.getClientRects().length) {
+            hidePaw();
+            return;
+        }
+        root.dataset.paw = event.pointerType;
+    }
     paw.style.left = event.clientX + 'px';
     paw.style.top = event.clientY + 'px';
-    if (event.timeStamp - lastTrail < 95) return;
+    if (event.pointerType === 'touch' || event.timeStamp - lastTrail < 95) return;
     lastTrail = event.timeStamp;
     const mark = document.createElement('span');
     mark.className = 'localgpt-paw-trail';
@@ -113,6 +125,7 @@ function follow(event) {
     setTimeout(() => mark.remove(), 1180);
 }
 document.documentElement.addEventListener('pointerleave', hidePaw);
+document.addEventListener('pointerover', follow, {passive:true});
 effects.addEventListener('click', hidePaw);
 reduced.addEventListener('change', hidePaw);
 function decorative(event) {
@@ -121,6 +134,7 @@ function decorative(event) {
         (event.pointerType === 'mouse' || event.target.closest('.mascot'));
 }
 document.addEventListener('pointerdown', event => {
+    follow(event);
     if (event.button !== 0 || !decorative(event)) return;
     drawing = {id:event.pointerId, points:[{x:event.clientX, y:event.clientY}]};
 }, {passive:true});
@@ -136,11 +150,12 @@ document.addEventListener('pointermove', event => {
         if (drawing.points.length < 60 && Math.hypot(last.x-x,last.y-y) > 5) drawing.points.push({x,y});
     }
 }, {passive:true});
-document.addEventListener('pointercancel', () => drawing = null);
+document.addEventListener('pointercancel', hidePaw);
 window.addEventListener('blur', hidePaw);
 document.addEventListener('pointerup', event => {
     const stroke = drawing;
     drawing = null;
+    if (event.pointerType === 'touch') hidePaw();
     if (stroke?.id !== event.pointerId || !decorative(event) || !getSelection()?.isCollapsed) return;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class','scratch');

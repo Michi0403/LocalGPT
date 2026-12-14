@@ -124,6 +124,7 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
   .experiments+.training-key{margin-top:0}
 }
 .experiments p,.gallery p,.stock-example p{margin-bottom:0;font-size:.95em}
+#training,#workbook-example{scroll-margin-top:1rem}
 #training,#workbook-example h3{font-size:clamp(1.25rem,1.45vw,1.75rem)}
 #training+p strong,.experiments strong{color:var(--ink)}
 .outcome-label{display:inline-block;font-size:.81em;text-transform:uppercase;letter-spacing:.07em;padding-right:.3rem}

@@ -27,6 +27,16 @@ body{isolation:isolate}
 .paw-overlay{z-index:10000}
 .localgpt-cursor-paw,.localgpt-paw-trail{position:absolute;pointer-events:none;user-select:none;top:0;left:0}
 .localgpt-cursor-paw{z-index:2}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-effects=on]:is([data-paw=mouse],[data-paw=pen]):not(:has(dialog[open])),
+  html[data-effects=on]:is([data-paw=mouse],[data-paw=pen]):not(:has(dialog[open])) :is(a,button,summary) {
+    cursor:none;
+  }
+}
+/* Mark the exact click point while the paw follows just below it. */
+.localgpt-cursor-paw::before{content:"";position:absolute;left:.35rem;top:.55rem;width:5px;height:5px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;box-shadow:0 0 0 1px #343048}
+[data-paw=touch] .localgpt-cursor-paw{transform:translate(-50%,-120%)}
+[data-paw=touch] .localgpt-cursor-paw::before{display:none}
 .localgpt-paw-trail{font-family:"Segoe UI Emoji","Apple Color Emoji",sans-serif}
 .localgpt-paw-trail {
   animation: localgpt-paw-fade 1.18s ease-out forwards;
