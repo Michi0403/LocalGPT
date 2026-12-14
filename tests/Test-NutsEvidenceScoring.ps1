@@ -970,7 +970,9 @@ if (args.Length > 2 && args[2] != "-")
     var deferredConstructor = deferredType.GetConstructors().Single();
     var dbFactory = (FixtureDbContextFactory)DispatchProxy.Create(deferredConstructor.GetParameters()[1].ParameterType, typeof(FixtureDbContextFactory));
     dbFactory.Open = () => Activator.CreateInstance(dbType, options)!;
-    var deferred = deferredConstructor.Invoke([null, dbFactory, null, null, CreateLogger(deferredType), Type.Missing]);
+    var collaboration = DispatchProxy.Create(deferredConstructor.GetParameters().Single(p =>
+        p.ParameterType.Name == "IHumanCollaborationService").ParameterType, typeof(NoHumanActions));
+    var deferred = deferredConstructor.Invoke([null, dbFactory, null, null, CreateLogger(deferredType), collaboration, Type.Missing]);
     var deferredRun = Guid.NewGuid();
     var relatedRequest = Guid.NewGuid();
     var deferredEntity = localGpt.GetType("LocalGPT.BusinessObjects.DeferredDxAiInvocation", throwOnError: true)!;
@@ -1443,6 +1445,12 @@ public class EmptyLiveSessions : DispatchProxy
 {
     protected override object? Invoke(MethodInfo? method, object?[]? arguments) =>
         method?.Name is "Get" or "GetSummary" ? null : throw new InvalidOperationException(method?.Name);
+}
+
+public class NoHumanActions : DispatchProxy
+{
+    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+        throw new InvalidOperationException("Reading deferred evidence cannot request a human action.");
 }
 
 public class FixtureDbContextFactory : DispatchProxy

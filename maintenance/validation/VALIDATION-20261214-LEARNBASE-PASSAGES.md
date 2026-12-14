@@ -17,6 +17,10 @@ The fixture checked public lookup before and after review, project removal from 
 
 `CouncilLearning`, `NativeCouncilContext`, `NutsNeural` and the default `OneWireInteraction` suites passed on the candidate. Synthetic Acorn proposals exercised one successful reference delivery, failed delivery, an empty successful request, an ambiguous retry and no context. Distinct proposal, typed-cell and original-balance NUTS candidates retained their receipts and passed the independent delivery and activation controls. A provider receipt proves delivery only. The existing native context fixture checks actual outbound message inclusion. No measured improvement on a live model is claimed.
 
+## Recovery regression checks
+
+The independent scoring harness still used the old deferred-review constructor. Its first run stopped at the SQLite test with a parameter count mismatch. The updated fixture supplies a collaboration double that fails if the read-only query tries to request a decision. All 17 assertion groups passed against the [8.8.0 build](https://github.com/Michi0403/LocalGPT/actions/runs/49365204251). The separate `NutsCaseAccounting` suite passed interrupted calls, preserving uncertain outcomes, excluding other writers, rejecting stale snapshots, host rotation, reconnect, longer outage, revision mismatch, missing pin and cancellation. These fixtures used controlled local providers.
+
 ## Original assessment and next work
 
 At 18:41:23 UTC the verified direct snapshot had 27,672 of 56,800 finals and 27,969 calls on final cases. There were 15,478 correct, 8,426 wrong content, 3,494 invalid format, 256 repetitions, 13 HTTP failures and five timeouts. M1 Max had 27,398 graded, 274 ungraded, one active and 7,472 missing. RTX 3060 had 21,655 missing. Independent replay agreed on `16379f7f70ede7b2fe0982f1beaf341a9b8dc72583ba5ccce8d7c3522ad1a96b`. The three-hour and 24-hour rates were 224.7 and 111.6 finals/hour. The PC phase has no measured rate in this assessment.
