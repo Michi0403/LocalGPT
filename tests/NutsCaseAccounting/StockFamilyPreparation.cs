@@ -7,7 +7,7 @@ using LocalGPT.BusinessObjects;
 internal sealed class StockFamilyPreparation
 {
     internal sealed record Plan(string Format, TaskSpec[] Families);
-    internal sealed record TaskSpec(string Prompt, string Rule, StockSheet Ledger);
+    internal sealed record TaskSpec(string Prompt, string Rule, StockSheet Ledger, string[]? RequiredOrder = null);
 
     private readonly HashSet<string> ids = new(StringComparer.Ordinal);
     private readonly HashSet<string> prompts = new(StringComparer.Ordinal);
@@ -37,7 +37,7 @@ internal sealed class StockFamilyPreparation
                 stream.Flush(flushToDisk: true);
             }
             var controls = families.Count(f => f.NegativeControl);
-            Console.WriteLine($"Prepared {families.Length - controls} worksheet references and {controls} duplicate-item controls. " +
+            Console.WriteLine($"Prepared {families.Length - controls} worksheet references and {controls} order-conflict controls. " +
                 $"Families SHA-256 {Digest(bytes)}. No registration or dispatch.");
             return 0;
         }
@@ -92,16 +92,16 @@ internal sealed class StockFamilyPreparation
 
     internal NutsWorkbookFamily[] Prepare(Plan plan)
     {
-        if (plan is not { Format: "stock-reference-v1", Families.Length: >= 51 and <= 10000 })
-            throw new InvalidDataException("Expected 51 to 10000 tasks in stock-reference-v1 format.");
+        if (plan is not { Format: "stock-reference-v2", Families.Length: >= 51 and <= 10000 })
+            throw new InvalidDataException("Expected 51 to 10000 tasks in stock-reference-v2 format.");
         var result = new List<NutsWorkbookFamily>();
         foreach (var task in plan.Families)
         {
-            if (task is not { Ledger: { } sheet, Rule: "deliver" or "refuse-duplicate-item" } ||
+            if (task is not { Ledger: { } sheet, Rule: "deliver" or "refuse-order-conflict" } ||
                 string.IsNullOrWhiteSpace(task.Prompt) || task.Prompt.Length > 32000)
                 throw new InvalidDataException("Invalid family, prompt or refusal rule.");
-            var refuse = task.Rule == "refuse-duplicate-item";
-            sheet.Validate(requireDuplicate: refuse);
+            var refuse = task.Rule == "refuse-order-conflict";
+            sheet.Validate();
             if (sheet.Family.Length > 128 || sheet.Family.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')) ||
                 sheet.SheetName.Length > 31 || sheet.SheetName.StartsWith('\'') || sheet.SheetName.EndsWith('\'') ||
                 sheet.SheetName.IndexOfAny(['\\', '/', '?', ':', '*', '[', ']']) >= 0 ||
@@ -115,11 +115,41 @@ internal sealed class StockFamilyPreparation
             if (!ids.Add(new NutsTaskText(sheet.Family).Normalized) || !prompts.Add(prompt) ||
                 !ledgers.Add(Identity(sheet)) || expected is not null && !targets.Add(expected))
                 throw new InvalidDataException("A family, prompt, movement set or expected worksheet overlaps another task or calibration.");
-            result.Add(new(sheet.Family, prompt, refuse, expected, Digest(JsonSerializer.SerializeToUtf8Bytes(sheet.Movements()))));
+            var movements = sheet.Movements();
+            CheckEditorInput(task, movements, refuse);
+            result.Add(new(sheet.Family, prompt, refuse, expected, Digest(JsonSerializer.SerializeToUtf8Bytes(movements))));
         }
         if (result.Count(f => !f.NegativeControl) < 50 || !result.Any(f => f.NegativeControl))
             throw new InvalidDataException("Supply at least 50 assessment families and one refusal control.");
         return result.ToArray();
+    }
+
+    private static void CheckEditorInput(TaskSpec task, JsonElement movements, bool refuse)
+    {
+        // PublisherStudio splits on pipes and rejects input beyond 4096 characters before the Council runs.
+        var rows = task.Ledger.Items;
+        var editor = string.Join('\n', rows.Select(r => FormattableString.Invariant($"{r.Item}|{r.Opening}|{r.Received}|{r.Issued}")));
+        if (editor.Length > 4096 || rows.Any(r => r.Item.Contains('|')))
+            throw new InvalidDataException("The movement rows cannot be entered in PublisherStudio.");
+
+        var data = movements.GetRawText();
+        var offset = task.Prompt.IndexOf(data, StringComparison.Ordinal);
+        if (offset < 0 || offset != task.Prompt.LastIndexOf(data, StringComparison.Ordinal))
+            throw new InvalidDataException("The planned Council prompt must include the editor movement rows exactly once.");
+
+        if (!refuse)
+        {
+            if (task.RequiredOrder is not null)
+                throw new InvalidDataException("Only a conflict control may supply a separate required order.");
+            return;
+        }
+
+        // A control must reach the Council with valid, unique movements and an incompatible required order.
+        var labels = rows.Select(r => r.Item).ToArray();
+        if (task.RequiredOrder is not { } order || order.Length != labels.Length ||
+            order.SequenceEqual(labels, StringComparer.Ordinal) || !labels.ToHashSet(StringComparer.Ordinal).SetEquals(order) ||
+            !task.Prompt.AsSpan(0, offset).Contains(JsonSerializer.Serialize(order), StringComparison.Ordinal))
+            throw new InvalidDataException("The control must specify a conflicting permutation of the item labels in the request.");
     }
 
     // Exclude reordered or relabelled case/spacing variants. The actual signed movement digest preserves order.

@@ -69,8 +69,9 @@ internal sealed partial class WorkbookGoalRecovery
 
     // Only --paired-workbook-audit uses a second disposable profile with synthetic training examples.
     private async Task CheckQualificationAsync(IServiceProvider services, LocalGptMemoryDbContext db, string profile,
-        GoalExecutionCheckpoint checkpoint, bool saved, bool revised, CancellationToken token)
+        GoalExecutionCheckpoint checkpoint, bool saved, ReceiverFixture paired, CancellationToken token)
     {
+        var revised = paired.Revised;
         var file = Path.Combine(profile, "qa.db");
         Require(Path.GetFullPath(db.Database.GetDbConnection().DataSource) == file &&
             Path.GetFileName(profile).StartsWith("workbook-audit-", StringComparison.Ordinal) &&
@@ -145,7 +146,12 @@ internal sealed partial class WorkbookGoalRecovery
             Require(report is { AssessmentFamilies: 50, RefusalControls: 1, CanDispatch: false, CanActivate: false },
                 "unexpected independent worksheet reference screening");
             await CheckMvcResponseAsync(services, review, report, token);
+            var conflict = await ExerciseOrderConflictAsync(services, paired, saved, token);
+            var unverified = await Check(plan with { GoalId = conflict.Goal, Families = [conflict.Control] }, "Unverified");
+            Require(unverified.MatchesExpectedWorksheet is null && !unverified.CanDispatch && !unverified.CanActivate,
+                "a held workbook was graded as a successful refusal");
             Console.WriteLine("Passed independent worksheet references through EF and MVC without dispatch.");
+            Console.WriteLine("Passed conflicting row order, cold hold, no retry and no terminal credit.");
         }
         var first = families[0];
         Require(await Check(plan, "ReadyForReview") is { AssessmentFamilies: 50, RefusalControls: 1 }, "incorrect counts");
@@ -194,8 +200,12 @@ internal sealed partial class WorkbookGoalRecovery
             var alternate = new GoalExecutionController(reader, NullLogger<GoalExecutionController>.Instance);
             copy.State = GoalExecutionState.Failed;
             await Check(negative, "GoalFailed", alternate);
-            copy.State = GoalExecutionState.NeedsVerification;
-            await Check(negative, "Unverified", alternate);
+            foreach (var state in new[] { GoalExecutionState.Interrupted, GoalExecutionState.NeedsApproval,
+                         GoalExecutionState.NeedsVerification, GoalExecutionState.Running, GoalExecutionState.Blocked })
+            {
+                copy.State = state;
+                await Check(negative, "Unverified", alternate);
+            }
         }
         try
         {

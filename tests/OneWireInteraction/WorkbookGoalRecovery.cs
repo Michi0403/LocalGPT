@@ -175,7 +175,7 @@ internal sealed partial class WorkbookGoalRecovery
                 await using var db = await factory.CreateDbContextAsync(token);
                 Require(!await db.NutsNeuralRecords.AnyAsync(token), "workbook readback created a neural record");
                 if (auditProfile is not null)
-                    await CheckQualificationAsync(scope.ServiceProvider, db, auditProfile, checkpoint!, saveToMemory, paired.Revised, token);
+                    await CheckQualificationAsync(scope.ServiceProvider, db, auditProfile, checkpoint!, saveToMemory, paired, token);
                 return;
             }
         }

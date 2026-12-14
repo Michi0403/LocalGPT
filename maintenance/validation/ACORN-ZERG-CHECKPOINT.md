@@ -2,9 +2,19 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
-## December 14 private worksheet preparation on 8.7.7
+## December 14 editor-compatible workbook controls
 
-The [private preparation and screening test](VALIDATION-20261214-STOCK-FAMILY-PREPARATION.md) derives independent worksheet references, rejects known calibration exposures and assigns an explicit refusal rule for duplicate item labels. The independently computed array digest matched. The EF Core and MVC checks passed on all four disposable workbook profiles. These 51 synthetic variations are regression inputs only. No assignment, live trial, activation or model upload occurred.
+Both [the 8.7.7 changes at 72f920e4](https://github.com/Michi0403/LocalGPT/actions/runs/49272665929) and [the preceding build at 51a2d9e7](https://github.com/Michi0403/LocalGPT/actions/runs/49267645056) passed the Linux documentation and packaging, Windows and Apple Silicon jobs. The test-only commit `55112d9c` was outside the release workflow paths. The current public installers and website remain unchanged.
+
+The first offline draft accepted duplicate item labels as refusal controls. PublisherStudio rejects them before submitting a request. [Version 2 of the private preparation check](VALIDATION-20261214-STOCK-FAMILY-PREPARATION.md) requires valid editor rows, binds their exact values to the planned prompt and uses a conflicting requested order. Four disposable profiles confirmed that a reversed proposal led to a durable review hold without retry or delivery. The result remains unverified. A proposal hold, failed goal or missing artifact earns no refusal credit. These synthetic checks used a captured broker and supply no live peer authentication evidence.
+
+At 12:15:36 UTC the original run had 26,717 finals of 56,800, including 14,606 correct and 18 operational failures. There were 8,427 missing and one active on the Mac and 21,655 missing on the PC. Snapshot `be911135ace326a5954f4f77953ed5e95c9225fa4fdba330db0e3be447a4aae6` passed independent replay. Preserve the active writer and reconcile its terminal report before any continuation.
+
+Next test an authenticated, isolated editor request across the 1-Wire boundary. Inspect revision-bound local decisions, late dispatch and reconsideration before defining any terminal refusal evidence. Keep the fixture data outside evaluation. Independent families, common resource limits, model and policy approval, rollback and the [remaining work](#next-actions) are still required.
+
+## December 14 first worksheet preparation draft on 8.7.7
+
+The original private preparation test at `55112d9c` used duplicate item labels. The editor-compatible revision above supersedes that draft. The independently computed array digest matched. The EF Core and MVC checks passed on all four disposable workbook profiles. These 51 synthetic variations are regression inputs only. No assignment, live trial, activation or model upload occurred.
 
 At 11:17:52 UTC the installed writer had 26,642 finals of 56,800, including 14,533 correct and 18 operational failures. There were 8,502 missing locally, one active locally and 21,655 missing on the other host. Snapshot `491d5260f6e86cf404de94244df4b532905e068f5aff5c0afd79a62a9d7571a8` passed independent replay. Preserve the active writer. Reconcile the terminal plan before any continuation.
 
