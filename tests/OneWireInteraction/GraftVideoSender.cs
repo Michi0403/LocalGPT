@@ -29,7 +29,7 @@ internal static partial class GraftWireSender
     ];
 
     internal static async Task VerifyAsync(IServiceProvider services, string root, bool replay, Func<string, string> totp,
-        bool storyStatus = false)
+        bool storyStatus = false, bool workbookOrder = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
@@ -54,6 +54,16 @@ internal static partial class GraftWireSender
         }
         Check((await security.GetTrustedPeersAsync()).Single().PeerId == peer, "Wrong fixture peer.");
         var codec = services.GetRequiredService<IOneWireEnvelopeCodec>();
+        if (workbookOrder)
+        {
+            try
+            {
+                var frame = await exchange.ReceiveAsync("workbook.request");
+                await new WorkbookGoalRecovery().CheckSignedOrderAsync(services, root, frame, peer, token);
+            }
+            finally { Check(await security.RevokeTrustAsync(peer), "Workbook fixture trust cleanup failed."); }
+            return;
+        }
         if (storyStatus)
         {
             await VerifyStoryStatusAsync(services, root, exchange, security, codec, peer, token);

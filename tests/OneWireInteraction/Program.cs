@@ -64,7 +64,8 @@ var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-
     or "--handoff-review" or "--handoff-card" or "--handoff-resume" or "--handoff-refuse"
     or "--handoff-used" or "--handoff-conflict" or "--handoff-abort-action" or "--handoff-abort-feedback"
     or "--handoff-retry", _];
-var graftWire = args is ["--graft-video-create" or "--graft-video-replay" or "--story-status-read" or "--story-status-replay", _];
+var workbookOrder = args is ["--workbook-order-request" or "--workbook-order-reopen", _];
+var graftWire = workbookOrder || args is ["--graft-video-create" or "--graft-video-replay" or "--story-status-read" or "--story-status-replay", _];
 var sshFixture = args is ["--ssh" or "--ssh-loopback", _];
 var root = Path.GetFullPath(sshFixture || workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
@@ -94,8 +95,11 @@ if (planningOutcome)
 }
 if (graftWire)
 {
-    await GraftWireSender.VerifyAsync(app.Services, root, args[0].EndsWith("-replay", StringComparison.Ordinal), Totp,
-        args[0].StartsWith("--story-status-", StringComparison.Ordinal));
+    if (args[0] == "--workbook-order-reopen")
+        await new WorkbookGoalRecovery().ReopenOrderAsync(app.Services, root);
+    else
+        await GraftWireSender.VerifyAsync(app.Services, root, args[0].EndsWith("-replay", StringComparison.Ordinal), Totp,
+            args[0].StartsWith("--story-status-", StringComparison.Ordinal), workbookOrder);
     await CheckFinalLogAsync(app.Services);
     return 0;
 }

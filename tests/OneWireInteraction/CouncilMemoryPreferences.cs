@@ -18,13 +18,6 @@ internal sealed class CouncilMemoryPreferences : IGoalExecutionService
         var source = scope.ServiceProvider;
         var codec = source.GetRequiredService<IOneWireEnvelopeCodec>();
         var security = source.GetRequiredService<IOneWireRuntimeSecurityService>();
-        var dependencies = new ServiceCollection();
-        dependencies.AddSingleton<IGoalExecutionService>(this);
-        dependencies.AddSingleton(source.GetRequiredService<PublisherMediaDeliveryService>());
-        dependencies.AddSingleton(source.GetRequiredService<ICouncilLiveSessionService>());
-        using var testScope = dependencies.BuildServiceProvider();
-        var executor = new OneWireOperationExecutor(testScope.GetRequiredService<IServiceScopeFactory>(),
-            codec, source.GetRequiredService<ILocalGptVocabularyService>(), source.GetRequiredService<ILogger<OneWireOperationExecutor>>());
         var goals = source.GetRequiredService<IGoalExecutionService>();
         var create = goals.GetType().GetMethod("CreateCheckpoint", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var ledger = source.GetRequiredService<IGoalExecutionLedgerService>();
@@ -47,12 +40,7 @@ internal sealed class CouncilMemoryPreferences : IGoalExecutionService
             await security.ProtectOutgoingAsync(envelope);
             var received = codec.DeserializeAndValidate(codec.Serialize(envelope));
             await security.UnprotectIncomingAsync(received);
-            captured = null;
-            await executor.ExecuteAsync(new OneWireWorkItem
-            {
-                Request = received, SourcePeerId = peerId, CorrelationId = received.CorrelationId,
-                RequestType = OneWireMessageType.CouncilRequest
-            });
+            await CaptureAsync(source, received, CancellationToken.None);
             if (captured is null || captured.CouncilRequest.IncludeMemory != include || captured.CouncilRequest.SaveToMemory != save)
                 throw new InvalidOperationException("The receiver changed the signed memory preferences.");
             var checkpoint = (GoalExecutionCheckpoint)create.Invoke(goals, [captured, new GoalExecutionResult()])!;
@@ -71,6 +59,26 @@ internal sealed class CouncilMemoryPreferences : IGoalExecutionService
                 throw new InvalidOperationException("A legacy checkpoint restored an incorrect memory preference.");
         }
         Console.WriteLine("Passed seven signed remote memory choices and three legacy goal recovery cases.");
+    }
+
+    internal async Task<GoalExecutionRequest> CaptureAsync(IServiceProvider source, OneWireEnvelope received,
+        CancellationToken token)
+    {
+        var codec = source.GetRequiredService<IOneWireEnvelopeCodec>();
+        var dependencies = new ServiceCollection();
+        dependencies.AddSingleton<IGoalExecutionService>(this);
+        dependencies.AddSingleton(source.GetRequiredService<PublisherMediaDeliveryService>());
+        dependencies.AddSingleton(source.GetRequiredService<ICouncilLiveSessionService>());
+        using var testScope = dependencies.BuildServiceProvider();
+        var executor = new OneWireOperationExecutor(testScope.GetRequiredService<IServiceScopeFactory>(),
+            codec, source.GetRequiredService<ILocalGptVocabularyService>(), source.GetRequiredService<ILogger<OneWireOperationExecutor>>());
+        captured = null;
+        await executor.ExecuteAsync(new OneWireWorkItem
+        {
+            Request = received, SourcePeerId = received.SourcePeerId, CorrelationId = received.CorrelationId,
+            RequestType = received.MessageType, CapabilityKey = received.CapabilityKey
+        }, token);
+        return captured ?? throw new InvalidOperationException("The signed request did not reach Goal capture.");
     }
 
     public Task<GoalExecutionResult> ExecuteAsync(GoalExecutionRequest request, CancellationToken cancellationToken = default)

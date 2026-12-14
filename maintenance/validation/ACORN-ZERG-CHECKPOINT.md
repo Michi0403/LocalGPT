@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 14 signed workbook request and cold recovery
+
+[Two disposable peers](VALIDATION-20261214-SIGNED-WORKBOOK-ORDER.md) exchanged an authenticated editor request using PublisherStudio `db7b54ca` and LocalGPT 8.7.7. The original signed context survived Goal capture. A synthetic proposal in conflicting item order stayed on hold after restart. Changed correlation and approval fields failed authentication and replay after revocation failed. The EF Core checks found no queued action or learning credit. The four workbook profiles, recovery in both dispatch orders and 15 cold review hosts passed.
+
+At 13:26:45 UTC the installed calibration run had 26,810 of 56,800 finals, including 14,697 correct, 3,485 invalid format, 8,354 wrong content, 256 repetition stops and 18 operational failures. The Mac had 8,334 missing and one active. The PC had 21,655 missing. A snapshot taken during a receipt change failed replay as stale. Fresh snapshot `f1831a75508ba2e30040ee0fd441f63f290ca477141518f0136a1074e950c949` passed a separate replay. The installed database had ten ungraded observations, zero neural records and zero learning decisions on read-only EF Core inspection. Preserve the active run until terminal reconciliation.
+
+Next follow a consistent signed worksheet into deferred review without granting approval. Confirm the original binding and version across restart and late arrival. Keep the order control unverified. Recheck the [naming build](https://github.com/Michi0403/LocalGPT/actions/runs/49294683765) and [documentation link build](https://github.com/Michi0403/LocalGPT/actions/runs/49295243854) on their actual commits. Continue the [remaining work](#next-actions).
+
 ## December 14 editor-compatible workbook controls
 
 Both [the 8.7.7 changes at 72f920e4](https://github.com/Michi0403/LocalGPT/actions/runs/49272665929) and [the preceding build at 51a2d9e7](https://github.com/Michi0403/LocalGPT/actions/runs/49267645056) passed the Linux documentation and packaging, Windows and Apple Silicon jobs. The test-only commit `55112d9c` was outside the release workflow paths. The current public installers and website remain unchanged.
