@@ -53,8 +53,8 @@ public sealed class GoalExecutionController(IGoalExecutionService goals, ILogger
         }
     }
 
-    /// <summary>Screen held-out workbook families or compare one existing delivery to a supplied worksheet digest.</summary>
-    /// <param name="request">A training-only candidate and reviewer-assigned task contracts.</param>
+    /// <summary>Screen workbook families, prepare a comparison plan or check one existing delivery.</summary>
+    /// <param name="request">A training-only candidate, reviewer-assigned tasks and optional prospective comparison settings.</param>
     /// <param name="cancellationToken">Cancels the inspection.</param>
     /// <returns>A diagnostic result with no execution or policy effects.</returns>
     [HttpPost("workbook-qualification")]
@@ -67,7 +67,7 @@ public sealed class GoalExecutionController(IGoalExecutionService goals, ILogger
             return Results.Ok(await goals.CheckWorkbookAsync(request, cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) { throw; }
-        catch (ArgumentException) { return Results.BadRequest("Supply a workbook scope, policy and distinct task contracts."); }
+        catch (ArgumentException) { return Results.BadRequest("Check the workbook scope, policy, task contracts and any comparison settings."); }
         catch (Exception exception)
         {
             logger.LogError("Workbook qualification check failed ({ErrorType}).", exception.GetType().Name);

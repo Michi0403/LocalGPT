@@ -284,6 +284,25 @@ The author's and reviewer's ordinary assignments for this delivery belong to the
 
 An actual delivery on a refusal case returns `DeliveredDespiteRefusal`. A failed goal returns `GoalFailed`, and absent or incomplete proof returns `Unverified`. Neither establishes a successful refusal. A retrospective match cannot prove that the expected answer was fixed in advance or that any learned policy ran.
 
+#### Preparing a private stock comparison
+
+For `acorn.workbook.balance-v1`, you can prepare a plan for ordinary Council behavior, a fixed policy and the saved candidate. Omit `goalId`. Use the unchanged array from `NutsCaseAccounting --prepare-stock-families` as `families` and add a `comparison` object.
+
+| Field | What to provide |
+| --- | --- |
+| `referenceSourceSha256` | SHA-256 of the independently reviewed private `stock-reference-v2` file. Keep its exact refusal instructions with the reviewer. |
+| `familiesSha256` | SHA-256 of the prepared array. Changing the order or a worksheet target gives `ReferenceMismatch` with the original digest. |
+| `conditionsSha256` | Digest of the common test conditions. Record the deployment, eligible routes, roles, model revisions, decoding, time and resource limits in that private document. |
+| `ordinarySha256`, `fixedSha256` | Digests of the two baseline policies. These and the saved candidate must all be distinct. |
+| `maxActions`, `maxMilliseconds` | Positive whole-number limits shared by all three strategies per run. |
+| `repetitions`, `minimumGain` | Use 3 to 100 repetitions per family and strategy. Specify the minimum gain as a fraction from 0.1 to 1. |
+
+On success, `comparisonPlan.plannedRuns` includes the controls. For example, 50 assessment families and one refusal control with three repetitions need 459 runs. They still represent 50 assessment families.
+
+Decode `comparisonPlan.planBytes` from Base64 and save the exact bytes privately. The reviewer should check the file against the original inputs, keep `comparisonPlan.sha256` separately and freeze the reviewed plan before any assignments. Each request creates a fresh ID and timestamp. Use the same saved bytes for subsequent checks.
+
+LocalGPT checks the prepared array and candidate against local history. It cannot verify the contents of private files from their hashes. This export grants no permission, starts no runs and reserves no families. Recheck for overlap before using the plan. Keep the references and plan out of model inputs and training.
+
 ### Checking stock balances
 
 In PublisherStudio 5.3.3 or later, choose **Spreadsheet / verified Excel workbook** and enter movements under **Check stock balances**. The field appears when the linked LocalGPT supports it. For each item, enter its name, opening quantity, additions and removals in that order. Use whole numbers of zero or more.

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Services.NutsComparison;
@@ -36,6 +38,20 @@ public sealed partial class NutsNeuralPolicyService
         }
         var tasks = families.Count - controls;
         NutsWorkbookReport Finding(string reason) => new(reason, tasks, controls);
+        if (request.Comparison is { } spec)
+        {
+            if (request.GoalId.HasValue || scope.Evaluator != CouncilLearningCandidateService.WorkbookBalanceEvaluator ||
+                !ranker.IsDigest(spec.ReferenceSourceSha256) || !ranker.IsDigest(spec.FamiliesSha256) ||
+                !ranker.IsDigest(spec.ConditionsSha256) || !ranker.IsDigest(spec.OrdinarySha256) ||
+                !ranker.IsDigest(spec.FixedSha256) || !double.IsFinite(spec.MinimumGain) ||
+                families.Where(f => !f.NegativeControl).Select(f => f.ExpectedWorksheetSha256)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Count() != tasks)
+                throw new ArgumentException("Expected a prospective stock comparison and reference digests.");
+            // Match the exact camel-case array emitted by --prepare-stock-families, including its order.
+            var prepared = JsonSerializer.SerializeToUtf8Bytes(families, JsonSerializerOptions.Web);
+            if (!EqualDigest(spec.FamiliesSha256, Convert.ToHexString(SHA256.HashData(prepared))))
+                return Finding("ReferenceMismatch");
+        }
         if (!learning.Enabled) return Finding("LearningDisabled");
 
         await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
@@ -73,14 +89,58 @@ public sealed partial class NutsNeuralPolicyService
             return Finding(overlap);
 
         if (observation?.Delivery is not { } delivery)
-            return Finding(tasks < StrategyComparison.MinimumAssessmentFamilies || controls == 0
-                ? "InsufficientFamilies" : "ReadyForReview");
+        {
+            if (tasks < StrategyComparison.MinimumAssessmentFamilies || controls == 0) return Finding("InsufficientFamilies");
+            return Finding("ReadyForReview") with
+            {
+                ComparisonPlan = request.Comparison is null ? null : PrepareWorkbookComparison(request.Comparison,
+                    policy, request.Policy, families, token)
+            };
+        }
 
         // A supplied expectation can be checked after the event. It cannot prove prior registration or policy use.
         var target = families[0];
         bool? match = target.NegativeControl ? null : EqualDigest(target.ExpectedWorksheetSha256, delivery.WorksheetSha256);
         return new(target.NegativeControl ? "DeliveredDespiteRefusal" : match == true ? "WorksheetMatch" : "WorksheetMismatch",
             tasks, controls, match, delivery.OriginalBalancesMatched, delivery.CorrectedCellCount);
+    }
+
+    private NutsWorkbookPlan PrepareWorkbookComparison(NutsWorkbookComparison spec, NutsTrainedPolicy policy,
+        string revision, IReadOnlyList<NutsWorkbookFamily> families, CancellationToken token)
+    {
+        const string protocol = "stock-reference-v2";
+        var conditions = ranker.Hash(new
+        {
+            Protocol = protocol, Application = typeof(NutsNeuralPolicyService).Module.ModuleVersionId,
+            policy.Scope, policy.Routes, spec.ConditionsSha256, spec.ReferenceSourceSha256, spec.FamiliesSha256
+        });
+        var checks = new StrategyFamily[families.Count];
+        for (var i = 0; i < families.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var family = families[i];
+            var verifier = ranker.Hash(new
+            {
+                Protocol = protocol, Rule = family.NegativeControl ? "refuse-order-conflict" : "deliver",
+                family.MovementsSha256, family.ExpectedWorksheetSha256
+            });
+            checks[i] = new(family.Id, family.PromptSha256, verifier, family.NegativeControl);
+        }
+        var plan = new StrategyPlan(1, Guid.NewGuid(), DateTimeOffset.UtcNow, conditions, spec.OrdinarySha256,
+            spec.FixedSha256, revision, spec.MaxActions, spec.MaxMilliseconds, spec.MinimumGain, spec.Repetitions, checks);
+        var evaluator = new StrategyComparison(transfer);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(plan, evaluator.Json);
+        var pin = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        try
+        {
+            var report = evaluator.Evaluate(bytes, pin, []);
+            token.ThrowIfCancellationRequested();
+            return new(pin, report.Planned, bytes);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new ArgumentException("Invalid workbook comparison policies, repetitions, budget or threshold.", ex);
+        }
     }
 
     private async Task<string?> WorkbookOverlapAsync(LocalGptMemoryDbContext db, HashSet<string> labels,

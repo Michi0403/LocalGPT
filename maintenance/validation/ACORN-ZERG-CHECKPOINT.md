@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Preparing a three-way stock comparison
+
+The [workbook plan check](VALIDATION-20261215-WORKBOOK-PLAN.md) connected the prepared stock references to the shared NUTS strategy evaluator. All four paired test profiles exported distinct plans with 459 expected runs and zero observations. The offline evaluator rejected every swapped hash. Screening remains read-only and the installed assessment continues independently.
+
+Next retain an independently reviewed plan before assignment. Check the original references, deployment, approvals and family reservations again, then bind each slot to its actual Council decision, route and authenticated receiver evidence. Missing results and held requests remain unresolved. No live workbook comparison or activation has occurred.
+
 ## December 15 · Checking the original workbook author
 
 The [paired workbook checks](VALIDATION-20261215-WORKBOOK-AUTHOR.md) reproduced a false prior observation when the author and reviewer had recorded their choices for the very delivery being checked. LocalGPT now verifies the author's route and revision in that run. Other runs, reservations and training examples still count. All four isolated qualification profiles passed, including a corrected worksheet whose original proposal failed the balance check.

@@ -25,7 +25,7 @@ internal sealed partial class WorkbookGoalRecovery
         public bool CanHaveBody => true;
     }
 
-    private async Task CheckMvcResponseAsync(IServiceProvider services, NutsWorkbookCheck request,
+    private async Task<NutsWorkbookPlan?> CheckMvcResponseAsync(IServiceProvider services, NutsWorkbookCheck request,
         NutsWorkbookReport expected, CancellationToken token)
     {
         const string route = "api/goals/workbook-qualification";
@@ -35,13 +35,18 @@ internal sealed partial class WorkbookGoalRecovery
         Require(action.MethodInfo.GetCustomAttribute<HttpPostAttribute>()?.Template == "workbook-qualification",
             "expected the registered POST endpoint");
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        NutsWorkbookPlan? proposal = null;
         foreach (var forged in new[] { false, true })
         {
             await using var lifetime = services.CreateAsyncScope();
             var http = new DefaultHttpContext { RequestServices = lifetime.ServiceProvider, RequestAborted = token };
             http.Features.Set<IHttpRequestBodyDetectionFeature>(new WorkbookRequestBody());
             var body = JsonSerializer.SerializeToNode(request, options)!;
-            if (forged) body["userConfirmed"] = true;
+            if (forged)
+            {
+                if (request.Comparison is null) body["userConfirmed"] = true;
+                else body["comparison"]!["frozenAtUtc"] = DateTimeOffset.UnixEpoch;
+            }
             var bytes = JsonSerializer.SerializeToUtf8Bytes(body);
             http.Request.Method = HttpMethods.Post;
             http.Request.Path = "/" + route;
@@ -56,16 +61,22 @@ internal sealed partial class WorkbookGoalRecovery
             await invoker.InvokeAsync();
             if (forged)
             {
-                Require(http.Response.StatusCode == 400, "accepted an unexpected confirmation field");
+                Require(http.Response.StatusCode == 400, "accepted a caller-supplied confirmation or freeze time");
                 continue;
             }
             Require(http.Response.StatusCode == 200 &&
                 http.Response.Headers.CacheControl.ToString().Contains("no-store", StringComparison.OrdinalIgnoreCase),
                 "MVC response missing or cacheable");
             var actual = JsonSerializer.Deserialize<JsonElement>(output.ToArray(), options);
+            if (request.Comparison is not null)
+            {
+                proposal = actual.GetProperty("comparisonPlan").Deserialize<NutsWorkbookPlan>(options);
+                expected = expected with { ComparisonPlan = proposal };
+            }
             Require(JsonElement.DeepEquals(actual, JsonSerializer.SerializeToElement(expected, options)),
                 "unexpected workbook response fields or values");
         }
+        return proposal;
     }
 
     // Only --paired-workbook-audit uses a second disposable profile with synthetic training examples.
@@ -131,7 +142,9 @@ internal sealed partial class WorkbookGoalRecovery
             var response = await (alternate ?? controller).CheckWorkbookAsync(input, token);
             var report = (response as IValueHttpResult)?.Value as NutsWorkbookReport;
             Require(response is IStatusCodeHttpResult { StatusCode: 200 } && report?.Finding == expected &&
-                !report.CanDispatch && !report.CanActivate, $"expected {expected}, got {report?.Finding ?? "no report"}");
+                !report.CanDispatch && !report.CanActivate &&
+                (report.ComparisonPlan is not null) == (expected == "ReadyForReview" && input.Comparison is not null),
+                $"expected {expected}, got {report?.Finding ?? "no report"}");
             return report!;
         }
         async Task Invalid(NutsWorkbookCheck input) =>
@@ -147,6 +160,47 @@ internal sealed partial class WorkbookGoalRecovery
             Require(report is { AssessmentFamilies: 50, RefusalControls: 1, CanDispatch: false, CanActivate: false },
                 "unexpected independent worksheet reference screening");
             await CheckMvcResponseAsync(services, review, report, token);
+            var settings = new NutsWorkbookComparison(Digest("private file"),
+                "45383CA2DC7D05B62A9238F922AA000F17973840B25821AD6B7FA6E8952DDCAB",
+                Digest("matched author roles and budgets"), Digest("ordinary"), Digest("fixed"), 4, 60000, 3, 0.1);
+            var prospective = review with { Comparison = settings };
+            var start = DateTimeOffset.UtcNow;
+            var preview = await CheckMvcResponseAsync(services, prospective, report, token);
+            var firstPlan = CheckStockComparison(preview!, prospective, start);
+            var repeat = await Check(prospective, "ReadyForReview");
+            var secondPlan = CheckStockComparison(repeat.ComparisonPlan!, prospective, start);
+            Require(firstPlan.GetProperty("TrialId").GetGuid() != secondPlan.GetProperty("TrialId").GetGuid() &&
+                firstPlan.GetProperty("ConditionsSha256").GetString() == secondPlan.GetProperty("ConditionsSha256").GetString(),
+                "repeated comparison lost its conditions or reused an identifier");
+            var otherSource = await Check(prospective with { Comparison = settings with { ReferenceSourceSha256 = Digest("other") } },
+                "ReadyForReview");
+            Require(JsonSerializer.Deserialize<JsonElement>(otherSource.ComparisonPlan!.PlanBytes).GetProperty("ConditionsSha256").GetString()
+                != firstPlan.GetProperty("ConditionsSha256").GetString(), "changed reference source reused the same conditions");
+            await Check(prospective with { Families = prepared.Reverse().ToArray() }, "ReferenceMismatch");
+            await Check(prospective with { Families = [prepared[0] with { ExpectedWorksheetSha256 = Digest("altered") }, .. prepared[1..]] },
+                "ReferenceMismatch");
+            NutsWorkbookCheck Repin(NutsWorkbookFamily replacement)
+            {
+                NutsWorkbookFamily[] edited = [replacement, .. prepared[1..]];
+                var pin = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(edited, JsonSerializerOptions.Web)));
+                return prospective with { Families = edited, Comparison = settings with { FamiliesSha256 = pin } };
+            }
+            await Check(Repin(prepared[0] with { Id = "Training 0" }), "TrainingOverlap");
+            await Check(Repin(prepared[0] with { MovementsSha256 = Digest("facts 0") }), "MovementOverlap");
+            await Invalid(Repin(prepared[0] with { ExpectedWorksheetSha256 = prepared[1].ExpectedWorksheetSha256 }));
+            await Check(prospective with { Policy = Digest("missing") }, "CandidateUnavailable");
+            await Invalid(prospective with { GoalId = checkpoint.GoalId, Families = [prepared[0]] });
+            await Invalid(prospective with { Comparison = settings with { FixedSha256 = policy.ToUpperInvariant() } });
+            await Invalid(prospective with { Comparison = settings with { OrdinarySha256 = settings.FixedSha256 } });
+            await Invalid(prospective with { Comparison = settings with { ConditionsSha256 = "absent" } });
+            await Invalid(prospective with { Comparison = settings with { MaxMilliseconds = 0 } });
+            await Invalid(prospective with { Comparison = settings with { MaxActions = 0 } });
+            await Invalid(prospective with { Comparison = settings with { Repetitions = 2 } });
+            await Invalid(prospective with { Comparison = settings with { MinimumGain = 0.09 } });
+            Require(before == await Snapshot(), "preparing comparison plans changed the checkpoint or learning journal");
+            await using (var output = new FileStream(Path.Combine(profile, "comparison.json"), FileMode.CreateNew, FileAccess.Write))
+                await output.WriteAsync(preview!.PlanBytes, token);
+            Console.WriteLine($"Passed stock comparison plan for {preview!.PlannedRuns} prospective runs. SHA-256 {preview.Sha256}.");
             var conflict = await ExerciseOrderConflictAsync(services, paired, saved, token);
             var unverified = await Check(plan with { GoalId = conflict.Goal, Families = [conflict.Control] }, "Unverified");
             Require(unverified.MatchesExpectedWorksheet is null && !unverified.CanDispatch && !unverified.CanActivate,
