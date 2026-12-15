@@ -9,6 +9,7 @@ internal sealed partial class BenchmarkFaultQualification
     private bool routePresent = true;
     private bool interruptAfterFirst;
     private int continuationCalls;
+    private int timeoutOnCall;
     private string routeRevision = "fixture-v1";
 
     private async Task VerifyContinuationAsync()
@@ -107,6 +108,32 @@ internal sealed partial class BenchmarkFaultQualification
             Field<int>(closed, "Missing") != 0 || Field<int>(closed, "OperationalFailures") != 0 || continuationCalls != 5)
             throw new InvalidDataException("Retry repeated graded work or left an open case.");
         await Blocked(() => Preview(retry, retry: true));
+
+        // A timeout must stop dispatch both inside a profile and on its last task.
+        var singleProfile = parent.PlannedProfiles;
+        foreach (var stopAt in new[] { 2, 4 })
+        {
+            parent.RunId = Guid.NewGuid();
+            parent.PlannedProfiles = [.. singleProfile, new(route, "next", 1024, 64, null)];
+            await Save("plan.json");
+            continuationCalls = 0;
+            timeoutOnCall = stopAt;
+            var before = await Preview();
+            var interrupted = await Preview(before);
+            timeoutOnCall = 0;
+            var remaining = await Preview();
+            if (continuationCalls != stopAt || Field<Guid[]>(interrupted, "Children").Length != 1 ||
+                Field<int>(remaining, "Missing") != 8 - stopAt || Field<int>(remaining, "OperationalFailures") != 1)
+                throw new InvalidDataException($"Dispatch continued past a timeout on call {stopAt}.");
+            await Blocked(() => Preview(before));
+            await Preview(remaining);
+            var resumed = await Preview();
+            if (continuationCalls != 8 || Field<int>(resumed, "Missing") != 0 ||
+                Field<int>(resumed, "OperationalFailures") != 1)
+                throw new InvalidDataException("A fresh continuation lost work or repeated a timed-out case.");
+        }
+        parent.PlannedProfiles = singleProfile;
+        Console.WriteLine("Passed continuation timeouts within and between profiles, fresh preview and exact remaining sends.");
 
         parent.RunId = Guid.NewGuid();
         parent.DirectRouteRevisions = null;

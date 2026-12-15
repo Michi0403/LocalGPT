@@ -1,3 +1,4 @@
+using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
@@ -5,6 +6,7 @@ using LocalGPT.BusinessObjects;
 internal sealed partial class BenchmarkFaultQualification
 {
     private int hostSends;
+    private Exception hostInterruption = new HttpRequestException("Temporary fixture outage.");
     private readonly List<TimeSpan> availabilityWaits = [];
     private CancellationTokenSource? cancelProbe;
 
@@ -36,9 +38,25 @@ internal sealed partial class BenchmarkFaultQualification
             input.SetValue(Activator.CreateInstance(taskType, [$"task-{i}", "controlled", Array.Empty<string>(), true, 0, false, false,
                 new Dictionary<string, JsonElement> { ["sum"] = JsonSerializer.SerializeToElement(15) }, Enum.ToObject(answerCheck, 0)]), i);
 
-        foreach (var mode in new[] { "online", "absent", "changed", "cancel", "unpinned" })
+        foreach (var mode in new[] { "online", "absent", "changed", "cancel", "unpinned",
+            "gateway", "service", "gateway-timeout", "request-timeout", "bad-request", "broken-stream",
+            "live-return", "live-changed" })
         {
-            var service = Service("host-return");
+            HttpStatusCode? status = mode switch
+            {
+                "gateway" => HttpStatusCode.BadGateway,
+                "service" or "live-return" or "live-changed" => HttpStatusCode.ServiceUnavailable,
+                "gateway-timeout" => HttpStatusCode.GatewayTimeout,
+                "request-timeout" => HttpStatusCode.RequestTimeout,
+                "bad-request" => HttpStatusCode.BadRequest,
+                _ => null
+            };
+            hostInterruption = mode == "broken-stream"
+                ? new HttpIOException(HttpRequestError.ResponseEnded, "Interrupted response.")
+                : new HttpRequestException("Temporary fixture outage.", null, status);
+            var expectedFailure = mode == "broken-stream" ? ProviderBenchmarkTaskFailure.ProviderFailure :
+                status.HasValue ? ProviderBenchmarkTaskFailure.ProviderHttpFailure : ProviderBenchmarkTaskFailure.ProviderConnectionFailure;
+            var service = Service(mode is "live-return" or "live-changed" ? "host-http-return" : "host-return");
             var id = Guid.NewGuid();
             var host = Activator.CreateInstance(hostType)!;
             var profile = Activator.CreateInstance(profileType, ["test", 512, 64, null])!;
@@ -54,8 +72,8 @@ internal sealed partial class BenchmarkFaultQualification
             using var stop = new CancellationTokenSource();
             hostSends = 0;
             availabilityWaits.Clear();
-            routePresent = mode != "absent";
-            routeRevision = mode == "changed" ? "fixture-v2" : "fixture-v1";
+            routePresent = mode is not ("absent" or "gateway" or "service" or "gateway-timeout" or "request-timeout" or "broken-stream");
+            routeRevision = mode is "changed" or "live-changed" ? "fixture-v2" : "fixture-v1";
             cancelProbe = mode == "cancel" ? stop : null;
             Action<string> quiet = _ => { };
             try
@@ -66,13 +84,13 @@ internal sealed partial class BenchmarkFaultQualification
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             finally { cancelProbe = null; }
-            var expected = mode == "online" ? 3 : 1;
+            var expected = mode is "online" or "bad-request" or "live-return" ? 3 : 1;
             var receipts = Directory.GetFiles(Path.Combine(directory, id.ToString("N")), "task-*.json");
             if (hostSends != expected || result.Tasks.Count != expected || receipts.Length != expected ||
-                result.Tasks[0].Failure != ProviderBenchmarkTaskFailure.ProviderConnectionFailure ||
+                result.Tasks[0].Failure != expectedFailure ||
                 !result.Tasks.Select(t => t.TaskName).SequenceEqual(plan.PlannedTasksPerProfile.Take(expected)) ||
                 result.Tasks.Skip(1).Any(t => t.AnswerCorrect != true) ||
-                !availabilityWaits.SequenceEqual(mode == "unpinned" ? [] : new[] { TimeSpan.FromSeconds(7) }))
+                !availabilityWaits.SequenceEqual(mode is "unpinned" or "bad-request" ? [] : new[] { TimeSpan.FromSeconds(7) }))
                 throw new InvalidDataException($"Host recovery changed a case or call budget ({mode}, {hostSends}, {receipts.Length}).");
 
             if (mode != "absent") continue;
@@ -85,6 +103,6 @@ internal sealed partial class BenchmarkFaultQualification
         }
         routePresent = true;
         routeRevision = "fixture-v1";
-        Console.WriteLine("Passed direct NUTS rotation, reconnect, longer outage, revision change, missing pin and cancellation.");
+        Console.WriteLine("Passed direct NUTS rotation, reconnect, gateway and stream outages, request error, revision change, missing pin and cancellation.");
     }
 }

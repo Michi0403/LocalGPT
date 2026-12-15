@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Interrupted provider calls
+
+The [recovery tests](VALIDATION-20261215-NUTS-TIMEOUTS.md) reproduced two failures. A continuation sent more cases after a timeout, and an unavailable gateway consumed later cases without checking the host. The fix is in source after 8.8.2. The rebuilt service passed both regressions, the accounting suite and 17 independent evidence checks. It reproduced the frozen 01:34 UTC continuation digest with 29,330 finals and 27,470 outstanding. No live cases were sent or retried.
+
+The controlled HTTP 503 check resumed only the two untouched cases when the pinned revision returned. A changed revision blocked both. Keep monitoring the installed parent through its terminal report and preserve the separate approvals for operational retries. Continue checking which reviewed ordinary ACORN observations have independent evidence before preparing new training comparisons.
+
 ## December 15 · Paired publication
 
 [LocalGPT 8.8.2 · Baffled Budgie](https://github.com/Michi0403/LocalGPT/releases/tag/v8.8.2) at `47aa0152` and [PublisherStudio 5.3.4 · Inept Impala](https://github.com/Michi0403/BlazorPublisher/releases/tag/v534) at `bdc13abc` are public. All 41 and 26 remote digests matched their respective archives. Both tags and the release notes were checked after publication. The [Windows installer change](VALIDATION-20261215-WINDOWS-RELEASE-SOURCE.md) belongs to a subsequent build. Keep the published bundles intact.

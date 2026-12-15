@@ -310,6 +310,13 @@ namespace LocalGPT.Services
             {
                 stopwatch.Stop();
                 taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
+                // A gateway can remain reachable after its Ollama backend disappears.
+                // Keep the original error on this receipt and check before the next case.
+                if (profile.Host is { } interruptedHost &&
+                    exception is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError }
+                        or HttpRequestException { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.BadGateway
+                            or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout })
+                    interruptedHost.NeedsCheck = true;
                 taskResult.Failure = exception switch
                 {
                     HttpRequestException { StatusCode: not null } => ProviderBenchmarkTaskFailure.ProviderHttpFailure,
@@ -337,9 +344,7 @@ namespace LocalGPT.Services
             if (profile.Host is { } activeHost &&
                 taskResult.Failure is ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.TimedOut)
                 activeHost.NeedsCheck = true;
-            if (profile.IsContinuation && (string.IsNullOrEmpty(taskResult.EvidenceArtifactId) ||
-                taskResult.Failure is ProviderBenchmarkTaskFailure.ProviderConnectionFailure or
-                ProviderBenchmarkTaskFailure.ProviderHttpFailure or ProviderBenchmarkTaskFailure.ProviderFailure))
+            if (profile.IsContinuation && (string.IsNullOrEmpty(taskResult.EvidenceArtifactId) || IsOperationalFailure(taskResult.Failure)))
                 break;
         }
 

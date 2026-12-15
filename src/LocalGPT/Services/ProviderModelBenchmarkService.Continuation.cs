@@ -10,6 +10,11 @@ public sealed partial class ProviderModelBenchmarkService
     private enum DirectState { Missing, Measured, Uncertain, OperationalFailure }
     private sealed record DirectLink(Guid Child, DirectBenchmarkParent Parent);
 
+    private bool IsOperationalFailure(ProviderBenchmarkTaskFailure? failure) =>
+        failure is ProviderBenchmarkTaskFailure.Cancelled or ProviderBenchmarkTaskFailure.TimedOut or
+            ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.ProviderFailure or
+            ProviderBenchmarkTaskFailure.ProviderHttpFailure;
+
     private string ContinuationDirectory(Guid parent) =>
         Path.Combine(BenchmarkEvidenceRoot, "Continuations", parent.ToString("N"));
 
@@ -127,9 +132,7 @@ public sealed partial class ProviderModelBenchmarkService
                     tasks[position].Prompt != receipt.TaskPrompt)
                     throw new InvalidDataException("Duplicate, changed or conflicting case.");
                 states[ordinal][position] = attempts.Count > 0 && !attempts[^1].Completed ? DirectState.Uncertain :
-                    receipt.Failure is ProviderBenchmarkTaskFailure.Cancelled or ProviderBenchmarkTaskFailure.TimedOut or
-                        ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.ProviderFailure or
-                        ProviderBenchmarkTaskFailure.ProviderHttpFailure ? DirectState.OperationalFailure : DirectState.Measured;
+                    IsOperationalFailure(receipt.Failure) ? DirectState.OperationalFailure : DirectState.Measured;
             }
             // A terminal report can outlive a removed receipt. Never interpret the missing file as permission to repeat it.
             if (report is null) return;
@@ -221,9 +224,8 @@ public sealed partial class ProviderModelBenchmarkService
                     timeout, 0, 1, _ => { }, _ => { }, null, token).ConfigureAwait(false);
                 child.Disposition = row.Tasks.Count == missing.Length && row.Tasks.All(t => !string.IsNullOrEmpty(t.EvidenceArtifactId))
                     ? ProviderBenchmarkRunDisposition.Completed : ProviderBenchmarkRunDisposition.Failed;
-                if (child.Disposition == ProviderBenchmarkRunDisposition.Failed || row.Tasks.Any(t =>
-                    t.Failure is ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.ProviderHttpFailure
-                        or ProviderBenchmarkTaskFailure.ProviderFailure)) break;
+                if (child.Disposition == ProviderBenchmarkRunDisposition.Failed || row.Tasks.Any(t => IsOperationalFailure(t.Failure)))
+                    break;
             }
             catch (OperationCanceledException) { child.Disposition = ProviderBenchmarkRunDisposition.Cancelled; throw; }
             catch { child.Disposition = ProviderBenchmarkRunDisposition.Failed; throw; }

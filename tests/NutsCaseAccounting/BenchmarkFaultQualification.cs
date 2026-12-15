@@ -27,8 +27,8 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
     {
         VerifyReviewerDiagnostics();
         VerifyThinkingProfiles();
-        await VerifyContinuationAsync();
         await VerifyHostRecoveryAsync();
+        await VerifyContinuationAsync();
         foreach (var (fault, failure, calls) in new[]
         {
             ("malformed", ProviderBenchmarkTaskFailure.InvalidResponseFormat, 1),
@@ -274,15 +274,20 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
 
     private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(string fault, [EnumeratorCancellation] CancellationToken token)
     {
-        if (fault == "host-return")
+        if (fault is "host-return" or "host-http-return")
         {
-            if (++hostSends == 1) throw new HttpRequestException("Temporary fixture outage.");
-            yield return new ChatResponseUpdate(ChatRole.Assistant, "{\"sum\":15}");
-            yield break;
+            if (++hostSends > 1)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, "{\"sum\":15}");
+                yield break;
+            }
+            if (fault == "host-return") throw hostInterruption;
+            fault = "http"; // Exercise the loopback server's HTTP 503 before the route returns.
         }
         if (fault == "continuation")
         {
             continuationCalls++;
+            if (continuationCalls == timeoutOnCall) throw new TaskCanceledException("Provider timeout.");
             if (interruptAfterFirst) throw new HttpRequestException("Temporary fixture outage.");
             yield return new ChatResponseUpdate(ChatRole.Assistant, "{\"sum\":15}");
             yield break;
