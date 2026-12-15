@@ -17,13 +17,14 @@
         <p>Can EF Core show deleted notes without exposing another tenant’s data? Follow the source from GitHub to LocalGPT and see what a working query proves.</p>
         <p class="actions">
             <a class="primary" href="/features#learn-dotnet">Watch the .NET walkthrough ↓</a>
+            <a href="/features#glass">Glass and Council setup</a>
             <a href="/features#benchmark">Benchmark a model</a>
             <a href="/#models">Council results</a>
             <a href="/features#tools">Tools and projects</a>
             <a href="/features#together">With PublisherStudio</a>
         </p>
     }
-    <p class="build-note">Screens captured in LocalGPT 8.8.2 · Baffled Budgie and PublisherStudio 5.3.4 · Inept Impala.</p>
+    <p class="build-note">Screen captures · LocalGPT 8.8.2 and 8.8.3 · PublisherStudio 5.3.4</p>
 </section>
 @if (Publisher)
 {
@@ -100,13 +101,21 @@ else
             {
                 var path = "/gallery/" + card.File + ".jpg";
                 <article>
-                    <a href="@path" aria-label="@("Enlarge " + card.Tool + " screenshot")">
-                        <img src="@path" alt="@card.Alt" loading="lazy" decoding="async" />
-                    </a>
+                    @if (card.File == "lg-glass")
+                    {
+                        <video controls muted playsinline preload="metadata" poster="@path" aria-label="@card.Alt"
+                               aria-describedby="glass-guide" src="/clips/theme-glass.mp4"></video>
+                    }
+                    else
+                    {
+                        <a href="@path" aria-label="@("Enlarge " + card.Tool + " screenshot")">
+                            <img src="@path" alt="@card.Alt" loading="lazy" decoding="async" />
+                        </a>
+                    }
                     <div>
                         <span class="kicker">@card.Tool</span>
                         <h3>@card.Title</h3>
-                        <p>@card.Description</p>
+                        <p id="@(card.File == "lg-glass" ? "glass-guide" : null)">@card.Description</p>
                     </div>
                 </article>
             }
@@ -166,6 +175,22 @@ else
         new("record-tab", "video", 12, "Record the exported tab", "In Video Studio, choose Record screen. Set the insertion point, share the Field Notes tab and stop recording to choose where to place the clip."),
         new("transcode", "converter", 13, "Convert a test clip", "Choose a source MP4, select the WebM preset and press Convert. When the job completes, download the file or send it to Video Studio.")
     ];
+
+    private static readonly Group Setup = new("LocalGPT 8.8.3 · Muddled Marmot", "glass",
+    [
+        new("lg-glass", "Silent walkthrough · 27 seconds", "Let the sky show through",
+            "Set glass to 65 percent in Theme Fusion and preview the approval panel",
+            "Open Themes and choose a star color. In Fusion Route, enter 65 for Glass effect and press Tab. Select Done, then open Approvals & team. Use 0% for solid panels."),
+        new("lg-approval", "Approvals & team", "Choose how to take part",
+            "Human Collaboration panel with a participant profile and a separate list of open requests",
+            "Tell the Council your role and expertise. Saving the profile lets you take part in a discussion. Each request still needs its own decision."),
+        new("lg-mcp", "Install · MCP clients", "Choose a tool server",
+            "MCP clients with the DevExpress Docs preset filled in before connecting",
+            "Load the DevExpress Docs preset or enter a trusted server address. Select “Connect and inspect tools” to see the list, then choose which tools the Council may request."),
+        new("lg-training-sources", "Install · Local AI runtimes", "Find training for a model",
+            "Learning exchange with the LocalGPT project selected and Manage web sources expanded",
+            "Under LoRA training, open Learning exchange. Check the LocalGPT catalog or add a trusted HTTPS catalog in Manage web sources. Review each download before importing it.")
+    ]);
 
     private static readonly Group Chat = new("Set up chat", "chat",
     [
@@ -283,6 +308,6 @@ else
             "Describe the shot for an installed video generator. Review the result in PublisherStudio, then use Video Studio to trim the section you want.")
     ]);
 
-    private static readonly Group[] LocalGroups = [Chat, Benchmark, Tools, Together];
+    private static readonly Group[] LocalGroups = [Setup, Chat, Benchmark, Tools, Together];
     private static readonly Group[] PublisherGroups = [Studio, Together];
 }

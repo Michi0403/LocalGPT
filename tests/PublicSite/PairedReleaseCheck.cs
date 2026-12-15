@@ -26,12 +26,15 @@ internal sealed class PairedReleaseCheck
             BaseAddress = address, Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 4 * 1024 * 1024
         };
 
-        async Task<byte[]> Read(string path, string media)
+        async Task<byte[]> Read(string path, string media, long? expectedBytes = null)
         {
-            using var response = await client.GetAsync(path);
+            using var deadline = new CancellationTokenSource(client.Timeout);
+            using var response = await client.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (response.StatusCode != HttpStatusCode.OK || !MatchesMediaType(media, response.Content.Headers.ContentType?.MediaType))
                 throw new InvalidDataException($"Incorrect response for {path} (HTTP {(int)response.StatusCode}, expected {media}).");
-            return await response.Content.ReadAsByteArrayAsync();
+            // The WebM walkthrough exceeds the general page limit. Bound media by its verified local length.
+            await response.Content.LoadIntoBufferAsync(expectedBytes ?? client.MaxResponseContentBufferSize, deadline.Token);
+            return await response.Content.ReadAsByteArrayAsync(deadline.Token);
         }
 
         PublicScores.Check(Path.Combine(release, "wwwroot", "council-results.json"));
@@ -72,7 +75,14 @@ internal sealed class PairedReleaseCheck
                 (publisher && (!gallery.Contains("/examples/photo-blog.html") || !gallery.Contains("/examples/business-presentation.html"))))
                 throw new InvalidDataException("Missing gallery, samples or Council grid.");
             var pictures = gallery.Split("src=\"/gallery/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-            if (pictures.Length != (publisher ? 16 : 20) || pictures.Distinct().Count() != pictures.Length ||
+            var hasGlassTour = !publisher && version >= new Version(1, 5, 7);
+            if (hasGlassTour)
+            {
+                if (!gallery.Contains("poster=\"/gallery/lg-glass.jpg\"") || !gallery.Contains("id=\"glass-guide\""))
+                    throw new InvalidDataException("Missing glass walkthrough poster or transcript.");
+                pictures = [.. pictures, "lg-glass.jpg"];
+            }
+            if (pictures.Length != (publisher ? 16 : hasGlassTour ? 24 : 20) || pictures.Distinct().Count() != pictures.Length ||
                 !gallery.Contains("id=\"together\"") || (!publisher && !gallery.Contains("id=\"benchmark\"")))
                 throw new InvalidDataException("Unexpected gallery size.");
             foreach (var picture in pictures)
@@ -83,8 +93,8 @@ internal sealed class PairedReleaseCheck
                     throw new InvalidDataException("Different gallery screenshot.");
             }
             var clips = gallery.Split("src=\"/clips/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : new[] { "learn-dotnet.webm", "learn-dotnet.mp4" }) ||
-                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (publisher ? 4 : 2))
+            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : hasGlassTour ? ["learn-dotnet.webm", "learn-dotnet.mp4", "theme-glass.mp4"] : new[] { "learn-dotnet.webm", "learn-dotnet.mp4" }) ||
+                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (publisher ? 4 : hasGlassTour ? 3 : 2))
                 throw new InvalidDataException("Unexpected walkthroughs or playback controls.");
             if (!publisher)
             {
@@ -98,9 +108,13 @@ internal sealed class PairedReleaseCheck
                     throw new InvalidDataException("Missing LocalGPT walkthrough chapters, field values or reading guide.");
             }
             foreach (var clip in clips)
-                if (!(await Read("/clips/" + clip, clip.EndsWith(".webm", StringComparison.Ordinal) ? "video/webm" : "video/mp4"))
-                    .SequenceEqual(File.ReadAllBytes(Path.Combine(release, "wwwroot", "clips", clip))))
+            {
+                var file = new FileInfo(Path.Combine(release, "wwwroot", "clips", clip));
+                var media = clip.EndsWith(".webm", StringComparison.Ordinal) ? "video/webm" : "video/mp4";
+                var bytes = await Read("/clips/" + clip, media, file.Length);
+                if (!bytes.SequenceEqual(File.ReadAllBytes(file.FullName)))
                     throw new InvalidDataException("Different walkthrough video.");
+            }
             var cards = page.Split("<article class=\"download\">").Skip(1).Select(part => part.Split("</article>")[0]).ToArray();
             if (downloads.GetArrayLength() == 0 || cards.Length != downloads.GetArrayLength())
                 throw new InvalidDataException($"Unexpected download count on {product}.");

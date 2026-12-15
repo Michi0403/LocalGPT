@@ -132,6 +132,9 @@ try
             var lesson = WebUtility.HtmlDecode(features);
             Require(lesson.Contains("src=\"/clips/learn-dotnet.webm\"") && lesson.Contains("src=\"/clips/learn-dotnet.mp4\""),
                 "The walkthrough needs a WebM source and an MP4 fallback.");
+            Require(lesson.Contains("LocalGPT 8.8.3") && lesson.Contains("src=\"/clips/theme-glass.mp4\"") &&
+                lesson.Contains("id=\"glass-guide\"") && lesson.Contains("lg-training-sources.jpg") && lesson.Contains("lg-mcp.jpg"),
+                "Missing the 8.8.3 walkthrough or Install examples.");
             Require(lesson.Contains("LocalGPT 8.8.2") && !lesson.Contains("8.7.7 preview") &&
                 lesson.Contains("Qwen3 0.6B") && lesson.Contains("unsure") &&
                 lesson.Contains("IgnoreQueryFilters([\"SoftDelete\"])") && lesson.Contains("tests/DocsFilterCase") &&
