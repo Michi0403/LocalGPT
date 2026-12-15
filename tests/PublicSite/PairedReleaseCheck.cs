@@ -78,13 +78,13 @@ internal sealed class PairedReleaseCheck
                     throw new InvalidDataException("Different gallery screenshot.");
             }
             var clips = gallery.Split("src=\"/clips/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : new[] { "learn-dotnet.mp4" }) ||
-                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != clips.Length + 1)
+            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : new[] { "learn-dotnet.webm", "learn-dotnet.mp4" }) ||
+                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (publisher ? 4 : 2))
                 throw new InvalidDataException("Unexpected walkthroughs or playback controls.");
             if (!publisher)
             {
                 var starts = gallery.Split("data-start=\"").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-                if (!starts.SequenceEqual(["0", "8", "20", "32", "40", "56"]) ||
+                if (!starts.SequenceEqual(["0", "8", "20", "36", "48", "64", "72", "84"]) ||
                     starts.Any(start => !gallery.Contains($"id=\"step-{start}\"") ||
                         !gallery.Contains($"aria-controls=\"learn-film step-{start}\"")) ||
                     !gallery.Contains("Read all steps") || !gallery.Contains("CouncilKnowledgeEntries") ||
@@ -93,7 +93,8 @@ internal sealed class PairedReleaseCheck
                     throw new InvalidDataException("Missing LocalGPT walkthrough chapters, field values or reading guide.");
             }
             foreach (var clip in clips)
-                if (!(await Read("/clips/" + clip, "video/mp4")).SequenceEqual(File.ReadAllBytes(Path.Combine(release, "wwwroot", "clips", clip))))
+                if (!(await Read("/clips/" + clip, clip.EndsWith(".webm", StringComparison.Ordinal) ? "video/webm" : "video/mp4"))
+                    .SequenceEqual(File.ReadAllBytes(Path.Combine(release, "wwwroot", "clips", clip))))
                     throw new InvalidDataException("Different walkthrough video.");
             var cards = page.Split("<article class=\"download\">").Skip(1).Select(part => part.Split("</article>")[0]).ToArray();
             if (downloads.GetArrayLength() == 0 || cards.Length != downloads.GetArrayLength())

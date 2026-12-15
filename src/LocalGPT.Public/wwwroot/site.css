@@ -214,7 +214,7 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .gallery img{width:100%;height:auto;display:block}
 .gallery article>div{padding:1rem 1.2rem}
 .lesson{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(24rem,1fr);align-items:start;gap:clamp(1rem,2vw,2.5rem);scroll-margin-top:1rem}
-.lesson video{display:block;width:100%;aspect-ratio:1440/944;background:#181632;border-radius:.85rem}
+.lesson video{display:block;width:100%;aspect-ratio:1520/1152;background:#181632;border-radius:.85rem}
 .lesson h2{margin:.35rem 0}
 .lesson details{margin:.85rem 0 0}
 .lesson summary{color:var(--lilac);font-weight:600}

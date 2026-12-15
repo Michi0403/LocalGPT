@@ -39,7 +39,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.5.3').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.5.4').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -101,7 +101,7 @@ if (preview?.showModal) {
     }
 }
 // Basic controls and the CSS cursor work even when Edge cannot load the optional effects module.
-const sky = await import('./docfx-sky.js?v=1.5.3').catch(() => null);
+const sky = await import('./docfx-sky.js?v=1.5.4').catch(() => null);
 if (sky) attachEffects(sky);
 else {
     effects.dataset.unavailable = 'true';

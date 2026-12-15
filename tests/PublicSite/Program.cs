@@ -118,7 +118,17 @@ try
             Require(new[] { "Get LocalGPT", "dxbl-gridlayout", "/downloads/fixture.zip", "Changelog", "Project news", "/docs/", "/releases/latest" }
                 .All(home.Contains), "Incomplete website.");
             var paired = await client.GetStringAsync("/publisherstudio");
-            foreach (var page in new[] { home, paired, await client.GetStringAsync("/features"), await client.GetStringAsync("/publisherstudio/features") })
+            var features = await client.GetStringAsync("/features");
+            var lesson = WebUtility.HtmlDecode(features);
+            Require(lesson.Contains("src=\"/clips/learn-dotnet.webm\"") && lesson.Contains("src=\"/clips/learn-dotnet.mp4\""),
+                "The walkthrough needs a WebM source and an MP4 fallback.");
+            Require(lesson.Contains("LocalGPT 8.8.2") && !lesson.Contains("8.7.7 preview") &&
+                lesson.Contains("Qwen3 0.6B") && lesson.Contains("unsure") &&
+                lesson.Contains("IgnoreQueryFilters([\"SoftDelete\"])") && lesson.Contains("tests/DocsFilterCase") &&
+                lesson.Split("data-start=\"").Skip(1).Select(part => part.Split('"')[0])
+                    .SequenceEqual(["0", "8", "20", "36", "48", "64", "72", "84"]),
+                "The walkthrough must connect source review, the two model attempts and the independent EF check.");
+            foreach (var page in new[] { home, paired, features, await client.GetStringAsync("/publisherstudio/features") })
                 Require(page.Contains("href=\"/impressum\""), "Missing Impressum.");
             var notice = await client.GetStringAsync("/impressum");
             Require(notice.Contains("mailto:info@legendarymichi.eu") && notice.Contains("A &lt;test&gt; &amp; B"), "Wrong legal contact.");

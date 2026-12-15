@@ -2,11 +2,17 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Learning from a documentation miss
+
+The [documentation case](VALIDATION-20261215-DOCS-CASE.md) follows seven saved passages through a verified fourth passage, two bounded Qwen3 0.6B requests and a working EF Core 10 check. The model denied the feature and then abstained. Neither answer earned credit. Before extending the case, test explicit host routing across chat and goal planning. Enforce the attempt limit across restarts, stop on a safety refusal or uncertain delivery, and require separate consent and unseen evaluation before any learning claim. Do not spend more attempts on the recorded comparison.
+
+Site 1.5.4 shows the released 8.8.2 design. The [glass and approvals changes](VALIDATION-20261215-THEME-GLASS.md) belong to a future release. Refresh those pictures when the changes ship.
+
 ## December 15 · Reopening the reserved schedule
 
 The [schedule checks](VALIDATION-20261215-WORKBOOK-SCHEDULE.md) recovered all 459 planned positions across ten pages after a process restart in each of four isolated profiles. The workbench rechecks the approved contract and returns no slots after a late exposure or a change to training evidence. No assignment, delivery or policy action is implied.
 
-Next bind approved execution to the exact served role, policy and budget before counting any terminal receiver outcome. Keep monitoring the installed assessment. In parallel, refresh the public gallery from the released 8.8.2 design and extend the guided .NET Docs example with a measured answer, refusal handling and bounded ACORN and NUTS improvement.
+Next bind approved execution to the exact served role, policy and budget before counting any terminal receiver outcome. Keep monitoring the installed assessment.
 
 ## December 15 · Keeping large reservations within the approval limit
 

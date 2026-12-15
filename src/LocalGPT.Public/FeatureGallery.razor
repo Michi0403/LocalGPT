@@ -13,8 +13,8 @@
     }
     else
     {
-        <h1>Give your Council <span>current documentation.</span></h1>
-        <p>Follow two Microsoft articles from GitHub to SQLite. Then explore chat settings and compare a model’s thinking levels on your hardware.</p>
+        <h1>Check a model’s answer <span>against the docs.</span></h1>
+        <p>Can EF Core show deleted notes without exposing another tenant’s data? Follow the source from GitHub to LocalGPT and see what a working query proves.</p>
         <p class="actions">
             <a class="primary" href="/features#learn-dotnet">Watch the .NET walkthrough ↓</a>
             <a href="/features#benchmark">Benchmark a model</a>
@@ -23,7 +23,7 @@
             <a href="/features#together">With PublisherStudio</a>
         </p>
     }
-    <p class="build-note">The gallery includes previews from @(Publisher ? "PublisherStudio 5.3.4 · Inept Impala" : "LocalGPT 8.7.7 · Inept Impala"). Some controls are newer than the current downloads.</p>
+    <p class="build-note">Screens captured in LocalGPT 8.8.2 · Baffled Budgie and PublisherStudio 5.3.4 · Inept Impala.</p>
 </section>
 @if (Publisher)
 {
@@ -45,12 +45,15 @@
 else
 {
     <section class="lesson surface" aria-labelledby="lesson-title" id="learn-dotnet">
-        <video controls muted playsinline preload="metadata" id="learn-film" poster="/clips/lesson-cover.jpg" src="/clips/learn-dotnet.mp4"
-               aria-labelledby="lesson-title" aria-describedby="learn-summary"></video>
+        <video controls muted playsinline preload="metadata" id="learn-film" poster="/clips/lesson-cover.jpg"
+               aria-labelledby="lesson-title" aria-describedby="learn-summary">
+            <source src="/clips/learn-dotnet.webm" type='video/webm; codecs="vp8"' />
+            <source src="/clips/learn-dotnet.mp4" type="video/mp4" />
+        </video>
         <div class="lesson-notes">
-            <span class="kicker">LocalGPT 8.7.7 preview · 1 min 12 sec · Silent</span>
-            <h2 id="lesson-title">Bring Microsoft’s .NET docs into the Council</h2>
-            <p id="learn-summary">Save two GitHub articles as notes the Council can consult without retraining. Follow the purple arrows or jump to any step.</p>
+            <span class="kicker">LocalGPT 8.8.2 · 1 min 36 sec · Silent</span>
+            <h2 id="lesson-title">One EF Core question, two model attempts</h2>
+            <p id="learn-summary">Follow the purple arrows through seven saved passages, two answers from a small model and a test that settles the question.</p>
             <button type="button" class="guide-mode" aria-controls="lesson-guide" aria-expanded="false" hidden>Read all steps</button>
             <div class="guide" id="lesson-guide">
                 @for (int i = 0; i < Chapters.Length; i++)
@@ -76,8 +79,10 @@ else
                 }
             </ol>
             <details>
-                <summary>Open the two Microsoft articles</summary>
+                <summary>Read the source and repeat the check</summary>
                 <p>These presets read individual Markdown files from the main branches of <a href="https://github.com/dotnet/docs/blob/main/docs/core/whats-new/dotnet-10/overview.md">dotnet/docs</a> and <a href="https://github.com/dotnet/AspNetCore.Docs/blob/main/aspnetcore/release-notes/aspnetcore-10.0.md">dotnet/AspNetCore.Docs</a>. Review and reimport to refresh the notes when Microsoft updates the articles.</p>
+                <p>Run the <a href="https://github.com/Michi0403/LocalGPT/tree/main/tests/DocsFilterCase">EF Core 10 example</a> with <code>dotnet run --project tests/DocsFilterCase</code>. It uses a temporary SQLite database in memory.</p>
+                <p>For a follow-up ACORN and NUTS evaluation, keep this miss separate from training. Review any proposed lesson, then test a different, unseen example. A refusal on safety grounds ends the attempt.</p>
             </details>
         </div>
     </section>
@@ -118,30 +123,38 @@ else
     private sealed record Chapter(int Start, string Title, string Action, string Field, string Value, string Reason);
     private static readonly Chapter[] Chapters =
     [
-        new(0, "Choose the .NET article",
-            "In Test Lab → Remote knowledge, click .NET 10 docs. The preset fills in the GitHub URL. Check the end of the address.",
-            "URL ends in", "dotnet-10/overview.md",
-            "This selects Microsoft’s .NET 10 overview, so you only need one file."),
-        new(8, "Set the import fields",
-            @"Keep Max files at 1 and File include regex at (?i)\.md$. Check that Additional/new role keys shows Code Analyst.",
+        new(0, "Pick the source",
+            "Can we include deleted notes in one EF Core 10 query while still hiding other tenants’ notes? Start in Test Lab → Remote knowledge.",
+            "Preset", ".NET 10 docs",
+            "Check that the GitHub address ends in dotnet-10/overview.md. The import itself runs without a model."),
+        new(8, "Keep the text",
+            "Limit the import to one Markdown file. Leave Save to Council knowledge on and select Keep complete UTF-8 passages.",
             "Topics", ".NET 10; C# 14; Microsoft docs",
-            "The last tag connects both notes. Leave Save to Council knowledge on and click Inspect returned files to preview the match."),
-        new(20, "Review and save",
-            "Check that one Markdown file matched and read the preview. Only continue if the title and source are correct.",
+            "This keeps the text in order so you can compare an answer with the actual wording."),
+        new(20, "Review the overview",
+            "Select Inspect returned files. Check the URL, article title and file count before you approve the import.",
             "Expected title", "What’s new in .NET 10",
-            "Tick Approve reviewed import to enable Import reviewed source. Click it and look for one saved entry in Status."),
-        new(32, "Add ASP.NET Core",
-            "Choose ASP.NET Core 10 docs. Check the new URL and topics, then click Inspect returned files again.",
+            "Click Import reviewed source. Our copy produced four passages. An updated article can split differently."),
+        new(36, "Add ASP.NET Core",
+            "Choose ASP.NET Core 10 docs. Check the new URL and inspect the file before approving this second import.",
             "Topics", "ASP.NET Core 10; Blazor; Microsoft docs",
-            "The new article needs its own review. Verify the ASP.NET Core title, approve the import and click Import reviewed source."),
-        new(40, "Find both notes",
-            "Open Database → Knowledge & relationships. Type the shared topic into the search box to find the two titles.",
-            "Search", "Microsoft docs",
-            "Choose the ASP.NET Core note below the results. Compare Content and Tags with the article linked in Helpful Sources."),
-        new(56, "Verify the SQLite row",
-            "In Database → SQLite tables, choose CouncilKnowledgeEntries. Search the records by filename to isolate the ASP.NET Core note.",
-            "Search", "aspnetcore-10.0.md",
-            "Select the row. Check that Content matches the note and Source points to Microsoft’s release notes. No edits are needed.")
+            "We saved three more passages. The shared tag connects both articles. The answer to this question comes from the first one."),
+        new(48, "Verify one passage",
+            "In Database → Knowledge & relationships, enter the phrase below and click Review passages. Compare the fourth passage with the EF Core section of the original.",
+            "Find", "selective disabling",
+            "If the text matches, choose Verify passage and mark current, then Save Knowledge. This makes the passage available for lookup."),
+        new(64, "Check the SQLite row",
+            "Open SQLite tables and select CouncilKnowledgeEntries. Search for UserVerified, then use the Row selector to pick the matching .NET overview passage.",
+            "Our passage", "000004 / 000004",
+            "We checked that Content exactly matched the reviewed text and that Source pointed back to the overview. No row edits were needed."),
+        new(72, "Ask a local model",
+            "We asked Qwen3 0.6B directly through Ollama which feature could disable only the soft-delete filter. It said no such feature existed.",
+            "With the verified excerpt", "unsure",
+            "We stopped after two tries. The model missed the answer both times. These were separate requests with the same settings. No model weights changed."),
+        new(84, "Test the answer",
+            "EF Core 10 supports named query filters. We ran a SQLite test with two tenants, each with one active note and one deleted note.",
+            "One query", "IgnoreQueryFilters([\"SoftDelete\"])",
+            "Tenant 1 saw row 1, then rows 1 and 2, then just row 1 again. Rows 3 and 4 stayed hidden in all three queries.")
     ];
 
     private sealed record Card(string File, string Tool, string Title, string Alt, string Description);
@@ -198,7 +211,7 @@ else
             "Function policy table showing approvals and exposure",
             "Filter the catalog by area. Check which functions a model can request and which actions need a person’s approval before execution."),
         new("lg-database", "Council knowledge", "Trace a saved fact",
-            "SQLite knowledge records and a selected note",
+            "Verified EF Core passage with named query filters selected and the original GitHub URL visible",
             "Choose an entry to inspect its summary and source. Use the record to check what the Council can draw on for later work."),
         new("lg-learning", "Learn-Base", "Set the scope of an import",
             "Learn-Base settings for a knowledge folder, project limit and file size",
