@@ -1,12 +1,81 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using LocalGPT.PublicSite;
 using System.Text.RegularExpressions;
 
 internal static class PublicScores
 {
-    private sealed record Snapshot(int Schema, DateTimeOffset Through, Role[] Roles, Row[] Models);
-    private sealed record Role(string Key, int Planned);
-    private sealed record Row(string Model, string Platform, int[]?[] Scores);
+    internal static void CheckLive(string file, byte[] bytes)
+    {
+        var baseline = CouncilSnapshot.Read(File.ReadAllBytes(file));
+        var served = CouncilSnapshot.Read(bytes);
+        if (!served.Json().SequenceEqual(bytes) || (!served.Advances(baseline) && !baseline.Json().SequenceEqual(bytes)))
+            throw new InvalidDataException("Stale or unexpected public results.");
+        Console.WriteLine($"Verified Council results through {served.Through:O}.");
+    }
+
+    internal static void Update(string file, string projection)
+    {
+        Check(file);
+        Check(projection);
+        var original = File.ReadAllBytes(file);
+        var prior = CouncilSnapshot.Read(original);
+        var next = CouncilSnapshot.Read(File.ReadAllBytes(projection));
+        var bytes = next.Json();
+        if (bytes.SequenceEqual(prior.Json()))
+        {
+            Console.WriteLine("Council results unchanged.");
+            return;
+        }
+        if (!next.Advances(prior)) throw new InvalidDataException("Review changed identities, scores or timestamps.");
+        var temp = file + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) stream.Write(bytes);
+            if (!File.ReadAllBytes(file).SequenceEqual(original)) throw new IOException("Concurrent Council update.");
+            File.Move(temp, file, true);
+        }
+        finally { File.Delete(temp); }
+        Console.WriteLine($"Updated the aggregate through {next.Through:O}.");
+    }
+
+    internal static void TestUpdates(string file)
+    {
+        var bytes = File.ReadAllBytes(file);
+        CouncilSnapshot Example() => CouncilSnapshot.Read(bytes);
+        var start = Example() with { Through = DateTimeOffset.UtcNow.AddMinutes(-2) };
+        var next = Example() with { Through = start.Through.AddMinutes(1) };
+        start.Models[0].Scores[0] = [3, 2, 1, 0];
+        next.Models[0].Scores[0] = [4, 2, 1, 1];
+        if (!next.Advances(start) || start.Advances(next) || next.Advances(next))
+            throw new InvalidDataException("Bad snapshot ordering.");
+        void Reject(CouncilSnapshot value)
+        {
+            if (value.Advances(start)) throw new InvalidDataException("Invalid update accepted.");
+        }
+        foreach (var score in new int[]?[] { null, [2,2,1,0], [4,2,2,0], [4,2,1,2], [4,2,0,1] })
+        {
+            var changed = Example() with { Through = next.Through };
+            changed.Models[0].Scores[0] = score;
+            Reject(changed);
+        }
+        var copy = CouncilSnapshot.Read(next.Json());
+        copy.Models[0] = copy.Models[0] with { Model = "other" };
+        Reject(copy);
+        copy = CouncilSnapshot.Read(next.Json());
+        copy.Roles[0] = copy.Roles[0] with { Key = "other" };
+        Reject(copy);
+        copy = CouncilSnapshot.Read(next.Json());
+        copy.Models[0].Scores[^1]![2] ^= 1;
+        Reject(copy);
+        foreach (var invalid in new[] { new byte[CouncilSnapshot.Limit + 1], "{\"extra\":1,"u8.ToArray().Concat(bytes.Skip(1)).ToArray(),
+            "{\"schema\":1,"u8.ToArray().Concat(bytes.Skip(1)).ToArray() })
+        {
+            try { CouncilSnapshot.Read(invalid); }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException) { continue; }
+            throw new InvalidDataException("Invalid payload was accepted.");
+        }
+        Console.WriteLine("Passed Council identity, outcome, workbook, size, duplicate and extra field checks.");
+    }
 
     internal static void CheckExamples(string page)
     {
@@ -22,12 +91,7 @@ internal static class PublicScores
 
     internal static void Check(string file)
     {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
-        {
-            AllowDuplicateProperties = false,
-            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-        };
-        var data = JsonSerializer.Deserialize<Snapshot>(File.ReadAllBytes(file), options)!;
+        var data = CouncilSnapshot.Read(File.ReadAllBytes(file));
         var roles = data.Roles;
         var models = data.Models;
         if (data.Schema != 1 || data.Through == default || roles.Length != 35 ||
@@ -41,13 +105,6 @@ internal static class PublicScores
             if (!Regex.IsMatch(row.Model, @"\A[a-zA-Z0-9._:/-]+\z") || row.Platform is not ("Mac" or "RTX") ||
                 row.Scores.Length != roles.Length || row.Scores[^1] is not [2, _, _, _])
                 throw new InvalidDataException("Unexpected public model.");
-            foreach (var (score, role) in row.Scores.Zip(roles))
-            {
-                if (score is null) continue;
-                if (score is not [var done, var correct, var first, var unknown] || score.Any(v => v < 0) ||
-                    first > correct || correct > done || unknown > done - correct || done > role.Planned)
-                    throw new InvalidDataException("Inconsistent Council results.");
-            }
         }
         // Keep the published first-try comparison tied to the same workbook data as the grid.
         if (models.Single(row => row.Platform == "Mac" && row.Model == "qwen2.5-coder:7b").Scores[^1] is not [2, 1, 1, 0] ||

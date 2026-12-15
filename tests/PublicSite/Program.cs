@@ -5,6 +5,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+if (args is ["--update-results", var projection])
+{
+    PublicScores.Update("public-results/council-results.json", projection);
+    return;
+}
+
 if (args is ["--build-examples", var destination])
 {
     PublisherExamples.Build(destination);
@@ -47,6 +53,7 @@ try
     await Run(true, app, "--verify");
     await Run(true, "run", "--project", "tests/DocsFilterCase", "-c", "Release", "-p:UseSharedCompilation=false");
     PublicScores.Check(Path.Combine(site, "wwwroot", "council-results.json"));
+    PublicScores.TestUpdates(Path.Combine(site, "wwwroot", "council-results.json"));
     var companion = Path.Combine(site, "publisherstudio.json");
     var publisher = JsonNode.Parse(await File.ReadAllTextAsync(companion))!.AsObject();
     byte[] otherData = [9, 8, 7];
@@ -177,16 +184,24 @@ try
                 "Product content leaked across pages.");
             Require((await client.GetByteArrayAsync("/publisherstudio/downloads/fixture.zip")).SequenceEqual(otherData),
                 "Same-name downloads must use the selected project.");
-            foreach (var path in new[] { "/", "/publisherstudio", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png", "/features", "/publisherstudio/features", "/sky.css", "/paw-cursor.svg", "/docfx-sky.js", "/site.js", "/results.js", "/peanut.js", "/council-results.json", "/examples/photo-blog.html", "/examples/business-presentation.html" })
+            foreach (var path in new[] { "/", "/publisherstudio", "/docs/", "/docs/api/index.html", "/docs/guide/getting-started.html", "/site.css", "/icon.png", "/features", "/publisherstudio/features", "/sky.css", "/paw-cursor.svg", "/docfx-sky.js", "/site.js", "/results.js", "/peanut.js", "/results/latest", "/council-results.json", "/examples/photo-blog.html", "/examples/business-presentation.html" })
             {
                 using var head = await client.SendAsync(new(HttpMethod.Head, path));
                 Require(head.StatusCode == HttpStatusCode.OK, "HEAD " + path);
                 Require((await client.GetByteArrayAsync(path)).Length > 0, "Empty resource.");
             }
+            using var snapshot = await client.GetAsync("/results/latest");
+            var fallback = await client.GetByteArrayAsync("/council-results.json");
+            Require(snapshot.Headers.CacheControl?.NoCache == true && snapshot.Headers.ETag is not null &&
+                (await snapshot.Content.ReadAsByteArrayAsync()).SequenceEqual(fallback),
+                "Offline results must match the bundled public projection.");
+            using var probe = new HttpRequestMessage(HttpMethod.Get, "/results/latest");
+            probe.Headers.IfNoneMatch.Add(snapshot.Headers.ETag!);
+            Require((await client.SendAsync(probe)).StatusCode == HttpStatusCode.NotModified, "Results ETag ignored.");
             foreach (var path in new[] { "/publisherstudio.json", "/publisherstudio-docfx.zip", "/docfx.zip", "/catalog.json", "/LocalGPT.Public.dll", "/api/ssh/profiles", "/downloads/private.txt" })
                 Require((await client.GetAsync(path)).StatusCode == HttpStatusCode.NotFound, path);
             foreach (var method in new[] { HttpMethod.Post, HttpMethod.Put, HttpMethod.Delete, HttpMethod.Patch })
-                foreach (var path in new[] { "/", "/publisherstudio", "/publisherstudio/downloads/fixture.zip" })
+                foreach (var path in new[] { "/", "/results/latest", "/publisherstudio", "/publisherstudio/downloads/fixture.zip" })
                     Require((await client.SendAsync(new(method, path))).StatusCode == HttpStatusCode.MethodNotAllowed, "Write allowed.");
             using var range = new HttpRequestMessage(HttpMethod.Get, "/downloads/fixture.zip");
             range.Headers.Range = new(1, 3);

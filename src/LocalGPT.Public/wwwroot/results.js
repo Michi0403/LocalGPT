@@ -19,9 +19,16 @@ export function grade(score, planned) {
 }
 
 export async function showResults() {
-    const response = await fetch('/council-results.json');
-    if (!response.ok) throw Error('Council results unavailable');
-    const {schema, through, roles, models} = await response.json();
+    const latest = async () => {
+        const response = await fetch('/results/latest', {cache:'no-cache'});
+        if (!response.ok) throw Error('Council results unavailable');
+        return response.json();
+    };
+    const snapshot = await latest().catch(async () => {
+        get('download-results').href = '/council-results.json';
+        return (await fetch('/council-results.json')).json();
+    });
+    let {schema, through, roles, models} = snapshot;
     if (schema !== 1) throw Error('Unknown score schema');
     const format = number => number.toLocaleString('en-US');
     const fields = roles.map(({key, planned}, index) => {
@@ -33,21 +40,35 @@ export async function showResults() {
         get('capability').add(new Option(description, index));
         return {index, planned, suite, label, description, role};
     });
-    const totals = fields.reduce((result, {suite, planned, index}) => {
-        const entry = result[suite] ??= {done:0, planned:0, passed:0};
-        entry.planned += planned * models.length;
-        for (const {scores} of models) {
-            entry.done += scores[index]?.[0] ?? 0;
-            entry.passed += scores[index]?.[1] ?? 0;
+    function summarize() {
+        const counters = new Map();
+        let done = 0, passed = 0, unknown = 0, workbookPassed = 0, workbookDone = 0;
+        for (const {platform, scores} of models) {
+            const host = counters.get(platform) ?? {done:0, planned:0};
+            counters.set(platform, host);
+            for (const {suite, planned, index} of fields) {
+                const [total, correct, , ungraded] = scores[index] || [0,0,0,0];
+                if (suite === 'workbook') {
+                    workbookPassed += correct;
+                    workbookDone += total;
+                } else {
+                    host.planned += planned;
+                    host.done += total;
+                    done += total;
+                    passed += correct;
+                    unknown += ungraded;
+                }
+            }
         }
-        return result;
-    }, {});
-    const {council, workbook} = totals;
-    get('snapshot').textContent = new Set(models.map(row => row.model)).size + ' models · ' + models.length +
-        ' configurations · ' + format(council.done) + ' of ' + format(council.planned) +
-        ' NUTS cases finished (' + format(council.passed) + ' passed) · Stock workbook ' +
-        workbook.passed + ' passed of ' + workbook.done + ' finished · Snapshot ' +
-        new Date(through).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+        const byHost = Array.from(counters, ([host, counts]) =>
+            host + ' ' + format(counts.done) + '/' + format(counts.planned)).join(' · ');
+        get('snapshot').textContent = new Set(models.map(row => row.model)).size + ' models · ' + models.length +
+            ' configurations · ' + byHost + ' · ' + format(done) + ' NUTS cases finished · ' +
+            format(passed) + ' passed of ' + format(done - unknown) + ' graded · ' + format(unknown) + ' ungraded · ' +
+            'Stock workbook ' + workbookPassed + ' passed of ' + workbookDone + ' finished · Snapshot ' +
+            new Date(through).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+    }
+    summarize();
 
     const table = get('scores');
     const info = get('cell-info');
@@ -119,8 +140,33 @@ export async function showResults() {
     render();
     get('matrix').hidden = false;
     showWorkbookComparison(models, fields.find(field => field.suite === 'workbook'));
+    // Keep a reader's position and active comparison until they choose to reorder the grid.
+    const refresh = get('refresh-results');
+    let pending;
+    async function checkResults() {
+        if (document.hidden) return;
+        try {
+            const next = await latest();
+            get('download-results').href = '/results/latest';
+            if (next.schema === schema && Date.parse(next.through) > Date.parse(through)) {
+                pending = next;
+                refresh.hidden = false;
+            }
+        } catch { /* The displayed snapshot remains usable offline. */ }
+    }
+    refresh.addEventListener('click', () => {
+        if (!pending) return;
+        ({models, through} = pending);
+        pending = null;
+        refresh.hidden = true;
+        info.textContent = hint;
+        summarize();
+        render();
+        search.focus({preventScroll:true});
+    });
+    setInterval(checkResults, 5 * 60 * 1000);
     // Keep the filters, case counts and workbook usable if the optional mascot fails to load.
-    import('./peanut.js?v=1.5.5').then(({createPeanut, advice, suggestedField}) => {
+    import('./peanut.js?v=1.5.6').then(({createPeanut, advice, suggestedField}) => {
         peanut = createPeanut();
         function explain(cell, y, speak) {
             const row = sources.get(cell?.parentElement);

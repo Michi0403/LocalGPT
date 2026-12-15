@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/LocalGPT.Public/CouncilSnapshot.cs" Link="CouncilSnapshot.cs" />
     <EmbeddedResource Include="../../src/LocalGPT.Public/Training/catalog.json" LogicalName="training-index" />
   </ItemGroup>
 </Project>

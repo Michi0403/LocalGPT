@@ -11,6 +11,8 @@ var products = new Products(await ProductSite.ReadAsync(false, builder.Configura
     await ProductSite.ReadAsync(true, builder.Configuration));
 var settings = await SiteSettings.ReadAsync();
 var library = new PublicTraining();
+var council = CouncilSnapshot.Read(await File.ReadAllBytesAsync(
+    Path.Combine(AppContext.BaseDirectory, "wwwroot", "council-results.json")));
 if (args is ["--verify"])
 {
     foreach (var product in new[] { products.Local, products.Publisher })
@@ -21,6 +23,9 @@ if (args is ["--verify"])
 builder.Services.AddSingleton(products);
 builder.Services.AddSingleton(library);
 builder.Services.AddSingleton(settings);
+builder.Services.AddSingleton(council);
+builder.Services.AddSingleton<CouncilFeed>();
+builder.Services.AddHostedService(services => services.GetRequiredService<CouncilFeed>());
 builder.Services.AddSingleton<ReleaseMirror>();
 builder.Services.AddHostedService(services => services.GetRequiredService<ReleaseMirror>());
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
@@ -44,6 +49,7 @@ app.Use(async (context, next) =>
 app.UseStaticFiles();
 app.UseAntiforgery();
 library.Map(app);
+app.MapMethods("/results/latest", ["GET", "HEAD"], (CouncilFeed feed, HttpResponse response) => feed.Latest(response));
 products.Local.Map(app);
 products.Publisher.Map(app);
 app.MapMethods("/impressum", ["HEAD"], () => Results.Content(string.Empty, "text/html"));

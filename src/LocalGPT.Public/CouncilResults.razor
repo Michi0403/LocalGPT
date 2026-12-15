@@ -4,10 +4,11 @@
         <div class="actions">
             <a class="jump" href="#training">Training results ↓</a>
             <a class="jump" href="#workbook-example">Compare models ↓</a>
-            <a class="jump" href="/council-results.json" download>Results JSON ↓</a>
+            <a class="jump" id="download-results" href="/results/latest" download="council-results.json">Results JSON ↓</a>
         </div>
     </div>
     <p id="snapshot">Local model tests · NUTS benchmark and ACORN stock workbook</p>
+    <button id="refresh-results" type="button" class="jump" hidden>Show newer results</button>
     <div id="matrix" hidden>
         <div class="filters">
             <label>Model <input id="find-model" type="search" placeholder="Search model names" /></label>
