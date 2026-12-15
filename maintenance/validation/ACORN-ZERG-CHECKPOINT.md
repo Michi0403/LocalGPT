@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Keeping independent validation families separate
+
+The [split reservation checks](VALIDATION-20261215-NUTS-SPLIT-RESERVATIONS.md) reproduced conflicts between an ordinary Council dataset and a saved guest plan in either order. The new rules compare normalized family names and prompt fingerprints during registration, review and training. Reopening the service retained the split even before a guest verdict arrived. No installed policy or assessment changed.
+
+At 02:43 UTC the read-only EF Core inventory still had ten ungraded observations, eight consent entries and no eligible training outcomes. Recheck when independently graded ordinary work becomes available. Preserve existing trials and their controls. Continue the separate calibration to its terminal report and compare the final receipt set with the frozen plan before preparing any continuation.
+
 ## December 15 · Interrupted provider calls
 
 The [recovery tests](VALIDATION-20261215-NUTS-TIMEOUTS.md) reproduced two failures. A continuation sent more cases after a timeout, and an unavailable gateway consumed later cases without checking the host. The fix is in source after 8.8.2. The rebuilt service passed both regressions, the accounting suite and 17 independent evidence checks. It reproduced the frozen 01:34 UTC continuation digest with 29,330 finals and 27,470 outstanding. No live cases were sent or retried.

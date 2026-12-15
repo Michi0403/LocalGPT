@@ -32,6 +32,9 @@ public sealed partial class NutsNeuralPolicyService
             choice.TrialId is null && EqualDigest(choice.ConditionsSha256, spec.ConditionsSha256)))
             throw new InvalidOperationException("Use the settings digest from an observed configured-baseline Council in the exact scope.");
 
+        RequireHistoricalSplits(spec.Families.Select(x => (x.Id, x.PromptSha256, x.Validation)),
+            Records<NutsTrainedPolicy>(db, "policy").SelectMany(x => x.Examples)
+                .Select(x => (x.Family, x.PromptSha256, x.Validation)));
         var reserved = Records<NutsGuestTrainingPlan>(db, "guest-training-plan").SelectMany(x => x.Specification.Families)
             .Select(x => (x.Id, x.PromptSha256))
             .Concat(Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families).Select(x => (x.Id, x.PromptSha256)))

@@ -783,9 +783,42 @@ try
     var trainingPlan = new NutsGuestTrainingSpecification(conditions, "fixture-issuer", "fixture-language", "fixture-runtime", guestFamilies);
     var registration = new { action = "register-guest-training", scope = guestScope, guestTraining = trainingPlan };
     var registrationId = Guid.NewGuid();
+    var beforeReservation = rows.ToArray();
+    beforeReservation[0] = beforeReservation[0] with { Family = "ＧＵＥＳＴ-ＤＥＶ-２" };
+    await review.CheckAsync(policies, scope, recipe, beforeReservation);
+    var conflictsWithPriorPolicy = trainingPlan with
+    {
+        Families = guestFamilies.Select((f, index) => f with
+        {
+            Id = index == 2 ? "ＴＲＡＩＮＩＮＧ-０" : $"distinct-family-{index}",
+            PromptSha256 = Digest($"Different guest input {index}")
+        }).ToArray()
+    };
     Check(!(await Act(registration, confirmed: false)).Succeeded, "Guest training was registered without approval.");
     Check(Value(await Act(registration, registrationId)).GetProperty("GuestTrainingPlanId").GetGuid() == registrationId &&
         !(await Act(registration)).Succeeded, "Frozen guest-training families could be registered again.");
+    policies = Open();
+    int journalBefore;
+    await using (var snapshot = factory.CreateDbContext())
+        journalBefore = await snapshot.NutsNeuralRecords.CountAsync();
+    await review.RejectAsync(policies, new { scope, recipe, dataset = beforeReservation }, "historical");
+    Check(!(await Act(train with { dataset = beforeReservation.ToList() })).Succeeded,
+        "An earlier review overrode a guest validation reservation after restart.");
+    var sameSplit = rows.ToArray();
+    sameSplit[^1] = sameSplit[^1] with { Family = guestFamilies[2].Id };
+    await review.CheckAsync(policies, scope, recipe, sameSplit);
+    var reusedPrompt = Source("guest-prompt-alias", Guid.NewGuid(), 0, true, "Guest development prompt 3");
+    reusedPrompt.PromptSha256 = reusedPrompt.PromptSha256.ToLowerInvariant();
+    Persist(reusedPrompt);
+    var relabelledGuestPrompt = rows.Append(new NutsDatasetSelection(reusedPrompt.Id, "unrelated-label", true)).ToArray();
+    await review.RejectAsync(policies, new { scope, recipe, dataset = relabelledGuestPrompt }, "historical");
+    Check(!(await Act(train with { dataset = relabelledGuestPrompt.ToList() })).Succeeded,
+        "An aliased guest training prompt entered validation.");
+    Check(!(await Act(registration with { guestTraining = conflictsWithPriorPolicy })).Succeeded,
+        "A guest validation reservation crossed an existing training family.");
+    await using (var snapshot = factory.CreateDbContext())
+        Check(await snapshot.NutsNeuralRecords.CountAsync() == journalBefore, "A rejected split left a journal entry.");
+    Console.WriteLine("Passed guest and ordinary split reservations in both orders, restart, stale review and prompt alias controls.");
     for (var index = 0; index < guestFamilies.Length; index++)
     {
         var family = guestFamilies[index];

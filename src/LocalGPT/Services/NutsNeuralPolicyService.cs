@@ -171,17 +171,28 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             .GroupBy(x => x.WorkbookMovementsSha256, StringComparer.OrdinalIgnoreCase)
             .Any(group => group.Select(x => x.Validation).Distinct().Count() > 1))
             throw new NutsDatasetValidationException("Keep the same stock movements in one split, including earlier balance training.");
-        foreach (var group in rows.GroupBy(x => x.Validation))
-        {
-            var otherSplit = priorExamples.Where(x => x.Validation != group.Key).ToArray();
-            var families = otherSplit.Select(x => new NutsTaskText(x.Family).Normalized).ToHashSet();
-            var prompts = otherSplit.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (group.Any(x => families.Contains(new NutsTaskText(x.Family).Normalized) || prompts.Contains(x.PromptSha256)))
-                throw new NutsDatasetValidationException("Keep the historical training and validation assignments of reused task families.");
-        }
+        // A guest plan fixes its split at registration, even before a usable verdict exists.
+        var guestFamilies = Records<NutsGuestTrainingPlan>(db, "guest-training-plan").SelectMany(x => x.Specification.Families);
+        RequireHistoricalSplits(rows.Select(x => (x.Family, x.PromptSha256, x.Validation)),
+            priorExamples.Select(x => (x.Family, x.PromptSha256, x.Validation))
+                .Concat(guestFamilies.Select(x => (x.Id, x.PromptSha256, x.Validation))));
         if (sourceSelections.Count > 1)
             throw new NutsDatasetValidationException("Use one preregistered source selection contract for the whole candidate.");
         return (rows, sourceSelections.SingleOrDefault());
+    }
+
+    private void RequireHistoricalSplits(
+        IEnumerable<(string Family, string PromptSha256, bool Validation)> proposed,
+        IEnumerable<(string Family, string PromptSha256, bool Validation)> history)
+    {
+        foreach (var split in proposed.GroupBy(x => x.Validation))
+        {
+            var families = split.Select(x => new NutsTaskText(x.Family).Normalized).ToHashSet(StringComparer.Ordinal);
+            var prompts = split.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (history.Any(x => x.Validation != split.Key &&
+                (families.Contains(new NutsTaskText(x.Family).Normalized) || prompts.Contains(x.PromptSha256))))
+                throw new NutsDatasetValidationException("Keep the historical training and validation assignments of reused task families and prompts.");
+        }
     }
 
     private object Train(LocalGptMemoryDbContext db, string key, NutsPolicyScope scope, NutsApprovedPolicyCommand command,

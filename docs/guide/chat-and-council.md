@@ -323,6 +323,8 @@ To check the proposed selection, send only these three fields to the same operat
 
 For example, consider two routes. Route A got a sum right and route B got a different sum wrong. Reserve a third task from a separate family for validation on route A. Rewording the first task does not create an independent family. For stock balances, reusing the same movements across splits also fails review.
 
+Registering a guest training plan fixes the training or validation assignment for each family and prompt immediately. That assignment survives restarts and applies to ordinary Council datasets, even if a guest has yet to produce a verdict. A new guest plan must also respect earlier policy datasets. If another plan was registered after your review, check the selection again and replace any conflicting example with an independent one.
+
 The report shows how many examples passed and failed in each split, the number of families and routes and the dataset SHA-256. These are counts of the original observations. There is no trained model or measured improvement at this stage. `WorkbookProposalOnly` limits the result to the proposal evaluator. Check delivery independently in PublisherStudio.
 
 If the selection passes, keep the dataset digest. Use `localgpt.nuts.policy` for the separate **train** request and review its exact details before approval. Training rechecks the evidence and reservations. Compare the returned dataset digest to the one you reviewed before advancing to a trial. A review does not reserve tasks, approve training or change which model runs.
