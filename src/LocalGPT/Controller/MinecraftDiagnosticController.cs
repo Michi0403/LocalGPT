@@ -232,7 +232,8 @@ namespace LocalGPT.Controller
                     TimeoutSeconds = 900,
                     IsReadOnly = false,
                     UserConfirmed = userConfirmed
-                }, ct).ConfigureAwait(false);
+                }, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("The approved datapack build did not produce a command result.");
                 var files = Directory.GetFiles(workspace.RootPath, "*", SearchOption.AllDirectories)
                     .Select(path => councilText.ToForwardSlash(Path.GetRelativePath(workspace.RootPath, path), logger))
                     .Order(StringComparer.OrdinalIgnoreCase)
