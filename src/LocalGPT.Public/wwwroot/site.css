@@ -311,3 +311,18 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
   .actions .primary{padding:.55rem .65rem}
   .jump{font-size:.84em}
 }
+
+.training-intro{padding:1.6rem .4rem}
+.training-library,.training-guide{margin-bottom:var(--gap);overflow-wrap:anywhere}
+.pack-options:not([hidden]),.pack-grid{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr))}
+.pack-options:not([hidden]){margin-top:var(--gap);align-items:end;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+.pack-options label{display:grid;gap:.3rem;min-width:0;color:var(--muted)}
+.pack-options select{min-width:0;width:100%;color:var(--ink)}
+.pack-grid article{min-width:0;border:1px solid var(--line);border-radius:1rem;padding:1.1rem;background:var(--soft)}
+.pack-grid h3{margin:.5rem 0;font-size:1.35rem}
+.pack-grid details{margin:.7rem 0}
+.pack-grid summary{color:var(--mint);font-weight:600}
+.pack-grid code,.training-guide code{color:var(--blue);white-space:normal}
+.training-guide li+li{margin-top:.55rem}
+@media(max-width:1180px){header,nav[aria-label=Main]{flex-wrap:wrap}}
+@media(max-width:545px){nav[aria-label=Main]{gap:.5rem .85rem;font-size:.88rem}}

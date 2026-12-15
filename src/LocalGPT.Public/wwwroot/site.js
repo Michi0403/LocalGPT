@@ -39,7 +39,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.5.4').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.5.5').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -101,7 +101,7 @@ if (preview?.showModal) {
     }
 }
 // Basic controls and the CSS cursor work even when Edge cannot load the optional effects module.
-const sky = await import('./docfx-sky.js?v=1.5.4').catch(() => null);
+const sky = await import('./docfx-sky.js?v=1.5.5').catch(() => null);
 if (sky) attachEffects(sky);
 else {
     effects.dataset.unavailable = 'true';
@@ -351,4 +351,34 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         overlay.querySelectorAll('.scratch').forEach(mark => mark.remove());
         trackScroll(panel);
     }, {capture:true, passive:true});
+}
+
+const packFilters = document.querySelector('.pack-options');
+if (packFilters) {
+    const choices = [...packFilters.querySelectorAll('select')];
+    const packs = [...document.querySelectorAll('.pack-grid article')];
+    function filterTraining() {
+        let count = 0;
+        for (const pack of packs) {
+            pack.hidden = !choices.every(({value, dataset: {field}}) => {
+                if (!value) return true;
+                const actual = pack.dataset[field];
+                if (field === 'hardware') {
+                    const targets = JSON.parse(actual);
+                    return targets.includes('*') || targets.includes(value);
+                }
+                return actual === value || (field === 'model' && actual === '*');
+            });
+            if (!pack.hidden) count++;
+        }
+        document.getElementById('pack-count').textContent = count
+            ? count + ' of ' + packs.length + ' packs' : 'No matches. Try clearing a filter.';
+    }
+    packFilters.hidden = false;
+    packFilters.addEventListener('change', filterTraining);
+    document.getElementById('reset-packs').addEventListener('click', () => {
+        for (const select of choices) select.value = '';
+        filterTraining();
+    });
+    filterTraining();
 }

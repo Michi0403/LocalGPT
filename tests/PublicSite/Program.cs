@@ -45,6 +45,7 @@ try
         await Run(true, "publish", $"src/LocalGPT.{project}/LocalGPT.{project}.csproj", "--no-restore", "-c", "Release", "-o", output,
             "-p:UseSharedCompilation=false", "-m:1");
     await Run(true, app, "--verify");
+    await Run(true, "run", "--project", "tests/DocsFilterCase", "-c", "Release", "-p:UseSharedCompilation=false");
     PublicScores.Check(Path.Combine(site, "wwwroot", "council-results.json"));
     var companion = Path.Combine(site, "publisherstudio.json");
     var publisher = JsonNode.Parse(await File.ReadAllTextAsync(companion))!.AsObject();
@@ -117,6 +118,8 @@ try
             var home = await client.GetStringAsync("/");
             Require(new[] { "Get LocalGPT", "dxbl-gridlayout", "/downloads/fixture.zip", "Changelog", "Project news", "/docs/", "/releases/latest" }
                 .All(home.Contains), "Incomplete website.");
+            Require(home.Contains("href=\"/training\""), "Missing training downloads.");
+            await CheckTraining.Run(client, localFixture: true);
             var paired = await client.GetStringAsync("/publisherstudio");
             var features = await client.GetStringAsync("/features");
             var lesson = WebUtility.HtmlDecode(features);

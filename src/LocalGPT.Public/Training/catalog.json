@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "packs": [
+    {
+      "id": "library-visibility",
+      "version": "1.0.0",
+      "title": "Which books are visible?",
+      "scenario": "EF Core 10 filters",
+      "format": "examples",
+      "model": "*",
+      "revision": "*",
+      "hardware": [
+        "*"
+      ],
+      "author": "LocalGPT project / Codex",
+      "license": "Apache-2.0",
+      "verification": "Original synthetic exercises. Every answer is compiled and checked against SQLite in tests/DocsFilterCase.",
+      "rows": 6,
+      "files": [
+        {
+          "name": "examples.jsonl",
+          "bytes": 2050,
+          "sha256": "ce9e74d97517ae6475fa02a32768de3c101cbc88c5464578e863b76cfd2e5e59"
+        }
+      ]
+    },
+    {
+      "id": "library-paging",
+      "version": "1.0.0",
+      "title": "Stable pages for a book catalog",
+      "scenario": "EF Core 10 pagination",
+      "format": "examples",
+      "model": "*",
+      "revision": "*",
+      "hardware": [
+        "*"
+      ],
+      "author": "LocalGPT project / Codex",
+      "license": "Apache-2.0",
+      "verification": "Original synthetic exercises. Every answer is compiled and checked against SQLite in tests/DocsFilterCase.",
+      "rows": 6,
+      "files": [
+        {
+          "name": "examples.jsonl",
+          "bytes": 2345,
+          "sha256": "2ff56c2849ed716cb4dd002138d0441fec7427fc620979742ddfd76ff9533054"
+        }
+      ]
+    }
+  ]
+}

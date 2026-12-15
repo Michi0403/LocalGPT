@@ -35,6 +35,9 @@ internal sealed class PairedReleaseCheck
         }
 
         PublicScores.Check(Path.Combine(release, "wwwroot", "council-results.json"));
+        if (Version.Parse(System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(release, "LocalGPT.Public.dll")).FileVersion!)
+            >= new Version(1, 5, 5))
+            await CheckTraining.Run(client);
         var notice = Encoding.UTF8.GetString(await Read("/impressum", "text/html"));
         if (!notice.Contains("<h1>Impressum</h1>") || !notice.Contains("mailto:info@legendarymichi.eu") ||
             (await client.GetAsync("/site-settings.json")).StatusCode != HttpStatusCode.NotFound)

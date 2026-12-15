@@ -10,6 +10,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 var products = new Products(await ProductSite.ReadAsync(false, builder.Configuration),
     await ProductSite.ReadAsync(true, builder.Configuration));
 var settings = await SiteSettings.ReadAsync();
+var library = new PublicTraining();
 if (args is ["--verify"])
 {
     foreach (var product in new[] { products.Local, products.Publisher })
@@ -18,6 +19,7 @@ if (args is ["--verify"])
 }
 
 builder.Services.AddSingleton(products);
+builder.Services.AddSingleton(library);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton<ReleaseMirror>();
 builder.Services.AddHostedService(services => services.GetRequiredService<ReleaseMirror>());
@@ -41,6 +43,7 @@ app.Use(async (context, next) =>
 });
 app.UseStaticFiles();
 app.UseAntiforgery();
+library.Map(app);
 products.Local.Map(app);
 products.Publisher.Map(app);
 app.MapMethods("/impressum", ["HEAD"], () => Results.Content(string.Empty, "text/html"));

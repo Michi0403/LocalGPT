@@ -2,6 +2,7 @@
 @page "/impressum"
 @page "/publisherstudio"
 @page "/features"
+@page "/training"
 @page "/publisherstudio/features"
 @using DevExpress.Blazor
 @inject NavigationManager Navigation
@@ -14,7 +15,8 @@
     var publisher = route.StartsWith("/publisherstudio", StringComparison.OrdinalIgnoreCase);
     var features = route.EndsWith("/features", StringComparison.OrdinalIgnoreCase);
     var home = publisher ? "/publisherstudio" : "/";
-    var currentPage = legal ? "/impressum" : features ? (publisher ? "/publisherstudio/features" : "/features") : home;
+    var training = route.Equals("/training", StringComparison.OrdinalIgnoreCase);
+    var currentPage = training ? "/training" : legal ? "/impressum" : features ? (publisher ? "/publisherstudio/features" : "/features") : home;
     var product = publisher ? Both.Publisher : Both.Local;
     var catalog = product.Catalog;
     var current = catalog.Changes[0];
@@ -31,24 +33,28 @@
         <meta name="robots" content="noindex, noarchive" />
         <meta name="description" lang="de" content="Anbieter und Kontakt für LocalGPT und PublisherStudio." />
     }
+    else if (training)
+    {
+        <meta name="description" content="Browse LocalGPT training examples and adapter availability by model, hardware, scenario and version. Preview examples and verify download checksums." />
+    }
     else
     {
         <meta name="description" content="Download LocalGPT and PublisherStudio, read release notes and explore the user guides and API references." />
     }
-    <title>@product.Name · @(legal ? "Impressum · PublisherStudio" : features ? "Feature gallery" : "Downloads and documentation")</title>
+    <title>@product.Name · @(training ? "Training downloads" : legal ? "Impressum · PublisherStudio" : features ? "Feature gallery" : "Downloads and documentation")</title>
     <link rel="icon" href="/icon.png" />
     @* The DevExpress preload module registers with Blazor. The read-only site has no interactive circuits. *@
     <script src="/_framework/blazor.web.js" autostart="false"></script>
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
-    <link rel="stylesheet" href="/site.css?v=1.5.4" />
-    <link rel="stylesheet" href="/sky.css?v=1.5.4" />
-    <script type="module" src="/site.js?v=1.5.4"></script>
+    <link rel="stylesheet" href="/site.css?v=1.5.5" />
+    <link rel="stylesheet" href="/sky.css?v=1.5.5" />
+    <script type="module" src="/site.js?v=1.5.5"></script>
 </head>
 <body>
     <a class="skip" href="@(currentPage + "#content")">Skip to content</a>
     <header>
         <nav class="products" aria-label="Products">
-            <a class="brand" href="/" aria-current="@(!legal && !publisher ? (features ? "location" : "page") : null)"><img src="/icon.png" alt="" width="36" height="36" />LocalGPT</a>
+            <a class="brand" href="/" aria-current="@(!legal && !publisher ? (features || training ? "location" : "page") : null)"><img src="/icon.png" alt="" width="36" height="36" />LocalGPT</a>
             <a class="brand" href="/publisherstudio" aria-current="@(publisher ? (features ? "location" : "page") : null)">
                 <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
                     <rect x="3" y="2" width="26" height="28" rx="6" fill="#584582"/>
@@ -61,6 +67,7 @@
             <a href="@(home + "#downloads")">Downloads</a>
             <a href="@(product.Prefix + "/features")" aria-current="@(features ? "page" : null)">Features</a>
             <a href="/#models">Models</a>
+            <a href="/training" aria-current="@(training ? "page" : null)">Training</a>
             <a class="wide" href="@(home + "#news")">News</a>
             <a class="wide" href="@(home + "#changes")">Changelog</a>
             <a href="@product.Guide">Docs ↗</a>
@@ -97,6 +104,10 @@
                     <p>@detail</p>
                 }
             </section>
+        }
+        else if (training)
+        {
+            <TrainingDownloads />
         }
         else if (features)
         {
@@ -172,6 +183,10 @@
             <section id="downloads">
                 <div class="section-title">
                     <h2>Downloads</h2>
+                    @if (!publisher)
+                    {
+                        <a class="jump" href="/training">Training packs →</a>
+                    }
                     <a class="jump" href="@(product.Source + "/releases/latest")">GitHub release ↗</a>
                 </div>
                 @if (current.Codename is { } codename)

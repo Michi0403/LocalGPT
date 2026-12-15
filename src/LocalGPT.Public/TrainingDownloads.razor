@@ -1,0 +1,82 @@
+@namespace LocalGPT.PublicSite
+@inject PublicTraining Library
+@{
+    var packs = Library.Catalog.Packs;
+    var adapters = packs.Count(p => !p.Examples);
+    var examples = packs.Sum(p => p.Rows);
+}
+<section class="training-intro">
+    <span class="kicker">Learning exchange · LocalGPT</span>
+    <h1>Training <span>downloads</span></h1>
+    <p>Choose a task to practice or look for an adapter tested with your checkpoint. Filters stay in your browser.</p>
+    <div class="actions">
+        <a href="/training/catalog.json">Catalog JSON ↗</a>
+        <a href="/docs/guide/learning-exchange.html">Learning exchange guide →</a>
+    </div>
+</section>
+<section class="surface training-library" aria-label="Training downloads">
+    <div class="section-title"><h2>Find a pack</h2><span class="kicker">@examples examples · @adapters pretrained adapters</span></div>
+    <div class="pack-options" hidden>
+        @foreach (var field in new[] { "Model", "Hardware", "Scenario", "Version", "Format" })
+        {
+            var options = field switch {
+                "Model" => packs.Select(p => p.Model),
+                "Hardware" => packs.SelectMany(p => p.Hardware),
+                "Scenario" => packs.Select(p => p.Scenario),
+                "Version" => packs.Select(p => p.Version),
+                _ => packs.Select(p => p.Format)
+            };
+            <label>@field
+                <select data-field="@field.ToLowerInvariant()">
+                    <option value="">All</option>
+                    @foreach (var option in options.Distinct().Order())
+                    {
+                        <option value="@option">@(option == "*" ? (field == "Model" ? "General text" : "Any hardware") : option)</option>
+                    }
+                </select>
+            </label>
+        }
+        <button type="button" id="reset-packs">Reset</button>
+    </div>
+    <p role="status" id="pack-count">@packs.Length available</p>
+    <div class="pack-grid">
+        @foreach (var pack in packs)
+        {
+            <article data-model="@pack.Model" data-hardware="@System.Text.Json.JsonSerializer.Serialize(pack.Hardware)"
+                     data-scenario="@pack.Scenario" data-version="@pack.Version" data-format="@pack.Format">
+                <span class="kicker">@pack.Scenario · @($"v{pack.Version}")</span>
+                <h3>@pack.Title</h3>
+                <p><strong>@(pack.Examples ? $"{pack.Rows} practice examples" : $"{pack.Format} adapter")</strong> ·
+                    @(pack.Model == "*" ? "General text" : $"{pack.Model} · {pack.Revision}") ·
+                    @(pack.Hardware.Contains("*") ? "Hardware independent" : string.Join(", ", pack.Hardware))</p>
+                <p>@pack.Verification</p>
+                @if (Library.Preview.TryGetValue(pack, out var sample))
+                {
+                    <details>
+                        <summary>Preview an example</summary>
+                        <p>@sample.Prompt</p>
+                        <code>@sample.Completion</code>
+                    </details>
+                }
+                <p>@pack.Author · @if (pack.License == "Apache-2.0")
+                    {
+                        <a href="https://github.com/Michi0403/LocalGPT/blob/main/LICENSE.MD">@pack.License</a>
+                    }
+                    else { @pack.License }</p>
+                @foreach (var file in pack.Files)
+                {
+                    <div class="actions"><a class="primary" href="@("/training/" + pack.PathFor(file))" download="@file.Name">↓ @file.Name</a> @file.Bytes bytes</div>
+                    <details><summary>SHA-256</summary><code>@file.Sha256</code></details>
+                }
+            </article>
+        }
+    </div>
+</section>
+<section class="surface training-guide">
+    <h2>Try a pack locally</h2>
+    <ol>
+        <li>Put each pack in its own empty folder under <code>LearningExchange/incoming</code>. Keep the exact file names and verify the checksums.</li>
+        <li>In <strong>Install → Local AI runtimes → Learning exchange</strong>, refresh and select your pinned checkpoint. Choose the folder and format, enter the author, license and download source, then preview.</li>
+        <li>Review every example before importing. Keep separate cases for evaluation. Examples require training and give no guarantee of better results. Importing never activates an adapter.</li>
+    </ol>
+</section>
