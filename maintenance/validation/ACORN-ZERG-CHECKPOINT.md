@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Individual answers for paired adapters
+
+The [paired comparison checks](VALIDATION-20261215-TEXT-ADAPTER-ANSWERS.md) verified the base, each adapter separately and both together in the compiled Learning exchange panel for MLX and PEFT. Both workers reproduced independent full-prefix generation on a fixed prompt. The synthetic PEFT task lost one correct prediction when the second adapter was added. None of the four selections solved the exposed digit probes.
+
+Next measure independently specified tasks from new families under the same decoding and evaluation conditions. At 03:49 UTC the read-only EF Core inventory still had no graded ordinary observations or eligible sources. Keep comparison results separate from training approval. Continue reconciling the installed calibration through its terminal report without dispatching postponed cases.
+
 ## December 15 · Keeping independent validation families separate
 
 The [split reservation checks](VALIDATION-20261215-NUTS-SPLIT-RESERVATIONS.md) reproduced conflicts between an ordinary Council dataset and a saved guest plan in either order. The new rules compare normalized family names and prompt fingerprints during registration, review and training. Reopening the service retained the split even before a guest verdict arrived. No installed policy or assessment changed.

@@ -117,6 +117,10 @@ def apply_adapters(model, layers):
         require(not loaded.unexpected_keys)
         actual = peft.get_peft_model_state_dict(model, adapter_name=name, save_embedding_layers=False)
         require(weights.keys() == actual.keys() and all(torch.equal(actual[key], weights[key]) for key in weights))
+    return select_adapters(model, names)
+
+
+def select_adapters(model, names):
     model.base_model.set_adapter(names, inference_mode=True)
     state = model.get_model_status()
     require(state.active_adapters == names and state.enabled is True and not state.merged_adapters)
@@ -126,7 +130,7 @@ def apply_adapters(model, layers):
 
 @torch.inference_mode()
 def generate(model, tokenizer, ids, stop):
-    # No cached activations or generation defaults are shared between the two runs.
+    # Each answer starts with a fresh cache.
     step = torch.tensor([ids], dtype=torch.long, device="cpu")
     cache = None
     generated = []
@@ -160,7 +164,7 @@ def trial(request):
     stop = {i for i in [tokenizer.eos_token_id, *(eos if isinstance(eos, list) else [eos])] if i is not None}
     require(stop and all(type(i) is int and 0 <= i < config.vocab_size for i in stop))
     selection = [[layer["id"], layer["settings"]] for layer in layers]
-    identity = ["peft-qwen2-cpu-v1", request["installation"], selection, source["checkpoint"], ids, sorted(stop),
+    identity = ["peft-qwen2-cpu-v2", request["installation"], selection, source["checkpoint"], ids, sorted(stop),
                 [version(name) for name in ("torch", "peft", "safetensors", "transformers", "tokenizers", "jinja2")]]
     digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest().upper()
     result = dict(signature=digest, count=len(ids))
@@ -173,5 +177,10 @@ def trial(request):
         require(not any(info.values()))
         del weights
         result["original"] = generate(model.eval(), tokenizer, ids, stop)
-        result["withAdapter"] = generate(apply_adapters(model, layers), tokenizer, ids, stop)
+        adapted = apply_adapters(model, layers)
+        result["withAdapter"] = generate(adapted, tokenizer, ids, stop)
+        if len(layers) == 2:
+            names = tuple(adapted.active_adapters)
+            for key, name in zip(("firstOnly", "secondOnly"), names, strict=True):
+                result[key] = generate(select_adapters(adapted, [name]), tokenizer, ids, stop)
     return result

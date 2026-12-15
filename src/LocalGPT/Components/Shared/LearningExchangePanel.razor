@@ -166,7 +166,7 @@
                 <h4>Compare @source.Format.ToUpperInvariant() adapters locally</h4>
                 @if (source.Format == "peft")
                 {
-                    <p>Use an unquantized Qwen2 checkpoint with one model.safetensors file and up to one billion weights. Test each adapter alone before combining them. A pair can perform worse on individual tasks.</p>
+                    <p>Use an unquantized Qwen2 checkpoint with one model.safetensors file and up to one billion weights.</p>
                 }
                 else
                 {
@@ -203,7 +203,11 @@
                     </ol>
                     <p>Checkpoint SHA-256 <code>@reviewed.Checkpoint</code></p>
                     <p>@reviewed.TokenCount prompt tokens · <code>@reviewed.TokenSignature</code></p>
-                    <DxCheckBox @bind-Checked="trialConsent" Enabled="@(!busy)">I approve one comparison with this prompt and the listed adapters.</DxCheckBox>
+                    <DxCheckBox @bind-Checked="trialConsent" Enabled="@(!busy)">
+                        @(reviewed.Second is null
+                            ? "I approve two answers to this prompt, from the base model and with the selected adapter."
+                            : "I approve four answers to this prompt, from the base model, each adapter alone and both together.")
+                    </DxCheckBox>
                     <DxButton Text="Compare once" Click="@(() => RunTrialAsync(true))" Enabled="@(!busy && trialConsent)" />
                 }
                 @if (trialCancellation is not null)
@@ -214,8 +218,19 @@
                 {
                     <h5>Base model</h5>
                     <p>@(answers.Original.Length == 0 ? "(No text)" : answers.Original)</p>
-                    <h5>@(secondPackage is null ? "With selected adapter" : "With both adapters")</h5>
+                    @if (answers is { FirstOnly: { } firstAnswer, SecondOnly: { } secondAnswer })
+                    {
+                        <h5>First adapter only · <code>@(item.Id[..12])</code></h5>
+                        <p>@(firstAnswer.Length == 0 ? "(No text)" : firstAnswer)</p>
+                        <h5>Second adapter only · <code>@(secondPackage?[..12])</code></h5>
+                        <p>@(secondAnswer.Length == 0 ? "(No text)" : secondAnswer)</p>
+                    }
+                    <h5>@(answers.SecondOnly is null ? "With selected adapter" : "With both adapters")</h5>
                     <p>@(answers.WithAdapter.Length == 0 ? "(No text)" : answers.WithAdapter)</p>
+                    @if (answers.SecondOnly is not null)
+                    {
+                        <p>Check all four answers against the expected result. Combining adapters can lose a correct answer.</p>
+                    }
                 }
             }
             @if (item.Action == PackageAction.Export && source.Format == "sd-unet")

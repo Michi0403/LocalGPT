@@ -124,7 +124,7 @@ def trial(request):
                                              tokenize=True, add_generation_prompt=True, return_dict=False))
     require(0 < len(ids) <= 512 and len(ids) + 32 <= config.get("max_position_embeddings", 4096))
     selection = [[layer["id"], layer["settings"]] for layer in layers]
-    identity = [request["installation"], selection, source["checkpoint"], ids, sorted(tokenizer.eos_token_ids),
+    identity = ["mlx-qwen2-cpu-v2", request["installation"], selection, source["checkpoint"], ids, sorted(tokenizer.eos_token_ids),
                 [version(name) for name in ("mlx", "mlx-lm", "transformers", "tokenizers", "jinja2")]]
     digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest().upper()
     result = dict(signature=digest, count=len(ids))
@@ -133,6 +133,14 @@ def trial(request):
         model, _ = load_model(base, trust_remote_code=False)
         model.eval()
         result["original"] = generate(model, tokenizer, ids, mx)
+        if len(layers) == 2:
+            # MLX replaces the base projections with LoRA wrappers. Restore the original
+            # modules between selections without copying or reloading the checkpoint.
+            original = model.leaf_modules()
+            for key, layer in zip(("firstOnly", "secondOnly"), layers, strict=True):
+                apply_adapters(model, [layer], mx)
+                result[key] = generate(model, tokenizer, ids, mx)
+                model.update_modules(original)
         apply_adapters(model, layers, mx)
         result["withAdapter"] = generate(model, tokenizer, ids, mx)
     return result

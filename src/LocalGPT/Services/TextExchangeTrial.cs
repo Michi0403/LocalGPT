@@ -32,9 +32,16 @@ public class TextExchangeTrial(LearningExchange library, ILocalAiRuntimeService 
     }
 
     /// <summary>Plain text from the base and from the same model with the reviewed selection.</summary>
-    public sealed record Comparison(string Original, string WithAdapter);
+    public sealed record Comparison(string Original, string WithAdapter)
+    {
+        /// <summary>First adapter in isolation, available for a pair.</summary>
+        public string? FirstOnly { get; init; }
+        /// <summary>Second adapter in isolation, available for a pair.</summary>
+        public string? SecondOnly { get; init; }
+    }
 
-    private sealed record Receipt(string Signature, int Count, string? Original, string? WithAdapter);
+    private sealed record Receipt(string Signature, int Count, string? Original, string? WithAdapter,
+        string? FirstOnly, string? SecondOnly);
     private readonly JsonSerializerOptions json = new(JsonSerializerDefaults.Web)
     {
         AllowDuplicateProperties = false, PropertyNameCaseInsensitive = false,
@@ -125,10 +132,17 @@ public class TextExchangeTrial(LearningExchange library, ILocalAiRuntimeService 
             {
                 Format = format, First = first, Second = second
             };
-            if (reviewed is null && result is { Original: null, WithAdapter: null }) return (current, null);
-            if (reviewed != current || result is not { Original.Length: <= 512, WithAdapter.Length: <= 512 })
+            if (reviewed is null && result is { Original: null, WithAdapter: null, FirstOnly: null, SecondOnly: null })
+                return (current, null);
+            var validSingles = second is null
+                ? result is { FirstOnly: null, SecondOnly: null }
+                : result is { FirstOnly.Length: <= 512, SecondOnly.Length: <= 512 };
+            if (reviewed != current || !validSingles || result is not { Original.Length: <= 512, WithAdapter.Length: <= 512 })
                 throw new InvalidDataException("Review the changed tokenizer or adapter selection.");
-            return (current, new Comparison(result.Original, result.WithAdapter));
+            return (current, new Comparison(result.Original, result.WithAdapter)
+            {
+                FirstOnly = result.FirstOnly, SecondOnly = result.SecondOnly
+            });
         }
     }
 }

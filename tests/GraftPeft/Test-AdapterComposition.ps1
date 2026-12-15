@@ -243,6 +243,8 @@ def run(root):
         matches = (values.argmax(-1) == ANSWERS).reshape(2, len(PROBE)).sum(1).tolist()
         scores.append(f"{name}={matches[0]}/{matches[1]}")
     expected_answers = {"base": answer(base_model(base), tokenizer), "pair": answer(model, tokenizer)}
+    select(["second"])
+    expected_answers["second"] = answer(model, tokenizer)
     select(["first"])
     expected_answers["first"] = answer(model, tokenizer)
     model.delete_adapter("second")

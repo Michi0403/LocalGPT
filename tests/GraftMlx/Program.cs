@@ -286,18 +286,21 @@ async Task CheckTrialAsync()
     Set("trialConsent", true);
     await Invoke("RunTrialAsync", true);
     var displayed = (MlxExchangeTrial.Comparison?)Read("comparison");
-    Check(displayed is not null && Read("trialReview") is null && !(bool)Read("trialConsent")!, "one-shot panel consent");
+    Check(displayed is { FirstOnly: null, SecondOnly: null } && Read("trialReview") is null &&
+        !(bool)Read("trialConsent")!, "single comparison shape and one-shot panel consent");
     await Invoke("ChangeModelAsync");
     Check(Read("comparison") is null && (string)Read("trialPrompt")! == "", "model change retained private text");
     Console.WriteLine("PASS compiled panel review, cancellation, confirmation, consent reset and clearing on model change.");
 
     // Fixed ascending digit sequences. Compare exact decoded text, without trimming or logging outputs.
     var probes = new[] { (input, "4"), ("345", "6"), ("567", "8") };
+    var firstAnswers = new Dictionary<string, TextExchangeTrial.Comparison>();
     int original = 0, adapted = 0, changed = 0;
     foreach (var (question, target) in probes)
     {
         var review = question == input ? choice : await ReviewSingle(id, question);
         var pair = await trial.CompareAsync(review, question, true);
+        firstAnswers.Add(question, pair);
         if (question == input)
             Check(pair == displayed, "fresh process replay");
         if (pair.Original == target) original++;
@@ -403,34 +406,45 @@ async Task CheckTrialAsync()
     Set("trialConsent", true);
     await Invoke("RunTrialAsync", true);
     var together = (MlxExchangeTrial.Comparison?)Read("comparison");
-    Check(together is not null && together.Original == displayed!.Original && !(bool)Read("trialConsent")! &&
+    if (together is not { FirstOnly: not null, SecondOnly: not null })
+        throw new InvalidOperationException("Missing individual answers for the pair.");
+    Check(together.Original == displayed!.Original && together.FirstOnly == displayed.WithAdapter && !(bool)Read("trialConsent")! &&
         Read("trialReview") is null, "paired panel result or one-shot approval");
     if (peft)
     {
         var expected = JsonNode.Parse(File.ReadAllText(Path.Combine(scratch, "answers.json")))!;
         string Digest(string value) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
         Check(Digest(displayed!.Original) == (string?)expected["base"] &&
-            Digest(displayed.WithAdapter) == (string?)expected["first"] &&
-            Digest(together!.WithAdapter) == (string?)expected["pair"], "independent full-prefix reference");
-        Console.WriteLine("PASS base, first and paired answers matched independent CPU generation.");
+            Digest(together.FirstOnly) == (string?)expected["first"] &&
+            Digest(together.SecondOnly) == (string?)expected["second"] &&
+            Digest(together.WithAdapter) == (string?)expected["pair"], "independent full-prefix reference");
+        Console.WriteLine("PASS base, both individual answers and pair matched independent CPU generation.");
     }
     SelectSecond(null);
     await Invoke("RunTrialAsync", false);
     Set("trialConsent", true);
     await Invoke("RunTrialAsync", true);
     Check((MlxExchangeTrial.Comparison?)Read("comparison") == displayed, "single rollback after pair");
-    Check(await trial.CompareAsync(reverse, input, true) == together, "reversed compatible pair");
+    var reversed = together with { FirstOnly = together.SecondOnly, SecondOnly = together.FirstOnly };
+    Check(await trial.CompareAsync(reverse, input, true) == reversed, "reversed compatible pair");
     Check(await trial.CompareAsync(reviewedPair, input, true) == together, "pair reapplication");
     var pairCorrect = 0;
+    var secondCorrect = 0;
     var differentFromBase = 0;
     foreach (var (question, target) in probes)
     {
-        var resultPair = question == input ? together! : await trial.CompareAsync(
+        var resultPair = question == input ? together : await trial.CompareAsync(
             await ReviewPair(id, other, question), question, true);
+        var single = await trial.CompareAsync(await ReviewSingle(other, question), question, true);
+        Check(resultPair.Original == firstAnswers[question].Original && resultPair.Original == single.Original &&
+            resultPair.FirstOnly == firstAnswers[question].WithAdapter && resultPair.SecondOnly == single.WithAdapter,
+            "individual answers differed from isolated comparison");
+        if (resultPair.SecondOnly == target) secondCorrect++;
         if (resultPair.WithAdapter == target) pairCorrect++;
         if (resultPair.Original != resultPair.WithAdapter) differentFromBase++;
     }
-    Console.WriteLine($"PASS paired regression probes, exact {pairCorrect}/3, changed from base {differentFromBase}/3.");
+    Console.WriteLine($"PASS isolated answers reproduced. Exact base {original}/3, first {adapted}/3, " +
+        $"second {secondCorrect}/3, pair {pairCorrect}/3, pair changed from base {differentFromBase}/3.");
     SelectSecond(other);
     await Invoke("ChangeModelAsync");
     Check(Read("secondPackage") is null && (string)Read("trialPrompt")! == "", "model change retained the pair");

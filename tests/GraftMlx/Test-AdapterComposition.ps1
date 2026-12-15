@@ -28,6 +28,7 @@ from mlx.utils import tree_flatten
 from mlx_lm.tuner.utils import linear_to_lora_layers, load_adapters
 from mlx_lm.utils import load_model
 import numpy as np
+from transformers import Qwen2Tokenizer
 
 if not __debug__:
     raise RuntimeError("Run the verification with assertions enabled.")
@@ -104,7 +105,7 @@ def combined(order):
     return scores(model)
 
 
-def dense(layers):
+def dense_model(layers):
     # Independent reference, materialized only for the tiny synthetic model in memory.
     model = fresh()
     original = dict(tree_flatten(model.parameters()))
@@ -122,7 +123,20 @@ def dense(layers):
         updates.append((name, mx.array(weight.astype(np.float32))))
     assert len(updates) == 7
     model.load_weights(updates, strict=False)
-    return scores(model)
+    return model
+
+
+def answer(model, tokenizer):
+    # Explicit fixture tokens for the panel prompt. Recompute the full prefix without a cache.
+    tokens = [2, 7, 8, 9, 1, 3]
+    for _ in range(32):
+        logits = model(mx.array([tokens]))[0, -1]
+        assert mx.all(mx.isfinite(logits)).item()
+        token = mx.argmax(logits).item()
+        if token == 1:
+            break
+        tokens.append(token)
+    return tokenizer.decode(tokens[6:], skip_special_tokens=True)
 
 
 first, first_id, second, second_id, worker_path = sys.argv[1:]
@@ -133,12 +147,13 @@ layers = [(mx.load(str(path / FILES[1])), scale) for path, scale in [(a, 2), (b,
 plain = scores(fresh())
 single = [scores(load_adapters(fresh(), str(path))) for path in (a, b)]
 both = combined(layers)
-reference = dense(layers)
-comparisons = [(single[i], dense([layers[i]])) for i in range(2)] + [(both, reference), (combined(layers[::-1]), reference)]
+reference = scores(dense_model(layers))
+comparisons = [(single[i], scores(dense_model([layers[i]]))) for i in range(2)]
+comparisons += [(both, reference), (combined(layers[::-1]), reference)]
 spec = importlib.util.spec_from_file_location("mlx_trial", worker_path)
 worker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(worker)
-sources = [dict(folder=str(path), settings=json.loads(read(path / FILES[0])), files=inventory(path, FILES))
+sources = [dict(id=path.name, folder=str(path), settings=json.loads(read(path / FILES[0])), files=inventory(path, FILES))
            for path in (a, b)]
 config = json.loads(read(base / "config.json"))
 for group, expected in [([sources[0]], single[0]), ([sources[1]], single[1]),
@@ -148,6 +163,18 @@ for group, expected in [([sources[0]], single[0]), ([sources[1]], single[1]),
     model = fresh()
     worker.apply_adapters(model, group, mx)
     comparisons.append((scores(model), expected))
+
+tokenizer = Qwen2Tokenizer.from_pretrained(str(base), local_files_only=True)
+request = dict(installation="recipient-only", source=dict(basePath=str(base), checkpoint=checkpoint, layers=sources),
+               prompt="123", expected=None)
+review = worker.trial(request)
+assert set(review) == {"signature", "count"} and review["count"] == 6
+result = worker.trial(dict(request, expected=review["signature"], count=review["count"]))
+assert result == dict(review, original=answer(fresh(), tokenizer),
+                      firstOnly=answer(dense_model([layers[0]]), tokenizer),
+                      secondOnly=answer(dense_model([layers[1]]), tokenizer),
+                      withAdapter=answer(dense_model(layers), tokenizer))
+print("PASS all four MLX answers matched independent full-prefix generation with dense weights.")
 
 
 def refuse(group, model_config):
