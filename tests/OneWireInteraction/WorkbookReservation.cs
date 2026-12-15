@@ -108,6 +108,27 @@ internal sealed partial class WorkbookGoalRecovery
             "replay changed the reservation or admitted a conflicting approval");
 
         var goals = reopened.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+        var inspect = fresh["localgpt.nuts.inspect"];
+        async Task<JsonElement> Schedule(string expected)
+        {
+            var report = await inspect.InvokeAsync(new DxAiFunctionInvocationRequest
+            {
+                RequestedBy = "Workbook QA", Parameters = JsonSerializer.SerializeToElement(
+                    new { scope = check.Scope, trialId = id, page = 0 }, JsonSerializerOptions.Web)
+            }, token);
+            Require(report.Succeeded, "inspection could not reopen a reserved workbook trial");
+            var page = JsonSerializer.SerializeToElement(report.Value);
+            Require(page.GetProperty("Finding").GetString() == expected && !page.GetProperty("CanDispatch").GetBoolean() &&
+                !page.GetProperty("CanActivate").GetBoolean() && page.GetProperty("Slots").GetArrayLength() ==
+                    (expected == "ScheduleVerified" ? 50 : 0), "unexpected workbook schedule status or unsafe permissions");
+            return page;
+        }
+        var verified = await Schedule("ScheduleVerified");
+        db.CouncilLearningEvidence.Add(late);
+        await db.SaveChangesAsync(token);
+        await Schedule("PreviousObservation");
+        db.CouncilLearningEvidence.Remove(late);
+        await db.SaveChangesAsync(token);
         var movement = first with { Id = "other", PromptSha256 = new string('F', 64) };
         Require((await goals.CheckWorkbookAsync(check, token)).Finding == "ReservedFamily" &&
             (await goals.CheckWorkbookAsync(check with { Comparison = null, Families = [movement] }, token)).Finding == "MovementOverlap",
@@ -130,6 +151,7 @@ internal sealed partial class WorkbookGoalRecovery
         var originalMovement = evidence.RelatedSourceSha256;
         evidence.RelatedSourceSha256 = first.MovementsSha256!;
         await db.SaveChangesAsync(token);
+        await Schedule("StaleProvenance");
         Require(!await Dataset(false, dataset.ToArray()) && !await Dataset(true, dataset.ToArray()),
             "reserved movement entered training under another family");
         evidence.RelatedSourceSha256 = originalMovement;
@@ -160,7 +182,9 @@ internal sealed partial class WorkbookGoalRecovery
         Require(await db.NutsNeuralRecords.CountAsync(token) == count + 4 &&
             !await db.NutsNeuralRecords.AnyAsync(x => x.Kind == "decision" || x.Kind == "trial", token) &&
             (await fresh[name].InvokeAsync(approval, token)).Succeeded, "reservation duplicated work or changed policy state");
+        Require(JsonElement.DeepEquals(verified, await Schedule("ScheduleVerified")), "rechecking a restored schedule changed its slots");
         Console.WriteLine("Passed workbook reservation confirmation, late exposure, replay, tampering and training isolation.");
         await CheckPreparedWorkbookFileAsync(services, db, handler, check, token);
+        await VerifyWorkbookScheduleAsync(services, db, check.Scope, false, token);
     }
 }

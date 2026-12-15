@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Reopening the reserved schedule
+
+The [schedule checks](VALIDATION-20261215-WORKBOOK-SCHEDULE.md) recovered all 459 planned positions across ten pages after a process restart in each of four isolated profiles. The workbench rechecks the approved contract and returns no slots after a late exposure or a change to training evidence. No assignment, delivery or policy action is implied.
+
+Next bind approved execution to the exact served role, policy and budget before counting any terminal receiver outcome. Keep monitoring the installed assessment. In parallel, refresh the public gallery from the released 8.8.2 design and extend the guided .NET Docs example with a measured answer, refusal handling and bounded ACORN and NUTS improvement.
+
 ## December 15 · Keeping large reservations within the approval limit
 
 The [large workbook fixture](VALIDATION-20261215-DEFERRED-REFERENCES.md) reproduced a review card with no queued action. A request over the existing 64,000-character limit now fails before creating a card. Four isolated profiles verified that a 251-family plan could use the original prepared array by digest. A new service scope recovered the committed receipt after the test file was archived.

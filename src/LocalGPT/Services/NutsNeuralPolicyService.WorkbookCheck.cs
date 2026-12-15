@@ -18,7 +18,7 @@ public sealed partial class NutsNeuralPolicyService
 
     private async Task<NutsWorkbookReport> ScreenWorkbookAsync(LocalGptMemoryDbContext db, NutsWorkbookCheck request,
         Func<Guid, CancellationToken, Task<WorkbookObservation?>>? observe, NutsWorkbookReservationRequest? reviewed,
-        CancellationToken token)
+        CancellationToken token, IEnumerable<NutsWorkbookFamily>? otherReservations = null)
     {
         token.ThrowIfCancellationRequested();
         if (request?.Scope is not { EvaluatorRevision: "1" } scope || !IsWorkbookProposal(scope) ||
@@ -92,7 +92,7 @@ public sealed partial class NutsNeuralPolicyService
         }
 
         // Exclude only the inspected run from ordinary observations. Training and reserved tasks always count.
-        if (await WorkbookOverlapAsync(db, labels, prompts, movements, observation, key, token)
+        if (await WorkbookOverlapAsync(db, labels, prompts, movements, observation, key, otherReservations, token)
             .ConfigureAwait(false) is { } overlap)
             return Finding(overlap);
 
@@ -153,13 +153,13 @@ public sealed partial class NutsNeuralPolicyService
 
     private async Task<string?> WorkbookOverlapAsync(LocalGptMemoryDbContext db, HashSet<string> labels,
         HashSet<string> prompts, HashSet<string> movements, WorkbookObservation? observation, string authorScope,
-        CancellationToken token)
+        IEnumerable<NutsWorkbookFamily>? otherReservations, CancellationToken token)
     {
         var observedRun = observation?.Delivery?.CouncilRunId;
         bool Known(string label, string prompt) => labels.Contains(new NutsTaskText(label).Normalized) || prompts.Contains(prompt);
         try
         {
-            foreach (var family in ReservedWorkbookFamilies(db, token))
+            foreach (var family in otherReservations ?? ReservedWorkbookFamilies(db, token))
             {
                 if (Known(family.Id, family.PromptSha256)) return "ReservedFamily";
                 if (family.MovementsSha256 is { } facts && movements.Contains(facts)) return "MovementOverlap";

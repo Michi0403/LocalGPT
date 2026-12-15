@@ -69,7 +69,8 @@ if (args.Length == 0 || args is ["--passages" or "--passages-github"])
 var workbookAudit = args is ["--paired-workbook-audit", _, _, "memory" or "no-memory", "balance-match" or "balance-revise"];
 var pairedWorkbook = workbookAudit || args is ["--paired-workbook-goal", _, _, "memory" or "no-memory"] or
     ["--paired-workbook-goal", _, _, "memory" or "no-memory", "encoded-override" or "balance-match" or "balance-revise"];
-var workbookRecoveryOnly = pairedWorkbook || args is ["--workbook-goal-recovery", _];
+var inspectSchedule = args is ["--inspect-stock-schedule", _];
+var workbookRecoveryOnly = pairedWorkbook || inspectSchedule || args is ["--workbook-goal-recovery", _];
 var guestRevision = args is ["--guest-revision" or "--guest-revision-replay", _];
 var planningOutcome = args is ["--planning-outcome", _];
 var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-trial-decline" or "--draft-trial-declined"
@@ -87,6 +88,12 @@ if (!UnderProfile(root, profileRoot))
     throw new InvalidOperationException("The operating system did not select the disposable test profile.");
 
 await using var app = LocalGPT.Program.BuildWebApp([]);
+if (inspectSchedule)
+{
+    await new WorkbookGoalRecovery().ReopenWorkbookScheduleAsync(app.Services, root);
+    await CheckFinalLogAsync(app.Services);
+    return 0;
+}
 if (passageFixture)
 {
     await new LearnBasePassages().RunAsync(app.Services, root, args[0] == "--passages-github");

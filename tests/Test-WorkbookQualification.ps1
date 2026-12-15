@@ -57,6 +57,9 @@ foreach ($mode in @('memory', 'no-memory')) {
             Copy-Item -LiteralPath (Join-Path $scratch 'review-families.json') -Destination $profile
         }
         Invoke-WorkbookFixture $profile $sender @('--paired-workbook-audit', $profile, $native, $mode, $variant)
+        if ($IncludeStockReferences) {
+            Invoke-WorkbookFixture $profile $sender @('--inspect-stock-schedule', $profile)
+        }
     }
 }
 Write-Output "Passed four workbook qualification profiles in $scratch."

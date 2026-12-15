@@ -409,6 +409,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         }
         if (trialId.HasValue)
         {
+            if (scope.Evaluator == CouncilLearningCandidateService.WorkbookBalanceEvaluator)
+                return await InspectWorkbookScheduleAsync(db, scope, trialId.Value, page, token).ConfigureAwait(false);
             var trialRecord = await db.NutsNeuralRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Scope == key &&
                 x.Key == "trial:" + trialId.Value, token).ConfigureAwait(false);
             if (trialRecord == null) throw new InvalidOperationException("The selected trial does not exist in this scope.");
