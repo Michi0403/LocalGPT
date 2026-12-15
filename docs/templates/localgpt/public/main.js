@@ -802,14 +802,27 @@ function scheduleKawaiiTearPaint(immediate = false) {
   });
 }
 
-function playKawaiiScratchSound(dragging = false) {
+async function prepareKawaiiScratchSound() {
   try {
     if (prefersReducedMotion()) return;
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
-    kawaiiScratchAudio ||= new Audio();
-    if (kawaiiScratchAudio.state === 'suspended') void kawaiiScratchAudio.resume();
+    if (!kawaiiScratchAudio || kawaiiScratchAudio.state === 'closed') kawaiiScratchAudio = new Audio();
     const ctx = kawaiiScratchAudio;
+    // Resume inside the gesture, including after WebKit interrupts a background tab.
+    // Drop blocked sounds instead of queuing an entire drag for the next successful tap.
+    if (ctx.state !== 'running')
+      await Promise.race([ctx.resume(), new Promise(resolve => setTimeout(resolve, 180))]);
+    if (ctx.state === 'running') return ctx;
+  } catch (error) {
+    if (error?.name !== 'NotAllowedError') reportDocumentationError('prepareKawaiiScratchSound', error);
+  }
+}
+
+async function playKawaiiScratchSound(dragging = false) {
+  try {
+    const ctx = await prepareKawaiiScratchSound();
+    if (!ctx || document.hidden) return;
     const length = .085 + Math.random() * (dragging ? .065 : .045);
     const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * length), ctx.sampleRate);
     const samples = buffer.getChannelData(0);
@@ -868,6 +881,7 @@ function installKawaiiTouchScratchToggle() {
     control.setAttribute('aria-pressed', String(enabled));
     control.setAttribute('aria-label', enabled ? 'Return to normal scrolling' : 'Enable cat scratching with your finger');
     control.textContent = enabled ? '↕ Scroll' : '🐾 Scratch';
+    if (enabled) void prepareKawaiiScratchSound();
     if (!enabled) {
       if (kawaiiTearSession) kawaiiTearSession.active = null;
       removeKawaiiTouchPaw();
@@ -995,8 +1009,9 @@ export default {
   start: startKawaiiDocumentation
 };
 
-// The public product pages share the artwork and geometry without the DocFX navigation or theme manager.
-export { createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline, kawaiiTearDefinitions, kawaiiTearMarks };
+// The public product pages share the paw, tears and sound without the DocFX navigation or theme manager.
+export { createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearOutline, kawaiiTearDefinitions, kawaiiTearMarks,
+  prepareKawaiiScratchSound, playKawaiiScratchSound };
 
 if (!document.documentElement.hasAttribute("data-product-site")) {
   if (document.readyState === "loading") {

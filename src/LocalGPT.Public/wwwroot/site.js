@@ -110,7 +110,8 @@ else {
     effects.title = 'Animation unavailable';
 }
 
-function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearDefinitions, kawaiiTearMarks}) {
+function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearDefinitions, kawaiiTearMarks,
+    prepareKawaiiScratchSound, playKawaiiScratchSound}) {
     createKawaiiSky();
     const overlay = document.createElement('div');
     overlay.className = 'paw-overlay';
@@ -224,8 +225,16 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         const enabled = table.classList.toggle('finger-scratch');
         touch.setAttribute('aria-pressed', String(enabled));
         touch.textContent = enabled ? 'Return to scrolling' : 'Free scratching';
+        if (enabled && root.dataset.effects === 'on') void prepareKawaiiScratchSound();
     });
     const cell = target => target?.closest('#scores tbody td, #scores tbody th');
+    function sound(stroke) {
+        if (root.dataset.effects !== 'on' || document.hidden) return;
+        const now = performance.now();
+        if (now - stroke.lastSound < 230) return;
+        void playKawaiiScratchSound(stroke.points.length > 1);
+        stroke.lastSound = now;
+    }
     function paint(stroke) {
         const claws = [0, 1, 2].map(i => kawaiiTearGeometry(stroke.points, i));
         stroke.svg.innerHTML = kawaiiTearMarks(claws);
@@ -237,6 +246,8 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         if (Math.hypot(event.clientX - x, event.clientY - y) < 5) return;
         points.push({x:event.clientX, y:event.clientY});
         if (points.length > 200) points.splice(1,1);
+        // A normal touch may still become a pan. Wait for pointerup unless scrolling is explicitly disabled.
+        if (event.pointerType !== 'touch' || drawing.freehand) sound(drawing);
         if (drawing.frame) return;
         const stroke = drawing;
         stroke.frame = requestAnimationFrame(() => {
@@ -262,11 +273,15 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         cancelStroke();
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('class','scratch');
-        drawing = {id:event.pointerId, start, svg, frame:0,
+        drawing = {id:event.pointerId, start, svg, frame:0, lastSound:-Infinity,
+            freehand: Boolean(start && table?.classList.contains('finger-scratch')),
             points:[{x:event.clientX, y:event.clientY}]};
         if (overlay.childElementCount >= 10) overlay.querySelector('.scratch')?.remove();
         overlay.append(svg);
-        if (!start && event.pointerType !== 'touch') paint(drawing);
+        if (!start && event.pointerType !== 'touch') {
+            paint(drawing);
+            sound(drawing);
+        }
     }, {passive:false});
     document.addEventListener('pointermove', event => {
         follow(event);
@@ -285,6 +300,7 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
             stroke.svg.remove();
             return;
         }
+        if (stroke.lastSound === -Infinity) sound(stroke);
         paint(stroke);
         stroke.svg.classList.add('finished');
         setTimeout(() => stroke.svg.remove(), 5200);

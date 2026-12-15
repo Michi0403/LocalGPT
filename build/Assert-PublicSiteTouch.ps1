@@ -24,6 +24,16 @@ async function check(port, engine) {
         page.setDefaultTimeout(7500);
         await page.addInitScript(() => {
             window.starts = 0;
+            window.tears = [];
+            const start = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function(...args) {
+                const samples = this.buffer.getChannelData(0);
+                const tear = {duration:this.buffer.duration, state:this.context.state, ended:false,
+                    energy:samples.reduce((sum,n)=>sum+n*n,0)/samples.length};
+                window.tears.push(tear);
+                this.addEventListener('ended', () => tear.ended = true, {once:true});
+                return start.apply(this,args);
+            };
             const play = HTMLMediaElement.prototype.play;
             HTMLMediaElement.prototype.play = function() {
                 if (this instanceof HTMLAudioElement) {
@@ -41,17 +51,20 @@ async function check(port, engine) {
         const button = page.locator('#scores tbody tr').first().locator('td button').first();
         const name = page.locator('#scores tbody tr').first().locator('th');
         const align = async () => grid.evaluate(g=>g.scrollIntoView({block:'center',behavior:'instant'}));
+        const sounds = () => page.evaluate(()=>window.tears.length);
         await align();
+        assert.equal(await sounds(),0);
         // Chromium supplies trusted multi-point touch input. Exercise the browser's
         // actual gesture negotiation and pointer cancellation, not scripted DOM events.
         if (engine === 'edge') {
             const input = await page.context().newCDPSession(page);
-            async function swipe(x,y,dx,dy) {
+            async function swipe(x,y,dx,dy,slow=false) {
                 for (let i=0; i<=12; i++) {
                     await input.send('Input.dispatchTouchEvent',{
                         type:i===0?'touchStart':'touchMove',
                         touchPoints:[{x:x+dx*i/12,y:y+dy*i/12,id:1}]
                     });
+                    if (slow && (i === 4 || i === 8)) await page.waitForTimeout(260);
                 }
                 await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
             }
@@ -60,6 +73,7 @@ async function check(port, engine) {
             await swipe(rect.x+15,rect.y+18,100,0);
             await page.locator('.scratch.finished').waitFor();
             assert.ok(await page.locator('.scratch.finished').evaluate(s=>s.getBBox().width>80));
+            assert.equal(await sounds(),1);
             await panel.waitFor();
             await page.locator('#peanut-close').tap();
             await swipe(rect.x+30,r.y+r.height-56,0,-94);
@@ -70,15 +84,20 @@ async function check(port, engine) {
             await swipe(r.x+r.width-24,r.y+r.height-58,-98,0);
             await page.waitForFunction(()=>document.querySelector('#scores').parentElement.scrollLeft>20);
             assert.equal(await panel.isVisible(),false);
+            assert.equal(await sounds(),1, 'Scrolling must not play the scratch sound');
             await page.waitForTimeout(500);
             await grid.evaluate(g=>g.scrollTo(0,0));
             await page.locator('#touch-scratch').tap();
             await align();
             const score = await button.boundingBox();
-            await swipe(score.x+8,score.y+12,56,85);
+            await swipe(score.x+8,score.y+12,56,85,true);
             await panel.waitFor();
             assert.ok(await page.locator('.scratch.finished').last().evaluate(s=>s.getBBox().height>70));
             assert.equal(await grid.evaluate(g=>g.scrollTop),0);
+            const dragged = await sounds();
+            assert.ok(dragged >= 4, 'Free scratching should repeat the sound while the finger moves');
+            await page.waitForTimeout(310);
+            assert.equal(await sounds(),dragged,'Sound should stop on release');
             await page.locator('#peanut-close').tap();
             await page.locator('#touch-scratch').tap();
             await align();
@@ -86,6 +105,7 @@ async function check(port, engine) {
             console.log('Passed freehand score drag, default name drag and vertical scroll cancellation.');
         }
         const initial = await page.evaluate(()=>window.starts);
+        const beforeTap = await sounds();
         await button.tap();
         await panel.waitFor();
         await page.locator('#peanut-tip .spoken').first().waitFor();
@@ -96,6 +116,12 @@ async function check(port, engine) {
         const words = await page.locator('#peanut-tip span').count();
         assert.equal(await page.evaluate(()=>window.starts),initial+1);
         await page.waitForFunction(()=>window.player && !window.player.paused && window.player.currentTime > .1);
+        await page.waitForFunction(n=>window.tears.length>n && window.tears.at(-1).ended, beforeTap);
+        assert.equal(await sounds(),beforeTap+1);
+        const tear = await page.evaluate(()=>window.tears.at(-1));
+        assert.equal(tear.state,'running');
+        assert.ok(tear.duration >= .084 && tear.duration <= .131 && tear.energy > .05);
+        console.log(engine,'paper scratch played alongside voice',tear);
         const pulses = await page.evaluate(async () => {
             const response = await fetch(window.player.src);
             const bytes = new DataView(await response.arrayBuffer());
@@ -155,6 +181,21 @@ async function check(port, engine) {
         await paw.waitFor({state:'hidden'});
         await page.locator('#paw').tap();
         await paw.waitFor();
+        await page.locator('#effects').tap();
+        assert.equal(await page.locator('html').getAttribute('data-effects'),'off');
+        const muted = await sounds();
+        await button.tap();
+        await panel.waitFor();
+        await page.waitForTimeout(300);
+        assert.equal(await sounds(),muted,'Muted effects must stay silent');
+        await page.locator('#peanut-close').tap();
+        await page.locator('#effects').tap();
+        await page.emulateMedia({reducedMotion:'reduce'});
+        await page.waitForFunction(()=>document.documentElement.dataset.effects==='off');
+        await button.tap();
+        await panel.waitFor();
+        await page.waitForTimeout(300);
+        assert.equal(await sounds(),muted,'Reduced motion must stay silent');
         assert.deepEqual(errors,[]);
         console.log(engine,'passed touch paw, score, model, voice, scrolling, fade, replay, mute and opt-out');
     } finally { await browser.close(); }
