@@ -158,6 +158,8 @@ async function check(port, engine) {
         await name.tap();
         await panel.waitFor();
         await page.waitForFunction(n=>window.starts>n,initial+1);
+        // Exercise replay while audio is playing, after WebKit has begun decoding the clip.
+        await page.waitForFunction(()=>!window.player.paused && window.player.currentTime > .1);
         const previous = await page.evaluate(()=>window.starts);
         await page.locator('#peanut-replay').tap();
         await page.waitForFunction(n=>window.starts>n,previous);
@@ -196,6 +198,37 @@ async function check(port, engine) {
         await panel.waitFor();
         await page.waitForTimeout(300);
         assert.equal(await sounds(),muted,'Reduced motion must stay silent');
+        await page.locator('#peanut-close').tap();
+
+        // Both archived tags are fixed members of the public roster, including in the offline snapshot.
+        const search = page.locator('#find-model');
+        await search.fill('codex-nuts-gguf-base:all57');
+        const rows = page.locator('#scores tbody tr');
+        assert.equal(await rows.count(),1);
+        await rows.first().locator('th button').tap();
+        const note = page.locator('#pair-info');
+        assert.equal(await rows.count(),2);
+        assert.match(await note.innerText(),/three examples.*21 weight tensors/s);
+        assert.match(await note.innerText(),/no answer to grade/i);
+        assert.match(await rows.nth(1).locator('th').innerText(),/merged LoRA/);
+        assert.equal(await panel.isVisible(),false);
+        const unknown = rows.first().locator('td button.unknown').first();
+        await unknown.tap();
+        await panel.waitFor();
+        assert.match(await page.locator('#peanut-tip').textContent(),/server error/);
+        assert.match(await page.locator('#cell-info').textContent(),/No answer to grade/);
+        await page.locator('#peanut-close').tap();
+        await note.getByRole('button',{name:/Qwen2/}).tap();
+        assert.equal(await rows.count(),2);
+        assert.match(await rows.first().locator('th').innerText(),/Qwen2.5/);
+        assert.match(await note.innerText(),/160 synthetic examples/);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+        await page.locator('#reset').tap();
+        assert.equal(await note.isVisible(),false);
+        await page.goto(origin+'/?pair=all57#models',{waitUntil:'networkidle'});
+        await note.waitFor();
+        assert.equal(await search.inputValue(),'all57');
+        assert.equal(await rows.count(),2);
         assert.deepEqual(errors,[]);
         console.log(engine,'passed touch paw, score, model, voice, scrolling, fade, replay, mute and opt-out');
     } finally { await browser.close(); }

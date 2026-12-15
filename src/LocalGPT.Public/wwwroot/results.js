@@ -6,12 +6,43 @@ function tag(name, text, style) {
     return element;
 }
 
+// Exact deployment names matter. Other tags containing "lora" or "all57" may have unrelated weights.
+const archive = {
+    query: 'all57',
+    title: 'all57 · Why are there two rows?',
+    model: 'Llama 19K',
+    explanation: 'The all57 tag links two versions of one archived Llama test model with about 19,000 parameters. The base has no adapter. The second version includes a small update called a LoRA adapter (rank 4), trained on three examples. Merging it left all 21 weight tensors unchanged.',
+    result: 'The tokenizer had only four special tokens and no ordinary words. Ollama returned a server error for both exports. Each ! means there was no answer to grade, so this test tells us nothing about a training gain.',
+    evidence: '10d3759350f592005bf65eb3a0b2db9c2e674bfa/maintenance/validation/VALIDATION-20261206-NUTS-INSTALLED.md'
+};
+const router = {
+    query: 'codex-nuts-rtx-20261210',
+    title: 'Qwen2.5 · Routing experiment',
+    model: 'Qwen2.5 0.5B Instruct',
+    explanation: 'The base is Qwen2.5 0.5B Instruct without an adapter. The second version includes a LoRA adapter trained on 160 synthetic examples of choosing where to send a request. Both exports use the same Q4_K_M quantization.',
+    result: 'These models returned answers. Compare the same role across the two rows. A first-try check describes the answer on that run and cannot by itself establish a training gain.',
+    evidence: 'v8.8.3/maintenance/validation/VALIDATION-20261210-RTX-SERVING-AND-WORKBENCH.md#rtx-training-and-artifact-verification'
+};
+const variants = new Map([
+    ['codex-nuts-gguf-base:all57', [archive, 'base · no adapter']],
+    ['codex-nuts-gguf-lora:all57', [archive, 'merged LoRA · rank 4']],
+    ['codex-nuts-rtx-20261210:base', [router, 'base · no adapter']],
+    ['codex-nuts-rtx-20261210:lora', [router, 'merged routing LoRA']]
+]);
+export function configuration(model, host) {
+    const match = host === 'RTX' && variants.get(model);
+    if (!match) return {label:model};
+    const [pair, kind] = match;
+    return {pair, label:pair.model + ' · ' + kind};
+}
+
 // Scores contain completed, correct, correct on the first attempt, and ungraded.
 // The direct runs never supply evidence for an improvement after training.
 export function grade(score, planned) {
     if (!score) return ['—', 'pending', 'Pending'];
     const [done, passed, first, unknown] = score;
     if (done < planned) return ['…', 'partial', 'In progress'];
+    if (unknown === done) return ['!', 'unknown', 'No cases could be graded'];
     if (unknown) return ['!', 'unknown', 'Includes ungraded cases'];
     if (first === planned) return ['✓', 'direct', 'All passed on first try'];
     if (passed === planned) return ['↻', 'retry', 'All passed with retries'];
@@ -77,13 +108,47 @@ export async function showResults() {
     const filters = [search, platform, capability, coverage];
     let columns, peanut;
     const sources = new WeakMap();
+    const note = tag('aside');
+    note.id = 'pair-info';
+    note.tabIndex = -1;
+    note.hidden = true;
+    table.parentElement.before(note);
+    function compareButton(pair, text) {
+        const button = tag('button', text, 'jump');
+        button.type = 'button';
+        button.setAttribute('aria-controls', 'pair-info scores');
+        button.addEventListener('click', event => {
+            event.stopPropagation();
+            search.value = pair?.query ?? '';
+            coverage.value = '';
+            render();
+            const target = pair ? note : search;
+            target.focus({preventScroll:true});
+            target.scrollIntoView({block:'center', behavior:'instant'});
+        });
+        return button;
+    }
+    function describePair(pair) {
+        note.hidden = !pair;
+        note.replaceChildren();
+        if (!pair) return;
+        const source = tag('a', 'View the original test record ↗');
+        source.href = 'https://github.com/Michi0403/LocalGPT/blob/' + pair.evidence;
+        const actions = tag('div', undefined, 'actions');
+        actions.append(compareButton(pair === archive ? router : archive, pair === archive ?
+            'Compare the working Qwen2.5 pair' : 'See the archived all57 pair'),
+            compareButton(null, 'Clear model filter'), source);
+        note.append(tag('strong', pair.title), tag('p', pair.explanation), tag('p', pair.result), actions);
+    }
     function render() {
         peanut?.dismiss();
         const query = search.value.trim().toLowerCase();
         columns = fields.filter(f => !capability.value || f.index === Number(capability.value));
         const rows = [];
         for (const {model, platform:host, scores} of models) {
-            if (!model.toLowerCase().includes(query) || (platform.value && host !== platform.value)) continue;
+            const {label, pair} = configuration(model, host);
+            if (platform.value && host !== platform.value) continue;
+            if (!model.toLowerCase().includes(query) && !label.toLowerCase().includes(query)) continue;
             let passed = 0, graded = 0, pending = false;
             for (const {index, planned} of columns) {
                 const [total, correct, , unknown] = scores[index] || [0,0,0,0];
@@ -93,9 +158,11 @@ export async function showResults() {
             }
             if ((coverage.value === 'passed' && !passed) || (coverage.value === 'graded' && !graded) ||
                 (coverage.value === 'pending' && !pending)) continue;
-            rows.push({model, host, scores, passed, graded});
+            rows.push({model, host, scores, passed, graded, pending, label, pair});
         }
         rows.sort((a,b) => b.passed - a.passed || b.graded - a.graded || a.model.localeCompare(b.model));
+        const pairShown = rows[0]?.pair;
+        describePair(pairShown && rows.every(row => row.pair === pairShown) ? pairShown : null);
         const header = tag('thead'), body = tag('tbody');
         const head = header.insertRow();
         for (const field of [{label:'Model', role:'Platform · roles passed'}, ...columns]) {
@@ -104,19 +171,26 @@ export async function showResults() {
             th.append(tag('small', field.role));
             head.append(th);
         }
-        for (const {model, host, scores, passed} of rows) {
+        for (const {model, host, scores, passed, graded, pending, label, pair} of rows) {
             const row = body.insertRow();
-            sources.set(row, {model, platform:host, scores});
-            const name = tag('th', model);
+            sources.set(row, {model, platform:host, scores, label, pair});
+            const name = tag('th', label);
             name.scope = 'row';
-            name.append(tag('small', host + ' · ' + passed + '/' + columns.length));
+            if (pair) name.append(tag('small', model));
+            const ungraded = !pending && !graded;
+            const status = ungraded ? (pair === archive ? 'Server error · ungraded' : 'Ungraded') : passed + '/' + columns.length;
+            name.append(tag('small', host + ' · ' + status, ungraded ? 'unknown' : ''));
+            if (pair && (rows.length === 1 || note.hidden))
+                name.append(compareButton(pair, pair === archive ? 'Explain all57' : 'Compare pair'));
             row.append(name);
             for (const {index, planned, description} of columns) {
                 const [symbol, style, text] = grade(scores[index], planned);
                 const [done, correct, first, unknown] = scores[index] || [0,0,0,0];
                 const control = tag('button', symbol, style);
                 control.type = 'button';
-                control.title = model + ' (' + host + ') · ' + description + ' · ' + text + '. ' +
+                const reason = pair === archive && unknown && unknown === done ?
+                    'Ollama returned a server error. No answer to grade' : text;
+                control.title = label + ' (' + host + ') · ' + description + ' · ' + reason + '. ' +
                     done + '/' + planned + ' finished, ' + first + ' first try, ' + (correct - first) +
                     ' after retry, ' + (done - correct - unknown) + ' failed, ' + unknown + ' ungraded.';
                 control.setAttribute('aria-label', control.title);
@@ -130,13 +204,18 @@ export async function showResults() {
             columns.length + (columns.length === 1 ? ' column' : ' columns') : 'No matches. Try resetting the filters.';
     }
     table.addEventListener('click', event => {
-        if (event.target.matches('button')) info.textContent = event.target.title;
+        // A wrapped model name can make the cell taller than the symbol button in WebKit.
+        const score = event.target.closest('td')?.querySelector('button');
+        if (score) info.textContent = score.title;
     });
     get('reset').addEventListener('click', () => {
         filters.forEach(input => input.value = '');
         render();
     });
     filters.forEach(input => input.addEventListener('input', render));
+    const requested = new URLSearchParams(location.search).get('pair');
+    const initial = [archive, router].find(pair => pair.query === requested);
+    if (initial) search.value = initial.query;
     render();
     get('matrix').hidden = false;
     showWorkbookComparison(models, fields.find(field => field.suite === 'workbook'));
@@ -174,7 +253,12 @@ export async function showResults() {
             const field = cell.cellIndex ? columns[cell.cellIndex - 1] : suggestedField(row, columns);
             const button = cell.parentElement.cells[columns.indexOf(field) + 1].querySelector('button');
             info.textContent = button.title;
-            peanut.show(row, field, advice(models, row, field), y, speak);
+            const score = row.scores[field.index];
+            const unavailable = row.pair === archive && score?.[3] && score[3] === score[0];
+            const message = unavailable ?
+                'The all57 test model and its merged LoRA both hit a server error. No answer could be graded. Compare the Qwen2.5 pair to see a working example.' :
+                advice(models, row, field);
+            peanut.show({...row, model:row.label}, field, message, y, speak);
         }
         // A tap generates a trusted click even on WebKit versions where click has no pointerType.
         // A real scratch may generate a second click on release. Speak only once per gesture.
@@ -216,7 +300,8 @@ function showWorkbookComparison(models, workbook) {
         const output = select.nextElementSibling;
         for (const [index, row] of choices.entries()) {
             const selected = row.platform === 'Mac' && row.model === select.dataset.model;
-            select.add(new Option(row.model + ' · ' + row.platform, index, selected, selected));
+            const {label, pair} = configuration(row.model, row.platform);
+            select.add(new Option(label + (pair ? ' · ' + row.model : '') + ' · ' + row.platform, index, selected, selected));
         }
         function showScore() {
             const [, , first, ungraded] = choices[select.value].scores[workbook.index];

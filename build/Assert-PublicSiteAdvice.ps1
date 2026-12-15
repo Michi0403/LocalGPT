@@ -23,6 +23,21 @@ for (const layer of ["bloom", "void", "rim"]) {
 }
 assert.doesNotMatch(marks, /NaN|undefined/);
 assert.match(readFileSync("site.js", "utf8"), /kawaiiTearMarks\(claws\)/);
+const grid = readFileSync("results.js").toString("base64");
+const {configuration, grade} = await import("data:text/javascript;base64," + grid);
+const base = configuration("codex-nuts-gguf-base:all57", "RTX");
+const merged = configuration("codex-nuts-gguf-lora:all57", "RTX");
+const working = configuration("codex-nuts-rtx-20261210:lora", "RTX");
+assert.equal(base.pair, merged.pair);
+assert.notEqual(base.pair, working.pair);
+assert.match(base.label, /Llama 19K.*no adapter/);
+assert.match(merged.label, /merged LoRA.*rank 4/);
+assert.match(working.label, /Qwen2.5 0.5B Instruct/);
+assert.equal(configuration("codex-nuts-gguf-base:all57", "Mac").pair, undefined);
+assert.equal(configuration("another-model:all57", "RTX").pair, undefined);
+assert.equal(grade([10,0,0,10],10)[2], "No cases could be graded");
+assert.equal(grade([10,0,0,1],10)[2], "Includes ungraded cases");
+assert.equal(grade([10,0,0,0],10)[0], "\u00d7");
 const source = readFileSync("peanut.js").toString("base64");
 const {advice, suggestedField, wordCues} = await import("data:text/javascript;base64," + source);
 const cues = wordCues("Try qwen2.5:7b, then 10/10. Ready?");
