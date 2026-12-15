@@ -55,6 +55,8 @@ A failure at any stage remains visible. The application should report the missin
 
 In LocalGPT, open **Themes** and find **Starry sky** under **Fusion Route**. The sky follows the base theme and leaves the DevExpress style layer independent. Turn it off for a plain background, or enter a six-digit color such as `#A898FF` and choose **Apply color**. **Use base color** restores automatic matching. The setting stays in this browser. Printing and forced colors hide the stars.
 
+Use **Glass effect** in the same panel to adjust the frosted background on the home cards, workbench headers, section menus and Approvals panel. Enter a percentage and press Tab. The default is **25%**. Choose **0%** for solid panels or **100%** for the strongest blur. The text, controls and approval details stay opaque. This browser remembers the setting even when the stars are off. Printing, forced colors and supported reduced-transparency preferences use solid backgrounds.
+
 The documentation theme selector supports **Light**, **Dark**, and **Auto**. The selection is stored in both browser storage and a first-party cookie named `localgpt-docs-theme`, so it persists when revisiting the GitHub Pages site or the documentation hosted by the local application. The two hosts keep their own preference because browsers isolate storage by origin.
 
 ## Next step

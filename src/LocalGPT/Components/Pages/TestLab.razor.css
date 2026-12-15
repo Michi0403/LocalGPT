@@ -39,6 +39,10 @@
     align-items: center;
 }
 
+.test-lab-actions ::deep .dxbl-btn {
+    border-radius: var(--localgpt-action-radius);
+}
+
 .test-lab-custom input {
     flex: 1 1 320px;
     min-width: 0;

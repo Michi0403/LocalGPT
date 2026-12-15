@@ -5,8 +5,10 @@
     min-width: 0;
     padding: .45rem;
     border: 1px solid var(--bs-border-color, #d7dce2);
-    border-radius: .75rem;
-    background: var(--bs-tertiary-bg, var(--bs-body-bg, #fff));
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--localgpt-surface-bg) var(--localgpt-glass-base), transparent);
+    -webkit-backdrop-filter: var(--localgpt-glass-filter);
+    backdrop-filter: var(--localgpt-glass-filter);
     box-shadow: 0 .25rem .9rem rgba(0, 0, 0, .05);
 }
 
@@ -22,7 +24,8 @@
     min-width: 0;
     padding: .55rem .65rem;
     border: 1px solid transparent;
-    border-radius: .55rem;
+    font-family: var(--localgpt-display-font);
+    border-radius: .8rem;
     color: var(--bs-body-color, #20242a);
     background: transparent;
     text-align: left;

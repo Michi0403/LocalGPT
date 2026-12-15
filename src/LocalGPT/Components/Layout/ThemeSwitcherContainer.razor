@@ -104,6 +104,18 @@
                                   Enabled="@(!savingSky && (skyInput != null || Themes.Sky.Accent != null))" />
                         <small class="theme-sky-help">@(skyMessage ?? T("The sky follows the base theme. Enter a color like #82B9FF to keep a custom tint in this browser."))</small>
                     </div>
+                    <div class="theme-glass-options">
+                        <label class="theme-glass-control">
+                            <strong>@T("Glass effect")</strong>
+                            <DxSpinEdit Value="@Themes.Sky.GlassPercent" ValueChanged="@((int value) => SaveGlassAsync(value))"
+                                        MinValue="0" MaxValue="100" Increment="5" CssClass="theme-glass-amount"
+                                        Enabled="@(!savingSky && Themes.ThemeChangeRequestDispatcher != null)"
+                                        aria-label="@T("Glass effect in percent")" />
+                            <span>%</span>
+                        </label>
+                        <span class="theme-glass-sample" aria-hidden="true"><span>@T("Preview")</span></span>
+                        <small>@T("Set 0 for solid panels or 100 for the strongest effect. Text and controls stay opaque.")</small>
+                    </div>
                     <div class="theme-route-current">
                         <span><strong>@T("Base"):</strong> @Themes.ActiveShellTheme.Title</span>
                         <span><strong>@T("Style"):</strong> @Themes.ActiveComponentTheme.Title</span>

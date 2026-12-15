@@ -6,12 +6,15 @@
     min-width: 0;
     padding: clamp(.9rem, 1.4vw, 1.35rem);
     border: 1px solid var(--bs-border-color, #d7dde5);
-    border-radius: .8rem;
-    background: color-mix(in srgb, var(--bs-body-bg, Canvas) 94%, var(--bs-secondary-bg, #eef2f6));
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--localgpt-body-bg) var(--localgpt-glass-base), transparent);
+    -webkit-backdrop-filter: var(--localgpt-glass-filter);
+    backdrop-filter: var(--localgpt-glass-filter);
     box-shadow: 0 .35rem 1.35rem rgba(0, 0, 0, .06);
 }
 
 .localgpt-workbench-heading {
+    font-family: var(--localgpt-display-font);
     display: grid;
     gap: .3rem;
     min-width: 0;
@@ -23,7 +26,7 @@
     padding: .18rem .5rem;
     border-radius: 999px;
     background: color-mix(in srgb, var(--bs-primary, #ff6b00) 12%, transparent);
-    color: var(--bs-primary, #ff6b00);
+    color: color-mix(in srgb, var(--localgpt-primary) 38%, var(--localgpt-body-color));
     font-size: .75rem;
     font-weight: 800;
     letter-spacing: .04em;
@@ -39,7 +42,7 @@
 .localgpt-workbench-heading p {
     max-width: 72rem;
     margin: 0;
-    color: var(--bs-secondary-color, #667085);
+    color: color-mix(in srgb, var(--localgpt-body-color) 85%, var(--localgpt-body-bg));
     line-height: 1.45;
 }
 

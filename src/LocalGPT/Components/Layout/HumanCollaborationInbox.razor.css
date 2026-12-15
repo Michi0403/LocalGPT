@@ -28,17 +28,28 @@
 
 .human-inbox-panel {
     position: fixed;
-    top: 0;
-    right: 0;
+    --inbox-inset: clamp(.65rem, 1.15vw, 1.25rem);
+    top: max(var(--inbox-inset), env(safe-area-inset-top));
+    right: max(var(--inbox-inset), env(safe-area-inset-right));
+    bottom: max(var(--inbox-inset), env(safe-area-inset-bottom));
     z-index: 1100;
-    width: min(34rem, 96vw);
-    height: 100vh;
+    box-sizing: border-box;
+    width: min(75vw, 80rem);
+    max-width: calc(100vw - max(var(--inbox-inset), env(safe-area-inset-left)) - max(var(--inbox-inset), env(safe-area-inset-right)));
     overflow-y: auto;
-    padding: 1rem;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    padding: clamp(1rem, 1.9vw, 1.9rem);
+    font-family: var(--localgpt-display-font);
+    line-height: 1.48;
     background: var(--bs-body-bg);
+    background: color-mix(in srgb, var(--localgpt-body-bg) var(--localgpt-glass-base), transparent);
+    -webkit-backdrop-filter: var(--localgpt-glass-filter);
+    backdrop-filter: var(--localgpt-glass-filter);
     color: var(--bs-body-color);
-    border-left: 1px solid var(--bs-border-color);
-    box-shadow: -1rem 0 2.5rem rgba(var(--localgpt-body-color-rgb, 33, 37, 41), .28);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 1.25rem;
+    box-shadow: 0 1rem 3.5rem rgba(0, 0, 0, .22);
 }
 
 .human-inbox-panel > header,
@@ -56,24 +67,58 @@
     margin-top: 0;
 }
 
-.human-inbox-close {
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font-size: 2rem;
+.human-inbox-panel :is(h2,h3) {
+    font-family: var(--localgpt-display-font);
+    letter-spacing: -.025em;
+    font-weight: 720;
+    line-height: 1.2;
+}
+
+.human-inbox-panel h3 {
+    font-size: clamp(1.16rem, 1.35vw, 1.45rem);
+    margin-bottom: .85rem;
+}
+
+.human-inbox-panel > header p,
+.human-inbox-section > p:last-child {
+    margin-bottom: 0;
+}
+
+.human-inbox-panel ::deep .human-inbox-close {
+    flex-shrink: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    font-size: 1.35rem;
+}
+
+.human-inbox-panel ::deep :is(.human-primary, .human-approve, .human-decline),
+.human-approval-bar ::deep :is(.human-primary, .human-secondary) {
+    padding: .5rem .95rem;
+    border-radius: var(--localgpt-action-radius);
+    font-family: var(--localgpt-display-font);
+    font-weight: 650;
+    max-width: 100%;
+    white-space: normal;
+}
+
+.human-decision-row {
+    flex-wrap: wrap;
 }
 
 .human-inbox-section {
-    margin-top: 1rem;
-    padding: 1rem;
+    margin-top: 1.25rem;
+    padding: clamp(.85rem, 1.5vw, 1.5rem);
     border: 1px solid var(--bs-border-color);
-    border-radius: .75rem;
+    border-radius: 1rem;
+    background: var(--localgpt-body-bg);
 }
 
 .human-inbox-section label {
     display: grid;
     gap: .3rem;
-    margin-bottom: .7rem;
+    margin-bottom: .95rem;
+    font-weight: 550;
 }
 
 .human-inbox-section input,
@@ -112,9 +157,11 @@
 .human-card-heading span,
 .human-inbox-note,
 .human-inbox-status {
-    font-size: .85rem;
-    opacity: .82;
+    font-size: .9rem;
+    color: color-mix(in srgb, var(--localgpt-body-color) 85%, var(--localgpt-body-bg));
 }
+
+.human-inbox-note { margin-top: .65rem; }
 
 .human-request-card dl {
     display: grid;
@@ -252,12 +299,6 @@
     writing-mode: horizontal-tb;
 }
 
-.human-inbox-panel {
-    width: min(75vw, 80rem);
-    max-width: calc(100vw - .75rem);
-    height: 100dvh;
-}
-
 @media (max-width: 780px) {
     .human-inbox-launcher {
         top: auto;
@@ -268,9 +309,15 @@
     }
 
     .human-inbox-panel {
+        --inbox-inset: .45rem;
         width: 100vw;
-        max-width: 100vw;
+        padding: .85rem;
+        border-radius: 1rem;
     }
+
+    .human-inbox-panel h2 { font-size: 1.35rem; }
+    .human-request-card dl { grid-template-columns: 1fr; }
+    .human-card-heading { flex-wrap: wrap; }
 }
 
 /* final14: the persistent approval summary remains visible without intercepting the

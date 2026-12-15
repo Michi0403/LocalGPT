@@ -371,6 +371,33 @@
 }
 .theme-sky-tint { flex: 0 1 11rem; min-width: 0; }
 .theme-sky-help { flex-basis: 100%; }
+.theme-glass-options,
+.theme-glass-control {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .55rem;
+}
+.theme-glass-options {
+    padding-block: .8rem;
+    border-bottom: 1px solid var(--localgpt-border-color);
+}
+.theme-glass-amount { width: 6rem; }
+.theme-glass-options small { flex: 1 0 100%; }
+.theme-glass-sample {
+    padding: .3rem;
+    border-radius: .9rem;
+    background: linear-gradient(115deg, var(--localgpt-sky-tint), var(--localgpt-shell-background) 70%);
+}
+.theme-glass-sample span {
+    display: block;
+    padding: .28rem .7rem;
+    border-radius: .65rem;
+    background: color-mix(in srgb, var(--localgpt-body-bg) var(--localgpt-glass-base), transparent);
+    color: var(--localgpt-body-color);
+    -webkit-backdrop-filter: var(--localgpt-glass-filter);
+    backdrop-filter: var(--localgpt-glass-filter);
+}
 
 .theme-route-current {
     display: grid;

@@ -15,7 +15,10 @@ public partial class ThemeSwitcherContainer
         skyMessage = null;
     }
 
-    private async Task SaveSkyAsync(bool enabled, string? color)
+    private Task SaveGlassAsync(int value) =>
+        SaveSkyAsync(Themes.Sky.Enabled, Themes.Sky.Accent, Math.Clamp(value, 0, 100));
+
+    private async Task SaveSkyAsync(bool enabled, string? color, int? glassPercent = null)
     {
         if (savingSky || Themes.ThemeChangeRequestDispatcher is not { } dispatcher) return;
         var accent = string.IsNullOrWhiteSpace(color) ? null : color.Trim();
@@ -27,8 +30,9 @@ public partial class ThemeSwitcherContainer
         savingSky = true;
         try
         {
-            await dispatcher.SaveSkyAsync(new(enabled, accent)).ConfigureAwait(true) /* renderer-affine lifecycle continuation */;
-            skyInput = skyMessage = null;
+            await dispatcher.SaveSkyAsync(new(enabled, accent, glassPercent ?? Themes.Sky.GlassPercent)).ConfigureAwait(true) /* renderer-affine lifecycle continuation */;
+            if (glassPercent is null) skyInput = null;
+            skyMessage = null;
         }
         catch (Exception ex)
         {

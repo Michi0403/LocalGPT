@@ -2166,7 +2166,8 @@
     min-height: 2.55rem !important;
     height: auto !important;
     padding: .48rem .78rem !important;
-    border-radius: .6rem !important;
+    border-radius: var(--localgpt-action-radius) !important;
+    font-family: var(--localgpt-display-font);
     font-size: .92rem !important;
     line-height: 1.2 !important;
     white-space: normal !important;

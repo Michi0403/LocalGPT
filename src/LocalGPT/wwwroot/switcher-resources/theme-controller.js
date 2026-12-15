@@ -138,6 +138,8 @@ const skyKey = "LocalGPT.ShellSky";
 function applySky(sky) {
     const root = document.documentElement;
     root.dataset.localgptSky = sky.enabled ? 'on' : 'off';
+    root.style.setProperty('--localgpt-glass-strength', String(sky.glassPercent / 100));
+    root.dataset.localgptGlass = sky.glassPercent ? 'on' : 'off';
     if (sky.accent) root.style.setProperty('--localgpt-sky-accent', sky.accent);
     else root.style.removeProperty('--localgpt-sky-accent');
     return sky;
@@ -145,8 +147,10 @@ function applySky(sky) {
 
 function skySettings(value) {
     const accent = value?.accent;
+    const glass = value?.glassPercent;
     return {
         enabled: value?.enabled !== false,
+        glassPercent: Number.isInteger(glass) && glass >= 0 && glass <= 100 ? glass : 25,
         accent: typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent) ? accent : null
     };
 }
@@ -162,7 +166,8 @@ function restoreSky() {
 
 export function saveSky(value) {
     const sky = skySettings(value);
-    if (value.accent !== sky.accent || typeof value.enabled !== 'boolean' || !storeValue(skyKey, JSON.stringify(sky)))
+    if (value.glassPercent !== sky.glassPercent || value.accent !== sky.accent ||
+        typeof value.enabled !== 'boolean' || !storeValue(skyKey, JSON.stringify(sky)))
         throw new Error("Cannot save the sky preference.");
     applySky(sky);
 }

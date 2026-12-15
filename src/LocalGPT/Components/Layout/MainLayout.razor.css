@@ -6,13 +6,17 @@
 }
 
 #current-main-window ::deep :is(h1, h2, .title-header-text, .welcome-card-text) {
+    font-family: var(--localgpt-display-font);
+    font-weight: 720;
     letter-spacing: -.025em;
     text-wrap: balance;
 }
 
 .localgpt-assistant-rail ::deep :is(.human-inbox-launcher, .council-spooler-launcher, .council-source-progress-launcher, .global-ascii-terminal-launcher) {
-    border-radius: .65rem;
-    font-weight: 600;
+    border-radius: var(--localgpt-action-radius);
+    padding: .42rem .82rem;
+    font-family: var(--localgpt-display-font);
+    font-weight: 650;
     letter-spacing: .005em;
     box-shadow: inset 0 1px rgba(255,255,255,.18), 0 .25rem .8rem rgba(0,0,0,.13);
 }
@@ -42,7 +46,7 @@
  * --dxbl-btn-color here can make toolbar text/icons disappear in mixed theme combinations.
  */
 ::deep .localgpt-shell-toolbar-button {
-    border-radius: .7rem;
+    border-radius: var(--localgpt-action-radius);
     --dxbl-btn-color: var(--localgpt-body-color);
     --dxbl-btn-hover-color: var(--localgpt-body-color);
     --dxbl-btn-active-color: var(--localgpt-body-color);
@@ -68,6 +72,7 @@
 }
 
 ::deep .localgpt-navigation-button {
+    border-radius: var(--localgpt-action-radius);
     --dxbl-btn-color: var(--localgpt-navigation-color);
     --dxbl-btn-hover-color: var(--localgpt-navigation-color);
     --dxbl-btn-active-color: var(--localgpt-navigation-color);
@@ -199,7 +204,7 @@
 .localgpt-assistant-rail {
     position: fixed;
     top: 4.75rem;
-    right: .65rem;
+    right: max(.95rem, env(safe-area-inset-right));
     bottom: .75rem;
     /* Keep persistent collaboration controls above ordinary page content but below modal/popup surfaces. */
     z-index: 1040;
@@ -235,15 +240,20 @@
 @media (max-width: 780px) {
     .localgpt-assistant-rail {
         top: auto;
-        left: .55rem;
-        right: .55rem;
-        bottom: .55rem;
+        left: max(.65rem, env(safe-area-inset-left));
+        right: max(.65rem, env(safe-area-inset-right));
+        bottom: max(.65rem, env(safe-area-inset-bottom));
         width: auto;
         max-height: 44dvh;
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: .4rem;
         align-items: stretch;
+    }
+
+    .localgpt-assistant-rail ::deep :is(.human-inbox-launcher, .council-spooler-launcher, .council-source-progress-launcher, .global-ascii-terminal-launcher) {
+        padding-inline: .4rem;
+        white-space: normal;
     }
 
     .localgpt-assistant-rail ::deep .human-approval-bar {
