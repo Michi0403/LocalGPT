@@ -109,6 +109,18 @@ internal sealed partial class WorkbookGoalRecovery
             RunId = run, CouncilTeamKey = "spreadsheet-team", ModelSelections = [route], Steps = [step],
             FinalAnswer = step.VisibleContent, StartedAtUtc = step.CompletedAtUtc
         };
+        if (request.IncludeMemory)
+        {
+            var policies = services.GetRequiredService<NutsNeuralPolicyService>();
+            request.ModelSelections = [route];
+            var team = new OrganicCouncilTeamDefinition { Key = result.CouncilTeamKey };
+            foreach (var role in new[] { "Author", "Reviewer" })
+            {
+                var selection = ((IReadOnlyList<string> Models, string Reason))Call(policies, "Select",
+                    request, result, team, role, new[] { route.SelectionKey }, new[] { route.SelectionKey })!;
+                Require(selection.Models.SequenceEqual([route.SelectionKey]), "fixture role selected a different route");
+            }
+        }
         await (Task)Call(learning, "RememberRunAsync", request, result, token)!;
         checkpoint.Receipts.Single().Answer = result.FinalAnswer;
         var ambient = services.GetRequiredService<IAmbientLocalGptContext>();

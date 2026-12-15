@@ -31,6 +31,7 @@ internal sealed partial class WorkbookGoalRecovery
         var hosted = services.GetRequiredService<WorkbookGoalReconciliationService>();
         var vocabulary = services.GetRequiredService<ILocalGptVocabularyService>().Get();
         var paired = receiverDirectory is null ? null : await ReadReceiverAsync(receiverDirectory, variant);
+        var selectRoles = auditProfile is not null && saveToMemory && paired?.Revised == true;
         var session = paired?.Session ?? Guid.NewGuid();
         var workbook = paired?.Workbook ?? JsonSerializer.SerializeToElement(new { sheetName = "Packing", rows = new object[][] { ["Item", "Quantity"], ["Cedar", 9] } });
         var workbookBytes = paired?.Bytes ?? TypedWorksheetFixture.Create(packing: true);
@@ -59,7 +60,7 @@ internal sealed partial class WorkbookGoalRecovery
                 RequiredCapabilities = [Capability],
                 CouncilRequest = new MultiModelCouncilRequest
                 {
-                    RunId = goal, Prompt = "Fixture inventory workbook", IncludeMemory = false, SaveToMemory = saveToMemory,
+                    RunId = goal, Prompt = "Fixture inventory workbook", IncludeMemory = selectRoles, SaveToMemory = saveToMemory,
                     ExternalProjectContextJson = paired?.BalanceContext ?? JsonSerializer.Serialize(context)
                 }
             };
@@ -173,7 +174,9 @@ internal sealed partial class WorkbookGoalRecovery
                 if (saveToMemory && paired.Revised)
                     await CheckStoredWorkbookEvidenceAsync(services, factory, cold.Goal, cold.Deferred, token);
                 await using var db = await factory.CreateDbContextAsync(token);
-                Require(!await db.NutsNeuralRecords.AnyAsync(token), "workbook readback created a neural record");
+                Require(await db.NutsNeuralRecords.CountAsync(token) == (selectRoles ? 2 : 0) &&
+                    !await db.NutsNeuralRecords.AnyAsync(x => x.Kind != "selection", token),
+                    "workbook readback changed the original role selection count or created learning credit");
                 await using (var ordinary = QualificationDatabase.OpenReadOnly(db.Database.GetDbConnection().DataSource))
                 {
                     var counts = await LearningInventory.ReadAsync(ordinary, token);

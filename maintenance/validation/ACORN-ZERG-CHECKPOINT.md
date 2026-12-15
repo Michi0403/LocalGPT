@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Checking the original workbook author
+
+The [paired workbook checks](VALIDATION-20261215-WORKBOOK-AUTHOR.md) reproduced a false prior observation when the author and reviewer had recorded their choices for the very delivery being checked. LocalGPT now verifies the author's route and revision in that run. Other runs, reservations and training examples still count. All four isolated qualification profiles passed, including a corrected worksheet whose original proposal failed the balance check.
+
+For a prospective comparison, freeze the fresh task families, references, roles and budgets before assignment and verify the actual authors against those assignments. The fixtures provide no live scores. Keep the installed assessment running until its terminal report.
+
 ## December 15 · Recovering missing continuation links
 
 The [child plan checks](VALIDATION-20261215-NUTS-CHILD-PLANS.md) reproduced a missing final link that exposed three completed cases for dispatch. New child plans now preserve the sequence independently. Reopening the fixture recovered the three children and retained the approved retry order. A conflicting timeout receipt could no longer reopen a successful answer. The rebuilt accounting tool reproduced the 04:28 UTC snapshot with 29,827 finals.

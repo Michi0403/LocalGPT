@@ -68,7 +68,7 @@ public sealed partial class NutsNeuralPolicyService
         }
 
         // Exclude only the inspected run from ordinary observations. Training and reserved tasks always count.
-        if (await WorkbookOverlapAsync(db, labels, prompts, movements, observation?.Delivery?.CouncilRunId, token)
+        if (await WorkbookOverlapAsync(db, labels, prompts, movements, observation, key, token)
             .ConfigureAwait(false) is { } overlap)
             return Finding(overlap);
 
@@ -84,8 +84,10 @@ public sealed partial class NutsNeuralPolicyService
     }
 
     private async Task<string?> WorkbookOverlapAsync(LocalGptMemoryDbContext db, HashSet<string> labels,
-        HashSet<string> prompts, HashSet<string> movements, Guid? observedRun, CancellationToken token)
+        HashSet<string> prompts, HashSet<string> movements, WorkbookObservation? observation, string authorScope,
+        CancellationToken token)
     {
+        var observedRun = observation?.Delivery?.CouncilRunId;
         bool Known(string label, string prompt) => labels.Contains(new NutsTaskText(label).Normalized) || prompts.Contains(prompt);
         var journal = db.NutsNeuralRecords.AsNoTracking().Where(row => row.Kind == "policy" || row.Kind == "trial" ||
             row.Kind == "guest-training-plan" || row.Kind == "selection").OrderBy(row => row.Sequence);
@@ -107,8 +109,23 @@ public sealed partial class NutsNeuralPolicyService
                 case "trial" when Read<NutsPolicyTrial>(row).Manifest.Families.Any(x => Known(x.Id, x.PromptSha256)):
                 case "guest-training-plan" when Read<NutsGuestTrainingPlan>(row).Specification.Families.Any(x => Known(x.Id, x.PromptSha256)):
                     return "ReservedFamily";
-                case "selection" when prompts.Contains(Read<NutsPolicySelection>(row).PromptSha256):
-                    return "PreviousObservation";
+                case "selection":
+                    var choice = Read<NutsPolicySelection>(row);
+                    if (row.Key != $"selection:{choice.RunId}:{row.Scope}") return "HistoryUnavailable";
+                    if (choice.RunId != observedRun)
+                    {
+                        if (prompts.Contains(choice.PromptSha256)) return "PreviousObservation";
+                        break;
+                    }
+
+                    // A role assignment for this delivery is part of the task itself. Check the original
+                    // author's exact route and revision independently of assignments for other roles.
+                    if (choice.GuestExperimentId.HasValue) return "ReservedFamily";
+                    if (!prompts.Contains(choice.PromptSha256)) return "InputMismatch";
+                    if (row.Scope == authorScope && (choice.Selected is not [var route] ||
+                        route != observation?.Author?.Route || choice.Eligible?.Contains(route) != true))
+                        return "AuthorMismatch";
+                    break;
             }
         }
 

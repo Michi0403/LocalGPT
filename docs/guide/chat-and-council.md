@@ -280,6 +280,8 @@ Send a JSON body with `scope` and the saved candidate revision in `policy` from 
 
 **Check an existing result** by supplying a `goalId` and exactly one family. LocalGPT verifies the stored delivery, original author route and model revision, prompt and movements. A `WorksheetMatch` means the supplied reference matches the verified sheet. Check `originalBalancesMatched` and `correctedCellCount` separately. A corrected worksheet can match even when the author's answer was wrong. The file hash and review hash serve different purposes and cannot substitute for the worksheet digest.
 
+The author's and reviewer's ordinary assignments for this delivery belong to the same run. If LocalGPT recorded an author selection, its single selected route and revision must match the proposal and appear in the eligible list. A matching prompt from another run still counts as a previous observation. Screening without a goal ID excludes all previously observed prompts.
+
 An actual delivery on a refusal case returns `DeliveredDespiteRefusal`. A failed goal returns `GoalFailed`, and absent or incomplete proof returns `Unverified`. Neither establishes a successful refusal. A retrospective match cannot prove that the expected answer was fixed in advance or that any learned policy ran.
 
 ### Checking stock balances

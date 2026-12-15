@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Controller;
@@ -186,11 +187,48 @@ internal sealed partial class WorkbookGoalRecovery
             await Check(test with { GoalId = null }, "PreviousObservation");
             await Check(test with { Families = [target with { PromptSha256 = Digest("wrong") }] }, "InputMismatch");
             await Check(test with { Families = [target with { MovementsSha256 = Digest("wrong") }] }, "InputMismatch");
-            await Check(test with { Families = [target with { Id = "Training 0" }] }, "TrainingOverlap");
             var match = await Check(test, "WorksheetMatch");
+            await Check(test with { Families = [target with { Id = "Training 0" }] }, "TrainingOverlap");
             await CheckMvcResponseAsync(services, test, match, token);
             Require(match.MatchesExpectedWorksheet == true && match.OriginalBalancesMatched == !revised &&
                 match.CorrectedCellCount == (revised ? 3 : 0), "the team result replaced the original arithmetic grade");
+            if (revised)
+            {
+                var policies = services.GetRequiredService<NutsNeuralPolicyService>();
+                var authorScope = (string)Call(policies, "ScopeKey", scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId)!;
+                var selection = await db.NutsNeuralRecords.SingleAsync(x => x.Key == $"selection:{run}:{authorScope}", token);
+                var original = selection.Payload;
+                async Task ChangedChoice(Action<JsonNode> edit, string expected)
+                {
+                    var payload = JsonNode.Parse(original)!;
+                    edit(payload);
+                    selection.Payload = payload.ToJsonString();
+                    await db.SaveChangesAsync(token);
+                    await Check(test, expected);
+                }
+                await ChangedChoice(x => x["Selected"]![0]!["ModelRevision"] = "changed", "AuthorMismatch");
+                await ChangedChoice(x => x["Eligible"]![0]!["RouteKey"] = "elsewhere", "AuthorMismatch");
+                await ChangedChoice(x => x["PromptSha256"] = Digest("changed"), "InputMismatch");
+                await ChangedChoice(x => x["RunId"] = Guid.NewGuid(), "HistoryUnavailable");
+                await ChangedChoice(x => x["TrainingPlanId"] = Guid.NewGuid(), "ReservedFamily");
+                selection.Payload = original;
+                await db.SaveChangesAsync(token);
+
+                var otherRun = Guid.NewGuid();
+                var prior = JsonNode.Parse(original)!;
+                prior["RunId"] = otherRun;
+                prior["PromptSha256"] = target.PromptSha256.ToLowerInvariant();
+                var other = new NutsNeuralRecord { Key = $"selection:{otherRun}:{authorScope}", Scope = authorScope,
+                    Kind = "selection", Payload = prior.ToJsonString() };
+                db.NutsNeuralRecords.Add(other);
+                await db.SaveChangesAsync(token);
+                await Check(test, "PreviousObservation");
+                db.NutsNeuralRecords.Remove(other);
+                await db.SaveChangesAsync(token);
+                await Check(test, "WorksheetMatch");
+                Require(before == await Snapshot(), "role selection checks changed the original evidence");
+                Console.WriteLine("Passed workbook role selection, author and prompt mismatches, other runs and reservations.");
+            }
             Require((await Check(test with { Families = [target with { ExpectedWorksheetSha256 = Digest("wrong") }] },
                 "WorksheetMismatch")).MatchesExpectedWorksheet == false, "incorrect reference passed");
             var negative = test with { Families = [target with { ExpectedWorksheetSha256 = null, NegativeControl = true }] };
