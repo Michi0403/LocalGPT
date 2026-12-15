@@ -314,6 +314,14 @@ After an independent review, open **DX Functions** locally and select `localgpt.
 
 The local workbench is the only supported submission path. The reservation cannot dispatch a Council run, send a workbook or activate the candidate. Keep the profile protection keys with the original journal when restoring a profile. If LocalGPT reports `HistoryUnavailable`, verify the backup before preparing further comparisons.
 
+#### Reserving a large set from a local file
+
+The deferred queue accepts up to 64,000 characters in the exact parameter JSON. If the full request is too large, keep the same reviewed plan and use the local file option.
+
+1. Copy the unchanged output of `--prepare-stock-families` into `WorkbookReviews` under the current LocalGPT user data folder. Name the file with the lowercase 64-digit `familiesSha256` followed by `.json`. Use a regular file up to 4 MiB. Keep the original prompts and scoring instructions in a separate private location.
+2. In the **reservation** request only, replace `check.families` with `[]` and add `"usePreparedFamiliesFile": true` next to `check`. Keep the original comparison settings, digests, trial ID and UTC time. Preview and review this exact request.
+3. Leave the file in place through approval and execution. LocalGPT checks its bytes against the digest, reconstructs the original plan and repeats screening before saving any reservation. Missing, linked or altered files fail the check. Once the receipt is saved, the approved operation can replay from the protected journal after the file is archived.
+
 ### Checking stock balances
 
 In PublisherStudio 5.3.3 or later, choose **Spreadsheet / verified Excel workbook** and enter movements under **Check stock balances**. The field appears when the linked LocalGPT supports it. For each item, enter its name, opening quantity, additions and removals in that order. Use whole numbers of zero or more.

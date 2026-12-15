@@ -10,15 +10,35 @@ public sealed partial class NutsNeuralPolicyService
     private sealed record WorkbookReservation(Guid Operation, DateTimeOffset ReservedAtUtc,
         NutsWorkbookReservationRequest Request);
 
-    internal Task<JsonElement> ReserveWorkbookAsync(Guid operation, NutsWorkbookReservationRequest request,
-        CancellationToken token)
+    internal async Task<JsonElement> ReserveWorkbookAsync(Guid operation, NutsWorkbookReservationRequest request,
+        Func<string, CancellationToken, Task<NutsWorkbookFamily[]>> readFamilies, CancellationToken token)
     {
         if (request.Check is not { Scope: { } scope, Comparison: not null, GoalId: null } ||
             scope.Evaluator != CouncilLearningCandidateService.WorkbookBalanceEvaluator ||
             request.TrialId == Guid.Empty || request.FrozenAtUtc == default || request.FrozenAtUtc > DateTimeOffset.UtcNow ||
             !ranker.IsDigest(request.PlanSha256))
             throw new ArgumentException("Supply an exact prospective stock comparison.");
-        return ApplyApprovedAsync(operation, new("reserve-workbook", scope), request, token);
+        if (request.UsePreparedFamiliesFile)
+        {
+            if (!learning.Enabled || operation == Guid.Empty || request.Check.Families is not { Count: 0 } ||
+                !ranker.IsDigest(request.Check.Comparison.FamiliesSha256))
+                throw new ArgumentException("An approved file reference requires an empty inline family set.");
+            // Read the file before taking the writer lock. After a successful commit, replay uses only
+            // the sealed local snapshot. ApplyApprovedAsync still compares the complete request digest.
+            await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
+            IReadOnlyList<NutsWorkbookFamily> families;
+            if (await db.NutsNeuralRecords.AsNoTracking().AnyAsync(row => row.Key == "operation:" + operation, token)
+                .ConfigureAwait(false))
+            {
+                var previous = WorkbookReservations(db, token).SingleOrDefault(x => x.Operation == operation);
+                if (previous?.Request.UsePreparedFamiliesFile != true)
+                    throw new NutsDatasetValidationException("This approval does not identify a verified file reservation.");
+                families = previous.Request.Check.Families;
+            }
+            else families = await readFamilies(request.Check.Comparison.FamiliesSha256, token).ConfigureAwait(false);
+            request = request with { Check = request.Check with { Families = families } };
+        }
+        return await ApplyApprovedAsync(operation, new("reserve-workbook", scope), request, token).ConfigureAwait(false);
     }
 
     private async Task<object> RegisterWorkbookAsync(LocalGptMemoryDbContext db, string key,

@@ -46,7 +46,21 @@ internal sealed partial class WorkbookGoalRecovery
             (await registry.InvokeAsync(name, new() { PreviewOnly = true, Parameters = approval.Parameters }, token))
                 .Status == "DisabledByUserPolicy", "reservation is not restricted to the local operator");
         var text = approval.Parameters.GetRawText();
-        var shown = await (Task<DxAiFunctionInvocationResult>)Call(workbench, "PreviewInteractiveAsync", name, text, token)!;
+        Task<DxAiFunctionInvocationResult> Preview(string value) =>
+            (Task<DxAiFunctionInvocationResult>)Call(workbench, "PreviewInteractiveAsync", name, value, token)!;
+        var maximum = text.Insert(1, new string(' ', 64_000 - text.Length));
+        Require((await Preview(maximum)).Value is DxAiFunctionInvocationPreview { RequiresHumanApproval: true },
+            "exactly 64000 characters must fit the deferred queue");
+        var cards = await db.HumanCollaborationRequests.CountAsync(token);
+        var oversized = maximum.Insert(1, " ");
+        var refused = await Preview(oversized);
+        var blocked = await (Task<DxAiFunctionInvocationResult>)Call(workbench, "ExecuteInteractiveAsync", name, oversized,
+            "stale-preview", token)!;
+        var after = await db.HumanCollaborationRequests.CountAsync(token);
+        var queued = await db.DeferredDxAiInvocations.CountAsync(x => x.FunctionName == name, token);
+        Require(refused.Status == "InvalidParameters" && blocked.Status == "InvalidParameters" && after == cards && queued == 0,
+            "oversized reservation left a review card or entered the deferred queue");
+        var shown = await Preview(text);
         if (shown.Value is not DxAiFunctionInvocationPreview { IsReadOnly: false, RequiresHumanApproval: true } card)
             throw new InvalidDataException("Failed workbook reservation preview " + shown.Status);
         Task<DxAiFunctionInvocationResult> Submit(string input) => (Task<DxAiFunctionInvocationResult>)Call(workbench,
@@ -147,5 +161,6 @@ internal sealed partial class WorkbookGoalRecovery
             !await db.NutsNeuralRecords.AnyAsync(x => x.Kind == "decision" || x.Kind == "trial", token) &&
             (await fresh[name].InvokeAsync(approval, token)).Succeeded, "reservation duplicated work or changed policy state");
         Console.WriteLine("Passed workbook reservation confirmation, late exposure, replay, tampering and training isolation.");
+        await CheckPreparedWorkbookFileAsync(services, db, handler, check, token);
     }
 }

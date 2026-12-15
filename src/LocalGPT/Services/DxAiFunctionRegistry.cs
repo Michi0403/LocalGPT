@@ -259,6 +259,13 @@ public sealed class DxAiFunctionRegistry(
         var schemaHash = descriptor.ParameterSchemaSha256;
         var parameterValidationError = ValidateInvocationParameters(
             descriptor.Name, descriptor.ParameterSchemaJson, request.Parameters, "parameters");
+        // The inbox and deferred invocation are separate writes. Never create a card the queue cannot store.
+        if (string.IsNullOrEmpty(parameterValidationError) && requiresHumanConfirmation &&
+            (request.AutomaticInvocation || descriptor.SupportsDeferredApprovalRequest) &&
+            (remote is not null || !request.UserConfirmed || !ambientContext.Current.IsTrustedHumanInteraction(vocabulary.Get())) &&
+            request.Parameters.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
+            request.Parameters.GetRawText().Length > DeferredDxAiInvocationService.MaximumParameterCharacters)
+            parameterValidationError = DeferredDxAiInvocationService.ParameterSizeError;
         if (string.IsNullOrEmpty(parameterValidationError) &&
             handler is IDxAiFunctionPayloadSchema payloadSchema &&
             payloadSchema.GetPayloadSchema(request.Parameters) is { } advertised)

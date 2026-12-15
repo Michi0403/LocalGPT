@@ -24,6 +24,9 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
     ILogger<DeferredDxAiInvocationService> logger, IHumanCollaborationService collaboration,
     OneWire.WorkbookGoalReconciliationService? workbookReconciliation = null) : IDeferredDxAiInvocationService
 {
+    internal const int MaximumParameterCharacters = 64_000;
+    internal const string ParameterSizeError = "The exact deferred function parameters exceed the 64,000-character local safety limit.";
+
     /// <summary>
     /// Stores the synchronization primitive that protects concurrent access to database gate state owned by <see cref="DeferredDxAiInvocationService"/>.
     /// </summary>
@@ -78,8 +81,8 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                 var parametersJson = request.Parameters.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
                     ? "{}"
                     : request.Parameters.GetRawText();
-                if (parametersJson.Length > 64_000)
-                    throw new InvalidOperationException("The exact deferred function parameters exceed the 64,000-character local safety limit.");
+                if (parametersJson.Length > MaximumParameterCharacters)
+                    throw new InvalidOperationException(ParameterSizeError);
 
                 var invocation = new DeferredDxAiInvocation
                 {

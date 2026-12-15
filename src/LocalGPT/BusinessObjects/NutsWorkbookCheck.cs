@@ -29,7 +29,12 @@ public sealed record NutsWorkbookPlan(string Sha256, int PlannedRuns, byte[] Pla
 /// <summary>Original screening inputs and the identity of the comparison retained by the reviewer.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record NutsWorkbookReservationRequest(NutsWorkbookCheck Check, Guid TrialId,
-    DateTimeOffset FrozenAtUtc, string PlanSha256);
+    DateTimeOffset FrozenAtUtc, string PlanSha256)
+{
+    // Keep approval and reservation digests from inline requests stable.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UsePreparedFamiliesFile { get; init; }
+}
 
 /// <summary>Read-only diagnostics. Neither unseen inputs nor a matching worksheet prove a learned improvement.</summary>
 public sealed record NutsWorkbookReport(string Finding, int AssessmentFamilies, int RefusalControls,

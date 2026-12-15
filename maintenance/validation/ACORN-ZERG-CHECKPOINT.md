@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Keeping large reservations within the approval limit
+
+The [large workbook fixture](VALIDATION-20261215-DEFERRED-REFERENCES.md) reproduced a review card with no queued action. A request over the existing 64,000-character limit now fails before creating a card. Four isolated profiles verified that a 251-family plan could use the original prepared array by digest. A new service scope recovered the committed receipt after the test file was archived.
+
+Continue with assignment checks against the approved plan, actual route and revision, budgets and authenticated receiver evidence. The larger fixture exercised review and reservation only. The installed assessment still needs its terminal report and per-host reconciliation.
+
 ## December 15 · Reserving reviewed stock families
 
 The [reservation checks](VALIDATION-20261215-WORKBOOK-RESERVATIONS.md) verified an operator-only DX Function, a pending Human Collaboration card and separate synthetic approval and replay controls. The approved operation repeats screening under the writer transaction. The original task families, prompts and balance inputs stay out of subsequent training. The test reproduced an incomplete restore that left only the approval, then verified that this condition blocks reuse.
