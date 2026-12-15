@@ -100,6 +100,7 @@ namespace LocalGPT.Components.Pages
     [
         new("providers", T("Install.Workbench.Nav.Providers", "AI providers"), T("Install.Workbench.Nav.ProvidersHelp", "Hosts, models and provider connection settings"), ConfiguredProviderHosts.Count.ToString(CultureInfo.InvariantCulture)),
         new("remote", T("Install.Workbench.Nav.RemoteEndpoint", "Remote endpoint"), T("Install.Workbench.Nav.RemoteEndpointHelp", "LAN / VPN / smartphone listener")),
+        new("mcp-clients", Localization.GetText("MCP clients"), Localization.GetText("Pair external tools for the AI Council")),
         new("mcp", Localization.GetText("MCP gateway"), Localization.GetText("AI-facing tools, resources, prompts, ports and data-domain policy")),
         new("tls", T("Install.Workbench.Nav.Certificate", "TLS certificate"), T("Install.Workbench.Nav.CertificateHelp", "Create and select the HTTPS certificate")),
         new("guide", T("Install.Workbench.Nav.Guide", "Setup guide"), T("Install.Workbench.Nav.GuideHelp", "First-run status and quick starts")),
@@ -480,11 +481,12 @@ namespace LocalGPT.Components.Pages
             {
                 "provider-studio" => "providers",
                 "network-endpoint" => "remote",
+                "mcp-clients" => "mcp-clients",
                 "mcp" or "mcp-gateway" => "mcp",
                 "tls-certificate" => "tls",
                 "setup-guide" => "guide",
                 "toolchains" or "runtime-plugins" => "toolchains",
-                "local-ai-runtime" => "local-ai",
+                "local-ai" or "local-ai-runtime" => "local-ai",
                 "localization" => "languages",
                 "layout" or "layout-studio" => "layout",
                 "setup-log" => "log",

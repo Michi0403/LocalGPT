@@ -250,7 +250,7 @@ public sealed class DxAiFunctionRegistry(
             runtimePluginDefinitionSupport.ReadModelInstallationId(descriptor.ParameterSchemaJson) is not null;
         var contentBoundPlugin = localWebAssembly || (runtimeSource == "RuntimePlugin" &&
             runtimePluginDefinitionSupport.HasManagedContentBinding(descriptor.ParameterSchemaJson));
-        var remote = handler as ManagedSshFunction;
+        var remote = handler as IRemoteDxOperation;
         var requiresHumanConfirmation = remote is not null || modelBoundPlugin || contentBoundPlugin
             || (catalogPolicy?.RequiresFrontendConfirmation ?? descriptor.RequiresHumanConfirmation)
             || (!descriptor.IsReadOnly && !descriptor.IsCoordinationOnly)
@@ -273,9 +273,9 @@ public sealed class DxAiFunctionRegistry(
             parameterValidationError = ValidateInvocationParameters(
                 descriptor.Name, advertised.Schema, advertised.Payload, advertised.Path);
         }
-        var remotePlan = remote?.Prepare(request.Parameters);
+        var remotePlan = remote?.PrepareRemote(request.Parameters);
         if (remote is not null && remotePlan is null)
-            parameterValidationError = "Use an enabled operation, exact alias and current revision from ssh.profiles. Check the file name and SHA-256.";
+            parameterValidationError = remote.InvalidPlan;
         if (!string.IsNullOrWhiteSpace(parameterValidationError))
         {
             logger.LogWarning("Rejected DXAIFunction {FunctionName} before human approval because its proposed parameters do not satisfy the registered schema.", functionName);
@@ -342,7 +342,7 @@ public sealed class DxAiFunctionRegistry(
                     $"dxai.function.{functionName}",
                     $"Approve DXAI function: {functionName}",
                     BuildApprovalDescription(descriptor, request,
-                        (handler as OneWire.InvokeOrganicPluginFunction)?.DescribeWorkbookApproval(request.Parameters)),
+                        remotePlan?.Summary ?? (handler as OneWire.InvokeOrganicPluginFunction)?.DescribeWorkbookApproval(request.Parameters)),
                     remote is null && descriptor.IsReadOnly ? "Medium" : "High",
                     nameof(DxAiFunctionRegistry),
                     string.IsNullOrWhiteSpace(request.RequestedBy) ? ambientContext.Current.ActorDisplayName : request.RequestedBy,
@@ -444,7 +444,7 @@ public sealed class DxAiFunctionRegistry(
             var result = runtimeSource switch
             {
                 "Handler" when remote is not null && remotePlan is not null && ambientContext.Current.HasHumanApproval(vocabulary.Get())
-                    => await remote.DispatchAsync(remotePlan, cancellationToken).ConfigureAwait(false),
+                    => await remotePlan.Dispatch(cancellationToken).ConfigureAwait(false),
                 "UserFunction" => await userFunctions.InvokeAsync(functionName, request, cancellationToken).ConfigureAwait(false),
                 "RuntimePlugin" => await runtimePlugins.InvokeAsync(functionName, request, cancellationToken, descriptor.ParameterSchemaJson).ConfigureAwait(false),
                 _ => await handler!.InvokeAsync(request, cancellationToken).ConfigureAwait(false)

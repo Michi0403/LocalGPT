@@ -10,6 +10,8 @@
   href: code-generation-and-dxfunctions.md
 - name: "Learning exchange"
   href: learning-exchange.md
+- name: "MCP clients"
+  href: mcp-clients.md
 - name: "Managed SSH, SFTP and public website"
   href: managed-ssh.md
 - name: "Embedded planning and games"

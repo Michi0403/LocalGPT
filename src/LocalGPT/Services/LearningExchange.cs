@@ -78,14 +78,7 @@ public sealed partial class LearningExchange(ILocalGptApplicationPathService pat
             .Order(StringComparer.Ordinal).ToList();
     }
 
-    private string[] Members(string format) => format switch
-    {
-        "sd-unet" or "cogvideo" or "instruct-pix2pix" => ["pytorch_lora_weights.safetensors"],
-        "mlx" => ["adapter_config.json", "adapters.safetensors"],
-        "peft" => ["adapter_config.json", "adapter_model.safetensors"],
-        "examples" => ["examples.jsonl"],
-        _ => throw new InvalidDataException("Unsupported learning format.")
-    };
+    private string[] Members(string format) => Learning.TrainingPack.Members(format);
 
     private void ValidateSource(Source source)
     {

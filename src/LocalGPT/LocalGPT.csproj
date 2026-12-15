@@ -45,6 +45,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LocalGPT.OnlineChecks" />
+    <Compile Include="../Shared/Learning/TrainingCatalog.cs" Link="Learning/TrainingCatalog.cs" />
     <Compile Include="../Shared/Hyperlight/*.cs" Link="Hyperlight/%(Filename)%(Extension)" />
     <ProjectReference Include="..\LocalGPT.PluginContracts\LocalGPT.PluginContracts.csproj" />
   </ItemGroup>

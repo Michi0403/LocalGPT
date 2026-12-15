@@ -141,6 +141,10 @@
                 </div>
             }
             <div>
+                <dt>Training downloads</dt>
+                <dd><OnlineTrainingPanel Model="@Model.ModelName" Revision="@Model.RevisionDigest" TextModel="@Model.CanParticipateInChat" /></dd>
+            </div>
+            <div>
                 <dt>LoRA revision reviews</dt>
                 <dd>
                     <DxButton Click="LoadAdapterReviewsAsync" Enabled="@(!loadingAdapterReviews)">Load saved reviews</DxButton>

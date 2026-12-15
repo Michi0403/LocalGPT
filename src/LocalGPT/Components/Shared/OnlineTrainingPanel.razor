@@ -1,0 +1,188 @@
+@using LocalGPT.Learning
+@inject CouncilTextService CouncilText
+@inject TrainingDownloads Downloads
+@inject ILogger<OnlineTrainingPanel> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<div class="training-browser">
+    <div class="toolchain-actions">
+        <DxComboBox Data="@SourceOptions" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Value)" Enabled="@(!busy)" @bind-Value="source" @bind-Value:after="Reset" />
+        <DxButton Text="Check online for training" Enabled="@(!busy)" Click="LoadAsync" />
+        <a href="https://localgptbymichi0403.legendarymichi.eu/training" target="_blank" rel="noopener noreferrer">Visit training downloads ↗</a>
+    </div>
+    @if (OnStaged.HasDelegate)
+    {
+        <details>
+            <summary>Manage web sources</summary>
+            <p>Add a trusted public HTTPS catalog. Only the selected source is contacted when you check it or download a pack. Your filters stay local.</p>
+            <DxTextBox @bind-Text="input" ReadOnly="@busy" NullText="https://example.org/training/catalog.json" />
+            <DxButton Text="Add source" Enabled="@(!busy)" Click="@(() => Manage(true))" />
+            @if (source != TrainingDownloads.Official)
+            {
+                <DxButton Text="Remove selected source" Enabled="@(!busy)" Click="@(() => Manage(false))" />
+            }
+        </details>
+    }
+    else
+    {
+        <a href="/install#local-ai">Manage sources and import in Install → Learning exchange</a>
+    }
+    <p role="status">@status</p>
+    @if (view is not null)
+    {
+        var results = Results().ToArray();
+        <small>Source · @view.Source</small>
+        <DxFormLayout>
+            @if (OnStaged.HasDelegate && Checkpoint == null)
+            {
+                <DxFormLayoutItem Caption="Model" ColSpanMd="6">
+                <DxComboBox Data="@Options(Choices(p => p.Model))" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Value)" @bind-Value="selection" />
+            </DxFormLayoutItem>
+            }
+            else
+            {
+                <DxFormLayoutItem Caption="Model" ColSpanMd="6"><span>@(Checkpoint?.ModelId ?? Model)</span></DxFormLayoutItem>
+            }
+            <DxFormLayoutItem Caption="Hardware" ColSpanMd="6">
+                <DxComboBox Data="@Options(view.Catalog.Packs.SelectMany(p => p.Hardware))" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Value)" @bind-Value="hardware" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Scenario" ColSpanMd="6">
+                <DxComboBox Data="@Options(Choices(p => p.Scenario))" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Value)" @bind-Value="scenario" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Version" ColSpanMd="6">
+                <DxComboBox Data="@Options(Choices(p => p.Version))" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Value)" @bind-Value="version" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Format" ColSpanMd="6">
+                <DxComboBox Data="@Options(Choices(p => p.Format))" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Value)" @bind-Value="format" />
+            </DxFormLayoutItem>
+        </DxFormLayout>
+        <p role="status">@results.Count(p => !p.Examples) adapter candidates · @results.Count(p => p.Examples) example packs</p>
+        <p>Hardware labels describe tested targets. Check memory and the exact base revision yourself. A provider tag alone cannot establish compatibility.</p>
+        @if (OnStaged.HasDelegate && Checkpoint == null)
+        {
+            <p>Use Prepare folders and refresh, then select a pinned checkpoint below to download.</p>
+        }
+        @foreach (var pack in results)
+        {
+            <details @key="pack">
+                <summary>@pack.Title · @pack.Scenario · @($"v{pack.Version}") · @(pack.Examples ? $"{pack.Rows} examples" : pack.Format + " adapter")</summary>
+                <p>@(pack.Model == "*" ? "General text" : pack.Model + " · " + pack.Revision) · @(pack.Hardware.Contains("*") ? "Hardware independent" : CouncilText.FormatJoinedList(pack.Hardware, ", "))</p>
+                <p>@pack.Author · @pack.License · @pack.Verification</p>
+                @foreach (var file in pack.Files)
+                {
+                    <p>@file.Name · @file.Bytes bytes · SHA-256 <code>@file.Sha256</code></p>
+                }
+                @if (OnStaged.HasDelegate && Checkpoint != null)
+                {
+                    <DxButton Text="Download for local review" Enabled="@(!Disabled && !busy)" Click="@(() => StageAsync(pack))" />
+                }
+            </details>
+        }
+    }
+    @if (busy)
+    {
+        <DxButton Text="Cancel" Click="@(() => pending?.Cancel())" />
+    }
+</div>
+
+@code {
+    [Parameter] public string Model { get; set; } = "";
+    [Parameter] public string Revision { get; set; } = "";
+    [Parameter] public bool TextModel { get; set; } = true;
+    [Parameter] public LocalAiModelInstallation? Checkpoint { get; set; }
+    [Parameter] public EventCallback<TrainingReceipt> OnStaged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private string source = TrainingDownloads.Official, input = "", status = "";
+    private string selection = "", hardware = "", scenario = "", version = "", format = "";
+    private string[] urls = [TrainingDownloads.Official];
+    private OnlineTraining? view;
+    private CancellationTokenSource? pending;
+    private bool busy => pending != null;
+
+    protected override void OnInitialized()
+    {
+        try { urls = Downloads.Sources(); }
+        catch (Exception error) { Failure(error, "Cannot read saved web sources. Check the application data directory."); }
+    }
+
+    private void Reset()
+    {
+        status = selection = hardware = scenario = version = format = "";
+        view = null;
+    }
+
+    private void Manage(bool add)
+    {
+        try
+        {
+            if (add) Downloads.Subscribe(input);
+            else Downloads.Remove(source);
+            urls = Downloads.Sources();
+            source = add ? new Uri(input.Trim()).AbsoluteUri : TrainingDownloads.Official;
+            input = "";
+            Reset();
+        }
+        catch (Exception error) { Failure(error, "Check permissions and use a public HTTPS URL ending in /catalog.json without credentials, query or fragment."); }
+    }
+
+    private sealed record Choice(string Value, string Label);
+    private Choice[] SourceOptions => urls.Select(url => new Choice(url,
+        url == TrainingDownloads.Official ? "LocalGPT project" : url)).ToArray();
+    private Choice[] Options(IEnumerable<string> values) =>
+        [new("", "All"), ..values.Where(v => v != "*").Distinct().Order().Select(v => new Choice(v, v))];
+
+    private IEnumerable<string> Choices(Func<TrainingPack, string> field) => view!.Catalog.Packs.Select(field);
+
+    private IEnumerable<TrainingPack> Results()
+    {
+        var text = Checkpoint == null ? TextModel : Checkpoint.Capabilities.Count == 0;
+        var model = Checkpoint?.ModelId ?? (OnStaged.HasDelegate ? selection : Model);
+        return view!.Catalog.Packs.Where(p =>
+            (OnStaged.HasDelegate && Checkpoint == null || text == (p.Format is "examples" or "peft" or "mlx")) &&
+            p.Matches(model, Checkpoint?.Revision ?? Revision, hardware, scenario, version, format))
+            .OrderByDescending(p => Version.Parse(p.Version));
+    }
+
+    private Task LoadAsync() => RunAsync(async token =>
+    {
+        Reset();
+        status = "Checking the selected catalog…";
+        view = await Downloads.ReadAsync(source, token);
+        status = "Catalog loaded. Source claims and files need review before use.";
+    });
+
+    private Task StageAsync(TrainingPack pack) => RunAsync(async token =>
+    {
+        if (Disabled || Checkpoint == null || !Results().Contains(pack)) return;
+        var id = Checkpoint.InstallationId;
+        status = "Downloading and verifying…";
+        var staged = await Downloads.DownloadAsync(view!, pack, token);
+        status = "Verified files in " + staged.Folder + ". No import, activation or training has occurred.";
+        if (!Disabled && Checkpoint?.InstallationId == id)
+            await OnStaged.InvokeAsync(new(id, staged.Folder, staged.Metadata.Format, staged.Metadata.Author,
+                staged.Metadata.License, staged.Metadata.Origin));
+    });
+
+    private async Task RunAsync(Func<CancellationToken, Task> action)
+    {
+        if (busy) return;
+        using var cancel = pending = new();
+        try { await action(cancel.Token); }
+        catch (OperationCanceledException) { status = "Online operation canceled or timed out."; }
+        catch (Exception error) { Failure(error, "Check the selected source, format, checksums and permissions. Existing library files are unchanged."); }
+        finally { pending = null; }
+    }
+
+    private void Failure(Exception error, string message, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
+    {
+        status = message;
+        Logger.LogWarning("Failed {Action} with {FailureType}.", caller, error.GetType().Name);
+        ComponentActivity.RecordFailure(nameof(OnlineTrainingPanel), caller, new InvalidOperationException(message));
+        Notifier.ShowError("ComponentSafetyToasts", message, "Training downloads");
+    }
+
+    public void Dispose() => pending?.Cancel();
+}

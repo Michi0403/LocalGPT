@@ -153,6 +153,10 @@ namespace LocalGPT
                 builder.Services.AddScoped<ILocalAiRuntimeService, LocalAiRuntimeService>();
                 builder.Services.AddSingleton<GraftImageLoraDeploymentStore>();
                 builder.Services.AddSingleton<LearningExchange>();
+                builder.Services.AddSingleton<SourceHttp>();
+                builder.Services.AddSingleton<OnlineSources>();
+                builder.Services.AddScoped<TrainingDownloads>();
+                builder.Services.AddScoped<McpClientService>();
                 builder.Services.AddScoped<MlxExchangeTrial>();
                 builder.Services.AddScoped<TextExchangeTrial>(services => services.GetRequiredService<MlxExchangeTrial>());
                 builder.Services.AddSingleton<GraftWhisperLoraTestDeploymentStore>();

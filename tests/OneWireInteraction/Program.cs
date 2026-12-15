@@ -103,7 +103,11 @@ if (passageFixture)
 if (sshFixture)
 {
     if (args[0] == "--ssh-loopback") await ManagedSshFixture.LoopbackAsync(app.Services, root);
-    else await ManagedSshFixture.RunAsync(app.Services, root);
+    else
+    {
+        await ManagedSshFixture.RunAsync(app.Services, root);
+        await McpApprovalFixture.CheckAsync(app.Services, root);
+    }
     await CheckFinalLogAsync(app.Services);
     return 0;
 }

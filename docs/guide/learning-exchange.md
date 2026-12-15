@@ -2,6 +2,23 @@
 
 Use **Install → Learning exchange** to review individual adapters and training examples offline. The library stores each version independently. Importing never changes ordinary model requests, Council decisions or training jobs.
 
+## Find training online
+
+In a model card, open **Properties → Training downloads** and choose **Check online for training**. LocalGPT fetches the selected catalog on demand. It filters model names, revisions, scenarios, versions, formats and hardware locally. The source sees your network address and requested path. Loading an individual file also reveals which pack you chose. Opening a model card alone makes no catalog request.
+
+1. In **Install → Local AI runtimes → LoRA training → Learning exchange**, choose **Prepare folders and refresh**. Choose a pinned checkpoint. A provider tag or Ollama digest can differ from the original checkpoint, so check that checkpoint here even if the model card had no exact match.
+2. Select the LocalGPT project or use **Manage web sources** to save another trusted public HTTPS URL ending in `/catalog.json`. Credentials, redirects, query strings, local hosts and private addresses are excluded. You can remove a custom source without losing files you already reviewed.
+3. Check the catalog, set filters and expand a version. General text examples are hardware independent. Adapters name their base revision and the hardware reported by the source. These labels do not measure free memory or prove that a particular runtime can load the adapter.
+4. Choose **Download for local review**. LocalGPT checks length and SHA-256 for each file before moving the complete set into a fresh incoming folder. A matching digest from the same source cannot establish trust. Inspect the files and license independently. Check the prefilled details and use **Preview import**. Training, data consent and activation remain separate decisions.
+
+The [project downloads](https://localgptbymichi0403.legendarymichi.eu/training) include two synthetic EF Core 10 exercises with six examples each. Their answers run against an isolated SQLite database. This checks the teaching material. Measure model improvements separately with unseen questions.
+
+### Host a catalog
+
+Serve a UTF-8 [schema 1 catalog](https://github.com/Michi0403/LocalGPT/blob/main/src/LocalGPT.Public/Training/catalog.json) and each payload as a sibling path `<id>/<version>/<file>` beneath the catalog directory. Use a short ASCII ID made of letters, digits, hyphens or underscores, starting with a letter or digit. Give each new version a distinct numeric version such as `1.1.0`. Keep old paths intact. List every file with its exact byte count and SHA-256. Use the format names and file sets below. Supply author, license, scenario, title and verification scope. Only distribute files you have permission to publish.
+
+For examples, specify 2–255 unique rows and use `*` for any general model, revision or hardware field. Hardware is an array. For adapters, set rows to zero, give the exact model and pinned checkpoint commit, and list the hardware targets you actually checked. Catalogs are limited to 512 KiB and 256 versions. No archive extraction, upload or executable hooks are part of this format.
+
 ## Share a folder
 
 1. Choose **Prepare folders and refresh**. This creates `LearningExchange/incoming`, `library`, `archive`, `outgoing`, `reviews` and `locks` in your private application data folder.

@@ -10,9 +10,10 @@
 
 <details>
     <summary>Learning exchange</summary>
-    <p>Use a separate folder per package in LearningExchange/incoming under your private application data. Review the files, source and license before copying. No network transfer occurs.</p>
+    <p>Use a separate folder per package in LearningExchange/incoming under your private application data. Review the files, source and license before copying. Local review is offline. Online checks and downloads below are optional.</p>
     <DxButton Text="Prepare folders and refresh" Enabled="@(!busy)" Click="RefreshAsync" />
     <p role="status">@status</p>
+    <OnlineTrainingPanel Checkpoint="@(modelId is null ? null : Selected)" OnStaged="SetIncomingAsync" Disabled="@(busy || review is not null)" />
     @if (models.Count > 0)
     {
         <DxFormLayout CssClass="learning-exchange-fields">
@@ -303,6 +304,21 @@
         modelId = package = folder = null;
         status = models.Count == 0 ? "Register a pinned local safetensors checkpoint without remote code to continue."
             : $"{incoming.Count} incoming folders. Select a pinned checkpoint to see matching library packages.";
+        return Task.CompletedTask;
+    });
+
+    private Task SetIncomingAsync(TrainingReceipt receipt) => RunAsync(() =>
+    {
+        if (receipt.InstallationId != modelId || review != null) return Task.CompletedTask;
+        ClearReview();
+        incoming = Exchange.Incoming();
+        folder = receipt.Folder;
+        format = receipt.Format;
+        author = receipt.Author;
+        license = receipt.License;
+        origin = receipt.Origin;
+        parent = "";
+        status = "Verified download in incoming. Check the files, model and source before Preview import.";
         return Task.CompletedTask;
     });
 

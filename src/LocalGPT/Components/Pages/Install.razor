@@ -4,6 +4,7 @@
 @attribute [LocalGptUiLayoutSurface("page", "Install / Setup", "/install", CanHide = false)]
 @attribute [LocalGptUiLayoutSurface("providers", "Install · AI providers", "/install#providers")]
 @attribute [LocalGptUiLayoutSurface("remote", "Install · Remote endpoint", "/install#remote")]
+@attribute [LocalGptUiLayoutSurface("mcp-clients", "Install · MCP clients", "/install#mcp-clients")]
 @attribute [LocalGptUiLayoutSurface("mcp", "Install · MCP gateway", "/install#mcp")]
 @attribute [LocalGptUiLayoutSurface("tls", "Install · TLS certificate", "/install#tls")]
 @attribute [LocalGptUiLayoutSurface("guide", "Install · Setup guide", "/install#guide")]
@@ -676,6 +677,11 @@
         </LocalGptFormLayoutSurface>
         </ConfigurationWorkbenchPanel>
 
+        <ConfigurationWorkbenchPanel SectionKey="mcp-clients" ActiveKey="@ActiveInstallSection" AriaLabel="MCP clients">
+            <LocalGptFormLayoutSurface OwnerType="@typeof(Install)" SectionName="mcp-clients" CanHide="true">
+                <McpClientsPanel />
+            </LocalGptFormLayoutSurface>
+        </ConfigurationWorkbenchPanel>
         <ConfigurationWorkbenchPanel SectionKey="mcp" ActiveKey="@ActiveInstallSection" AriaLabel="MCP gateway">
         <LocalGptFormLayoutSurface OwnerType="@typeof(Install)" SectionName="mcp" CanHide="true">
         <DxFormLayout CssClass="razor-section-layout-owner">

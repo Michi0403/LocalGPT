@@ -1,0 +1,3 @@
+.training-browser{min-width:0;overflow-wrap:anywhere;margin-block:.6rem}
+.training-browser details{padding:.55rem .75rem;margin:.5rem 0;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 22%,transparent);border-radius:.7rem}
+.training-browser summary{cursor:pointer}

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LocalGptBin Condition="'$(LocalGptBin)' == ''">$(MSBuildThisFileDirectory)../../src/LocalGPT/bin/$(Configuration)/net10.0</LocalGptBin>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="LocalGPT" HintPath="$(LocalGptBin)/LocalGPT.dll" />
+    <None Include="../../src/LocalGPT.Public/Training/**/*" Link="Training/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

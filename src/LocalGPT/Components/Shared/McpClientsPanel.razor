@@ -1,0 +1,161 @@
+@inject CouncilTextService CouncilText
+@inject McpClientService Clients
+@inject ILogger<McpClientsPanel> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<div role="region" class="installer-workbench-card install-workbench-region" aria-labelledby="client-heading">
+    <div class="installer-card-heading">
+        <div>
+            <span class="install-region-kicker">AI Council · Model Context Protocol</span>
+            <h3 id="client-heading">Pair an MCP server</h3>
+            <p class="field-help">Connect to a trusted Streamable HTTP server. Discovery sends a handshake and requests the tool list. Choose which tools the Council may request. Each call needs a separate Inbox approval.</p>
+        </div>
+        <DxButton Text="Use DevExpress Docs" Click="Preset" Enabled="@(!busy && review == null)" />
+    </div>
+    @if (review == null)
+    {
+        <DxFormLayout>
+            <DxFormLayoutItem Caption="Server alias" ColSpanMd="4">
+                <DxTextBox @bind-Text="alias" ReadOnly="@busy" NullText="docs" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Server URL" ColSpanMd="8">
+                <DxTextBox @bind-Text="endpoint" @bind-Text:after="ClearToken" ReadOnly="@busy" NullText="https://example.org/mcp" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Bearer token (optional)" ColSpanMd="12">
+                <DxTextBox @bind-Text="credential" Password="true" ReadOnly="@busy" NullText="Sent to the selected HTTPS endpoint during discovery" />
+            </DxFormLayoutItem>
+        </DxFormLayout>
+        <p class="field-help">Use a public HTTPS endpoint without URL credentials or query parameters. For local servers the operator must first allow the exact 127.0.0.1 URL. Tokens are protected locally when paired.</p>
+        <DxButton Text="Connect and inspect tools" Enabled="@(!busy)" Click="InspectAsync" />
+        @if (busy)
+        {
+            <DxButton Text="Cancel" Click="@(() => pending?.Cancel())" />
+        }
+    }
+    else
+    {
+        <h4>@review.Alias · @review.Endpoint</h4>
+        <p>Review the tool names and input schemas from this server. Leave untrusted tools unchecked.</p>
+        @foreach (var tool in review.Tools)
+        {
+            <div class="toolchain-card" @key="tool">
+                <DxCheckBox ValidationEnabled="false" Checked="@allowed.Contains(tool.Name)" CheckedChanged="@((bool value) => Select(tool.Name, value))">@tool.Name</DxCheckBox>
+                <details><summary>Input schema</summary><code style="overflow-wrap:anywhere">@tool.Schema</code></details>
+            </div>
+        }
+        <DxButton Text="@($"Pair {allowed.Count} selected tools")" Click="Save" Enabled="@(allowed.Count > 0)" />
+        <DxButton Text="Discard" Click="Clear" />
+    }
+    <p role="status">@status</p>
+    <h4>Paired servers · @pairs.Length</h4>
+    <p>Use <code>mcp.client.tools</code> in the Council to find the available tools. Review the destination and arguments for <code>mcp.client.call</code> in the Inbox.</p>
+    @foreach (var item in pairs)
+    {
+        <article class="toolchain-card" @key="item.Revision">
+            <strong>@item.Alias</strong>
+            <p style="overflow-wrap:anywhere">@item.Endpoint</p>
+            <p>@CouncilText.FormatJoinedList(item.Tools.Select(t => t.Name), ", ")</p>
+            @if (removing == item.Revision)
+            {
+                <DxButton Text="Confirm unpair" Click="@(() => Remove(item.Revision))" />
+                <DxButton Text="Keep pairing" Click="@(() => removing = null)" />
+            }
+            else
+            {
+                <DxButton Text="Unpair" Click="@(() => removing = item.Revision)" Enabled="@(!busy)" />
+            }
+        </article>
+    }
+</div>
+
+@code {
+    private string endpoint = "", alias = "", credential = "", status = "";
+    private string? removing;
+    private McpPair[] pairs = [];
+    private McpPair? review;
+    private readonly HashSet<string> allowed = new(StringComparer.Ordinal);
+    private CancellationTokenSource? pending;
+    private bool busy => pending != null;
+
+    protected override void OnInitialized()
+    {
+        try { pairs = Clients.Pairs(); }
+        catch (Exception error) { Failure(error, "Unable to read local pairings."); }
+    }
+
+    private void ClearToken() => credential = "";
+
+    private void Preset()
+    {
+        alias = "devexpress-docs";
+        endpoint = McpClientService.DevExpress;
+        credential = "";
+    }
+
+    private void Select(string name, bool value)
+    {
+        if (value) allowed.Add(name);
+        else allowed.Remove(name);
+    }
+
+    private void Clear()
+    {
+        review = null;
+        allowed.Clear();
+        status = credential = "";
+    }
+
+    private async Task InspectAsync()
+    {
+        if (busy || review != null) return;
+        using var cancel = pending = new();
+        status = "Discovering tools…";
+        try
+        {
+            var task = Clients.InspectAsync(alias.Trim(), endpoint, credential, cancel.Token);
+            credential = "";
+            review = await task;
+            status = $"{review.Tools.Length} tools advertised. No tools have been called.";
+        }
+        catch (OperationCanceledException) { status = "Discovery canceled or timed out."; }
+        catch (Exception error) { Failure(error, "Check the alias, trusted endpoint, token and Streamable HTTP support. Existing pairings are unchanged."); }
+        finally { pending = null; }
+    }
+
+    private void Save()
+    {
+        if (review == null || allowed.Count == 0) return;
+        try
+        {
+            Clients.Pair(review, allowed);
+            Clear();
+            pairs = Clients.Pairs();
+            status = "Saved this selection. Unpair and review again to change tools or credentials.";
+        }
+        catch (Exception error) { Failure(error, "Check the alias is unique and the data folder is writable."); }
+    }
+
+    private void Remove(string revision)
+    {
+        try
+        {
+            Clients.Remove(revision);
+            pairs = Clients.Pairs();
+            removing = null;
+            status = "Unpaired. Calls already sent cannot be recalled.";
+        }
+        catch (Exception error) { Failure(error, "Could not update the local pairings."); }
+    }
+
+    private void Failure(Exception error, string message, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
+    {
+        status = message;
+        Logger.LogWarning("Failed {Action} with {FailureType}.", caller, error.GetType().Name);
+        ComponentActivity.RecordFailure(nameof(McpClientsPanel), caller, new InvalidOperationException(message));
+        Notifier.ShowError("ComponentSafetyToasts", message, "MCP clients");
+    }
+
+    public void Dispose() => pending?.Cancel();
+}

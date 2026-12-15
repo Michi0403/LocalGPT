@@ -18,7 +18,7 @@ internal sealed class SshProfilesFunction(IManagedSshService service, IDxAiFunct
 }
 
 internal abstract class ManagedSshFunction(IManagedSshService service, string name, string purpose, SshOperation operation)
-    : IDxAiFunctionHandler
+    : IDxAiFunctionHandler, IRemoteDxOperation
 {
     public DxaichatFunctionInfo Descriptor => new(name, "POST", "/api/dxai/functions/" + name + "/invoke",
         purpose, "Use an alias and exact revision from ssh.profiles. Transfers require one portable file name and its SHA-256.",
@@ -42,6 +42,11 @@ internal abstract class ManagedSshFunction(IManagedSshService service, string na
             fields["sha256"] = new { type = "string", minLength = 64, maxLength = 64 };
         return JsonSerializer.Serialize(new { type = "object", properties = fields, required = fields.Keys, additionalProperties = false });
     }
+
+    string IRemoteDxOperation.InvalidPlan => "Use an enabled operation, exact alias and current revision from ssh.profiles. Check the file name and SHA-256.";
+
+    PreparedRemoteCall? IRemoteDxOperation.PrepareRemote(JsonElement parameters) =>
+        Prepare(parameters) is { } plan ? new(token => DispatchAsync(plan, token)) : null;
 
     internal SshOperationPlan? Prepare(JsonElement parameters)
     {
