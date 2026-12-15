@@ -16,6 +16,10 @@ LocalGPT compiled in Release mode with four existing nullable warnings in unrela
 
 To repeat the app checks, build LocalGPT in Release first. Run `dotnet run -c Release --project tests/OnlineChecks`. The optional `-- --devexpress-discovery` mode contacts only the documented DevExpress endpoint. Rebuild `tests/OneWireInteraction` against the same candidate before running `pwsh -File tests/Test-ManagedSsh.ps1` with its disposable profile. Use the default mode for in-memory checks.
 
+## Release boundary
+
+The first Linux release job stopped at the cross-platform preflight. The source store checked the OS directly before restricting permissions. It now takes the registered platform service and requests owner-only access when creating the temporary settings file on Unix. Windows uses the application profile ACL. The regression checks verify the resulting Unix file mode after a pairing update. The cross-platform preflight, application build, offline catalog and MCP tests, component rendering and disposable approval tests passed locally after the change.
+
 ## Maintaining the public catalog
 
 1. Review origin, redistribution rights and the whole payload. Exclude private prompts, evaluation material, operational receipts, credentials, personal data and machine-specific settings. Model weights require separately cleared distribution rights and independent evaluation on the advertised checkpoint and hardware. Keep synthetic exercises distinct from evaluated adapters.

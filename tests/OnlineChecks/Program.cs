@@ -8,10 +8,12 @@ using LocalGPT.Services;
 using Microsoft.AspNetCore.DataProtection;
 
 using var root = new TestProfile();
+IPlatformRuntimeService platform = OperatingSystem.IsWindows()
+    ? new WindowsPlatformRuntimeService() : new UnixPlatformRuntimeService();
 if (args is ["--devexpress-discovery"])
 {
     using var transport = new SourceHttp(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
-    var discovery = new McpClientService(transport, new OnlineSources(root), new EphemeralDataProtectionProvider());
+    var discovery = new McpClientService(transport, new OnlineSources(root, platform), new EphemeralDataProtectionProvider());
     var result = await discovery.InspectAsync("docs", McpClientService.DevExpress, "", CancellationToken.None);
     Require(result.Tools.Length > 0 && discovery.Pairs().Length == 0);
     Console.WriteLine($"DevExpress advertised {result.Tools.Length} tools. Discovery only, no pairing or calls.");
@@ -20,7 +22,7 @@ if (args is ["--devexpress-discovery"])
 
 using var fixture = new Fixture();
 using var http = new SourceHttp(fixture);
-var store = new OnlineSources(root);
+var store = new OnlineSources(root, platform);
 var exchange = new LearningExchange(root);
 var downloads = new TrainingDownloads(store, http, exchange);
 var token = CancellationToken.None;
@@ -33,7 +35,7 @@ foreach (var value in new[] { "127.0.0.1", "::ffff:192.168.1.1", "169.254.169.25
 
 const string source = "https://sample.example/packs/catalog.json";
 downloads.Subscribe(source);
-Require(new TrainingDownloads(new OnlineSources(root), http, exchange).Sources().SequenceEqual([TrainingDownloads.Official, source]));
+Require(new TrainingDownloads(new OnlineSources(root, platform), http, exchange).Sources().SequenceEqual([TrainingDownloads.Official, source]));
 Require(fixture.Requests == 0);
 var view = await downloads.ReadAsync(source, token);
 var first = view.Catalog.Packs.First();
@@ -70,8 +72,11 @@ var clients = new McpClientService(http, store, protection);
 var reviewPair = await clients.InspectAsync("docs", "https://docs.example/mcp", Fixture.Fake, token);
 Require(clients.Pairs().Length == 0 && reviewPair.Tools.Length == 2 && fixture.Calls == 0);
 clients.Pair(reviewPair, new HashSet<string> { "lookup" });
-Require(!File.ReadAllText(Path.Combine(root.Path, "online-sources.json")).Contains(Fixture.Fake));
-clients = new McpClientService(http, new OnlineSources(root), protection);
+var subscriptions = Path.Combine(root.Path, "online-sources.json");
+Require(!File.ReadAllText(subscriptions).Contains(Fixture.Fake));
+if (!OperatingSystem.IsWindows())
+    Require(File.GetUnixFileMode(subscriptions) == (UnixFileMode.UserRead | UnixFileMode.UserWrite));
+clients = new McpClientService(http, new OnlineSources(root, platform), protection);
 var handler = new McpClientCall(clients);
 var revision = clients.Pairs().Single().Revision;
 JsonElement Proposed(string tool) => JsonSerializer.SerializeToElement(new

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
+using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 
 namespace LocalGPT.Services;
@@ -73,7 +74,7 @@ internal sealed class SourceHttp : IDisposable
 }
 
 // Store only explicit subscriptions and paired tools. Catalog and server responses stay transient.
-internal sealed class OnlineSources(ILocalGptApplicationPathService paths)
+internal sealed class OnlineSources(ILocalGptApplicationPathService paths, IPlatformRuntimeService platform)
 {
     internal sealed record Lists(string[] Catalogs, McpPair[] Servers);
     private readonly Lock gate = new();
@@ -105,17 +106,24 @@ internal sealed class OnlineSources(ILocalGptApplicationPathService paths)
                 throw new InvalidOperationException("Source limit exceeded.");
             var file = Location();
             var temp = file + "." + Guid.NewGuid().ToString("N");
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            if (platform.ToolchainPlatform != ToolchainPlatformKind.Windows)
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            var stream = new FileStream(temp, options);
             try
             {
-                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (stream)
                 {
-                    if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                     stream.Write(bytes);
                     stream.Flush(true);
                 }
                 File.Move(temp, file, overwrite: true);
             }
-            finally { File.Delete(temp); }
+            catch
+            {
+                File.Delete(temp);
+                throw;
+            }
         }
     }
 
