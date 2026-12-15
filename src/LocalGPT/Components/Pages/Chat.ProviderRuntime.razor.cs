@@ -100,28 +100,15 @@ namespace LocalGPT.Components.Pages
                 councilSession.Messages.AddRange(councilMessages);
             ChatClientProvider.AvailableChatClients.Add(councilSession);
 
-            var preservedSelection = ChatClientProvider.AvailableChatClients
-                .FirstOrDefault(session => session.Name.Equals(previousSelection, StringComparison.OrdinalIgnoreCase));
-            var explicitlyRequestedDiagnostic = !string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName);
-            var configuredOllamaUnavailable = !explicitlyRequestedDiagnostic && IsUnavailableConfiguredOllamaSession(preservedSelection);
-
-            var directCouncilSession = AutoStartCouncilStarter || !string.IsNullOrWhiteSpace(RequestedCouncilStarterKey)
-                ? councilSession
-                : null;
-            ChatClientProvider.SelectedSession = directCouncilSession
-                ?? (configuredOllamaUnavailable
-                    ? SelectReachableFallbackSession()
-                    : preservedSelection
-                        ?? SelectReachableFallbackSession());
-
-            if (configuredOllamaUnavailable && ChatClientProvider.SelectedSession is not null)
+            if (AutoStartCouncilStarter || !string.IsNullOrWhiteSpace(RequestedCouncilStarterKey))
             {
-                modelSelectionNotice = $"The previously selected Ollama model is configured but not reachable. LocalGPT selected {ChatClientProvider.SelectedSession.Name} instead.";
-                Logger.LogWarning(
-                    "Configured Ollama session {PreviousSession} was unavailable; selected fallback session {FallbackSession}.",
-                    previousSelection,
-                    ChatClientProvider.SelectedSession.Name);
+                ChatClientProvider.LockedSessionName = null;
+                ChatClientProvider.SelectedSession = councilSession;
             }
+            else if (!string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName))
+                BindDiagnosticSession(DiagnosticRequestedSessionName);
+            else
+                RestoreProviderSession(previousSelection);
 
             // A Council restore requested during startup (rejoin link, reconnect) waits for the Council session; it exists now.
             SchedulePendingCouncilChatRestore();
@@ -130,6 +117,34 @@ namespace LocalGPT.Components.Pages
         {
             Logger.LogError(ex, "UI operation failed; user and model content were omitted from logs.");
             Notifier.ShowError(toastName, "The operation failed. See local application logs for technical details.", "Operation failed");
+        }
+    }
+
+    private void RestoreProviderSession(string? previousSelection)
+    {
+        var provider = ChatClientProvider!;
+        var preserved = provider.AvailableChatClients.FirstOrDefault(session =>
+            session.Name.Equals(previousSelection, StringComparison.OrdinalIgnoreCase));
+        if (hasUserSelectedSession && provider.SelectedSession is { } current)
+        {
+            // Retain the transcript during a discovery outage. Dispatch rejects detached sessions.
+            if (preserved is not null && preserved.SelectionKey.Equals(current.SelectionKey, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!ReferenceEquals(current, preserved) && preserved.Messages.Count == 0)
+                    preserved.Messages.AddRange(current.Messages);
+                provider.SelectedSession = preserved;
+            }
+            else
+                modelSelectionNotice = "The selected host is unavailable. Refresh providers or select another host to continue.";
+            return;
+        }
+
+        var unavailable = IsUnavailableConfiguredOllamaSession(preserved);
+        provider.SelectedSession = unavailable || preserved is null ? SelectReachableFallbackSession() : preserved;
+        if (unavailable && provider.SelectedSession is not null)
+        {
+            modelSelectionNotice = $"The previously selected Ollama model is configured but not reachable. LocalGPT selected {provider.SelectedSession.Name} instead.";
+            Logger.LogWarning("The previously configured Ollama session was unavailable during startup. Selected a fallback session.");
         }
     }
 
@@ -199,11 +214,16 @@ namespace LocalGPT.Components.Pages
                 return;
             }
 
-            var endpoint = DiagnosticOllamaEndpoint;
-            if (string.IsNullOrWhiteSpace(endpoint))
-                endpoint = OllamaCandidates.FirstOrDefault()?.Endpoint;
-            if (string.IsNullOrWhiteSpace(endpoint))
-                endpoint = OllamaEndpoint;
+            // A diagnostic URL must not introduce a new host or pick the first discovered provider.
+            var identity = new ProviderModelIdentity();
+            var endpoint = identity.NormalizeEndpoint(DiagnosticOllamaEndpoint);
+            if (endpoint.Length == 0 || identity.LooksProviderQualified(DiagnosticRequestedSessionName) ||
+                diagnosticSelectionKey is not null ||
+                (!endpoint.Equals(identity.NormalizeEndpoint(OllamaEndpoint), StringComparison.Ordinal) &&
+                 !OllamaCandidates.Any(candidate =>
+                    candidate.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) &&
+                    candidate.IsConfigured && endpoint.Equals(identity.NormalizeEndpoint(candidate.Endpoint), StringComparison.Ordinal))))
+                return;
 
             var session = new ChatClientSession(
                 new OllamaThinkingChatClient(
@@ -471,27 +491,27 @@ namespace LocalGPT.Components.Pages
             }
 
             if (query.TryGetValue("diagSession", out var sessionValue))
+            {
+                if (!string.Equals(DiagnosticRequestedSessionName, sessionValue.ToString(), StringComparison.OrdinalIgnoreCase))
+                    diagnosticSelectionKey = null;
                 DiagnosticRequestedSessionName = sessionValue.ToString();
+            }
 
             if (query.TryGetValue("diagOllamaEndpoint", out var endpointValue))
             {
                 var endpoint = endpointValue.ToString();
                 if (!string.IsNullOrWhiteSpace(endpoint))
+                {
+                    if (!string.Equals(DiagnosticOllamaEndpoint, endpoint.TrimEnd('/'), StringComparison.Ordinal))
+                        diagnosticSelectionKey = null;
                     DiagnosticOllamaEndpoint = endpoint.TrimEnd('/');
+                }
             }
 
             if (!selectSession || string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName))
                 return;
 
-            var requestedSession = DiagnosticRequestedSessionName;
-            var selectedSession = FindRequestedDiagnosticSession(requestedSession);
-
-            if (selectedSession is not null)
-            {
-                ChatClientProvider.SelectedSession = selectedSession;
-                ChatClientProvider.LockedSessionName = selectedSession.Name;
-                modelStatus = $"Diagnostic session locked to {selectedSession.Name}.";
-            }
+            BindDiagnosticSession(DiagnosticRequestedSessionName);
 
             if (DiagnosticCouncilModelNames.Count > 0)
                 modelStatus = $"Diagnostic council model override: {CouncilText.FormatInlineNameList(DiagnosticCouncilModelNames)}. LocalGPT will not auto-select a different council member for this run.";
@@ -503,53 +523,50 @@ namespace LocalGPT.Components.Pages
         }
     }
 
-    /// <summary>
-    /// Finds requested diagnostic session for <see cref="Chat"/>, keeping the operation consistent with the state and invariants of the surrounding chat workflow.
-    /// </summary>
-    /// <param name="requestedSession">Requested session value supplied to the chat operation and used when producing its result.</param>
-    /// <returns>The chat client session produced by the operation.</returns>
-    private ChatClientSession? FindRequestedDiagnosticSession(string requestedSession)
+    // Once a short name resolves, keep that host even if only a different host remains after refresh.
+    private string? diagnosticSelectionKey;
+
+    private void BindDiagnosticSession(string requestedSession)
     {
-        try
+        var selected = FindRequestedDiagnosticSession(requestedSession);
+        var provider = ChatClientProvider!;
+        provider.SelectedSession = selected;
+        provider.LockedSessionName = selected?.Name;
+        if (selected is null)
         {
-            if (ChatClientProvider is null)
-                return null;
-
-            return requestedSession.Equals("council", StringComparison.OrdinalIgnoreCase)
-                ? ChatClientProvider.AvailableChatClients.FirstOrDefault(session => session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase))
-                : ChatClientProvider.AvailableChatClients.FirstOrDefault(session => (CouncilRuntime.IsDynamicSession(session, Logger) ?? false) && CouncilText.ContainsText(session.Name, requestedSession))
-                    ?? ChatClientProvider.AvailableChatClients.FirstOrDefault(session => CouncilText.ContainsText(session.Name, requestedSession));
+            modelSelectionNotice = "The diagnostic model and host are unavailable or ambiguous. Select an exact route.";
+            modelStatus = modelSelectionNotice;
+            return;
         }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Operation {Operation} failed; request and generated payloads were omitted from logs.", "Exception");
-            Notifier.ShowError(toastName, "The operation failed. See local application logs for technical details.", "Operation failed");
-            return null;
-        }
-
+        diagnosticSelectionKey = selected.SelectionKey;
+        modelStatus = $"Diagnostic session locked to {selected.Name}.";
     }
 
-    /// <summary>
-    /// Performs matches requested diagnostic session for <see cref="Chat"/>, keeping the operation consistent with the state and invariants of the surrounding chat workflow.
-    /// </summary>
-    /// <param name="session">Session value supplied to the chat operation and used when producing its result.</param>
-    /// <param name="requestedSession">Requested session value supplied to the chat operation and used when producing its result.</param>
-    /// <returns>The bool produced by the operation.</returns>
-    private bool? MatchesRequestedDiagnosticSession(ChatClientSession session, string requestedSession)
+    private ChatClientSession? FindRequestedDiagnosticSession(string requestedSession)
     {
-        try
+        var identity = new ProviderModelIdentity();
+        var endpoint = identity.NormalizeEndpoint(DiagnosticOllamaEndpoint);
+        var matches = ModelsList.Where(session =>
         {
             if (requestedSession.Equals("council", StringComparison.OrdinalIgnoreCase))
                 return session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase);
-
-            return CouncilText.ContainsText(session.Name, requestedSession);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Operation {Operation} failed; request and generated payloads were omitted from logs.", "Exception");
-            Notifier.ShowError(toastName, "The operation failed. See local application logs for technical details.", "Operation failed");
+            if (endpoint.Length > 0 && (!session.Provider.Equals("Ollama", StringComparison.OrdinalIgnoreCase) ||
+                !endpoint.Equals(identity.NormalizeEndpoint(session.Endpoint), StringComparison.Ordinal)))
+                return false;
+            if (diagnosticSelectionKey is not null)
+                return session.SelectionKey.Equals(diagnosticSelectionKey, StringComparison.OrdinalIgnoreCase);
+            return session.Name.Equals(requestedSession, StringComparison.OrdinalIgnoreCase)
+                || session.SelectionKey.Equals(requestedSession, StringComparison.OrdinalIgnoreCase)
+                || identity.ModelNamesEquivalent(session.ModelName, requestedSession);
+        }).ToList();
+        if (matches.Count == 1)
+            return matches[0];
+        if (matches.Select(session => session.SelectionKey).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
             return null;
-        }
+
+        // A CPU/runtime override can add a dynamic client for the same configured route.
+        var dynamicMatches = matches.Where(session => CouncilRuntime.IsDynamicSession(session, Logger) == true).ToList();
+        return dynamicMatches.Count == 1 ? dynamicMatches[0] : null;
     }
 
     /// <summary>

@@ -151,7 +151,7 @@ public class CompositeChatClient : IChatClient
 
             var selectedSession = ResolveSelectedSession();
             if (selectedSession is null)
-                throw new InvalidOperationException("No chat client session is selected.");
+                return CreateFailureResponse(UnavailableSessionNotice);
 
             var enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, cancellationToken).ConfigureAwait(false);
             var resolvedOptions = await ApplyDefaultOptionsAsync(options, cancellationToken).ConfigureAwait(false);
@@ -183,7 +183,7 @@ public class CompositeChatClient : IChatClient
 
             var selectedSession = ResolveSelectedSession();
             if (selectedSession is null)
-                throw new InvalidOperationException("No chat client session is selected.");
+                return CreateFailureUpdates(UnavailableSessionNotice);
 
             return GetStreamingResponseAndReportAsync(selectedSession, messages, options, cancellationToken);
         }
@@ -354,8 +354,11 @@ public class CompositeChatClient : IChatClient
         return options;
     }
 
+    private const string UnavailableSessionNotice =
+        "No request was sent. Refresh the provider list and choose one available model and host.";
+
     /// <summary>
-    /// Resolves selected session for <see cref="CompositeChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding composite chat workflow.
+    /// Resolves the selected session at dispatch, including after a provider refresh.
     /// </summary>
     /// <returns>The chat client session produced by the operation.</returns>
     private ChatClientSession? ResolveSelectedSession()
@@ -364,21 +367,20 @@ public class CompositeChatClient : IChatClient
     {
             if (!string.IsNullOrWhiteSpace(LockedSessionName))
             {
-                var lockedSession = AvailableChatClients.FirstOrDefault(session =>
-                    session.Name.Equals(LockedSessionName, StringComparison.OrdinalIgnoreCase) ||
-                    session.Name.Contains(LockedSessionName, StringComparison.OrdinalIgnoreCase));
-                if (lockedSession is not null)
+                var matches = AvailableChatClients.Where(session =>
+                    session.Name.Equals(LockedSessionName, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+                if (matches.Count == 1)
                 {
-                    SelectedSession = lockedSession;
-                    return lockedSession;
+                    SelectedSession = matches[0];
+                    return matches[0];
                 }
 
-                _logger.LogWarning("Locked chat session {LockedSessionName} was not found. Falling back to selected session {SelectedSessionName}.",
-                    LockedSessionName,
-                    SelectedSession?.Name);
+                _logger.LogWarning("The locked chat session is missing or ambiguous. No provider was selected.");
+                return null;
             }
 
-            return SelectedSession;
+            var selected = SelectedSession;
+            return selected is not null && AvailableChatClients.Contains(selected) ? selected : null;
     
     }
     catch (Exception __serviceMethodException)

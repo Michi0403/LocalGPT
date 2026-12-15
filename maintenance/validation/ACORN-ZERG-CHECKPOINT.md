@@ -2,9 +2,15 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Keeping the selected host through discovery
+
+The [chat and goal checks](VALIDATION-20261215-CHAT-ROUTES.md) reproduced host substitution with synthetic sessions. All 35 checks now pass, including the discovery handler, preflight, a changed preview and an offline host returning. The independent EF Core check and 48 in-process Ollama cases passed without another model call. The [paper scratch tests](VALIDATION-20261215-PAPER-SCRATCH.md) cover the shared site and documentation sound.
+
+Next enforce the two-attempt ceiling across process restarts with a durable reservation before dispatch. Stop on uncertainty or a safety refusal. Preserve separate consent, review and unseen evaluation. Keep the existing recorded comparison closed.
+
 ## December 15 · Learning from a documentation miss
 
-The [documentation case](VALIDATION-20261215-DOCS-CASE.md) follows seven saved passages through a verified fourth passage, two bounded Qwen3 0.6B requests and a working EF Core 10 check. The model denied the feature and then abstained. Neither answer earned credit. Before extending the case, test explicit host routing across chat and goal planning. Enforce the attempt limit across restarts, stop on a safety refusal or uncertain delivery, and require separate consent and unseen evaluation before any learning claim. Do not spend more attempts on the recorded comparison.
+The [documentation case](VALIDATION-20261215-DOCS-CASE.md) follows seven saved passages through a verified fourth passage, two bounded Qwen3 0.6B requests and a working EF Core 10 check. The model denied the feature and then abstained. Neither answer earned credit.
 
 Site 1.5.4 shows the released 8.8.2 design. The [glass and approvals changes](VALIDATION-20261215-THEME-GLASS.md) belong to a future release. Refresh those pictures when the changes ship.
 

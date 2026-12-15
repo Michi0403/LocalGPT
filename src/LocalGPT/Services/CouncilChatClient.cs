@@ -102,6 +102,14 @@ public sealed partial class CouncilChatClient(
                     "This Chat circuit could not prepare a Council request. Reconnect and rejoin the existing Council transcript; no new Council run was started.", logger);
             yield break;
         }
+        // An unavailable selection can leave both resolved lists empty. Even a preview can send the goal to a model.
+        if (request.UnavailableModelSelections.Count > 0)
+        {
+            yield return councilRuntime.CreateUpdate(
+                councilText.ProviderUnavailableRunNotice(request.UnavailableModelSelections, logger),
+                logger);
+            yield break;
+        }
         request.PreserveSelectedTeam ??= runConfigurations.ShouldPreserveSelectedTeam(request.CouncilTeamKey, null);
         if (request.ModelNames.Count == 0 && request.ModelSelections.Count == 0)
         {
@@ -131,14 +139,6 @@ public sealed partial class CouncilChatClient(
                 request.CouncilTeamKey = preview.SelectedTeamKey;
             }
         }
-        if (request.UnavailableModelSelections.Count > 0)
-        {
-            yield return councilRuntime.CreateUpdate(
-                councilText.ProviderUnavailableRunNotice(request.UnavailableModelSelections, logger),
-                logger);
-            yield break;
-        }
-
         var chatRunId = request.RunId;
         request.ChatRunId = chatRunId;
         var introduction = $"_AI Council requested {request.ModelNames.Count} model route(s): {string.Join(", ", request.ModelNames)}. Provider thinking, tool activity and answer text remain visible; model execution is host-aware while each member stream is presented as an intact readable block._\n\n";

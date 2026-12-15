@@ -67,6 +67,8 @@ public sealed partial class GoalExecutionService(
         var text = string.IsNullOrWhiteSpace(request.GoalText) ? request.CouncilRequest.Prompt : request.GoalText;
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException("A nonempty goal is required.", nameof(request));
+        if (request.CouncilRequest.UnavailableModelSelections.Count > 0)
+            return BlockUnavailableAssignment(request);
 
         var snapshot = await directory.SynchronizeAsync(cancellationToken).ConfigureAwait(false);
         var configuredTeams = GetEligibleGoalTeams(
@@ -130,20 +132,19 @@ public sealed partial class GoalExecutionService(
             .ThenBy(entry => entry.Team.Key, StringComparer.OrdinalIgnoreCase).ToArray();
         // Preserve caller/provider-authoritative model assignments. Council applies configured role assignments;
         // the goal layer never silently switches to a different remote provider or grants new tool permissions.
-        var models = request.CouncilRequest.ModelSelections.Select(model => model.SelectionKey)
-            .Concat(request.CouncilRequest.ModelSelections.Count == 0
-                ? request.CouncilRequest.ModelNames : [])
-            .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var models = RequestedModelKeys(request.CouncilRequest);
         // Provider candidates are supplied by the Council runtime, never inferred from catalog prose.
         var installed = new List<MultiModelCouncilModelCandidate>();
+        IReadOnlyList<MultiModelCouncilModelCandidate> inventory = [];
         var smallModelKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var fallbackMinimumBillions = 0;
         if (models.Count == 0)
         {
             var preferredKeys = configuration.CurrentValue.AICore?.PreferredCouncilModelKeys ?? [];
             fallbackMinimumBillions = ReadFallbackMinimumModelBillionParameters();
+            inventory = await council.GetCandidatesAsync(cancellationToken).ConfigureAwait(false);
             installed = OrderFallbackCandidates(
-                (await council.GetCandidatesAsync(cancellationToken).ConfigureAwait(false))
+                inventory
                     // Newly pulled Ollama models are installed but are intentionally not marked
                     // as user-configured. The goal planner must see them just like Council does.
                     // Explicit role bindings remain authoritative below; this is not a rewrite.
@@ -180,11 +181,9 @@ public sealed partial class GoalExecutionService(
                 var identity = new ProviderModelIdentity();
                 foreach (var key in assignedKeys.OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
                 {
-                    var candidate = installed.FirstOrDefault(item =>
-                        item.SelectionKey.Equals(key, StringComparison.OrdinalIgnoreCase));
-                    if (candidate is null)
-                        candidate = identity.ResolveEquivalentCandidate(key, installed, out _);
-                    if (candidate is null)
+                    // Resolve before filtering offline hosts. Losing one of two hosts must not disambiguate a bare name.
+                    var candidate = identity.ResolveEquivalentCandidate(key, inventory, out _);
+                    if (candidate is null || !installed.Contains(candidate))
                     {
                         // Do not silently replace a missing exact host/model binding
                         // with an unrelated newly installed model.
@@ -219,8 +218,9 @@ public sealed partial class GoalExecutionService(
             request.RequestingPeerId, requiredCapabilities);
         var workflowOwnsDelivery = scopedWorkbook || (request.PreserveSelectedTeam && selected is not null &&
             selected.RequiredCompletedFunctions.Count > 0 && selected.WorkflowSteps.Count(step => step.IsEnabled) > 1);
-        var semantic = workflowOwnsDelivery ? null : await TrySemanticPlanAsync(text, request, configuredTeams, functions, skills,
-            models, cancellationToken).ConfigureAwait(false);
+        var semantic = workflowOwnsDelivery || missing.Contains("AssignedModelUnavailable") ? null
+            : await TrySemanticPlanAsync(text, request, configuredTeams, functions, skills,
+                models, cancellationToken).ConfigureAwait(false);
         var source = scopedWorkbook ? "ConfiguredWorkbookDelivery" :
             workflowOwnsDelivery ? "ConfiguredWorkflow" : semantic is null ? "CatalogFallback" : "ModelSemantic";
         var staffableKeys = configuredTeams.Where(team => staffing.CanStaff(team, Math.Max(availableModelCount, models.Count)))
@@ -274,12 +274,40 @@ public sealed partial class GoalExecutionService(
         };
     }
 
+    private List<string> RequestedModelKeys(MultiModelCouncilRequest request)
+    {
+        var identity = new ProviderModelIdentity();
+        // Mirror Council participant selection. Preserve an explicit legacy Ollama host in the checkpoint too.
+        var keys = request.ModelSelections.Count > 0
+            ? request.ModelSelections.Select(model => model.SelectionKey)
+            : request.ModelNames.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name =>
+                string.IsNullOrWhiteSpace(request.BaseUri) || identity.LooksProviderQualified(name)
+                    ? name.Trim() : identity.CreateSelectionKey("Ollama", request.BaseUri, name));
+        return keys.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private GoalExecutionResult BlockUnavailableAssignment(GoalExecutionRequest request) => new()
+    {
+        GoalId = request.CouncilRequest.RunId,
+        GoalText = string.IsNullOrWhiteSpace(request.GoalText) ? request.CouncilRequest.Prompt : request.GoalText,
+        SelectedTeamKey = request.CouncilRequest.CouncilTeamKey ?? string.Empty,
+        MissingRequirements = ["AssignedModelUnavailable"],
+        State = GoalExecutionState.Blocked
+    };
+
     /// <inheritdoc />
     public async Task<GoalExecutionResult> ExecuteAsync(GoalExecutionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.CouncilRequest);
+        cancellationToken.ThrowIfCancellationRequested();
         if (request.CouncilRequest.RunId == Guid.Empty)
             request.CouncilRequest.RunId = Guid.NewGuid();
+        var cachedPlan = request.CouncilRequest.PrecomputedGoalPlan;
+        if (request.CouncilRequest.UnavailableModelSelections.Count > 0 ||
+            (cachedPlan is not null && cachedPlan.GoalId == request.CouncilRequest.RunId &&
+             !RequestedModelKeys(request.CouncilRequest).SequenceEqual(cachedPlan.SelectedModels, StringComparer.OrdinalIgnoreCase)))
+            return BlockUnavailableAssignment(request);
         AnnounceGoalAgent(request, "GoalExecution AI", "Observing the original goal and available execution routes.");
         var resourceAdvice = await configurationSteward.AdviseGoalResourcesAsync(request,
             cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -296,7 +324,6 @@ public sealed partial class GoalExecutionService(
         var existing = await ledger.LoadAsync(request.CouncilRequest.RunId, cancellationToken).ConfigureAwait(false);
         if (existing is not null)
             return await ContinueAsync(request, existing, retryInterrupted: false, cancellationToken).ConfigureAwait(false);
-        var cachedPlan = request.CouncilRequest.PrecomputedGoalPlan;
         var plan = cachedPlan is not null && cachedPlan.GoalId == request.CouncilRequest.RunId
             && string.Equals(cachedPlan.GoalText, request.GoalText, StringComparison.Ordinal)
             && cachedPlan.MissingRequirements.Count == 0

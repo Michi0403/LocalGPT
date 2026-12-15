@@ -37,12 +37,10 @@ public sealed partial class GoalExecutionService
             // Resolve against the *whole* inventory so an ambiguous bare name cannot
             // accidentally send the goal planner to a different provider or host.
             var modelIdentity = new ProviderModelIdentity();
-            var availableCandidates = candidates
-                .Where(candidate => candidate.IsInstalled || !candidate.IsLocal)
-                .ToList();
-            var selectedCandidates = models
-                .Select(key => modelIdentity.ResolveEquivalentCandidate(key, availableCandidates, out _))
-                .Where(candidate => candidate is not null)
+            var resolved = models.Select(key => modelIdentity.ResolveEquivalentCandidate(key, candidates, out _)).ToList();
+            if (resolved.Count == 0 || resolved.Any(candidate => candidate is null || (candidate.IsLocal && !candidate.IsInstalled)))
+                return null;
+            var selectedCandidates = resolved
                 .Select(candidate => candidate!.ToReference())
                 .DistinctBy(candidate => candidate.SelectionKey, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -60,7 +58,9 @@ public sealed partial class GoalExecutionService
             logger.LogInformation("Goal {GoalId} semantic planner selected {ModelKey}; reason={Reason}.",
                 request.CouncilRequest.RunId, chosen.SelectionKey,
                 preferredKeys.Contains(chosen.SelectionKey, StringComparer.OrdinalIgnoreCase)
-                    ? "user-preferred provider-qualified route" : "explicitly selected provider-qualified route");
+                    ? "user-preferred provider-qualified route"
+                    : request.CouncilRequest.ModelSelections.Count == 0 && request.CouncilRequest.ModelNames.Count == 0
+                        ? "team assignment or automatic discovery" : "request-supplied route");
             var policy = runtimePolicy.GetJson<ProviderModelRuntimeParameters>("ProviderModelRuntimeParametersJson");
             var road = hardwareRoadPlanner.BuildPlans(request.CouncilRequest.ModelRoutes, [chosen.SelectionKey],
                 request.CouncilRequest.MaxOutputTokens, request.CouncilRequest.MaxContextTokens,

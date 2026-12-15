@@ -480,8 +480,6 @@ namespace LocalGPT.Components.Pages
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName))
-                await VariableStore.SetAsync(SystemVariables.LastChatProviderSession.Name, selectedSession.Name).ConfigureAwait(true);
             await OnModelChanged(selectedSession).ConfigureAwait(true);
         }
         catch (Exception exception)
@@ -527,25 +525,16 @@ namespace LocalGPT.Components.Pages
             if (ChatClientProvider is null || DxAiChat is null || value is null)
                 return;
 
-            hasUserSelectedSession = true;
-            if (string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName))
-                await VariableStore.SetAsync(SystemVariables.LastChatProviderSession.Name, value.Name);
-
-            if (!string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName) &&
-                ! (MatchesRequestedDiagnosticSession(value, DiagnosticRequestedSessionName) ?? false))
+            if (!string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName))
             {
-                var diagnosticSession = FindRequestedDiagnosticSession(DiagnosticRequestedSessionName);
-                if (diagnosticSession is not null)
-                {
-                    ChatClientProvider.SelectedSession = diagnosticSession;
-                    ChatClientProvider.LockedSessionName = diagnosticSession.Name;
+                BindDiagnosticSession(DiagnosticRequestedSessionName);
+                if (ChatClientProvider.SelectedSession is { } diagnosticSession && !ReferenceEquals(value, diagnosticSession))
                     DxAiChat.LoadMessages(diagnosticSession.Messages);
-                    modelStatus = $"Diagnostic session locked to {diagnosticSession.Name}.";
-                }
-
                 return;
             }
 
+            hasUserSelectedSession = true;
+            await VariableStore.SetAsync(SystemVariables.LastChatProviderSession.Name, value.Name);
             var currentMessages = DxAiChat.SaveMessages().ToList();
             SaveMessagesForSelectedSession(currentMessages);
             await PersistMessagesAsync(currentMessages, force: true, showToast: false).ConfigureAwait(false);
@@ -841,6 +830,8 @@ namespace LocalGPT.Components.Pages
         }
 
         var preferCouncilByDefault = !hasUserSelectedSession
+            && string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName)
+            && string.IsNullOrWhiteSpace(ChatClientProvider?.LockedSessionName)
             && string.IsNullOrWhiteSpace(rememberedProviderSessionName)
             && DiagnosticCouncilModelNames.Count == 0
             && OllamaCandidates.Count(candidate => candidate.IsInstalled) >= 2;
