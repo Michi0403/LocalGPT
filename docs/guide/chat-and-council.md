@@ -403,4 +403,8 @@ Check the model revision, plan digest, timeout and case count. Confirm the selec
 
 The service rechecks the approved state, acquires an exclusive writer lease and creates separate child runs with mappings to the original task positions. Keep the entire private BenchmarkEvidence directory, including its Continuations subdirectory, together when backing up.
 
+If a backup loses a continuation link, newer child plans also record their position in the sequence. Preview can reconstruct the order from those plans without rewriting the files. It reports how many links it recovered. For example, if the second of eight calls timed out and its continuation link is gone, an intact child plan and receipts still leave six missing cases and one separate retry.
+
+Keep the original backup. If the sequence has a gap, two children claim the same position, or a retry conflicts with a recorded answer, restore the matching evidence before continuing. Older children need their original links. If a whole child folder and its link are both absent, LocalGPT has no evidence of that work. Restore a complete backup before approving calls.
+
 A legacy parent without a writer lease needs its terminal report. If the original model revision was unavailable, the panel labels that gap. Keep measurements separate. Child runs do not alter original scores, role assignments, presets or learning policy.

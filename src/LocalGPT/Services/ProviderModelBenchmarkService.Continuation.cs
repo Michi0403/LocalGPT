@@ -112,11 +112,14 @@ public sealed partial class ProviderModelBenchmarkService
             var run = new DirectoryInfo(GetRunEvidenceDirectory(runId));
             if (!run.Exists || run.LinkTarget is not null) throw new InvalidDataException("Missing linked evidence.");
             var seen = new HashSet<(int Profile, int Position)>();
+            var failures = new Dictionary<(int Profile, int Position),
+                (string Id, ProviderBenchmarkTaskFailure? Reason, List<ProviderBenchmarkAttempt> Attempts)>();
             foreach (var file in run.EnumerateFiles($"task-{model.StableId}-*.json"))
             {
                 token.ThrowIfCancellationRequested();
                 if (file.LinkTarget is not null) throw new InvalidDataException("Linked receipt.");
-                var receipt = await LoadTaskEvidenceAsync($"{runId:N}/{file.Name}", token).ConfigureAwait(false);
+                var artifact = $"{runId:N}/{file.Name}";
+                var receipt = await LoadTaskEvidenceAsync(artifact, token).ConfigureAwait(false);
                 if (receipt is not { SchemaVersion: BenchmarkEvidenceSchemaVersion, PlannedProfile: { } profile, Attempts: { } attempts } ||
                     receipt.RunId != runId || receipt.TargetStableId != model.StableId || receipt.TargetSelectionKey != route ||
                     !profileOrdinals.TryGetValue(profile, out var ordinal) || receipt.ProfileName != profile.ProfileName ||
@@ -131,8 +134,18 @@ public sealed partial class ProviderModelBenchmarkService
                     tasks[position].Name != receipt.TaskName ||
                     tasks[position].Prompt != receipt.TaskPrompt)
                     throw new InvalidDataException("Duplicate, changed or conflicting case.");
-                states[ordinal][position] = attempts.Count > 0 && !attempts[^1].Completed ? DirectState.Uncertain :
-                    IsOperationalFailure(receipt.Failure) ? DirectState.OperationalFailure : DirectState.Measured;
+                if (attempts.Count > 0 && !attempts[^1].Completed)
+                    states[ordinal][position] = DirectState.Uncertain;
+                else if (IsOperationalFailure(receipt.Failure))
+                {
+                    if (receipt.Succeeded || receipt.ResponseCompleted != false || receipt.AnswerCorrect.HasValue ||
+                        receipt.NutsAnswerCorrect.HasValue || receipt.NutsResponseFormatValid.HasValue ||
+                        attempts.Count > 0 && (attempts[^1].Failure != receipt.Failure || attempts[^1].AnswerCorrect.HasValue))
+                        throw new InvalidDataException("The attempted call does not support an operational retry.");
+                    failures.Add((ordinal, position), (artifact, receipt.Failure, attempts));
+                    states[ordinal][position] = DirectState.OperationalFailure;
+                }
+                else states[ordinal][position] = DirectState.Measured;
             }
             // A terminal report can outlive a removed receipt. Never interpret the missing file as permission to repeat it.
             if (report is null) return;
@@ -145,40 +158,61 @@ public sealed partial class ProviderModelBenchmarkService
                 for (var index = 0; index < row.Tasks.Count; index++)
                 {
                     var position = mapping is null ? index : mapping.TaskOrdinals[index] - 1;
-                    if (row.Tasks[index].TaskName != tasks[position].Name || !seen.Contains((ordinal, position)))
+                    var task = row.Tasks[index];
+                    if (task.TaskName != tasks[position].Name || !seen.Remove((ordinal, position)))
                         throw new InvalidDataException("A reported case has missing or inconsistent evidence.");
+                    if (failures.Remove((ordinal, position), out var failed) &&
+                        (task.EvidenceArtifactId != failed.Id || task.Failure != failed.Reason || task.Succeeded ||
+                         task.ResponseCompleted != false || task.AnswerCorrect.HasValue || task.NutsAnswerCorrect.HasValue ||
+                         task.NutsResponseFormatValid.HasValue || task.AttemptCount != failed.Attempts.Count ||
+                         task.Attempts?.SequenceEqual(failed.Attempts) != true))
+                        throw new InvalidDataException("The terminal report does not support an operational retry.");
                 }
             }
+            if (failures.Count != 0)
+                throw new InvalidDataException("An operational failure is missing from the terminal report.");
         }
 
         await ReadReceipts(parentId, null, terminal).ConfigureAwait(false);
         var ledger = ContinuationDirectory(parentId);
+        var (links, recovered) = await ReadContinuationLinksAsync(parentId, ledger, token).ConfigureAwait(false);
         var sequence = 0;
-        foreach (var path in Directory.EnumerateFiles(ledger, "*.json").Order(StringComparer.Ordinal))
+        var recoveredLinks = 0;
+        foreach (var (number, link) in links)
         {
-            if (new FileInfo(path) is not { LinkTarget: null, Length: <= 65536 })
-                throw new InvalidDataException("Invalid continuation link.");
-            var linkBytes = await File.ReadAllBytesAsync(path, token).ConfigureAwait(false);
-            var link = JsonSerializer.Deserialize<DirectLink>(linkBytes, BenchmarkEvidenceJsonOptions);
+            token.ThrowIfCancellationRequested();
             if (link is not { Parent: { } binding } || link.Child == Guid.Empty || binding.RunId != parentId ||
-                binding.PlanSha256 != sha || Path.GetFileName(path) != $"{++sequence:D8}-{link.Child:N}.json" ||
+                binding.PlanSha256 != sha || number != ++sequence ||
                 binding.ProfileOrdinal < 1 || binding.ProfileOrdinal > profiles.Count ||
                 binding.TaskOrdinals is not { Length: > 0 } ordinals || ordinals.Any(i => i < 1 || i > tasks.Count) ||
                 !ordinals.SequenceEqual(ordinals.Distinct().Order()))
                 throw new InvalidDataException("Corrupt continuation map.");
+            var childFolder = new DirectoryInfo(GetRunEvidenceDirectory(link.Child));
+            if (!childFolder.Exists || childFolder.LinkTarget is not null ||
+                new FileInfo(Path.Combine(childFolder.FullName, BenchmarkEvidencePlanFileName)) is not
+                    { Exists: true, LinkTarget: null, Length: <= 33554432 })
+                throw new InvalidDataException("Missing or linked child plan.");
+            bool MatchesLink(ProviderModelBenchmarkReport? saved) =>
+                saved is { ExecutionKind: "DirectContinuation", DirectParent: { } parent,
+                    PlannedProfiles: [var profile], Targets: [var target] } &&
+                parent.RunId == parentId && parent.PlanSha256 == sha && parent.ProfileOrdinal == binding.ProfileOrdinal &&
+                parent.Revision == binding.Revision && parent.RetryOperational == binding.RetryOperational &&
+                parent.LinkOrdinal == binding.LinkOrdinal && parent.TaskOrdinals?.SequenceEqual(ordinals) == true &&
+                profile == profiles[binding.ProfileOrdinal - 1] && target.Model.SelectionKey == profile.TargetSelectionKey &&
+                target.Model.RevisionDigest == binding.Revision &&
+                saved.PlannedTasksPerProfile?.SequenceEqual(ordinals.Select(i => tasks[i - 1].Name)) == true;
+
+            var child = await ReadArchiveAsync(link.Child, BenchmarkEvidencePlanFileName, token).ConfigureAwait(false);
+            if (!MatchesLink(child))
+                throw new InvalidDataException("Child plan and continuation map disagree.");
             if (!states.ContainsKey(binding.ProfileOrdinal)) continue;
+            if (recovered.Contains(link.Child)) recoveredLinks++;
             if (binding.Revision != model.RevisionDigest)
                 throw new InvalidOperationException("A previous continuation used another model revision. Restore it to resume.");
-            var child = await ReadArchiveAsync(link.Child, BenchmarkEvidencePlanFileName, token).ConfigureAwait(false);
-            if (child is not { ExecutionKind: "DirectContinuation", DirectParent: { } saved } ||
-                saved.RunId != parentId || saved.PlanSha256 != sha || saved.ProfileOrdinal != binding.ProfileOrdinal ||
-                saved.Revision != binding.Revision || saved.RetryOperational != binding.RetryOperational ||
-                !saved.TaskOrdinals.SequenceEqual(ordinals) ||
-                child.PlannedProfiles is not [var profile] || profile != profiles[binding.ProfileOrdinal - 1] ||
-                child.PlannedTasksPerProfile?.SequenceEqual(ordinals.Select(i => tasks[i - 1].Name)) != true)
-                throw new InvalidDataException("Child plan and continuation map disagree.");
             var childReport = await ReadStoredReportForContinuationAsync(link.Child,
                 new FileInfo(Path.Combine(GetRunEvidenceDirectory(link.Child), BenchmarkEvidenceReportFileName)), token).ConfigureAwait(false);
+            if (childReport is not null && !MatchesLink(childReport))
+                throw new InvalidDataException("Child report and continuation map disagree.");
             await ReadReceipts(link.Child, binding, childReport).ConfigureAwait(false);
             children.Add(link.Child);
         }
@@ -188,7 +222,8 @@ public sealed partial class ProviderModelBenchmarkService
             new { parentId, sha, route, model.RevisionDigest, timeout, retryOperational, states, children })));
         var preview = new DirectBenchmarkPreview(parentId, sha, route, model.RevisionDigest, !string.IsNullOrEmpty(originalRevision),
             flattened.Count(x => x == DirectState.Missing), flattened.Count(x => x == DirectState.Uncertain),
-            flattened.Count(x => x == DirectState.OperationalFailure), timeout, fingerprint, children.ToArray(), retryOperational);
+            flattened.Count(x => x == DirectState.OperationalFailure), timeout, fingerprint, children.ToArray(), retryOperational)
+            { RecoveredLinks = recoveredLinks };
         if (approved is null) return preview;
         if (approved.Fingerprint != fingerprint || preview.Calls == 0)
             throw new InvalidOperationException("The approved work changed or is already complete. Refresh the preview.");
@@ -201,7 +236,7 @@ public sealed partial class ProviderModelBenchmarkService
             token.ThrowIfCancellationRequested();
             var subject = await RequireRouteAsync(route, model.RevisionDigest, token).ConfigureAwait(false);
             var binding = new DirectBenchmarkParent(parentId, sha, ordinal, missing, model.RevisionDigest)
-                { RetryOperational = retryOperational };
+                { RetryOperational = retryOperational, LinkOrdinal = ++sequence };
             var child = new ProviderModelBenchmarkReport
             {
                 ExecutionKind = "DirectContinuation", DirectParent = binding, Disposition = ProviderBenchmarkRunDisposition.Running,
@@ -213,7 +248,7 @@ public sealed partial class ProviderModelBenchmarkService
                 OutputTokens = profile.OutputTokens, OllamaNumGpu = profile.OllamaNumGpu };
             child.Targets.Add(new() { Model = subject, Profiles = [row] });
             await WriteArchiveAsync(child, BenchmarkEvidencePlanFileName).ConfigureAwait(false);
-            var mapPath = Path.Combine(ledger, $"{++sequence:D8}-{child.RunId:N}.json");
+            var mapPath = Path.Combine(ledger, $"{sequence:D8}-{child.RunId:N}.json");
             await WriteJsonAtomicallyAsync(mapPath + ".tmp", mapPath, new DirectLink(child.RunId, binding)).ConfigureAwait(false);
             children.Add(child.RunId);
             try

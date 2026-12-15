@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Recovering missing continuation links
+
+The [child plan checks](VALIDATION-20261215-NUTS-CHILD-PLANS.md) reproduced a missing final link that exposed three completed cases for dispatch. New child plans now preserve the sequence independently. Reopening the fixture recovered the three children and retained the approved retry order. A conflicting timeout receipt could no longer reopen a successful answer. The rebuilt accounting tool reproduced the 04:28 UTC snapshot with 29,827 finals.
+
+Keep the original assessment running. Once its terminal report is available, compare all plan positions and final receipts before any approved continuation. Preserve both the child evidence folders and continuation log. The separate independent task comparison still needs fresh families and verified ordinary observations.
+
 ## December 15 · Individual answers for paired adapters
 
 The [paired comparison checks](VALIDATION-20261215-TEXT-ADAPTER-ANSWERS.md) verified the base, each adapter separately and both together in the compiled Learning exchange panel for MLX and PEFT. Both workers reproduced independent full-prefix generation on a fixed prompt. The synthetic PEFT task lost one correct prediction when the second adapter was added. None of the four selections solved the exposed digit probes.

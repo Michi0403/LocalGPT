@@ -10,6 +10,9 @@ public sealed record DirectBenchmarkParent(Guid RunId, string PlanSha256, int Pr
 {
     /// <summary>True only for a separately confirmed retry of recorded operational failures.</summary>
     public bool RetryOperational { get; init; }
+
+    /// <summary>One-based position in the parent's continuation log. Older children need their original link.</summary>
+    public int? LinkOrdinal { get; init; }
 }
 
 internal sealed record DirectBenchmarkPreview(Guid Parent, string PlanSha256, string Route, string Revision,
@@ -17,4 +20,5 @@ internal sealed record DirectBenchmarkPreview(Guid Parent, string PlanSha256, st
     string Fingerprint, Guid[] Children, bool RetryOperational)
 {
     internal int Calls => RetryOperational ? OperationalFailures : Missing;
+    internal int RecoveredLinks { get; init; }
 }

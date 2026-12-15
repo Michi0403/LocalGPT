@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -45,7 +46,7 @@ internal sealed partial class BenchmarkFaultQualification
             await task;
             return task.GetType().GetProperty("Result")!.GetValue(task)!;
         }
-        T Field<T>(object value, string name) => (T)value.GetType().GetProperty(name)!.GetValue(value)!;
+        T Field<T>(object value, string name) => (T)value.GetType().GetProperty(name, flags | BindingFlags.Public)!.GetValue(value)!;
         async Task Blocked(Func<Task<object>> action)
         {
             try { await action(); }
@@ -93,10 +94,40 @@ internal sealed partial class BenchmarkFaultQualification
             throw new InvalidDataException("Continuation changed the parent, lost cases or repeated work.");
         await Blocked(() => Preview(afterStop));
         await Blocked(() => Preview(final));
+        var ledger = Path.Combine(directory, "Continuations", parent.RunId.ToString("N"));
+        var tail = Path.Combine(ledger, $"00000002-{lastChild:N}.json");
+        var tailBytes = File.ReadAllBytes(tail);
+        File.Move(tail, tail + ".removed");
+        var withoutTail = await Preview();
+        if (Field<int>(withoutTail, "Missing") != 0 || Field<int>(withoutTail, "OperationalFailures") != 1 ||
+            !Field<Guid[]>(withoutTail, "Children").SequenceEqual([firstChild, lastChild]) ||
+            Field<int>(withoutTail, "RecoveredLinks") != 1 ||
+            continuationCalls != 4 || File.Exists(tail))
+            throw new InvalidDataException("A missing final link exposed already completed work for dispatch.");
+        await Blocked(() => Preview(afterStop));
+        File.Move(tail + ".removed", tail);
+        if (!File.ReadAllBytes(tail).SequenceEqual(tailBytes))
+            throw new InvalidDataException("Reconciliation rewrote a saved link.");
         var childReceipt = Directory.GetFiles(Path.Combine(directory, lastChild.ToString("N")), "task-*.json").First();
         File.Move(childReceipt, childReceipt + ".removed");
         await Blocked(() => Preview());
         File.Move(childReceipt + ".removed", childReceipt);
+
+        // A damaged summary must not make a completed call eligible for an operational retry.
+        var correctReceipt = File.ReadAllBytes(childReceipt);
+        var changed = JsonNode.Parse(correctReceipt)!.AsObject();
+        changed["failure"] = "TimedOut";
+        File.WriteAllText(childReceipt, changed.ToJsonString());
+        await Blocked(() => Preview(retry: true));
+        changed["succeeded"] = false;
+        changed["responseCompleted"] = false;
+        foreach (var key in new[] { "answerCorrect", "nutsAnswerCorrect", "nutsResponseFormatValid" })
+            changed.Remove(key);
+        changed["attempts"]![0]!["failure"] = "TimedOut";
+        changed["attempts"]![0]!.AsObject().Remove("answerCorrect");
+        File.WriteAllText(childReceipt, changed.ToJsonString());
+        await Blocked(() => Preview(retry: true));
+        File.WriteAllBytes(childReceipt, correctReceipt);
 
         var retry = await Preview(retry: true);
         await Blocked(() => Preview(retry));
@@ -108,6 +139,46 @@ internal sealed partial class BenchmarkFaultQualification
             Field<int>(closed, "Missing") != 0 || Field<int>(closed, "OperationalFailures") != 0 || continuationCalls != 5)
             throw new InvalidDataException("Retry repeated graded work or left an open case.");
         await Blocked(() => Preview(retry, retry: true));
+
+        var savedLinks = Directory.GetFiles(ledger, "*.json");
+        foreach (var link in savedLinks) File.Move(link, link + ".removed");
+        var fromPlans = await Preview(retry: true);
+        if (Field<int>(fromPlans, "RecoveredLinks") != 3 || Field<int>(fromPlans, "Missing") != 0 ||
+            Field<int>(fromPlans, "OperationalFailures") != 0 || !Field<Guid[]>(fromPlans, "Children").SequenceEqual(childIds) ||
+            Directory.EnumerateFiles(ledger, "*.json").Any() || continuationCalls != 5)
+            throw new InvalidDataException("Reopening child plans lost the retry order or rewrote the log.");
+
+        var childPlan = Path.Combine(directory, lastChild.ToString("N"), "plan.json");
+        var originalChild = File.ReadAllBytes(childPlan);
+        var edited = JsonNode.Parse(originalChild)!;
+        var bindingNode = edited["report"]!["directParent"]!.AsObject();
+        bindingNode["linkOrdinal"] = 1;
+        File.WriteAllText(childPlan, edited.ToJsonString());
+        await Blocked(() => Preview());
+        bindingNode["linkOrdinal"] = 4;
+        File.WriteAllText(childPlan, edited.ToJsonString());
+        await Blocked(() => Preview());
+        bindingNode.Remove("linkOrdinal");
+        File.WriteAllText(childPlan, edited.ToJsonString());
+        await Blocked(() => Preview());
+        foreach (var link in savedLinks) File.Move(link + ".removed", link);
+        await Blocked(() => Preview());
+        var oldLink = JsonNode.Parse(tailBytes)!;
+        oldLink["parent"]!.AsObject().Remove("linkOrdinal");
+        File.WriteAllText(tail, oldLink.ToJsonString());
+        await Blocked(() => Preview());
+        var terminalFile = Path.Combine(directory, lastChild.ToString("N"), "report.json");
+        var originalTerminal = File.ReadAllBytes(terminalFile);
+        var oldReport = JsonNode.Parse(originalTerminal)!;
+        oldReport["report"]!["directParent"]!.AsObject().Remove("linkOrdinal");
+        File.WriteAllText(terminalFile, oldReport.ToJsonString());
+        var linkedLegacy = await Preview();
+        if (Field<int>(linkedLegacy, "Missing") != 0 || Field<int>(linkedLegacy, "RecoveredLinks") != 0 || continuationCalls != 5)
+            throw new InvalidDataException("An intact older continuation changed the dispatch decision.");
+        File.WriteAllBytes(tail, tailBytes);
+        File.WriteAllBytes(childPlan, originalChild);
+        File.WriteAllBytes(terminalFile, originalTerminal);
+        Console.WriteLine("Passed lost final link, full log recovery, retry order, conflicting and incomplete sequences, and old links.");
 
         // A timeout must stop dispatch both inside a profile and on its last task.
         var singleProfile = parent.PlannedProfiles;
@@ -121,15 +192,20 @@ internal sealed partial class BenchmarkFaultQualification
             var before = await Preview();
             var interrupted = await Preview(before);
             timeoutOnCall = 0;
+            var log = Path.Combine(directory, "Continuations", parent.RunId.ToString("N"));
+            var savedLink = Directory.GetFiles(log, "*.json").Single();
+            File.Move(savedLink, savedLink + ".removed");
             var remaining = await Preview();
             if (continuationCalls != stopAt || Field<Guid[]>(interrupted, "Children").Length != 1 ||
+                Field<int>(remaining, "RecoveredLinks") != 1 ||
                 Field<int>(remaining, "Missing") != 8 - stopAt || Field<int>(remaining, "OperationalFailures") != 1)
                 throw new InvalidDataException($"Dispatch continued past a timeout on call {stopAt}.");
             await Blocked(() => Preview(before));
             await Preview(remaining);
             var resumed = await Preview();
             if (continuationCalls != 8 || Field<int>(resumed, "Missing") != 0 ||
-                Field<int>(resumed, "OperationalFailures") != 1)
+                Field<int>(resumed, "OperationalFailures") != 1 || Field<int>(resumed, "RecoveredLinks") != 1 ||
+                File.Exists(savedLink) || !Directory.EnumerateFiles(log, "00000002-*.json").Any())
                 throw new InvalidDataException("A fresh continuation lost work or repeated a timed-out case.");
         }
         parent.PlannedProfiles = singleProfile;

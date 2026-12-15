@@ -83,6 +83,10 @@
             @if (continuationPreview is { } preview)
             {
                 <p>@preview.Route · revision <code>@preview.Revision</code></p>
+                @if (preview.RecoveredLinks > 0)
+                {
+                    <p>Recovered @preview.RecoveredLinks missing links from saved child plans. The original files are unchanged. Keep all child folders with your backup.</p>
+                }
                 <p>@preview.Missing missing · @preview.Ambiguous uncertain · @preview.OperationalFailures completed operational failures · @preview.TimeoutSeconds seconds per call</p>
                 <p>Original run <code>@preview.Parent</code> · plan SHA-256 <code>@preview.PlanSha256</code></p>
                 @if (!preview.OriginalRevisionKnown)
@@ -527,6 +531,11 @@
         catch (OperationCanceledException)
         {
             continuationStatus = "Stopped. Preview again to recover saved progress.";
+        }
+        catch (InvalidDataException)
+        {
+            Logger.LogWarning("Direct continuation {RunId} stopped during evidence reconciliation.", parent);
+            continuationStatus = "Saved evidence is incomplete or inconsistent. Check the original plans, child folders, task receipts and continuation links in the backup before previewing again.";
         }
         catch (Exception error)
         {
