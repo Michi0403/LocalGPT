@@ -12,4 +12,12 @@ The existing download routine runs first in `auto`. An unavailable GitHub releas
 - Both console help paths and missing or invalid values were tested with standard input closed. No source prompt or new key wait appeared. The existing PublisherStudio installer workflow and runtime ownership PowerShell checks passed.
 - The site tests used a prepopulated local cache, verified a complete pair and refused incomplete, cross-version and cross-product requests.
 
+## Published release checks
+
+The [LocalGPT Windows runner](https://github.com/Michi0403/LocalGPT/actions/runs/49424757856) and [PublisherStudio Windows runner](https://github.com/Michi0403/BlazorPublisher/actions/runs/49424776352) passed the offline scenarios and the x64 single-file executable checks. The consoles returned the expected exit code for help, all three source values, a missing value and an invalid value with standard input closed. No check launched an install.
+
+The [shared website](https://localgptbymichi0403.legendarymichi.eu/) now lists LocalGPT 8.8.2 and PublisherStudio 5.3.4. Website 1.5.3 passed both DocFX checks and the 20 direct download checks. All 12 Windows aliases matched the catalog lengths and SHA-256 entity tags.
+
+An isolated harness used the two console download classes with the real HTTPS site. It simulated a failed first GitHub request on x64, a failed second request on ARM64 and explicit website selection on x86. All six full ZIP pairs matched the release manifests and embedded build identities. Each download directory was removed on disposal.
+
 Native Windows installation, process replacement and SmartScreen behavior remain unverified.

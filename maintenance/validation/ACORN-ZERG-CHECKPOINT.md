@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Paired publication
+
+[LocalGPT 8.8.2 · Baffled Budgie](https://github.com/Michi0403/LocalGPT/releases/tag/v8.8.2) at `47aa0152` and [PublisherStudio 5.3.4 · Inept Impala](https://github.com/Michi0403/BlazorPublisher/releases/tag/v534) at `bdc13abc` are public. All 41 and 26 remote digests matched their respective archives. Both tags and the release notes were checked after publication. The [Windows installer change](VALIDATION-20261215-WINDOWS-RELEASE-SOURCE.md) belongs to a subsequent build. Keep the published bundles intact.
+
+The original 8.4.0 benchmark remained active. An isolated replay through 00:47:57 UTC accounted for 29,273 of 56,800 finals. It found 16,568 correct, 3,521 invalid format, 13 provider failures, 256 repetitive, 5 timed out and 8,910 wrong. The Mac had 5,872 outstanding including one in flight. All 21,655 cases allocated to the RTX 3060 were pending. The 24-hour pace of 167 finals per hour would need about another week if sustained across both hosts. Snapshot SHA-256 `0046f24e6fb90c894ced8941babb1bf86bf3b5e04c4d78ce2ef0bd3f8cf24235`.
+
+Continue monitoring the original plan. At its terminal report, reconcile final, postponed and missing cases by endpoint before preparing a continuation. Preserve completed receipts and keep later hardware work separate. The owner deferred Steam Deck integration until the other architectures are complete.
+
 ## December 14 at 23:06 UTC
 
 The original installed benchmark reached 29,115 of 56,800 finals at 22:37:01 UTC. The private snapshot passed plan-pinned replay with 16,429 correct, 3,517 invalid format, 13 provider failures, 256 repetitive, 5 timed out and 8,895 wrong. The Mac had 6,030 outstanding including one in flight. All 21,655 assigned to the RTX 3060 were still pending. The 24-hour pace of 165.25 finals per hour would need about seven more days if sustained on both hosts. No replacement, redispatch or hardware reassignment occurred.
