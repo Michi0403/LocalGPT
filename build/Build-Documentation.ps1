@@ -2201,7 +2201,9 @@ html, body { background: #fff0f8 !important; color: #51285d !important; }
     }
 
     if (($pageModels | Where-Object { $_.Body -match '<div\b[^>]*\bdata-docs-mermaid-source' } | Select-Object -First 1)) {
-        [void]$builder.AppendLine('<style>.localgpt-mermaid-diagram{break-inside:avoid;margin:1em 0}.localgpt-mermaid-diagram>svg{display:block;height:auto;max-width:100%;margin:auto}</style>')
+        # Leave room for the workspace header and margins on A4. A tall SVG can
+        # otherwise split across sheets even with break-inside set to avoid.
+        [void]$builder.AppendLine('<style>.localgpt-mermaid-diagram{break-inside:avoid;margin:1em 0}.localgpt-mermaid-diagram>svg{display:block;height:auto;max-width:100%;max-height:238mm;margin:auto}</style>')
     }
     [void]$builder.AppendLine('</body></html>')
     [IO.File]::WriteAllText($DestinationPath, $builder.ToString(), [Text.UTF8Encoding]::new($false))

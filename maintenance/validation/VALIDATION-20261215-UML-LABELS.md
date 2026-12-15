@@ -1,0 +1,9 @@
+# LocalGPT diagram labels
+
+The previous Edge check measured flowchart nodes only. In the released HTML at a 1,366-pixel window width, the Council sequence diagram scaled to 49 percent. Its 16-pixel labels rendered at about 8 pixels. The class diagram scaled to 64 percent. The explicit breaks on the overview page still worked on this Mac, so these checks do not establish which browser or font caused every reported cutoff.
+
+The new renderer keeps the label lines in the SVG, wraps sequence messages and preserves natural size when fitting would require more than a 20 percent reduction. A keyboard-accessible scroll area and a fit button let readers switch between the full diagram and legible text. The desktop overview now fits in a 645-pixel article column. The original explicit two-line provider label and three additional overview line breaks have regression checks.
+
+The updated 8.8.2 HTML archive keeps the original release articles and API pages with the revised overview, renderer, stylesheet and matching asset versions. The archive validator passed on 2,113 HTML files, including 2,062 API pages. The extracted archive passed the Edge diagram gate for 13 diagrams on six pages at 420 and 1,200 pixels. The gate checks both palettes, line geometry, labels inside their nodes, readable text and fit controls. The 205-pixel wrapping trial failed the provider line check. Restoring 215 pixels passed.
+
+The six chapters were also rendered with the repository print-book function. Before the print fix a dark browser profile produced pale text against paper and the release flowchart split across two pages. After selecting light diagrams during collection and bounding the print height, all 13 diagrams fit whole on their individual sheets. The final six-chapter sample ran to 25 pages. Poppler rendered all diagram pages for visual review. This was a targeted print test. Existing signed applications and previously published PDF files were left intact.

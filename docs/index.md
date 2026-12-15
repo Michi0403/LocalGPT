@@ -39,13 +39,13 @@ Use the capability map, design evolution notes, documentation migration map, or 
 ## Architecture at a glance
 
 ```mermaid
-flowchart LR
+flowchart TD
     U[Human user] --> UI[Blazor + DevExpress UI]
     UI --> APP[Application services]
     APP --> COUNCIL["Chat and<br/>Council runtime"]
-    APP --> PROJECTS[Projects, workspaces and knowledge]
-    APP --> HOST[Provider-qualified AI Host control plane]
-    APP --> WIRE[Organic 1-Wire boundary]
+    APP --> PROJECTS["Projects,<br/>workspaces and<br/>knowledge"]
+    APP --> HOST["Provider-qualified<br/>AI Host<br/>control plane"]
+    APP --> WIRE["Organic 1-Wire<br/>boundary"]
     COUNCIL --> PROVIDERS["Ollama / OpenAI-compatible<br/>/ cloud providers"]
     PROJECTS --> DB[(SQLite + EF Core)]
     HOST --> PROVIDERS

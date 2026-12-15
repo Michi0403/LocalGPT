@@ -2858,11 +2858,29 @@ html.localgpt-kawaii-docs .localgpt-mermaid-diagram {
   padding: .9rem;
 }
 html.localgpt-kawaii-docs .localgpt-mermaid-diagram > svg { display: block; height: auto; margin: 0 auto; max-width: none; }
+html.localgpt-kawaii-docs .localgpt-mermaid-diagram:is(.diagram-fit, .diagram-auto-fit) > svg { max-width: 100%; }
+.localgpt-diagram-size {
+  display: block;
+  margin: 1rem 0 -.65rem auto;
+  padding: .35rem .85rem;
+  font: inherit;
+  font-size: .9rem;
+  color: inherit;
+  background: var(--localgpt-panel-glass);
+  border: 1px solid var(--localgpt-site-border);
+  border-radius: 1rem;
+}
+.localgpt-diagram-size[hidden] { display: none; }
+.localgpt-diagram-size:hover { border-color: currentColor; }
+.localgpt-diagram-size:focus-visible,
+.localgpt-mermaid-diagram:focus-visible { outline: 2px solid currentColor; }
 @media (prefers-reduced-motion: reduce) {
   html.localgpt-kawaii-docs body::before,
   html.localgpt-kawaii-docs body::after { animation: none !important; }
 }
 @media print {
+  .localgpt-diagram-size { display: none; }
+  html.localgpt-kawaii-docs .localgpt-mermaid-diagram > svg { max-width: 100%; }
   html.localgpt-kawaii-docs body::before,
   html.localgpt-kawaii-docs body::after,
   .localgpt-kawaii-sky { display: none !important; }

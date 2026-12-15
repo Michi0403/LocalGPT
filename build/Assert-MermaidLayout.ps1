@@ -17,6 +17,9 @@ if (-not [string]::Equals([IO.Path]::GetDirectoryName($work), $base, [StringComp
 $required = [ordered]@{
     'index.html' = @{
         COUNCIL = @{ lines = @('Chat and', 'Council runtime') }
+        HOST = @{ lines = @('Provider-qualified', 'AI Host', 'control plane') }
+        PROJECTS = @{ lines = @('Projects,', 'workspaces and', 'knowledge') }
+        WIRE = @{ lines = @('Organic 1-Wire', 'boundary') }
         PROVIDERS = @{ lines = @('Ollama / OpenAI-compatible', '/ cloud providers') }
         PEERS = @{ text = 'Approved peers, trusted publishers and connected local devices' }
     }
@@ -111,11 +114,44 @@ function check({ page, width, frame }) {
     if (diagram.scrollWidth > diagram.clientWidth && frame.contentWindow.getComputedStyle(diagram).overflowX !== "auto") {
       errors.push("a wide diagram cannot be scrolled");
     }
+    const type = svg.getAttribute("aria-roledescription");
+    const bounds = svg.getBoundingClientRect();
+    const scale = bounds.width / svg.viewBox.baseVal.width;
+    const labels = [...svg.querySelectorAll("text")].filter(label => label.textContent.trim());
+    if (!labels.length || svg.querySelector("foreignObject")) errors.push(type + " needs native SVG labels");
+    if (type === "sequence" && !svg.querySelector("text.messageText")) errors.push("missing sequence messages");
+    for (const label of labels) {
+      const rows = labelLines(label);
+      const value = label.textContent.trim().slice(0, 60);
+      const size = parseFloat(frame.contentWindow.getComputedStyle(label).fontSize) * scale;
+      if (!rows.length || !(size >= 11)) errors.push(type + " unreadable label " + value);
+      const node = label.closest("g.node")?.querySelector(":scope > .label-container");
+      const actor = label.matches("text.actor") ? label.parentElement.querySelector("rect.actor") : null;
+      const box = (node || actor)?.getBoundingClientRect();
+      if (rows.flatMap(row => row.words).some(word => !inside(word.rect, bounds) || (box && !inside(word.rect, box)))) {
+        errors.push(type + " clips " + value);
+      }
+      const lines = label.querySelectorAll(":scope > tspan.text-outer-tspan").length;
+      if (rows.length < lines || rows.some((row, i) => i && row.top - rows[i - 1].top < size * .85)) {
+        errors.push(type + " collapses lines in " + value);
+      }
+    }
+    if (diagram.scrollWidth > diagram.clientWidth + 1) {
+      const button = diagram.previousElementSibling;
+      if (!button?.matches("button.localgpt-diagram-size:not([hidden])") || diagram.tabIndex !== 0) {
+        errors.push(type + " needs a visible fit control and keyboard scrolling");
+      } else {
+        button.click();
+        if (diagram.scrollWidth > diagram.clientWidth + 1) errors.push(type + " overview still overflows");
+        button.click();
+        if (Math.abs(svg.getBoundingClientRect().width - bounds.width) > 1) errors.push(type + " cannot restore readable size");
+      }
+    }
     for (const node of svg.querySelectorAll("g.node")) {
       const id = node.id.match(/^flowchart-(.+)-\d+$/)?.[1];
       if (!id) continue;
       const shape = node.querySelector(":scope > .label-container, :scope > rect, :scope > path, :scope > polygon, :scope > ellipse");
-      const label = node.querySelector("foreignObject .nodeLabel, foreignObject .label, .label text");
+      const label = node.querySelector(".label text");
       const expected = page.required[id];
       if (!shape || !label) {
         if (expected) errors.push(id + " is missing its box or label");
@@ -123,9 +159,8 @@ function check({ page, width, frame }) {
       }
       const rows = labelLines(label);
       const outline = shape.getBoundingClientRect();
-      const labelViewport = label.closest("foreignObject")?.getBoundingClientRect();
       for (const word of rows.flatMap(row => row.words)) {
-        if (!inside(word.rect, outline) || (labelViewport && !inside(word.rect, labelViewport))) {
+        if (!inside(word.rect, outline)) {
           errors.push(id + " clips the word " + word.text);
           break;
         }
@@ -139,10 +174,6 @@ function check({ page, width, frame }) {
       if (rows.length < 2 || !textMatches) {
         errors.push(id + " has unexpected lines [" + actual.join(" | ") + "]");
       }
-      const viewBox = svg.viewBox.baseVal;
-      const scale = viewBox.width ? svg.getBoundingClientRect().width / viewBox.width : 1;
-      const fontSize = Number.parseFloat(frame.contentWindow.getComputedStyle(label).fontSize);
-      if (!(scale * fontSize >= 11)) errors.push(id + " renders below 11 CSS px");
     }
   }
   for (const id of Object.keys(page.required)) {
@@ -152,7 +183,8 @@ function check({ page, width, frame }) {
 }
 
 const start = performance.now();
-async function checkThemeSwitch({ frame }) {
+async function checkThemeSwitch(job) {
+  const { frame, width } = job;
   const document = frame.contentDocument;
   const root = document.documentElement;
   const diagrams = [...document.querySelectorAll("[data-docs-mermaid-source]")];
@@ -161,10 +193,13 @@ async function checkThemeSwitch({ frame }) {
   const original = diagram.dataset.docsMermaidTheme;
   const before = palette();
   if (!before || !["light", "dark"].includes(original)) throw new Error("Missing initial Mermaid palette");
-  for (const theme of [original === "dark" ? "light" : "dark", original]) {
+  const themes = [original === "dark" ? "light" : "dark", original];
+  // The PDF has a light page regardless of the build machine's appearance.
+  if (collectPrintDiagrams && width === 1200 && original === "dark") themes.push("light");
+  for (const theme of themes) {
     const previousSvg = diagram.querySelector(":scope > svg");
     root.dataset.bsTheme = theme;
-    const deadline = performance.now() + 4000;
+    const deadline = performance.now() + 10000;
     while (diagrams.some(item => item.dataset.docsMermaidTheme !== theme) && performance.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 50));
     }
@@ -173,6 +208,8 @@ async function checkThemeSwitch({ frame }) {
         || diagram.querySelector(":scope > svg") === previousSvg || !after || (after === before) !== (theme === original)) {
       throw new Error("Mermaid did not update its SVG palette in place for " + theme);
     }
+    const issues = check(job);
+    if (issues.length) throw new Error(theme + " " + issues.join("\n"));
   }
 }
 
@@ -189,7 +226,7 @@ async function verifyWhenReady() {
     for (const job of jobs) {
       if (!pending.includes(job)) errors.push(...check(job));
     }
-    if (!errors.length) await checkThemeSwitch(jobs.find(job => job.page.page === "index.html" && job.width === 1200));
+    if (!errors.length) await Promise.all(jobs.map(checkThemeSwitch));
     if (!errors.length && collectPrintDiagrams) {
       const printDiagrams = jobs.filter(job => job.width === 1200).map(({ page, frame }, pageIndex) => ({
         page: page.page,
@@ -199,7 +236,7 @@ async function verifyWhenReady() {
       document.querySelector("#print-diagrams").textContent = JSON.stringify(printDiagrams);
     }
     result.dataset.status = errors.length ? "fail" : "pass";
-    result.textContent = errors.length ? errors.join("\n") : jobs.length + " desktop and narrow page layouts and an in-place theme round trip passed.";
+    result.textContent = errors.length ? errors.join("\n") : jobs.length + " desktop and narrow layouts passed in both themes, including label bounds and fit controls.";
   } catch (error) {
     result.dataset.status = "fail";
     result.textContent = error.stack;
