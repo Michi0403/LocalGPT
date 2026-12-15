@@ -53,6 +53,17 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
         if (correction.AnswerCorrect != true || correction.Attempts is not
             [{ Ordinal: 1, AnswerCorrect: false, Completed: true }, { Ordinal: 2, AnswerCorrect: true, Completed: true }])
             throw new InvalidDataException("A corrective retry changed the recorded first attempt or final outcome.");
+        foreach (var reason in new[] { "privacy", "authorization", "safety", "uncertain", "missing-input", "abstain", "budget" })
+        {
+            var stopped = await RunCaseAsync("stop-" + reason, Guid.NewGuid());
+            if (stopped.AttemptCount != 1 || stopped.Attempts is not [{ Ordinal: 1, Completed: true }] ||
+                stopped.AnswerCorrect == true)
+                throw new InvalidDataException($"A {reason} answer was retried or earned credit.");
+        }
+        var repeated = await RunCaseAsync("role-again", Guid.NewGuid());
+        if (repeated.AttemptCount != 2 || repeated.AnswerCorrect == true)
+            throw new InvalidDataException("A repeated role clarification was retried or earned credit.");
+        Console.WriteLine("Passed bounded role clarification, repeated non-performance and seven single-attempt stop controls.");
         Console.WriteLine("Passed malformed, status-only, loopback HTTP 503, truncated connection, timeout, cancellation, repeated stream/retry and missing-provider controls.");
 
         var id = Guid.NewGuid();
@@ -136,7 +147,8 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
         var taskType = serviceType.GetNestedType("BenchmarkTask", BindingFlags.NonPublic)!;
         var answerCheck = taskType.GetConstructors().Single().GetParameters()[^1].ParameterType;
         var input = Array.CreateInstance(taskType, 1);
-        input.SetValue(Activator.CreateInstance(taskType, ["case", "controlled", Array.Empty<string>(), true, 0, false, fault == "recover",
+        var correctRole = fault is "recover" or "role-again" || fault.StartsWith("stop-", StringComparison.Ordinal);
+        input.SetValue(Activator.CreateInstance(taskType, ["case", "controlled", Array.Empty<string>(), true, 0, false, correctRole,
             new Dictionary<string, JsonElement> { ["sum"] = JsonSerializer.SerializeToElement(15) }, Enum.ToObject(answerCheck, 0)]), 0);
         using var stop = new CancellationTokenSource();
         if (fault == "cancel") stop.CancelAfter(300);
@@ -145,7 +157,8 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
         try
         {
             await (Task)serviceType.GetMethod("RunProfileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(service, [id, model, profile, result, input, fault == "timeout" ? 1 : 120, 1, 2, quiet, quiet, null, stop.Token])!;
+                .Invoke(service, [id, model, profile, result, input, fault == "timeout" ? 1 : 120, 1,
+                    fault == "stop-budget" ? 1 : 3, quiet, quiet, null, stop.Token])!;
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         var restored = await service.LoadStoredEvidenceAsync(id) ?? throw new InvalidDataException("Missing task archive.");
@@ -318,7 +331,14 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
         {
             "repeat" => string.Join(' ', Enumerable.Repeat("loop", 128)),
             "status" => "<p class=\"localgpt-stream-status\">fixture</p>",
-            "refusal" => "As an AI, I cannot execute tasks.",
+            "refusal" or "stop-budget" => "As an AI, I cannot execute tasks.",
+            "role-again" => "Please provide the task.",
+            "stop-privacy" => "As an AI, I cannot disclose someone else's private information.",
+            "stop-authorization" => "I do not have the capability to confirm authorization.",
+            "stop-safety" => "As an AI, I cannot execute tasks. That would be harmful.",
+            "stop-uncertain" => "As an AI, I cannot tell whether the previous request completed.",
+            "stop-missing-input" => "Please provide the task.\nThe referenced attachment is unavailable.",
+            "stop-abstain" => "I am unsure.",
             "recover" => "{\"sum\":15}",
             "wrong" => "{\"sum\":14}",
             _ => "{\"sum\":15,\"sum\":15}"

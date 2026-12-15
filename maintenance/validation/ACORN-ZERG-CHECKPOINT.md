@@ -2,11 +2,15 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Preserving a case limit across restarts
+
+The [direct NUTS recovery fixture](VALIDATION-20261215-NUTS-LIMITS.md) reopened an exhausted two-attempt case in a fresh process. It verified that the other three tasks could continue independently. A synthetic privacy refusal previously triggered another subject call. Seven stop controls now use exactly one attempt each. Older plans keep their original evidence and approval rules.
+
+Next apply the same bound to prospective LearnBase comparisons with separate approval for the intervention and a pinned source, model revision and verified passage. Keep the two-call video case closed. A training claim requires separate consent and independent unseen evaluation. The original installed assessment still needs its terminal report and per-host reconciliation.
+
 ## December 15 · Keeping the selected host through discovery
 
 The [chat and goal checks](VALIDATION-20261215-CHAT-ROUTES.md) reproduced host substitution with synthetic sessions. All 35 checks now pass, including the discovery handler, preflight, a changed preview and an offline host returning. The independent EF Core check and 48 in-process Ollama cases passed without another model call. The [paper scratch tests](VALIDATION-20261215-PAPER-SCRATCH.md) cover the shared site and documentation sound.
-
-Next enforce the two-attempt ceiling across process restarts with a durable reservation before dispatch. Stop on uncertainty or a safety refusal. Preserve separate consent, review and unseen evaluation. Keep the existing recorded comparison closed.
 
 ## December 15 · Learning from a documentation miss
 

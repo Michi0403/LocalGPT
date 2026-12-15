@@ -447,7 +447,11 @@ Use **Benchmark Council** for a saved direct NUTS run. Select exactly one origin
 - **Preview operational retries** selects recorded provider failures, timeouts and cancellations for an explicit new attempt. A retry can incur additional compute costs.
 - An unfinished attempt is uncertain. Inspect the original evidence before deciding how to handle it. Neither option repeats it.
 
-Check the model revision, plan digest, timeout and case count. Confirm the selected operation. Each case gets one call at its saved context, output and GPU settings. A host error or timeout stops this continuation, even on the last case of a profile. After a stop or restart, preview the same parent again. Use **Preview missing cases** to finish untouched work. The timed-out case remains available separately under **Preview operational retries**.
+Check the model revision, plan digest, timeout and case count. Confirm the selected operation. Each case gets one call at its saved context, output and GPU settings. A host error or timeout stops this continuation, even on the last case of a profile. After a stop or restart, preview the same parent again. Use **Preview missing cases** to finish untouched work.
+
+New plans save a per-case attempt limit. The count includes the original subject call, automatic retries and every linked continuation for that profile and task. For example, with a limit of two, a timed-out first call leaves one possible operational retry. If that also times out, the failure stays visible and the preview skips it. Other cases keep their own allowance. Older plans without a recorded limit continue to require confirmation for each recovery.
+
+During the original assessment, a task that allows role clarification can get one text-only reminder for a short, generic reply such as “Please provide the task.” A refusal that gives a reason, an abstention or a report of uncertain delivery does not trigger this reminder.
 
 The service rechecks the approved state, acquires an exclusive writer lease and creates separate child runs with mappings to the original task positions. Keep the entire private BenchmarkEvidence directory, including its Continuations subdirectory, together when backing up.
 

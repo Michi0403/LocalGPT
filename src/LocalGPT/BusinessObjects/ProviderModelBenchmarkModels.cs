@@ -266,6 +266,10 @@ public sealed class ProviderModelBenchmarkFunctionRequest
 /// </summary>
 public sealed class ProviderModelBenchmarkReport
 {
+    /// <summary>Maximum application-level sends per profile and task across this direct run and its continuations.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaximumSubjectAttempts { get; set; }
+
     /// <summary>Installed revisions recorded under the direct writer lease. Absent for older plans.</summary>
     public Dictionary<string, string>? DirectRouteRevisions { get; set; }
 

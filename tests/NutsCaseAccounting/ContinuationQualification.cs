@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,7 +14,7 @@ internal sealed partial class BenchmarkFaultQualification
     private int timeoutOnCall;
     private string routeRevision = "fixture-v1";
 
-    private async Task VerifyContinuationAsync()
+    public async Task VerifyContinuationAsync(Guid? reopenedFixture = null)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var api = serviceType.GetMethod("ContinueDirectAsync", flags)!;
@@ -52,6 +53,18 @@ internal sealed partial class BenchmarkFaultQualification
             try { await action(); }
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or OperationCanceledException) { return; }
             throw new InvalidDataException("Unsafe continuation was accepted.");
+        }
+
+        if (reopenedFixture is Guid reopened)
+        {
+            parent.RunId = reopened;
+            var readOnly = await Preview(retry: true);
+            if (Field<int>(readOnly, "Calls") != 0 || Field<int>(readOnly, "ExhaustedFailures") != 1 ||
+                Field<int>(readOnly, "Missing") != 3 || Field<int>(readOnly, "MaximumSubjectAttempts") != 2 ||
+                Field<Guid[]>(readOnly, "Children").Length != 2 || continuationCalls != 0)
+                throw new InvalidDataException("The child process did not recover the two-attempt boundary.");
+            Console.WriteLine("Reopened a two-attempt case in a fresh process with zero eligible retries.");
+            return;
         }
 
         await Save("plan.json");
@@ -212,6 +225,56 @@ internal sealed partial class BenchmarkFaultQualification
         Console.WriteLine("Passed continuation timeouts within and between profiles, fresh preview and exact remaining sends.");
 
         parent.RunId = Guid.NewGuid();
+        parent.MaximumSubjectAttempts = 2;
+        await Save("plan.json");
+        continuationCalls = 0;
+        interruptAfterFirst = true;
+        await Preview(await Preview());
+        var firstFailure = await Preview(retry: true);
+        if (Field<int>(firstFailure, "Calls") != 1 || Field<int>(firstFailure, "MaximumSubjectAttempts") != 2)
+            throw new InvalidDataException("A fresh service lost the original retry allowance.");
+        await Preview(firstFailure, retry: true);
+        var exhausted = await Preview(retry: true);
+        if (Field<int>(exhausted, "Calls") != 0 || Field<int>(exhausted, "ExhaustedFailures") != 1)
+            throw new InvalidDataException("Another restart reset the two-call allowance.");
+        await Blocked(() => Preview(exhausted, retry: true));
+        await Blocked(() => Preview(firstFailure, retry: true));
+        if (continuationCalls != 2) throw new InvalidDataException("The exhausted case was dispatched again.");
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+        foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--reopen-limit-fixture", directory, parent.RunId.ToString() })
+            start.ArgumentList.Add(argument);
+        using (var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the fixture reader."))
+        using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+        {
+            try { await process.WaitForExitAsync(deadline.Token); }
+            finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            if (process.ExitCode != 0) throw new InvalidDataException("Attempt limit was not retained across processes.");
+        }
+
+        // A separate task on the same host still owns its own allowance.
+        await Preview(await Preview());
+        interruptAfterFirst = false;
+        var mixed = await Preview(retry: true);
+        if (Field<int>(mixed, "OperationalFailures") != 2 || Field<int>(mixed, "Calls") != 1 ||
+            Field<int>(mixed, "ExhaustedFailures") != 1 || Field<int>(mixed, "Missing") != 2)
+            throw new InvalidDataException("The preview did not separate exhausted and eligible cases.");
+        var mixedRetry = await Preview(mixed, retry: true);
+        var eligibleChild = await Service("continuation").LoadStoredEvidenceAsync(Field<Guid[]>(mixedRetry, "Children").Last());
+        if (eligibleChild?.DirectParent is not { TaskOrdinals: [2], RetryOperational: true } || continuationCalls != 4)
+            throw new InvalidDataException("The approved retry did not select only the eligible task.");
+        await Preview(await Preview());
+        var complete = await Preview(retry: true);
+        if (Field<int>(complete, "Calls") != 0 || Field<int>(complete, "Missing") != 0 ||
+            Field<int>(complete, "ExhaustedFailures") != 1 || continuationCalls != 6)
+            throw new InvalidDataException("Completing the remaining tasks lost the exhausted case or repeated work.");
+        parent.RunId = Guid.NewGuid();
+        parent.MaximumSubjectAttempts = 0;
+        await Save("plan.json");
+        await Blocked(() => Preview());
+        parent.MaximumSubjectAttempts = null;
+        Console.WriteLine("Passed per-case attempt limits across services, repeated outages, mixed eligibility and stale approvals.");
+
+        parent.RunId = Guid.NewGuid();
         parent.DirectRouteRevisions = null;
         await Save("plan.json");
         await Blocked(() => Preview());
@@ -219,7 +282,8 @@ internal sealed partial class BenchmarkFaultQualification
         parent.CompletedAtUtc = DateTimeOffset.UtcNow;
         await Save("report.json");
         var legacy = await Preview();
-        if (Field<bool>(legacy, "OriginalRevisionKnown") || Field<int>(legacy, "Missing") != 4)
+        if (Field<bool>(legacy, "OriginalRevisionKnown") || Field<int>(legacy, "Missing") != 4 ||
+            Field<int?>(legacy, "MaximumSubjectAttempts") is not null)
             throw new InvalidDataException("Legacy revision attribution was invented.");
         Console.WriteLine("Passed direct continuation preview, writer exclusion, cancellation, route and scenario changes, host loss, partial recovery, duplicate and stale rejection, child mapping, lost receipt, explicit operational retry, eventual closure and legacy active-run protection.");
     }

@@ -178,6 +178,8 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
         var stopAfterConsecutiveProfileFailures = Math.Clamp(request.StopAfterConsecutiveProfileFailures, 0, maxProfiles);
         var repetitionRecoveryAttempts = Math.Clamp(request.RepetitionRecoveryAttempts, 0, parameters.MaximumRepetitionRecoveryAttempts);
         var maximumSubjectAttempts = Math.Clamp(request.MaximumSubjectAttempts ?? repetitionRecoveryAttempts + 2, 1, repetitionRecoveryAttempts + 2);
+        if (directWriter is not null)
+            report.MaximumSubjectAttempts = maximumSubjectAttempts;
         var tasks = scenarioTasks is null
             ? BuildTasks(request).Take(maxTasks).ToList()
             : BuildTasks(new ProviderModelBenchmarkRequest { TaskDefinitions = scenarioTasks.ToList() }).ToList();

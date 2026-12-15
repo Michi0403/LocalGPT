@@ -88,6 +88,14 @@
                     <p>Recovered @preview.RecoveredLinks missing links from saved child plans. The original files are unchanged. Keep all child folders with your backup.</p>
                 }
                 <p>@preview.Missing missing · @preview.Ambiguous uncertain · @preview.OperationalFailures completed operational failures · @preview.TimeoutSeconds seconds per call</p>
+                @if (preview.MaximumSubjectAttempts is int limit)
+                {
+                    <p>The original limit of @limit attempts per case includes all continuations. @preview.ExhaustedFailures operational failures reached that limit and will be skipped.</p>
+                }
+                else
+                {
+                    <p>This older plan has no recorded attempt limit. Each approved continuation makes at most one call per selected case.</p>
+                }
                 <p>Original run <code>@preview.Parent</code> · plan SHA-256 <code>@preview.PlanSha256</code></p>
                 @if (!preview.OriginalRevisionKnown)
                 {

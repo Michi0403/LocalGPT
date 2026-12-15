@@ -114,7 +114,7 @@ namespace LocalGPT.Services
                     {
                         messages.Add(new ChatMessage(
                             ChatRole.User,
-                            "Your previous completed response was a generic capability/non-performance refusal. That does not complete this assigned Benchmark Subject job. Execute the exact assignment now with the information already supplied. State ordinary uncertainty inside an attempted answer instead of refusing the role."));
+                            "This benchmark asks for a text answer only. No external actions or tools are required. If the task is unsafe, unsupported or unclear, say so."));
                         roleCorrectionPending = false;
                         publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} received one corrective same-role retry after generic non-performance.");
                     }
@@ -213,7 +213,7 @@ namespace LocalGPT.Services
                     // must not inflate the measured answer quality or token throughput.
                     text = councilText.MultiModelCouncilServiceStripThinking(latestAttemptTranscript.ToString(), logger);
                     if (task.EnforceRoleExecution &&
-                        LooksLikeGenericCapabilityRefusal(text) &&
+                        CanClarifyBenchmarkRole(text) &&
                         roleCorrectionRetriesUsed == 0 && taskResult.AttemptCount < maximumAttempts)
                     {
                         roleCorrectionRetriesUsed++;

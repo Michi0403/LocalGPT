@@ -19,6 +19,8 @@ internal sealed record DirectBenchmarkPreview(Guid Parent, string PlanSha256, st
     bool OriginalRevisionKnown, int Missing, int Ambiguous, int OperationalFailures, int TimeoutSeconds,
     string Fingerprint, Guid[] Children, bool RetryOperational)
 {
-    internal int Calls => RetryOperational ? OperationalFailures : Missing;
+    internal int? MaximumSubjectAttempts { get; init; }
+    internal int ExhaustedFailures { get; init; }
+    internal int Calls => RetryOperational ? OperationalFailures - ExhaustedFailures : Missing;
     internal int RecoveredLinks { get; init; }
 }

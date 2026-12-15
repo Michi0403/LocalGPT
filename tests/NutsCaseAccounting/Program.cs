@@ -92,6 +92,12 @@ if (args is [var trainingControl, var packagedRoot, var managedPython, var check
     return;
 }
 
+if (args is ["--reopen-limit-fixture", var budgetRoot, var budgetRun])
+{
+    await new BenchmarkFaultQualification(budgetRoot).VerifyContinuationAsync(Guid.Parse(budgetRun));
+    return;
+}
+
 if (args is ["--interrupt-fixture", var root, var run])
 {
     await new BenchmarkFaultQualification(root).RunCaseAsync("interrupt", Guid.Parse(run));

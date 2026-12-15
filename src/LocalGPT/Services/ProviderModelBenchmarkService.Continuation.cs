@@ -86,7 +86,10 @@ public sealed partial class ProviderModelBenchmarkService
         // Old versions predate the cross-process lease. An absent in-memory session alone cannot prove inactivity.
         if (terminal is null && plan.DirectRouteRevisions is null)
             throw new InvalidOperationException("This older run needs its terminal report before continuation. No cases were sent.");
+        if (plan.MaximumSubjectAttempts is <= 0)
+            throw new InvalidDataException("Invalid attempt limit in the original plan.");
         if (terminal is not null && (terminal.StartedAtUtc != plan.StartedAtUtc || terminal.ExecutionKind != plan.ExecutionKind ||
+            terminal.MaximumSubjectAttempts != plan.MaximumSubjectAttempts ||
             terminal.NutsScenarioIdentity != plan.NutsScenarioIdentity || terminal.PlannedProfiles?.SequenceEqual(profiles) != true ||
             terminal.PlannedTasksPerProfile?.SequenceEqual(plan.PlannedTasksPerProfile) != true))
             throw new InvalidDataException("The terminal report does not match the saved plan.");
@@ -96,6 +99,11 @@ public sealed partial class ProviderModelBenchmarkService
         var selected = profiles.Select((p, index) => (Profile: p, Ordinal: index + 1))
             .Where(item => item.Profile.TargetSelectionKey == route).ToArray();
         var states = selected.ToDictionary(x => x.Ordinal, _ => new DirectState[tasks.Count]);
+        // The parent and all linked children share one allowance for each original profile and task.
+        // Legacy plans did not save this limit. Do not infer one from today's settings.
+        var sends = selected.ToDictionary(x => x.Ordinal, _ => new int[tasks.Count]);
+        bool Exhausted(int ordinal, int position) =>
+            plan.MaximumSubjectAttempts is int limit && sends[ordinal][position] >= limit;
         var profileOrdinals = selected.ToDictionary(x => x.Profile, x => x.Ordinal);
         var children = new List<Guid>();
         var parameters = BenchmarkParameters;
@@ -134,6 +142,10 @@ public sealed partial class ProviderModelBenchmarkService
                     tasks[position].Name != receipt.TaskName ||
                     tasks[position].Prompt != receipt.TaskPrompt)
                     throw new InvalidDataException("Duplicate, changed or conflicting case.");
+                if (Exhausted(ordinal, position) || (mapping is not null && attempts.Count > 1) ||
+                    (plan.MaximumSubjectAttempts is int limit && attempts.Count > limit - sends[ordinal][position]))
+                    throw new InvalidDataException("A linked receipt exceeds the original attempt budget.");
+                sends[ordinal][position] = checked(sends[ordinal][position] + attempts.Count);
                 if (attempts.Count > 0 && !attempts[^1].Completed)
                     states[ordinal][position] = DirectState.Uncertain;
                 else if (IsOperationalFailure(receipt.Failure))
@@ -219,11 +231,16 @@ public sealed partial class ProviderModelBenchmarkService
 
         var flattened = states.Values.SelectMany(row => row).ToArray();
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            new { parentId, sha, route, model.RevisionDigest, timeout, retryOperational, states, children })));
+            new { parentId, sha, route, model.RevisionDigest, timeout, retryOperational, states, sends, children })));
         var preview = new DirectBenchmarkPreview(parentId, sha, route, model.RevisionDigest, !string.IsNullOrEmpty(originalRevision),
             flattened.Count(x => x == DirectState.Missing), flattened.Count(x => x == DirectState.Uncertain),
             flattened.Count(x => x == DirectState.OperationalFailure), timeout, fingerprint, children.ToArray(), retryOperational)
-            { RecoveredLinks = recoveredLinks };
+        {
+            RecoveredLinks = recoveredLinks,
+            MaximumSubjectAttempts = plan.MaximumSubjectAttempts,
+            ExhaustedFailures = states.Sum(row => row.Value.Where((state, index) =>
+                state == DirectState.OperationalFailure && Exhausted(row.Key, index)).Count())
+        };
         if (approved is null) return preview;
         if (approved.Fingerprint != fingerprint || preview.Calls == 0)
             throw new InvalidOperationException("The approved work changed or is already complete. Refresh the preview.");
@@ -231,7 +248,8 @@ public sealed partial class ProviderModelBenchmarkService
         foreach (var (profile, ordinal) in selected)
         {
             var eligible = retryOperational ? DirectState.OperationalFailure : DirectState.Missing;
-            var missing = Enumerable.Range(1, tasks.Count).Where(i => states[ordinal][i - 1] == eligible).ToArray();
+            var missing = Enumerable.Range(1, tasks.Count)
+                .Where(i => states[ordinal][i - 1] == eligible && !Exhausted(ordinal, i - 1)).ToArray();
             if (missing.Length == 0) continue;
             token.ThrowIfCancellationRequested();
             var subject = await RequireRouteAsync(route, model.RevisionDigest, token).ConfigureAwait(false);
