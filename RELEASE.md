@@ -1,23 +1,24 @@
-# LocalGPT 8.8.2 · Baffled Budgie
+# LocalGPT 8.8.3 · Muddled Marmot
 
-*The Undersuperiority Series · Test candidate*
+*The Undersuperiority Series*
 
-[Customize the night sky](docs/guide/getting-started.md#theme-and-documentation-preference) in Theme Fusion. Stars follow the base theme, with a separate tint and an off switch. The navigation, headings and floating tools have a lighter touch, and the same controls stay in reach on narrow screens.
+## Adjust the glass effect
 
-[Unlock a harder NUTS exercise](docs/guide/chat-and-council.md#unlock-a-harder-nuts-exercise) when four different model revisions solve the same case on their first attempt. Review each new question and answer key in Benchmark Council. A harder case can earn another level under the same rule.
+Open **Themes → Fusion Route → Glass effect** and enter a percentage. Choose 0% for solid panels, start at 25% or turn it up to 100%. The setting stays in your browser. The approval panel has more room around the controls, and Theme Fusion fits narrow screens.
 
-[Keep complete LearnBase passages](docs/guide/chat-and-council.md#review-complete-learnbase-passages) from GitHub and local folders. Verify sources for Council questions, propose recognition patterns and build training sets with an independent document held out. The NUTS review now counts graded responses with recorded reference delivery, including Acorn workbook proposals.
+## Work with the Council
 
-[Check a proposed training dataset](docs/guide/chat-and-council.md#checking-a-dataset-before-training) in DX Functions. Review the split counts, route coverage and dataset digest before requesting training. The check also catches reused stock movements and guest evidence that no longer matches the original plan.
+- **NUTS recovery** keeps the attempt limit across interruptions. It checks the selected host, recovers missing links to earlier runs and respects refusals. Older runs keep their original limits.
+- **ACORN workbook reviews** check the author, reserve separate task families and reopen the reviewed schedule after a restart.
+- **Learning exchange** compares a base model, each adapter on its own and compatible pairs. Model cards can look for training packs on demand. Add a trusted HTTPS catalog in Install and review each verified download before import.
+- **Install → MCP clients** connects selected tools to the Council. The DevExpress Docs preset and custom Streamable HTTP servers use per-tool selection. Each call goes through the approval inbox.
 
-[Check the queue before deciding](docs/guide/chat-and-council.md#checking-whether-a-council-action-is-queued). Chat and **Approvals & team** now show whether a Council source review or plugin request has a matching action waiting. If a save was interrupted, the card explains that your decision can apply when the action arrives.
+## Install and explore
 
-[Compare thinking effort](docs/guide/chat-and-council.md#compare-thinking-effort-on-the-model-card) on an Ollama model card. Choose one advertised level or measure every level against the same tasks. The resulting hardware preset keeps the selected effort alongside token and GPU settings.
+The Windows setup console accepts `--release-source auto`, `github` or `website`. Auto tries GitHub first and can use the website when the release is unavailable. The option adds no startup prompt.
 
-[Bring Microsoft’s .NET 10 and ASP.NET Core 10 documentation into the Council](docs/guide/chat-and-council.md#bring-current-net-articles-into-council-knowledge). The new video follows both approved articles from GitHub to the knowledge database and SQLite row editor.
+The HTML guide wraps long diagram labels. Read the [theme guide](docs/guide/getting-started.md#theme-and-documentation-preference), [MCP guide](docs/guide/mcp-clients.md) and [learning exchange guide](docs/guide/learning-exchange.md).
 
-The shared site adds walkthroughs of the chat controls, ASCII terminal, hardware profiles and linked PublisherStudio workflows. Videos show website export, tab recording and conversion.
+[Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v8.8.3.md)
 
-[LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/) · [Changes](maintenance/changelogs/CHANGELOG-v8.8.2.md) · [Learning exchange](docs/guide/learning-exchange.md) · [Continue postponed direct NUTS cases](docs/guide/chat-and-council.md#continue-postponed-direct-nuts-cases)
-
-Release text written and contributed by Codex.
+Michi0403 pioneered LocalGPT and its integration with PublisherStudio. This release text was written and contributed by Codex.

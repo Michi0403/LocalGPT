@@ -13,7 +13,7 @@ An open-source, local-first .NET 10 and Blazor platform for AI councils, model o
 
 **[Official LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/)** · [LocalGPT feature gallery](https://localgptbymichi0403.legendarymichi.eu/features)
 
-[8.6.7 · Mediocre Meerkat](https://github.com/Michi0403/LocalGPT/releases/tag/v8.6.7) · [8.8.2 · Baffled Budgie preview](RELEASE.md) · [Architecture](docs/architecture/system-overview.md) · [Project stance](docs/reference/design-evolution.md) · [Security](SECURITY.md) · [Release process](docs/engineering/release-and-docs.md) · [Release history](maintenance/changelogs/)
+[Latest download](https://github.com/Michi0403/LocalGPT/releases/latest) · [8.8.3 · Muddled Marmot](RELEASE.md) · [Architecture](docs/architecture/system-overview.md) · [Project stance](docs/reference/design-evolution.md) · [Security](SECURITY.md) · [Release process](docs/engineering/release-and-docs.md) · [Release history](maintenance/changelogs/)
 
 </div>
 
