@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · LocalGPT 8.8.3 and the Mac handoff
+
+[Muddled Marmot](https://github.com/Michi0403/LocalGPT/releases/tag/v8.8.3) includes the NUTS [attempt limits](VALIDATION-20261215-NUTS-LIMITS.md), [child plan recovery](VALIDATION-20261215-NUTS-CHILD-PLANS.md) and [host timeout handling](VALIDATION-20261215-NUTS-TIMEOUTS.md). The [release build](https://github.com/Michi0403/LocalGPT/actions/runs/49552060194) and [documentation checks](https://github.com/Michi0403/LocalGPT/actions/runs/49553919453) passed. All 41 published asset digests matched. Apple accepted both DMG and PKG installers for Intel and Apple Silicon.
+
+The original assessment stayed on its installed build. At 13:35 UTC all 35,145 Mac positions had final receipts. Of the 34,871 graded cases, 18,943 passed. The remaining 274 were ungraded. The RTX stage then started within the same 56,800-position plan. See the [current Council results](https://localgptbymichi0403.legendarymichi.eu/#models) and [counting rules](../../public-results/README.md).
+
+Keep the coordinator running until the terminal report. Reconcile both hosts against the pinned plan before retrying any missing positions. Keep ungraded outcomes visible and separate from model errors. Schedule harder practice and any additional hardware evaluations separately so that the original denominator stays fixed.
+
 ## December 15 · Preserving a case limit across restarts
 
 The [direct NUTS recovery fixture](VALIDATION-20261215-NUTS-LIMITS.md) reopened an exhausted two-attempt case in a fresh process. It verified that the other three tasks could continue independently. A synthetic privacy refusal previously triggered another subject call. Seven stop controls now use exactly one attempt each. Older plans keep their original evidence and approval rules.
@@ -16,7 +24,7 @@ The [chat and goal checks](VALIDATION-20261215-CHAT-ROUTES.md) reproduced host s
 
 The [documentation case](VALIDATION-20261215-DOCS-CASE.md) follows seven saved passages through a verified fourth passage, two bounded Qwen3 0.6B requests and a working EF Core 10 check. The model denied the feature and then abstained. Neither answer earned credit.
 
-Site 1.5.4 shows the released 8.8.2 design. The [glass and approvals changes](VALIDATION-20261215-THEME-GLASS.md) belong to a future release. Refresh those pictures when the changes ship.
+The [glass and approvals changes](VALIDATION-20261215-THEME-GLASS.md) shipped in 8.8.3. The [updated gallery](https://localgptbymichi0403.legendarymichi.eu/features#glass) shows the theme controls, approval panel, training sources and MCP setup.
 
 ## December 15 · Reopening the reserved schedule
 
