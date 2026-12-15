@@ -62,6 +62,20 @@ async function check(port) {
       await show();
       await checkSky(['office-white','office-white','#fe7109',true,'on']);
       await checkGlass(25);
+      for (const [width,height] of [[320,640],[390,844],[768,1024],[1450,940]]) {
+        await page.setViewportSize({width,height});
+        await page.waitForFunction(()=>{
+          const box=document.querySelector('.themeswitcher-container');
+          const dialog=box?.closest('[role=dialog]')?.getBoundingClientRect();
+          const glass=box?.querySelector('.theme-glass-amount input')?.getBoundingClientRect();
+          const list=box?.querySelector('.blazor-themes');
+          if(!dialog||!glass||!list) return false;
+          const frame=list.getBoundingClientRect();
+          return dialog.x>=0&&dialog.right<=innerWidth+1&&dialog.y>=0&&dialog.bottom<=innerHeight+1
+            &&dialog.bottom-frame.bottom<32&&list.scrollWidth<=list.clientWidth+1
+            &&glass.top>=frame.top&&glass.bottom<=frame.bottom&&glass.right<=frame.right;
+        });
+      }
       await setGlass(0);
       await checkGlass(0);
       await change('Fluent Dark','fluent-dark');

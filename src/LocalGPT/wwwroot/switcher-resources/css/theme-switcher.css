@@ -132,14 +132,19 @@
 
 /* The popup is portaled by DxPopup. A fixed child of the transformed drawer
    panel used the drawer as its containing block and was visibly clipped. */
+body [role="dialog"]:has(.themeswitcher-container) {
+    margin: auto !important;
+}
+
 .themeswitcher-container {
     color: var(--localgpt-body-color);
     background-color: var(--localgpt-body-bg);
     position: relative;
     width: 100%;
     min-width: 0;
-    height: min(76dvh, 47rem);
-    max-height: calc(92dvh - 7rem);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
     border-radius: var(--localgpt-radius-lg, .5rem);
     box-shadow: var(--localgpt-shadow-raised);
@@ -185,11 +190,12 @@
 
 .theme-layer-toolbar {
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: space-between;
     gap: .75rem;
     min-height: 3.25rem;
-    padding: .65rem .9rem;
+    padding: .45rem .9rem;
     border-bottom: 1px solid var(--localgpt-border-color, #dee2e6);
     background: var(--localgpt-surface-raised-bg, var(--bs-body-bg, #fff));
 }
@@ -199,7 +205,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 0;
-    height: calc(100% - 3.25rem);
+    min-height: 0;
+    flex: 1;
     overflow: auto;
 }
 /* The real grid children are DevExpress form layouts, not their nested sections. */
@@ -312,10 +319,19 @@
     min-width: 0;
 }
 
-.theme-layer-toolbar-title {
-    display: grid;
-    gap: .15rem;
-    min-width: 0;
+/* DxPopup already renders the title above this summary. */
+.theme-layer-toolbar-title > strong {
+    display: none;
+}
+
+.themeswitcher-container :is(.localgpt-native-button, .theme-sky-options button) {
+    border-radius: .8rem;
+}
+
+.themeswitcher-container .theme-layer-heading strong {
+    font-size: 1.1rem;
+    letter-spacing: -.025em;
+    font-weight: 720;
 }
 
 .theme-layer-toolbar-title small {
@@ -526,18 +542,21 @@
 @media (max-width: 1200px) {
     .themeswitcher-container .blazor-themes {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        reading-flow: grid-rows;
     }
 
-    /* The third DevExpress form layout is the grid item, not theme-route-section. */
+    /* With flattened form layouts the section itself participates in the grid.
+       Keep the sky and glass controls ahead of both long theme lists. */
     .themeswitcher-container .blazor-themes > dxbl-form-layout:nth-of-type(3),
-    .themeswitcher-container .blazor-themes > .dxbl-fl:nth-of-type(3) {
+    .themeswitcher-container .blazor-themes > .dxbl-fl:nth-of-type(3),
+    .themeswitcher-container .theme-route-section {
         grid-column: 1 / -1;
+        order: -1;
     }
 
     .theme-route-section {
-        grid-column: auto;
         min-height: auto;
-        border-top: 1px solid var(--localgpt-border-color, #dee2e6);
+        border-bottom: 1px solid var(--localgpt-border-color, #dee2e6);
     }
 
     .theme-route-content {
@@ -550,24 +569,8 @@
         grid-template-columns: 1fr;
     }
 
-    .themeswitcher-container .blazor-themes > dxbl-form-layout:nth-of-type(3),
-    .themeswitcher-container .blazor-themes > .dxbl-fl:nth-of-type(3) {
-        grid-column: auto;
-    }
-
-    .theme-route-section {
-        grid-column: auto;
-    }
-
     .theme-route-step {
         grid-template-columns: 2rem 3.25rem minmax(0, 1fr);
-    }
-}
-
-@media (max-width: 760px) {
-    .themeswitcher-container {
-        height: min(78dvh, 44rem);
-        max-height: calc(92dvh - 7rem);
     }
 }
 

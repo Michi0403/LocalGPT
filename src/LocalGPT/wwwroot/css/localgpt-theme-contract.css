@@ -663,7 +663,9 @@ body [role="dialog"]:has(input, textarea, select):not(.localgpt-chat-settings-su
 body [role="dialog"]:has(input, textarea, select):not(.localgpt-chat-settings-surface) form {
     max-width: none !important;
 }
-body [role="dialog"]:has(input, textarea, select):not(.localgpt-chat-settings-surface) [class*="content" i] {
+/* Theme Fusion already has a scrollable theme list. A second height cap here
+   cuts off its toolbar and leaves the lower part of the dialog empty. */
+body [role="dialog"]:has(input, textarea, select):not(.localgpt-chat-settings-surface, :has(.themeswitcher-container)) [class*="content" i] {
     max-height: calc(92dvh - 7rem) !important;
     overflow: auto !important;
     scrollbar-gutter: stable;
