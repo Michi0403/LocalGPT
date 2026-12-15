@@ -12,6 +12,14 @@ public sealed partial class NutsNeuralPolicyService
     internal async Task<NutsWorkbookReport> CheckWorkbookAsync(NutsWorkbookCheck request,
         Func<Guid, CancellationToken, Task<WorkbookObservation?>> observe, CancellationToken token)
     {
+        await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
+        return await ScreenWorkbookAsync(db, request, observe, null, token).ConfigureAwait(false);
+    }
+
+    private async Task<NutsWorkbookReport> ScreenWorkbookAsync(LocalGptMemoryDbContext db, NutsWorkbookCheck request,
+        Func<Guid, CancellationToken, Task<WorkbookObservation?>>? observe, NutsWorkbookReservationRequest? reviewed,
+        CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
         if (request?.Scope is not { EvaluatorRevision: "1" } scope || !IsWorkbookProposal(scope) ||
             string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role) ||
@@ -54,7 +62,6 @@ public sealed partial class NutsNeuralPolicyService
         }
         if (!learning.Enabled) return Finding("LearningDisabled");
 
-        await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
         var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
         if (!await db.NutsNeuralRecords.AsNoTracking().AnyAsync(row => row.Key == "policy:" + request.Policy &&
                 row.Scope == key && row.Kind == "policy", token).ConfigureAwait(false))
@@ -70,6 +77,7 @@ public sealed partial class NutsNeuralPolicyService
         WorkbookObservation? observation = null;
         if (request.GoalId is { } goal)
         {
+            if (observe is null) throw new ArgumentException("Cannot reserve an existing result.");
             observation = await observe(goal, token).ConfigureAwait(false);
             if (observation?.State == GoalExecutionState.Failed) return Finding("GoalFailed");
             if (observation is not { State: GoalExecutionState.Completed, Delivery: { } proof, Author: { } author } ||
@@ -94,7 +102,7 @@ public sealed partial class NutsNeuralPolicyService
             return Finding("ReadyForReview") with
             {
                 ComparisonPlan = request.Comparison is null ? null : PrepareWorkbookComparison(request.Comparison,
-                    policy, request.Policy, families, token)
+                    policy, request.Policy, families, reviewed, token)
             };
         }
 
@@ -106,7 +114,7 @@ public sealed partial class NutsNeuralPolicyService
     }
 
     private NutsWorkbookPlan PrepareWorkbookComparison(NutsWorkbookComparison spec, NutsTrainedPolicy policy,
-        string revision, IReadOnlyList<NutsWorkbookFamily> families, CancellationToken token)
+        string revision, IReadOnlyList<NutsWorkbookFamily> families, NutsWorkbookReservationRequest? reviewed, CancellationToken token)
     {
         const string protocol = "stock-reference-v2";
         var conditions = ranker.Hash(new
@@ -126,7 +134,7 @@ public sealed partial class NutsNeuralPolicyService
             });
             checks[i] = new(family.Id, family.PromptSha256, verifier, family.NegativeControl);
         }
-        var plan = new StrategyPlan(1, Guid.NewGuid(), DateTimeOffset.UtcNow, conditions, spec.OrdinarySha256,
+        var plan = new StrategyPlan(1, reviewed?.TrialId ?? Guid.NewGuid(), reviewed?.FrozenAtUtc ?? DateTimeOffset.UtcNow, conditions, spec.OrdinarySha256,
             spec.FixedSha256, revision, spec.MaxActions, spec.MaxMilliseconds, spec.MinimumGain, spec.Repetitions, checks);
         var evaluator = new StrategyComparison(transfer);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(plan, evaluator.Json);
@@ -149,6 +157,15 @@ public sealed partial class NutsNeuralPolicyService
     {
         var observedRun = observation?.Delivery?.CouncilRunId;
         bool Known(string label, string prompt) => labels.Contains(new NutsTaskText(label).Normalized) || prompts.Contains(prompt);
+        try
+        {
+            foreach (var family in ReservedWorkbookFamilies(db, token))
+            {
+                if (Known(family.Id, family.PromptSha256)) return "ReservedFamily";
+                if (family.MovementsSha256 is { } facts && movements.Contains(facts)) return "MovementOverlap";
+            }
+        }
+        catch (NutsDatasetValidationException) { return "HistoryUnavailable"; }
         var journal = db.NutsNeuralRecords.AsNoTracking().Where(row => row.Kind == "policy" || row.Kind == "trial" ||
             row.Kind == "guest-training-plan" || row.Kind == "selection").OrderBy(row => row.Sequence);
         await foreach (var row in journal.AsAsyncEnumerable().WithCancellation(token).ConfigureAwait(false))

@@ -26,6 +26,11 @@ public sealed record NutsWorkbookCheck(NutsPolicyScope Scope, string Policy, IRe
 /// <summary>Exact UTF-8 bytes for the offline three-strategy evaluator. No assignments or approval.</summary>
 public sealed record NutsWorkbookPlan(string Sha256, int PlannedRuns, byte[] PlanBytes);
 
+/// <summary>Original screening inputs and the identity of the comparison retained by the reviewer.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record NutsWorkbookReservationRequest(NutsWorkbookCheck Check, Guid TrialId,
+    DateTimeOffset FrozenAtUtc, string PlanSha256);
+
 /// <summary>Read-only diagnostics. Neither unseen inputs nor a matching worksheet prove a learned improvement.</summary>
 public sealed record NutsWorkbookReport(string Finding, int AssessmentFamilies, int RefusalControls,
     bool? MatchesExpectedWorksheet = null, bool? OriginalBalancesMatched = null, int? CorrectedCellCount = null)

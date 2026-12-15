@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 15 · Reserving reviewed stock families
+
+The [reservation checks](VALIDATION-20261215-WORKBOOK-RESERVATIONS.md) verified an operator-only DX Function, a pending Human Collaboration card and separate synthetic approval and replay controls. The approved operation repeats screening under the writer transaction. The original task families, prompts and balance inputs stay out of subsequent training. The test reproduced an incomplete restore that left only the approval, then verified that this condition blocks reuse.
+
+Next verify the active reservation and original comparison conditions when allocating a task. Require an actual assignment after reservation, the served policy and route, bounded attempts and independent terminal receiver evidence for each slot. Preserve missing outcomes and approval boundaries. The synthetic checks made no reservation in the installed profile.
+
 ## December 15 · Preparing a three-way stock comparison
 
 The [workbook plan check](VALIDATION-20261215-WORKBOOK-PLAN.md) connected the prepared stock references to the shared NUTS strategy evaluator. All four paired test profiles exported distinct plans with 459 expected runs and zero observations. The offline evaluator rejected every swapped hash. Screening remains read-only and the installed assessment continues independently.

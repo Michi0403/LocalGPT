@@ -29,7 +29,7 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
         var row = new NutsNeuralRecord { Key = key, Scope = scope, Kind = kind, Payload = JsonSerializer.Serialize(payload) };
         db.NutsNeuralRecords.Add(row);
         if (kind is "claim" or "effect" or "guest-training-effect" or "planning-input" or "decision" or
-            "guest-proposal" or "guest-proposal-end" or "guest-revision" or "council-terminal" or "draft-project" ||
+            "guest-proposal" or "guest-proposal-end" or "guest-revision" or "council-terminal" or "draft-project" or "workbook-reservation" ||
             payload is NutsPolicySelection { GuestExperimentId: not null } ||
             payload is ApprovedOperation approval && (approval.Result.TryGetProperty("ContractSha256", out _) ||
                 approval.Result.TryGetProperty("StrategyEvidenceSha256", out _)))
@@ -77,14 +77,18 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             or CouncilLearningCandidateService.WorkbookCellsEvaluator
             or CouncilLearningCandidateService.WorkbookBalanceEvaluator;
 
-    internal async Task<JsonElement> ApplyAsync(Guid operation, NutsApprovedPolicyCommand command, CancellationToken token)
+    internal Task<JsonElement> ApplyAsync(Guid operation, NutsApprovedPolicyCommand command, CancellationToken token) =>
+        ApplyApprovedAsync(operation, command, null, token);
+
+    private async Task<JsonElement> ApplyApprovedAsync(Guid operation, NutsApprovedPolicyCommand command,
+        NutsWorkbookReservationRequest? reservation, CancellationToken token)
     {
         if (!learning.Enabled || operation == Guid.Empty)
             throw new InvalidOperationException("Enable Council learning and approve an exact operation in Human Collaboration.");
         await using var db = await database.CreateDbContextAsync(token).ConfigureAwait(false);
         // SQLite's immediate writer transaction serializes allocation, replay and activation with ordinary role resolution.
         await using var transaction = await db.Database.BeginTransactionAsync(token).ConfigureAwait(false);
-        var inputDigest = ranker.Hash(command);
+        var inputDigest = reservation is null ? ranker.Hash(command) : ranker.Hash(new { command, reservation });
         var operationKey = "operation:" + operation;
         var prior = await db.NutsNeuralRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Key == operationKey, token).ConfigureAwait(false);
         if (prior != null)
@@ -93,15 +97,20 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             if (replay.InputDigest != inputDigest) throw new InvalidOperationException("This approval already identifies another action.");
             if (replay.Result.TryGetProperty("StrategyPlanSha256", out var pin) && pin.ValueKind == JsonValueKind.String &&
                 !Issued(db, prior)) throw new InvalidOperationException("This profile cannot verify the original strategy approval.");
+            if (reservation is not null && !WorkbookReservations(db, token)
+                .Any(x => x.Operation == operation && x.Request.TrialId == reservation.TrialId))
+                throw new InvalidOperationException("This profile cannot verify the original workbook reservation.");
             return replay.Result;
         }
         var scope = command.Scope ?? throw new InvalidOperationException("Supply the exact policy scope.");
         ValidateScope(scope);
-        if (IsWorkbookProposal(scope) && command.Action != "train")
+        if (IsWorkbookProposal(scope) && command.Action != "train" && reservation is null)
             throw new InvalidOperationException("Workbook proposal evidence supports candidate training. Qualification requires independent workbook delivery outcomes.");
         var key = ScopeKey(scope.TeamKey, scope.Role, scope.ProjectId, scope.ProjectRevisionId);
         object outcome = command.Action switch
         {
+            "reserve-workbook" when reservation is not null =>
+                await RegisterWorkbookAsync(db, key, reservation, operation, token).ConfigureAwait(false),
             "register-guest-training" => RegisterGuestTraining(db, key, scope, command, operation),
             "train" => Train(db, key, scope, command, token),
             "freeze" => Freeze(db, key, scope, command, operation),
@@ -164,8 +173,16 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
                 item.PromptSha256, item.SourceSha256, passed, item.EvidenceKind)
                 { WorkbookMovementsSha256 = balance ? item.RelatedSourceSha256 : null, ReferenceInputSha256 = input });
         }
-        var reserved = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families);
+        var workbooks = ReservedWorkbookFamilies(db, token).ToArray();
+        var reserved = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families)
+            .Concat(workbooks.Select(x => new NutsTransferFamily(x.Id, x.PromptSha256, x.NegativeControl)));
         RejectOverlap(rows, reserved);
+        if (balance && workbooks.Length != 0)
+        {
+            var movements = workbooks.Select(x => x.MovementsSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (rows.Any(x => movements.Contains(x.WorkbookMovementsSha256)))
+                throw new NutsDatasetValidationException("These stock movements are reserved for a held-out workbook comparison.");
+        }
         var priorExamples = Records<NutsTrainedPolicy>(db, "policy").SelectMany(x => x.Examples).ToArray();
         if (balance && rows.Concat(priorExamples).Where(x => x.WorkbookMovementsSha256 is not null)
             .GroupBy(x => x.WorkbookMovementsSha256, StringComparer.OrdinalIgnoreCase)
@@ -219,6 +236,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
 
     private object Freeze(LocalGptMemoryDbContext db, string key, NutsPolicyScope scope, NutsApprovedPolicyCommand command, Guid operation)
     {
+        if (db.NutsNeuralRecords.AsNoTracking().Any(row => row.Key == "workbook-reservation:" + operation))
+            throw new InvalidOperationException("This comparison identifier is already in use.");
         var policy = LoadPolicy(db, command.Policy);
         var spec = command.Trial ?? throw new InvalidOperationException("Supply the frozen functional trial specification.");
         var strategies = IsGuestStrategy(spec.Comparison);
@@ -243,7 +262,8 @@ public sealed partial class NutsNeuralPolicyService(IDbContextFactory<LocalGptMe
             throw new InvalidOperationException("Close the current trial or active policy before freezing a new comparison.");
         var families = spec.Families.Select(x => new NutsTransferFamily(x.Id, x.PromptSha256, x.NegativeControl)).ToArray();
         RejectOverlap(Records<NutsTrainedPolicy>(db, "policy").SelectMany(x => x.Examples), families);
-        var priorFamilies = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families).ToArray();
+        var priorFamilies = Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families)
+            .Concat(ReservedWorkbookFamilies(db).Select(x => new NutsTransferFamily(x.Id, x.PromptSha256, x.NegativeControl))).ToArray();
         var priorIds = priorFamilies.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet();
         var priorDigests = priorFamilies.Select(x => x.PromptSha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (families.Any(x => priorIds.Contains(new NutsTaskText(x.Id).Normalized) || priorDigests.Contains(x.PromptSha256)))

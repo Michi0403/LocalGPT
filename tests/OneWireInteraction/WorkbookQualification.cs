@@ -150,6 +150,7 @@ internal sealed partial class WorkbookGoalRecovery
         async Task Invalid(NutsWorkbookCheck input) =>
             Require(await controller.CheckWorkbookAsync(input, token) is IStatusCodeHttpResult { StatusCode: 400 },
                 "invalid workbook assessment was admitted");
+        Func<Task>? checkReservation = null;
         var references = Path.Combine(profile, "review-families.json");
         if (File.Exists(references))
         {
@@ -201,6 +202,7 @@ internal sealed partial class WorkbookGoalRecovery
             await using (var output = new FileStream(Path.Combine(profile, "comparison.json"), FileMode.CreateNew, FileAccess.Write))
                 await output.WriteAsync(preview!.PlanBytes, token);
             Console.WriteLine($"Passed stock comparison plan for {preview!.PlannedRuns} prospective runs. SHA-256 {preview.Sha256}.");
+            checkReservation = () => CheckWorkbookReservationAsync(services, db, prospective, preview, dataset, token);
             var conflict = await ExerciseOrderConflictAsync(services, paired, saved, token);
             var unverified = await Check(plan with { GoalId = conflict.Goal, Families = [conflict.Control] }, "Unverified");
             Require(unverified.MatchesExpectedWorksheet is null && !unverified.CanDispatch && !unverified.CanActivate,
@@ -321,5 +323,6 @@ internal sealed partial class WorkbookGoalRecovery
         await db.SaveChangesAsync(token);
         Require(before == await Snapshot(), "fixture did not restore its original evidence");
         Console.WriteLine("Passed workbook qualification, provenance, family isolation, consent and unchanged journal.");
+        if (checkReservation is not null) await checkReservation();
     }
 }

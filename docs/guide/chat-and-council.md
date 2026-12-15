@@ -303,6 +303,17 @@ Decode `comparisonPlan.planBytes` from Base64 and save the exact bytes privately
 
 LocalGPT checks the prepared array and candidate against local history. It cannot verify the contents of private files from their hashes. This export grants no permission, starts no runs and reserves no families. Recheck for overlap before using the plan. Keep the references and plan out of model inputs and training.
 
+#### Reserving reviewed stock tasks
+
+After an independent review, open **DX Functions** locally and select `localgpt.nuts.reserve_workbook`. A reservation permanently excludes the reviewed families and prompts from NUTS training in this profile. It also excludes the same stock movements from balance training under other labels. Reserve only the assessment tasks and refusal controls you intend to hold out.
+
+1. Put the complete original qualification request in `check`, including `comparison` and the prepared `families`. Omit `goalId`. Keep the source file private.
+2. Read `TrialId` and `FrozenAtUtc` from the saved plan and supply their values as `trialId` and `frozenAtUtc`. Use the independently retained SHA-256 as `planSha256`. Preserve the exact UTC precision.
+3. Preview the request. Review the exact operation in Human Collaboration. Until approval, no reservation exists. If a family has already been used or the application build, candidate or settings have changed, prepare a new proposal and repeat the independent review.
+4. Keep the receipt with the reviewed plan. Check `WorkbookReservationId`, `StrategyPlanSha256` and `ReservedAtUtc` in the approval history under `localgpt.nuts.inspect`. The reservation takes effect when the approval is recorded. Replaying the same approved operation returns its original receipt.
+
+The local workbench is the only supported submission path. The reservation cannot dispatch a Council run, send a workbook or activate the candidate. Keep the profile protection keys with the original journal when restoring a profile. If LocalGPT reports `HistoryUnavailable`, verify the backup before preparing further comparisons.
+
 ### Checking stock balances
 
 In PublisherStudio 5.3.3 or later, choose **Spreadsheet / verified Excel workbook** and enter movements under **Check stock balances**. The field appears when the linked LocalGPT supports it. For each item, enter its name, opening quantity, additions and removals in that order. Use whole numbers of zero or more.

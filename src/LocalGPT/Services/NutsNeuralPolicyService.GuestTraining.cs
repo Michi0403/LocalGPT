@@ -37,6 +37,7 @@ public sealed partial class NutsNeuralPolicyService
                 .Select(x => (x.Family, x.PromptSha256, x.Validation)));
         var reserved = Records<NutsGuestTrainingPlan>(db, "guest-training-plan").SelectMany(x => x.Specification.Families)
             .Select(x => (x.Id, x.PromptSha256))
+            .Concat(ReservedWorkbookFamilies(db).Select(x => (x.Id, x.PromptSha256)))
             .Concat(Records<NutsPolicyTrial>(db, "trial").SelectMany(x => x.Manifest.Families).Select(x => (x.Id, x.PromptSha256)))
             .ToArray();
         var usedNames = reserved.Select(x => new NutsTaskText(x.Id).Normalized).ToHashSet(StringComparer.Ordinal);
