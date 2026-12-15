@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $site = Join-Path $PSScriptRoot '../src/LocalGPT.Public/wwwroot'
-$data = Get-Content -Raw -LiteralPath (Join-Path $site 'council-results.json') | ConvertFrom-Json
+$data = Get-Content -Raw -LiteralPath (Join-Path $site '../../../public-results/council-results.json') | ConvertFrom-Json
 
 # Exercise the actual browser module without a DOM, a network connection or npm packages.
 $driver = @'
@@ -31,7 +31,7 @@ assert.equal(cues[0].start, 0);
 assert.deepEqual(wordCues("  "), []);
 assert.ok(cues.every((c, i) => c.pitch > 0 && c.duration > .1 && (!i || c.start >= cues[i-1].start + cues[i-1].duration)));
 assert.ok(cues[4].start - cues[3].start > cues[2].start - cues[1].start);
-const {models, roles} = JSON.parse(readFileSync("council-results.json", "utf8"));
+const {models, roles} = JSON.parse(readFileSync("../../../public-results/council-results.json", "utf8"));
 const fields = roles.map((role, index) => ({...role, index}));
 const row = {model:"example", platform:"Mac", scores:[null,[10,10,9,0],[10,0,0,2],[10,4,4,0]]};
 const columns = row.scores.map((_, index) => ({index, planned:10}));
