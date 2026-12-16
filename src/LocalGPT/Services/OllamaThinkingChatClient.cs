@@ -30,9 +30,31 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// Defines the streaming presentation max latency milliseconds constant used by <see cref="OllamaThinkingChatClient"/> so callers and internal logic share the same stable value.
     /// </summary>
     private const int StreamingPresentationMaxLatencyMilliseconds = 45;
-    /// <summary>Gets the operator-configured automatic tool-loop ceiling from database-backed runtime policy.</summary>
-    /// <value>The max automatic tool rounds value exposed by <see cref="OllamaThinkingChatClient"/>.</value>
-    private int MaxAutomaticToolRounds => councilRuntime.OllamaMaximumAutomaticToolRounds;
+    private readonly McpAccessService? toolScopes;
+
+    private async Task<(int Rounds, int Calls)> ReadToolLimitsAsync(Guid? conversationId, CancellationToken token)
+    {
+        if (!automaticToolsEnabled) return (0, 0);
+        (int? Rounds, int? Calls) limits = toolScopes is null ? default :
+            await toolScopes.ReadToolLimitsAsync(conversationId, token).ConfigureAwait(false);
+        return (limits.Rounds ?? councilRuntime.OllamaMaximumAutomaticToolRounds,
+            limits.Calls ?? councilRuntime.OllamaMaximumAutomaticToolCalls);
+    }
+
+    /// <summary>Rejects the entire next batch before routing any part of it through the registry.</summary>
+    private string? CheckToolBudget(long rounds, long calls, int requested, int roundLimit, int callLimit)
+    {
+        if ((roundLimit == 0 || rounds < roundLimit) && (callLimit == 0 || requested <= callLimit - calls))
+            return null;
+
+        var reason = roundLimit > 0 && rounds >= roundLimit ? "round limit" : "call limit";
+        logger.LogWarning("Stopped automatic Ollama tools at the {Reason} after {Rounds} rounds and {Calls} requests. Rejected {Requested} more.",
+            reason, rounds, calls, requested);
+        string Display(int value) => value == 0 ? "unlimited" : value.ToString();
+        return $"LocalGPT reached the automatic tool {reason} ({rounds}/{Display(roundLimit)} rounds, {calls}/{Display(callLimit)} calls). " +
+            $"The next batch of {requested} was skipped. Review earlier results before continuing.";
+    }
+
     /// <summary>Gets the operator-configured tool-result character ceiling from database-backed runtime policy.</summary>
     /// <value>The max tool result characters value exposed by <see cref="OllamaThinkingChatClient"/>.</value>
     private int MaxToolResultCharacters => councilRuntime.OllamaMaximumToolResultCharacters;
@@ -138,6 +160,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
     /// <param name="fitContextToRequest">Whether to use the smallest measured allocation within the selected road for normal inference.</param>
     /// <param name="contextDelivery">Captures the actual body of each Council HTTP call, including corrective turns.</param>
     /// <param name="councilExecutionIdentity">Run-owned project binding, when this client runs inside a Council phase.</param>
+    /// <param name="toolScopes">Local chat and participant overrides for automatic function rounds and calls.</param>
     public OllamaThinkingChatClient(
         OllamaCoreOptions options,
         ILogger logger,
@@ -157,9 +180,10 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
         IChatSessionContext? sessionContext = null,
         bool fitContextToRequest = false,
         CouncilExecutionIdentity? councilExecutionIdentity = null, CouncilContextDelivery? contextDelivery = null,
-        IDxAiFunctionCatalogService? functionCatalog = null)
+        IDxAiFunctionCatalogService? functionCatalog = null, McpAccessService? toolScopes = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        this.toolScopes = toolScopes;
         this.contextDelivery = contextDelivery;
         this.functionCatalog = functionCatalog;
         this.fitContextToRequest = fitContextToRequest;
@@ -222,7 +246,9 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
             var automaticToolTrace = new StringBuilder();
             OllamaChatResponse? response = null;
 
-            for (var round = 0; round <= MaxAutomaticToolRounds; round++)
+            var (roundLimit, callLimit) = await ReadToolLimitsAsync(chatSession?.ConversationId, cancellationToken).ConfigureAwait(false);
+            long calls = 0;
+            for (long round = 0; roundLimit == 0 || round <= roundLimit; round++)
             {
                 var preparedResponse = await SendAsync(conversation, options, stream: false, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(preparedResponse.PreflightFailure))
@@ -257,11 +283,9 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                 if (toolCalls is not { Count: > 0 })
                     break;
 
-                if (round == MaxAutomaticToolRounds)
-                {
-                    logger.LogWarning("Stopped Ollama automatic DXAIFunction loop for model {Model} after {ToolRounds} rounds.", model, MaxAutomaticToolRounds);
-                    break;
-                }
+                if (CheckToolBudget(round, calls, toolCalls.Count, roundLimit, callLimit) is { } stop)
+                    return CreateFailureResponse(automaticToolTrace.ToString() + stop);
+                calls += toolCalls.Count;
 
                 conversation.Add(CloneMessage(response.Message!));
                 foreach (var call in toolCalls)
@@ -324,7 +348,9 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
             var conversation = await CreateConversationAsync(messages, cancellationToken).ConfigureAwait(false);
             var recovery = automaticToolsEnabled ? functionCallRecovery : null;
 
-            for (var round = 0; round <= MaxAutomaticToolRounds; round++)
+            var (roundLimit, callLimit) = await ReadToolLimitsAsync(chatSession?.ConversationId, cancellationToken).ConfigureAwait(false);
+            long calls = 0;
+            for (long round = 0; roundLimit == 0 || round <= roundLimit; round++)
             {
                 var preparedRequest = await CreateRequestAsync(conversation, options, stream: true, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(preparedRequest.PreflightFailure))
@@ -585,18 +611,14 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                     yield break;
                 }
 
-                if (round == MaxAutomaticToolRounds)
+                if (CheckToolBudget(round, calls, toolCalls.Count, roundLimit, callLimit) is { } stop)
                 {
-                    logger.LogWarning("Stopped Ollama automatic DXAIFunction loop for model {Model} after {ToolRounds} rounds.", model, MaxAutomaticToolRounds);
-                    var stoppedUpdate = councilRuntime.OllamaThinkingChatClientCreateStreamingStatusUpdate(
-                        "LocalGPT stopped repeated automatic/deferred DX function rounds. Continue manually if more work is needed.",
-                        logger);
-                    if (stoppedUpdate is not null)
-                        yield return stoppedUpdate;
                     foreach (var text in formatter.Complete())
                         yield return CreateStreamingUpdate(text);
+                    yield return CreateStreamingUpdate("\n\n" + stop);
                     yield break;
                 }
+                calls += toolCalls.Count;
 
                 conversation.Add(new OllamaChatMessage
                 {

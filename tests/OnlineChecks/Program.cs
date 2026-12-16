@@ -116,6 +116,8 @@ await Reject(() => clients.ExecuteAsync(plan, token));
 Require(fixture.Calls == 1 && fixture.Requests == before);
 Console.WriteLine("Passed simulated MCP JSON and SSE, session binding, protected token, selection, direct call refusal, changed schema and revocation.");
 
+await new SpecialistQualification().RunAsync(store, protection);
+
 static void Require(bool good)
 {
     if (!good) throw new Exception("Unexpected online service behavior.");

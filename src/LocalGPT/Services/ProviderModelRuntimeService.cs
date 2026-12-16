@@ -32,6 +32,7 @@ namespace LocalGPT.Services;
 /// <param name="ambientContext">Server-owned Council identity, independent of the current Chat selection.</param>
 /// <param name="runtimePolicy">Database-backed runtime policy used for provider discovery and session defaults.</param>
 /// <param name="functionPolicy">Resolves the compact native tool set attached to plain chat sessions that have no Council step.</param>
+/// <param name="toolScopes">Resolves per-participant limits for automatic tools.</param>
 public sealed class ProviderModelRuntimeService(
     IOptionsMonitor<LocalGptConfigurationRoot> optionsRoot,
     ILoggerFactory loggerFactory,
@@ -46,7 +47,7 @@ public sealed class ProviderModelRuntimeService(
     IChatSessionContext sessionContext,
     IAmbientLocalGptContext ambientContext,
     ILocalGptRuntimePolicyDataService runtimePolicy,
-    ICouncilAutomaticFunctionPolicyService functionPolicy) : IProviderModelRuntimeService
+    ICouncilAutomaticFunctionPolicyService functionPolicy, McpAccessService? toolScopes = null) : IProviderModelRuntimeService
 {
     /// <summary>
     /// Stores the in-memory reference cache collection maintained internally by <see cref="ProviderModelRuntimeService"/> for its current workflow state.
@@ -586,7 +587,7 @@ public sealed class ProviderModelRuntimeService(
                         automaticFunctionAllowList,
                         sessionContext,
                         fitContextToRequest,
-                        ambientContext.Current.ExecutionIdentity, contextDelivery, functionCatalog),
+                        ambientContext.Current.ExecutionIdentity, contextDelivery, functionCatalog, toolScopes),
                     loggerFactory.CreateLogger($"AI.Ollama.{model.StableId}"));
             }
 

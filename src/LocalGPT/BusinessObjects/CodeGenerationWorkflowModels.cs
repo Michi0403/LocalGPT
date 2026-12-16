@@ -760,6 +760,7 @@ public sealed class DxAiFunctionInvocationRequest
 {
     // Assigned by the native Council transport only. API and model arguments cannot supply attribution.
     internal CouncilNativeToolParticipant? NativeCouncilParticipant { get; init; }
+    internal bool AuthenticatedSpecialist { get; init; }
     internal McpInvocationScope? McpScope { get; set; }
     internal McpInvocationScope? DeferredMcpScope { get; init; }
     internal McpServerSelection? McpServers { get; set; }

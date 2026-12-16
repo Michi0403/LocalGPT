@@ -108,6 +108,8 @@ if (sshFixture)
         await ManagedSshFixture.RunAsync(app.Services, root);
         await McpApprovalFixture.CheckAsync(app.Services, root);
         await CompanionFixture.CheckAsync(app.Services);
+        if (Environment.GetEnvironmentVariable("LocalGPT__McpGateway__SpecialistOnly") == "true")
+            await SpecialistGatewayFixture.CheckAsync(app.Services);
     }
     await CheckFinalLogAsync(app.Services);
     return 0;

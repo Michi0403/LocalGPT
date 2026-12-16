@@ -8,20 +8,39 @@ public sealed class McpServerSelection
     public McpAccessMode Mode { get; set; }
     public List<string> Revisions { get; set; } = [];
 
+    // These limits follow the same participant as the MCP selection, but apply to all automatic Ollama tools.
+    public int? AutomaticToolRounds { get; set; }
+    public int? AutomaticToolCalls { get; set; }
+    internal bool IsInherited => Mode == McpAccessMode.All && AutomaticToolRounds is null && AutomaticToolCalls is null;
+
     internal bool Allows(string revision) => Mode == McpAccessMode.All ||
         (Mode == McpAccessMode.Selected && Revisions?.Contains(revision, StringComparer.Ordinal) == true);
 
     internal McpServerSelection Intersect(McpServerSelection? other)
     {
-        if (other is null || Mode == McpAccessMode.None || other.Mode == McpAccessMode.None) return new() { Mode = McpAccessMode.None };
-        if (Mode == McpAccessMode.All) return other;
-        if (other.Mode == McpAccessMode.All) return this;
-        return new() { Mode = McpAccessMode.Selected, Revisions = Revisions.Where(other.Allows).ToList() };
+        int? Combine(int? a, int? b) => (a, b) switch
+        {
+            (null, _) => b,
+            (_, null) => a,
+            (0, _) => b,
+            (_, 0) => a,
+            _ => Math.Min(a.Value, b.Value)
+        };
+        var mode = other is null || Mode == McpAccessMode.None || other.Mode == McpAccessMode.None
+            ? McpAccessMode.None : Mode == McpAccessMode.All ? other.Mode : Mode;
+        return new()
+        {
+            Mode = mode,
+            Revisions = mode != McpAccessMode.Selected ? [] : Mode == McpAccessMode.All
+                ? [.. other!.Revisions] : Revisions.Where(other!.Allows).ToList(),
+            AutomaticToolRounds = Combine(AutomaticToolRounds, other?.AutomaticToolRounds),
+            AutomaticToolCalls = Combine(AutomaticToolCalls, other?.AutomaticToolCalls)
+        };
     }
 
     internal void Validate()
     {
-        if (!Enum.IsDefined(Mode) || Revisions is null || Revisions.Count > 256 ||
+        if (AutomaticToolRounds is < 0 || AutomaticToolCalls is < 0 || !Enum.IsDefined(Mode) || Revisions is null || Revisions.Count > 256 ||
             Revisions.Any(r => r is not { Length: 64 } || !r.All(char.IsAsciiHexDigit)))
             throw new InvalidDataException("Invalid MCP server selection.");
         Revisions = Mode == McpAccessMode.Selected ? Revisions.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList() : [];

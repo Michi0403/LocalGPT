@@ -14,7 +14,7 @@ Pair servers in **Install** first. In the Council team editor choose **All paire
 
 Role and model settings can narrow the team list. The model setting belongs to that provider and team, across roles. For example, give an engine team Blender and Unreal, limit its artist role to Blender, and set its reviewer to None. A model restricted to Unreal gets no servers when it serves as the artist.
 
-In **Chat configuration**, expand **Solo AI · MCP servers for this chat** and apply your selection. The separate Council setting can narrow any team used in that conversation. Neither setting changes the other. Existing chats inherit the available servers until you save a limit. Tool calls still require human approval and are checked again before dispatch.
+In **Chat configuration**, expand **Solo AI · MCP servers and automatic tools for this chat** and apply your selection. The separate Council setting can narrow any team used in that conversation. Neither setting changes the other. Existing chats inherit the available servers until you save a limit. MCP calls still require human approval and are checked again before dispatch. The same panel lets you [configure Ollama tool rounds and request counts](mcp-clients.md#configure-automatic-tools).
 
 ## Council teams
 

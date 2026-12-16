@@ -36,6 +36,7 @@ namespace LocalGPT.Services
     /// <param name="councilText">Council text service dependency used by the chat client workflow to provide the corresponding application capability.</param>
     /// <param name="sessionContext">Scoped chat/project identity propagated into provider-native automatic functions.</param>
     /// <param name="runtimePolicy">Database-backed runtime policy used for provider discovery and default session parameters.</param>
+    /// <param name="toolScopes">Resolves per-chat limits for automatic tools.</param>
     public class ChatClientFactory(
           ILogger<ChatClientFactory> logger,
           ILoggerFactory loggerFactory,
@@ -57,7 +58,7 @@ namespace LocalGPT.Services
         CouncilRuntimeService councilRuntime,
         CouncilTextService councilText,
         IChatSessionContext sessionContext,
-        ILocalGptRuntimePolicyDataService runtimePolicy) : IChatClientFactory
+        ILocalGptRuntimePolicyDataService runtimePolicy, McpAccessService? toolScopes = null) : IChatClientFactory
     {
         /// <summary>
         /// Gets the provider parameters value that forms part of the chat client state consumed or produced by the surrounding workflow.
@@ -99,7 +100,7 @@ namespace LocalGPT.Services
                         functionRegistry: functionRegistry,
                         functionCatalog: functionCatalog,
                         functionCallRecovery: functionCallRecovery,
-                        sessionContext: sessionContext);
+                        sessionContext: sessionContext, toolScopes: toolScopes);
 
                     sessions.Add(new ChatClientSession(
                         new LoggingChatClient(ollamaChat, loggerFactory.CreateLogger("AI.Ollama")),

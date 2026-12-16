@@ -3,12 +3,35 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace LocalGPT.Services;
 
-internal sealed record McpTool(string Name, string Schema);
-internal sealed record McpPair(string Alias, string Endpoint, string? ProtectedToken, string Revision, McpTool[] Tools);
+internal sealed record McpTool(string Name, string Schema)
+{
+    internal string InputSchema(bool specialist) => specialist
+        ? """{"type":"object","required":["question"],"additionalProperties":false,"properties":{"question":{"type":"string","minLength":1,"maxLength":2000}}}"""
+        : Schema;
+
+    internal (string Revision, string Label) Specialist()
+    {
+        using var document = JsonDocument.Parse(Schema);
+        var properties = document.RootElement.GetProperty("properties");
+        var revisions = properties.GetProperty("revision").GetProperty("enum");
+        if (revisions.GetArrayLength() != 1 || revisions[0].GetString() is not { Length: 64 } digest ||
+            !digest.All(char.IsAsciiHexDigit) ||
+            properties.GetProperty("question").GetProperty("description").GetString() is not { Length: > 0 and <= 260 } label ||
+            label.Any(char.IsControl)) throw new InvalidDataException();
+        return (digest, label);
+    }
+}
+internal sealed record McpPair(string Alias, string Endpoint, string? ProtectedToken, string Revision, McpTool[] Tools)
+{
+    // Do not change the stored revision of existing non-peer pairings.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LocalGptPeer { get; init; }
+}
 internal sealed record McpInvocation(McpPair Pair, McpTool Tool, JsonElement Arguments);
 
 internal sealed class McpProtocol
@@ -18,9 +41,12 @@ internal sealed class McpProtocol
         && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
 }
 
-internal sealed class McpClientService(SourceHttp http, OnlineSources sources, IDataProtectionProvider protection)
+internal sealed class McpClientService(SourceHttp http, OnlineSources sources, IDataProtectionProvider protection,
+    McpPeerAvailability? availability = null)
 {
     private readonly McpProtocol rules = new();
+    private readonly McpPeerAvailability health = availability ?? new();
+    internal bool IsPaused(McpPair pair) => pair.LocalGptPeer && health.Paused(pair.Revision);
     internal const string DevExpress = "https://api.devexpress.com/mcp/docs";
     // Bind queued decisions to the saved endpoint, token, tool selection and schemas as well as the pairing nonce.
     private string Revision(McpPair item) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(item)));
@@ -28,18 +54,22 @@ internal sealed class McpClientService(SourceHttp http, OnlineSources sources, I
 
     private IDataProtector Protector(string endpoint) => protection.CreateProtector("LocalGPT.McpClients.1", endpoint);
 
-    internal async Task<McpPair> InspectAsync(string alias, string url, string bearer, CancellationToken token)
+    internal async Task<McpPair> InspectAsync(string alias, string url, string bearer, CancellationToken token, bool peer = false)
     {
         if (!rules.ValidName(alias) || alias.Length > 48 || bearer.Length > 4096 || bearer.Any(c => c <= 32 || c >= 127))
             throw new InvalidDataException();
-        var uri = http.Endpoint(url.Trim(), true);
+        var uri = peer ? http.PeerEndpoint(url.Trim()) : http.Endpoint(url.Trim(), true);
+        if (peer && string.IsNullOrEmpty(bearer)) throw new InvalidDataException();
         if (uri.Scheme != "https" && bearer.Length > 0) throw new InvalidDataException();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(25));
-        var session = new McpSession(http, uri, bearer, rules);
+        limit.CancelAfter(TimeSpan.FromSeconds(peer ? 5 : 25));
+        var session = new McpSession(http, uri, bearer, rules, peer);
         var tools = await session.DiscoverAsync(limit.Token);
+        if (peer && (tools.Length != 1 || tools[0].Name != McpSpecialistFunction.ToolName))
+            throw new InvalidDataException("Use a LocalGPT gateway in specialist-only mode.");
+        if (peer) _ = tools[0].Specialist();
         return new(alias, uri.AbsoluteUri, bearer.Length == 0 ? null : Protector(uri.AbsoluteUri).Protect(bearer),
-            Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), tools);
+            Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), tools) { LocalGptPeer = peer };
     }
 
     internal void Pair(McpPair review, IReadOnlySet<string> allowed)
@@ -70,6 +100,9 @@ internal sealed class McpClientService(SourceHttp http, OnlineSources sources, I
             var tool = pair?.Tools.SingleOrDefault(t => t.Name == args.GetProperty("tool").GetString());
             if (pair is null || tool is null) return null;
             var arguments = JsonSerializer.Deserialize<JsonElement>(input.GetRawText(), rules.Strict);
+            if (pair.LocalGptPeer && (arguments.EnumerateObject().Count() != 1 ||
+                !arguments.TryGetProperty("question", out var question) || question.ValueKind != JsonValueKind.String ||
+                question.GetString() is not { Length: > 0 and <= 2000 } value || string.IsNullOrWhiteSpace(value))) return null;
             return new(pair, tool, arguments);
         }
         catch (JsonException) { return null; }
@@ -81,20 +114,41 @@ internal sealed class McpClientService(SourceHttp http, OnlineSources sources, I
         bool Current() => Pairs().Any(p => p.Alias == plan.Pair.Alias && p.Endpoint == plan.Pair.Endpoint &&
             p.ProtectedToken == plan.Pair.ProtectedToken && p.Revision == plan.Pair.Revision && p.Tools.Contains(plan.Tool));
         if (!Current() || (allowed != null && !await allowed(token))) throw new InvalidOperationException();
-        var uri = http.Endpoint(plan.Pair.Endpoint, true);
+        token.ThrowIfCancellationRequested();
+        if (IsPaused(plan.Pair)) throw new McpPeerUnavailableException();
+        var peer = plan.Pair.LocalGptPeer;
+        if (peer && (plan.Tool.Name != McpSpecialistFunction.ToolName || plan.Pair.ProtectedToken == null))
+            throw new InvalidDataException();
+        var uri = peer ? http.PeerEndpoint(plan.Pair.Endpoint) : http.Endpoint(plan.Pair.Endpoint, true);
         var bearer = plan.Pair.ProtectedToken == null ? "" : Protector(uri.AbsoluteUri).Unprotect(plan.Pair.ProtectedToken);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(60));
-        var session = new McpSession(http, uri, bearer, rules);
-        var tools = await session.DiscoverAsync(limit.Token);
-        if (!tools.Contains(plan.Tool) || (allowed != null && !await allowed(limit.Token)) || !Current())
-            throw new InvalidOperationException("Review the pairing and MCP permissions again.");
-        return await session.CallAsync(plan.Tool.Name, plan.Arguments, limit.Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(peer ? 50 : 60));
+        var session = new McpSession(http, uri, bearer, rules, peer);
+        try
+        {
+            using var handshake = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
+            if (peer) handshake.CancelAfter(TimeSpan.FromSeconds(5));
+            var tools = await session.DiscoverAsync(handshake.Token);
+            if (!tools.Contains(plan.Tool) || (peer && tools.Length != 1) ||
+                (allowed != null && !await allowed(limit.Token)) || !Current())
+                throw new InvalidOperationException("Review the pairing and MCP permissions again.");
+            if (!peer) return await session.CallAsync(plan.Tool.Name, plan.Arguments, limit.Token);
+            // The language model supplies only a question. Bind it to the reviewed digest on the wire.
+            var (revision, label) = plan.Tool.Specialist();
+            var arguments = JsonSerializer.SerializeToElement(new { question = plan.Arguments.GetProperty("question"), revision });
+            return await session.CallAsync(plan.Tool.Name, arguments, limit.Token, label);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (peer && ex is HttpRequestException or IOException or OperationCanceledException)
+        {
+            health.Pause(plan.Pair.Revision);
+            throw new McpPeerUnavailableException();
+        }
     }
 }
 
 // One Streamable HTTP session per discovery or approved call. Never replay a tools/call request.
-internal sealed class McpSession(SourceHttp http, Uri endpoint, string bearer, McpProtocol rules)
+internal sealed class McpSession(SourceHttp http, Uri endpoint, string bearer, McpProtocol rules, bool peer = false)
 {
     private const int MaxBytes = 512 * 1024;
     private string protocol = "2025-11-25";
@@ -132,10 +186,29 @@ internal sealed class McpSession(SourceHttp http, Uri endpoint, string bearer, M
         throw new InvalidDataException();
     }
 
-    internal async Task<string> CallAsync(string name, JsonElement arguments, CancellationToken token)
+    internal async Task<string> CallAsync(string name, JsonElement arguments, CancellationToken token, string? label = null)
     {
         var result = await SendAsync("tools/call", new { name, arguments }, token);
-        if (result.TryGetProperty("isError", out var error) && error.GetBoolean()) throw new InvalidDataException();
+        if (result.TryGetProperty("isError", out var error) && error.GetBoolean())
+        {
+            if (peer) throw new HttpRequestException("Specialist did not return an answer.");
+            throw new InvalidDataException();
+        }
+        if (peer)
+        {
+            var receipt = result.GetProperty("structuredContent");
+            if (!receipt.GetProperty("succeeded").GetBoolean() || receipt.GetProperty("status").GetString() != "Completed")
+                throw new InvalidDataException();
+            var answer = receipt.GetProperty("value").Deserialize<McpSpecialistRuntime.Answer>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (answer is not { Text.Length: > 0 and <= 12000, OutputTokens: > 0 and <= 384, ElapsedMs: >= 0 and <= 45000,
+                    Model.Length: > 0 and <= 160 } || string.IsNullOrWhiteSpace(answer.Text) ||
+                label?.EndsWith(" · " + answer.Model, StringComparison.Ordinal) != true ||
+                arguments.GetProperty("revision").GetString() != answer.Revision ||
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(arguments.GetProperty("question").GetString()!))) != answer.QuestionSha256 ||
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(answer.Text))) != answer.AnswerSha256)
+                throw new InvalidDataException("Specialist response does not match the reviewed request.");
+            return JsonSerializer.Serialize(answer);
+        }
         var text = string.Join("\n", result.GetProperty("content").EnumerateArray()
             .Where(item => item.GetProperty("type").GetString() == "text").Select(item => item.GetProperty("text").GetString()));
         if (text.Length == 0 && result.TryGetProperty("structuredContent", out var data)) text = data.GetRawText();
@@ -158,7 +231,8 @@ internal sealed class McpSession(SourceHttp http, Uri endpoint, string bearer, M
         if (bearer.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         if (session != null) request.Headers.Add("Mcp-Session-Id", session);
         if (method != "initialize") request.Headers.Add("MCP-Protocol-Version", protocol);
-        using var response = await http.SendAsync(request, token);
+        using var response = peer ? await http.SendPeerAsync(request, token) : await http.SendAsync(request, token);
+        if (peer && (int)response.StatusCode is 408 or 429 or >= 500) throw new HttpRequestException();
         if (notify && response.StatusCode == HttpStatusCode.Accepted) return default;
         if (response.StatusCode != HttpStatusCode.OK || notify) throw new InvalidDataException();
         if (method == "initialize" && response.Headers.TryGetValues("Mcp-Session-Id", out var header))

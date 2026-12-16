@@ -11,14 +11,24 @@ using Microsoft.Extensions.Logging.Abstractions;
 var failures = 0;
 foreach (var (lane, stream) in new[] {
     ("native", false), ("bare", false), ("native", true), ("bare", true),
-    ("tagged", true), ("thinking", true)
+    ("tagged", true), ("thinking", true),
+    ("legacy", false), ("legacy", true), ("rounds", false), ("rounds", true),
+    ("batch", false), ("batch", true), ("unlimited", false), ("unlimited", true)
 })
 {
     foreach (var effort in new OllamaThinkingChoice?[] { null, new(false, null), new(true, null), new(null, "medium") })
     foreach (var enabled in new[] { false, true })
     {
-        var policy = Stub.Create<ILocalGptRuntimePolicyDataService>((method, _) => method.Name switch
+        var policy = Stub.Create<ILocalGptRuntimePolicyDataService>((method, args) => method.Name switch
         {
+            "GetInt" when args![0] is "OllamaMaximumAutomaticToolRounds" => lane switch
+            {
+                "legacy" => int.MaxValue, "rounds" => 1, "unlimited" => 0, _ => 10
+            },
+            "GetInt" when args![0] is "OllamaMaximumAutomaticToolCalls" => lane switch
+            {
+                "batch" => 2, "unlimited" => 0, _ => 32
+            },
             "GetInt" => 10,
             "GetString" => ".context_length",
             "GetJson" => throw new KeyNotFoundException(),
@@ -66,9 +76,15 @@ foreach (var (lane, stream) in new[] {
             presented.Append((await client.GetResponseAsync(messages, options)).Text);
         }
 
-        var expectedText = enabled ? FixtureTransport.FollowUp : provider.InitialText;
-        var passed = provider.CorrectThinking && provider.ChatRequests == (enabled ? 2 : 1)
-            && registry.Invocations == (enabled ? 1 : 0)
+        var expectedText = !enabled ? provider.InitialText : lane switch
+        {
+            "rounds" or "legacy" => "automatic tool round limit",
+            "batch" => "automatic tool call limit",
+            _ => FixtureTransport.FollowUp
+        };
+        var count = !enabled ? 0 : lane switch { "legacy" => 8, "unlimited" => 34, _ => 1 };
+        var passed = provider.CorrectThinking && provider.ChatRequests == count + 1
+            && registry.Invocations == count
             && provider.FirstRequestAdvertisedTools == enabled
             && (enabled || recovery.Calls == 0)
             && presented.ToString().Contains(expectedText, StringComparison.Ordinal);
@@ -164,7 +180,7 @@ sealed class FixtureTransport(string lane) : HttpMessageHandler
     public bool FirstRequestAdvertisedTools { get; private set; }
     public string InitialText => lane switch
     {
-        "native" => "Provider proposed a synthetic status tool.",
+        "native" or "rounds" or "batch" or "legacy" or "unlimited" => "Provider proposed a synthetic status tool.",
         "bare" => Proposal,
         "tagged" => "Status proposal follows. " + Tagged,
         "thinking" => Tagged,
@@ -192,14 +208,19 @@ sealed class FixtureTransport(string lane) : HttpMessageHandler
             FirstRequestAdvertisedTools = body.RootElement.TryGetProperty("tools", out var advertised) &&
                 advertised.ValueKind == JsonValueKind.Array && advertised.GetArrayLength() > 0;
         var message = new Dictionary<string, object?> { ["role"] = "assistant" };
-        if (ChatRequests > 1)
+        var more = ChatRequests <= (lane switch
+        {
+            "legacy" => 9, "unlimited" => 34, "rounds" or "batch" => 2, _ => 1
+        });
+        if (!more)
             message["content"] = FollowUp;
         else if (lane == "thinking")
             message["thinking"] = InitialText;
         else
             message["content"] = InitialText;
-        if (ChatRequests == 1 && lane == "native")
-            message["tool_calls"] = new[] { new { function = new { name = FixtureRegistry.Alias, arguments = new { } } } };
+        if (more && lane is "native" or "rounds" or "batch" or "legacy" or "unlimited")
+            message["tool_calls"] = Enumerable.Range(0, lane == "batch" && ChatRequests == 2 ? 2 : 1)
+                .Select(index => new { function = new { name = FixtureRegistry.Alias, arguments = new { index } } });
         return Json(JsonSerializer.Serialize(new { message, done = true, done_reason = "stop" }) + "\n");
     }
 

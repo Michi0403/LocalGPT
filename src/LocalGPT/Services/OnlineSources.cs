@@ -11,9 +11,17 @@ internal sealed class SourceHttp : IDisposable
 {
     private readonly HttpClient client;
     private readonly string[] local;
+    private readonly HttpClient peers;
 
     public SourceHttp(IConfiguration configuration)
     {
+        // Keep private IP traffic out of the public catalog client's pool. Require normal TLS validation.
+        peers = new(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false, UseProxy = false, UseCookies = false, ActivityHeadersPropagator = null,
+            ConnectTimeout = TimeSpan.FromSeconds(3), MaxConnectionsPerServer = 2,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2), MaxResponseHeadersLength = 32
+        }) { Timeout = Timeout.InfiniteTimeSpan };
         local = configuration.GetSection("McpClients:LocalEndpoints").Get<string[]>() ?? [];
         client = new(new SocketsHttpHandler
         {
@@ -24,7 +32,27 @@ internal sealed class SourceHttp : IDisposable
         }) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
-    internal SourceHttp(HttpMessageHandler fixture) { local = []; client = new(fixture); }
+    internal SourceHttp(HttpMessageHandler fixture) { local = []; client = new(fixture); peers = client; }
+
+    internal Uri PeerEndpoint(string input)
+    {
+        if (input is { Length: > 0 and <= 320 } && Uri.TryCreate(input, UriKind.Absolute, out var uri) &&
+            uri.Scheme == "https" && uri.HostNameType == UriHostNameType.IPv4 && uri.Port > 0 &&
+            uri.AbsolutePath.Length > 1 && uri.AbsoluteUri == input && uri.UserInfo.Length == 0 &&
+            !input.Any(c => c <= 32 || c >= 127 || c is '\\' or '#' or '?' or '@' or '%'))
+        {
+            var bytes = IPAddress.Parse(uri.Host).GetAddressBytes();
+            if (bytes[0] == 10 || bytes[0] == 172 && bytes[1] is >= 16 and <= 31 ||
+                bytes[0] == 192 && bytes[1] == 168) return uri;
+        }
+        throw new InvalidDataException("A LocalGPT peer needs an exact private IPv4 HTTPS endpoint.");
+    }
+
+    internal Task<HttpResponseMessage> SendPeerAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        _ = PeerEndpoint(request.RequestUri!.OriginalString);
+        return peers.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+    }
 
     internal Uri Endpoint(string input, bool mcp = false)
     {
@@ -70,7 +98,11 @@ internal sealed class SourceHttp : IDisposable
         catch { socket.Dispose(); throw; }
     }
 
-    public void Dispose() => client.Dispose();
+    public void Dispose()
+    {
+        client.Dispose();
+        if (!ReferenceEquals(client, peers)) peers.Dispose();
+    }
 }
 
 // Store only explicit subscriptions and paired tools. Catalog and server responses stay transient.

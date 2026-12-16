@@ -45,7 +45,7 @@ public sealed class McpAccessService(IDbContextFactory<LocalGptMemoryDbContext> 
         var key = teamKey.Trim().ToLowerInvariant();
         await using var db = await database.CreateDbContextAsync(token);
         var row = await db.ChatMcpAccessRules.SingleOrDefaultAsync(r => r.ConversationId == conversation && r.TeamKey == key, token);
-        if (selection.Mode == McpAccessMode.All)
+        if (selection.IsInherited)
         {
             if (row is not null) db.ChatMcpAccessRules.Remove(row);
         }
@@ -59,6 +59,14 @@ public sealed class McpAccessService(IDbContextFactory<LocalGptMemoryDbContext> 
             row.SelectionJson = JsonSerializer.Serialize(selection, json);
         }
         await db.SaveChangesAsync(token);
+    }
+
+    /// <summary>Reads both overrides once at the start of this participant's response.</summary>
+    public async Task<(int? Rounds, int? Calls)> ReadToolLimitsAsync(Guid? conversationId, CancellationToken token)
+    {
+        var scope = Capture(conversationId);
+        var selection = await ResolveAsync(scope, token);
+        return (selection.AutomaticToolRounds, selection.AutomaticToolCalls);
     }
 
     internal async Task<McpServerSelection> ResolveAsync(McpInvocationScope scope, CancellationToken token)
@@ -80,9 +88,9 @@ public sealed class McpAccessService(IDbContextFactory<LocalGptMemoryDbContext> 
             policy.Validate();
             var roles = JsonSerializer.Deserialize<OrganicCouncilRoleDefinition[]>(row.RolesJson, json) ?? throw new InvalidDataException();
             var role = roles.SingleOrDefault(r => string.Equals(r.Role, scope.Role, StringComparison.OrdinalIgnoreCase));
-            if (role == null && roles.Any(r => r.McpServers.Mode != McpAccessMode.All))
-                return new() { Mode = McpAccessMode.None };
             var result = policy.Servers;
+            if (role == null && roles.Any(r => r.McpServers.Mode != McpAccessMode.All))
+                result = result.Intersect(null);
             if (role != null)
             {
                 role.McpServers.Validate();

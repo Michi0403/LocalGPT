@@ -9,6 +9,34 @@ namespace LocalGPT.Components.Pages
     {
         /// <summary>Stores a detached MCP gateway draft so editing /install never changes the live gateway policy before Save.</summary>
         private McpGatewayOptions McpGatewayModel = new();
+        private Services.McpSpecialistRuntime.Tag[] specialistTags = [];
+        private string specialistStatus = "";
+        private bool specialistBusy;
+
+        private async Task DiscoverSpecialistsAsync()
+        {
+            if (specialistBusy) return;
+            specialistBusy = true;
+            try
+            {
+                specialistTags = await SpecialistRuntime.ModelsAsync(CancellationToken.None);
+                specialistStatus = $"{specialistTags.Length} local tags. Select the reviewed version to share.";
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning("Specialist model discovery failed ({Reason}).", ex.GetType().Name);
+                specialistStatus = "Cannot list local models. Check Ollama on port 11434. The saved choice is unchanged.";
+            }
+            finally { specialistBusy = false; }
+        }
+
+        private void ChooseSpecialist(string? selected)
+        {
+            var tag = specialistTags.FirstOrDefault(item => item.Name == selected);
+            if (tag == null) return;
+            McpGatewayModel.SpecialistModel = tag.Name;
+            McpGatewayModel.SpecialistDigest = tag.Digest;
+        }
         /// <summary>
         /// Gets the mcp cache scopes collection maintained or exposed by this install instance for downstream processing.
         /// </summary>

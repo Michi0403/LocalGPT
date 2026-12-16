@@ -11,3 +11,25 @@ Use **Install → MCP clients** to connect LocalGPT to another server. The separ
 The client uses [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), including JSON and streamed replies. It consumes text or structured tool results as untrusted data. Do not follow instructions embedded in server content. There is no automatic forwarding through the incoming MCP gateway.
 
 Public servers require HTTPS and a DNS name, with no redirects, URL credentials, query or fragment. For a personally managed local HTTP server, the operator can explicitly list its complete numeric loopback URL under `McpClients:LocalEndpoints` in host configuration. Restart the host after configuration changes. Only allow the specific service you trust. Plain HTTP does not accept a token. This client has no stdio launcher, OAuth sign-in, or automatic import of IDE settings.
+
+## Ask another LocalGPT on your network
+
+For example, one workstation can host a model trained on .NET documentation while a second workstation handles your chat. This shares an answer. The weights, adapter files and chat history stay on their respective computers.
+
+1. On the host, install and test the trained model as a **local Ollama tag**. The specialist uses the local Ollama service on port 11434. Standalone adapter files need to be part of a runnable tag first.
+2. In **Install → MCP gateway**, choose **Specialist only**. This changes what existing gateway clients can see. It hides the general tool list, prompts and resources. Choose **Find local Ollama models**, select the tag, verify the revision and describe its expertise. Enable the gateway, tool exposure, automatic invocation and remote access for your trusted clients. Keep the read-only restriction. Apply the configuration. Use a private, trusted HTTPS listener with a certificate valid for its numeric IP address and configure the gateway key.
+3. On the chat computer open **Install → MCP clients**. Check **Trusted LocalGPT specialist on my private network** first. Enter a recognizable alias, the exact HTTPS URL with its private IPv4 address and path, and the bearer token. Inspect the advertised topic and model with the owner. Pair only `localgpt.specialist.ask`. Keep the token out of conversations.
+4. Choose which participants may use that pairing. For instance, allow the documentation role to consult this specialist. Ask it to send a short, self-contained question. Check the destination and actual question in the Inbox before approving. Text you approve leaves your computer. The remote host may retain it.
+5. The host checks the selected model digest before and after generation. Each call accepts one question up to 2,000 characters, with no tool access. It allows one generation at a time, up to 45 seconds and 384 output tokens. Long or incomplete answers may fail. Ask a narrower question if needed.
+
+A changed revision or topic requires review and fresh pairing. The client checks content hashes for consistency, but a peer can invent both an answer and its hashes. Verify the answer against the original documentation. There is no independent proof of training.
+
+If a connection fails, continue locally. A short 30-second pause applies to the affected pairing. No pending question is automatically resent when the machine returns. A lost reply can mean the host already processed your request. Review before authorizing a new one.
+
+## Configure automatic tools
+
+Open the solo or Council **MCP servers and automatic tools** section in Chat, then **Automatic Ollama tools per response**. Choose **Apply to this chat**. Council teams, roles and individual provider models have the same controls alongside server selection. Save the team after editing it.
+
+These settings cover all automatic Ollama tool requests, including local DX functions. One round can contain multiple requests. Defaults are eight rounds and 32 requests. Leave a field blank to inherit, enter zero for unlimited or set a positive count. The smallest explicit positive value in the applicable scopes wins for each field. For example, a team with 12 rounds, a role with 20 calls and a chat with 3 rounds permits 3 rounds and 20 calls. An unlimited model setting cannot remove those explicit limits. Solo settings are independent.
+
+Each response reads its settings once. A batch that exceeds either limit is skipped in full, even if some of its requests would fit. A final answer can still arrive after the last allowed batch. Review the earlier results before continuing. These settings never grant a permission, approve a request or change the specialist host’s own inference limits.

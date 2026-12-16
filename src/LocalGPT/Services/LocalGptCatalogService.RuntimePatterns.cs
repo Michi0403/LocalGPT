@@ -209,6 +209,8 @@ namespace LocalGPT.Services
         /// </summary>
         /// <value>The Ollama maximum automatic tool rounds value exposed by <see cref="LocalGptCatalogService"/>.</value>
         public int OllamaMaximumAutomaticToolRounds => _runtimePolicy.GetInt("OllamaMaximumAutomaticToolRounds");
+        /// <summary>Gets the total number of tool requests permitted in a single Ollama response.</summary>
+        public int OllamaMaximumAutomaticToolCalls => _runtimePolicy.GetInt("OllamaMaximumAutomaticToolCalls");
         /// <summary>
         /// Gets the Ollama maximum tool result characters value that forms part of the local GPT catalog state consumed or produced by the surrounding workflow.
         /// </summary>

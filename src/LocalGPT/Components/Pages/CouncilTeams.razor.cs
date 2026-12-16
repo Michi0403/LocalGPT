@@ -352,7 +352,7 @@ namespace LocalGPT.Components.Pages
     private void SetModelMcp(McpServerSelection value)
     {
         if (string.IsNullOrEmpty(_mcpModel)) return;
-        if (value.Mode == McpAccessMode.All) _editor.McpAccess.Models.Remove(_mcpModel);
+        if (value.IsInherited) _editor.McpAccess.Models.Remove(_mcpModel);
         else _editor.McpAccess.Models[_mcpModel] = value;
     }
     /// <summary>

@@ -1,4 +1,5 @@
 @inject McpClientService Clients
+@inject CouncilRuntimeService ToolDefaults
 @inject ILogger<McpServerPicker> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
@@ -43,6 +44,25 @@
                     <DxButton Text="Forget unavailable pairings" Click="@(() => ChangeAsync(Value.Mode, Value.Revisions.Where(id => _servers.Any(s => s.Revision == id))))" />
                 }
             }
+            <details>
+                <summary>Automatic Ollama tools per response</summary>
+                <small>Includes all automatic tools. Leave blank to inherit. Enter 0 for unlimited.
+                    The smallest explicit positive value across this chat, team, role and model applies.
+                    Approvals and tool permissions stay in effect.</small>
+                <div class="mcp-choices">
+                    <label>Tool rounds
+                        <DxSpinEdit Value="@Value.AutomaticToolRounds" MinValue="0"
+                            NullText="@Inherited(ToolDefaults.OllamaMaximumAutomaticToolRounds)"
+                            ValueChanged="@((int? rounds) => SetLimitsAsync(rounds, Value.AutomaticToolCalls))" />
+                    </label>
+                    <label>Total tool calls
+                        <DxSpinEdit Value="@Value.AutomaticToolCalls" MinValue="0"
+                            NullText="@Inherited(ToolDefaults.OllamaMaximumAutomaticToolCalls)"
+                            ValueChanged="@((int? calls) => SetLimitsAsync(Value.AutomaticToolRounds, calls))" />
+                    </label>
+                </div>
+                <DxButton Text="Inherit both" Click="@(() => SetLimitsAsync(null, null))" />
+            </details>
         </Template></DxFormLayoutItem>
     </DxFormLayout>
 </div>
@@ -73,7 +93,18 @@
     }
 
     private Task ChangeAsync(McpAccessMode mode, IEnumerable<string> ids) =>
-        ValueChanged.InvokeAsync(new McpServerSelection { Mode = mode, Revisions = mode == McpAccessMode.Selected ? ids.ToList() : [] });
+        ValueChanged.InvokeAsync(new McpServerSelection
+        {
+            Mode = mode, Revisions = mode == McpAccessMode.Selected ? ids.ToList() : [],
+            AutomaticToolRounds = Value.AutomaticToolRounds, AutomaticToolCalls = Value.AutomaticToolCalls
+        });
+
+    private string Inherited(int value) => value == 0 ? "Inherit (default unlimited)" : $"Inherit (default {value})";
+
+    private Task SetLimitsAsync(int? rounds, int? calls) => ValueChanged.InvokeAsync(new McpServerSelection
+    {
+        Mode = Value.Mode, Revisions = [.. Value.Revisions], AutomaticToolRounds = rounds, AutomaticToolCalls = calls
+    });
 
     private Task ToggleAsync(string id, bool include) =>
         ChangeAsync(McpAccessMode.Selected, include ? Value.Revisions.Append(id).Distinct() : Value.Revisions.Where(r => r != id));

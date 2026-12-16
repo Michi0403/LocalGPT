@@ -150,6 +150,12 @@ public sealed class McpGatewayOptions
     /// <value>The allow automatic function invocation value exposed by <see cref="McpGatewayOptions"/>.</value>
     public bool AllowAutomaticFunctionInvocation { get; set; }
 
+    /// <summary>Expose only one operator-selected model for bounded, tool-free answers.</summary>
+    public bool SpecialistOnly { get; set; }
+    public string SpecialistModel { get; set; } = "";
+    public string SpecialistDigest { get; set; } = "";
+    public string SpecialistTopic { get; set; } = "";
+
     /// <summary>
     /// Gets or sets a value indicating whether expose projects applies to the mcp gateway state.
     /// </summary>

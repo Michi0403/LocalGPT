@@ -123,6 +123,7 @@ public sealed class LocalGptMcpGatewayAccessor(
 
             return functions
                 .Where(function => function.AvailableToAi)
+                .Where(function => function.Name.Equals(Services.McpSpecialistFunction.ToolName, StringComparison.OrdinalIgnoreCase) == Options.SpecialistOnly)
                 .Where(function => !function.Name.StartsWith("mcp.client.", StringComparison.OrdinalIgnoreCase))
                 .Where(function => function.IsReadOnly ? Options.ExposeReadOnlyFunctions : Options.ExposeMutatingFunctions)
                 .Where(function => !function.RequiresHumanConfirmation || Options.ExposeConfirmationRequiredFunctions)

@@ -50,6 +50,7 @@
 @inject IProjectArchitectureService ProjectArchitecture
 @inject LocalGPT.Runtime.Plugins.RuntimePluginDefinitionSupport RuntimePluginDefinitionSupport
 @inject LocalGPT.Mcp.LocalGptMcpConfigurationPolicy McpGatewayPolicy
+@inject McpSpecialistRuntime SpecialistRuntime
 
 <div class="razor-component-boundary">
 <DxFormLayout CssClass="razor-component-layout-owner Install">
@@ -835,6 +836,32 @@
                         <ContentTemplate Context="mcpPrimitivesAccordionContext">
                             <p class="field-help mcp-section-help">Discovery is a separate boundary from execution. You can expose protocol primitives while withholding mutating, approval-gated or unrelated DXFunctions.</p>
                             <DxFormLayout CssClass="mcp-form-layout">
+                                <DxFormLayoutGroup Caption="Share a trained LocalGPT model" ColSpanMd="12">
+                                    <DxFormLayoutItem ColSpanMd="12">
+                                        <DxCheckBox ValidationEnabled="false" @bind-Checked="McpGatewayModel.SpecialistOnly">Specialist only · replace all other gateway tools, resources and prompts</DxCheckBox>
+                                        <p class="field-help">Choose a local Ollama tag for your trained model. Peers can ask one question at a time. This does not publish an adapter, examples or chats. The model may reproduce material from its training. Only share a model you trust.</p>
+                                    </DxFormLayoutItem>
+                                    @if (McpGatewayModel.SpecialistOnly)
+                                    {
+                                        <DxFormLayoutItem ColSpanMd="12">
+                                            <p class="field-help">Use a dedicated HTTPS listener with an API key, bearer authentication and the initialize handshake. Allow remote clients, the correct host, Tools, Read-only and Automatic invocation. Save and restart the gateway. Confirm the peer sees only localgpt.specialist.ask.</p>
+                                            <DxButton Text="Find local Ollama models" Click="DiscoverSpecialistsAsync" Enabled="@(!specialistBusy)" />
+                                            <span role="status">@specialistStatus</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Local model" ColSpanMd="6">
+                                            <DxComboBox TData="McpSpecialistRuntime.Tag" TValue="string" Data="@specialistTags"
+                                                        TextFieldName="Name" ValueFieldName="Name" Value="@McpGatewayModel.SpecialistModel"
+                                                        ValueChanged="@((string selected) => ChooseSpecialist(selected))" />
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Describe this model’s specialty" ColSpanMd="6">
+                                            <DxTextBox @bind-Text="McpGatewayModel.SpecialistTopic" NullText="For example, .NET 10 documentation" />
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem ColSpanMd="12">
+                                            <small style="overflow-wrap:anywhere">@McpGatewayModel.SpecialistModel · @McpGatewayModel.SpecialistDigest</small>
+                                            <p class="field-help">One local generation per request. Up to 2,000 characters, 384 output tokens and 45 seconds. Changing the model or specialty requires a new pairing.</p>
+                                        </DxFormLayoutItem>
+                                    }
+                                </DxFormLayoutGroup>
                                 <DxFormLayoutGroup Caption="Protocol primitives" ColSpanMd="12">
                                     <DxFormLayoutItem Caption="Tools" ColSpanMd="4"><DxCheckBox @bind-Checked="McpGatewayModel.ExposeTools">Expose MCP tools</DxCheckBox></DxFormLayoutItem>
                                     <DxFormLayoutItem Caption="Resources" ColSpanMd="4"><DxCheckBox @bind-Checked="McpGatewayModel.ExposeResources">Expose MCP resources</DxCheckBox></DxFormLayoutItem>

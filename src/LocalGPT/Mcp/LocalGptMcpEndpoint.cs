@@ -273,6 +273,8 @@ public sealed class LocalGptMcpEndpoint(
             if (!protocol.IsModern && method.Equals("server/discover", StringComparison.Ordinal))
                 return Error(-32601, "server/discover requires modern MCP request metadata.");
 
+            if (options.SpecialistOnly && method is not ("server/discover" or "initialize" or "ping" or "tools/list" or "tools/call"))
+                return Error(-32601, "This gateway serves a model specialist only.");
             return method switch
             {
                 "server/discover" when protocol.IsModern => Discover(options),
@@ -360,9 +362,9 @@ public sealed class LocalGptMcpEndpoint(
         var capabilities = new JsonObject();
         if (options.ExposeTools)
             capabilities["tools"] = new JsonObject { ["listChanged"] = false };
-        if (options.ExposeResources)
+        if (!options.SpecialistOnly && options.ExposeResources)
             capabilities["resources"] = new JsonObject { ["subscribe"] = false, ["listChanged"] = false };
-        if (options.ExposePrompts)
+        if (!options.SpecialistOnly && options.ExposePrompts)
             capabilities["prompts"] = new JsonObject { ["listChanged"] = false };
         return capabilities;
     }
@@ -401,6 +403,8 @@ public sealed class LocalGptMcpEndpoint(
         try
         {
             var all = accessor.FilterFunctions(functions.GetFunctions());
+            if (options.SpecialistOnly && all.Any(tool => tool.Name != Services.McpSpecialistFunction.ToolName))
+                return Error(-32601, "Gateway settings changed. Inspect the tools again.");
             var offset = ParseCursor(parameters);
             if (offset < 0 || offset > all.Count)
                 return Error(-32602, "tools/list cursor is invalid.");
@@ -468,6 +472,8 @@ public sealed class LocalGptMcpEndpoint(
                 return Error(-32602, "tools/call requires a tool name.");
 
             var name = nameElement.GetString()!;
+            if (options.SpecialistOnly != name.Equals(Services.McpSpecialistFunction.ToolName, StringComparison.OrdinalIgnoreCase))
+                return Error(-32602, "The requested tool is not exposed by this gateway.");
             var descriptor = accessor.FilterFunctions(functions.GetFunctions()).FirstOrDefault(item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (descriptor is null)
                 return Error(-32602, "The requested tool is not exposed by the LocalGPT MCP gateway policy.");
@@ -516,6 +522,7 @@ public sealed class LocalGptMcpEndpoint(
                 UserConfirmed = false,
                 AutomaticInvocation = options.AllowAutomaticFunctionInvocation && descriptor.SupportsAutomaticInvocation,
                 RequestedBy = "MCP client",
+                AuthenticatedSpecialist = options.SpecialistOnly && descriptor.Name == Services.McpSpecialistFunction.ToolName,
                 ApplicationVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? string.Empty,
                 OperationId = operationId,
                 ConversationId = conversationId,
@@ -955,6 +962,8 @@ public sealed class LocalGptMcpEndpoint(
                 return false;
             }
 
+            if (options.SpecialistOnly && (!context.Request.IsHttps || !options.Enabled || !options.AllowAutomaticFunctionInvocation))
+                return false;
             var remote = context.Connection.RemoteIpAddress;
             if (!options.AllowRemoteClients && remote is not null && !IPAddress.IsLoopback(remote))
                 return false;
@@ -972,7 +981,7 @@ public sealed class LocalGptMcpEndpoint(
                     return false;
             }
 
-            var requireApiKey = options.RequireApiKey || options.AllowRemoteClients;
+            var requireApiKey = options.SpecialistOnly || options.RequireApiKey || options.AllowRemoteClients;
             if (!requireApiKey)
                 return true;
             var configuredKey = Environment.GetEnvironmentVariable("LOCALGPT_MCP_API_KEY");

@@ -48,7 +48,14 @@ namespace LocalGPT.Services
 
         /// <summary>Gets the database-backed operator ceiling for automatic Ollama tool rounds.</summary>
         /// <value>The Ollama maximum automatic tool rounds value exposed by <see cref="CouncilRuntimeService"/>.</value>
-        internal int OllamaMaximumAutomaticToolRounds => Math.Max(1, catalog.OllamaMaximumAutomaticToolRounds);
+        internal int OllamaMaximumAutomaticToolRounds => catalog.OllamaMaximumAutomaticToolRounds switch
+        {
+            // Earlier seeds used Int32.MaxValue for unlimited rounds. Preserve the stored value on upgrade.
+            int.MaxValue => 8,
+            var configured => Math.Max(0, configured)
+        };
+        /// <summary>Limits all proposed calls, including denied requests and calls awaiting approval.</summary>
+        internal int OllamaMaximumAutomaticToolCalls => Math.Max(0, catalog.OllamaMaximumAutomaticToolCalls);
         /// <summary>Gets the database-backed operator ceiling for Ollama tool-result characters.</summary>
         /// <value>The Ollama maximum tool result characters value exposed by <see cref="CouncilRuntimeService"/>.</value>
         internal int OllamaMaximumToolResultCharacters => Math.Max(1, catalog.OllamaMaximumToolResultCharacters);

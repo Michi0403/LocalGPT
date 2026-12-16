@@ -27,7 +27,16 @@
                 <DxTextBox @bind-Text="credential" Password="true" ReadOnly="@busy" NullText="Sent to the selected HTTPS endpoint during discovery" />
             </DxFormLayoutItem>
         </DxFormLayout>
+        <DxCheckBox ValidationEnabled="false" Checked="@peer" CheckedChanged="@((bool value) => { peer = value; endpoint = credential = string.Empty; })"
+                    Enabled="@(!busy)">Trusted LocalGPT specialist on my private network</DxCheckBox>
+        @if (peer)
+        {
+            <p class="field-help">Enter the exact HTTPS address with a private IPv4 address and path, such as https://192.168.1.40:51142/mcp. Check the certificate and enter the peer’s bearer key. Only the specialist tool can be paired. If the machine goes offline you can continue locally.</p>
+        }
+        else
+        {
         <p class="field-help">Use a public HTTPS endpoint without URL credentials or query parameters. For local servers the operator must first allow the exact 127.0.0.1 URL. Tokens are protected locally when paired.</p>
+        }
         <DxButton Text="Connect and inspect tools" Enabled="@(!busy)" Click="InspectAsync" />
         @if (busy)
         {
@@ -37,6 +46,10 @@
     else
     {
         <h4>@review.Alias · @review.Endpoint</h4>
+        @if (review.LocalGptPeer)
+        {
+            <p>Peer reports <strong>@review.Tools.Single().Specialist().Label</strong>. Verify this model with the owner. The client supplies its revision automatically. Calls are limited to one question and never include the conversation automatically.</p>
+        }
         <p>Review the tool names and input schemas from this server. Leave untrusted tools unchecked.</p>
         @foreach (var tool in review.Tools)
         {
@@ -55,6 +68,10 @@
     {
         <article class="toolchain-card" @key="item.Revision">
             <strong>@item.Alias</strong>
+            @if (item.LocalGptPeer)
+            {
+                <p>@(Clients.IsPaused(item) ? "Temporarily unavailable · continue locally" : "LocalGPT specialist · one approved question at a time")</p>
+            }
             <p style="overflow-wrap:anywhere">@item.Endpoint</p>
             <p>@CouncilText.FormatJoinedList(item.Tools.Select(t => t.Name), ", ")</p>
             @if (removing == item.Revision)
@@ -72,6 +89,7 @@
 
 @code {
     private string endpoint = "", alias = "", credential = "", status = "";
+    private bool peer;
     private string? removing;
     private McpPair[] pairs = [];
     private McpPair? review;
@@ -89,6 +107,7 @@
 
     private void Preset()
     {
+        peer = false;
         alias = "devexpress-docs";
         endpoint = McpClientService.DevExpress;
         credential = "";
@@ -114,7 +133,7 @@
         status = "Discovering tools…";
         try
         {
-            var task = Clients.InspectAsync(alias.Trim(), endpoint, credential, cancel.Token);
+            var task = Clients.InspectAsync(alias.Trim(), endpoint, credential, cancel.Token, peer);
             credential = "";
             review = await task;
             status = $"{review.Tools.Length} tools advertised. No tools have been called.";

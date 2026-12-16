@@ -50,7 +50,7 @@ public sealed class CouncilRoleAssignmentService(
         {
             limit.Validate();
             team.McpAccess.Validate();
-            if (limit.Mode == McpAccessMode.All) changed = team.McpAccess.Models.Remove(request.ModelKey);
+            if (limit.IsInherited) changed = team.McpAccess.Models.Remove(request.ModelKey);
             else
             {
                 team.McpAccess.Models[request.ModelKey] = limit;

@@ -239,7 +239,7 @@ namespace LocalGPT.Components.Pages
                         promptConfigService: PromptConfigService,
                         functionRegistry: DxAiFunctionRegistry,
                         functionCatalog: DxAiFunctionCatalog,
-                        sessionContext: SessionContext),
+                        sessionContext: SessionContext, toolScopes: ToolScopes),
                 $"{Catalog.DetectedOllamaSessionPrefix}{DiagnosticRequestedSessionName} @ {CouncilText.TrimEndpoint(endpoint, Logger)}", "Ollama", DiagnosticRequestedSessionName, endpoint);
 
             if (previousMessages.TryGetValue(session.Name, out var messages))

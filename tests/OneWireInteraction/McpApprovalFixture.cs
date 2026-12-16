@@ -37,6 +37,9 @@ internal static class McpApprovalFixture
                         ["Label"] = "Team servers",
                         ["Value"] = new McpServerSelection { Mode = McpAccessMode.Selected }
                     }))).ToHtmlString();
+                if (!clients.Contains("Trusted LocalGPT specialist") || !picker.Contains("Tool rounds") ||
+                    !picker.Contains("Total tool calls") || !picker.Contains("Inherit both"))
+                    throw new InvalidDataException("MCP peer or scoped automatic tool controls are missing.");
                 if (!picker.Contains("Team servers") || !picker.Contains("engine") || !picker.Contains("docs"))
                     throw new InvalidDataException("MCP selection is missing globally paired servers.");
                 var exchange = (await renderer.RenderComponentAsync<LearningExchangePanel>()).ToHtmlString();
@@ -72,9 +75,12 @@ internal static class McpApprovalFixture
         session.SetConversation(chat);
         var none = new McpServerSelection { Mode = McpAccessMode.None };
         var docs = new McpServerSelection { Mode = McpAccessMode.Selected, Revisions = [revision] };
+        var toolScopes = services.GetRequiredService<LocalGPT.Services.McpAccessService>();
         var solo = new ChatMcpAccess { ConversationId = chat, SelectionJson = JsonSerializer.Serialize(none) };
         db.ChatMcpAccessRules.Add(solo);
+        docs.AutomaticToolRounds = 12;
         var settings = new CouncilMcpAccess { Servers = docs };
+        settings.Models["hostB/model"] = new() { AutomaticToolCalls = 55, AutomaticToolRounds = 0 };
         settings.Models["hostA/model"] = none;
         var team = new CouncilTeamConfiguration
         {
@@ -82,10 +88,17 @@ internal static class McpApprovalFixture
             McpAccessJson = JsonSerializer.Serialize(settings),
             RolesJson = JsonSerializer.Serialize(new OrganicCouncilRoleDefinition[]
             {
-                new() { Role = "Artist" }, new() { Role = "Reviewer", McpServers = none }
+                new() { Role = "Artist", McpServers = new() { AutomaticToolCalls = 41 } }, new() { Role = "Reviewer", McpServers = none }
             })
         };
         db.CouncilTeamConfigurations.Add(team);
+        var otherTeam = new CouncilTeamConfiguration
+        {
+            Key = "docs-fixture", DisplayName = "Docs fixture", IsSystemSeed = false,
+            McpAccessJson = """{"servers":{"automaticToolRounds":0},"models":{"hostB/model":{"automaticToolCalls":60}}}""",
+            RolesJson = team.RolesJson
+        };
+        db.CouncilTeamConfigurations.Add(otherTeam);
         await db.SaveChangesAsync();
         async Task<string[]> Servers()
         {
@@ -97,33 +110,50 @@ internal static class McpApprovalFixture
             throw new InvalidDataException("Solo chat access leaked.");
         var ambient = services.GetRequiredService<IAmbientLocalGptContext>();
         var run = Guid.NewGuid();
-        IDisposable Participant(string role, string model)
+        IDisposable Participant(string role, string model, string? teamKey = null)
         {
             var identity = new CouncilExecutionIdentity(chat, null, null);
             // Set the transport-only attribution without making it writable on the public invocation contract.
             var property = typeof(CouncilExecutionIdentity).GetProperty("McpScope",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-            property.SetValue(identity, Activator.CreateInstance(property.PropertyType, chat, run, team.Key, role, model));
+            property.SetValue(identity, Activator.CreateInstance(property.PropertyType, chat, run, teamKey ?? team.Key, role, model));
             return ambient.PushCouncil(run, 1, "Fixture", executionIdentity: identity);
         }
         using (Participant("Artist", "hostB/model"))
         {
+            if (await toolScopes.ReadToolLimitsAsync(chat, default) != (12, 41))
+                throw new InvalidDataException("Team, role and model tool limits did not compose.");
             if (!(await Servers()).SequenceEqual(["docs"])) throw new InvalidDataException("Team allow-list changed.");
             var proposed = await Propose(new { topic = "grid" });
             if (proposed.Status != "HumanApprovalPending" ||
                 !await db.DeferredDxAiInvocations.AnyAsync(i => i.CouncilRunId == run && i.McpScopeJson != null))
                 throw new InvalidDataException("MCP approval lost its participant.");
         }
+        using (Participant("Artist", "hostB/model", otherTeam.Key))
+            if (await toolScopes.ReadToolLimitsAsync(chat, default) != (0, 41))
+                throw new InvalidDataException("The same model inherited settings from another team.");
+        using (Participant("Reviewer", "hostB/model", otherTeam.Key))
+            if (await toolScopes.ReadToolLimitsAsync(chat, default) != (0, 60))
+                throw new InvalidDataException("Model overrides disappeared with MCP disabled.");
         foreach (var (role, model) in new[] { ("Reviewer", "hostB/model"), ("Artist", "hostA/model"), ("Missing", "hostB/model") })
         using (Participant(role, model))
         {
             if ((await Servers()).Length != 0 || (await Propose(new { topic = "grid" })).Status != "DisabledByUserPolicy")
                 throw new InvalidDataException("A role or provider-bound model bypassed its limits.");
         }
-        db.ChatMcpAccessRules.Add(new() { ConversationId = chat, TeamKey = "*", SelectionJson = solo.SelectionJson });
+        if (await toolScopes.ReadToolLimitsAsync(chat, default) != (null, null))
+            throw new InvalidDataException("Null limits were not inherited.");
+        solo.SelectionJson = """{"mode":2}""";
+        db.ChatMcpAccessRules.Add(new() { ConversationId = chat, TeamKey = "*",
+            SelectionJson = """{"mode":2,"automaticToolRounds":3,"automaticToolCalls":null}""" });
         await db.SaveChangesAsync();
         using (Participant("Artist", "hostB/model"))
-            if ((await Servers()).Length != 0) throw new InvalidDataException("Chat limit lost during Council.");
+        {
+            if ((await Servers()).Length != 0 || await toolScopes.ReadToolLimitsAsync(chat, default) != (3, 41))
+                throw new InvalidDataException("Chat limit lost during Council.");
+        }
+        if (await toolScopes.ReadToolLimitsAsync(chat, default) != (null, null))
+            throw new InvalidDataException("Legacy settings did not inherit defaults.");
         session.SetConversation(Guid.NewGuid());
         if ((await Servers()).Length != 2) throw new InvalidDataException("A chat limit leaked across conversations.");
         Console.WriteLine("Passed EF Core MCP chat, team, role, host-specific model, inheritance and deferred origin checks.");
