@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Web;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Interfaces;
+using LocalGPT.Services.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
@@ -154,8 +155,40 @@ internal static class McpApprovalFixture
         }
         if (await toolScopes.ReadToolLimitsAsync(chat, default) != (null, null))
             throw new InvalidDataException("Legacy settings did not inherit defaults.");
+        solo.SelectionJson = """{"mode":2,"automaticToolRounds":null,"automaticToolCalls":0}""";
+        await db.SaveChangesAsync();
+        if (await toolScopes.ReadToolLimitsAsync(chat, default) != (null, 0) || (await Servers()).Length != 0)
+            throw new InvalidDataException("A null round override changed the explicit unlimited call setting or server access.");
+        solo.SelectionJson = "null";
+        await db.SaveChangesAsync();
+        if (await toolScopes.ReadToolLimitsAsync(chat, default) != (null, null) || (await Servers()).Length != 0)
+            throw new InvalidDataException("A null selection must inherit tool defaults and keep server access closed.");
         session.SetConversation(Guid.NewGuid());
         if ((await Servers()).Length != 2) throw new InvalidDataException("A chat limit leaked across conversations.");
         Console.WriteLine("Passed EF Core MCP chat, team, role, host-specific model, inheritance and deferred origin checks.");
+        await CheckToolDefaultUpgradeAsync(services, db, profile);
+    }
+
+    private static async Task CheckToolDefaultUpgradeAsync(IServiceProvider services, LocalGptMemoryDbContext db, string profile)
+    {
+        if (Path.GetFullPath(db.Database.GetDbConnection().DataSource) != Path.GetFullPath(Path.Combine(profile, "qa.db")))
+            throw new InvalidOperationException("The upgrade test requires the disposable fixture database.");
+        const string rounds = "OllamaMaximumAutomaticToolRounds";
+        const string calls = "OllamaMaximumAutomaticToolCalls";
+        var policy = services.GetRequiredService<ILocalGptRuntimePolicyDataService>();
+        policy.Reload();
+        if (policy.GetInt(rounds) != 8 || policy.GetInt(calls) != 32)
+            throw new InvalidDataException("Unexpected automatic tool defaults in a fresh database.");
+
+        // Simulate an older installation with a custom round count and no call-count row yet.
+        var configured = await db.SystemVariables.SingleAsync(v => v.Name == rounds);
+        configured.ValueString = "15";
+        db.SystemVariables.Remove(await db.SystemVariables.SingleAsync(v => v.Name == calls));
+        await db.SaveChangesAsync();
+        await ActivatorUtilities.CreateInstance<DatabaseInitializationService>(services).InitializeAsync();
+        policy.Reload();
+        if (policy.GetInt(rounds) != 15 || policy.GetInt(calls) != 32)
+            throw new InvalidDataException("Startup failed to restore the missing call default or replaced the operator's round count.");
+        Console.WriteLine("Passed automatic tool defaults and upgrade with a missing call-count row.");
     }
 }
