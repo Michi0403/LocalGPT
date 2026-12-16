@@ -2,6 +2,16 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 16 · Final calibration and the LearnBase control
+
+The [terminal report](VALIDATION-20261216-MAC-RTX-FINAL.md) closes the original assessment. The M1 Max completed 35,145 positions with 274 ungraded. The RTX 3060 completed 21,655 with 1,130 ungraded. Of 55,396 graded results, 28,449 passed. All 56,800 positions have final records. The [live grid](https://localgptbymichi0403.legendarymichi.eu/#models) and GitHub matched the reviewed aggregate. Preserve the originals. The RX 7900 XTX needs a separate plan after the owner hands over that machine.
+
+[LocalGPT 8.9.0](https://github.com/Michi0403/LocalGPT/releases/tag/v8.9.0) is published. The [scope tests](../../tests/OneWireInteraction/McpApprovalFixture.cs) verified null selections, inheritance and restoration of a missing tool-call default while preserving an edited round count. See the [capability review](VALIDATION-20261216-REX-CAPABILITIES.md) for the distinction between synthetic peer checks and a trained model on a second machine.
+
+The [SQLite control](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) now asks the same synthetic stock question again after project consent is revoked. With current consent, the [loopback provider](../../tests/NativeCouncilContext/Program.cs) received one passage and returned the independently expected sum of 15. After revocation it received the same question alone and returned a null sum. The client checked the received bytes, knowledge IDs and change in the input digest. All 48 context checks passed across eight loopback requests. This exercises a new lookup after revocation. It does not evaluate a model or change an in-flight request.
+
+For a future comparison, freeze the reviewed source, held-out question, answer key, model revision, configuration and attempt budget before dispatch. Record the result with and without authorized context separately. Keep the two-call video case closed and preserve refusals. The workbook comparison still needs to match each approved assignment to its actual route, budget and authenticated receiver evidence.
+
 ## December 16 · Checking project consent before sending a LearnBase passage
 
 The [SQLite fixture](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) keeps a synthetic passage unchanged while changing its source file digest. The previous grant then yields no reference. The same check covers the wrong role, another project revision and revocation. After renewed consent the [loopback provider](../../tests/NativeCouncilContext/Program.cs) computes a stock total from the received message. The client checks the answer against a separate expected value and verifies the request hash and included knowledge ID. The message goes out while the grant is current.

@@ -14,7 +14,7 @@ internal static class NativeDatabaseContext
         (IReadOnlyDictionary<Guid, string>)typeof(CouncilContextDelivery)
             .GetProperty("References", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(delivery)!;
 
-    internal static async Task RunAsync(Func<CouncilContextDelivery, Task> sendAuthorized)
+    internal static async Task RunAsync(Func<CouncilContextDelivery, bool, Task> checkStockQuestion)
     {
         var path = Path.Combine(Path.GetTempPath(), $"codex-testing-context-{Guid.NewGuid():N}.sqlite");
         try
@@ -86,9 +86,11 @@ internal static class NativeDatabaseContext
             var renewed = await Fetch(scope);
             Check(renewed.Receipt.Decisions.Single().ContentSha256 == Digest(allowed.Content) &&
                 Prepared(renewed).Keys.SequenceEqual([allowed.Id]), "reviewed excerpt identity and digest");
-            await sendAuthorized(renewed);
+            await checkStockQuestion(renewed, true);
             await projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true, AllowCouncilContext = false });
-            Excluded(await Fetch(scope), "No valid Council consent");
+            var revoked = await Fetch(scope);
+            Excluded(revoked, "No valid Council consent");
+            await checkStockQuestion(revoked, false);
             Console.WriteLine("Passed SQLite LearnBase role, project, revision, source change, renewed delivery and revocation checks.");
         }
         finally { File.Delete(path); }

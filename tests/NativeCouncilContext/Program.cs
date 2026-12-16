@@ -77,13 +77,21 @@ using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
 using var time = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
 // Only the bytes that reached the loopback provider are available for this calculation.
+const string stockQuestion = "Return the sum of the stock quantities as JSON. Use null for the sum when the reference is missing.";
 static byte[] SimulateStockReply(JsonElement request)
 {
-    var message = request.GetProperty("messages").EnumerateArray().Single();
-    var content = message.GetProperty("content").GetString()!;
-    using var excerpt = JsonDocument.Parse(content.Split('\n', 2)[1]);
-    var values = excerpt.RootElement.GetProperty("Content").GetString()!;
-    var answer = JsonSerializer.Serialize(new { sum = values.Split(' ').Sum(int.Parse) });
+    var messages = request.GetProperty("messages").EnumerateArray().ToArray();
+    if (messages.Length is not (1 or 2) || messages[^1].GetProperty("content").GetString() != stockQuestion)
+        throw new InvalidDataException("Unexpected stock question or context.");
+    int? sum = null;
+    if (messages.Length == 2)
+    {
+        var content = messages[0].GetProperty("content").GetString()!;
+        using var excerpt = JsonDocument.Parse(content.Split('\n', 2)[1]);
+        var values = excerpt.RootElement.GetProperty("Content").GetString()!;
+        sum = values.Split(' ').Sum(int.Parse);
+    }
+    var answer = JsonSerializer.Serialize(new { sum });
     return JsonSerializer.SerializeToUtf8Bytes(new { message = new { role = "assistant", content = answer }, done = true });
 }
 
@@ -112,13 +120,14 @@ async Task<byte[]> Receive(int status)
 }
 
 async Task<CouncilContextTransmission> Send(string model, bool stream, string content, int budget,
-    CouncilContextDelivery? source = null, int status = 200)
+    CouncilContextDelivery? source = null, int status = 200, bool? stockAuthorized = null)
 {
     source ??= transport;
+    IEnumerable<string> messages = model == "stock-fixture" ? NativeDatabaseContext.Prepared(source).Values.Append(content) : [content];
     var received = Receive(status);
     using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{endpoint.Port}/api/chat")
     {
-        Content = new StringContent(JsonSerializer.Serialize(new { model, stream, messages = new[] { new { role = "user", content } },
+        Content = new StringContent(JsonSerializer.Serialize(new { model, stream, messages = messages.Select(text => new { role = "user", content = text }),
             options = new { num_ctx = budget } }), Encoding.UTF8, "application/json")
     };
     var task = (Task<HttpResponseMessage>)typeof(CouncilContextDelivery).GetMethod("SendOllamaAsync", methods)!
@@ -129,13 +138,16 @@ async Task<CouncilContextTransmission> Send(string model, bool stream, string co
     {
         using var reply = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(time.Token));
         using var answer = JsonDocument.Parse(reply.RootElement.GetProperty("message").GetProperty("content").GetString()!);
-        Check(answer.RootElement.GetProperty("sum").GetInt32() == 15, "independent stock answer check");
+        var sum = answer.RootElement.GetProperty("sum");
+        Check(stockAuthorized is true ? sum.GetInt32() == 15 : stockAuthorized is false && sum.ValueKind == JsonValueKind.Null,
+            "independent stock answer and withheld-reference control");
     }
     var receipt = source.Receipt.OllamaResponses.Last();
     Check(receipt.Status == status && receipt.RequestSha256 == Convert.ToHexString(SHA256.HashData(bytes)), "hash of independently received HTTP body");
     using var body = JsonDocument.Parse(bytes);
-    var actual = body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
-    Check(actual == content && !actual.Contains("forbidden-"), "actual provider message");
+    var actual = body.RootElement.GetProperty("messages").EnumerateArray()
+        .Select(message => message.GetProperty("content").GetString()!).ToArray();
+    Check(actual.SequenceEqual(messages) && actual.All(text => !text.Contains("forbidden-")), "actual provider messages");
     return receipt;
 }
 
@@ -150,11 +162,16 @@ Check(first.InputConditionsSha256?.Length == 64 && reorderedRoute.InputCondition
     "same inputs across models and streams, changed settings or content");
 var audit = JsonSerializer.Serialize(transport.Receipt);
 Check(!audit.Contains("approved local fixture") && !audit.Contains("forbidden-"), "redacted durable receipt");
-await NativeDatabaseContext.RunAsync(async persisted =>
+string? authorizedInput = null;
+await NativeDatabaseContext.RunAsync(async (persisted, authorized) =>
 {
     var prepared = NativeDatabaseContext.Prepared(persisted);
-    var sent = await Send("stock-fixture", false, prepared.Values.Single(), 4096, persisted);
-    Check(sent.IncludedKnowledgeIds.SequenceEqual(prepared.Keys), "exact database-authorized reference observed in independent HTTP body");
+    var sent = await Send("stock-fixture", false, stockQuestion, 4096, persisted, stockAuthorized: authorized);
+    Check(sent.IncludedKnowledgeIds.Length == (authorized ? 1 : 0) && sent.IncludedKnowledgeIds.SequenceEqual(prepared.Keys),
+        "only the current database-authorized reference reached the provider");
+    Check(sent.InputConditionsSha256?.Length == 64, "stock request identity");
+    if (authorized) authorizedInput = sent.InputConditionsSha256;
+    else Check(authorizedInput != null && authorizedInput != sent.InputConditionsSha256, "revocation changes the measured input");
 });
 var failure = typeof(CouncilContextDelivery).GetMethod("TransportFailure", methods)!;
 var route = new NutsRouteRevision("fixture", "fixture-revision");
@@ -171,6 +188,6 @@ foreach (var code in new[] { 503, 504 })
         outcome.GetProperty("Route").Deserialize<NutsRouteRevision>() == route, "terminal response preserves input, route and failure type");
     Check(failure.Invoke(rejected, [route with { ModelRevision = "" }, false]) == null, "unidentified route cannot issue a failure");
 }
-Console.WriteLine($"Passed {count} Council context checks, including seven loopback HTTP requests.");
+Console.WriteLine($"Passed {count} Council context checks, including eight loopback HTTP requests.");
 
 await NativeAssessmentRecovery.RunAsync();
