@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Interfaces;
@@ -7,7 +10,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 internal static class NativeDatabaseContext
 {
-    internal static async Task<CouncilContextDelivery> RunAsync()
+    internal static IReadOnlyDictionary<Guid, string> Prepared(CouncilContextDelivery delivery) =>
+        (IReadOnlyDictionary<Guid, string>)typeof(CouncilContextDelivery)
+            .GetProperty("References", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(delivery)!;
+
+    internal static async Task RunAsync(Func<CouncilContextDelivery, Task> sendAuthorized)
     {
         var path = Path.Combine(Path.GetTempPath(), $"codex-testing-context-{Guid.NewGuid():N}.sqlite");
         try
@@ -31,7 +38,13 @@ internal static class NativeDatabaseContext
             var revision = new LocalGptProjectRevision { ProjectId = local.Id, IsCurrent = true, RevisionName = "r1" };
             CouncilKnowledgeEntry Note(string text) => new() { Content = text, Topic = text, Source = "Codex testing",
                 IsUserApproved = true, VerificationStatus = "SourceBacked", ReviewStatus = "Current" };
-            var allowed = Note("fixture approved correction");
+            static string Digest(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+            var allowed = Note("7 8");
+            allowed.Scope = "LearnBase passage";
+            allowed.Topic = "Stock quantities";
+            allowed.Source = "https://example.org/stock.txt";
+            allowed.SourceHash = Digest("First edition\n" + allowed.Content);
+            allowed.VerificationStatus = "UserVerified";
             var prohibited = Note("forbidden-project-correction");
             var unlinked = Note("global reference");
             await using (var seed = factory.CreateDbContext())
@@ -40,8 +53,9 @@ internal static class NativeDatabaseContext
                 seed.AddRange(local, other, topic, otherTopic, revision, allowed, prohibited, unlinked);
                 await seed.SaveChangesAsync();
             }
-            await projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true,
+            Task Grant() => projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true,
                 AllowCouncilContext = true, CouncilRole = "Judge", BindCurrentRevision = true });
+            await Grant();
             await projects.LinkKnowledgeAsync(otherTopic.Id, new() { KnowledgeEntryId = prohibited.Id, UserConfirmed = true,
                 AllowCouncilContext = true });
             var scope = new CouncilExecutionIdentity(Guid.NewGuid(), local.Id, revision.Id) { AllowProjectKnowledge = true, ProjectTopicId = topic.Id };
@@ -50,14 +64,32 @@ internal static class NativeDatabaseContext
             var granted = await Fetch(scope);
             Check(granted.Receipt.Decisions.Count == 1 && granted.Receipt.Decisions.Single().KnowledgeId == allowed.Id
                 && granted.Receipt.Decisions.Single().Reason == "Prepared for participant", "SQL project and topic isolation");
-            Check((await Fetch(scope, "Writer")).Receipt.Decisions.Single().Reason == "Different role", "persisted role scope");
-            Check((await Fetch(scope with { ProjectRevisionId = Guid.NewGuid() })).Receipt.Decisions.Single().Reason == "Different project revision", "persisted revision scope");
+            static void Excluded(CouncilContextDelivery delivery, string reason)
+            {
+                var decision = delivery.Receipt.Decisions.Single();
+                Check(decision.Reason == reason && decision.ContentSha256 == null &&
+                    Prepared(delivery).Count == 0 && delivery.Receipt.OllamaResponses.Count == 0, reason);
+            }
+            Excluded(await Fetch(scope, "Writer"), "Different role");
+            Excluded(await Fetch(scope with { ProjectRevisionId = Guid.NewGuid() }), "Different project revision");
             Check((await Fetch(scope with { AllowProjectKnowledge = false })).Receipt.Decisions.Count == 0, "disabled context lookup");
             Check((await knowledge.GetGlobalReferenceEntriesAsync()).Select(entry => entry.Id).SequenceEqual([unlinked.Id]), "global lookup excludes both projects");
+            // Same excerpt in a different source revision still needs its own review.
+            await using (var update = factory.CreateDbContext())
+            {
+                var passage = await update.CouncilKnowledgeEntries.SingleAsync(x => x.Id == allowed.Id);
+                passage.SourceHash = Digest("Second edition\n" + passage.Content);
+                await update.SaveChangesAsync();
+            }
+            Excluded(await Fetch(scope), "Knowledge changed since consent");
+            await Grant();
+            var renewed = await Fetch(scope);
+            Check(renewed.Receipt.Decisions.Single().ContentSha256 == Digest(allowed.Content) &&
+                Prepared(renewed).Keys.SequenceEqual([allowed.Id]), "reviewed excerpt identity and digest");
+            await sendAuthorized(renewed);
             await projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true, AllowCouncilContext = false });
-            Check((await Fetch(scope)).Receipt.Decisions.Single().Reason == "No valid Council consent", "persisted revocation");
-            Console.WriteLine("Passed SQLite consent grant, project/global isolation, role/revision restrictions, disable and revocation.");
-            return granted;
+            Excluded(await Fetch(scope), "No valid Council consent");
+            Console.WriteLine("Passed SQLite LearnBase role, project, revision, source change, renewed delivery and revocation checks.");
         }
         finally { File.Delete(path); }
     }

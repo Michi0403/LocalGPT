@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 16 · Checking project consent before sending a LearnBase passage
+
+The [SQLite fixture](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) keeps a synthetic passage unchanged while changing its source file digest. The previous grant then yields no reference. The same check covers the wrong role, another project revision and revocation. After renewed consent the [loopback provider](../../tests/NativeCouncilContext/Program.cs) computes a stock total from the received message. The client checks the answer against a separate expected value and verifies the request hash and included knowledge ID. The message goes out while the grant is current.
+
+The provider is simulated. A real comparison still needs a separately reviewed task, fixed model and input conditions, verified delivery, bounded attempts and independent scoring. Keep the walkthrough and the installed assessment separate.
+
 ## December 16 · Keeping the same reference after a restart
 
 The [continuation test](../../tests/NutsCaseAccounting/ContinuationQualification.cs) now binds a synthetic stock reference to the two-attempt plan. A fresh process rejected a missing reference and a revised file with a valid new digest, even though its quantities produced the same total. Restoring the original file kept the exhausted case closed. A different case retained its retry. The [simulated provider](../../tests/NutsCaseAccounting/BenchmarkFaultQualification.cs) calculated the total from the delivered message, and the saved result matched the separate answer key.

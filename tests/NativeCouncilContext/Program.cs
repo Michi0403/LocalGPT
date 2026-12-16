@@ -12,7 +12,7 @@ var scope = new CouncilExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.Ne
 var local = new LocalGptProjectTopic { Id = scope.ProjectTopicId.Value, ProjectId = scope.ProjectId!.Value, IsUserApproved = true };
 var transport = new CouncilContextDelivery("consent test");
 var methods = BindingFlags.Instance | BindingFlags.NonPublic;
-var references = (Dictionary<Guid, string>)typeof(CouncilContextDelivery).GetProperty("References", methods)!.GetValue(transport)!;
+var references = NativeDatabaseContext.Prepared(transport);
 var count = 0;
 
 void Check(bool valid, string description)
@@ -76,6 +76,17 @@ var endpoint = (IPEndPoint)listener.LocalEndpoint;
 using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
 using var time = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
+// Only the bytes that reached the loopback provider are available for this calculation.
+static byte[] SimulateStockReply(JsonElement request)
+{
+    var message = request.GetProperty("messages").EnumerateArray().Single();
+    var content = message.GetProperty("content").GetString()!;
+    using var excerpt = JsonDocument.Parse(content.Split('\n', 2)[1]);
+    var values = excerpt.RootElement.GetProperty("Content").GetString()!;
+    var answer = JsonSerializer.Serialize(new { sum = values.Split(' ').Sum(int.Parse) });
+    return JsonSerializer.SerializeToUtf8Bytes(new { message = new { role = "assistant", content = answer }, done = true });
+}
+
 async Task<byte[]> Receive(int status)
 {
     using var peer = await listener.AcceptTcpClientAsync(time.Token);
@@ -92,7 +103,11 @@ async Task<byte[]> Receive(int status)
         .Single(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
     var bytes = new byte[int.Parse(length.Split(':')[1])];
     await stream.ReadExactlyAsync(bytes, time.Token);
-    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Fixture\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"), time.Token);
+    using var request = JsonDocument.Parse(bytes);
+    var reply = request.RootElement.GetProperty("model").GetString() == "stock-fixture"
+        ? SimulateStockReply(request.RootElement) : "{}"u8.ToArray();
+    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Fixture\r\nContent-Length: {reply.Length}\r\nConnection: close\r\n\r\n"), time.Token);
+    await stream.WriteAsync(reply, time.Token);
     return bytes;
 }
 
@@ -110,6 +125,12 @@ async Task<CouncilContextTransmission> Send(string model, bool stream, string co
         .Invoke(source, [client, request, HttpCompletionOption.ResponseHeadersRead, time.Token])!;
     using var response = await task;
     var bytes = await received;
+    if (model == "stock-fixture")
+    {
+        using var reply = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(time.Token));
+        using var answer = JsonDocument.Parse(reply.RootElement.GetProperty("message").GetProperty("content").GetString()!);
+        Check(answer.RootElement.GetProperty("sum").GetInt32() == 15, "independent stock answer check");
+    }
     var receipt = source.Receipt.OllamaResponses.Last();
     Check(receipt.Status == status && receipt.RequestSha256 == Convert.ToHexString(SHA256.HashData(bytes)), "hash of independently received HTTP body");
     using var body = JsonDocument.Parse(bytes);
@@ -129,10 +150,12 @@ Check(first.InputConditionsSha256?.Length == 64 && reorderedRoute.InputCondition
     "same inputs across models and streams, changed settings or content");
 var audit = JsonSerializer.Serialize(transport.Receipt);
 Check(!audit.Contains("approved local fixture") && !audit.Contains("forbidden-"), "redacted durable receipt");
-var persisted = await NativeDatabaseContext.RunAsync();
-var prepared = (Dictionary<Guid, string>)typeof(CouncilContextDelivery).GetProperty("References", methods)!.GetValue(persisted)!;
-var sent = await Send("fixture", false, prepared.Values.Single(), 4096, persisted);
-Check(sent.IncludedKnowledgeIds.SequenceEqual(prepared.Keys), "exact database-authorized reference observed in independent HTTP body");
+await NativeDatabaseContext.RunAsync(async persisted =>
+{
+    var prepared = NativeDatabaseContext.Prepared(persisted);
+    var sent = await Send("stock-fixture", false, prepared.Values.Single(), 4096, persisted);
+    Check(sent.IncludedKnowledgeIds.SequenceEqual(prepared.Keys), "exact database-authorized reference observed in independent HTTP body");
+});
 var failure = typeof(CouncilContextDelivery).GetMethod("TransportFailure", methods)!;
 var route = new NutsRouteRevision("fixture", "fixture-revision");
 Check(failure.Invoke(transport, [route, true]) == null, "ambiguous request history cannot yield a planning failure");
