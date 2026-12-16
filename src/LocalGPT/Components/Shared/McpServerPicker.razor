@@ -7,7 +7,7 @@
 <div class="razor-component-boundary mcp-picker">
     <DxFormLayout CssClass="razor-component-layout-owner McpServerPicker">
         <DxFormLayoutItem ColSpanMd="12"><Template Context="selection">
-            <label>
+            <label data-companion="chat-tool-set">
                 <span>@Label</span>
                 <DxComboBox TData="LocalGptSelectionOption<McpAccessMode>" TValue="McpAccessMode" Data="@Options"
                             ValueFieldName="Value" TextFieldName="Label" Value="@Value.Mode"
@@ -23,7 +23,7 @@
             }
             else if (Value.Mode == McpAccessMode.Selected)
             {
-                <div class="mcp-choices" role="group" aria-label="@Label">
+                <div data-companion="chat-tool-set" class="mcp-choices" role="group" aria-label="@Label">
                     @foreach (var server in _servers)
                     {
                         var available = ParentRule?.Allows(server.Revision) != false;
@@ -41,10 +41,10 @@
                 @if (Value.Mode == McpAccessMode.Selected && Value.Revisions.Any(id => !_servers.Any(s => s.Revision == id)))
                 {
                     <p role="status">A saved pairing is unavailable. Select its replacement explicitly.</p>
-                    <DxButton Text="Forget unavailable pairings" Click="@(() => ChangeAsync(Value.Mode, Value.Revisions.Where(id => _servers.Any(s => s.Revision == id))))" />
+                    <DxButton data-companion="chat-tool-forget" Text="Forget unavailable pairings" Click="@(() => ChangeAsync(Value.Mode, Value.Revisions.Where(id => _servers.Any(s => s.Revision == id))))" />
                 }
             }
-            <details>
+            <details data-companion="chat-tool-limits">
                 <summary>Automatic Ollama tools per response</summary>
                 <small>Includes all automatic tools. Leave blank to inherit. Enter 0 for unlimited.
                     The smallest explicit positive value across this chat, team, role and model applies.
@@ -61,7 +61,7 @@
                             ValueChanged="@((int? calls) => SetLimitsAsync(Value.AutomaticToolRounds, calls))" />
                     </label>
                 </div>
-                <DxButton Text="Inherit both" Click="@(() => SetLimitsAsync(null, null))" />
+                <DxButton data-companion="chat-tool-inherit" Text="Inherit both" Click="@(() => SetLimitsAsync(null, null))" />
             </details>
         </Template></DxFormLayoutItem>
     </DxFormLayout>

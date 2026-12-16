@@ -8,7 +8,7 @@
 @inject IComponentActivityService ComponentActivity
 @implements IDisposable
 
-<details>
+<details data-companion="setup-exchange">
     <summary>Learning exchange</summary>
     <p>Use a separate folder per package in LearningExchange/incoming under your private application data. Review the files, source and license before copying. Local review is offline. Online checks and downloads below are optional.</p>
     <DxButton Text="Prepare folders and refresh" Enabled="@(!busy)" Click="RefreshAsync" />
@@ -39,7 +39,7 @@
                     </DxFormLayoutItem>
                 }
                 <DxFormLayoutItem ColSpanMd="12">
-                    <DxButton Text="Preview import" Click="@(() => PreviewAsync(PackageAction.Import))" Enabled="@(!busy && !string.IsNullOrEmpty(folder))" />
+                    <DxButton data-companion="setup-stage" Text="Preview import" Click="@(() => PreviewAsync(PackageAction.Import))" Enabled="@(!busy && !string.IsNullOrEmpty(folder))" />
                 </DxFormLayoutItem>
                 <DxFormLayoutItem ColSpanMd="12">
                     <DxCheckBox @bind-Checked="archived" @bind-Checked:after="ChangeLibraryAsync" Enabled="@(!busy)">Show archived packages</DxCheckBox>
@@ -50,19 +50,19 @@
                     <p>@libraryStatus</p>
                     @if (archived)
                     {
-                        <DxButton Text="Review for restore" Click="@(() => PreviewAsync(PackageAction.Restore))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                        <DxButton data-companion="setup-archive" Text="Review for restore" Click="@(() => PreviewAsync(PackageAction.Restore))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
                     }
                     else
                     {
                         @if (library.Any(choice => choice.Id == package && choice.RequiresTextReview))
                         {
-                            <DxButton Text="Review tokenizer and templates" Click="@(() => PreviewAsync(PackageAction.PinText))" Enabled="@(!busy)" />
+                            <DxButton data-companion="setup-checkpoint" Text="Review tokenizer and templates" Click="@(() => PreviewAsync(PackageAction.PinText))" Enabled="@(!busy)" />
                         }
                         else
                         {
-                            <DxButton Text="Review for use or export" Click="@(() => PreviewAsync(PackageAction.Export))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                            <DxButton data-companion="setup-exchange" Text="Review for use or export" Click="@(() => PreviewAsync(PackageAction.Export))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
                         }
-                        <DxButton Text="Review for archiving" Click="@(() => PreviewAsync(PackageAction.Archive))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
+                        <DxButton data-companion="setup-archive" Text="Review for archiving" Click="@(() => PreviewAsync(PackageAction.Archive))" Enabled="@(!busy && !string.IsNullOrEmpty(package))" />
                     }
                 </DxFormLayoutItem>
             }
@@ -121,7 +121,7 @@
                 }
                 @if (item.Action == PackageAction.Export && rows.Repeats > 0)
                 {
-                    <DxButton Text="Review duplicate removal" Click="@(() => PreviewAsync(PackageAction.Deduplicate))" Enabled="@(!busy)" />
+                    <DxButton data-companion="setup-archive" Text="Review duplicate removal" Click="@(() => PreviewAsync(PackageAction.Deduplicate))" Enabled="@(!busy)" />
                 }
                 @if (item.Action == PackageAction.Deduplicate && item.ChildId is { } next && rows.DistinctFile is { } file)
                 {
@@ -132,13 +132,13 @@
                 }
                 @if (preparing)
                 {
-                    <h4>Private training split</h4>
+                    <h4 data-companion="setup-split">Private training split</h4>
                     <p>Review every training row locally. Fill in <code>trainingFamilies</code> in row order and add independent tasks to <code>evaluation</code>. Use up to 256 rows in total. The private file stays outside the package.</p>
                     <p><code>LearningExchange/reviews/@(item.Id).json</code></p>
                     @if (split is null)
                     {
-                        <DxButton Text="Create blank review file" Click="CreateTemplateAsync" Enabled="@(!busy)" />
-                        <DxButton Text="Check private split" Click="CheckSplitAsync" Enabled="@(!busy)" />
+                        <DxButton data-companion="setup-split" Text="Create blank review file" Click="CreateTemplateAsync" Enabled="@(!busy)" />
+                        <DxButton data-companion="setup-split" Text="Check private split" Click="CheckSplitAsync" Enabled="@(!busy)" />
                     }
                     else
                     {
@@ -149,22 +149,22 @@
                         {
                             <p>Shared normalized answers · @split.SharedAnswers. Check these for possible overlap.</p>
                         }
-                        <DxCheckBox @bind-Checked="preparationConsent" Enabled="@(!busy)">I reviewed every row and family and approve a private copy for this checkpoint. Training needs separate approval.</DxCheckBox>
-                        <DxButton Text="Confirm private dataset" Click="PrepareDatasetAsync" Enabled="@(!busy && preparationConsent)" />
+                        <DxCheckBox data-companion="setup-split" @bind-Checked="preparationConsent" Enabled="@(!busy)">I reviewed every row and family and approve a private copy for this checkpoint. Training needs separate approval.</DxCheckBox>
+                        <DxButton data-companion="setup-split" Text="Confirm private dataset" Click="PrepareDatasetAsync" Enabled="@(!busy && preparationConsent)" />
                     }
                 }
                 else
                 {
                     @if (item.Action == PackageAction.Export && rows is { Rows: >= 2 and <= 255, Repeats: 0 } && Selected?.Capabilities.Count == 0)
                     {
-                        <DxButton Text="Review for text training" Click="BeginPreparation" Enabled="@(!busy)" />
+                        <DxButton data-companion="setup-train" Text="Review for text training" Click="BeginPreparation" Enabled="@(!busy)" />
                     }
                     <DxCheckBox @key="item.Action" @bind-Checked="consent" Enabled="@(!busy)">I reviewed each example and approve this operation on the training data.</DxCheckBox>
                 }
             }
             @if (item.Action == PackageAction.Export && Trial.Supports(source.Format) && Selected?.Capabilities.Count == 0)
             {
-                <h4>Compare @source.Format.ToUpperInvariant() adapters locally</h4>
+                <h4 data-companion="setup-compare">Compare @source.Format.ToUpperInvariant() adapters locally</h4>
                 @if (source.Format == "peft")
                 {
                     <p>Use an unquantized Qwen2 checkpoint with one model.safetensors file and up to one billion weights.</p>
@@ -188,7 +188,7 @@
                 }
                 <DxMemo @bind-Text="trialPrompt" @bind-Text:after="EditTrial" BindValueMode="BindValueMode.OnInput"
                         NullText="Local test prompt" MaxLength="1024" ReadOnly="@busy" />
-                <DxButton Text="Review prompt tokens" Click="@(() => RunTrialAsync(false))"
+                <DxButton data-companion="setup-compare" Text="Review prompt tokens" Click="@(() => RunTrialAsync(false))"
                           Enabled="@(!busy && !string.IsNullOrWhiteSpace(trialPrompt))" />
                 @if (trialReview is { } reviewed)
                 {
@@ -204,16 +204,16 @@
                     </ol>
                     <p>Checkpoint SHA-256 <code>@reviewed.Checkpoint</code></p>
                     <p>@reviewed.TokenCount prompt tokens · <code>@reviewed.TokenSignature</code></p>
-                    <DxCheckBox @bind-Checked="trialConsent" Enabled="@(!busy)">
+                    <DxCheckBox data-companion="setup-compare" @bind-Checked="trialConsent" Enabled="@(!busy)">
                         @(reviewed.Second is null
                             ? "I approve two answers to this prompt, from the base model and with the selected adapter."
                             : "I approve four answers to this prompt, from the base model, each adapter alone and both together.")
                     </DxCheckBox>
-                    <DxButton Text="Compare once" Click="@(() => RunTrialAsync(true))" Enabled="@(!busy && trialConsent)" />
+                    <DxButton data-companion="setup-compare" Text="Compare once" Click="@(() => RunTrialAsync(true))" Enabled="@(!busy && trialConsent)" />
                 }
                 @if (trialCancellation is not null)
                 {
-                    <DxButton Text="Stop text test" Click="CancelTrial" />
+                    <DxButton data-companion="setup-compare" Text="Stop text test" Click="CancelTrial" />
                 }
                 @if (comparison is { } answers)
                 {
@@ -236,7 +236,7 @@
             }
             @if (item.Action == PackageAction.Export && source.Format == "sd-unet")
             {
-                <DxButton Text="Select for image rendering" Click="SelectLayerAsync" Enabled="@(!busy && layers.Count < 4)" />
+                <DxButton data-companion="setup-compare" Text="Select for image rendering" Click="SelectLayerAsync" Enabled="@(!busy && layers.Count < 4)" />
             }
             @if (!preparing)
             {
@@ -254,8 +254,8 @@
                 <p><code>@layer</code> <DxButton Text="Remove" Enabled="@(!busy)" Click="@(() => RemoveLayer(layer))" /></p>
             }
             <DxMemo @bind-Text="prompt" NullText="Image prompt for this render" ReadOnly="@busy" />
-            <DxButton Text="Confirm and render once" Click="RenderAsync" Enabled="@(!busy && review is null && !string.IsNullOrWhiteSpace(prompt))" />
-            <DxButton Text="Clear adapters" Click="Reset" Enabled="@(!busy)" />
+            <DxButton data-companion="setup-compare" Text="Confirm and render once" Click="RenderAsync" Enabled="@(!busy && review is null && !string.IsNullOrWhiteSpace(prompt))" />
+            <DxButton data-companion="setup-compare" Text="Clear adapters" Click="Reset" Enabled="@(!busy)" />
         }
         @if (!string.IsNullOrEmpty(artifact))
         {

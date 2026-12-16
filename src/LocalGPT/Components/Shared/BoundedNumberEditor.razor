@@ -7,7 +7,7 @@
 <DxFormLayout CssClass="razor-component-layout-owner BoundedNumberEditor">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext001">
-<div class="bounded-number-editor @CssClass">
+<div class="bounded-number-editor @CssClass" data-companion="@CompanionKey">
     <label for="@InputId">@Label</label>
     <div class="bounded-number-control">
         <DxSpinEdit id="@InputId"
@@ -53,6 +53,8 @@
     /// </summary>
     /// <value>The CSS class value exposed by <see cref="BoundedNumberEditor"/>.</value>
     [Parameter] public string CssClass { get; set; } = string.Empty;
+    /// <summary>Identifies the help topic for the label, value, range and spin buttons.</summary>
+    [Parameter] public string? CompanionKey { get; set; }
     /// <summary>
     /// Gets or sets the min value that forms part of the bounded number editor state consumed or produced by the surrounding workflow.
     /// </summary>

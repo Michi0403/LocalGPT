@@ -13,7 +13,7 @@
 <DxFormLayout CssClass="razor-component-layout-owner ChatMicrophone">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext001">
-<div @ref="element" class="chat-microphone localgpt-chat-microphone-root @(recording ? "is-recording" : string.Empty)" aria-busy="@busy">
+<div data-companion="chat-microphone" @ref="element" class="chat-microphone localgpt-chat-microphone-root @(recording ? "is-recording" : string.Empty)" aria-busy="@busy">
     <DxButton CssClass="chat-microphone-trigger"
               RenderStyle="@(recording ? ButtonRenderStyle.Danger : ButtonRenderStyle.Secondary)"
               RenderStyleMode="ButtonRenderStyleMode.Outline"
@@ -25,7 +25,7 @@
     </DxButton>
     @if (!recording && !busy)
     {
-        <DxButton CssClass="chat-microphone-options-trigger"
+        <DxButton data-companion="chat-voice-options" CssClass="chat-microphone-options-trigger"
                   IconCssClass="oi oi-cog"
                   RenderStyle="ButtonRenderStyle.Secondary"
                   RenderStyleMode="ButtonRenderStyleMode.Outline"
@@ -36,7 +36,7 @@
     }
     @if (recording || busy || optionsVisible)
     {
-        <div class="chat-microphone-popover" role="status" aria-live="polite">
+        <div data-companion="chat-voice-options" class="chat-microphone-popover" role="status" aria-live="polite">
             @if (optionsVisible)
             {
                 <strong>@T("Chat.Microphone.Options", "Microphone and speech-to-text options")</strong>
@@ -57,8 +57,8 @@
                 else
                 {
                     <span>@T("Chat.Microphone.Missing", "No speech-to-text model is installed. Recording still works and the audio stays attached. Open Install → Local AI runtimes to add a speech-recognition model; managed Python/OpenAI Whisper is preferred, while compatible Hugging Face ASR models are also supported.")</span>
-                    <a class="chat-microphone-install-link" href="/install?section=local-ai#local-ai-runtime" data-enhance-nav="false">Open Install → Local AI runtimes</a>
-                    <DxButton Text="@T("Chat.Microphone.Setup", "Ask Council to set up speech to text")" Click="RequestSetupAsync" />
+                    <a data-companion="chat-speech-setup" class="chat-microphone-install-link" href="/install?section=local-ai#local-ai-runtime" data-enhance-nav="false">Open Install → Local AI runtimes</a>
+                    <DxButton data-companion="chat-speech-setup" Text="@T("Chat.Microphone.Setup", "Ask Council to set up speech to text")" Click="RequestSetupAsync" />
                 }
             }
             @if (recording || busy)
@@ -67,7 +67,7 @@
             }
             @if (recording && !busy)
             {
-                <DxButton Text="@T("Chat.Microphone.Cancel", "Cancel recording")" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="CancelAsync" />
+                <DxButton data-companion="chat-cancel-recording" Text="@T("Chat.Microphone.Cancel", "Cancel recording")" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="CancelAsync" />
             }
         </div>
     }

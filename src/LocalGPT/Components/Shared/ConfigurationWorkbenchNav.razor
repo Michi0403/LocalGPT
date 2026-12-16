@@ -11,6 +11,7 @@
     {
         var active = string.Equals(item.Key, ActiveKey, StringComparison.OrdinalIgnoreCase);
         <DxButton
+                data-workbench-section="@item.Key"
                 RenderStyle="ButtonRenderStyle.Secondary"
                 RenderStyleMode="ButtonRenderStyleMode.Text"
                 CssClass="@(active ? "configuration-workbench-nav-item active" : "configuration-workbench-nav-item")"

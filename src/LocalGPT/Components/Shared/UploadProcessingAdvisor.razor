@@ -24,7 +24,7 @@
     <BodyContentTemplate Context="reviewPopupContext">
         @if (gate is not null && recommendation is not null)
         {
-            <div class="upload-processing-review" data-testid="upload-processing-review">
+            <div data-companion="chat-upload-review" class="upload-processing-review" data-testid="upload-processing-review">
                 <OperationStatusStrip Busy="@busy" Text="@busyText" Detail="@busyDetail" />
 
                 <DxFormLayout CssClass="upload-processing-review-summary">
@@ -125,7 +125,7 @@
 
                 @if (recommendation.ProcessingRoutes.Any(route => string.Equals(route.CapabilityKey, "localgpt.vision.ocr", StringComparison.OrdinalIgnoreCase)))
                 {
-                    <div class="upload-processing-image-actions">
+                    <div data-companion="chat-ocr" class="upload-processing-image-actions">
                         <p>Image inspection/OCR is not source-code review. OCR results stay review-required and nothing is promoted automatically.</p>
                         <DxButton Text="Check local OCR availability" Enabled="@(!busy && !ocrBusy)" Click="CheckWorkspaceOcrAvailabilityAsync" />
                         <DxButton Text="Run OCR on quarantined image" Enabled="@(!busy && !ocrBusy)" Click="RunReviewedWorkspaceOcrAsync" />
@@ -133,12 +133,12 @@
                         @if (!string.IsNullOrWhiteSpace(ocrText)) { <details open><summary>Untrusted OCR result · review required</summary><pre>@ocrText</pre></details> }
                     </div>
                 }
-                <div class="upload-processing-review-actions">
+                <div data-companion="chat-upload-review" class="upload-processing-review-actions">
                     <DxButton Text="Use recommendation in Chat" Enabled="@CanUseRecommendation" RenderStyle="ButtonRenderStyle.Primary" Click="UseInChatAsync" />
                     <DxButton Text="Ask suggested Council team" Enabled="@CanUseSuggestedTeam" RenderStyle="ButtonRenderStyle.Secondary" Click="UseInCouncilAsync" />
                     <DxButton Text="Request independent Council review" Enabled="@CanRequestReview" RenderStyle="ButtonRenderStyle.Secondary" Click="RequestCouncilReviewAsync" />
                     <DxButton Text="Refresh recommendation" Enabled="@(!busy)" Click="RefreshRecommendationAsync" />
-                    <DxButton Text="Request promotion approval" Enabled="@CanPromote" RenderStyle="ButtonRenderStyle.Success" Click="PromoteAsync" />
+                    <DxButton data-companion="chat-promote" Text="Request promotion approval" Enabled="@CanPromote" RenderStyle="ButtonRenderStyle.Success" Click="PromoteAsync" />
                     <DxButton Text="Close" Enabled="@(!busy)" Click="CloseReviewAsync" />
                 </div>
                 <small class="upload-processing-review-boundary">Recommendation is advisory. Promotion remains blocked until deterministic checks and independent-review quorum pass, then the exact promotion request is reviewed through the common Human Collaboration approval workflow.</small>

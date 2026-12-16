@@ -1,5 +1,7 @@
 # Chat and AI Council
 
+See [Chat controls](chat-controls.md) for a walkthrough of Send, attachments, configuration, live sessions, evidence and feedback.
+
 ## Direct chat
 
 The Chat page is the primary conversation surface. One provider-qualified model answers ordinary requests while configuration remains collapsible so the transcript keeps the available viewport.

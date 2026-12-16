@@ -5,7 +5,7 @@ Welcome to the practical side of LocalGPT. The interface is playful; the operati
 ## Start here
 
 1. [Getting started](getting-started.md) — application shape, providers, storage, and approval boundaries.
-2. [Chat and AI Council](chat-and-council.md) — direct conversations, teams, roles, provider-qualified models, benchmarks, and human participation.
+2. [Chat and AI Council](chat-and-council.md) and [Chat controls](chat-controls.md) — direct conversations, teams, roles, provider-qualified models, benchmarks, and human participation.
 3. [Projects and workspaces](projects-and-workspaces.md) — durable projects, revisions, tracked files, toolchains, and permission assessment.
 4. [Embedded planning and games](embedded-and-games.md) — firmware plans, logical telemetry, GameDirector, ASCII play surfaces, and Minecraft generation.
 5. [Documentation inside LocalGPT](documentation.md) — HTML, API reference, PDF, GitHub Pages, search, and theme persistence.

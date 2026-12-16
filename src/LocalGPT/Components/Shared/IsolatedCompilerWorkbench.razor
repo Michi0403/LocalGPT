@@ -8,12 +8,12 @@
 @inject IComponentActivityService ComponentActivity
 @inject IServiceScopeFactory RevisionScopes
 
-<details class="session-sandbox-panel" data-testid="session-sandbox-workspace" open>
+<details data-companion="chat-sandbox" class="session-sandbox-panel" data-testid="session-sandbox-workspace" open>
     <summary>Try code in isolation · @TotalRunningSandboxes running</summary>
     <aside class="session-sandbox-plugin" aria-label="LocalGPT plugin authoring">
         <h4>Build a LocalGPT plugin</h4>
         <p class="memory-status">Open a starter to make a reusable function. For a Hyperlight plugin, edit the starter or import a compatible WASI file. For a hosted .NET plugin, use the .NET contract, then build, sign, and load the package in Install.</p>
-        <div class="session-sandbox-buttons">
+        <div data-companion="chat-runtime" class="session-sandbox-buttons">
             <a href="install?pluginStarter=HyperlightWebAssembly#runtime-plugins" data-enhance-nav="false">Open WASI starter</a>
             <a href="install?pluginStarter=CompiledAssembly#runtime-plugins" data-enhance-nav="false">Open .NET hosted plugin starter</a>
             <a href="api/runtime-plugins/contract" download>Download the .NET contract</a>
@@ -21,7 +21,7 @@
         </div>
     </aside>
     <div class="session-sandbox-body" aria-label="Isolated compilers and session execution">
-        <div class="session-sandbox-provider" role="region" aria-label="Hyperlight micro-VM">
+        <div data-companion="chat-runtime" class="session-sandbox-provider" role="region" aria-label="Hyperlight micro-VM">
             <h4>Run a snippet in Hyperlight</h4>
             <p class="memory-status">Choose an available runtime, paste your code, and select Run inside sandbox. The small virtual machine receives your snippet and runs it without network or project-folder access. You can leave this page and return for the result.</p>
             @{
@@ -32,7 +32,7 @@
             {
                 <p class="memory-status" role="status">@blocker You can use the browser compiler below for standalone C and C++.</p>
             }
-            <div class="session-sandbox-runtime-readiness" aria-label="Hyperlight guest runtimes">
+            <div data-companion="chat-runtime" class="session-sandbox-runtime-readiness" aria-label="Hyperlight guest runtimes">
                 @foreach (var runtime in readiness)
                 {
                     <div><small>@runtime.DisplayName · @(runtime.Provisioned ? "Available" : "Action needed")</small></div>
@@ -54,21 +54,21 @@
                 </div>
             }
             <div class="session-sandbox-controls">
-                <label>Session
+                <label data-companion="chat-sessions">Session
                     <DxComboBox Data="@SandboxSessionOptions"
                                 Value="@(EffectiveSandboxSessionId.ToString("D"))"
                                 ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
                                 TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                                 ValueChanged="@((string value) => selectedSandboxSession = value)" />
                 </label>
-                <label>Hyperlight runtime
+                <label data-companion="chat-runtime">Hyperlight runtime
                     <DxComboBox Data="@SandboxLanguageOptions"
                                 @bind-Value="@selectedSandboxLanguage"
                                 ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
                                 TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)" />
                 </label>
             </div>
-            <details class="session-sandbox-codedom" data-testid="session-sandbox-codedom">
+            <details data-companion="chat-starter-code" class="session-sandbox-codedom" data-testid="session-sandbox-codedom">
                 <summary>Generate a C# starter</summary>
                 <p class="memory-status">Fill in the fields to generate a C# program, then review or edit the result below. Select Run inside sandbox when the C# runtime is available.</p>
                 <div class="session-sandbox-codedom-fields">
@@ -79,19 +79,19 @@
                 </div>
                 <DxButton Text="Generate C# source" Click="StageCodeDomSandboxSourceAsync" />
             </details>
-            <label class="session-sandbox-source-label">Source to debug or test in the selected runtime
+            <label data-companion="chat-sandbox" class="session-sandbox-source-label">Source to debug or test in the selected runtime
                 <DxMemo @bind-Text="@sandboxSource" BindValueMode="BindValueMode.OnInput" Rows="11" CssClass="session-sandbox-source" NullText="Paste code to run inside a Hyperlight micro-VM" />
             </label>
-            <DxCheckBox @bind-Checked="checkSandboxOutput">Compare printed output with expected text</DxCheckBox>
+            <DxCheckBox data-companion="chat-output-check" @bind-Checked="checkSandboxOutput">Compare printed output with expected text</DxCheckBox>
             @if (checkSandboxOutput)
             {
-                <label class="session-sandbox-source-label">Expected stdout (line endings and one final newline are normalized)
+                <label data-companion="chat-output-check" class="session-sandbox-source-label">Expected stdout (line endings and one final newline are normalized)
                     <DxMemo @bind-Text="@expectedSandboxOutput" BindValueMode="BindValueMode.OnInput" Rows="3" />
                 </label>
             }
             <div class="session-sandbox-buttons">
-                <DxButton Text="Run inside sandbox" RenderStyle="ButtonRenderStyle.Primary" Click="StartSandboxExecutionAsync" />
-                <DxButton Text="Refresh sandboxes" Click="RefreshSandboxExecutionAsync" />
+                <DxButton data-companion="chat-run-code" Text="Run inside sandbox" RenderStyle="ButtonRenderStyle.Primary" Click="StartSandboxExecutionAsync" />
+                <DxButton data-companion="chat-refresh-code" Text="Refresh sandboxes" Click="RefreshSandboxExecutionAsync" />
             </div>
             @if (!string.IsNullOrWhiteSpace(sandboxFeedback))
             {
@@ -105,7 +105,7 @@
                         <small>@(sandbox.StartedUtc.ToLocalTime().ToString("g")) · @(sandbox.RunId.ToString("N")[..8])</small>
                         @if (sandbox.Status is "Queued" or "Running")
                         {
-                            <DxButton Text="Stop micro-VM" RenderStyle="ButtonRenderStyle.Danger"
+                            <DxButton data-companion="chat-stop-code" Text="Stop micro-VM" RenderStyle="ButtonRenderStyle.Danger"
                                       Click="@(() => StopSandboxExecutionAsync(sandbox.RunId))" />
                         }
                     </div>
@@ -139,7 +139,7 @@
                         {
                             @if (GuestAuthors is not null)
                             {
-                                <details class="session-sandbox-source-label">
+                                <details data-companion="chat-draft-code" class="session-sandbox-source-label">
                                     <summary>Ask a Council member for a revision</summary>
                                     <p class="memory-status">Keep the original source in the editor. The selected model receives your task (up to 2,000 characters), source (up to 12,000 characters), runtime and general feedback. Leave expected results and private data out of your task and source.</p>
                                     <label>Task to solve
@@ -210,7 +210,7 @@
                     loading="lazy" allow="cross-origin-isolated" sandbox="allow-scripts allow-same-origin allow-downloads"
                     referrerpolicy="no-referrer"></iframe>
             }
-            <a href="browser-compiler/index.html" target="_blank" rel="noopener noreferrer" data-testid="browser-wasix-workbench">Open in a separate tab</a>
+            <a data-companion="chat-browser-code" href="browser-compiler/index.html" target="_blank" rel="noopener noreferrer" data-testid="browser-wasix-workbench">Open in a separate tab</a>
         </div>
     </div>
 </details>

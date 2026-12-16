@@ -161,6 +161,7 @@ namespace LocalGPT
                 builder.Services.AddScoped<McpClientService>();
                 builder.Services.AddScoped<McpAccessService>();
                 builder.Services.AddScoped<ICompanionService, CompanionService>();
+                builder.Services.AddScoped<ICompanionNotifier, CompanionNotifier>();
                 builder.Services.AddScoped<MlxExchangeTrial>();
                 builder.Services.AddScoped<TextExchangeTrial>(services => services.GetRequiredService<MlxExchangeTrial>());
                 builder.Services.AddSingleton<GraftWhisperLoraTestDeploymentStore>();

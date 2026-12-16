@@ -14,7 +14,7 @@
     <DxFormLayout CssClass="razor-component-layout-owner HumanCollaborationRequestCard">
         <DxFormLayoutItem ColSpanMd="12">
             <Template Context="approvalCardContext">
-                <article class="human-unified-request" data-testid="human-unified-request" data-request-id="@Request.Id">
+                <article data-companion="approval" class="human-unified-request" data-testid="human-unified-request" data-request-id="@Request.Id">
                     <header>
                         <strong>@Request.Title</strong>
                         <span>@Request.RequestKind · @Request.RiskLevel · @Request.GateMode</span>
@@ -55,7 +55,7 @@
                     </dl>
                     @if (!IsOneRunModelHealthApproval && Request.SuggestedResponses.Count > 0)
                     {
-                        <div class="human-unified-suggestions" aria-label="Suggested responses">
+                        <div data-companion="chat-respond" class="human-unified-suggestions" aria-label="Suggested responses">
                             @foreach (var suggestion in Request.SuggestedResponses)
                             {
                                 <DxButton Text="@suggestion" Enabled="@(!isSubmitting)" Click="@(() => ChooseSuggestion(suggestion))" />
@@ -83,7 +83,7 @@
                     }
                     else if (IsApproval && !IsOneRunModelHealthApproval)
                     {
-                        <div class="human-unified-reuse">
+                        <div data-companion="chat-consent" class="human-unified-reuse">
                             <DxFormLayout CssClass="human-unified-editor" CaptionPosition="CaptionPosition.Vertical">
                                 <DxFormLayoutItem Caption="Approval reuse scope" ColSpanXs="12">
                                     <DxComboBox Data="@ReuseScopes" @bind-Value="reuseScope"
@@ -98,7 +98,7 @@
                     @if (IsOneRunModelHealthApproval)
                     {
                         <p class="human-unified-note">Excluding this model applies to the next Council run only.</p>
-                        <div class="human-unified-actions">
+                        <div data-companion="chat-consent" class="human-unified-actions">
                             <DxButton Text="Exclude for one run and save" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!isSubmitting)" Click="@(() => SubmitModelHealthAsync(true))" />
                             <DxButton Text="Keep available and save" RenderStyle="ButtonRenderStyle.Secondary" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!isSubmitting)" Click="@(() => SubmitModelHealthAsync(false))" />
                         </div>
@@ -107,13 +107,13 @@
                     {
                         <p class="human-unified-note">Approval is limited to the exact operation and parameters. Decisions are recorded once and shared with Chat and Human Collaboration.</p>
                         <div class="human-unified-actions">
-                            <DxButton Text="Approve and save" RenderStyle="ButtonRenderStyle.Success" Enabled="@(!isSubmitting)" Click="@(() => SubmitAsync(true))" />
-                            <DxButton Text="Decline and save" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!isSubmitting)" Click="@(() => SubmitAsync(false))" />
+                            <DxButton data-companion="chat-approve" Text="Approve and save" RenderStyle="ButtonRenderStyle.Success" Enabled="@(!isSubmitting)" Click="@(() => SubmitAsync(true))" />
+                            <DxButton data-companion="chat-decline" Text="Decline and save" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!isSubmitting)" Click="@(() => SubmitAsync(false))" />
                         </div>
                     }
                     else
                     {
-                        <DxButton Text="Send to team" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!isSubmitting && !string.IsNullOrWhiteSpace(response))" Click="@(() => SubmitAsync(null))" />
+                        <DxButton data-companion="chat-respond" Text="Send to team" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!isSubmitting && !string.IsNullOrWhiteSpace(response))" Click="@(() => SubmitAsync(null))" />
                     }
                     @if (!string.IsNullOrWhiteSpace(statusText))
                     {

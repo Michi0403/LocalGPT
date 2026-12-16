@@ -13,7 +13,7 @@
         <Template Context="formItemContext001">
 @if (lanes.Count > 0)
 {
-<div class="localgpt-live-participant-board" aria-label="Live parallel Council activity" data-testid="live-council-lane-board">
+<div data-companion="chat-transcript" class="localgpt-live-participant-board" aria-label="Live parallel Council activity" data-testid="live-council-lane-board">
     <header>
         <strong>Live Council lanes</strong>
         <small>@laneSummary</small>
@@ -31,7 +31,7 @@
                 <span class="localgpt-live-participant-actions">
                     @if (lane.HasStream)
                     {
-                        <DxButton CssClass="localgpt-live-participant-stream-toggle"
+                        <DxButton data-companion="chat-stream" CssClass="localgpt-live-participant-stream-toggle"
                                   RenderStyle="ButtonRenderStyle.Secondary"
                                   RenderStyleMode="ButtonRenderStyleMode.Text"
                                   Text="@StreamToggleText(lane)"
@@ -39,7 +39,7 @@
                     }
                     @if (!lane.IsRunning)
                     {
-                        <DxButton CssClass="localgpt-live-participant-evidence-button"
+                        <DxButton data-companion="chat-evidence" CssClass="localgpt-live-participant-evidence-button"
                                   RenderStyle="ButtonRenderStyle.Secondary"
                                   RenderStyleMode="ButtonRenderStyleMode.Outline"
                                   Text="@EvidenceButtonText(lane)"

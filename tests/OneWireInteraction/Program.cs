@@ -40,7 +40,7 @@ if (args is ["--handoff-suite", var workspace])
     return 0;
 }
 
-if (args.Length == 0 || args is ["--passages" or "--passages-github"])
+if (args.Length == 0 || args is ["--passages" or "--passages-github" or "--companion"])
 {
     var profile = Directory.CreateTempSubdirectory("localgpt-wire-test-");
     try
@@ -56,6 +56,8 @@ if (args.Length == 0 || args is ["--passages" or "--passages-github"])
         foreach (var name in new[] { "LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOME", "XDG_DATA_HOME" })
             start.Environment[name] = profile.FullName;
         start.Environment["LocalGptDatabase__Path"] = Path.Combine(profile.FullName, "qa.db");
+        start.Environment["DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE"] = "false";
+        start.Environment["DOTNET_USE_POLLING_FILE_WATCHER"] = "1";
         using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the isolated test.");
         await child.WaitForExitAsync();
         return child.ExitCode;
@@ -80,14 +82,23 @@ var draftTrial = args is ["--draft-trial" or "--draft-trial-replay" or "--draft-
 var workbookOrder = args is ["--workbook-order-request" or "--workbook-order-interrupt" or "--workbook-order-reopen" or "--workbook-order-declined", _];
 var graftWire = workbookOrder || args is ["--graft-video-create" or "--graft-video-replay" or "--story-status-read" or "--story-status-replay", _];
 var sshFixture = args is ["--ssh" or "--ssh-loopback", _];
+var companionFixture = args is ["--companion", _];
 var passageFixture = args is ["--passages" or "--passages-github", _];
-var root = Path.GetFullPath(passageFixture || sshFixture || workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
+var root = Path.GetFullPath(companionFixture || passageFixture || sshFixture || workbookRecoveryOnly || guestRevision || planningOutcome || draftTrial || graftWire ? args[1] : args.Single());
 var profileRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
     Environment.SpecialFolderOption.DoNotVerify);
 if (!UnderProfile(root, profileRoot))
     throw new InvalidOperationException("The operating system did not select the disposable test profile.");
 
 await using var app = LocalGPT.Program.BuildWebApp([]);
+if (companionFixture)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<IDatabaseInitializationService>().InitializeAsync();
+    await CompanionFixture.CheckAsync(app.Services);
+    await CheckFinalLogAsync(app.Services);
+    return 0;
+}
 if (inspectSchedule)
 {
     await new WorkbookGoalRecovery().ReopenWorkbookScheduleAsync(app.Services, root);

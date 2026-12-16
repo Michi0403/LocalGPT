@@ -13,14 +13,21 @@ public sealed class CompanionExplanation
 /// <summary>First-run copy and the list of components the shell can explain.</summary>
 internal sealed class CompanionDefaults
 {
+    internal const string OriginalGreeting = "Hi, I’m Peanut! Start in Install to connect a model. Click the LocalGPT logo for help, or turn on the paw and scratch a card to hear what it does.";
+    internal const string Greeting = "I’m Weaponized Taco. My pool noodle is strictly for technical support. Start in Install to connect a model. Click my logo for help, or turn on the paw and scratch a card.";
+
     internal IReadOnlyList<CompanionExplanation> Entries { get; } =
     [
+        .. new ChatCompanionCatalog().Entries,
+        .. new SetupCompanionCatalog().Entries,
         new() { Component = "home", Reaction = "welcome", Title = "Welcome to LocalGPT", Guide = "getting-started",
-            Message = "Hi, I’m Peanut! Start in Install to connect a model. Click the LocalGPT logo for help, or turn on the paw and scratch a card to hear what it does." },
+            Message = Greeting },
         new() { Component = "home", Title = "Where should I start?", Guide = "getting-started",
             Message = "Choose Install for a first connection, Chat for a conversation or Test Lab to teach your models. Try the paw on a card, or focus the card and press F1." },
         new() { Component = "install", Title = "Connect a model", Guide = "getting-started",
             Message = "Choose a provider and check the connection to its host. Pick an installed model before opening Chat. A second host can serve a model with the same name." },
+        new() { Component = "install", Reaction = "connected", Title = "The host answered", Guide = "getting-started",
+            Message = "My noodle can stand down. Choose a model on this host and try a short message in Chat. A connection check alone doesn’t test a model." },
         new() { Component = "model", Title = "Which model fits?", Guide = "learning-exchange",
             Message = "Benchmark this model on the host that will run it. Compare the hardware profile and context size before trying a training pack. Check its base model and version first." },
         new() { Component = "chat", Title = "One model or a Council?", Guide = "chat-and-council",
@@ -53,6 +60,10 @@ internal sealed class CompanionDefaults
             Message = "The base theme paints the sky. Pick a star color or use the base color. Raise Glass for translucent cards, or set it to zero for solid panels." },
         new() { Component = "terminal", Title = "ASCII terminal", Guide = "embedded-and-games",
             Message = "Use the terminal for text-based output. Check which session is active before sending input, especially when several tools are running." },
+        new() { Component = "remote-control", Title = "Remote control", Guide = "documentation",
+            Message = "Check which host and connection you selected. Review the requested operation on the receiving machine before allowing a change." },
+        new() { Component = "onewire-security", Title = "Check a paired application", Guide = "documentation",
+            Message = "Review the application identity, pairing and allowed capabilities. If a partner no longer needs access, review its permissions before reconnecting." },
         new() { Component = "game-studio", Title = "Start a game", Guide = "embedded-and-games",
             Message = "Start with a small scene and test movement before adding more assets. Keep a working revision so you can return to it." },
         new() { Component = "minecraft-mod-builder", Title = "Plan a mod", Guide = "embedded-and-games",

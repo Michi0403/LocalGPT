@@ -35,39 +35,39 @@
                             <strong title="@route.ModelName">@GetRouteDisplayName(route)</strong>
                             <small>@GetRouteEndpointLabel(route)</small>
                         </div>
-                        <label class="inline-dx-check compact">
+                        <label data-companion="chat-lane-enabled" class="inline-dx-check compact">
                             <DxCheckBox ValidationEnabled="false" Checked="@route.IsEnabled" CheckedChanged="@((bool value) => SetEnabled(route, value))" />
                             <span>Enabled</span>
                         </label>
                     </header>
 
                     <div class="council-road-fields">
-                        <label>Road
+                        <label data-companion="chat-device">Road
                             <DxComboBox Data="@HardwareKinds"
                                         Value="@route.HardwareKind"
                                         ValueChanged="@((OneWireHardwareKind value) => SetHardwareKind(route, value))" />
                         </label>
-                        <label>Device index
+                        <label data-companion="chat-device">Device index
                             <DxSpinEdit Value="@route.HardwareIndex" ValueChanged="@((int value) => SetInt(route, nameof(route.HardwareIndex), value))" MinValue="-1" MaxValue="64" />
                         </label>
-                        <label class="wide">Device name
+                        <label data-companion="chat-device" class="wide">Device name
                             <DxTextBox Text="@route.HardwareName" TextChanged="@((string value) => SetText(route, nameof(route.HardwareName), value))" NullText="CPU, GPU 0, RTX 3060, iGPU…" />
                         </label>
-                        <label>Min output
+                        <label data-companion="chat-output">Min output
                             <DxSpinEdit Value="@route.MinOutputTokens" ValueChanged="@((int value) => SetInt(route, nameof(route.MinOutputTokens), value))" MinValue="1" MaxValue="@RoadConfiguration.MaximumRoadOutputTokens" Increment="256" />
                         </label>
-                        <label>Max output
+                        <label data-companion="chat-output">Max output
                             <DxSpinEdit Value="@route.MaxOutputTokens" ValueChanged="@((int value) => SetInt(route, nameof(route.MaxOutputTokens), value))" MinValue="1" MaxValue="@RoadConfiguration.MaximumRoadOutputTokens" Increment="256" />
                         </label>
-                        <label>Min context
+                        <label data-companion="chat-context">Min context
                             <DxSpinEdit Value="@route.MinContextTokens" ValueChanged="@((int value) => SetInt(route, nameof(route.MinContextTokens), value))" MinValue="256" MaxValue="@RoadConfiguration.MaximumRoadContextTokens" Increment="1024" />
                         </label>
-                        <label>Max context
+                        <label data-companion="chat-context">Max context
                             <DxSpinEdit Value="@route.MaxContextTokens" ValueChanged="@((int value) => SetInt(route, nameof(route.MaxContextTokens), value))" MinValue="256" MaxValue="@RoadConfiguration.MaximumRoadContextTokens" Increment="1024" />
                         </label>
                         @if (string.IsNullOrWhiteSpace(route.ProviderKind) || route.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase))
                         {
-                            <label title="CPU always uses 0. For GPU or accelerator roads leave this blank so Ollama chooses the offload automatically, or enter a positive layer count.">Ollama num_gpu
+                            <label data-companion="chat-layers" title="CPU always uses 0. For GPU or accelerator roads leave this blank so Ollama chooses the offload automatically, or enter a positive layer count.">Ollama num_gpu
                                 <DxSpinEdit Value="@route.OllamaNumGpu" ValueChanged="@((int? value) => SetNullableInt(route, nameof(route.OllamaNumGpu), value))" MinValue="0" MaxValue="999" NullText="auto" />
                             </label>
                         }
@@ -75,17 +75,17 @@
                         {
                             <div class="provider-road-note" title="This provider does not accept Ollama-specific GPU layer settings.">Provider acceleration is managed by @route.ProviderName.</div>
                         }
-                        <label>Lane concurrency
+                        <label data-companion="chat-lane-limit">Lane concurrency
                             <DxSpinEdit Value="@route.MaxConcurrentModelsOnLane" ValueChanged="@((int value) => SetInt(route, nameof(route.MaxConcurrentModelsOnLane), value))" MinValue="1" MaxValue="16" />
                         </label>
                     </div>
 
                     <div class="council-road-load-row">
-                        <label class="inline-dx-check compact" title="Enable a model-specific load percentage instead of the session-wide value.">
+                        <label data-companion="chat-override" class="inline-dx-check compact" title="Enable a model-specific load percentage instead of the session-wide value.">
                             <DxCheckBox ValidationEnabled="false" Checked="@route.LoadPercentOverride.HasValue" CheckedChanged="@((bool value) => ToggleOverride(route, value))" />
                             <span>Model override</span>
                         </label>
-                        <label class="council-road-load-editor">Load percent
+                        <label data-companion="chat-load" class="council-road-load-editor">Load percent
                             <DxSpinEdit Value="@load"
                                         ValueChanged="@((int value) => SetLoadOverride(route, value))"
                                         MinValue="0"

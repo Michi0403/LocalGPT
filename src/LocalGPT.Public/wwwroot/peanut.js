@@ -77,13 +77,16 @@ export function voiceClip(cues) {
 
 export function createPeanut({ mascot = document.querySelector('.hero .mascot') } = {}) {
     const panel = document.getElementById('peanut');
-    // Keep both pieces together above the scrolling results and sticky column headers.
-    document.body.append(panel);
     const replay = document.getElementById('peanut-replay');
     let currentCues = [], hovering = false, reading = false;
-    const face = mascot.cloneNode(true);
-    face.setAttribute('class','peanut-face');
-    panel.prepend(face);
+    // The LocalGPT shell provides its own interactive portrait in Blazor.
+    if (mascot && !panel.contains(mascot)) {
+        // Only the website needs to escape the results table's stacking context.
+        document.body.append(panel);
+        const face = mascot.cloneNode(true);
+        face.setAttribute('class','peanut-face');
+        panel.prepend(face);
+    }
     const task = document.getElementById('peanut-task');
     const message = document.getElementById('peanut-tip');
     const switches = document.querySelectorAll('.peanut-voice');
@@ -258,7 +261,7 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     });
     function expire() {
         hold();
-        if (panel.hidden || reading || hovering || panel.querySelector(':focus-visible')) return;
+        if (panel.hidden || reading || hovering || panel.hasAttribute('data-trick') || panel.querySelector(':focus-visible')) return;
         timer = setTimeout(() => {
             panel.classList.add('fading');
             timer = setTimeout(dismiss, 420);
@@ -270,6 +273,8 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
         expire();
     });
     panel.addEventListener('focusout', () => queueMicrotask(expire));
+    panel.addEventListener('taco-start', hold);
+    panel.addEventListener('taco-end', expire);
     function show(row, field, text, y, speak) {
         hold();
         stopVoice();

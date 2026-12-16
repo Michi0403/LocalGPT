@@ -1,0 +1,44 @@
+@namespace LocalGPT.Components.Shared
+@inject ILogger<TacoCompanion> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@inject ICompanionService Companion
+@inject IDocumentationCatalogService Documentation
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersionProvider
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+
+<template id="companion-catalog" data-voice="@Asset("js/peanut.js")" data-effects="@Asset("js/docfx-sky.js")"
+          data-reaction="@Asset("js/taco-reaction.js")" data-toss="@Asset("images/taco-toss.webp")"
+          data-controls-guide="@controlsGuide" data-setup-guide="@setupGuide">
+    @foreach (var entry in explanations)
+    {
+        <span data-component="@entry.Component" data-reaction="@entry.Reaction" data-guide="@entry.Guide"
+              data-title="@Label($"{entry.Component}.{entry.Reaction}.Title", entry.Title)">@Label($"{entry.Component}.{entry.Reaction}.Message", entry.Message)</span>
+    }
+</template>
+<aside id="peanut" hidden aria-label="@Label("Name", "Weaponized Taco")">
+    <DxButton id="taco-poke" CssClass="peanut-face" RenderStyleMode="ButtonRenderStyleMode.Text"
+              aria-label="@Label("React", "Play the pool noodle trick")"
+              title="@Label("Tug", "Pull my pool noodle or tap me!")">
+        <TacoPortrait />
+    </DxButton>
+    <div class="peanut-bubble">
+        <div class="peanut-bar">
+            <DxButton id="peanut-replay" RenderStyleMode="ButtonRenderStyleMode.Text" Text="@Label("Replay", "Replay")" />
+            <DxButton CssClass="peanut-voice" RenderStyleMode="ButtonRenderStyleMode.Text" aria-label="@Label("Voice", "Companion voice")" />
+            <DxButton id="peanut-close" RenderStyleMode="ButtonRenderStyleMode.Text" Text="×" aria-label="@Label("Close", "Close companion")" />
+        </div>
+        <div role="status" aria-atomic="true">
+            <strong id="peanut-task"></strong>
+            <p id="peanut-tip"></p>
+        </div>
+        <div class="peanut-links">
+            <a data-guide-link target="_blank" rel="noopener noreferrer">@Label("Guide", "Open guide") ↗</a>
+            <a data-controls-link hidden target="_blank" rel="noopener noreferrer">@Label("Controls", "Control details") ↗</a>
+            <a href="/help" target="_blank" rel="noopener noreferrer">@Label("HelpCenter", "Help") ↗</a>
+            <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" Text="PublisherStudio" />
+        </div>
+    </div>
+</aside>
+<script type="module" src="@Asset("js/localgpt-companion.js")"></script>

@@ -2,7 +2,6 @@
 @inject IFileVersionProvider FileVersionProvider
 @inject ICustomVersion ReleaseInfo
 @inject ThemeService Themes
-@inject ICompanionService Companion
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
 @namespace LocalGPT.Components
 @inject ILogger<App> Logger
@@ -89,14 +88,6 @@
     <ToastWrapper Name="ComponentSafetyToasts" />
     <Routes></Routes>
     <InteractiveStartupMarker />
-    <template id="companion-catalog" data-voice="@AppendVersion("js/peanut.js")" data-effects="@AppendVersion("js/docfx-sky.js")">
-        @foreach (var entry in explanations)
-        {
-            <span data-component="@entry.Component" data-reaction="@entry.Reaction" data-guide="@entry.Guide"
-                  data-title="@Localization.Get($"Companion.{entry.Component}.{entry.Reaction}.Title", fallback: entry.Title)">@Localization.Get($"Companion.{entry.Component}.{entry.Reaction}.Message", fallback: entry.Message)</span>
-        }
-    </template>
-    <script type="module" src="@AppendVersion("js/localgpt-companion.js")"></script>
     @*     <script src="js/devextreme-license.js" type="module"></script> *@
     <script type="module" src="js/push.js"></script>
     <script type="module" src="js/loginToSetCookie.js"></script>

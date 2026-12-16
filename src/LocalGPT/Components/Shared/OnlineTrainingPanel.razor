@@ -6,7 +6,7 @@
 @inject IComponentActivityService ComponentActivity
 @implements IDisposable
 
-<div class="training-browser">
+<div data-companion="setup-online" class="training-browser">
     <div class="toolchain-actions">
         <DxComboBox Data="@SourceOptions" TextFieldName="@nameof(Choice.Label)" ValueFieldName="@nameof(Choice.Value)" Enabled="@(!busy)" @bind-Value="source" @bind-Value:after="Reset" />
         <DxButton Text="Check online for training" Enabled="@(!busy)" Click="LoadAsync" />
@@ -14,7 +14,7 @@
     </div>
     @if (OnStaged.HasDelegate)
     {
-        <details>
+        <details data-companion="setup-sources">
             <summary>Manage web sources</summary>
             <p>Add a trusted public HTTPS catalog. Only the selected source is contacted when you check it or download a pack. Your filters stay local.</p>
             <DxTextBox @bind-Text="input" ReadOnly="@busy" NullText="https://example.org/training/catalog.json" />
@@ -66,7 +66,7 @@
         }
         @foreach (var pack in results)
         {
-            <details @key="pack">
+            <details data-companion="setup-stage" @key="pack">
                 <summary>@pack.Title · @pack.Scenario · @($"v{pack.Version}") · @(pack.Examples ? $"{pack.Rows} examples" : pack.Format + " adapter")</summary>
                 <p>@(pack.Model == "*" ? "General text" : pack.Model + " · " + pack.Revision) · @(pack.Hardware.Contains("*") ? "Hardware independent" : CouncilText.FormatJoinedList(pack.Hardware, ", "))</p>
                 <p>@pack.Author · @pack.License · @pack.Verification</p>
@@ -76,7 +76,7 @@
                 }
                 @if (OnStaged.HasDelegate && Checkpoint != null)
                 {
-                    <DxButton Text="Download for local review" Enabled="@(!Disabled && !busy)" Click="@(() => StageAsync(pack))" />
+                    <DxButton data-companion="setup-stage" Text="Download for local review" Enabled="@(!Disabled && !busy)" Click="@(() => StageAsync(pack))" />
                 }
             </details>
         }

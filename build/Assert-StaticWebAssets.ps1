@@ -47,6 +47,9 @@ foreach ($content in $contentNodes) {
 foreach ($relative in @(
     'wwwroot/js/documentationViewer.js',
     'wwwroot/images/TacosLogos.svg',
+    'wwwroot/images/taco-noodle.webp',
+    'wwwroot/images/taco-toss.webp',
+    'wwwroot/js/taco-reaction.js',
     'wwwroot/images/Information.svg'
 )) {
     [void]$requiredAssets.Add($relative)

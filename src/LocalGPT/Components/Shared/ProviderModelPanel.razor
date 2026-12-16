@@ -2,6 +2,7 @@
 @using System.Text.Json
 @implements IDisposable
 @inject IProviderModelBenchmarkService BenchmarkService
+@inject ICompanionNotifier CompanionNotifier
 @inject IProviderModelRuntimeService ProviderModels
 @inject ModelAdapterRevisionService AdapterRevisions
 @inject LocalGptCatalogService Catalog
@@ -55,7 +56,7 @@
     <div class="provider-model-commandbar" role="group" aria-label="@($"Actions for {Model.DisplayName}")">
         @if (ShowUseAction)
         {
-            <DxButton CssClass="model-action model-action-primary" Click="ActivateAsync">@UseActionText</DxButton>
+            <DxButton data-companion="model" CssClass="model-action model-action-primary" Click="ActivateAsync">@UseActionText</DxButton>
         }
         <details class="provider-model-menu">
             <summary class="model-action" aria-label="@(T("Open model actions"))">@T("Actions")</summary>
@@ -78,7 +79,7 @@
                             aria-expanded="false"
                             aria-controls="@PropertiesId">@T("Properties")</DxButton>
                 }
-                <DxButton
+                <DxButton data-companion="chat-benchmark"
                         role="menuitem"
                         CssClass="btn btn-sm btn-outline-secondary" Enabled="@(!(!Model.SupportsBenchmark || isBusy))"
                         Click="ToggleBenchmarkAsync"
@@ -88,7 +89,7 @@
         </details>
         @if (isBusy)
         {
-            <DxButton CssClass="model-action" Click="CancelBenchmark">@T("Cancel")</DxButton>
+            <DxButton data-companion="chat-benchmark" CssClass="model-action" Click="CancelBenchmark">@T("Cancel")</DxButton>
         }
         @if (activeRunId is Guid)
         {
@@ -147,7 +148,7 @@
             <div>
                 <dt>LoRA revision reviews</dt>
                 <dd>
-                    <DxButton Click="LoadAdapterReviewsAsync" Enabled="@(!loadingAdapterReviews)">Load saved reviews</DxButton>
+                    <DxButton data-companion="chat-adapter" Click="LoadAdapterReviewsAsync" Enabled="@(!loadingAdapterReviews)">Load saved reviews</DxButton>
                     @if (!string.IsNullOrEmpty(adapterReviewStatus))
                     {
                         <p role="status">@adapterReviewStatus</p>
@@ -162,7 +163,7 @@
                                     · @(review.Qualified ? "Qualified at review" : "Needs improvement")
                                     @if (review.Qualified)
                                     {
-                                        <DxButton Click="@(() => UseReviewedAdapterAsync(review.Id))" Enabled="@(!loadingAdapterReviews)">Use for @review.Role</DxButton>
+                                        <DxButton data-companion="chat-adapter" Click="@(() => UseReviewedAdapterAsync(review.Id))" Enabled="@(!loadingAdapterReviews)">Use for @review.Role</DxButton>
                                     }
                                 </li>
                             }
@@ -182,13 +183,13 @@
         <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext002">
-        <div id="@BenchmarkId"
+        <div data-companion="chat-benchmark" id="@BenchmarkId"
                  class="provider-model-benchmark"
                  aria-label="@($"Benchmark configuration for {Model.DisplayName}")">
             <div class="benchmark-config-grid">
                 @if (offeredEfforts.Length > 0)
                 {
-                    <label>
+                    <label data-companion="chat-thinking">
                         <span>@T("Thinking effort")</span>
                         <DxComboBox Data="@thinkingOptions" @bind-Value="thinkingSelection" Enabled="@(!isBusy)" />
                         @if (thinkingSelection == CompareThinking)
@@ -197,7 +198,7 @@
                         }
                     </label>
                 }
-                <label>
+                <label data-companion="chat-bench-plan">
                     <span>Profile plan</span>
                     <DxComboBox Data="@BenchmarkProfileModeOptions"
                             @bind-Value="profileMode"
@@ -208,28 +209,28 @@
                     <span>@(profileMode == ProviderModelBenchmarkProfileMode.EvenlySpaced ? "Even steps" : "Adaptive profiles")</span>
                     <DxSpinEdit @bind-Value="maxProfiles" BindValueMode="BindValueMode.OnInput" MinValue="1" Increment="1" />
                 </label>
-                <BoundedNumberEditor Label="Tasks" Min="1" Max="4" Value="@maxTasks" ValueChanged="@(value => maxTasks = value)" />
-                <BoundedNumberEditor Label="Timeout seconds" Min="10" Max="900" Step="10" Suffix=" s" Value="@maxSeconds" ValueChanged="@(value => maxSeconds = value)" />
-                <BoundedNumberEditor Label="Stop threshold" Min="0" Max="50" Suffix="%" Value="@improvementThreshold" ValueChanged="@(value => improvementThreshold = value)" />
+                <BoundedNumberEditor CompanionKey="chat-bench-plan" Label="Tasks" Min="1" Max="4" Value="@maxTasks" ValueChanged="@(value => maxTasks = value)" />
+                <BoundedNumberEditor CompanionKey="chat-bench-stop" Label="Timeout seconds" Min="10" Max="900" Step="10" Suffix=" s" Value="@maxSeconds" ValueChanged="@(value => maxSeconds = value)" />
+                <BoundedNumberEditor CompanionKey="chat-bench-stop" Label="Stop threshold" Min="0" Max="50" Suffix="%" Value="@improvementThreshold" ValueChanged="@(value => improvementThreshold = value)" />
                 @if (profileMode == ProviderModelBenchmarkProfileMode.EvenlySpaced)
                 {
-                    <BoundedNumberEditor Label="Minimum context" Min="@Catalog.MinContextTokens" Max="@maximumContext" Step="1024" Value="@minimumContext" ValueChanged="@(value => minimumContext = value)" />
-                    <BoundedNumberEditor Label="Minimum output" Min="128" Max="@maximumOutput" Step="128" Value="@minimumOutput" ValueChanged="@(value => minimumOutput = value)" />
+                    <BoundedNumberEditor CompanionKey="chat-context" Label="Minimum context" Min="@Catalog.MinContextTokens" Max="@maximumContext" Step="1024" Value="@minimumContext" ValueChanged="@(value => minimumContext = value)" />
+                    <BoundedNumberEditor CompanionKey="chat-output" Label="Minimum output" Min="128" Max="@maximumOutput" Step="128" Value="@minimumOutput" ValueChanged="@(value => minimumOutput = value)" />
                 }
-                <BoundedNumberEditor Label="Maximum context" Min="@Catalog.MinContextTokens" Max="@Catalog.MaxContextTokens" Step="1024" Value="@maximumContext" ValueChanged="OnMaximumContextChanged" />
-                <BoundedNumberEditor Label="Maximum output" Min="128" Max="@Catalog.MaxOutputTokens" Step="128" Value="@maximumOutput" ValueChanged="OnMaximumOutputChanged" />
-                <label class="benchmark-check localgpt-check-row"><DxCheckBox @bind-Checked="includeCouncilReview" CssClass="localgpt-check" /> <span>@T("Council review")</span></label>
-                <label class="benchmark-check localgpt-check-row"><DxCheckBox Enabled="@(thinkingSelection != CompareThinking)" @bind-Checked="stopWhenImprovementStalls" CssClass="localgpt-check" /> <span>Allow early stop</span></label>
+                <BoundedNumberEditor CompanionKey="chat-context" Label="Maximum context" Min="@Catalog.MinContextTokens" Max="@Catalog.MaxContextTokens" Step="1024" Value="@maximumContext" ValueChanged="OnMaximumContextChanged" />
+                <BoundedNumberEditor CompanionKey="chat-output" Label="Maximum output" Min="128" Max="@Catalog.MaxOutputTokens" Step="128" Value="@maximumOutput" ValueChanged="OnMaximumOutputChanged" />
+                <label data-companion="chat-reviewer" class="benchmark-check localgpt-check-row"><DxCheckBox @bind-Checked="includeCouncilReview" CssClass="localgpt-check" /> <span>@T("Council review")</span></label>
+                <label data-companion="chat-bench-stop" class="benchmark-check localgpt-check-row"><DxCheckBox Enabled="@(thinkingSelection != CompareThinking)" @bind-Checked="stopWhenImprovementStalls" CssClass="localgpt-check" /> <span>Allow early stop</span></label>
                 @if (profileMode == ProviderModelBenchmarkProfileMode.Adaptive)
                 {
-                    <label class="benchmark-check localgpt-check-row"><DxCheckBox @bind-Checked="includeCpuSafeControl" CssClass="localgpt-check" /> <span>CPU-safe control</span></label>
+                    <label data-companion="chat-bench-stop" class="benchmark-check localgpt-check-row"><DxCheckBox @bind-Checked="includeCpuSafeControl" CssClass="localgpt-check" /> <span>CPU-safe control</span></label>
                 }
             </div>
             <p class="benchmark-council-summary">
                 @T("Review council"):@(" " + ReviewerSummary)
             </p>
             <div class="provider-model-actions">
-                <DxButton CssClass="model-action model-action-primary" Enabled="@(!isBusy)" Click="RunBenchmarkAsync">Run bounded benchmark</DxButton>
+                <DxButton data-companion="chat-benchmark" CssClass="model-action model-action-primary" Enabled="@(!isBusy)" Click="RunBenchmarkAsync">Run bounded benchmark</DxButton>
             </div>
 
             @if (!string.IsNullOrWhiteSpace(statusText))
@@ -248,7 +249,7 @@
                     @foreach (var profile in target.Profiles.OrderByDescending(item => item.Score))
                     {
                         <details>
-                            <summary>@profile.ProfileName · score @profile.Score.ToString("0.0") · @profile.AverageTokensPerSecond.ToString("0.0") tok/s</summary>
+                            <summary data-companion="chat-benchmark">@profile.ProfileName · score @profile.Score.ToString("0.0") · @profile.AverageTokensPerSecond.ToString("0.0") tok/s</summary>
                             <div class="benchmark-task-results">
                                 @foreach (var task in profile.Tasks)
                                 {
@@ -678,6 +679,8 @@
                     : savedPerformancePreset is null
                         ? $"Benchmark complete. {target.Recommendation.ValidIndependentReviewCount ?? 0} valid independent review(s)."
                         : $"Benchmark complete and saved as hardware performance profile “{savedPerformancePreset.Name}”. It is now selectable in Hardware spooler.";
+                if (target is not null)
+                    await CompanionNotifier.ShowAsync(CompanionEvent.BenchmarkCompleted);
                 if (savedPerformancePreset is not null)
                     await PerformancePresetSaved.InvokeAsync(savedPerformancePreset).ConfigureAwait(false);
             }).ConfigureAwait(false);

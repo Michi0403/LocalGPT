@@ -1,18 +1,49 @@
+.dxbl-image.companion-paw-icon {
+    width: 1.5rem;
+    height: 1.5rem;
+    background: url(../images/paw-cursor.svg) center / contain no-repeat;
+}
+.companion-paw-button[aria-pressed=true] {
+    background: color-mix(in srgb, var(--localgpt-sky-tint, currentColor) 25%, transparent);
+    box-shadow: inset 0 0 0 2px currentColor;
+}
 .companion-logo {
     display: inline-flex;
     padding: .2rem;
     min-width: 0;
     border-radius: 1.2rem;
 }
-.companion-logo img { max-width: 100%; }
+[data-taco-portrait] {
+    position: relative;
+    display: block;
+    width: 150px;
+    max-width: 100%;
+    aspect-ratio: 150 / 162;
+    pointer-events: none;
+    filter: saturate(.94);
+}
+[data-taco-portrait] img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+/* The alpha mask keeps the shading on the taco, even over glass and light themes. */
+[data-taco-portrait]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    mask: url(../images/taco-noodle.webp) center / cover no-repeat;
+    background: linear-gradient(72deg, rgb(49 25 37 / 42%) 3%, rgb(49 25 37 / 17%) 32%, transparent 72%);
+}
 #peanut {
     position: fixed;
     right: max(.8rem, env(safe-area-inset-right));
     bottom: max(1rem, env(safe-area-inset-bottom));
-    width: min(33rem, 100vw - 1.6rem);
+    width: min(35rem, 100vw - 1.6rem);
     display: flex;
     align-items: center;
-    gap: .75rem;
+    gap: .35rem;
     z-index: 2147483500;
     color: var(--localgpt-shell-foreground, var(--bs-body-color));
     font: 1rem/1.48 var(--localgpt-display-font);
@@ -23,12 +54,47 @@
 #peanut.above { top: max(1rem, env(safe-area-inset-top)); bottom: auto; }
 #peanut.fading, .companion-marks.fading { opacity: 0; }
 #peanut .peanut-face {
-    width: clamp(3rem, 9vw, 6.5rem);
+    width: clamp(4.5rem, 12vw, 9.375rem);
+    height: auto;
+    aspect-ratio: 150 / 162;
+    pointer-events: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     flex: none;
     filter: drop-shadow(0 .3rem .6rem #19163244);
     transform-origin: center bottom;
 }
+#peanut .peanut-face:active { cursor: grabbing; }
+#peanut .peanut-face:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#peanut .peanut-face [data-taco-portrait] { width: 100%; }
+#peanut .peanut-face [data-taco-portrait] img + img { position: absolute; inset: 0; visibility: hidden; }
+#peanut[data-trick] .peanut-face [data-taco-portrait] { transition: none; transform: var(--taco-lean, none); }
+#peanut[data-trick] .peanut-face [data-taco-portrait] img:first-child { visibility: hidden; }
+#peanut[data-trick] .peanut-face [data-taco-portrait] img + img { visibility: visible; }
+#peanut[data-trick] .peanut-face [data-taco-portrait]::after { mask-image: url(../images/taco-toss.webp); }
+.taco-stage {
+    position: fixed;
+    z-index: 2147483501;
+    pointer-events: none;
+    contain: strict;
+}
+.taco-crack {
+    animation: taco-glass 3s ease-out forwards;
+}
+@keyframes taco-glass {
+    from { opacity: 1; transform: scale(.82); }
+    2%, 68% { opacity: 1; transform: scale(1); }
+    to { opacity: 0; }
+}
+@media print { .taco-stage { display: none; } }
 #peanut .peanut-bubble {
+    flex: 1;
     min-width: 0;
     max-height: 65dvh;
     overflow: auto;
@@ -36,7 +102,7 @@
     pointer-events: auto;
     border: 1px solid color-mix(in srgb, currentColor 30%, var(--localgpt-sky-tint));
     border-radius: 1.35rem 1.35rem 1.35rem .3rem;
-    padding: clamp(.65rem, 2vw, 1rem);
+    padding: clamp(.8rem, 2vw, 1.15rem);
     background: linear-gradient(140deg, var(--localgpt-sky-glow), transparent 70%),
                 var(--localgpt-shell-surface-bg, var(--bs-body-bg));
     box-shadow: var(--localgpt-shadow-raised);
@@ -49,7 +115,7 @@
     font-size: .85rem;
 }
 #peanut .peanut-bar { margin-bottom: .65rem; }
-#peanut button {
+#peanut .peanut-bubble button {
     background: transparent;
     color: inherit;
     border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
@@ -57,7 +123,7 @@
     padding: .28rem .58rem;
     font: inherit;
 }
-#peanut button:is(:hover, :focus-visible, [aria-pressed=true]) {
+#peanut .peanut-bubble button:is(:hover, :focus-visible, [aria-pressed=true]) {
     background: color-mix(in srgb, var(--localgpt-sky-tint) 20%, transparent);
     border-color: currentColor;
 }
@@ -71,24 +137,34 @@
     box-shadow: 0 0 0 .1em var(--localgpt-shell-foreground, var(--bs-body-color));
 }
 @media (prefers-reduced-motion: no-preference) {
-    #peanut .peanut-face, .companion-logo img { transition: transform 85ms ease-out; }
-    #peanut.voicing .peanut-face, body:has(#peanut.voicing) .companion-logo img { transform: translateY(-4%) rotate(3deg); }
-    #peanut.voicing.accent .peanut-face, body:has(#peanut.voicing.accent) .companion-logo img { transform: translateY(-6%) rotate(-3deg); }
+    #peanut[data-cue=welcome]:not([data-trick], .talking) .peanut-face { animation: taco-hello .7s ease-out; }
+    #peanut[data-cue=connected]:not([data-trick], .talking) .peanut-face { animation: taco-nod .34s ease-in-out 2; }
+    @keyframes taco-hello { 0% { transform: translateY(14%) rotate(-12deg); } 50% { transform: rotate(7deg); } }
+    @keyframes taco-nod { 55% { transform: translateY(5%) rotate(5deg); } }
+    [data-taco-portrait] { transition: transform 85ms ease-out; }
+    body:has(#peanut.voicing) [data-taco-portrait] { transform: translateY(-4%) rotate(3deg); }
+    body:has(#peanut.voicing.accent) [data-taco-portrait] { transform: translateY(-6%) rotate(-3deg); }
 }
 @media (max-width: 540px) {
     #peanut { gap: .25rem; font-size: .92rem; }
-    #peanut button { padding: .32rem .4rem; }
+    #peanut .peanut-bubble button { padding: .32rem .4rem; }
+    #peanut .peanut-bar { row-gap: .5rem; }
+    #peanut .peanut-face { width: clamp(3.5rem, 17vw, 5rem); }
 }
 @media (any-pointer: fine) {
     html[data-companion-paw] body :where(.page, .page *, .themeswitcher-container, .themeswitcher-container *):not(:is(input,textarea,select,[contenteditable],[contenteditable] *)) {
         cursor: url(../images/paw-cursor.svg) 6 9, help;
     }
 }
-html[data-companion-paw] :is(.welcome-card, .first-run-quickstart, .first-run-status-card, .provider-model-heading) {
+html[data-companion-paw] :is(.welcome-card, .first-run-quickstart, .first-run-status-card, .provider-model-heading,
+    button[data-companion], button[data-workbench-section], [data-companion] > summary,
+    .localgpt-send-button, .localgpt-upload-button, .localgpt-prompt-suggestion) {
     user-select: none;
     -webkit-user-select: none;
     touch-action: pan-y pinch-zoom;
 }
+/* The disabled command remains disabled but can still be the target of an explanatory scratch. */
+html[data-companion-paw] #localgpt-chat-host .localgpt-send-button:disabled { pointer-events: auto; }
 .companion-touch {
     position: fixed;
     top: 0;

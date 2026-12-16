@@ -624,7 +624,11 @@ namespace LocalGPT.Components.Pages
             NormalizeLocalEndpoint();
             var (ok, msg) = await Probe.TestLocalOpenAICompatAsync(Model.ChatGPTLocalCore!, default).ConfigureAwait(false);
             await Append((ok ? "OK" : "FAIL") + " Local: " + msg).ConfigureAwait(false);
-            if (ok) Notifier.ShowSuccess(toastName, "Local endpoint is reachable.", "Local Test OK");
+            if (ok)
+            {
+                Notifier.ShowSuccess(toastName, "Local endpoint is reachable.", "Local Test OK");
+                await InvokeAsync(() => CompanionNotifier.ShowAsync(CompanionEvent.ProviderConnected).AsTask());
+            }
             else    Notifier.ShowWarning(toastName, msg, "Local Test Failed");
         }
         catch (Exception ex)
@@ -671,7 +675,11 @@ namespace LocalGPT.Components.Pages
                 ? $"Ollama reachable at {Model.OllamaCore?.Uri}. Selected model: {Model.OllamaCore?.ModelName}."
                 : $"Ollama not reachable at {Model.OllamaCore?.Uri}: {msg}";
             await Append((ok ? "OK" : "FAIL") + " Ollama: " + msg).ConfigureAwait(false);
-            if (ok) Notifier.ShowSuccess(toastName, "Ollama reachable.", "Ollama Test OK");
+            if (ok)
+            {
+                Notifier.ShowSuccess(toastName, "Ollama reachable.", "Ollama Test OK");
+                await InvokeAsync(() => CompanionNotifier.ShowAsync(CompanionEvent.ProviderConnected).AsTask());
+            }
             else    Notifier.ShowWarning(toastName, msg, "Ollama Test Failed");
         }
         catch (Exception ex)

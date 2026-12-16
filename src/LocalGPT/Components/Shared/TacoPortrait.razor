@@ -1,0 +1,12 @@
+@namespace LocalGPT.Components.Shared
+@inject ILogger<TacoPortrait> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<span data-taco-portrait>
+    <img src="images/taco-noodle.webp" alt="@Alt" width="150" height="162" draggable="false" />
+</span>
+
+@code {
+    [Parameter] public string Alt { get; set; } = "";
+}

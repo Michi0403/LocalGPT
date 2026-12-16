@@ -25,6 +25,7 @@
 @inject NavigationManager Nav
 @inject ILogger<Install> Logger
 @inject INotificationService Notifier
+@inject ICompanionNotifier CompanionNotifier
 @inject IComponentActivityService ComponentActivity
 @inject ISupervisedTaskRunner TaskRunner
 @inject IFirstRunOnboardingService Onboarding
@@ -68,14 +69,14 @@
                          Title='@T("Install.Workbench.Title", "LocalGPT setup")'
                          Subtitle='@T("Install.Workbench.Subtitle", "Configure AI providers, remote access, certificates, toolchains and language catalogs without leaving the application.")'>
             <Actions>
-                <DxButton Text="@(IsSaving ? "Saving and refreshing..." : "Save setup settings")"
+                <DxButton data-companion="setup-save" Text="@(IsSaving ? "Saving and refreshing..." : "Save setup settings")"
                           CssClass="provider-save-button"
                           Enabled="@(!IsSaving)"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
                           IconCssClass="save"
                           Click="Save" />
-                <DxButton Text="Back to Chat"
+                <DxButton data-companion="chat" Text="Back to Chat"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Outline"
                           IconCssClass="chevron-left"
@@ -96,7 +97,7 @@
 
         @if (ApplicationPathLayout is not null)
         {
-            <details class="provider-install-guide" data-testid="runtime-path-layout">
+            <details data-companion="setup-storage" class="provider-install-guide" data-testid="runtime-path-layout">
                 <summary><strong>Runtime storage &amp; detected paths</strong> · @ApplicationPathLayout.Platform</summary>
                 <p class="field-help">LocalGPT keeps mutable configuration and application state in the current user's data folder by default. Portable and system-wide locations are discovery/override candidates only.</p>
                 <div class="provider-install-commands">
@@ -120,7 +121,7 @@
         <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext002">
-        <div id="provider-studio" class="install-workbench-region install-provider-studio" aria-labelledby="provider-studio-heading">
+        <div data-companion="setup-providers" id="provider-studio" class="install-workbench-region install-provider-studio" aria-labelledby="provider-studio-heading">
             <header class="install-region-heading">
                 <div>
                     <span class="install-region-kicker">@T("Install.Workbench.ProviderKicker", "Provider workbench")</span>
@@ -139,7 +140,7 @@
                     <h3 id="provider-install-guide-heading">@T("Install.ProviderInstall.Title", "Need Ollama or LM Studio first?")</h3>
                     <p>@T("Install.ProviderInstall.Help", "Use the official installer for your operating system, start a local model server, then return here and refresh connectivity. Guided install/start/model actions run only after your explicit confirmation; if a guided action cannot install the vendor runtime, use the official download link and then click Detect again.")</p>
                 </div>
-                <DxButton CssClass="localgpt-native-button" Click="OpenGuidedRuntimeSetup">@T("Install.ProviderInstall.GuidedAction", "Open guided install actions")</DxButton>
+                <DxButton data-companion="setup-guide" CssClass="localgpt-native-button" Click="OpenGuidedRuntimeSetup">@T("Install.ProviderInstall.GuidedAction", "Open guided install actions")</DxButton>
             </header>
             <div class="provider-install-guide-grid">
                 <article class="provider-install-guide-card">
@@ -195,14 +196,14 @@
                         <small>@LastCheckedLabel</small>
                     }
                 </div>
-                <DxButton Text="Refresh Connectivity"
+                <DxButton data-companion="setup-connect" Text="Refresh Connectivity"
                           CssClass="provider-action-button"
                           RenderStyle="ButtonRenderStyle.Secondary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
                           Enabled="@(!IsConnectivityChecking)"
                           Click="RefreshConnectivityStatusFromButton" />
             </div>
-            <div class="ollama-process-panel" data-testid="ollama-process-controls">
+            <div data-companion="setup-detect" class="ollama-process-panel" data-testid="ollama-process-controls">
                 <div class="ollama-process-status">
                     <strong>Ollama process</strong>
                     <span>@OllamaProcessStatus.Message</span>
@@ -213,7 +214,7 @@
                 </div>
                 @if (OllamaProcessStatus.Processes.Count > 0)
                 {
-                    <details>
+                    <details data-companion="setup-stop">
                         <summary>Review Ollama listeners</summary>
                         @foreach (var listener in OllamaProcessStatus.Processes)
                         {
@@ -236,25 +237,25 @@
                     </details>
                 }
                 <div class="ollama-process-actions">
-                    <DxButton Text="Start Ollama"
+                    <DxButton data-companion="setup-start" Text="Start Ollama"
                               CssClass="provider-action-button"
                               RenderStyle="ButtonRenderStyle.Success"
                               RenderStyleMode="ButtonRenderStyleMode.Contained"
                               Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled && (!OllamaProcessStatus.IsRunning || !OllamaProcessStatus.IsResponsive))"
                               Click="StartOllamaAsync" />
-                      <DxButton Text="Stop LocalGPT-started Ollama"
+                      <DxButton data-companion="setup-stop" Text="Stop LocalGPT-started Ollama"
                               CssClass="provider-action-button"
                               RenderStyle="ButtonRenderStyle.Danger"
                               RenderStyleMode="ButtonRenderStyleMode.Outline"
                                 Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.Processes.Any(listener => listener.IsManaged))"
                               Click="StopOllamaAsync" />
-                    <DxButton Text="Restart Ollama"
+                    <DxButton data-companion="setup-restart" Text="Restart Ollama"
                               CssClass="provider-action-button"
                               RenderStyle="ButtonRenderStyle.Warning"
                               RenderStyleMode="ButtonRenderStyleMode.Contained"
                               Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled)"
                               Click="RestartOllamaAsync" />
-                    <DxButton Text="Refresh process status"
+                    <DxButton data-companion="setup-detect" Text="Refresh process status"
                               CssClass="provider-action-button"
                               RenderStyle="ButtonRenderStyle.Secondary"
                               RenderStyleMode="ButtonRenderStyleMode.Outline"
@@ -265,7 +266,7 @@
         </div>
 
         <div class="top-container">
-            <DxButton Text="Find configured / local AI hosts"
+            <DxButton data-companion="setup-detect" Text="Find configured / local AI hosts"
                       RenderStyle="ButtonRenderStyle.Secondary"
                       RenderStyleMode="ButtonRenderStyleMode.Contained"
                       Enabled="@(!IsDiscovering)"
@@ -283,7 +284,7 @@
                     <code>http://127.0.0.1:11434</code>
                     <small>Save the loopback endpoint independently from remote Council hosts. A remote PC being offline does not block configuring or using Ollama on this computer.</small>
                 </div>
-                <DxButton Text="Add this computer's Ollama"
+                <DxButton data-companion="setup-register" Text="Add this computer's Ollama"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Outline"
                           Enabled="@(!IsSaving)"
@@ -329,7 +330,7 @@
                                 && renderedHardwareHostKeys.Add(HostHardware.GetHostKey(configured.Endpoint)))
                             {
                                 var hardwareDraft = GetHostHardwareDraft(configured.Endpoint);
-                            <details class="configured-host-hardware">
+                            <details data-companion="setup-machine" class="configured-host-hardware">
                                 <summary>Host hardware · @hardwareDraft.HostKey</summary>
                                 <p class="field-help">This definition belongs to the physical configured host and is shared by provider/model bindings on that host. Confirmed/imported values are stored in the LocalGPT database and are not overwritten by weak discovery.</p>
                                 <div class="configured-host-hardware-grid">
@@ -354,33 +355,33 @@
                                                  AllowedFileExtensions="@HwInfoAllowedExtensions" />
                                 </label>
                                 <div class="configured-provider-actions">
-                                    <DxButton Text="Save host hardware" Enabled="@(!IsSavingHostHardware)" Click="@(() => SaveHostHardwareAsync(configured.Endpoint))" />
+                                    <DxButton data-companion="setup-hw-save" Text="Save host hardware" Enabled="@(!IsSavingHostHardware)" Click="@(() => SaveHostHardwareAsync(configured.Endpoint))" />
                                     @if (IsLoopbackProviderEndpoint(configured.Endpoint))
                                     {
-                                        <DxButton Text="Detect local hardware" Enabled="@(!IsSavingHostHardware)" Click="@(() => DetectHostHardwareAsync(configured.Endpoint))" />
+                                        <DxButton data-companion="setup-machine" Text="Detect local hardware" Enabled="@(!IsSavingHostHardware)" Click="@(() => DetectHostHardwareAsync(configured.Endpoint))" />
                                     }
-                                    <DxButton Text="Import HWiNFO report" Enabled="@(!IsSavingHostHardware && !string.IsNullOrWhiteSpace(hardwareDraft.HwInfoReportText))" Click="@(() => ImportHostHardwareAsync(configured.Endpoint))" />
+                                    <DxButton data-companion="setup-hw-import" Text="Import HWiNFO report" Enabled="@(!IsSavingHostHardware && !string.IsNullOrWhiteSpace(hardwareDraft.HwInfoReportText))" Click="@(() => ImportHostHardwareAsync(configured.Endpoint))" />
                                 </div>
                             </details>
                             }
                             <div class="configured-provider-actions">
                                 @if (configured.OpenAiHost is not null)
                                 {
-                                    <DxButton Text="Test" Click="@(() => TestOpenAiCompatibleHostAsync(configured.OpenAiHost))" />
+                                    <DxButton data-companion="setup-connect" Text="Test" Click="@(() => TestOpenAiCompatibleHostAsync(configured.OpenAiHost))" />
                                 }
                                 else if (configured.OllamaHost is not null)
                                 {
-                                    <DxButton Text="Test" Click="@(() => TestOllamaHostAsync(configured.OllamaHost))" />
+                                    <DxButton data-companion="setup-connect" Text="Test" Click="@(() => TestOllamaHostAsync(configured.OllamaHost))" />
                                 }
                                 @if (!configured.IsPrimary && (configured.OpenAiHost is not null || configured.OllamaHost is not null))
                                 {
-                                    <DxButton Text="Make primary"
+                                    <DxButton data-companion="setup-primary" Text="Make primary"
                                               Enabled="@(!IsSaving)"
                                               RenderStyle="ButtonRenderStyle.Secondary"
                                               RenderStyleMode="ButtonRenderStyleMode.Outline"
                                               Click="@(() => MakeConfiguredProviderPrimaryAsync(configured))" />
                                 }
-                                <DxButton Text="Delete"
+                                <DxButton data-companion="setup-remove-host" Text="Delete"
                                           Enabled="@(!IsSaving)"
                                           RenderStyle="ButtonRenderStyle.Danger"
                                           RenderStyleMode="ButtonRenderStyleMode.Outline"
@@ -413,7 +414,7 @@
                                     </div>
                                     @if (IsConfiguredHost(host))
                                     {
-                                        <DxButton Text="Remove saved host"
+                                        <DxButton data-companion="setup-remove-host" Text="Remove saved host"
                                                   RenderStyle="ButtonRenderStyle.Danger"
                                                   RenderStyleMode="ButtonRenderStyleMode.Outline"
                                                   Click="@(() => RemoveConfiguredHostAsync(host))" />
@@ -422,7 +423,7 @@
                                 <p class="field-help">Discovery only verifies reachability. Use a model below to load it into setup, then press Save provider settings. Existing provider values stay editable in the provider tabs.</p>
                                 @if (host.Models.Count > 0)
                                 {
-                                    <div class="install-provider-model-grid">
+                                    <div data-companion="setup-inventory" class="install-provider-model-grid">
                                         @foreach (var model in host.Models)
                                         {
                                             <ProviderModelPanel @key="model" Model="ToProviderModel(host, model)"
@@ -471,14 +472,14 @@
 
                     <div class="top-container">
                   @*       <DxButton Text="Check Python" Click="CheckPython" />
-                        <DxButton Text="Install Dependencies" Click="InstallDependencies" />
-                        <DxButton Text="Download Model" Click="DownloadModel" /> *@
-                        <DxButton Text="Start Local Server" Click="StartLocal" />
-                        <DxButton Text="Test Connection" Click="TestLocal" />
+                        <DxButton data-companion="setup-install" Text="Install Dependencies" Click="InstallDependencies" />
+                        <DxButton data-companion="setup-pull" Text="Download Model" Click="DownloadModel" /> *@
+                        <DxButton data-companion="setup-start" Text="Start Local Server" Click="StartLocal" />
+                        <DxButton data-companion="setup-connect" Text="Test Connection" Click="TestLocal" />
                     </div>
 
                     <DxFormLayoutItem Caption="Additional OpenAI-compatible hosts">
-                        <DxButton Text="Add Host"
+                        <DxButton data-companion="setup-register" Text="Add Host"
                                   RenderStyle="ButtonRenderStyle.Secondary"
                                   RenderStyleMode="ButtonRenderStyleMode.Contained"
                                   Click="AddOpenAiCompatibleHost" />
@@ -498,8 +499,8 @@
                         </DxFormLayoutItem>
                         <DxFormLayoutItem ColSpanMd="12">
                             <div class="configured-provider-actions">
-                                <DxButton Text="Test connection" Click="@(() => TestOpenAiCompatibleHostAsync(host))" />
-                                <DxButton Text="Remove"
+                                <DxButton data-companion="setup-connect" Text="Test connection" Click="@(() => TestOpenAiCompatibleHostAsync(host))" />
+                                <DxButton data-companion="setup-remove-host" Text="Remove"
                                           RenderStyle="ButtonRenderStyle.Danger"
                                           RenderStyleMode="ButtonRenderStyleMode.Outline"
                                           Click="@(() => RemoveOpenAiCompatibleHostAsync(host))" />
@@ -514,7 +515,7 @@
 
                     @* A single save for the whole tab: it stores the primary endpoint and every additional host together. *@
                     <div class="configured-provider-actions">
-                        <DxButton Text="Save provider settings"
+                        <DxButton data-companion="setup-save" Text="Save provider settings"
                                   RenderStyle="ButtonRenderStyle.Primary"
                                   RenderStyleMode="ButtonRenderStyleMode.Contained"
                                   Click="Save" />
@@ -524,17 +525,17 @@
                 <DxFormLayoutTabPage Caption="Ollama">
                     <p class="field-help">@T("Install.Ollama.AdditiveHostHelp", "The fields below describe the current primary Ollama host. Adding or selecting another endpoint is additive; an existing host is removed only by an explicit Remove action. Use Make primary in the configured host catalog to change the default host.")</p>
                     <DxFormLayoutItem Caption="URI">
-                        <DxTextBox @bind-Text="Model.OllamaCore.Uri" BindValueMode="BindValueMode.OnInput" />
+                        <DxTextBox data-companion="setup-endpoint" @bind-Text="Model.OllamaCore.Uri" BindValueMode="BindValueMode.OnInput" />
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption="Model">
-                        <DxTextBox @bind-Text="Model.OllamaCore.ModelName" BindValueMode="BindValueMode.OnInput" />
+                        <DxTextBox data-companion="setup-tag" @bind-Text="Model.OllamaCore.ModelName" BindValueMode="BindValueMode.OnInput" />
                     </DxFormLayoutItem>
                     <div class="configured-provider-actions">
-                        <DxButton Text="Test Connection" Click="TestOllama" />
+                        <DxButton data-companion="setup-connect" Text="Test Connection" Click="TestOllama" />
                     </div>
 
                     <DxFormLayoutItem Caption="Additional Ollama hosts / preferred models">
-                        <DxButton Text="Add Ollama host"
+                        <DxButton data-companion="setup-register" Text="Add Ollama host"
                                   RenderStyle="ButtonRenderStyle.Secondary"
                                   RenderStyleMode="ButtonRenderStyleMode.Contained"
                                   Click="AddOllamaModel" />
@@ -545,15 +546,15 @@
                         @* One full-width group per host keeps URI, model and actions on the host's own row. *@
                         <DxFormLayoutGroup Caption="@HostGroupCaption(ollama.Uri)" ColSpanMd="12" CssClass="additional-provider-host">
                         <DxFormLayoutItem Caption="URI" ColSpanMd="7">
-                            <DxTextBox @bind-Text="ollama.Uri" BindValueMode="BindValueMode.OnInput" />
+                            <DxTextBox data-companion="setup-endpoint" @bind-Text="ollama.Uri" BindValueMode="BindValueMode.OnInput" />
                         </DxFormLayoutItem>
                         <DxFormLayoutItem Caption="Model" ColSpanMd="5">
-                            <DxTextBox @bind-Text="ollama.ModelName" BindValueMode="BindValueMode.OnInput" />
+                            <DxTextBox data-companion="setup-tag" @bind-Text="ollama.ModelName" BindValueMode="BindValueMode.OnInput" />
                         </DxFormLayoutItem>
                         <DxFormLayoutItem ColSpanMd="12">
                             <div class="configured-provider-actions">
-                                <DxButton Text="Test connection" Click="@(() => TestOllamaHostAsync(ollama))" />
-                                <DxButton Text="Remove"
+                                <DxButton data-companion="setup-connect" Text="Test connection" Click="@(() => TestOllamaHostAsync(ollama))" />
+                                <DxButton data-companion="setup-remove-host" Text="Remove"
                                           RenderStyle="ButtonRenderStyle.Danger"
                                           RenderStyleMode="ButtonRenderStyleMode.Outline"
                                           Click="@(() => RemoveOllamaModelAsync(ollama))" />
@@ -568,7 +569,7 @@
 
                     @* A single save for the whole tab: it stores the primary host and every additional host together. *@
                     <div class="configured-provider-actions">
-                        <DxButton Text="Save provider settings"
+                        <DxButton data-companion="setup-save" Text="Save provider settings"
                                   RenderStyle="ButtonRenderStyle.Primary"
                                   RenderStyleMode="ButtonRenderStyleMode.Contained"
                                   Click="Save" />
@@ -582,7 +583,7 @@
                     <DxFormLayoutItem Caption="Model">
                         <DxTextBox @bind-Text="Model.OpenAICore.ModelName" />
                     </DxFormLayoutItem>
-                    <DxButton Text="Test Connection" Click="TestOpenAI" />
+                    <DxButton data-companion="setup-connect" Text="Test Connection" Click="TestOpenAI" />
                 </DxFormLayoutTabPage>
 
                 <DxFormLayoutTabPage Caption="Azure OpenAI">
@@ -595,7 +596,7 @@
                     <DxFormLayoutItem Caption="Deployment Name">
                         <DxTextBox @bind-Text="Model.OpenAIServiceCore.DeploymentName" />
                     </DxFormLayoutItem>
-                    <DxButton Text="Test Connection" Click="TestAzure" />
+                    <DxButton data-companion="setup-connect" Text="Test Connection" Click="TestAzure" />
                 </DxFormLayoutTabPage>
 
                 <DxFormLayoutTabPage Caption="App Logging">
@@ -955,16 +956,16 @@
         <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext009">
-        <div id="setup-guide" class="installer-workbench-card install-workbench-region" aria-labelledby="onboarding-heading">
+        <div data-companion="setup-guide" id="setup-guide" class="installer-workbench-card install-workbench-region" aria-labelledby="onboarding-heading">
             <div class="installer-card-heading">
                 <div>
                     <h3 id="onboarding-heading">@T("Install.Onboarding.Title", "Setup guide, benchmark council and quick starts")</h3>
                     <p>@T("Install.Onboarding.PersistentHelp", "The guide remains available here after it has been reviewed. It does not disappear when completion is recorded.")</p>
                 </div>
                 <div class="top-container">
-                    <DxButton Text='@T("Install.Onboarding.OpenDocumentation", "Open documentation")' Click="OpenDocumentation" />
-                    <DxButton Text='@T("Install.Onboarding.EditTeams", "Edit Council teams")' Click="OpenCouncilTeams" />
-                    <DxButton Text='@T("Install.Onboarding.Refresh", "Refresh setup guide")' Enabled="@(!IsOnboardingLoading)" Click="RefreshOnboardingAsync" />
+                    <DxButton data-companion="help" Text='@T("Install.Onboarding.OpenDocumentation", "Open documentation")' Click="OpenDocumentation" />
+                    <DxButton data-companion="council-teams" Text='@T("Install.Onboarding.EditTeams", "Edit Council teams")' Click="OpenCouncilTeams" />
+                    <DxButton data-companion="setup-guide" Text='@T("Install.Onboarding.Refresh", "Refresh setup guide")' Enabled="@(!IsOnboardingLoading)" Click="RefreshOnboardingAsync" />
                 </div>
             </div>
             <InitialSetupAssistantPanel @bind-CachedRecommendations="CanIRunRecommendationCache" />
@@ -980,7 +981,7 @@
                     <span>@T("Install.Onboarding.DetectedModels", "Detected models:") @OnboardingStatus.InstalledModels.Count</span>
                     <span>@T("Install.Onboarding.CouncilTeams", "Council teams:") @OnboardingStatus.CouncilTeamKeys.Count</span>
                 </div>
-                <div class="installer-quickstart-grid">
+                <div data-companion="setup-team-help" class="installer-quickstart-grid">
                     @foreach (var quickStart in OnboardingStatus.QuickStarts)
                     {
                         <article class="installer-quickstart-card">
@@ -988,11 +989,11 @@
                             <p>@quickStart.Description</p>
                             <small>Team: @quickStart.CouncilTeamKey<br />Preset: @quickStart.ModelPresetName</small>
                             <span class="installer-direct-starter-hint">@T("Install.Onboarding.DirectStarterHint", "Direct Council starter: opens a fresh AI Council chat and submits the maintained starter prompt automatically.")</span>
-                            <DxButton Text='@T("Install.Onboarding.OpenInChat", "Open in Chat")' RenderStyle="ButtonRenderStyle.Primary" Click="@(() => OpenQuickStartInChat(quickStart))" />
+                            <DxButton data-companion="chat" Text='@T("Install.Onboarding.OpenInChat", "Open in Chat")' RenderStyle="ButtonRenderStyle.Primary" Click="@(() => OpenQuickStartInChat(quickStart))" />
                         </article>
                     }
                 </div>
-                <details class="installer-profile-details" open="@(!OnboardingStatus.IsCompleted)">
+                <details data-companion="setup-guide" class="installer-profile-details" open="@(!OnboardingStatus.IsCompleted)">
                     <summary>@T("Install.Onboarding.InstallerProfiles", "Installer profiles and recommended models/repositories")</summary>
                     <div class="installer-quickstart-grid">
                         @foreach (var profile in OnboardingStatus.InstallerProfiles)
@@ -1009,7 +1010,7 @@
                 </details>
                 @if (!OnboardingStatus.IsCompleted)
                 {
-                    <DxButton Text='@T("Install.Onboarding.MarkReviewed", "I reviewed this setup guide")' RenderStyle="ButtonRenderStyle.Success" Enabled="@(!IsOnboardingLoading)" Click="CompleteOnboardingAsync" />
+                    <DxButton data-companion="setup-review" Text='@T("Install.Onboarding.MarkReviewed", "I reviewed this setup guide")' RenderStyle="ButtonRenderStyle.Success" Enabled="@(!IsOnboardingLoading)" Click="CompleteOnboardingAsync" />
                 }
             }
         </div>
@@ -1068,7 +1069,7 @@
                 <div class="installer-status-line"><span>@ToolchainRuntimeStatus</span></div>
             }
 
-            <details class="provider-install-guide" open>
+            <details data-companion="setup-toolchains" class="provider-install-guide" open>
                 <summary><strong>Python for embedded AI</strong> · discovery and LocalGPT-managed environment</summary>
                 <p class="field-help">The Python finder and linker live with the other toolchains. Discovery uses the same local knowledge profiles as .NET, Node.js, Java and native tools. Linking Python does not require a machine-wide PATH rewrite.</p>
                 <div class="toolchain-actions">
@@ -1106,7 +1107,7 @@
                 }
             </details>
 
-            <details class="provider-install-guide" open>
+            <details data-companion="setup-toolchains" class="provider-install-guide" open>
                 <summary><strong>Reviewed online acquisition</strong> · direct manufacturer/GitHub downloads, never auto-executed</summary>
                 <p class="field-help">LocalGPT can download reviewed toolchain artifacts directly over HTTPS without GitHub CLI. Python, .NET and Node.js are first-class entries; additional upstream source archives are available for build tools. Downloads require approval and are never executed automatically.</p>
                 <div class="toolchain-grid toolchain-acquisition-grid">
@@ -1564,7 +1565,7 @@
         <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext011">
-        <div id="local-ai-runtime" class="installer-workbench-card install-workbench-region local-ai-runtime-workbench" aria-labelledby="local-ai-runtime-heading">
+        <div data-companion="setup-local-ai" id="local-ai-runtime" class="installer-workbench-card install-workbench-region local-ai-runtime-workbench" aria-labelledby="local-ai-runtime-heading">
             <div class="installer-card-heading">
                 <div>
                     <span class="install-region-kicker">Specialized model runtime</span>
@@ -1572,9 +1573,9 @@
                     <p>Direct reviewed upstream projects and Python installation are the primary path. Provider-bound model hubs such as Hugging Face remain optional integrations. Specialized image/video/speech models are exposed through bounded DXFunctions rather than pretending to be conversational LLM Council members.</p>
                 </div>
                 <div class="top-container">
-                    <DxButton Text="Refresh" Enabled="@(!LocalAiBusy)" Click="RefreshLocalAiRuntimeAsync" />
-                    <DxButton Text="Probe Python runtime" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="ProbeLocalAiRuntimeAsync" />
-                    <DxButton Text="Unload cached models" Enabled="@(!LocalAiBusy)" Click="ClearLocalAiModelCacheAsync" />
+                    <DxButton data-companion="setup-local-ai" Text="Refresh" Enabled="@(!LocalAiBusy)" Click="RefreshLocalAiRuntimeAsync" />
+                    <DxButton data-companion="setup-toolchains" Text="Probe Python runtime" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="ProbeLocalAiRuntimeAsync" />
+                    <DxButton data-companion="setup-unload" Text="Unload cached models" Enabled="@(!LocalAiBusy)" Click="ClearLocalAiModelCacheAsync" />
                 </div>
             </div>
 
@@ -1583,7 +1584,7 @@
             {
                 <p class="field-help">
                     Create the managed Python environment before installing packages or models.
-                    <DxButton Text="Open Toolchains" RenderStyle="ButtonRenderStyle.Secondary" Click='() => OnInstallSectionChanged("toolchains")' />
+                    <DxButton data-companion="setup-toolchains" Text="Open Toolchains" RenderStyle="ButtonRenderStyle.Secondary" Click='() => OnInstallSectionChanged("toolchains")' />
                 </p>
             }
 
@@ -1610,7 +1611,7 @@
                     <Template Context="pythonJobsTemplate">
                         <div class="installer-card-heading">
                             <div><strong>Python task monitor</strong><p>Embedded Python.NET is serialized. Separate approved Python plugin processes share bounded process slots and GPU resource lanes. No script source, prompts or media are shown here.</p></div>
-                            <DxButton Text="Refresh tasks" Click="RefreshPythonTaskRows" />
+                            <DxButton data-companion="setup-log" Text="Refresh tasks" Click="RefreshPythonTaskRows" />
                         </div>
                         <DxGrid Data="@PythonTaskRows" ShowFilterRow="true" PageSize="10" KeyFieldName="JobId">
                             <Columns>
@@ -1640,7 +1641,7 @@
 
             @if (LocalAiRuntimePolicy is not null)
             {
-                <details class="provider-install-guide" open>
+                <details data-companion="chat-voice-options" class="provider-install-guide" open>
                     <summary><strong>Speech-to-text execution policy</strong> · provider-neutral, with managed Python/Whisper preferred</summary>
                     <p class="field-help">These values are persisted in LocalGPT configuration and are also exposed through approval-aware DXFunctions and controller endpoints. They control the bounded Python job lane; arbitrary Python source is still not accepted. Queue-capacity changes after Python.NET has initialized require a restart.</p>
                     <div class="local-ai-runtime-policy-grid">
@@ -1687,7 +1688,7 @@
                 </details>
             }
 
-            <details class="provider-install-guide" open>
+            <details data-companion="setup-checkpoint" class="provider-install-guide" open>
                 <summary><strong>1 · Known direct model sources</strong> · GitHub/upstream first, Python runtime execution</summary>
                 <p class="field-help">This is LocalGPT's primary reviewed direct-acquisition path. Sources are pre-seeded and downloaded directly over HTTPS without Git/GitHub CLI or requiring a model-hub client. Python discovery/linking lives in Toolchains. Managed Python/OpenAI Whisper remains the preferred local speech-to-text path; compatible Hugging Face models that advertise SpeechRecognition can be used through the generic ASR adapter as well.</p>
                 <div class="local-ai-model-grid">
@@ -1706,10 +1707,10 @@
                                 </label>
                             }
                             <div class="toolchain-actions">
-                                <DxButton Text="Download upstream source" Enabled="@(!LocalAiBusy)" Click="@(() => DownloadKnownLocalAiSourceAsync(source.Key))" />
+                                <DxButton data-companion="setup-checkpoint" Text="Download upstream source" Enabled="@(!LocalAiBusy)" Click="@(() => DownloadKnownLocalAiSourceAsync(source.Key))" />
                                 @if (source.CanInstall)
                                 {
-                                    <DxButton Text="Install real model via Python" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy && LocalAiStatus?.VirtualEnvironmentExists == true)" Click="@(() => InstallKnownLocalAiModelAsync(source.Key))" />
+                                    <DxButton data-companion="setup-install" Text="Install real model via Python" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy && LocalAiStatus?.VirtualEnvironmentExists == true)" Click="@(() => InstallKnownLocalAiModelAsync(source.Key))" />
                                 }
                             </div>
                             @LocalAiProgress($"source:{source.Key}")
@@ -1719,7 +1720,7 @@
                 <p class="field-help">Python runtime discovery, managed-environment creation, .NET/Node.js helpers and environment-variable management are intentionally centralized under <strong>Toolchains</strong>.</p>
             </details>
 
-            <details class="provider-install-guide" open>
+            <details data-companion="setup-readiness" class="provider-install-guide" open>
                 <summary><strong>2 · Python capability packages</strong> · isolated profiles, no global package pollution</summary>
                 <p class="field-help">
                     <strong>@T("Install.LocalAi.ActiveDevice", "Active Python device")</strong>
@@ -1729,8 +1730,8 @@
                 <article class="toolchain-card">
                     <h4>LoRA training</h4>
                     <div class="toolchain-actions">
-                        <DxButton Text="Prepare LoRA training" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="@(() => CheckLocalAiTrainingAsync(true))" />
-                        <DxButton Text="Check training readiness" Enabled="@(!LocalAiBusy)" Click="@(() => CheckLocalAiTrainingAsync(false))" />
+                        <DxButton data-companion="setup-readiness" Text="Prepare LoRA training" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="@(() => CheckLocalAiTrainingAsync(true))" />
+                        <DxButton data-companion="setup-readiness" Text="Check training readiness" Enabled="@(!LocalAiBusy)" Click="@(() => CheckLocalAiTrainingAsync(false))" />
                     </div>
                     @LocalAiProgress("training")
                     @if (TrainingInterpreter is not null)
@@ -1746,7 +1747,7 @@
                         <p class="field-help">@TrainingNextStep</p>
                     }
                     <ModelTrainingCatalog />
-                    <details>
+                    <details data-companion="setup-train">
                         <summary>LoRA runtime settings</summary>
                         <DxFormLayout>
                             <DxFormLayoutItem Caption="Setting" ColSpanMd="12">
@@ -1766,7 +1767,7 @@
                         </DxFormLayout>
                     </details>
                 </article>
-                <div class="local-ai-profile-grid">
+                <div data-companion="setup-toolchains" class="local-ai-profile-grid">
                     @foreach (var profile in LocalAiPackageProfiles)
                     {
                         <article class="toolchain-card">
@@ -1791,7 +1792,7 @@
                 </div>
             </details>
 
-            <details class="provider-install-guide" open>
+            <details data-companion="setup-search" class="provider-install-guide" open>
                 <summary><strong>3 · Optional model hubs</strong> · Hugging Face provider integration</summary>
                 <p class="field-help">Hugging Face is optional, provider-bound functionality rather than LocalGPT's default model source. Search is metadata-only. Snapshot installation is available only when you explicitly choose it and install the optional hub client profile; it does not git-clone or execute repository setup scripts. Gated/private models use the configured token environment variable and custom repository code stays disabled unless explicitly approved.</p>
                 <div class="local-ai-search-row">
@@ -1809,7 +1810,7 @@
                     </label>
                     <label class="local-ai-trust-toggle"><DxCheckBox @bind-Checked="LocalAiSnapshotOnly" /> Download model files for a runtime extension</label>
                     <label class="local-ai-trust-toggle"><DxCheckBox @bind-Checked="LocalAiTrustRemoteCode" Enabled="@(!LocalAiSnapshotOnly)" /> Allow <code>trust_remote_code</code> during verified installation</label>
-                    <DxButton Text="Search Hugging Face" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="SearchHuggingFaceAsync" />
+                    <DxButton data-companion="setup-search" Text="Search Hugging Face" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="SearchHuggingFaceAsync" />
                     <DxButton Text="Recent liked in category" RenderStyle="ButtonRenderStyle.Secondary" Enabled="@(!LocalAiBusy)" Click="LoadRecentLikedHuggingFaceAsync" />
                 </div>
                 @LocalAiProgress("hub")
@@ -1832,7 +1833,7 @@
                                 <CellDisplayTemplate Context="hfModelCell">
                                     @if (hfModelCell.DataItem is HuggingFaceModelSearchResult model)
                                     {
-                                        <DxButton Text="@(GetLocalAiInstallCapabilities(model).Count == 0 ? "Download files" : "Install and verify")"
+                                        <DxButton data-companion="setup-pull" Text="@(GetLocalAiInstallCapabilities(model).Count == 0 ? "Download files" : "Install and verify")"
                                                   RenderStyle="ButtonRenderStyle.Primary"
                                                   Enabled="@(!LocalAiBusy && LocalAiStatus?.VirtualEnvironmentExists == true)"
                                                   Click="@(() => InstallHuggingFaceModelAsync(model))" />
@@ -1844,7 +1845,7 @@
                 }
             </details>
 
-            <details class="provider-install-guide" open>
+            <details data-companion="setup-inventory" class="provider-install-guide" open>
                 <summary><strong>4 · Installed specialized models</strong> · Council/DXFunction capability inventory</summary>
                 @if (LocalAiInstalledModels.Count == 0)
                 {
@@ -1864,7 +1865,7 @@
                                 }
                                 <small>Custom code: @(model.TrustRemoteCode ? "explicitly enabled" : "disabled")</small>
                                 <small>Installed @(model.InstalledAtUtc.ToLocalTime().ToString("g"))</small>
-                                <DxButton Text="Remove model" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!LocalAiBusy)" Click="@(() => RemoveLocalAiModelAsync(model.InstallationId))" />
+                                <DxButton data-companion="setup-delete" Text="Remove model" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!LocalAiBusy)" Click="@(() => RemoveLocalAiModelAsync(model.InstallationId))" />
                             </article>
                         }
                     </div>

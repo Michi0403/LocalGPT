@@ -9,10 +9,10 @@
 {
     @if (!item.SupportsPreview)
     {
-        <a @key="item.ArtifactId" href="@item.DownloadUrl" download="@item.FileName">Download @item.FileName</a>
+        <a data-companion="chat-download" @key="item.ArtifactId" href="@item.DownloadUrl" download="@item.FileName">Download @item.FileName</a>
         continue;
     }
-    <details class="localgpt-artifact-preview" @key="item.ArtifactId">
+    <details data-companion="chat-download" class="localgpt-artifact-preview" @key="item.ArtifactId">
         <summary>Preview @item.FileName</summary>
         @if (item.SupportsImagePreview)
         {
@@ -30,7 +30,7 @@
         {
             <iframe src="@($"{item.DownloadUrl}?preview=true")" sandbox="" title="@item.FileName" loading="lazy" style="width: 100%; min-height: 16rem;"></iframe>
         }
-        <a href="@item.DownloadUrl" download="@item.FileName">Download @item.FileName</a>
+        <a data-companion="chat-download" href="@item.DownloadUrl" download="@item.FileName">Download @item.FileName</a>
     </details>
 }
 

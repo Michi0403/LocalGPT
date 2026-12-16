@@ -16,11 +16,17 @@ The desktop wrapper and web host expose the same backend application. The wrappe
 
 ## Ask the LocalGPT logo
 
-Click the logo in the navigation drawer for a hint about the current page. Focus a landing card and press **F1** for its explanation. The first welcome is quiet. Choose **Replay** to hear the same voice as the release site, or switch the voice off and read the text. **Escape** dismisses the bubble. **Open guide** opens the relevant page on the public documentation site.
+For your first local model, follow [First model and training](setup-controls.md). The same scratch help works on installation, hardware, benchmarking and training controls.
 
-Select **Paw off** in the bubble to turn on scratch help. Drag across a card to ask about it. On touchscreens, swipe sideways across the card so you can still scroll vertically. A normal click opens the card. The paw starts disabled and the browser remembers your choice. Turn it off again from the logo.
+Click Weaponized Taco in the navigation drawer for a hint about the current page. Focus a landing card and press **F1** for its explanation. The first welcome is quiet. Choose **Replay** to hear the same voice as the release site, or switch the voice off and read the text. **Escape** dismisses the bubble. **Open guide** opens the relevant page on the public documentation site.
 
-The companion reads short explanations from the local database. No model download is needed. It looks up component names without reading your messages, selected text or form fields. In **SQLite Database** you can edit the title and message of a row in `CompanionExplanations` and reload the page. Keep the component and reaction keys intact. Startup fills missing defaults and preserves existing rows.
+Select the **Scratch paw** beside the theme brush to turn scratch help on or off. Drag across a card to ask about it. On touchscreens, swipe sideways across the card so you can still scroll vertically. A normal click opens the card. The paw starts disabled and the browser remembers your choice.
+
+The taco waves on the first visit to Home, nods when a local provider check succeeds and defends scratched cards with a pool noodle. Try pulling the noodle in the bubble and letting go, or focus the taco there and press **Enter**. The glass marks disappear after a few seconds. Reduced motion keeps the hints and skips the trick.
+
+On the [Chat page](chat-controls.md), scratch a button or a setting label for a short tip. Press **F1** in an editor to keep your text selection intact. **Control details** opens the relevant section of the installed manual when available. **Help** opens LocalGPT’s documentation center.
+
+The companion reads short explanations from the local database. No model download is needed. It looks up component names without reading your messages, selected text or form fields. In **SQLite Database** you can edit the title and message of a row in `CompanionExplanations` and reload the page. Keep the component and reaction keys intact. Startup fills missing defaults and preserves customized greetings.
 
 ## Personalize the sky and cards
 

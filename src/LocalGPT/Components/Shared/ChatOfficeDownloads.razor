@@ -34,7 +34,7 @@
                                     {
                                         <audio src="@mediaUrl" aria-label="@mediaLabel" controls preload="none"></audio>
                                     }
-                                    <a href="@($"/api/onewire/work/{document.Id:D}/document")">
+                                    <a data-companion="chat-download" href="@($"/api/onewire/work/{document.Id:D}/document")">
                                         @(document.DocumentKind switch
                                         {
                                             "spreadsheet" => "Download Excel workbook",

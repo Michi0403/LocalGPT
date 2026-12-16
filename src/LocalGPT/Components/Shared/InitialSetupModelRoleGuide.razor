@@ -10,11 +10,11 @@
 <DxFormLayout CssClass="razor-component-layout-owner InitialSetupModelRoleGuide">
     <DxFormLayoutItem ColSpanXs="12">
         <Template Context="roleGuideContext">
-<div class="setup-model-guide" role="region" aria-labelledby="setup-model-guide-title">
+<div data-companion="setup-roles" class="setup-model-guide" role="region" aria-labelledby="setup-model-guide-title">
     <h5 id="setup-model-guide-title">@T("What can my models do?")</h5>
     <p>@T("Start with one chat model. Add specialists for the jobs you need. The list shows matches on connected hosts. If a host is offline, start its provider and refresh this setup.")</p>
     <div>
-        <DxButton CssClass="localgpt-native-button" Text="@T("Load latest benchmark results")"
+        <DxButton data-companion="chat-benchmark" CssClass="localgpt-native-button" Text="@T("Load latest benchmark results")"
                   Enabled="@(!loadingEvidence)" Click="LoadEvidenceAsync" />
         <span role="status">@evidenceStatus</span>
     </div>
@@ -30,7 +30,7 @@
                     <strong>@T("Missing · no matching route found")</strong>
                     @if (CanPrepareSearch)
                     {
-                        <DxButton CssClass="localgpt-native-button"
+                        <DxButton data-companion="setup-search" CssClass="localgpt-native-button"
                                   Text="@T(entry.Role.SearchLabel)"
                                   Click="@(() => PrepareSearch.InvokeAsync(entry.Role.Search))" />
                     }
@@ -64,12 +64,12 @@
             </div>
         }
     </div>
-    <details>
+    <details data-companion="chat-thinking">
         <summary>@T("Why can a 1B model take more space than a 3B model?")</summary>
         <p>@T("B means billion parameters. A parameter is a number the model learned during training. The number of bits used to store each parameter matters too. At 16 bits each, 1 billion parameters need about 2 GB. At 4 bits each, 3 billion need about 1.5 GB. These estimates count only the weights.")</p>
         <p>@T("Quantization stores weights with fewer bits. That can save space and affect accuracy. Files can also include extras such as a vision encoder. Compare the exact download sizes, then check RAM, GPU memory and context length for the host that will run each model.")</p>
     </details>
-    <details>
+    <details data-companion="setup-team">
         <summary>@T("Set up a kit across several devices")</summary>
         <ol>
             <li>@T("Connect the provider on each device. Refresh this page and check which model routes show up.")</li>

@@ -6,14 +6,14 @@
 <div class="razor-component-boundary">
     <DxFormLayout CssClass="razor-component-layout-owner ChatMcpOptions">
         <DxFormLayoutItem ColSpanMd="12"><Template Context="chatRule">
-            <details>
+            <details data-companion="@(Council ? "chat-team-tools" : "chat-solo-tools")">
                 <summary>@(Council ? "Council MCP servers and automatic tools for this chat" : "Solo AI · MCP servers and automatic tools for this chat")</summary>
                 <p>@(Council ? "This limit follows the chat even when the Council picks a different team. Team, role and model limits still apply."
                     : "This setting applies to individual AI sessions in this conversation. Council assignments stay separate.")</p>
                 @if (_value != null)
                 {
                     <McpServerPicker Label="MCP access" @bind-Value="_value" Inherit="@Council" />
-                    <DxButton Text="Apply to this chat" Click="ApplyAsync" Enabled="@(!_saving)" />
+                    <DxButton data-companion="chat-apply-tools" Text="Apply to this chat" Click="ApplyAsync" Enabled="@(!_saving)" />
                 }
                 <span role="status">@_status</span>
             </details>

@@ -58,7 +58,7 @@
     </DxFormLayoutItem>
 </DxFormLayout>
 </div>
-
+<TacoCompanion />
 
 @code {
     /// <summary>
@@ -202,8 +202,9 @@
         {
             return @<div class="navigation-drawer-header">
         <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" CssClass="companion-logo"
-                  aria-label="LocalGPT help" title="Ask Peanut about this page (F1)">
-            <img class="logo" src="images/TacosLogos.svg" alt="LocalGPT logo" />
+                  aria-label="@Localization.Get("Companion.Help", fallback: "LocalGPT help")" aria-controls="peanut"
+                  title="@Localization.Get("Companion.Launch", fallback: "Ask Weaponized Taco about this page (F1)")">
+            <TacoPortrait Alt="LocalGPT logo" />
         </DxButton>
         <NavLink data-enhance-nav="false" href="@NavigationUrls.GetUrl(new Uri(NavigationManager.Uri).LocalPath, !ToggledSidebar)">
             <DxButton RenderStyle="@ButtonRenderStyle.Light" RenderStyleMode="@ButtonRenderStyleMode.Text" CssClass="menu-button-nav localgpt-navigation-button" IconCssClass="@(ToggledSidebar ? "icon icon-close" : "icon icon-menu")"></DxButton>

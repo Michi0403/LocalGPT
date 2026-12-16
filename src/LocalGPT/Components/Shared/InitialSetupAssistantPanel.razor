@@ -1,5 +1,6 @@
 @using LocalGPT.BusinessObjects
 @inject IInitialSetupAssistantService Setup
+@inject ICompanionNotifier CompanionNotifier
 @inject IAiProviderBootstrapService Providers
 @inject IOllamaProcessService OllamaProcesses
 @inject CouncilTextService CouncilText
@@ -15,17 +16,17 @@
 <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext002">
-        <div class="initial-setup-assistant" aria-label="AI-guided initial setup assistant">
+        <div data-companion="setup-guide" class="initial-setup-assistant" aria-label="AI-guided initial setup assistant">
     <header class="initial-setup-heading">
         <div>
             <strong>AI-guided local runtime setup</strong>
             <p>@T("Check your hardware, connect a provider and choose models. The Setup Council can help install missing runtimes for your operating system, test the terminal and Hyperlight, build WebAssembly helpers, and add GitHub sources to Learnbase.")</p>
         </div>
         <div class="initial-setup-heading-actions">
-            <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="RefreshAsync">Refresh</DxButton>
+            <DxButton data-companion="setup-guide" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="RefreshAsync">Refresh</DxButton>
             @if (snapshot?.CanStartAiGuidedSetup == true)
             {
-                <a class="localgpt-native-button" data-enhance-nav="false" href="@snapshot.AiGuidedSetupRoute">Continue with AI setup Council</a>
+                <a data-companion="setup-team-help" class="localgpt-native-button" data-enhance-nav="false" href="@snapshot.AiGuidedSetupRoute">Continue with AI setup Council</a>
             }
         </div>
     </header>
@@ -54,7 +55,7 @@
                                       OnDetectHardware="DetectLocalHardwareAsync" OnSaveHardware="SaveHardwareAsync"
                                       OnImportHwInfo="ImportHwInfoAsync" OnUploadHwInfo="ReadHwInfoFileAsync" />
 
-            <article class="initial-setup-card">
+            <article data-companion="setup-canrun" class="initial-setup-card">
                 <h4>2. Optional CanIRun.ai hardware-fit model discovery</h4>
                 <OperationStatusStrip Busy='@BusyFor("canirun")' Text='@(BusyFor("canirun") ? busyText : string.Empty)' Detail='@(BusyFor("canirun") ? T("This can take a moment. Watch the shared operational console below for live provider and lookup activity.") : string.Empty)' />
                 <p><strong>Credit:</strong> <a href="https://www.canirun.ai/" target="_blank" rel="noopener noreferrer">CanIRun.ai by midudev</a> can discover open models that fit the reviewed consumer hardware, including models the user may not already know. This optional web lookup is independent from the provider's own model inventory/catalog.</p>
@@ -96,11 +97,11 @@
                                     <a href="@item.SourceUrl" target="_blank" rel="noopener noreferrer">@T("CanIRun.ai source")</a>
                                     @if (mappedChoice?.IsInstalled == true && mappedChoice.CanCheckUpdate)
                                     {
-                                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => CheckUpdateModelAsync(mappedChoice)">@T("Check / refresh model")</DxButton>
+                                        <DxButton data-companion="setup-refresh-model" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => CheckUpdateModelAsync(mappedChoice)">@T("Check / refresh model")</DxButton>
                                     }
                                     else
                                     {
-                                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy && SelectedProvider is not null)" Click="() => ResolveAndInstallRecommendationAsync(item)">@T("Resolve & install model")</DxButton>
+                                        <DxButton data-companion="setup-pull" CssClass="localgpt-native-button" Enabled="@(!busy && SelectedProvider is not null)" Click="() => ResolveAndInstallRecommendationAsync(item)">@T("Resolve & install model")</DxButton>
                                     }
                                 </div>
                             </div>
@@ -109,13 +110,13 @@
                 }
             </article>
 
-            <article class="initial-setup-card">
+            <article data-companion="setup-providers" class="initial-setup-card">
                 <h4>3. Local AI provider</h4>
                 <OperationStatusStrip Busy='@BusyFor("provider")' Text='@(BusyFor("provider") ? busyText : string.Empty)' Detail='@(BusyFor("provider") ? T("Provider commands and progress are mirrored to the shared operational console below.") : string.Empty)' />
                 <p>Commands come from the local Knowledge Database. Install/download actions use the shared bounded console; Ollama lifecycle actions use LocalGPT's process service. Mutating actions require your explicit confirmation. Saved hosts are shown independently from reachability, so an offline remote Council host never removes the setup path for this computer.</p>
                 @if (snapshot.ConfiguredProviderHosts.Count > 0)
                 {
-                    <div class="initial-setup-configured-hosts" aria-label="Configured AI hosts">
+                    <div data-companion="setup-register" class="initial-setup-configured-hosts" aria-label="Configured AI hosts">
                         <strong>Configured AI hosts</strong>
                         @foreach (var configuredHost in snapshot.ConfiguredProviderHosts)
                         {
@@ -165,28 +166,28 @@
                         <small>If a guided install/start action is unavailable for this host, open the vendor source, complete the vendor setup, then use Detect again. LocalGPT keeps manual and guided paths equivalent.</small>
                     </div>
                     <div class="initial-setup-actions">
-                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="DetectProviderAsync">Detect</DxButton>
-                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="ListProviderModelsAsync">List local models</DxButton>
-                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="InstallProviderAsync">Install (confirmed)</DxButton>
+                        <DxButton data-companion="setup-detect" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="DetectProviderAsync">Detect</DxButton>
+                        <DxButton data-companion="setup-inventory" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="ListProviderModelsAsync">List local models</DxButton>
+                        <DxButton data-companion="setup-install" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="InstallProviderAsync">Install (confirmed)</DxButton>
                         @if (IsSelectedOllama)
                         {
-                            <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="GuidedOllamaSetupAsync">@T("Set up Ollama (confirmed: install / start / register)")</DxButton>
-                            <DxButton CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled || ollamaStatus.IsRunning))" Click="StartOllamaAsync">Start Ollama</DxButton>
-                            <DxButton CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsRunning))" Click="StopOllamaAsync">Stop Ollama</DxButton>
-                            <DxButton CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled))" Click="RestartOllamaAsync">Restart Ollama</DxButton>
-                            <DxButton CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled))" Click="UpdateOllamaAsync">@T("Update Ollama (confirmed)")</DxButton>
-                            <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="RefreshAsync">Refresh Ollama / models</DxButton>
+                            <DxButton data-companion="setup-guided" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="GuidedOllamaSetupAsync">@T("Set up Ollama (confirmed: install / start / register)")</DxButton>
+                            <DxButton data-companion="setup-start" CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled || ollamaStatus.IsRunning))" Click="StartOllamaAsync">Start Ollama</DxButton>
+                            <DxButton data-companion="setup-stop" CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsRunning))" Click="StopOllamaAsync">Stop Ollama</DxButton>
+                            <DxButton data-companion="setup-restart" CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled))" Click="RestartOllamaAsync">Restart Ollama</DxButton>
+                            <DxButton data-companion="setup-update" CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled))" Click="UpdateOllamaAsync">@T("Update Ollama (confirmed)")</DxButton>
+                            <DxButton data-companion="setup-inventory" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="RefreshAsync">Refresh Ollama / models</DxButton>
                         }
                         else
                         {
-                            <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="StartProviderAsync">Start (confirmed)</DxButton>
+                            <DxButton data-companion="setup-start" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="StartProviderAsync">Start (confirmed)</DxButton>
                         }
-                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="ConfigureProviderAsync">Register endpoint in LocalGPT</DxButton>
+                        <DxButton data-companion="setup-register" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="ConfigureProviderAsync">Register endpoint in LocalGPT</DxButton>
                     </div>
                 }
             </article>
 
-            <article class="initial-setup-card">
+            <article data-companion="setup-inventory" class="initial-setup-card">
                 <h4>4. Provider models and hardware-fit discoveries</h4>
                 <OperationStatusStrip Busy='@BusyFor("models")' Text='@(BusyFor("models") ? busyText : string.Empty)' Detail='@(BusyFor("models") ? T("Model resolution, pulls, checks, and provider output are visible in the shared operational console below.") : string.Empty)' />
                 <p>Installed models and knowledge-backed provider catalog mappings are always shown. CanIRun.ai adds hardware-fit discoveries when you opt in; it does not gate the provider model list.</p>
@@ -198,14 +199,14 @@
                 }
                 @if (SelectedProvider is not null)
                 {
-                    <label>Model ID
+                    <label data-companion="setup-tag">Model ID
                         <DxTextBox @bind-Text="manualModelId" CssClass="localgpt-editor" NullText="Provider model ID, for example qwen3:4b" />
                     </label>
-                    <DxButton CssClass="localgpt-native-button" Enabled="@(!(busy || string.IsNullOrWhiteSpace(manualModelId)))" Click="InstallManualModelAsync">Download / install model</DxButton>
+                    <DxButton data-companion="setup-pull" CssClass="localgpt-native-button" Enabled="@(!(busy || string.IsNullOrWhiteSpace(manualModelId)))" Click="InstallManualModelAsync">Download / install model</DxButton>
                     <small>The provider model ID is validated as one safe token and installed through the same provider bootstrap service. Use the official provider catalog link to discover additional models even when CanIRun.ai is unavailable.</small>
                     @if (!string.IsNullOrWhiteSpace(SelectedProvider.ModelCatalogUrl))
                     {
-                        <div class="initial-setup-provider-catalog-search">
+                        <div data-companion="setup-search" class="initial-setup-provider-catalog-search">
                             <label>Official provider catalog search
                                 <DxTextBox @bind-Text="providerCatalogQuery" CssClass="localgpt-editor" NullText="Optional search, for example qwen or deepseek" />
                             </label>
@@ -217,7 +218,7 @@
                 }
                 @if (recommendations.Count > 0)
                 {
-                    <div class="initial-setup-provider-catalog-results">
+                    <div data-companion="setup-canrun" class="initial-setup-provider-catalog-results">
                         <h5>@T("CanIRun.ai model") · @recommendations.Count</h5>
                         <DxGrid Data="@recommendations" PageSize="12" ShowSearchBox="true" TextWrapEnabled="true">
                             <Columns>
@@ -237,7 +238,7 @@
                 }
                 else
                 {
-                    <div class="initial-setup-model-list">
+                    <div data-companion="setup-pull" class="initial-setup-model-list">
                         @foreach (var choice in modelChoices)
                         {
                             <div class="initial-setup-model-row" @key="choice.ProviderModelId">
@@ -270,15 +271,15 @@
                                     }
                                     @if (!choice.IsInstalled && choice.CanInstall)
                                     {
-                                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => InstallModelAsync(choice)">@T("Install model")</DxButton>
+                                        <DxButton data-companion="setup-pull" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => InstallModelAsync(choice)">@T("Install model")</DxButton>
                                     }
                                     else if (choice.IsInstalled && choice.CanCheckUpdate)
                                     {
-                                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => CheckUpdateModelAsync(choice)">@T("Check / refresh model")</DxButton>
+                                        <DxButton data-companion="setup-refresh-model" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => CheckUpdateModelAsync(choice)">@T("Check / refresh model")</DxButton>
                                     }
                                     else if (!choice.IsInstalled && choice.IsHardwareRecommended)
                                     {
-                                        <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => ResolveAndInstallModelAsync(choice)">@T("Resolve & install model")</DxButton>
+                                        <DxButton data-companion="setup-pull" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => ResolveAndInstallModelAsync(choice)">@T("Resolve & install model")</DxButton>
                                     }
                                 </div>
                                 @if (!choice.IsInstalled && !choice.CanInstall)
@@ -291,7 +292,7 @@
                 }
                 @if (providerCatalogChoices.Count > 0)
                 {
-                    <div class="initial-setup-provider-catalog-results">
+                    <div data-companion="setup-search" class="initial-setup-provider-catalog-results">
                         <h5>Official provider catalog results</h5>
                         <p>These are provider-owned search results and remain independent from CanIRun.ai hardware-fit discoveries.</p>
                         <div class="initial-setup-model-list">
@@ -321,11 +322,11 @@
                                         }
                                         @if (!choice.IsInstalled && choice.CanInstall)
                                         {
-                                            <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => InstallModelAsync(choice)">@T("Install model")</DxButton>
+                                            <DxButton data-companion="setup-pull" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => InstallModelAsync(choice)">@T("Install model")</DxButton>
                                         }
                                         else if (choice.IsInstalled && choice.CanCheckUpdate)
                                         {
-                                            <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => CheckUpdateModelAsync(choice)">@T("Check / refresh model")</DxButton>
+                                            <DxButton data-companion="setup-refresh-model" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="() => CheckUpdateModelAsync(choice)">@T("Check / refresh model")</DxButton>
                                         }
                                     </div>
                                 </div>
@@ -342,7 +343,7 @@
                 </article>
             }
 
-            <article class="initial-setup-card initial-setup-wide">
+            <article data-companion="setup-team" class="initial-setup-card initial-setup-wide">
                 <h4>5. Hardware-curated benchmark Council</h4>
                 <OperationStatusStrip Busy='@BusyFor("benchmark")' Text='@(BusyFor("benchmark") ? busyText : string.Empty)' Detail='@(BusyFor("benchmark") ? T("Council setup activity is mirrored to the shared operational console below.") : string.Empty)' />
                 <p>Select installed provider-qualified models. Mark the strongest ones as curator models; the saved team binds curator/director/reviewer roles to that stronger pool while benchmark-subject roles can exercise the broader selection.</p>
@@ -359,17 +360,17 @@
                             var preferred = preferredCuratorModels.Contains(model.SelectionKey);
                             <div class="initial-setup-installed-row" @key="model.SelectionKey">
                                 <label class="localgpt-check-row initial-setup-installed-toggle"><DxCheckBox ValidationEnabled="false" Checked="@selected" CheckedChanged="@((bool value) => ToggleModel(model.SelectionKey, value))" CssClass="localgpt-check" /><span>@T("Use")</span></label>
-                                <label class="localgpt-check-row initial-setup-installed-toggle"><DxCheckBox ValidationEnabled="false" Checked="@preferred" CheckedChanged="@((bool value) => TogglePreferredModel(model.SelectionKey, value))" CssClass="localgpt-check" /><span>@T("Curator")</span></label>
+                                <label data-companion="setup-curator" class="localgpt-check-row initial-setup-installed-toggle"><DxCheckBox ValidationEnabled="false" Checked="@preferred" CheckedChanged="@((bool value) => TogglePreferredModel(model.SelectionKey, value))" CssClass="localgpt-check" /><span>@T("Curator")</span></label>
                                 <div class="initial-setup-installed-identity"><strong>@model.DisplayName</strong><code>@model.EndpointLabel</code></div>
                             </div>
                         }
                     </div>
                     <label>Team name<DxTextBox @bind-Text="benchmarkTeamName" CssClass="localgpt-editor" /></label>
-                    <DxButton CssClass="localgpt-native-button" Enabled="@(!busy)" Click="CreateBenchmarkTeamAsync">Create / refresh hardware benchmark team</DxButton>
+                    <DxButton data-companion="setup-team" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="CreateBenchmarkTeamAsync">Create / refresh hardware benchmark team</DxButton>
                 }
             </article>
 
-            <article class="initial-setup-card initial-setup-wide">
+            <article data-companion="setup-log" class="initial-setup-card initial-setup-wide">
                 <h4>Shared setup + ASCII operational console</h4>
                 <p>Provider commands, setup activity, bounded application events, and the same ASCII command feed are merged here while work is running.</p>
                 <OperationalActivityFeed LocalText="@statusText" CssClass="initial-setup-console" Rows="14" MaxConsoleLines="180" />
@@ -387,6 +388,13 @@
 
 
 @code {
+    /// <summary>Show the next step only after a successful install and inventory refresh.</summary>
+    private async Task RefreshAfterModelInstallAsync()
+    {
+        await RefreshAsync().ConfigureAwait(false);
+        await InvokeAsync(() => CompanionNotifier.ShowAsync(CompanionEvent.ModelInstalled).AsTask());
+    }
+
     /// <summary>Results retained by the Install route when changing between its vertically tabbed workbench sections.</summary>
     /// <value>The last successful, explicitly opted-in CanIRun.ai lookup for this Install page instance.</value>
     [Parameter] public IReadOnlyList<CanIRunModelRecommendation> CachedRecommendations { get; set; } = [];
@@ -977,6 +985,7 @@
             var endpoint = await Providers.ConfigureEndpointAsync(selectedProviderKey, true).ConfigureAwait(false);
             await RefreshAsync().ConfigureAwait(false);
             await SetStatusAsync(TF("Ollama guided setup completed. Runtime is running and {0} is registered in LocalGPT.", endpoint)).ConfigureAwait(false);
+            await InvokeAsync(() => CompanionNotifier.ShowAsync(CompanionEvent.OllamaReady).AsTask());
         }
         catch (Exception exception)
         {
@@ -1319,7 +1328,7 @@
                 return;
             await SetStatusAsync(TF("Model installation: {0}.", T(result.Status))).ConfigureAwait(false);
             if (result.Succeeded)
-                await RefreshAsync().ConfigureAwait(false);
+                await RefreshAfterModelInstallAsync().ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -1388,7 +1397,7 @@
             if (await HandleOllamaUpdateRequirementAsync(result).ConfigureAwait(false))
                 return;
             if (result.Succeeded)
-                await RefreshAsync().ConfigureAwait(false);
+                await RefreshAfterModelInstallAsync().ConfigureAwait(false);
             await SetStatusAsync(TF("Provider-matched model installation: {0}.", T(result.Status))).ConfigureAwait(false);
         }
         catch (Exception exception)
@@ -1461,7 +1470,7 @@
                 choice.IsInstalled = true;
                 choice.IsProviderInventory = true;
                 choice.CanCheckUpdate = IsSelectedOllama;
-                await RefreshAsync().ConfigureAwait(false);
+                await RefreshAfterModelInstallAsync().ConfigureAwait(false);
             }
             await SetStatusAsync(TF("Model installation: {0}.", T(result.Status))).ConfigureAwait(false);
         }
@@ -1526,6 +1535,7 @@
                 UserConfirmed = true
             }).ConfigureAwait(false);
             await SetStatusAsync(TF("Council team '{0}' is ready in Council Teams.", saved.DisplayName)).ConfigureAwait(false);
+            await InvokeAsync(() => CompanionNotifier.ShowAsync(CompanionEvent.BenchmarkTeamReady).AsTask());
         }
         catch (Exception exception) { Logger.LogError(exception, "Creating initial benchmark team from setup panel failed."); await SetStatusAsync(T("Benchmark team could not be created. Review LocalGPT logs.")).ConfigureAwait(false); }
         finally { await SetBusyAsync(false).ConfigureAwait(false); }

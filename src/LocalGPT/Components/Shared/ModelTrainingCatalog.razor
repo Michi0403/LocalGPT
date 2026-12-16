@@ -6,11 +6,11 @@
 @inject IComponentActivityService ComponentActivity
 @implements IDisposable
 
-<details>
+<details data-companion="setup-train">
     <summary>Train a served model</summary>
     <div class="toolchain-actions">
-        <DxButton Text="Refresh training catalog" Enabled="@(!busy)" Click="@RefreshAsync" />
-        <a href="/dx-functions">Prepare a DX training dataset</a>
+        <DxButton data-companion="setup-inventory" Text="Refresh training catalog" Enabled="@(!busy)" Click="@RefreshAsync" />
+        <a data-companion="dx-functions" href="/dx-functions">Prepare a DX training dataset</a>
     </div>
     <p role="status">@status</p>
     @if (catalog.Count > 0)
@@ -25,12 +25,12 @@
         </DxGrid>
         <DxFormLayout>
             <DxFormLayoutItem Caption="Served model" ColSpanMd="12">
-                <DxComboBox Data="@routes" @bind-Value="selectedRoute" TextFieldName="@nameof(TrainingOption.Label)"
+                <DxComboBox data-companion="setup-train" Data="@routes" @bind-Value="selectedRoute" TextFieldName="@nameof(TrainingOption.Label)"
                             ValueFieldName="@nameof(TrainingOption.Id)" Enabled="@(!busy)"
                             ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" NullText="Optional served route" />
             </DxFormLayoutItem>
             <DxFormLayoutItem Caption="Original checkpoint" ColSpanMd="12">
-                <DxComboBox Data="@checkpoints" @bind-Value="selectedCheckpoint" TextFieldName="@nameof(TrainingOption.Label)"
+                <DxComboBox data-companion="setup-checkpoint" Data="@checkpoints" @bind-Value="selectedCheckpoint" TextFieldName="@nameof(TrainingOption.Label)"
                             ValueFieldName="@nameof(TrainingOption.Id)" Enabled="@(!busy)"
                             ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" NullText="Choose a registered checkpoint" />
                 @if (catalog.FirstOrDefault(item => item.SelectionKey is not null && item.SelectionKey == selectedRoute) is { } route)
@@ -42,15 +42,15 @@
             @if (SelectedRoute?.AcceptsOllamaManifest == true)
             {
                 <DxFormLayoutItem Caption="Ollama manifest path" ColSpanMd="12">
-                    <DxTextBox @bind-Text="ollamaManifest" ReadOnly="@busy" />
+                    <DxTextBox data-companion="setup-manifest" @bind-Text="ollamaManifest" ReadOnly="@busy" />
                     <p class="field-help">For an Ollama route, you can use its model-store manifest on the training host instead of selecting an original checkpoint.</p>
                 </DxFormLayoutItem>
             }
             <DxFormLayoutItem Caption="Prepared job folder" ColSpanMd="12">
-                <DxTextBox @bind-Text="jobFolder" ReadOnly="@busy" />
+                <DxTextBox data-companion="setup-job" @bind-Text="jobFolder" ReadOnly="@busy" />
             </DxFormLayoutItem>
             <DxFormLayoutItem ColSpanMd="12">
-                <DxButton Text="Request training approval" Enabled="@CanRequestTraining"
+                <DxButton data-companion="setup-request" Text="Request training approval" Enabled="@CanRequestTraining"
                           Click="@RequestTrainingAsync" />
             </DxFormLayoutItem>
         </DxFormLayout>

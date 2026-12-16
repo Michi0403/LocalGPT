@@ -10,6 +10,30 @@ Razor components present state and call services. They do not own provider proto
 
 Component lifecycle callbacks are not the domain process: `OnInitializedAsync` may run in separate prerender and interactive instances, whereas `OnAfterRenderAsync` requires an interactive renderer. Live event subscriptions and browser-dependent activation belong to the interactive instance; durable Council and database work belongs to application services. The reviewed runtime states, class responsibilities, and UML sequence diagrams are documented in [Reactive lifecycle and process equivalence](reactive-lifecycle-and-process-equivalence.md).
 
+## Companion events
+
+`MainLayout` renders one `TacoCompanion` outside the interactive page and menu islands. The drawer and the bubble share `TacoPortrait`. The paw sits in `ThemeSwitcher`, so the browser restores its state when the menu attaches. No additional Blazor circuit is needed.
+
+An interactive component can inject `ICompanionNotifier` and call `await CompanionNotifier.ShowAsync(CompanionEvent.ProviderConnected, cancellationToken: cancellationToken)` on its renderer. The scoped notifier sends only two enum names to the current browser. A disconnected browser leaves the provider result intact. Background hints yield to help the user is already reading.
+
+For a specific reaction use `await CompanionNotifier.ShowAsync(CompanionEvent.Scratch, CompanionAnger.Annoyed)`. Mild, Annoyed and Furious choose one, two or three taps. The default, Automatic, varies the number locally. A longer pull makes another tap more likely. Greeting and connection events ignore anger.
+
+| Event | Visible reaction | Explanation |
+| --- | --- | --- |
+| `Greeting` | Wave | `home/welcome` |
+| `ProviderConnected` | Nod | `install/connected` |
+| `Scratch` | Toss and catch the pool noodle | The scratched component or the current page |
+| `OllamaReady` | Nod | Check the provider inventory after guided setup |
+| `ModelInstalled` | Nod | Verify the model in Chat |
+| `BenchmarkTeamReady` | Nod | Review roles before running a benchmark |
+| `BenchmarkCompleted` | Nod | Check the evidence and try a fresh example |
+
+For a new event, add its enum member, a default explanation in `CompanionDefaults` and a presentation case in `localgpt-companion.js`. Keep audio behind a user gesture and preserve the text when motion is reduced. The database supplies editable plain text through `ICompanionService`. A future local model can implement the same catalog contract without reading a user's chat or changing the rendering boundary.
+
+The built-in Chat and setup catalogs separate component IDs, short answers and guide section IDs. Future training examples can pair the reviewed, shipped IDs and answers. Treat local edits as private. Keep links on the browser’s approved list, preserve the built-in fallback, and leave all actions and approvals with the host application.
+
+Run `dotnet run --project tests/OneWireInteraction -- --companion` to test upgrades and event delivery in a disposable profile. Use `build/Assert-Companion.ps1` with the port of a separate LocalGPT test instance to exercise the browser.
+
 ## Component contract
 
 Maintained components use explicit injected dependencies for logging, notification, and bounded activity reporting. Long operations support cancellation and show progress. Dialogs have one internal scroll owner and remain usable at ordinary browser zoom.

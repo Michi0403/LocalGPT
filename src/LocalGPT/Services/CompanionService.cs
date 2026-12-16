@@ -15,8 +15,9 @@ public sealed class CompanionService(IDbContextFactory<LocalGptMemoryDbContext> 
         {
             await using var db = await database.CreateDbContextAsync(cancellationToken);
             var keys = defaults.Select(e => e.Component).Distinct().ToArray();
+            var reactions = defaults.Select(e => e.Reaction).Distinct().ToArray();
             var rows = await db.CompanionExplanations.AsNoTracking()
-                .Where(e => keys.Contains(e.Component) && (e.Reaction == "help" || e.Reaction == "welcome") &&
+                .Where(e => keys.Contains(e.Component) && reactions.Contains(e.Reaction) &&
                     e.Title.Length <= 80 && e.Message.Length <= 480 && e.Guide.Length <= 64)
                 .ToDictionaryAsync(e => (e.Component, e.Reaction), cancellationToken);
             return defaults.Select(item => rows.TryGetValue((item.Component, item.Reaction), out var saved) &&

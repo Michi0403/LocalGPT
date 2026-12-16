@@ -69,21 +69,21 @@
     {
         <ToastWrapper Name="@toastName" />
         <div class="chat-primary-actions" data-testid="chat-primary-actions">
-            <DxButton Text="Start new chat"
+            <DxButton data-companion="chat-new-chat" Text="Start new chat"
                       CssClass="chat-new-session-button localgpt-rounded-action localgpt-action-primary"
                       RenderStyle="ButtonRenderStyle.Primary"
                       RenderStyleMode="ButtonRenderStyleMode.Contained"
                       IconCssClass="oi oi-plus"
                       Enabled="@chatRuntimeStarted"
                       Click="ClearHistoryAsync" />
-            <DxButton Text="@AsciiTerminalButtonText"
+            <DxButton data-companion="chat-ascii" Text="@AsciiTerminalButtonText"
                       CssClass="@AsciiTerminalButtonCssClass"
                       RenderStyle="@AsciiTerminalButtonRenderStyle"
                       RenderStyleMode="@(IsAsciiGameHintAvailable ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline)"
                       IconCssClass="oi oi-monitor"
                       Title="@AsciiTerminalButtonTitle"
                       Click="ToggleGameConsoleAsync" />
-            <DxButton Text="@(Localization.GetText(AsciiFunModeEnabled ? "Contextual ASCII fun: ON" : "Contextual ASCII fun: OFF"))"
+            <DxButton data-companion="chat-fun" Text="@(Localization.GetText(AsciiFunModeEnabled ? "Contextual ASCII fun: ON" : "Contextual ASCII fun: OFF"))"
                       CssClass="@AsciiFunButtonCssClass"
                       RenderStyle="@(AsciiFunModeEnabled ? ButtonRenderStyle.Primary : ButtonRenderStyle.Secondary)"
                       RenderStyleMode="@(AsciiFunModeEnabled ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline)"
@@ -91,7 +91,7 @@
                       Click="ToggleAsciiFunModeAsync" />
         </div>
         <UploadProcessingAdvisor ChatRequested="SubmitUploadRecommendationToChatAsync" CouncilRequested="SubmitUploadRecommendationToCouncilAsync" />
-        <details class="chat-configuration-ribbon" data-testid="chat-configuration-ribbon">
+        <details data-companion="chat-configuration" class="chat-configuration-ribbon" data-testid="chat-configuration-ribbon">
             <summary title="Open provider, council, memory, project and architecture controls without taking space from the conversation." @onclick="OnChatConfigurationSummaryClickedAsync">
                 <span>Chat configuration</span>
                 <small>@(ChatClientProvider.SelectedSession?.Name ?? "No provider") · @CouncilEditorModelNames.Count council model@(CouncilEditorModelNames.Count == 1 ? string.Empty : "s")</small>
@@ -106,15 +106,15 @@
                         <ConfigurationWorkbenchPanel SectionKey="provider" ActiveKey="@ActiveChatConfigurationSection" AriaLabel="AI provider configuration">
         <nav class="chat-session-toolbar chat-navigation-actions" data-testid="chat-session-actions" aria-label="Chat actions">
             <strong>Chat actions</strong>
-            <details class="chat-actions-menu">
+            <details data-companion="chat-actions" class="chat-actions-menu">
                 <summary class="btn btn-outline-secondary"><span class="oi oi-menu" aria-hidden="true"></span> Open actions</summary>
                 <div class="chat-actions-menu-items" role="menu">
-                    <a role="menuitem" href="/install" data-enhance-nav="false"><span class="oi oi-cog" aria-hidden="true"></span> Provider setup</a>
-                    <DxButton role="menuitem" Enabled="@(!isModelRefreshBusy)" Click="RefreshOllamaModelsAsync"><span class="oi oi-reload" aria-hidden="true"></span> Refresh provider models</DxButton>
-                    <a role="menuitem" href="/onewire-security" data-enhance-nav="false"><span class="oi oi-lock-locked" aria-hidden="true"></span> 1-Wire Security</a>
-                    <a role="menuitem" href="/council-teams" data-enhance-nav="false"><span class="oi oi-people" aria-hidden="true"></span> Council Teams</a>
-                    <a role="menuitem" href="/test-lab#remote-knowledge" data-enhance-nav="false"><span class="oi oi-cloud-download" aria-hidden="true"></span> Import knowledge</a>
-                    <a role="menuitem" href="/database" data-enhance-nav="false"><span class="oi oi-spreadsheet" aria-hidden="true"></span> Clean up data</a>
+                    <a data-companion="install" role="menuitem" href="/install" data-enhance-nav="false"><span class="oi oi-cog" aria-hidden="true"></span> Provider setup</a>
+                    <DxButton data-companion="chat-refresh" role="menuitem" Enabled="@(!isModelRefreshBusy)" Click="RefreshOllamaModelsAsync"><span class="oi oi-reload" aria-hidden="true"></span> Refresh provider models</DxButton>
+                    <a data-companion="onewire-security" role="menuitem" href="/onewire-security" data-enhance-nav="false"><span class="oi oi-lock-locked" aria-hidden="true"></span> 1-Wire Security</a>
+                    <a data-companion="council-teams" role="menuitem" href="/council-teams" data-enhance-nav="false"><span class="oi oi-people" aria-hidden="true"></span> Council Teams</a>
+                    <a data-companion="knowledge" role="menuitem" href="/test-lab#remote-knowledge" data-enhance-nav="false"><span class="oi oi-cloud-download" aria-hidden="true"></span> Import knowledge</a>
+                    <a data-companion="sql" role="menuitem" href="/database" data-enhance-nav="false"><span class="oi oi-spreadsheet" aria-hidden="true"></span> Clean up data</a>
                 </div>
             </details>
             @if (isModelRefreshBusy)
@@ -123,10 +123,10 @@
             }
         </nav>
 
-        <div id="chat-provider-controls" data-testid="chat-top-controls">
+        <div data-companion="chat-provider" id="chat-provider-controls" data-testid="chat-top-controls">
             <DxFormLayout CssClass="chat-provider-row">
                 <DxFormLayoutItem Caption="AI provider" ColSpanMd="5">
-                    <div class="chat-provider-selector" title="Choose the local or cloud model for the next response.">
+                    <div data-companion="chat-provider" class="chat-provider-selector" title="Choose the local or cloud model for the next response.">
                         <DxComboBox Data="@ProviderSessionOptions"
                                     Value="@SelectedProviderSessionName"
                                     ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
@@ -138,19 +138,19 @@
                     </div>
                 </DxFormLayoutItem>
                 <DxFormLayoutItem ColSpanMd="3">
-                    <div class="inline-dx-check" title="Keeps the current chat visible when switching to another configured AI.">
+                    <div data-companion="chat-reuse" class="inline-dx-check" title="Keeps the current chat visible when switching to another configured AI.">
                         <DxCheckBox @bind-Checked="ReuseContextWhenSwitching" />
                         <span>Reuse context when switching AI</span>
                     </div>
                 </DxFormLayoutItem>
                 <DxFormLayoutItem ColSpanMd="2">
-                    <div class="inline-dx-check" title="Loads the most recent saved memory thread automatically when the Chat page opens. Leave off for a clean local-model context.">
+                    <div data-companion="chat-autoload" class="inline-dx-check" title="Loads the most recent saved memory thread automatically when the Chat page opens. Leave off for a clean local-model context.">
                         <DxCheckBox @bind-Checked="AutoLoadLatestConversation" />
                         <span>Auto-load latest memory</span>
                     </div>
                 </DxFormLayoutItem>
                 <DxFormLayoutItem ColSpanMd="2">
-                    <div class="inline-dx-check" title="When the ASCII terminal is open, models may occasionally add small contextual ASCII pictures or bounded frame sequences. Real interactive games continue through LocalGPT's Council game runtime.">
+                    <div data-companion="chat-fun" class="inline-dx-check" title="When the ASCII terminal is open, models may occasionally add small contextual ASCII pictures or bounded frame sequences. Real interactive games continue through LocalGPT's Council game runtime.">
                         <DxCheckBox @bind-Checked="AsciiFunModeEnabled" />
                         <span>ASCII fun mode (contextual)</span>
                     </div>
@@ -161,7 +161,7 @@
         @if (ModelsList.Any(session => !session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase)))
         {
             var selectedProviderModels = SelectedCouncilProviderModels;
-            <details class="chat-individual-model-controls" data-testid="chat-individual-model-controls">
+            <details data-companion="chat-details" class="chat-individual-model-controls" data-testid="chat-individual-model-controls">
                 <summary>Individual model properties and benchmarking</summary>
                 <p class="memory-status">Each model stays bound to its provider and endpoint, even when another provider exposes the same model name.</p>
                 <div class="chat-model-session-grid">
@@ -184,13 +184,13 @@
 
                         <ConfigurationWorkbenchPanel SectionKey="council" ActiveKey="@ActiveChatConfigurationSection" AriaLabel="AI Council configuration">
         @{ var selectedCouncilModels = SelectedCouncilProviderModels; }
-        <details id="localgpt-council-controls" class="council-command-center" data-testid="council-command-center" open>
+        <details data-companion="chat-council" id="localgpt-council-controls" class="council-command-center" data-testid="council-command-center" open>
             <summary title="Open model, hardware, team and artifact settings for AI Council runs.">
                 <span>AI Council controls</span>
                 <small>@CouncilEditorModelNames.Count model@(CouncilEditorModelNames.Count == 1 ? string.Empty : "s") · @CouncilEditorResourceLoadPercent% power · @CouncilEditorMaxContextTokens.ToString("N0") context</small>
             </summary>
         <div class="model-toolbar" aria-label="DXAiChat model and council controls" data-testid="chat-model-toolbar">
-            <label class="ollama-mode-setting" title="Controls Ollama's num_gpu option for DXAiChat and AI Council. Auto GPU lets Ollama use your GPU; Safe CPU forces num_gpu=0; Limited GPU uses a partial GPU-layer cap.">
+            <label data-companion="chat-gpu" class="ollama-mode-setting" title="Controls Ollama's num_gpu option for DXAiChat and AI Council. Auto GPU lets Ollama use your GPU; Safe CPU forces num_gpu=0; Limited GPU uses a partial GPU-layer cap.">
                 <span>Ollama acceleration</span>
                 <DxComboBox Data="@OllamaAccelerationOptions"
                             Value="@OllamaAccelerationMode"
@@ -200,41 +200,41 @@
             </label>
             @if (OllamaAccelerationMode == Catalog.OllamaModeLimitedGpu)
             {
-                <BoundedNumberEditor Label="GPU layers"
+                <BoundedNumberEditor CompanionKey="chat-layers" Label="GPU layers"
                                      HelpText="Ollama num_gpu layer cap used by Limited GPU mode."
                                      Min="1" Max="99"
                                      Value="@LimitedGpuLayers"
                                      ValueChanged="OnLimitedGpuLayersChanged" />
             }
-            <label class="inline-dx-check" title="Ask the selected Council team to prepare downloadable files for implementation requests. Builds can require a separate review.">
+            <label data-companion="chat-artifacts" class="inline-dx-check" title="Ask the selected Council team to prepare downloadable files for implementation requests. Builds can require a separate review.">
                 <DxCheckBox @bind-Checked="GenerateCouncilArtifacts" />
                 <span>Council downloadable artifacts</span>
             </label>
-            <label class="inline-dx-check" title="Adds saved chat memory, logs, and local project guidance to AI Council prompts. Turn off for small frontend smoke tests or narrow reviews.">
+            <label data-companion="chat-include-memory" class="inline-dx-check" title="Adds saved chat memory, logs, and local project guidance to AI Council prompts. Turn off for small frontend smoke tests or narrow reviews.">
                 <DxCheckBox @bind-Checked="IncludeCouncilMemory" />
                 <span>Council uses memory</span>
             </label>
-            <BoundedNumberEditor Label="Council answer tokens"
+            <BoundedNumberEditor CompanionKey="chat-output" Label="Council answer tokens"
                                  HelpText="Maximum answer tokens for the DXAiChat AI Council session."
                                  Min="@Catalog.MinCouncilOutputTokens" Max="@Catalog.MaxCouncilOutputTokens" Step="1024"
                                  Value="@CouncilEditorMaxOutputTokens"
                                  ValueChanged="OnCouncilMaxOutputTokensChangedAsync" />
-            <BoundedNumberEditor Label="Council context tokens"
+            <BoundedNumberEditor CompanionKey="chat-context" Label="Council context tokens"
                                  HelpText="Maximum context window requested for Council and detected model sessions."
                                  Min="@Catalog.MinCouncilContextTokens" Max="@Catalog.MaxCouncilContextTokens" Step="2048"
                                  Value="@CouncilEditorMaxContextTokens"
                                  ValueChanged="OnCouncilMaxContextTokensChangedAsync" />
-            <BoundedNumberEditor Label="Peer review rounds"
+            <BoundedNumberEditor CompanionKey="chat-review-rounds" Label="Peer review rounds"
                                  HelpText="Number of peer critique/refinement rounds after the initial proposal."
                                  Min="0" Max="3"
                                  Value="@CouncilCritiqueRounds"
                                  ValueChanged="OnCouncilCritiqueRoundsChanged" />
-            <BoundedNumberEditor Label="Hardware load"
+            <BoundedNumberEditor CompanionKey="chat-load" Label="Hardware load"
                                  HelpText="Sets the session position between every selected model's own minimum and maximum CPU/GPU road values. 30% means min + 30% of that model's configured range."
                                  Min="0" Max="100" Step="5" Suffix="%"
                                  Value="@CouncilEditorResourceLoadPercent"
                                  ValueChanged="OnCouncilResourceLoadChanged" />
-            <label class="council-scheduling-setting" title="Choose the simple scheduling policy. Host-balanced keeps each AI host single-flight while allowing different machines to work in parallel. Hardware-road parallel additionally uses the configured CPU/GPU lanes within a host.">
+            <label data-companion="chat-balance" class="council-scheduling-setting" title="Choose the simple scheduling policy. Host-balanced keeps each AI host single-flight while allowing different machines to work in parallel. Hardware-road parallel additionally uses the configured CPU/GPU lanes within a host.">
                 <span>Load balancing</span>
                 <DxComboBox Data="@CouncilSchedulingOptions"
                             Value="@CouncilEditorSchedulingMode"
@@ -243,12 +243,12 @@
                             ValueChanged="@((string value) => OnCouncilSchedulingModeChanged(new ChangeEventArgs { Value = value }))" />
                 <small>@CouncilSchedulingSummary</small>
             </label>
-            <BoundedNumberEditor Label="Parallel models per AI host"
+            <BoundedNumberEditor CompanionKey="chat-parallel" Label="Parallel models per AI host"
                                  HelpText="Global per-host request ceiling used by hardware-road parallel scheduling. Per-model lane concurrency below can further constrain individual roads."
                                  Min="1" Max="64"
                                  Value="@CouncilEditorMaxParallelModels"
                                  ValueChanged="OnCouncilMaxParallelModelsChangedAsync" />
-            <BoundedNumberEditor Label="Model response timeout (seconds)"
+            <BoundedNumberEditor CompanionKey="chat-timeout" Label="Model response timeout (seconds)"
                                  HelpText="Maximum provider time for one Council member attempt before LocalGPT records a timeout and may perform its one bounded recovery attempt."
                                  Min="30" Max="1800" Step="30"
                                  Value="@CouncilEditorModelTimeoutSeconds"
@@ -263,10 +263,10 @@
                                             BenchmarkApplied="OnChatBenchmarkCouncilAppliedAsync"
                                             PerformancePresetSaved="OnBenchmarkPerformancePresetSavedAsync"
                                             BenchmarkStarted="OnBenchmarkStartedAsync" />
-        <DxButton Text="Refresh provider models" Enabled="@(!isModelRefreshBusy)" Click="RefreshOllamaModelsAsync" />
+        <DxButton data-companion="chat-refresh" Text="Refresh provider models" Enabled="@(!isModelRefreshBusy)" Click="RefreshOllamaModelsAsync" />
         @if (OllamaCandidates.Count > 0 || UnavailableCouncilSelections.Count > 0)
         {
-            <div class="council-picker" aria-label="DXAiChat council model picker">
+            <div data-companion="chat-models" class="council-picker" aria-label="DXAiChat council model picker">
                 <div>
                     <strong>DXAiChat Council Members</strong>
                     <span class="memory-status" aria-live="polite">@SelectedCouncilModelNames.Count selected for the next run</span>
@@ -277,13 +277,13 @@
                     <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext002">
-        <div class="council-unavailable-routes" role="alert" aria-live="polite" data-testid="council-unavailable-routes">
+        <div data-companion="chat-missing" class="council-unavailable-routes" role="alert" aria-live="polite" data-testid="council-unavailable-routes">
                         <header>
                             <div>
                                 <strong>@L("Chat.Council.UnavailableRoutes.Title", "Unavailable selected Council routes")</strong>
                                 <small>@L("Chat.Council.UnavailableRoutes.Help", "These exact provider/host/model routes remain selected but are not currently configured or discoverable. LocalGPT will not substitute a same-name model from another host.")</small>
                             </div>
-                            <DxButton CssClass="btn btn-sm btn-outline-danger" Click="RemoveAllUnavailableCouncilSelections">@L("Chat.Council.UnavailableRoutes.RemoveAll", "Remove all unavailable")</DxButton>
+                            <DxButton data-companion="chat-missing" CssClass="btn btn-sm btn-outline-danger" Click="RemoveAllUnavailableCouncilSelections">@L("Chat.Council.UnavailableRoutes.RemoveAll", "Remove all unavailable")</DxButton>
                         </header>
                         <div class="council-unavailable-route-list">
                             @foreach (var selectionKey in UnavailableCouncilSelections)
@@ -293,7 +293,7 @@
                                         <strong>@L("Chat.Council.UnavailableRoutes.Unreachable", "Unavailable")</strong>
                                         <code>@selectionKey</code>
                                     </div>
-                                    <DxButton CssClass="btn btn-sm btn-outline-danger" Click="() => RemoveUnavailableCouncilSelection(selectionKey)">@L("Common.Remove", "Remove")</DxButton>
+                                    <DxButton data-companion="chat-missing" CssClass="btn btn-sm btn-outline-danger" Click="() => RemoveUnavailableCouncilSelection(selectionKey)">@L("Common.Remove", "Remove")</DxButton>
                                 </article>
                             }
                         </div>
@@ -315,8 +315,8 @@
                                     <small>@host.EndpointLabel · @host.Models.Count model@(host.Models.Count == 1 ? string.Empty : "s")</small>
                                 </div>
                                 <div class="council-host-actions">
-                                    <DxButton CssClass="btn btn-sm btn-outline-secondary" Click="() => SetCouncilHostSelection(host, true)">Select host</DxButton>
-                                    <DxButton CssClass="btn btn-sm btn-outline-secondary" Click="() => SetCouncilHostSelection(host, false)">Clear host</DxButton>
+                                    <DxButton data-companion="chat-select-host" CssClass="btn btn-sm btn-outline-secondary" Click="() => SetCouncilHostSelection(host, true)">Select host</DxButton>
+                                    <DxButton data-companion="chat-clear-host" CssClass="btn btn-sm btn-outline-secondary" Click="() => SetCouncilHostSelection(host, false)">Clear host</DxButton>
                                 </div>
                             </header>
                             <div class="council-member-list provider-model-list">
@@ -339,7 +339,7 @@
                 </div>
             </div>
         }
-        <details class="council-road-details" data-testid="council-hardware-road-editor">
+        <details data-companion="chat-roads" class="council-road-details" data-testid="council-hardware-road-editor">
             <summary>Hardware spooler and per-model CPU/GPU roads</summary>
             @if (EditingRunningCouncilConfiguration)
             {
@@ -348,8 +348,8 @@
                     Each model reads the newest revision immediately before its next provider request starts. Other runs and saved presets remain unchanged.
                 </p>
             }
-            <div class="hardware-performance-preset-toolbar" aria-label="Hardware performance presets" data-testid="hardware-performance-presets">
-                <label title="Apply benchmarked token ranges and hardware roads to matching selected provider/model identities without changing Council membership.">
+            <div data-companion="chat-performance" class="hardware-performance-preset-toolbar" aria-label="Hardware performance presets" data-testid="hardware-performance-presets">
+                <label data-companion="chat-performance" title="Apply benchmarked token ranges and hardware roads to matching selected provider/model identities without changing Council membership.">
                     <span>@L("Chat.HardwarePerformancePreset.Label", "Performance preset")</span>
                     <DxComboBox Data="@HardwarePerformancePresetOptions"
                                 Value="@SelectedHardwarePerformancePresetValue"
@@ -358,14 +358,14 @@
                                 ValueChanged="@((string value) => OnHardwarePerformancePresetChangedAsync(new ChangeEventArgs { Value = value }))"
                                 Enabled="@(!isHardwarePerformancePresetBusy)" />
                 </label>
-                <label title="Save the currently visible per-model roads and token ranges as a reusable hardware performance profile.">
+                <label data-companion="chat-save-performance" title="Save the currently visible per-model roads and token ranges as a reusable hardware performance profile.">
                     <span>@L("Chat.HardwarePerformancePreset.Name", "Performance preset name")</span>
                     <DxTextBox @bind-Text="HardwarePerformancePresetName" CssClass="localgpt-editor" MaxLength="160" NullText="My benchmark profile" />
                 </label>
                 <div class="hardware-performance-preset-actions">
-                    <DxButton CssClass="btn btn-outline-secondary" Enabled="@(!(isHardwarePerformancePresetBusy || CouncilEditorRoutes.Count == 0 || string.IsNullOrWhiteSpace(HardwarePerformancePresetName)))" Click="SaveHardwarePerformancePresetAsync">@L("Chat.HardwarePerformancePreset.Save", "Save current")</DxButton>
-                    <DxButton CssClass="btn btn-outline-danger" Enabled="@(!(isHardwarePerformancePresetBusy || SelectedHardwarePerformancePreset is null))" Click="DeleteHardwarePerformancePresetAsync">@L("Chat.HardwarePerformancePreset.Delete", "Delete preset")</DxButton>
-                    <DxButton CssClass="btn btn-outline-secondary" Enabled="@(!isHardwarePerformancePresetBusy)" Click="RefreshHardwarePerformancePresetsAsync">@L("Common.Refresh", "Refresh")</DxButton>
+                    <DxButton data-companion="chat-save-performance" CssClass="btn btn-outline-secondary" Enabled="@(!(isHardwarePerformancePresetBusy || CouncilEditorRoutes.Count == 0 || string.IsNullOrWhiteSpace(HardwarePerformancePresetName)))" Click="SaveHardwarePerformancePresetAsync">@L("Chat.HardwarePerformancePreset.Save", "Save current")</DxButton>
+                    <DxButton data-companion="chat-delete-performance" CssClass="btn btn-outline-danger" Enabled="@(!(isHardwarePerformancePresetBusy || SelectedHardwarePerformancePreset is null))" Click="DeleteHardwarePerformancePresetAsync">@L("Chat.HardwarePerformancePreset.Delete", "Delete preset")</DxButton>
+                    <DxButton data-companion="chat-refresh-performance" CssClass="btn btn-outline-secondary" Enabled="@(!isHardwarePerformancePresetBusy)" Click="RefreshHardwarePerformancePresetsAsync">@L("Common.Refresh", "Refresh")</DxButton>
                 </div>
                 <small class="memory-status">@L("Chat.HardwarePerformancePreset.Help", "Benchmark runs add profiles here automatically. Selecting one applies only matching provider/endpoint/model roads; selected Council members stay unchanged.")</small>
             </div>
@@ -374,8 +374,8 @@
                                        ResourceLoadPercent="CouncilEditorResourceLoadPercent"
                                        Changed="OnHardwareRoadsChanged" />
         </details>
-        <div class="model-toolbar council-preset-toolbar" aria-label="AI Council model presets" data-testid="council-model-presets">
-            <label title="Load a database-backed preset for council model selection and runtime limits.">
+        <div data-companion="chat-preset" class="model-toolbar council-preset-toolbar" aria-label="AI Council model presets" data-testid="council-model-presets">
+            <label data-companion="chat-preset" title="Load a database-backed preset for council model selection and runtime limits.">
                 <span>Model preset</span>
                 <DxComboBox Data="@ModelPresetOptions"
                             Value="@SelectedModelPresetValue"
@@ -383,26 +383,26 @@
                             TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                             ValueChanged="@((string value) => OnModelPresetChangedAsync(new ChangeEventArgs { Value = value }))" />
             </label>
-            <label title="Saving updates an existing preset with the same name instead of creating duplicates.">
+            <label data-companion="chat-save-preset" title="Saving updates an existing preset with the same name instead of creating duplicates.">
                 <span>Preset name</span>
                 <DxTextBox @bind-Text="ModelPresetName" BindValueMode="BindValueMode.OnInput" CssClass="localgpt-editor" MaxLength="160" NullText="My council team" />
             </label>
-            <label class="inline-dx-check" title="Creates a database-first project/revision for each explicit AI Council run when no project is selected.">
+            <label data-companion="chat-project-run" class="inline-dx-check" title="Creates a database-first project/revision for each explicit AI Council run when no project is selected.">
                 <DxCheckBox @bind-Checked="CreateProjectPerCouncilRun" />
                 <span>New project per council run</span>
             </label>
             <details class="component-actions-menu">
                 <summary class="btn btn-outline-secondary">Preset actions</summary>
                 <div class="component-actions-menu-items" role="menu">
-                    <DxButton role="menuitem" Enabled="@(!(isModelPresetBusy || SelectedCouncilModelNames.Count == 0 || string.IsNullOrWhiteSpace(ModelPresetName)))"
+                    <DxButton data-companion="chat-save-preset" role="menuitem" Enabled="@(!(isModelPresetBusy || SelectedCouncilModelNames.Count == 0 || string.IsNullOrWhiteSpace(ModelPresetName)))"
                             Click="SaveModelPresetAsync">Save preset</DxButton>
-                    <DxButton role="menuitem" Enabled="@(!(isModelPresetBusy || SelectedModelPreset is null))"
+                    <DxButton data-companion="chat-archive-preset" role="menuitem" Enabled="@(!(isModelPresetBusy || SelectedModelPreset is null))"
                             Click="ArchiveModelPresetAsync">Archive preset</DxButton>
                 </div>
             </details>
         </div>
-        <div class="memory-toolbar council-team-toolbar" aria-label="AI Council team and heartbeat configuration" data-testid="council-team-picker">
-            <label title="Selects the database-backed roles, prompts and heartbeat workflow for the next AI Council run.">
+        <div data-companion="chat-team" class="memory-toolbar council-team-toolbar" aria-label="AI Council team and heartbeat configuration" data-testid="council-team-picker">
+            <label data-companion="chat-team" title="Selects the database-backed roles, prompts and heartbeat workflow for the next AI Council run.">
                 <span>Council team</span>
                 <DxComboBox Data="@CouncilTeamOptions"
                             Value="@CouncilTeamSelection"
@@ -410,20 +410,20 @@
                             TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                             ValueChanged="@((string value) => OnCouncilTeamChanged(new ChangeEventArgs { Value = value }))" />
             </label>
-            <label title="Run Keyaccount Manager for User completion review for every Council step, regardless of team.">
+            <label data-companion="chat-goal-review" title="Run Keyaccount Manager for User completion review for every Council step, regardless of team.">
                 <DxCheckBox @bind-Checked="KeyaccountReviewEnabled" />
                 <span>Keyaccount Manager: check full user goal</span>
             </label>
-            <label title="Keyaccount Manager for User reviews each Council result against the original goal, then may request additional distinct rounds. This is a per-run limit, not the total lifetime of your goal.">
+            <label data-companion="chat-extra-rounds" title="Keyaccount Manager for User reviews each Council result against the original goal, then may request additional distinct rounds. This is a per-run limit, not the total lifetime of your goal.">
                 <span>Keyaccount extra rounds (0=DB default)</span>
                 <DxSpinEdit @bind-Value="KeyaccountContinuationRounds" MinValue="0" MaxValue="100" Increment="1" CssClass="localgpt-editor" />
             </label>
-            <label title="Optional minimum number of distinct source-verified generated files for this goal. Zero uses Keyaccount review only; an AI claiming a file exists does not count.">
+            <label data-companion="chat-expected-files" title="Optional minimum number of distinct source-verified generated files for this goal. Zero uses Keyaccount review only; an AI claiming a file exists does not count.">
                 <span>Required output files (0=automatic)</span>
                 <DxSpinEdit @bind-Value="KeyaccountExpectedArtifacts" MinValue="0" MaxValue="100000" Increment="1" CssClass="localgpt-editor" />
             </label>
             <span class="memory-status">Final goal review is applied to every Council team. Extra rounds reuse the selected team and still obey human approvals. Unfinished goals stay visible in their durable checkpoint.</span>
-            <a class="btn btn-outline-secondary btn-sm" href="/council-teams" data-enhance-nav="false">Edit teams and workflow</a>
+            <a data-companion="council-teams" class="btn btn-outline-secondary btn-sm" href="/council-teams" data-enhance-nav="false">Edit teams and workflow</a>
             <ChatMcpOptions @key="(ActiveConversationId, true)" Council="true" ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation" />
         </div>
         @if (CouncilStarterSuggestions.Count > 0)
@@ -431,7 +431,7 @@
             <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext004">
-        <div class="council-direct-starters" aria-label="Direct Council starter prompts">
+        <div data-companion="chat-starter" class="council-direct-starters" aria-label="Direct Council starter prompts">
                 <header>
                     <strong>Direct Council starters</strong>
                     <small>These prompts switch to AI Council, start a fresh Council chat and submit the selected pre-prompt automatically.</small>
@@ -439,7 +439,7 @@
                 <div class="council-direct-starter-grid">
                     @foreach (var starter in CouncilStarterSuggestions)
                     {
-                        <DxButton CssClass="council-direct-starter" Click="() => StartCouncilPromptAsync(starter, startFresh: true)">
+                        <DxButton data-companion="chat-starter" CssClass="council-direct-starter" Click="() => StartCouncilPromptAsync(starter, startFresh: true)">
                             <span class="council-direct-starter-content">
                                 <strong>@starter.Title</strong>
                                 <span>@starter.Text</span>
@@ -456,7 +456,7 @@
                         </ConfigurationWorkbenchPanel>
 
                         <ConfigurationWorkbenchPanel SectionKey="memory" ActiveKey="@ActiveChatConfigurationSection" AriaLabel="Memory and project context">
-        <details id="localgpt-memory-controls" class="chat-memory-project-center" open>
+        <details data-companion="chat-memory" id="localgpt-memory-controls" class="chat-memory-project-center" open>
             <summary title="Open saved memory and project-version controls.">
                 <span>Memory & project context</span>
                 <small>@(SelectedChatProjectDetails?.Project.Name ?? "No project selected")</small>
@@ -465,12 +465,12 @@
             <details class="component-actions-menu">
                 <summary class="btn btn-outline-secondary">Memory actions</summary>
                 <div class="component-actions-menu-items" role="menu">
-                    <DxButton role="menuitem" Enabled="@(!isMemoryBusy)" Click="SaveCurrentConversationAsync">Save memory</DxButton>
-                    <DxButton role="menuitem" Enabled="@(!(isMemoryBusy || SavedConversations.Count == 0))" Click="LoadLatestConversationAsync">Recall latest</DxButton>
-                    <DxButton role="menuitem" Enabled="@(!(isMemoryBusy || SelectedConversation is null))" Click="LoadSelectedConversationAsync">Recall selected chat</DxButton>
+                    <DxButton data-companion="chat-save-memory" role="menuitem" Enabled="@(!isMemoryBusy)" Click="SaveCurrentConversationAsync">Save memory</DxButton>
+                    <DxButton data-companion="chat-latest" role="menuitem" Enabled="@(!(isMemoryBusy || SavedConversations.Count == 0))" Click="LoadLatestConversationAsync">Recall latest</DxButton>
+                    <DxButton data-companion="chat-recall" role="menuitem" Enabled="@(!(isMemoryBusy || SelectedConversation is null))" Click="LoadSelectedConversationAsync">Recall selected chat</DxButton>
                 </div>
             </details>
-            <label class="memory-all-conversations" title="Pick any saved chat from the SQLite memory database and continue it in the chat window.">
+            <label data-companion="chat-recall" class="memory-all-conversations" title="Pick any saved chat from the SQLite memory database and continue it in the chat window.">
                 <span>All saved chats</span>
                 <DxComboBox Data="@SavedConversationOptions"
                             Value="@(SelectedConversation?.Id.ToString() ?? string.Empty)"
@@ -486,8 +486,8 @@
                 <span class="memory-status">@memoryStatus</span>
             }
         </div>
-        <div class="memory-toolbar" aria-label="Chat project and release context" data-testid="chat-project-context">
-            <label title="Optionally links this chat and its function calls to a LocalGPT project.">
+        <div data-companion="chat-project" class="memory-toolbar" aria-label="Chat project and release context" data-testid="chat-project-context">
+            <label data-companion="chat-project" title="Optionally links this chat and its function calls to a LocalGPT project.">
                 <span>Project</span>
                 <DxComboBox Data="@ChatProjectOptions"
                             Value="@SelectedChatProjectValue"
@@ -495,7 +495,7 @@
                             TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                             ValueChanged="@((string value) => OnChatProjectChangedAsync(new ChangeEventArgs { Value = value }))" />
             </label>
-            <label title="Links the chat to an exact saved project version for traceability.">
+            <label data-companion="chat-revision" title="Links the chat to an exact saved project version for traceability.">
                 <span>Project version</span>
                 <DxComboBox Data="@ChatProjectVersionOptions"
                             Value="@SelectedChatProjectVersionValue"
@@ -509,7 +509,7 @@
         </details>
         @if (RecentThoughts.Count > 0)
         {
-            <div class="memory-thoughts" data-localgpt-details-host>
+            <div data-companion="chat-thoughts" class="memory-thoughts" data-localgpt-details-host>
                 <div class="memory-thoughts-title">Former model thoughts</div>
                 @foreach (var thought in RecentThoughts.Take(3))
                 {
@@ -523,47 +523,47 @@
                         </ConfigurationWorkbenchPanel>
 
                         <ConfigurationWorkbenchPanel SectionKey="architecture" ActiveKey="@ActiveChatConfigurationSection" AriaLabel="Architecture choices">
-        <details id="architecture-options" class="architecture-poll" open>
+        <details data-companion="chat-architecture" id="architecture-options" class="architecture-poll" open>
             <summary>
                 <span>Optional architecture choices</span>
                 <small>Open only when you want to decide now. Otherwise the AI should ask with a runtime poll before coding.</small>
             </summary>
             <div class="architecture-poll-grid">
-                <label title="Choose the target language and toolchain. The options are database-provisioned and do not force .NET when the repository or request uses another ecosystem.">
+                <label data-companion="chat-language" title="Choose the target language and toolchain. The options are database-provisioned and do not force .NET when the repository or request uses another ecosystem.">
                     <span>Language / toolchain</span>
                     <DxComboBox Data="@Catalog.ArchitectureLanguageToolchainOptions" @bind-Value="ArchitectureLanguageToolchain" />
                 </label>
-                <label title="Choose whether generated UI should use DevExpress components, plain web/native UI, another target-specific stack, or ask at runtime.">
+                <label data-companion="chat-ui" title="Choose whether generated UI should use DevExpress components, plain web/native UI, another target-specific stack, or ask at runtime.">
                     <span>UI stack</span>
                     <DxComboBox Data="@Catalog.ArchitectureUiStackOptions" @bind-Value="ArchitectureUiStack" />
                 </label>
-                <label title="Choose whether the generated work should be one solution, split into backend/frontend projects, or ask at runtime.">
+                <label data-companion="chat-shape" title="Choose whether the generated work should be one solution, split into backend/frontend projects, or ask at runtime.">
                     <span>Solution shape</span>
                     <DxComboBox Data="@Catalog.ArchitectureSolutionShapeOptions" @bind-Value="ArchitectureSolutionShape" />
                 </label>
-                <label title="Choose the hosting/runtime model. This is not limited to Blazor; use Ask when the app target is unclear.">
+                <label data-companion="chat-hosting" title="Choose the hosting/runtime model. This is not limited to Blazor; use Ask when the app target is unclear.">
                     <span>Runtime/rendering</span>
                     <DxComboBox Data="@Catalog.ArchitectureRenderModeOptions" @bind-Value="ArchitectureRenderMode" />
                 </label>
-                <label title="Choose how closely generated UI should recreate the reference application, or ask at runtime.">
+                <label data-companion="chat-look" title="Choose how closely generated UI should recreate the reference application, or ask at runtime.">
                     <span>Reference look</span>
                     <DxComboBox Data="@Catalog.ArchitectureReferenceLookOptions" @bind-Value="ArchitectureReferenceLook" />
                 </label>
             </div>
             <div class="architecture-poll-actions">
-                <label class="architecture-consent" title="When checked, the council may choose remaining non-dangerous sandbox defaults if your prompt already describes the intended design well enough. It still may not integrate features into LocalGPT without explicit approval.">
+                <label data-companion="chat-discretion" class="architecture-consent" title="When checked, the council may choose remaining non-dangerous sandbox defaults if your prompt already describes the intended design well enough. It still may not integrate features into LocalGPT without explicit approval.">
                     <DxCheckBox @bind-Checked="AllowCouncilToChooseSandboxDetails" />
                     <span>Let council choose safe sandbox details when my design intent is clear</span>
                 </label>
-                <label title="Optional detail for the next council answer, for example an app to recode or special backend constraints.">
+                <label data-companion="chat-notes" title="Optional detail for the next council answer, for example an app to recode or special backend constraints.">
                     <span>Extra direction</span>
                     <DxTextBox @bind-Text="ArchitecturePollNotes" NullText="Example: ask me first if target platform, framework, data model, or deployment are unclear." />
                 </label>
-                <DxButton CssClass="localgpt-rounded-action localgpt-action-primary" Text="Add Decision To Chat"
+                <DxButton data-companion="chat-decision" CssClass="localgpt-rounded-action localgpt-action-primary" Text="Add Decision To Chat"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
                           Click="AddArchitecturePollToChatAsync" />
-                <DxButton CssClass="localgpt-rounded-action localgpt-action-neutral" Text="Reset"
+                <DxButton data-companion="chat-reset-design" CssClass="localgpt-rounded-action localgpt-action-neutral" Text="Reset"
                           RenderStyle="ButtonRenderStyle.Secondary"
                           RenderStyleMode="ButtonRenderStyleMode.Outline"
                           Click="ResetArchitecturePoll" />
@@ -590,8 +590,8 @@
                      CloseOnOutsideClick="false">
                 <BodyContentTemplate>
                     <LocalGptFormLayoutSurface OwnerType="@typeof(Chat)" SectionName="ascii-console-body" CanHide="false" CssClass="chat-ascii-layout-surface">
-                    <div class="chat-game-popup-body" aria-label="Optional ASCII game console">
-                    <div class="chat-ascii-popup-size-controls" aria-label="ASCII terminal window size">
+                    <div data-companion="chat-ascii" class="chat-game-popup-body" aria-label="Optional ASCII game console">
+                    <div data-companion="chat-size" class="chat-ascii-popup-size-controls" aria-label="ASCII terminal window size">
                         <span>ASCII terminal size</span>
                         <DxButton Text="Compact" Enabled="@(asciiPopupSize != 0)" Click="@(() => SetAsciiPopupSize(0))" />
                         <DxButton Text="Comfortable" Enabled="@(asciiPopupSize != 1)" Click="@(() => SetAsciiPopupSize(1))" />
@@ -624,7 +624,7 @@
             // remains current when its marker message stops being rerendered during long runs.
             var liveTranscriptAvailable = CouncilLiveSessions.GetTranscriptForDisplay(currentLiveCouncil.RunId).Length > 0;
             var liveActivities = LiveCouncilParticipantActivities(currentLiveCouncil.RunId);
-            <div class="chat-council-live-replay" role="region" aria-label="Live Council transcript and function activity" data-testid="chat-council-live-replay">
+            <div class="chat-council-live-replay" role="region" aria-label="Live Council transcript and function activity" data-testid="chat-council-live-replay" data-companion="chat-transcript">
                 <header>
                     <strong>Live Council · @ShortCouncilRunId(currentLiveCouncil.RunId)</strong>
                     <span>@currentLiveCouncil.StatusMessage · @liveActivities.Count participant lanes</span>
@@ -643,14 +643,14 @@
                 {
                     <p>Council is running. Waiting for the first provider response or function result…</p>
                 }
-                <DxButton CssClass="localgpt-rounded-action"
+                <DxButton data-companion="chat-transcript" CssClass="localgpt-rounded-action"
                           Text="@LiveFeedTranscriptToggleText"
                           RenderStyle="ButtonRenderStyle.Secondary"
                           RenderStyleMode="ButtonRenderStyleMode.Outline"
                           Click="ToggleLiveFeedTranscript" />
                 @foreach (var activity in liveActivities)
                 {
-                    <details @key="activity.ActivityKey" class="chat-council-live-member" open="@activity.IsRunning">
+                    <details data-companion="chat-evidence" @key="activity.ActivityKey" class="chat-council-live-member" open="@activity.IsRunning">
                         <summary>@activity.Role · @activity.ModelName · @activity.StatusMessage</summary>
                         @if (!string.IsNullOrWhiteSpace(activity.Content))
                         {
@@ -669,7 +669,7 @@
             var newestLiveSession = RunningLiveCouncilSessions[0];
             <div class="chat-live-session-inline-info" aria-live="off">
                 <span><strong>Live Council @ShortCouncilRunId(newestLiveSession.RunId)</strong> is running in a separate chat.</span>
-                <DxButton CssClass="localgpt-rounded-action localgpt-action-primary" Text="Join live transcript"
+                <DxButton data-companion="chat-join" CssClass="localgpt-rounded-action localgpt-action-primary" Text="Join live transcript"
                           Enabled="CanAttachCouncilChat"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
@@ -686,13 +686,13 @@
                 }
                 else
                 {
-                    <DxButton Text="Open saved benchmark audit evidence" Click="@(() => { openedBenchmarkAuditRunId = benchmarkArchive.RunId; })" />
+                    <DxButton data-companion="chat-evidence" Text="Open saved benchmark audit evidence" Click="@(() => { openedBenchmarkAuditRunId = benchmarkArchive.RunId; })" />
                 }
             </div>
         }
         else if (openedCouncilArchive is { } archive)
         {
-            <details open class="chat-council-history-inline" data-testid="chat-council-history-inline">
+            <details data-companion="chat-evidence" open class="chat-council-history-inline" data-testid="chat-council-history-inline">
                 <summary>Saved Council transcript · @ShortCouncilRunId(archive.RunId) · @archive.Status · @archive.Phase</summary>
                 <div class="chat-council-history-content">
                     <p>Evidence from this exact backend run, including completed steps and failure details.</p>
@@ -719,7 +719,7 @@
                             <summary>Round @step.Round · @step.Phase · @step.Role · @step.ModelName</summary>
                             @if (openedCouncilEvidenceStep == step.SortOrder)
                             {
-                                <DxButton Text="Collapse saved evidence" Click="@(() => ToggleCouncilEvidenceStep(step.SortOrder))" />
+                                <DxButton data-companion="chat-evidence" Text="Collapse saved evidence" Click="@(() => ToggleCouncilEvidenceStep(step.SortOrder))" />
                                 <pre>@(string.IsNullOrWhiteSpace(step.VisibleContent) ? step.Content : step.VisibleContent)</pre>
                                 @if (!string.IsNullOrWhiteSpace(step.Thinking))
                                 {
@@ -728,7 +728,7 @@
                             }
                             else
                             {
-                                <DxButton Text="Show full step evidence" Click="@(() => ToggleCouncilEvidenceStep(step.SortOrder))" />
+                                <DxButton data-companion="chat-evidence" Text="Show full step evidence" Click="@(() => ToggleCouncilEvidenceStep(step.SortOrder))" />
                                 <p>@CouncilEvidencePreview(step)</p>
                             }
                             @if (!string.IsNullOrWhiteSpace(step.Error)) { <p role="alert">@step.Error</p> }
@@ -742,7 +742,7 @@
         {
             <ChatOfficeDownloads @key="conversationId" ConversationId="conversationId" />
         }
-        <div id="localgpt-chat-host" data-testid="dxaichat-host">
+        <div data-companion="chat-compose" id="localgpt-chat-host" data-testid="dxaichat-host">
             <DxAIChat @key="chatControlGeneration" Initialized="ChatInitialized"
                       MessageSending="CaptureOutgoingConversation"
                       ResponseContentFormat="ResponseContentFormat.Markdown"
@@ -763,7 +763,7 @@
                     @if (functionMessage.FunctionCalls.Count > 0)
                     {
                         <LocalGptFormLayoutSurface OwnerType="@typeof(Chat)" SectionName="function-call-info" CanHide="true" CssClass="chat-function-layout-surface">
-                        <div class="localgpt-function-call-list" data-testid="chat-function-call-info">
+                        <div data-companion="chat-function" class="localgpt-function-call-list" data-testid="chat-function-call-info">
                             @foreach (var functionCall in functionMessage.FunctionCalls)
                             {
                                 <ChatArtifactPreview Content="@(functionCall.Result?.Result?.ToString())" />
@@ -816,7 +816,7 @@
                     @{
                         var liveCouncilMessage = ResolveLiveCouncilMessage(messageContext.Text);
                     }
-                    <div class="demo-chat-content" data-localgpt-details-host data-localgpt-copyable="true">
+                    <div data-companion="chat-message" class="demo-chat-content" data-localgpt-details-host data-localgpt-copyable="true">
                         @if (liveCouncilMessage is not null)
                         {
                             // Running and finished in-memory Councils are rendered by a self-refreshing child component: Markdown runs
@@ -878,7 +878,7 @@
                         <DxFormLayout CssClass="razor-section-layout-owner">
                             <DxFormLayoutItem ColSpanMd="12">
                                 <Template Context="councilEvidenceBodyContext">
-                                    <div class="localgpt-council-evidence-layout">
+                                    <div data-companion="chat-evidence" class="localgpt-council-evidence-layout">
                                         <header class="localgpt-council-evidence-heading">
                                             <strong>@inspectedActivity.ModelName</strong>
                                             <small>@inspectedActivity.Phase · @inspectedActivity.Role · @inspectedActivity.StatusMessage</small>
@@ -920,7 +920,7 @@
             <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext009">
-        <div class="chat-inline-ai-requests" aria-label="AI requests awaiting your review" data-testid="chat-inline-ai-requests">
+        <div data-companion="approval" class="chat-inline-ai-requests" aria-label="AI requests awaiting your review" data-testid="chat-inline-ai-requests">
                 <header>
                     <div>
                         <strong>Human review · shared inbox</strong>
@@ -942,7 +942,7 @@
             <DxFormLayout CssClass="razor-section-layout-owner">
                 <DxFormLayoutItem ColSpanMd="12">
                     <Template Context="reviewHistoryContext">
-                        <div data-testid="chat-shared-approval-history">
+                        <div data-companion="chat-history" data-testid="chat-shared-approval-history">
                             <DxAccordion CssClass="chat-inline-ai-requests">
                                 <Items>
                                     <DxAccordionItem Text="Saved human decisions · synchronized with Human Collaboration">
@@ -966,10 +966,10 @@
         @* Quick selectors stay outside the DevExpress chat host. One normal-flow DevExpress form row
            sits directly below Chat and above Running session tools; no composer geometry is changed. *@
         <LocalGptFormLayoutSurface OwnerType="@typeof(Chat)" SectionName="quick-council" CanHide="false" CssClass="chat-quick-layout-surface">
-        <div class="w-100" data-testid="chat-quick-configuration-bar" aria-label="Quick Council configuration">
+        <div data-companion="chat-quick" class="w-100" data-testid="chat-quick-configuration-bar" aria-label="Quick Council configuration">
 
             <DxFormLayout>
-                <DxFormLayoutItem Caption='@Localization.GetText("Team")' ColSpanMd="3">
+                <DxFormLayoutItem Caption='@Localization.GetText("Team")' ColSpanMd="3" CssClass="chat-quick-team">
                     <DxComboBox Data="@CouncilTeamOptions"
                                 Value="@CouncilTeamSelection"
                                 ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
@@ -977,21 +977,21 @@
                                 ValueChanged="@((string value) => OnCouncilTeamChanged(new ChangeEventArgs { Value = value }))"
                                 NullText='@Localization.GetText("Council team")' />
                 </DxFormLayoutItem>
-                <DxFormLayoutItem Caption='@Localization.GetText("Models")' ColSpanMd="3">
+                <DxFormLayoutItem Caption='@Localization.GetText("Models")' ColSpanMd="3" CssClass="chat-quick-models">
                     <DxComboBox Data="@ModelPresets"
                                 Value="@SelectedQuickModelPreset"
                                 TextFieldName="@nameof(CouncilModelPreset.Name)"
                                 ValueChanged="@((CouncilModelPreset preset) => OnQuickModelPresetChangedAsync(preset))"
                                 NullText='@Localization.GetText("Model preset")' />
                 </DxFormLayoutItem>
-                <DxFormLayoutItem Caption='@Localization.GetText("Performance")' ColSpanMd="3">
+                <DxFormLayoutItem Caption='@Localization.GetText("Performance")' ColSpanMd="3" CssClass="chat-quick-performance">
                     <DxComboBox Data="@HardwarePerformancePresetItems"
                                 Value="@SelectedQuickHardwarePerformancePreset"
                                 TextFieldName="@nameof(HardwarePerformancePreset.Name)"
                                 ValueChanged="@((HardwarePerformancePreset preset) => OnQuickHardwarePerformancePresetChangedAsync(preset))"
                                 NullText='@Localization.GetText("Performance preset")' />
                 </DxFormLayoutItem>
-                <DxFormLayoutItem Caption='@Localization.GetText("Voice")' ColSpanMd="3">
+                <DxFormLayoutItem Caption='@Localization.GetText("Voice")' ColSpanMd="3" CssClass="chat-quick-voice">
                     <ChatMicrophone Recorded="HandleSpeechRecordingAsync" SetupRequested="StartSpeechToTextSetupAsync" />
                 </DxFormLayoutItem>
             </DxFormLayout>
@@ -999,12 +999,12 @@
             {
                 <div class="chat-game-latency-hint" role="status">
                     <span><strong>ASCII hot-seat:</strong> two distinct AI runtime roles are used. Smaller responsive models make each turn noticeably faster; the selected hardware performance profile still controls matching provider/model roads.</span>
-                    <DxButton CssClass="btn btn-sm btn-outline-success" Click="ApplyReactiveAsciiGameplayPresetAsync">Use Reactive ASCII Gameplay preset</DxButton>
+                    <DxButton data-companion="chat-gameplay" CssClass="btn btn-sm btn-outline-success" Click="ApplyReactiveAsciiGameplayPresetAsync">Use Reactive ASCII Gameplay preset</DxButton>
                 </div>
             }
         </div>
         </LocalGptFormLayoutSurface>
-        <details class="chat-session-tools-ribbon" data-testid="chat-session-tools-ribbon" open="@(BrowserSandbox == "1")">
+        <details data-companion="chat-sessions" class="chat-session-tools-ribbon" data-testid="chat-session-tools-ribbon" open="@(BrowserSandbox == "1")">
             <summary>
                 <span>@Localization.GetText("Running session tools") · Hyperlight and browser C/C++</span>
                 <small>@(ActiveCouncilRun is not null
@@ -1016,8 +1016,8 @@
                             : "No Council heartbeat is running")</small>
             </summary>
             <div class="chat-session-tools-content">
-        <div class="memory-toolbar human-live-contribution" aria-label="Join and add information to a running AI Council" data-testid="live-council-participation">
-            <label class="live-session-selector" title="Join any council heartbeat that is still running in this LocalGPT process.">
+        <div data-companion="chat-sessions" class="memory-toolbar human-live-contribution" aria-label="Join and add information to a running AI Council" data-testid="live-council-participation">
+            <label data-companion="chat-sessions" class="live-session-selector" title="Join any council heartbeat that is still running in this LocalGPT process.">
                 <span>Council sessions (live and recent)</span>
                 <DxComboBox TData="LocalGptSelectionOption<string>" TValue="string" Data="@CouncilSessionHistoryOptions"
                             Value="@SelectedCouncilRunValue"
@@ -1031,20 +1031,20 @@
             <details class="component-actions-menu live-session-actions-menu">
                 <summary class="btn btn-outline-secondary">Session actions</summary>
                 <div class="component-actions-menu-items" role="menu">
-                    <DxButton role="menuitem" Click="RefreshHumanCollaborationAsync">Refresh sessions</DxButton>
+                    <DxButton data-companion="chat-refresh-runs" role="menuitem" Click="RefreshHumanCollaborationAsync">Refresh sessions</DxButton>
                     @if (ActiveCouncilRun is not null)
                     {
-                        <DxButton role="menuitem" Click="SkipCurrentCouncilRoundAsync">Skip current round</DxButton>
+                        <DxButton data-companion="chat-skip" role="menuitem" Click="SkipCurrentCouncilRoundAsync">Skip current round</DxButton>
                     }
                     @if (!collaborationSnapshot.Profile.IsEnabled)
                     {
-                        <DxButton role="menuitem" Click="EnableHumanParticipationAsync">Enable human participation</DxButton>
+                        <DxButton data-companion="chat-participate" role="menuitem" Click="EnableHumanParticipationAsync">Enable human participation</DxButton>
                     }
                 </div>
             </details>
             @if (CanJoinSelectedCouncilRun)
             {
-                <DxButton CssClass="localgpt-rounded-action localgpt-action-primary" Text="Rejoin selected transcript"
+                <DxButton data-companion="chat-join" CssClass="localgpt-rounded-action localgpt-action-primary" Text="Rejoin selected transcript"
                           Enabled="CanAttachCouncilChat"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
@@ -1053,7 +1053,7 @@
             else if (RunningLiveCouncilSessions.Count > 0 && AttachedLiveCouncilRunId != RunningLiveCouncilSessions[0].RunId)
             {
                 var joinableLiveSession = RunningLiveCouncilSessions[0];
-                <DxButton CssClass="localgpt-rounded-action localgpt-action-primary" Text="@($"Join live Council {ShortCouncilRunId(joinableLiveSession.RunId)}")"
+                <DxButton data-companion="chat-join" CssClass="localgpt-rounded-action localgpt-action-primary" Text="@($"Join live Council {ShortCouncilRunId(joinableLiveSession.RunId)}")"
                           Enabled="CanAttachCouncilChat"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
@@ -1061,11 +1061,11 @@
             }
             @if (SelectedCouncilRunId is not null)
             {
-                <DxButton Text="Load selected transcript &amp; evidence" Click="OpenSelectedCouncilHistoryAsync" />
+                <DxButton data-companion="chat-evidence" Text="Load selected transcript &amp; evidence" Click="OpenSelectedCouncilHistoryAsync" />
             }
             @if (IsLiveCouncilInteractionAvailable)
             {
-                <DxButton CssClass="localgpt-rounded-action localgpt-action-danger" Text="Stop active Council"
+                <DxButton data-companion="chat-stop" CssClass="localgpt-rounded-action localgpt-action-danger" Text="Stop active Council"
                           RenderStyle="ButtonRenderStyle.Danger"
                           RenderStyleMode="ButtonRenderStyleMode.Outline"
                           Click="StopSelectedCouncilSessionAsync" />
@@ -1074,13 +1074,13 @@
             {
                 <span class="badge text-bg-success">Human Council member enabled</span>
             }
-            <label class="live-contribution-editor" title="This does not cancel the current model. It enters at the next council heartbeat as a human peer contribution.">
+            <label data-companion="chat-contribution" class="live-contribution-editor" title="This does not cancel the current model. It enters at the next council heartbeat as a human peer contribution.">
                 <span>Ask AI Assistant / Council correction</span>
                 <DxTextBox @bind-Text="RunningCouncilContribution" CssClass="localgpt-editor" Enabled="@(!(!IsLiveCouncilInteractionAvailable))" NullText="Add a correction or new information. Without a member/topic target it is shared with all Council members at the next heartbeat." />
             </label>
             @if (collaborationSnapshot.Profile.IsEnabled && IsLiveCouncilInteractionAvailable && !string.IsNullOrWhiteSpace(RunningCouncilContribution))
             {
-                <DxButton CssClass="localgpt-rounded-action localgpt-action-primary" Text="Share without stopping generation"
+                <DxButton data-companion="chat-contribution" CssClass="localgpt-rounded-action localgpt-action-primary" Text="Share without stopping generation"
                           RenderStyle="ButtonRenderStyle.Primary"
                           RenderStyleMode="ButtonRenderStyleMode.Contained"
                           Click="QueueRunningCouncilContributionAsync" />
@@ -1091,7 +1091,7 @@
             }
             @if (ActiveLiveCouncilSession is { } visibleCouncilProgress)
             {
-                <p class="memory-status" role="status" aria-live="polite" data-testid="live-council-progress">Council progress: @visibleCouncilProgress.StatusMessage</p>
+                <p data-companion="chat-sessions" class="memory-status" role="status" aria-live="polite" data-testid="live-council-progress">Council progress: @visibleCouncilProgress.StatusMessage</p>
             }
             @if (ActiveCouncilRun is not null)
             {
@@ -1112,8 +1112,8 @@
                                    CouncilRunId="@ActiveLiveCouncilSession?.RunId" />
         @if (FeedbackTargets.Count > 0)
         {
-            <div class="memory-toolbar" aria-label="Assistant response feedback" data-testid="chat-feedback-controls">
-                <label title="Choose the assistant response you want to rate.">
+            <div data-companion="chat-feedback" class="memory-toolbar" aria-label="Assistant response feedback" data-testid="chat-feedback-controls">
+                <label data-companion="chat-feedback" title="Choose the assistant response you want to rate.">
                     <span>Response</span>
                     <DxComboBox Data="@FeedbackTargetOptions"
                                 Value="@SelectedFeedbackSortOrderValue"
@@ -1121,20 +1121,20 @@
                                 TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                                 ValueChanged="@((string value) => OnFeedbackTargetChanged(new ChangeEventArgs { Value = value }))" />
                 </label>
-                <label title="Optional local note stored with the selected assistant message.">
+                <label data-companion="chat-comment" title="Optional local note stored with the selected assistant message.">
                     <span>Comment</span>
                     <DxTextBox @bind-Text="FeedbackComment" MaxLength="4000" NullText="What was useful or wrong?" />
                 </label>
                 <div class="chat-feedback-actions">
-                    <DxButton CssClass="localgpt-rounded-action localgpt-action-success" Text="Helpful"
+                    <DxButton data-companion="chat-helpful" CssClass="localgpt-rounded-action localgpt-action-success" Text="Helpful"
                               RenderStyle="ButtonRenderStyle.Success"
                               RenderStyleMode="ButtonRenderStyleMode.Contained"
                               Click="@(() => RecordSelectedFeedbackAsync(true))" />
-                    <DxButton CssClass="localgpt-rounded-action localgpt-action-danger" Text="Not helpful"
+                    <DxButton data-companion="chat-unhelpful" CssClass="localgpt-rounded-action localgpt-action-danger" Text="Not helpful"
                               RenderStyle="ButtonRenderStyle.Danger"
                               RenderStyleMode="ButtonRenderStyleMode.Outline"
                               Click="@(() => RecordSelectedFeedbackAsync(false))" />
-                    <DxButton CssClass="localgpt-rounded-action localgpt-action-neutral" Text="Clear rating"
+                    <DxButton data-companion="chat-clear-rating" CssClass="localgpt-rounded-action localgpt-action-neutral" Text="Clear rating"
                               RenderStyle="ButtonRenderStyle.Secondary"
                               RenderStyleMode="ButtonRenderStyleMode.Outline"
                               Click="ClearSelectedFeedbackAsync" />

@@ -266,6 +266,11 @@ public sealed partial class DatabaseInitializationService : IDatabaseInitializat
 
     private async Task SeedCompanionAsync(LocalGptMemoryDbContext db, CancellationToken token)
     {
+        // Upgrade only the original seed. Users can edit the welcome in the database.
+        var welcome = await db.CompanionExplanations
+            .SingleOrDefaultAsync(e => e.Component == "home" && e.Reaction == "welcome", token).ConfigureAwait(false);
+        if (welcome?.Message == CompanionDefaults.OriginalGreeting)
+            welcome.Message = CompanionDefaults.Greeting;
         var existing = await db.CompanionExplanations.AsNoTracking()
             .Select(e => new { e.Component, e.Reaction }).ToListAsync(token).ConfigureAwait(false);
         var keys = existing.Select(e => (e.Component, e.Reaction)).ToHashSet();

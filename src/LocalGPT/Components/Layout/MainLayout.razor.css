@@ -32,14 +32,6 @@
     overflow: auto;
 }
 
-.logo {
-    text-align: center;
-    max-width: 150px;
-    opacity: 0.85;
-    filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.3));
-    transition: all 0.3s ease;
-}
-
 /*
  * Shell controls deliberately use LocalGPT palette tokens instead of the active DevExpress
  * component theme. Shell and component themes are independently selectable, so relying on

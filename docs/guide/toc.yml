@@ -2,8 +2,12 @@
   href: index.md
 - name: "Getting started"
   href: getting-started.md
+- name: "First model and training"
+  href: setup-controls.md
 - name: "Chat and AI Council"
   href: chat-and-council.md
+- name: "Chat controls"
+  href: chat-controls.md
 - name: "Projects and workspaces"
   href: projects-and-workspaces.md
 - name: "Code generation and DXFunctions"

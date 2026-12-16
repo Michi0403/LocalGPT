@@ -1,4 +1,5 @@
 @inject CouncilTextService CouncilText
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 @implements IDisposable
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
 @inject ThemeService Themes
@@ -14,7 +15,7 @@
                          InitialComponentThemeName="@ComponentThemeName" />
 <ToastWrapper Name="@toastName" />
 <div class="@HeaderCss">
-    <div class="btn-container d-flex">
+    <div class="btn-container d-flex gap-2">
         <DxButton Click="@Toggle"
                   CssClass="@ButtonCss"
                   SizeMode="SizeMode.Large"
@@ -24,6 +25,11 @@
                   aria-label="Themes"
                   aria-haspopup="true"
                   aria-expanded="@_open" />
+        <DxButton id="touch-scratch" CssClass="themeswitcher-button theme-settings companion-paw-button"
+                  SizeMode="SizeMode.Large" RenderStyle="ButtonRenderStyle.Secondary"
+                  RenderStyleMode="ButtonRenderStyleMode.Outline" IconCssClass="companion-paw-icon"
+                  aria-label="@Localization.Get("Companion.Paw", fallback: "Scratch paw")" aria-pressed="false"
+                  title="@Localization.Get("Companion.TogglePaw", fallback: "Toggle scratch help")" />
     </div>
 
     <ThemeSwitcherContainer @bind-Shown="_open"

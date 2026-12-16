@@ -7,7 +7,7 @@
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
 
-<div class="razor-component-boundary">
+<div data-companion="chat-learning" class="razor-component-boundary">
 @if (Candidates.Enabled)
 {
     <DxFormLayout CssClass="razor-component-layout-owner">
@@ -47,7 +47,7 @@
                                 <dt>@T("Evaluation required")</dt><dd>@T("Compare the current and proposed guidance on independent held-out tasks using this route and evaluator revision.")</dd>
                                 <dt>@T("Policy approval history")</dt>
                                 <dd>
-                                    <DxButton Text='@T("Check linked policy decisions")' Click="@(() => LoadInterventionsAsync(candidate))" />
+                                    <DxButton data-companion="approval" Text='@T("Check linked policy decisions")' Click="@(() => LoadInterventionsAsync(candidate))" />
                                     @if (interventions.TryGetValue(candidate.Id, out var linked))
                                     {
                                         @if (linked.Count == 0) { <span>@T("No approved training uses these receipts.")</span> }
@@ -81,29 +81,29 @@
                                     <dt>@T("Reminder (UTC)")</dt><dd>@reminder.ToString("u")</dd>
                                 }
                             </dl>
-                            <a href="/database">@T("Review guidance and project permissions in Council Knowledge")</a>
-                            <p><a href="/dx-functions">@T("Inspect evidence and request a policy intervention")</a>
+                            <a data-companion="sql" href="/database">@T("Review guidance and project permissions in Council Knowledge")</a>
+                            <p data-companion="dx-functions"><a href="/dx-functions">@T("Inspect evidence and request a policy intervention")</a>
                                 · <code>localgpt.nuts.inspect</code> · <code>localgpt.nuts.policy</code></p>
                             <ul>
                                 @foreach (var receipt in candidate.Evidence.Take(history.Contains(candidate.Id) ? int.MaxValue : Candidates.SummaryEvidenceCount))
                                 {
-                                    <li><a href="@($"/Chat?rejoinCouncilRunId={receipt.RunId:D}")">@receipt.ObservedUtc.ToString("u") · @receipt.Phase · @T(receipt.Passed == true ? "Passed" : "Failed")</a>
+                                    <li data-companion="chat-evidence"><a href="@($"/Chat?rejoinCouncilRunId={receipt.RunId:D}")">@receipt.ObservedUtc.ToString("u") · @receipt.Phase · @T(receipt.Passed == true ? "Passed" : "Failed")</a>
                                         <br />@T("Receipt ID") <code>@receipt.Id</code>
                                         @ReceiptDigests(receipt, false)</li>
                                 }
                             </ul>
                             @if (candidate.Evidence.Count > Candidates.SummaryEvidenceCount && !history.Contains(candidate.Id))
                             {
-                                <DxButton Text='@T("Show full response history")' Click="@(() => { history.Add(candidate.Id); })" />
+                                <DxButton data-companion="chat-evidence" Text='@T("Show full response history")' Click="@(() => { history.Add(candidate.Id); })" />
                             }
-                            <DxButton Text='@T("Load other observations from these runs")' Click="@(() => LoadRelatedAsync(candidate))" />
+                            <DxButton data-companion="chat-evidence" Text='@T("Load other observations from these runs")' Click="@(() => LoadRelatedAsync(candidate))" />
                             @if (related.TryGetValue(candidate.Id, out var observations))
                             {
                                 @if (observations.Count == 0) { <p>@T("No other observations recorded.")</p> }
                                 <ul>
                                     @foreach (var observation in observations)
                                     {
-                                        <li><a href="@($"/Chat?rejoinCouncilRunId={observation.RunId:D}")">@observation.ObservedUtc.ToString("u") · @observation.Evaluator</a>
+                                        <li data-companion="chat-evidence"><a href="@($"/Chat?rejoinCouncilRunId={observation.RunId:D}")">@observation.ObservedUtc.ToString("u") · @observation.Evaluator</a>
                                             · @(string.IsNullOrEmpty(observation.RouteKey) ? T("Council team") : observation.RouteKey) @observation.Role
                                             <br />@T("Receipt ID") <code>@observation.Id</code>
                                             @ReceiptDigests(observation, true)
@@ -113,12 +113,12 @@
                             }
                             @foreach (var action in actions.Where(choice => choice.State != candidate.State))
                             {
-                                <DxButton Text="@T(action.Label)" Enabled="@(!saving)" Click="@(() => DecideAsync(candidate, action.State))" />
+                                <DxButton data-companion="chat-learning" Text="@T(action.Label)" Enabled="@(!saving)" Click="@(() => DecideAsync(candidate, action.State))" />
                             }
                         </details>
                     }
-                    <DxButton Text='@T("Refresh candidates")' Click="RefreshAsync" />
-                    <DxButton Text='@T("Reconcile stored Council evidence")' Click="ReconcileAsync" />
+                    <DxButton data-companion="chat-learning" Text='@T("Refresh candidates")' Click="RefreshAsync" />
+                    <DxButton data-companion="chat-learning" Text='@T("Reconcile stored Council evidence")' Click="ReconcileAsync" />
                     @if (reconciled.HasValue) { <span role="status">@reconciled @T("new observations recovered")</span> }
                 </Template>
             </DxFormLayoutItem>

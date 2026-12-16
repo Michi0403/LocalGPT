@@ -14,13 +14,13 @@
 <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext002">
-        <div class="provider-runtime-workbench" aria-label="Provider runtime and model storage management">
+        <div data-companion="setup-runtime" class="provider-runtime-workbench" aria-label="Provider runtime and model storage management">
     <header class="provider-runtime-heading">
         <div>
             <h4>@T("Provider runtime, storage & model cleanup")</h4>
             <p>@T("Inspect downloaded model disk usage, unload memory, remove provider-supported model files, and tune the local runtime without leaving LocalGPT.")</p>
         </div>
-        <DxButton Text="@T("Refresh provider runtime")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" Click="RefreshAsync" />
+        <DxButton data-companion="setup-detect" Text="@T("Refresh provider runtime")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" Click="RefreshAsync" />
     </header>
 
     @if (!string.IsNullOrWhiteSpace(statusText))
@@ -57,15 +57,15 @@
 
         <DxFormLayout CssClass="provider-runtime-form">
             <DxFormLayoutGroup Caption="@T("LocalGPT generation defaults")" ColSpanMd="12">
-                <DxFormLayoutItem Caption="@T("Default maximum output tokens")" ColSpanMd="6">
+                <DxFormLayoutItem CssClass="companion-chat-output" Caption="@T("Default maximum output tokens")" ColSpanMd="6">
                     <DxSpinEdit @bind-Value="management.DefaultMaxOutputTokens" Min="@Catalog.MinOutputTokens" Max="@Catalog.MaxOutputTokens" Increment="256" />
                 </DxFormLayoutItem>
-                <DxFormLayoutItem Caption="@T("Default context tokens")" ColSpanMd="6">
+                <DxFormLayoutItem CssClass="companion-chat-context" Caption="@T("Default context tokens")" ColSpanMd="6">
                     <DxSpinEdit @bind-Value="management.DefaultContextTokens" Min="@Catalog.MinContextTokens" Max="@Catalog.MaxContextTokens" Increment="256" />
                 </DxFormLayoutItem>
                 <DxFormLayoutItem ColSpanMd="12">
                     <div class="provider-runtime-actions">
-                        <DxButton Text="@T("Save LocalGPT token defaults")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="SaveTokenDefaultsAsync" />
+                        <DxButton data-companion="chat-context" Text="@T("Save LocalGPT token defaults")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="SaveTokenDefaultsAsync" />
                     </div>
                 </DxFormLayoutItem>
             </DxFormLayoutGroup>
@@ -76,19 +76,19 @@
                     <DxFormLayoutItem Caption="@T("Model storage directory")" ColSpanMd="12">
                         @if (management.ModelDirectoryEditable)
                         {
-                            <div class="provider-runtime-path-row">
+                            <div data-companion="setup-storage" class="provider-runtime-path-row">
                                 <DxTextBox @bind-Text="management.Ollama.ModelDirectory" NullText="@management.ModelDirectory" />
                                 <DxButton Text="@T("Browse")" RenderStyle="ButtonRenderStyle.Secondary" Enabled="@(!busy)" Click="ShowModelDirectoryPickerAsync" />
                             </div>
                         }
                         else
                         {
-                            <div class="provider-runtime-readonly-path"><strong>@management.ModelDirectory</strong></div>
+                            <div data-companion="setup-storage" class="provider-runtime-readonly-path"><strong>@management.ModelDirectory</strong></div>
                         }
                         <small>@management.ModelDirectoryGuidance</small>
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption="@T("Storage evidence")" ColSpanMd="12">
-                        <div class="provider-runtime-storage-evidence">
+                        <div data-companion="setup-storage" class="provider-runtime-storage-evidence">
                             <div>
                                 <span>@T("Provider documented model-store default")</span>
                                 <code>@(string.IsNullOrWhiteSpace(management.ProviderDefaultModelDirectory) ? T("Not resolved") : management.ProviderDefaultModelDirectory)</code>
@@ -109,7 +109,7 @@
                         </div>
                         @if (management.StorageVolumes.Count > 0)
                         {
-                            <div class="provider-runtime-storage-overview">
+                            <div data-companion="setup-storage" class="provider-runtime-storage-overview">
                                 <strong>@T("Storage by drive / mount")</strong>
                                 <DxGrid Data="@management.StorageVolumes" PageSize="12" CssClass="provider-runtime-storage-grid">
                                     <Columns>
@@ -141,7 +141,7 @@
                         }
                         @if (management.ModelStores.Count > 0)
                         {
-                            <div class="provider-runtime-storage-overview">
+                            <div data-companion="setup-storage" class="provider-runtime-storage-overview">
                                 <strong>@T("Detected Ollama stores")</strong>
                                 <DxGrid Data="@management.ModelStores" PageSize="12" CssClass="provider-runtime-storage-grid">
                                     <Columns>
@@ -166,7 +166,7 @@
                         }
                         @if (management.MountedStorageRoots.Count > 0)
                         {
-                            <div class="provider-runtime-storage-list">
+                            <div data-companion="setup-storage" class="provider-runtime-storage-list">
                                 <strong>@T("Mounted storage roots")</strong>
                                 @foreach (var path in management.MountedStorageRoots)
                                 {
@@ -177,31 +177,31 @@
                     </DxFormLayoutItem>
                     <DxFormLayoutItem ColSpanMd="12">
                         <div class="provider-runtime-settings-grid">
-                            <label class="provider-runtime-field">
+                            <label data-companion="setup-bind" class="provider-runtime-field">
                                 <span>@T("Bind address")</span>
                                 <DxComboBox Data="@bindAddressChoices" @bind-Value="management.Ollama.BindAddress" />
                             </label>
-                            <label class="provider-runtime-field">
+                            <label data-companion="setup-bind" class="provider-runtime-field">
                                 <span>@T("Port")</span>
                                 <DxSpinEdit @bind-Value="management.Ollama.Port" Min="1" Max="65535" />
                             </label>
-                            <label class="provider-runtime-field">
+                            <label data-companion="chat-context" class="provider-runtime-field">
                                 <span>@T("Runtime context tokens (0 = Ollama default)")</span>
                                 <DxSpinEdit @bind-Value="management.Ollama.ContextLengthTokens" Min="0" Max="@Catalog.MaxContextTokens" Increment="256" />
                             </label>
-                            <label class="provider-runtime-field">
+                            <label data-companion="setup-keep" class="provider-runtime-field">
                                 <span>@T("Keep alive (empty = Ollama default)")</span>
                                 <DxTextBox @bind-Text="management.Ollama.KeepAlive" NullText="5m / 0 / -1" />
                             </label>
-                            <label class="provider-runtime-field">
+                            <label data-companion="setup-queue" class="provider-runtime-field">
                                 <span>@T("Max loaded models (0 = default)")</span>
                                 <DxSpinEdit @bind-Value="management.Ollama.MaxLoadedModels" Min="0" Max="64" />
                             </label>
-                            <label class="provider-runtime-field">
+                            <label data-companion="setup-queue" class="provider-runtime-field">
                                 <span>@T("Parallel requests (0 = default)")</span>
                                 <DxSpinEdit @bind-Value="management.Ollama.ParallelRequests" Min="0" Max="64" />
                             </label>
-                            <label class="provider-runtime-field">
+                            <label data-companion="setup-queue" class="provider-runtime-field">
                                 <span>@T("Max queued requests (0 = default)")</span>
                                 <DxSpinEdit @bind-Value="management.Ollama.MaxQueue" Min="0" Max="65536" />
                             </label>
@@ -221,8 +221,8 @@
                     }
                     <DxFormLayoutItem ColSpanMd="12">
                         <div class="provider-runtime-actions">
-                            <DxButton Text="@T("Save Ollama settings")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="SaveOllamaSettingsAsync" />
-                            <DxButton Text="@T("Save & restart Ollama")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Warning" Click="SaveAndRestartOllamaAsync" />
+                            <DxButton data-companion="setup-runtime" Text="@T("Save Ollama settings")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="SaveOllamaSettingsAsync" />
+                            <DxButton data-companion="setup-restart" Text="@T("Save & restart Ollama")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Warning" Click="SaveAndRestartOllamaAsync" />
                         </div>
                         <small>@T("A new model directory changes OLLAMA_MODELS for LocalGPT-started Ollama. LocalGPT does not silently move old blobs/manifests; stop Ollama and relocate existing data deliberately before deleting the old store.")</small>
                     </DxFormLayoutItem>
@@ -272,8 +272,8 @@
                     }
                     <DxFormLayoutItem ColSpanMd="12">
                         <div class="provider-runtime-actions">
-                            <DxButton Text="@T("Save LM Studio defaults")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="SaveLmStudioSettingsAsync" />
-                            <DxButton Text="@T("Save & restart LM Studio server")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Warning" Click="SaveAndRestartLmStudioServerAsync" />
+                            <DxButton data-companion="setup-runtime" Text="@T("Save LM Studio defaults")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="SaveLmStudioSettingsAsync" />
+                            <DxButton data-companion="setup-restart" Text="@T("Save & restart LM Studio server")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Warning" Click="SaveAndRestartLmStudioServerAsync" />
                         </div>
                         <small>@T("LM Studio authentication remains in the existing OpenAI-compatible provider API Key field and LM Studio Developer settings; LocalGPT does not duplicate or expose stored credentials in this runtime panel.")</small>
                     </DxFormLayoutItem>
@@ -284,7 +284,7 @@
         @if (management.Models.Count > 0)
         {
             <div class="provider-runtime-model-header">
-                <div>
+                <div data-companion="setup-inventory">
                     <h5>@T("Downloaded model inventory")</h5>
                     <p>@T("Use Unload to release RAM without deleting files. Ollama supports permanent deletion here; LM Studio permanent file removal stays with its supported My Models interface.")</p>
                 </div>
@@ -292,7 +292,7 @@
             @if (management.IsOllama)
             {
                 <div class="provider-runtime-delete-confirmation" role="group" aria-label="@T("I understand that Remove permanently deletes the selected Ollama model files")">
-                    <label class="provider-runtime-checkbox-row">
+                    <label data-companion="setup-delete" class="provider-runtime-checkbox-row">
                         <DxCheckBox @bind-Checked="permanentDeleteConfirmed" />
                         <span>@T("I understand that Remove permanently deletes the selected Ollama model files")</span>
                     </label>
@@ -340,19 +340,19 @@
                             <div class="provider-runtime-model-actions">
                                 @if (management.IsLmStudio)
                                 {
-                                    <DxButton Text="@T("Estimate")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => EstimateLmStudioModelAsync(model))" />
+                                    <DxButton data-companion="setup-estimate" Text="@T("Estimate")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => EstimateLmStudioModelAsync(model))" />
                                     @if (!model.IsLoaded)
                                     {
-                                        <DxButton Text="@T("Load")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="@(() => LoadLmStudioModelAsync(model))" />
+                                        <DxButton data-companion="setup-load" Text="@T("Load")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="@(() => LoadLmStudioModelAsync(model))" />
                                     }
                                 }
                                 @if (model.CanUnload)
                                 {
-                                    <DxButton Text="@T("Unload")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Warning" Click="@(() => UnloadModelAsync(model))" />
+                                    <DxButton data-companion="setup-unload" Text="@T("Unload")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Warning" Click="@(() => UnloadModelAsync(model))" />
                                 }
                                 @if (model.CanDelete)
                                 {
-                                    <DxButton Text="@T("Remove permanently")" Enabled="@(!busy && permanentDeleteConfirmed)" RenderStyle="ButtonRenderStyle.Danger" Click="@(() => DeleteModelAsync(model))" />
+                                    <DxButton data-companion="setup-delete" Text="@T("Remove permanently")" Enabled="@(!busy && permanentDeleteConfirmed)" RenderStyle="ButtonRenderStyle.Danger" Click="@(() => DeleteModelAsync(model))" />
                                 }
                                 else if (management.IsLmStudio)
                                 {

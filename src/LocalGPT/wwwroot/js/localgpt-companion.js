@@ -2,7 +2,7 @@
 // Only fixed component identifiers cross the help boundary. Never collect selection, form or chat text.
 const source = document.getElementById('companion-catalog');
 const root = document.documentElement;
-const controls = '#peanut, .companion-logo, input, textarea, select, [contenteditable], [role=textbox], [role=slider], .monaco-editor, .cm-editor, canvas';
+const controls = '#peanut, .companion-logo, #touch-scratch, input, textarea, select, [contenteditable], [role=textbox], [role=slider], .monaco-editor, .cm-editor, canvas';
 const topics = [
     ['.mcp-picker, [aria-labelledby=client-heading], .ChatMcpOptions', 'mcp'],
     ['.training-browser, .learning-exchange-fields, .LearningExchangePanel', 'training'],
@@ -22,6 +22,36 @@ const guides = new Map([
     ['publisher','/publisherstudio/features#together'], ['features','/features']
 ]);
 
+// Section IDs in the bundled guide. External links always use a known published guide.
+const chapters = new Map([
+    ...['compose','provider','council','hardware','presets','memory','architecture','voice','sessions','feedback']
+        .map(name => [name, 'chat-and-council']),
+    ['sandbox','code-generation-and-dxfunctions'], ['approval','code-generation-and-dxfunctions'],
+    ['files','projects-and-workspaces'], ['benchmark','learning-exchange'],
+    ['terminal','embedded-and-games'], ['tools','mcp-clients']
+]);
+const setupChapters = new Map([
+    ...['start','machine','ollama','models','runtime'].map(name => [name,'getting-started']),
+    ['benchmark','chat-and-council'], ['training','learning-exchange'], ['exchange','learning-exchange'],
+    ['access','mcp-clients']
+]);
+const setupSections = new Map([
+    ...['guide','providers','remote','mcp','tls','toolchains','local-ai','languages','layout','log']
+        .map(name => [name,'setup-'+name]),
+    ['mcp-clients','mcp']
+]);
+
+// DxAIChat supplies these controls at runtime. Use its existing accessibility hooks, never button text.
+const chatControls = [
+    ['.localgpt-live-send-button','live-send'],
+    ['.localgpt-send-button, [class*="send-button"], [class*="submit-button"]','send'],
+    ['.localgpt-upload-button, [class*="upload-button"], [class*="attach-button"]','attach'],
+    ['.localgpt-prompt-suggestion','suggest'],
+    ['.localgpt-native-copy-always-visible','copy'],
+    ['[class*="stop-button"], [class*="cancel-button"]','stop-response'],
+    ['.localgpt-chat-composer','compose']
+];
+
 // A future browser-local provider can resolve the same keys without access to the page contents.
 function seededProvider(template) {
     const rows = new Map(Array.from(template.content.querySelectorAll('span'), entry => [
@@ -32,10 +62,28 @@ function seededProvider(template) {
 }
 
 function topic(target) {
+    if (target.closest('#localgpt-chat-host')) {
+        for (const [selector, name] of chatControls)
+            if (target.closest(selector)) return 'chat-' + name;
+    }
+    // The nearest control wins over its section. Some sections also appear on Install.
+    const control = target.closest('[data-companion], [data-workbench-section], .chat-quick-team, .chat-quick-models, .chat-quick-performance, .chat-quick-voice, .provider-model-panel, .companion-chat-output, .companion-chat-context');
+    if (control?.dataset.companion) return control.dataset.companion;
+    if (control?.matches('.companion-chat-output')) return 'chat-output';
+    if (control?.matches('.companion-chat-context')) return 'chat-context';
+    if (control?.closest('.install-workbench') && control.dataset.workbenchSection)
+        return setupSections.get(control.dataset.workbenchSection) ?? 'install';
+    if (control?.closest('[data-testid=chat-configuration-ribbon]') && control.dataset.workbenchSection)
+        return 'chat-' + control.dataset.workbenchSection;
+    if (control?.matches('.chat-quick-team')) return 'chat-team';
+    if (control?.matches('.chat-quick-models')) return 'chat-preset';
+    if (control?.matches('.chat-quick-performance')) return 'chat-performance';
+    if (control?.matches('.chat-quick-voice')) return 'chat-microphone';
     for (const [selector, name] of topics) if (target.closest(selector)) return name;
     const link = target.closest('a.welcome-card, a.first-run-quickstart, a.localgpt-navigation-button, [data-testid=main-navigation] a');
-    if (link?.origin === location.origin) return link.pathname.slice(1) || 'home';
-    return location.pathname.slice(1) || 'home';
+    // The drawer links to /Chat while the Razor route and the catalog use /chat.
+    const path = link?.origin === location.origin ? link.pathname : location.pathname;
+    return path.replace(/^\/+|\/+$/g, '').toLowerCase() || 'home';
 }
 function read(key) {
     try { return localStorage.getItem('LocalGPT.Peanut.' + key); }
@@ -47,47 +95,65 @@ function save(key, value) {
 }
 
 function install(createPeanut, explain) {
-    const panel = document.createElement('aside');
-    panel.id = 'peanut';
-    panel.hidden = true;
-    panel.setAttribute('aria-label', 'LocalGPT companion');
-    panel.innerHTML = `<div class="peanut-bubble">
-        <div class="peanut-bar">
-          <button type="button" id="peanut-replay">Replay</button>
-          <button type="button" class="peanut-voice" aria-label="Companion voice"></button>
-          <button type="button" id="touch-scratch" aria-label="Scratch paw"></button>
-          <button type="button" id="peanut-close" aria-label="Close companion">×</button>
-        </div>
-        <div role="status" aria-atomic="true"><strong id="peanut-task"></strong><p id="peanut-tip"></p></div>
-        <div class="peanut-links"><a target="_blank" rel="noopener noreferrer">Open guide ↗</a>
-        <button type="button">PublisherStudio</button></div>
-    </div>`;
-    document.body.append(panel);
-    const mascot = new Image();
-    mascot.alt = '';
-    mascot.src = 'images/TacosLogos.svg';
-    const voice = createPeanut({mascot});
-    const guide = panel.querySelector('a');
-    const paw = panel.querySelector('#touch-scratch');
+    const panel = document.getElementById('peanut');
+    const portrait = panel.querySelector('#taco-poke');
+    const voice = createPeanut({mascot: portrait});
+    let defend;
+    if (source.dataset.reaction) import(new URL(source.dataset.reaction, document.baseURI).href)
+        .then(module => { defend = module.installTacoReaction(panel, source.dataset.toss); })
+        .catch(error => globalThis.localGptJavaScriptDiagnostics?.report('Taco reaction', error));
+    // A cached layout can still carry the previous, single-link version of the bubble.
+    const guide = panel.querySelector('[data-guide-link]') ?? panel.querySelector('.peanut-links a');
+    const details = panel.querySelector('[data-controls-link]');
     const publisher = panel.querySelector('.peanut-links button');
     function show(key, y, speak = true, reaction = 'help') {
         const answer = explain(key, reaction);
         if (!answer) return;
-        const path = guides.get(answer.guide);
-        guide.hidden = !path;
-        if (path) guide.href = 'https://localgptbymichi0403.legendarymichi.eu' + path;
-        else guide.removeAttribute('href');
+        const [book, section] = (answer.guide ?? '').split('#');
+        const chapter = book === 'chat-controls' ? chapters.get(section) :
+            book === 'setup-controls' ? setupChapters.get(section) : undefined;
+        const local = book === 'setup-controls' ? source.dataset.setupGuide : source.dataset.controlsGuide;
+        if (details) {
+            details.hidden = !chapter || !local;
+            if (details.hidden) details.removeAttribute('href');
+            else details.href = local + '#' + section;
+        }
+        const path = guides.get(chapter ?? answer.guide);
+        if (guide) {
+            guide.hidden = !path;
+            if (path) guide.href = 'https://localgptbymichi0403.legendarymichi.eu' + path;
+            else guide.removeAttribute('href');
+        }
         publisher.hidden = key === 'publisher';
-        voice.show({model:'LocalGPT'}, {description:answer.title}, answer.message, y, speak);
+        panel.dataset.cue = !speak && key.startsWith('setup-') ? 'connected' : reaction;
+        voice.show({model:'Weaponized Taco'}, {description:answer.title}, answer.message, y, speak);
     }
     publisher.addEventListener('click', () => show('publisher', 0));
+    // Both Blazor signals and gestures use the same presentation rules. Only gestures request audio.
+    function notify(cue, target, y = 0, anger = 'Automatic') {
+        if (document.hidden || (!panel.hidden && target === undefined)) return;
+        switch (cue) {
+            case 'Greeting': show('home', 0, false, 'welcome'); break;
+            case 'ProviderConnected': show('install', 0, false, 'connected'); break;
+            case 'OllamaReady': show('setup-inventory', 0, false); break;
+            case 'ModelInstalled': show('setup-ready', 0, false); break;
+            case 'BenchmarkTeamReady': show('setup-team-ready', 0, false); break;
+            case 'BenchmarkCompleted': show('setup-bench-ready', 0, false); break;
+            case 'Scratch':
+                show(target ?? topic(document.body), y, target !== undefined);
+                defend?.(target !== undefined, anger);
+                break;
+        }
+    }
+    window.localGptCompanion = Object.freeze({notify: (cue, anger) => notify(cue, undefined, 0, anger)});
     document.addEventListener('click', event => {
         if (event.target.closest('.companion-logo')) show(topic(document.body), 0);
     });
     document.addEventListener('keydown', event => {
         if (event.key !== 'F1' || event.altKey || event.ctrlKey || event.metaKey || event.repeat ||
-            (event.target.closest(controls) && !event.target.closest('.companion-logo'))) return;
+            (event.target.closest(controls) && !event.target.closest('.companion-logo, [data-companion], [data-workbench-section]'))) return;
         event.preventDefault();
+        // A focused editor keeps its selection. F1 supplies the same guidance without a drag.
         show(topic(event.target), event.target.getBoundingClientRect().top);
     });
 
@@ -97,19 +163,32 @@ function install(createPeanut, explain) {
     function updatePaw() {
         const active = enabled && !contrast.matches;
         root.toggleAttribute('data-companion-paw', active);
-        paw.disabled = contrast.matches;
-        paw.setAttribute('aria-pressed', String(active));
-        paw.textContent = active ? 'Paw on' : 'Paw off';
+        const paw = document.getElementById('touch-scratch');
+        if (paw) {
+            paw.disabled = contrast.matches;
+            paw.setAttribute('aria-pressed', String(active));
+        }
         if (active) effects ??= import(new URL(source.dataset.effects, document.baseURI).href).catch(() => null);
     }
-    paw.addEventListener('click', () => {
+    // MenuIsland mounts after the static shell and may reconnect independently.
+    document.addEventListener('click', event => {
+        if (!event.target.closest('#touch-scratch') || contrast.matches) return;
         enabled = !enabled;
         save('paw', enabled ? 'on' : 'off');
         updatePaw();
     });
     contrast.addEventListener('change', updatePaw);
+    const menu = document.querySelector('.page[data-testid="main-layout"]');
+    if (menu) {
+        const observer = new MutationObserver(records => {
+            if (records.some(record => Array.from(record.addedNodes).some(node =>
+                node.nodeType === 1 && (node.id === 'touch-scratch' || node.querySelector('#touch-scratch')))))
+                updatePaw();
+        });
+        observer.observe(menu, {childList:true, subtree:true});
+    }
     updatePaw();
-    installScratch(show, () => effects);
+    installScratch((key, y) => notify('Scratch', key, y), () => effects);
 
     if (location.pathname === '/' && !read('welcomed')) {
         // Wait for the interactive UI. Browsers require a gesture for voice, so offer Replay first.
@@ -118,7 +197,7 @@ function install(createPeanut, explain) {
                 document.getElementById('interactive-startup-overlay')?.getClientRects().length) return;
             observer.disconnect();
             save('welcomed','yes');
-            if (panel.hidden) show('home', 0, false, 'welcome');
+            notify('Greeting');
         };
         const observer = new MutationObserver(ready);
         observer.observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class','hidden','style']});
