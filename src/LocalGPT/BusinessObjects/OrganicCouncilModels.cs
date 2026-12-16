@@ -203,6 +203,7 @@ public sealed class OrganicCouncilTeamDefinition
     /// <summary>Gets or sets team-level automatic/native function guidance; only explicit strict step policy makes it an exclusive allow-list.</summary>
     /// <value>Registered DXFunction names; preferred except where a step explicitly selects StrictTeamAllowList.</value>
     public List<string> AllowedAutomaticFunctions { get; set; } = [];
+    public CouncilMcpAccess McpAccess { get; set; } = new();
     /// <summary>Controls project creation and validation from persisted team configuration; independent of team key.</summary>
     public CouncilProjectProvisioningMode ProjectProvisioningMode { get; set; } = CouncilProjectProvisioningMode.OnExplicitRequest;
     /// <summary>DXFunction results required before this team may report the overall work as complete.</summary>
@@ -325,6 +326,7 @@ public sealed class OrganicCouncilRoleDefinition
     /// <summary>Gets or sets the exact provider-qualified identities eligible for this role. Exact-assignment mode runs the saved set; provider-pool random mode samples only this set and may deliberately reuse members when the configured invocation count exceeds its distinct size.</summary>
     /// <value>The provider, endpoint and model selection keys that form the authoritative role pool.</value>
     public List<string> AssignedModelKeys { get; set; } = [];
+    public McpServerSelection McpServers { get; set; } = new();
     public string ReviewedAdapterModelKey { get; set; } = string.Empty;
     public string ReviewedAdapterDigest { get; set; } = string.Empty;
 }
@@ -451,6 +453,7 @@ public sealed class CouncilTeamConfiguration
     /// <summary>Gets or sets the persisted team-level automatic/native function allow-list.</summary>
     /// <value>Serialized registered DXFunction names selected by the user for this configured team.</value>
     public string AllowedAutomaticFunctionsJson { get; set; } = "[]";
+    public string McpAccessJson { get; set; } = "{}";
     /// <summary>Persists the team project-creation contract independently from its name.</summary>
     public CouncilProjectProvisioningMode ProjectProvisioningMode { get; set; } = CouncilProjectProvisioningMode.OnExplicitRequest;
     /// <summary>Persists registered function names whose completed results are required for a truthful team handoff.</summary>

@@ -195,6 +195,7 @@ namespace LocalGPT.Services
             row.RolesJson = Serialize(definition.Roles);
             row.PreferredCapabilitiesJson = Serialize(definition.PreferredCapabilities);
             row.AllowedAutomaticFunctionsJson = Serialize(definition.AllowedAutomaticFunctions);
+            row.McpAccessJson = Serialize(definition.McpAccess);
             row.ProjectProvisioningMode = definition.ProjectProvisioningMode;
             row.RequiredCompletedFunctionsJson = Serialize(definition.RequiredCompletedFunctions);
             row.CompletionRecoveryJson = Serialize(definition.CompletionRecovery);
@@ -235,6 +236,7 @@ namespace LocalGPT.Services
         Roles = Deserialize<List<OrganicCouncilRoleDefinition>>(row.RolesJson) ?? [],
         PreferredCapabilities = Deserialize<List<string>>(row.PreferredCapabilitiesJson) ?? [],
         AllowedAutomaticFunctions = Deserialize<List<string>>(row.AllowedAutomaticFunctionsJson) ?? [],
+        McpAccess = Deserialize<CouncilMcpAccess>(row.McpAccessJson) ?? throw new InvalidDataException("Invalid team MCP policy."),
         ProjectProvisioningMode = row.ProjectProvisioningMode,
         RequiredCompletedFunctions = Deserialize<List<string>>(row.RequiredCompletedFunctionsJson) ?? [],
         CompletionRecovery = Deserialize<CouncilCompletionRecoveryPolicy>(row.CompletionRecoveryJson) ?? new(),

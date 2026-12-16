@@ -18,7 +18,11 @@ public sealed class CouncilRoleModelBinding
 }
 
 public sealed record CouncilRoleAssignmentChoice(string TeamKey, string TeamName, string RoleName,
-    CouncilRoleAiSelectionMode SelectionMode, bool Assigned, bool IsSystemSeed, bool IsEnabled);
+    CouncilRoleAiSelectionMode SelectionMode, bool Assigned, bool IsSystemSeed, bool IsEnabled)
+{
+    public McpServerSelection TeamServers { get; init; } = new();
+    public McpServerSelection ModelServers { get; init; } = new();
+}
 
 public sealed class CouncilRoleAssignmentRequest
 {
@@ -26,5 +30,6 @@ public sealed class CouncilRoleAssignmentRequest
     public string ModelKey { get; set; } = string.Empty;
     public List<string> RoleNames { get; set; } = [];
     public bool RestrictSelectedRolesToAssignedPool { get; set; }
+    public McpServerSelection? ModelServers { get; set; }
     public bool UserConfirmed { get; set; }
 }

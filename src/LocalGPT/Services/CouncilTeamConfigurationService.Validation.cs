@@ -31,6 +31,8 @@ namespace LocalGPT.Services
             team.AllMembersReadinessPreflightMaxOutputTokens = Math.Clamp(team.AllMembersReadinessPreflightMaxOutputTokens, runtimePolicy.GetJson<CouncilExecutionRuntimeParameters>("CouncilExecutionRuntimeParametersJson").MinimumReadinessOutputTokens, runtimePolicy.GetJson<CouncilExecutionRuntimeParameters>("CouncilExecutionRuntimeParametersJson").MaximumReadinessOutputTokens);
             team.AllMembersReadinessPreflightPromptTemplate = team.AllMembersReadinessPreflightPromptTemplate?.Trim() ?? string.Empty;
             team.Roles ??= [];
+            team.McpAccess.Validate();
+            foreach (var member in team.Roles) member.McpServers.Validate();
             team.WorkflowSteps ??= [];
             team.PreferredCapabilities ??= [];
             team.AllowedAutomaticFunctions ??= [];

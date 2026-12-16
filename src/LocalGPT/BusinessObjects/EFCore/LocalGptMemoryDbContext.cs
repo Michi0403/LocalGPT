@@ -220,6 +220,7 @@ namespace LocalGPT.BusinessObjects.EFCore
         /// </summary>
         /// <value>The council team configurations value exposed by <see cref="LocalGptMemoryDbContext"/>.</value>
         public DbSet<CouncilTeamConfiguration> CouncilTeamConfigurations => Set<CouncilTeamConfiguration>();
+        public DbSet<ChatMcpAccess> ChatMcpAccessRules => Set<ChatMcpAccess>();
         public DbSet<CouncilRoleIndex> CouncilRoleIndexes => Set<CouncilRoleIndex>();
         public DbSet<CouncilRoleModelBinding> CouncilRoleModelBindings => Set<CouncilRoleModelBinding>();
         public DbSet<ModelAdapterRevision> ModelAdapterRevisions => Set<ModelAdapterRevision>();
@@ -828,6 +829,13 @@ namespace LocalGPT.BusinessObjects.EFCore
                 entity.HasKey(item => item.Id);
                 entity.HasIndex(item => item.AdapterModelKey);
             });
+            modelBuilder.Entity<ChatMcpAccess>(entity =>
+            {
+                entity.ToTable("ChatMcpAccessRules");
+                entity.HasKey(item => new { item.ConversationId, item.TeamKey });
+                entity.Property(item => item.SelectionJson).IsRequired();
+            });
+
             modelBuilder.Entity<CouncilTeamConfiguration>(entity =>
             {
                 entity.ToTable("CouncilTeamConfigurations");
@@ -838,6 +846,7 @@ namespace LocalGPT.BusinessObjects.EFCore
                 entity.Property(item => item.RolesJson).IsRequired();
                 entity.Property(item => item.PreferredCapabilitiesJson).IsRequired();
                 entity.Property(item => item.AllowedAutomaticFunctionsJson).IsRequired();
+                entity.Property(item => item.McpAccessJson).IsRequired();
                 entity.Property(item => item.RequiredCompletedFunctionsJson).IsRequired();
                 entity.Property(item => item.CompletionRecoveryJson).IsRequired();
                 entity.Property(item => item.FollowOnPolicyJson).IsRequired();

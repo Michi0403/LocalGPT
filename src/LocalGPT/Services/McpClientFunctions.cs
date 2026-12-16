@@ -16,6 +16,13 @@ internal interface IRemoteDxOperation
 
 internal sealed class McpClientTools(McpClientService client, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
+    internal bool HasServers(McpServerSelection selection)
+    {
+        try { return client.Pairs().Any(pair => selection.Allows(pair.Revision)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        { return false; }
+    }
+
     public DxaichatFunctionInfo Descriptor { get; } = new("mcp.client.tools", "POST", "/api/dxai/functions/mcp.client.tools/invoke",
         "Find locally paired MCP tools for the Council, including DevExpress documentation when paired.",
         "No parameters. Use the exact server, revision, tool and input schema for mcp.client.call.",
@@ -26,7 +33,8 @@ internal sealed class McpClientTools(McpClientService client, IDxAiFunctionJsonS
     public Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(json.Success(client.Pairs().SelectMany(p => p.Tools.Select(t => new
+        return Task.FromResult(json.Success(client.Pairs().Where(p => request.McpServers?.Allows(p.Revision) == true)
+            .SelectMany(p => p.Tools.Select(t => new
         {
             server = p.Alias, revision = p.Revision, tool = t.Name, untrustedInputSchema = t.Schema
         })).ToArray()));
@@ -54,11 +62,19 @@ internal sealed class McpClientCall(McpClientService client) : IDxAiFunctionHand
     public Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new DxAiFunctionInvocationResult { Status = "ApprovalRequired", Error = "Use the DX function approval dispatcher." });
 
-    private async Task<DxAiFunctionInvocationResult> DispatchAsync(McpInvocation plan, CancellationToken token)
+    internal PreparedRemoteCall? PrepareScoped(JsonElement parameters, McpAccessService access, McpInvocationScope scope)
+    {
+        if (client.Prepare(parameters) is not { } plan) return null;
+        return new(token => DispatchAsync(plan, token, async ct => (await access.ResolveAsync(scope, ct)).Allows(plan.Pair.Revision)),
+            $"External MCP server {plan.Pair.Alias} · {plan.Pair.Endpoint} · {plan.Tool.Name}");
+    }
+
+    private async Task<DxAiFunctionInvocationResult> DispatchAsync(McpInvocation plan, CancellationToken token,
+        Func<CancellationToken, Task<bool>>? allowed = null)
     {
         try
         {
-            var text = await client.ExecuteAsync(plan, token);
+            var text = await client.ExecuteAsync(plan, token, allowed);
             return new() { Status = "Completed", Succeeded = true, Value = new { untrustedMcpContent = text } };
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }

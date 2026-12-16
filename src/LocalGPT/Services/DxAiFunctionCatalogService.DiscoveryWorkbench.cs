@@ -14,7 +14,10 @@ public sealed partial class DxAiFunctionCatalogService
     {
         var policies = await GetEntriesAsync(cancellationToken).ConfigureAwait(false);
         var snapshot = new RuntimeCapabilityDirectorySnapshot { Functions = registry.GetFunctions(), CatalogEntries = policies };
-        return snapshot.GetAiExposedFunctions().Where(row => row.Function.SupportsDirectInvocation).ToList();
+        var available = snapshot.GetAiExposedFunctions().Where(row => row.Function.SupportsDirectInvocation).ToList();
+        if (registry is DxAiFunctionRegistry live && !await live.CanOfferMcpAsync(cancellationToken))
+            available.RemoveAll(row => row.Function.Name is "mcp.client.tools" or "mcp.client.call");
+        return available;
     }
 
     /// <summary>Two-stage, persisted-policy-aware function discovery. Detail schemas are returned only when explicitly requested.</summary>

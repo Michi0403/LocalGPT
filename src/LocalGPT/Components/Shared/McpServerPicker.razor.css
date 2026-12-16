@@ -1,0 +1,3 @@
+.mcp-picker{min-width:0;width:100%;margin-block:.45rem;overflow-wrap:anywhere}
+.mcp-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.45rem;padding-block:.5rem}
+.mcp-picker small{display:block;line-height:1.45;margin-block:.35rem}

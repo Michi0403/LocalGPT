@@ -342,6 +342,19 @@ namespace LocalGPT.Components.Pages
     /// Stores the internal editor state used by <see cref="CouncilTeams"/> while executing its surrounding workflow.
     /// </summary>
     private OrganicCouncilTeamDefinition _editor = new();
+
+    private string? _mcpModel;
+    private string[] McpModelKeys => _providerModels.Select(m => m.SelectionKey)
+        .Concat(_editor.Roles.SelectMany(r => r.AssignedModelKeys))
+        .Concat(_editor.McpAccess.Models.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
+        .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private void SetModelMcp(McpServerSelection value)
+    {
+        if (string.IsNullOrEmpty(_mcpModel)) return;
+        if (value.Mode == McpAccessMode.All) _editor.McpAccess.Models.Remove(_mcpModel);
+        else _editor.McpAccess.Models[_mcpModel] = value;
+    }
     /// <summary>
     /// Stores the internal selected key state used by <see cref="CouncilTeams"/> while executing its surrounding workflow.
     /// </summary>

@@ -514,8 +514,10 @@ namespace LocalGPT.BusinessObjects
         internal HashSet<string> RouteNeutralRoles { get; } = new(StringComparer.Ordinal);
         // Only a live coordinator can report a stop before a draft operation. Never hydrate it from saved text.
         internal SourcePlanningStop? PlanningStop { get; set; }
+        internal Guid? McpConversationId { get; init; }
         internal CouncilExecutionIdentity ExecutionIdentity() => new(ChatRunId ?? RunId, ProjectId, ProjectRevisionId)
         {
+            McpScope = new(McpConversationId, RunId, CouncilTeamKey, "", ""),
             ProjectTopicId = ProjectTopicId,
             AllowProjectKnowledge = AllowProjectKnowledge,
             CaptureNativeLearning = CaptureNativeLearning,

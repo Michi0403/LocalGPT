@@ -27,6 +27,7 @@ namespace LocalGPT.Services;
 /// <param name="dbContextFactory">Database context factory used to read persisted function policy without resolving the catalog service from the scoped service provider.</param>
 /// <param name="audit">Devexpress ai function invocation audit service dependency used by the DevExpress AI function workflow to provide the corresponding application capability.</param>
 /// <param name="publisherMediaDelivery">Delivery service for approved media generated for a paired PublisherStudio editor.</param>
+/// <param name="mcpAccess">Resolves local MCP permissions for the active chat or Council participant.</param>
 public sealed class DxAiFunctionRegistry(
     IHumanCollaborationService humanCollaboration,
     IDeferredDxAiInvocationService deferredInvocations,
@@ -42,8 +43,17 @@ public sealed class DxAiFunctionRegistry(
     IDbContextFactory<LocalGptMemoryDbContext> dbContextFactory,
     IDxAiFunctionInvocationAuditService audit,
     ILogger<DxAiFunctionRegistry> logger,
-    OneWire.PublisherMediaDeliveryService publisherMediaDelivery) : IDxAiFunctionRegistry
+    OneWire.PublisherMediaDeliveryService publisherMediaDelivery,
+    McpAccessService? mcpAccess = null) : IDxAiFunctionRegistry
 {
+    internal async Task<bool> CanOfferMcpAsync(CancellationToken token)
+    {
+        if (mcpAccess is null || !handlersByName.Value.TryGetValue("mcp.client.tools", out var handler) ||
+            handler is not McpClientTools tools) return false;
+        var allowed = await mcpAccess.ResolveAsync(mcpAccess.Capture(), token);
+        return tools.HasServers(allowed);
+    }
+
     // Keep the scoped registry itself on normal constructor injection. Handler construction is delayed until
     // the function directory is actually used, which prevents Chat page construction from eagerly resolving
     // the complete handler graph. The scoped resolver owns same-scope deferred resolution without creating a
@@ -251,6 +261,17 @@ public sealed class DxAiFunctionRegistry(
         var contentBoundPlugin = localWebAssembly || (runtimeSource == "RuntimePlugin" &&
             runtimePluginDefinitionSupport.HasManagedContentBinding(descriptor.ParameterSchemaJson));
         var remote = handler as IRemoteDxOperation;
+        if (handler is McpClientTools or McpClientCall)
+        {
+            if (mcpAccess is null) return new() { FunctionName = functionName, Status = "DisabledByUserPolicy" };
+            request.McpScope = request.DeferredMcpScope ?? mcpAccess.Capture(request.ConversationId);
+            request.McpServers = await mcpAccess.ResolveAsync(request.McpScope, cancellationToken);
+            if (handler is McpClientCall && (request.Parameters.ValueKind != JsonValueKind.Object ||
+                !request.Parameters.TryGetProperty("revision", out var revision) || revision.ValueKind != JsonValueKind.String ||
+                !request.McpServers.Allows(revision.GetString()!)))
+                return new() { FunctionName = functionName, Status = "DisabledByUserPolicy",
+                    Error = "This MCP server is outside the current chat or Council permissions." };
+        }
         var requiresHumanConfirmation = remote is not null || modelBoundPlugin || contentBoundPlugin
             || (catalogPolicy?.RequiresFrontendConfirmation ?? descriptor.RequiresHumanConfirmation)
             || (!descriptor.IsReadOnly && !descriptor.IsCoordinationOnly)
@@ -273,7 +294,9 @@ public sealed class DxAiFunctionRegistry(
             parameterValidationError = ValidateInvocationParameters(
                 descriptor.Name, advertised.Schema, advertised.Payload, advertised.Path);
         }
-        var remotePlan = remote?.PrepareRemote(request.Parameters);
+        var remotePlan = handler is McpClientCall mcp
+            ? mcp.PrepareScoped(request.Parameters, mcpAccess!, request.McpScope!)
+            : remote?.PrepareRemote(request.Parameters);
         if (remote is not null && remotePlan is null)
             parameterValidationError = remote.InvalidPlan;
         if (!string.IsNullOrWhiteSpace(parameterValidationError))
@@ -944,6 +967,7 @@ public sealed class DxAiFunctionRegistry(
                 .Append(request.ProjectId).Append('|')
                 .Append(request.ProjectVersionId).Append('|')
                 .Append(request.ConversationId)
+                .Append(request.McpScope is null ? "" : "|" + JsonSerializer.Serialize(request.McpScope))
                 .ToString();
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     

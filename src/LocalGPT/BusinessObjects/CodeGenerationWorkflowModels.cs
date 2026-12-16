@@ -760,6 +760,9 @@ public sealed class DxAiFunctionInvocationRequest
 {
     // Assigned by the native Council transport only. API and model arguments cannot supply attribution.
     internal CouncilNativeToolParticipant? NativeCouncilParticipant { get; init; }
+    internal McpInvocationScope? McpScope { get; set; }
+    internal McpInvocationScope? DeferredMcpScope { get; init; }
+    internal McpServerSelection? McpServers { get; set; }
 
     // Only the review creator asks for a card. An explicit execute call and a deferred dispatch are different.
     internal bool CouncilReviewHandoff { get; init; }

@@ -95,6 +95,12 @@ namespace LocalGPT.Services
                     automaticFunctionAllowList.Contains("dxai.tools.invoke", StringComparer.OrdinalIgnoreCase)))
                     enableAutomaticTools = false;
                 var councilRunId = ambientContext.Current.CouncilRunId;
+                var current = ambientContext.Current;
+                using var participantScope = current.ExecutionIdentity is { McpScope: { } scope } identity &&
+                    councilRunId is Guid activeRun && scope.RunId == activeRun
+                    ? ambientContext.PushCouncil(activeRun, current.CouncilRound, current.Phase, current.CorrelationId,
+                        identity with { McpScope = scope with { Role = role, ModelKey = providerModel.SelectionKey } })
+                    : null;
                 var roundSkipToken = councilRunId is Guid runId
                     ? runConfigurations.GetRoundCancellationToken(runId, round, phase)
                     : CancellationToken.None;

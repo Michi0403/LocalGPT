@@ -1,0 +1,60 @@
+@inject McpAccessService Access
+@inject ILogger<ChatMcpOptions> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ChatMcpOptions">
+        <DxFormLayoutItem ColSpanMd="12"><Template Context="chatRule">
+            <details>
+                <summary>@(Council ? "Council MCP servers for this chat" : "Solo AI · MCP servers for this chat")</summary>
+                <p>@(Council ? "This limit follows the chat even when the Council picks a different team. Team, role and model limits still apply."
+                    : "This setting applies to individual AI sessions in this conversation. Council assignments stay separate.")</p>
+                @if (_value != null)
+                {
+                    <McpServerPicker Label="MCP access" @bind-Value="_value" Inherit="@Council" />
+                    <DxButton Text="Apply to this chat" Click="ApplyAsync" Enabled="@(!_saving)" />
+                }
+                <span role="status">@_status</span>
+            </details>
+        </Template></DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+@code {
+    [Parameter] public bool Council { get; set; }
+    [Parameter] public Guid? ConversationId { get; set; }
+    [Parameter, EditorRequired] public Func<Guid> EnsureConversation { get; set; } = default!;
+    private string Key => Council ? McpAccessService.CouncilChat : "";
+    private McpServerSelection? _value;
+    private string _status = "";
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _value = await Access.ReadChatAsync(ConversationId, Key, CancellationToken.None); }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("MCP chat options unavailable ({Reason}).", ex.GetType().Name);
+            _status = "Could not load MCP permissions. Reopen this chat to retry.";
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (_value is null || _saving) return;
+        _saving = true;
+        try
+        {
+            var id = EnsureConversation();
+            if (ConversationId.HasValue && ConversationId != id) throw new InvalidOperationException();
+            await Access.SaveChatAsync(id, Key, _value, CancellationToken.None);
+            _status = "MCP permissions saved for this chat.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Cannot save MCP chat options ({Reason}).", ex.GetType().Name);
+            _status = "MCP permissions could not be saved.";
+        }
+        finally { _saving = false; }
+    }
+}

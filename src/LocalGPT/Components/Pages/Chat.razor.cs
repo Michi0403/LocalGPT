@@ -802,6 +802,13 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     /// <value>The active conversation identifier value exposed by <see cref="Chat"/>.</value>
     Guid? ActiveConversationId { get; set; }
+
+    private Guid EnsureMcpConversation()
+    {
+        ActiveConversationId ??= Guid.NewGuid();
+        SessionContext.SetConversation(ActiveConversationId);
+        return ActiveConversationId.Value;
+    }
     /// <summary>
     /// Gets or sets the selected feedback sort order value that forms part of the chat state consumed or produced by the surrounding workflow.
     /// </summary>

@@ -90,6 +90,7 @@ namespace LocalGPT.Services
                 {
                     RunId = request.RunId,
                     ChatRunId = request.ChatRunId,
+                    McpConversationId = request.ChatSession?.ConversationId,
                     Prompt = request.Prompt.Trim(),
                     ModelNames = participants,
                     ModelSelections = request.ModelSelections

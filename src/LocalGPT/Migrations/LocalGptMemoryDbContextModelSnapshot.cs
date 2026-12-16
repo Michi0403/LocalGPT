@@ -356,6 +356,23 @@ namespace LocalGPT.Migrations
                     b.ToTable("ApplicationLogs", (string)null);
                 });
 
+            modelBuilder.Entity("LocalGPT.BusinessObjects.ChatMcpAccess", b =>
+                {
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TeamKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SelectionJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ConversationId", "TeamKey");
+
+                    b.ToTable("ChatMcpAccessRules", (string)null);
+                });
+
             modelBuilder.Entity("LocalGPT.BusinessObjects.ChatMemoryConversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1250,6 +1267,10 @@ namespace LocalGPT.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("McpAccessJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("ProjectProvisioningMode")
                         .HasColumnType("INTEGER");
 
@@ -1472,6 +1493,9 @@ namespace LocalGPT.Migrations
 
                     b.Property<bool>("LocalWorkbenchOperator")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("McpScopeJson")
+                        .HasColumnType("TEXT");
 
                     b.Property<Guid>("OperationId")
                         .HasColumnType("TEXT");

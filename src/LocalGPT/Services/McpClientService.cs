@@ -75,18 +75,20 @@ internal sealed class McpClientService(SourceHttp http, OnlineSources sources, I
         catch (JsonException) { return null; }
     }
 
-    internal async Task<string> ExecuteAsync(McpInvocation plan, CancellationToken token)
+    internal async Task<string> ExecuteAsync(McpInvocation plan, CancellationToken token,
+        Func<CancellationToken, Task<bool>>? allowed = null)
     {
         bool Current() => Pairs().Any(p => p.Alias == plan.Pair.Alias && p.Endpoint == plan.Pair.Endpoint &&
             p.ProtectedToken == plan.Pair.ProtectedToken && p.Revision == plan.Pair.Revision && p.Tools.Contains(plan.Tool));
-        if (!Current()) throw new InvalidOperationException();
+        if (!Current() || (allowed != null && !await allowed(token))) throw new InvalidOperationException();
         var uri = http.Endpoint(plan.Pair.Endpoint, true);
         var bearer = plan.Pair.ProtectedToken == null ? "" : Protector(uri.AbsoluteUri).Unprotect(plan.Pair.ProtectedToken);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(60));
         var session = new McpSession(http, uri, bearer, rules);
         var tools = await session.DiscoverAsync(limit.Token);
-        if (!tools.Contains(plan.Tool) || !Current()) throw new InvalidOperationException("Review the pairing again.");
+        if (!tools.Contains(plan.Tool) || (allowed != null && !await allowed(limit.Token)) || !Current())
+            throw new InvalidOperationException("Review the pairing and MCP permissions again.");
         return await session.CallAsync(plan.Tool.Name, plan.Arguments, limit.Token);
     }
 }

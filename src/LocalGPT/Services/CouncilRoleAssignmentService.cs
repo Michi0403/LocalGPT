@@ -23,7 +23,11 @@ public sealed class CouncilRoleAssignmentService(
             .SelectMany(team => team.Roles.Where(role => role.HumanParticipationMode != HumanParticipationMode.HumanOnly)
                 .Select(role => new CouncilRoleAssignmentChoice(team.Key, team.DisplayName, role.Role,
                     role.AiSelectionMode, (role.AssignedModelKeys ?? []).Contains(modelKey, StringComparer.OrdinalIgnoreCase),
-                    team.IsSystemSeed, team.IsEnabled))).ToArray();
+                    team.IsSystemSeed, team.IsEnabled)
+                    {
+                        TeamServers = team.McpAccess.Servers,
+                        ModelServers = team.McpAccess.Models.GetValueOrDefault(modelKey, new McpServerSelection())
+                    })).ToArray();
     }
 
     public async Task<OrganicCouncilTeamDefinition> AssignAsync(CouncilRoleAssignmentRequest request, CancellationToken cancellationToken = default)
@@ -42,6 +46,17 @@ public sealed class CouncilRoleAssignmentService(
             && role.HumanParticipationMode != HumanParticipationMode.HumanOnly)))
             throw new InvalidOperationException("Selected role is unavailable or human-only.");
         var changed = false;
+        if (request.ModelServers is { } limit)
+        {
+            limit.Validate();
+            team.McpAccess.Validate();
+            if (limit.Mode == McpAccessMode.All) changed = team.McpAccess.Models.Remove(request.ModelKey);
+            else
+            {
+                team.McpAccess.Models[request.ModelKey] = limit;
+                changed = true;
+            }
+        }
         foreach (var role in team.Roles.Where(item => item.HumanParticipationMode != HumanParticipationMode.HumanOnly))
         {
             role.AssignedModelKeys ??= [];

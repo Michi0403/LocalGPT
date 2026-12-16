@@ -33,6 +33,9 @@
                                ShowSearchBox="true" SearchBoxNullText="Search team roles..."
                                ListRenderMode="ListRenderMode.Virtual" Height="290px" />
                     <label><DxCheckBox @bind-Checked="_restrict" /> Explicitly switch selected roles to AssignedModels mode</label>
+                    <McpServerPicker Label="MCP access for this model in this team" Inherit="true"
+                        ParentRule="@_roles.First(r => r.TeamKey == _team).TeamServers" Value="@_modelServers"
+                        ValueChanged="@((McpServerSelection s) => { _modelServers = s; _serversChanged = true; })" />
                 }
                 else { <p>No AI roles are defined for this team.</p> }
             }
@@ -53,6 +56,8 @@
     private sealed record TeamOption(string Key, string Label);
     private sealed record RoleOption(string Key, string Label);
     private bool _visible, _busy, _restrict;
+    private McpServerSelection _modelServers = new();
+    private bool _serversChanged;
     private string _team = string.Empty, _status = string.Empty;
     private IReadOnlyList<CouncilRoleAssignmentChoice> _roles = [];
     private IReadOnlyList<string> _selected = [];
@@ -85,8 +90,12 @@
         UpdateSelection();
         return Task.CompletedTask;
     }
-    private void UpdateSelection() => _selected = _roles.Where(item => item.TeamKey == _team && item.Assigned)
-        .Select(item => item.RoleName).ToArray();
+    private void UpdateSelection()
+    {
+        _selected = _roles.Where(item => item.TeamKey == _team && item.Assigned).Select(item => item.RoleName).ToArray();
+        _modelServers = _roles.FirstOrDefault(r => r.TeamKey == _team)?.ModelServers ?? new();
+        _serversChanged = false;
+    }
     /// <summary>Receives the selected role keys from the DevExpress multiselect control.</summary>
     /// <param name="values">The role keys currently selected by the user.</param>
     /// <returns>A completed task for the synchronous selection update.</returns>
@@ -103,6 +112,7 @@
             var saved = await RoleAssignments.AssignAsync(new CouncilRoleAssignmentRequest
             {
                 TeamKey = _team, ModelKey = Model.SelectionKey, RoleNames = _selected.ToList(),
+                ModelServers = _serversChanged ? _modelServers : null,
                 RestrictSelectedRolesToAssignedPool = _restrict, UserConfirmed = true
             });
             _busy = false;

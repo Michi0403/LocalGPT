@@ -1,0 +1,80 @@
+@inject McpClientService Clients
+@inject ILogger<McpServerPicker> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary mcp-picker">
+    <DxFormLayout CssClass="razor-component-layout-owner McpServerPicker">
+        <DxFormLayoutItem ColSpanMd="12"><Template Context="selection">
+            <label>
+                <span>@Label</span>
+                <DxComboBox TData="LocalGptSelectionOption<McpAccessMode>" TValue="McpAccessMode" Data="@Options"
+                            ValueFieldName="Value" TextFieldName="Label" Value="@Value.Mode"
+                            ValueChanged="@((McpAccessMode mode) => ChangeAsync(mode, Value.Revisions))" />
+            </label>
+            @if (_failed)
+            {
+                <p role="alert">Could not read paired servers. Check the MCP settings in Install.</p>
+            }
+            else if (_servers.Count == 0)
+            {
+                <p>No servers paired. <a href="/install">Pair a server in Install</a>.</p>
+            }
+            else if (Value.Mode == McpAccessMode.Selected)
+            {
+                <div class="mcp-choices" role="group" aria-label="@Label">
+                    @foreach (var server in _servers)
+                    {
+                        var available = ParentRule?.Allows(server.Revision) != false;
+                        <DxCheckBox @key="server.Revision" Enabled="@available" ValidationEnabled="false"
+                                    Checked="@Value.Revisions.Contains(server.Revision)"
+                                    CheckedChanged="@((bool include) => ToggleAsync(server.Revision, include))">
+                            @server.Alias · @server.Count tools @(!available ? "· excluded by team" : "")
+                        </DxCheckBox>
+                    }
+                </div>
+            }
+            @if (!_failed)
+            {
+                <small>@_servers.Count(s => Value.Allows(s.Revision) && ParentRule?.Allows(s.Revision) != false) of @_servers.Count paired servers allowed here. Each call still needs approval.</small>
+                @if (Value.Mode == McpAccessMode.Selected && Value.Revisions.Any(id => !_servers.Any(s => s.Revision == id)))
+                {
+                    <p role="status">A saved pairing is unavailable. Select its replacement explicitly.</p>
+                    <DxButton Text="Forget unavailable pairings" Click="@(() => ChangeAsync(Value.Mode, Value.Revisions.Where(id => _servers.Any(s => s.Revision == id))))" />
+                }
+            }
+        </Template></DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public McpServerSelection Value { get; set; } = new();
+    [Parameter] public EventCallback<McpServerSelection> ValueChanged { get; set; }
+    [Parameter] public McpServerSelection? ParentRule { get; set; }
+    [Parameter] public bool Inherit { get; set; }
+    private IReadOnlyList<LocalGptSelectionOption<McpAccessMode>> Options =>
+        [new(McpAccessMode.All, Inherit ? "Inherit allowed servers" : "All paired servers"),
+         new(McpAccessMode.Selected, "Selected servers only"), new(McpAccessMode.None, "None")];
+    private List<(string Alias, string Revision, int Count)> _servers = [];
+    private bool _failed;
+
+    protected override void OnInitialized()
+    {
+        try
+        {
+            _servers = Clients.Pairs().OrderBy(p => p.Alias, StringComparer.OrdinalIgnoreCase)
+                .Select(p => (p.Alias, p.Revision, p.Tools.Length)).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Cannot read paired MCP servers ({Reason}).", ex.GetType().Name);
+            _failed = true;
+        }
+    }
+
+    private Task ChangeAsync(McpAccessMode mode, IEnumerable<string> ids) =>
+        ValueChanged.InvokeAsync(new McpServerSelection { Mode = mode, Revisions = mode == McpAccessMode.Selected ? ids.ToList() : [] });
+
+    private Task ToggleAsync(string id, bool include) =>
+        ChangeAsync(McpAccessMode.Selected, include ? Value.Revisions.Append(id).Distinct() : Value.Revisions.Where(r => r != id));
+}

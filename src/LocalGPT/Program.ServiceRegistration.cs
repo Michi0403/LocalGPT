@@ -157,6 +157,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton<OnlineSources>();
                 builder.Services.AddScoped<TrainingDownloads>();
                 builder.Services.AddScoped<McpClientService>();
+                builder.Services.AddScoped<McpAccessService>();
                 builder.Services.AddScoped<MlxExchangeTrial>();
                 builder.Services.AddScoped<TextExchangeTrial>(services => services.GetRequiredService<MlxExchangeTrial>());
                 builder.Services.AddSingleton<GraftWhisperLoraTestDeploymentStore>();

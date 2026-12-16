@@ -90,6 +90,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
                     CouncilRunId = councilRunId,
                     LocalWebAssemblyOperator = localWebAssemblyOperator,
                     LocalWorkbenchOperator = localWorkbenchOperator,
+                    McpScopeJson = request.McpScope is null ? null : JsonSerializer.Serialize(request.McpScope),
                     OperationId = request.OperationId ?? Guid.NewGuid(),
                     CorrelationId = Limit(correlationId, 180),
                     FunctionName = Limit(functionName, 180),
@@ -417,6 +418,9 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
             {
                 OperationId = candidate.OperationId,
                 Parameters = document.RootElement.Clone(),
+                DeferredMcpScope = candidate.McpScopeJson is { } saved
+                    ? JsonSerializer.Deserialize<McpInvocationScope>(saved) ?? throw new InvalidDataException()
+                    : candidate.CouncilRunId is { } oldRun ? new(null, oldRun, "", "", "") : null,
                 UserConfirmed = false,
                 AutomaticInvocation = false,
                 ConfirmationSummaryHash = string.IsNullOrWhiteSpace(candidate.ConfirmationSummaryHash)
@@ -607,6 +611,7 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
         CouncilRunId = value.CouncilRunId,
         LocalWebAssemblyOperator = value.LocalWebAssemblyOperator,
         LocalWorkbenchOperator = value.LocalWorkbenchOperator,
+        McpScopeJson = value.McpScopeJson,
         OperationId = value.OperationId,
         CorrelationId = value.CorrelationId,
         FunctionName = value.FunctionName,

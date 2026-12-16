@@ -249,6 +249,25 @@
                 </details>
             </details>
 
+            <details class="council-best-use-functions" @key="_editor">
+                <summary>Team MCP servers and model limits</summary>
+                <p class="hint">Pair servers in Install. Roles and individual models can only narrow the team selection. Save the team to apply changes.</p>
+                <McpServerPicker Label="Team access" @bind-Value="_editor.McpAccess.Servers" />
+                <label>Limit a particular model in this team
+                    <DxComboBox TData="string" TValue="string" Data="@McpModelKeys" @bind-Value="_mcpModel"
+                                NullText="Choose a provider, host and model" />
+                </label>
+                @if (!string.IsNullOrEmpty(_mcpModel) && McpModelKeys.Contains(_mcpModel))
+                {
+                    <McpServerPicker Label="Model access across all its roles" Inherit="true" ParentRule="@_editor.McpAccess.Servers"
+                                     Value="@_editor.McpAccess.Models.GetValueOrDefault(_mcpModel, new McpServerSelection())"
+                                     ValueChanged="SetModelMcp" />
+                }
+                @foreach (var entry in _editor.McpAccess.Models.OrderBy(x => x.Key))
+                {
+                    <p class="hint">@entry.Key · @entry.Value.Mode · @entry.Value.Revisions.Count selected</p>
+                }
+            </details>
             <details class="council-best-use-functions" open>
                 <summary>Automatic/native function preferences (@_editor.AllowedAutomaticFunctions.Count selected)</summary>
                 <p class="hint">Named functions are preferences unless the workflow step explicitly selects Strict team/step allow-list. Read-only upload workspace tools are available to all non-strict function-enabled roles. Explicit strict selections narrow tools only within that workflow step. The separate DXFunction/skill permission and approval system still governs every call.</p>
@@ -394,6 +413,10 @@
                         }
                         @if (role.HumanParticipationMode != HumanParticipationMode.HumanOnly)
                         {
+                            <div class="wide">
+                                <McpServerPicker Label="@($"MCP access for {role.Role}")" Inherit="true"
+                                                 ParentRule="@_editor.McpAccess.Servers" @bind-Value="role.McpServers" />
+                            </div>
                             <details class="wide council-provider-model-picker" open>
                                 <summary>Role model eligibility (@role.AssignedModelKeys.Count bindings · @role.AiSelectionMode)</summary>
                                 <p class="hint">The provider, endpoint and model are one identity. These saved members are automatically added to the run and LocalGPT will not substitute a same-name model from another host. In random-pool mode, the saved models form the eligible pool; requesting more invocations than the pool size cycles through another deterministic shuffle instead of imposing a hard ceiling.</p>

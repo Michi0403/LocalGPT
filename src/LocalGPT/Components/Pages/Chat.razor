@@ -156,6 +156,7 @@
                 </DxFormLayoutItem>
             </DxFormLayout>
         </div>
+        <ChatMcpOptions @key="(ActiveConversationId, false)" ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation" />
         @if (ModelsList.Any(session => !session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase)))
         {
             var selectedProviderModels = SelectedCouncilProviderModels;
@@ -422,6 +423,7 @@
             </label>
             <span class="memory-status">Final goal review is applied to every Council team. Extra rounds reuse the selected team and still obey human approvals. Unfinished goals stay visible in their durable checkpoint.</span>
             <a class="btn btn-outline-secondary btn-sm" href="/council-teams" data-enhance-nav="false">Edit teams and workflow</a>
+            <ChatMcpOptions @key="(ActiveConversationId, true)" Council="true" ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation" />
         </div>
         @if (CouncilStarterSuggestions.Count > 0)
         {

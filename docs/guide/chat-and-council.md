@@ -8,6 +8,14 @@ A chat session owns its selected provider route, protocol profile, formatter, bo
 
 Supported protocol families include Harmony-style channels, DeepSeek/R1 thinking markers, Gemma turn markers, Apple/OpenELM-style roles, and generic think-tag formats. The formatter boundary keeps these families isolated.
 
+## Choosing MCP servers
+
+Pair servers in **Install** first. In the Council team editor choose **All paired servers**, **Selected servers only**, or **None**. An empty selection allows no servers. New pairings join the All setting automatically. When a pairing changes, review it and select its replacement explicitly.
+
+Role and model settings can narrow the team list. The model setting belongs to that provider and team, across roles. For example, give an engine team Blender and Unreal, limit its artist role to Blender, and set its reviewer to None. A model restricted to Unreal gets no servers when it serves as the artist.
+
+In **Chat configuration**, expand **Solo AI · MCP servers for this chat** and apply your selection. The separate Council setting can narrow any team used in that conversation. Neither setting changes the other. Existing chats inherit the available servers until you save a limit. Tool calls still require human approval and are checked again before dispatch.
+
 ## Council teams
 
 A Council team turns one request into an explicit workflow. Each member has a role, provider-qualified model route, optional runtime class, and bounded task. The team configuration is durable; the active run state is not replaced by whichever model speaks last.

@@ -21,8 +21,8 @@ internal static class McpApprovalFixture
         var fixture = new
         {
             catalogs = Array.Empty<string>(),
-            servers = new[] { new { alias = "docs", revision = nonce, endpoint = "https://docs.invalid/mcp", protectedToken = (string?)null,
-                tools = new[] { new { name = "lookup", schema = """{"type":"object","properties":{"topic":{"type":"string"}},"required":["topic"]}""" } } } }
+            servers = new[] { "docs", "engine" }.Select(alias => new { alias, revision = nonce, endpoint = $"https://{alias}.invalid/mcp", protectedToken = (string?)null,
+                tools = new[] { new { name = "lookup", schema = """{"type":"object","properties":{"topic":{"type":"string"}},"required":["topic"]}""" } } })
         };
         await using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             await JsonSerializer.SerializeAsync(stream, fixture);
@@ -31,6 +31,14 @@ internal static class McpApprovalFixture
             await renderer.Dispatcher.InvokeAsync(async () =>
             {
                 var clients = (await renderer.RenderComponentAsync<McpClientsPanel>()).ToHtmlString();
+                var picker = (await renderer.RenderComponentAsync<McpServerPicker>(
+                    Microsoft.AspNetCore.Components.ParameterView.FromDictionary(new Dictionary<string, object?>
+                    {
+                        ["Label"] = "Team servers",
+                        ["Value"] = new McpServerSelection { Mode = McpAccessMode.Selected }
+                    }))).ToHtmlString();
+                if (!picker.Contains("Team servers") || !picker.Contains("engine") || !picker.Contains("docs"))
+                    throw new InvalidDataException("MCP selection is missing globally paired servers.");
                 var exchange = (await renderer.RenderComponentAsync<LearningExchangePanel>()).ToHtmlString();
                 var card = (await renderer.RenderComponentAsync<OnlineTrainingPanel>()).ToHtmlString();
                 if (!clients.Contains("https://docs.invalid/mcp") || !clients.Contains("lookup") ||
@@ -59,5 +67,65 @@ internal static class McpApprovalFixture
             !card.ConsumeApproval || card.ApprovalReuseScope != HumanApprovalReuseScope.ExactRequestOnce)
             throw new InvalidDataException("Incomplete MCP approval.");
         Console.WriteLine("Passed MCP Council discovery, schema rejection, forged confirmation and exact one-use Inbox approval checks.");
+        var session = services.GetRequiredService<IChatSessionContext>();
+        var chat = Guid.NewGuid();
+        session.SetConversation(chat);
+        var none = new McpServerSelection { Mode = McpAccessMode.None };
+        var docs = new McpServerSelection { Mode = McpAccessMode.Selected, Revisions = [revision] };
+        var solo = new ChatMcpAccess { ConversationId = chat, SelectionJson = JsonSerializer.Serialize(none) };
+        db.ChatMcpAccessRules.Add(solo);
+        var settings = new CouncilMcpAccess { Servers = docs };
+        settings.Models["hostA/model"] = none;
+        var team = new CouncilTeamConfiguration
+        {
+            Key = "engine-fixture", DisplayName = "Engine fixture", IsSystemSeed = false,
+            McpAccessJson = JsonSerializer.Serialize(settings),
+            RolesJson = JsonSerializer.Serialize(new OrganicCouncilRoleDefinition[]
+            {
+                new() { Role = "Artist" }, new() { Role = "Reviewer", McpServers = none }
+            })
+        };
+        db.CouncilTeamConfigurations.Add(team);
+        await db.SaveChangesAsync();
+        async Task<string[]> Servers()
+        {
+            var result = await registry.InvokeAsync("mcp.client.tools", new()
+                { Parameters = JsonSerializer.SerializeToElement(new { }), AutomaticInvocation = true });
+            return JsonSerializer.SerializeToElement(result.Value).EnumerateArray().Select(i => i.GetProperty("server").GetString()!).ToArray();
+        }
+        if ((await Servers()).Length != 0 || (await Propose(new { topic = "grid" })).Status != "DisabledByUserPolicy")
+            throw new InvalidDataException("Solo chat access leaked.");
+        var ambient = services.GetRequiredService<IAmbientLocalGptContext>();
+        var run = Guid.NewGuid();
+        IDisposable Participant(string role, string model)
+        {
+            var identity = new CouncilExecutionIdentity(chat, null, null);
+            // Set the transport-only attribution without making it writable on the public invocation contract.
+            var property = typeof(CouncilExecutionIdentity).GetProperty("McpScope",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            property.SetValue(identity, Activator.CreateInstance(property.PropertyType, chat, run, team.Key, role, model));
+            return ambient.PushCouncil(run, 1, "Fixture", executionIdentity: identity);
+        }
+        using (Participant("Artist", "hostB/model"))
+        {
+            if (!(await Servers()).SequenceEqual(["docs"])) throw new InvalidDataException("Team allow-list changed.");
+            var proposed = await Propose(new { topic = "grid" });
+            if (proposed.Status != "HumanApprovalPending" ||
+                !await db.DeferredDxAiInvocations.AnyAsync(i => i.CouncilRunId == run && i.McpScopeJson != null))
+                throw new InvalidDataException("MCP approval lost its participant.");
+        }
+        foreach (var (role, model) in new[] { ("Reviewer", "hostB/model"), ("Artist", "hostA/model"), ("Missing", "hostB/model") })
+        using (Participant(role, model))
+        {
+            if ((await Servers()).Length != 0 || (await Propose(new { topic = "grid" })).Status != "DisabledByUserPolicy")
+                throw new InvalidDataException("A role or provider-bound model bypassed its limits.");
+        }
+        db.ChatMcpAccessRules.Add(new() { ConversationId = chat, TeamKey = "*", SelectionJson = solo.SelectionJson });
+        await db.SaveChangesAsync();
+        using (Participant("Artist", "hostB/model"))
+            if ((await Servers()).Length != 0) throw new InvalidDataException("Chat limit lost during Council.");
+        session.SetConversation(Guid.NewGuid());
+        if ((await Servers()).Length != 2) throw new InvalidDataException("A chat limit leaked across conversations.");
+        Console.WriteLine("Passed EF Core MCP chat, team, role, host-specific model, inheritance and deferred origin checks.");
     }
 }
