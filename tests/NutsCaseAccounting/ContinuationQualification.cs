@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 
 internal sealed partial class BenchmarkFaultQualification
@@ -14,21 +17,42 @@ internal sealed partial class BenchmarkFaultQualification
     private int timeoutOnCall;
     private string routeRevision = "fixture-v1";
 
+    private const string PassagePath = "references/stock.txt";
+    private const string Passage = "7 8";
+
+    private static NutsScenarioAttachment StockReference(string text) =>
+        new(PassagePath, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))), text);
+
+    // The simulated provider sees only the outbound messages. It cannot read the scenario answer key.
+    private static string AnswerFromPassage(IEnumerable<ChatMessage> messages)
+    {
+        var prompt = messages.Single(message => message.Role == ChatRole.User).Text;
+        using var data = JsonDocument.Parse(prompt.Split('\n').Single(line => line.StartsWith("[{", StringComparison.Ordinal)));
+        var file = data.RootElement.EnumerateArray().Single();
+        var text = file.GetProperty("text").GetString();
+        if (file.GetProperty("path").GetString() != PassagePath || text != Passage || prompt.Contains("15", StringComparison.Ordinal))
+            throw new InvalidDataException("The resumed request lost its reference or exposed the answer.");
+        return JsonSerializer.Serialize(new { sum = text.Split(' ').Sum(int.Parse) });
+    }
+
     public async Task VerifyContinuationAsync(Guid? reopenedFixture = null)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var api = serviceType.GetMethod("ContinueDirectAsync", flags)!;
         var archive = serviceType.GetMethod("WriteArchiveAsync", flags)!;
         var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
-        var scenario = new NutsBenchmarkScenario
+        static NutsBenchmarkScenario Scenario(bool withPassage) => new()
         {
             Name = "Resume fixture",
+            Attachments = withPassage ? [StockReference(Passage)] : null,
             Cases = Enumerable.Range(1, 4).Select(number => new NutsBenchmarkCase
             {
-                TeamKey = "fixture", Role = "fixture", Name = $"Case {number}", Prompt = $"Fixture {number}",
+                TeamKey = "fixture", Role = "fixture", Name = $"Case {number}",
+                Prompt = withPassage ? $"Case {number}: add the two quantities in the reference and return the sum." : $"Fixture {number}",
                 Expected = new() { ["sum"] = JsonSerializer.SerializeToElement(15) }
             }).ToList()
         };
+        var scenario = Scenario(withPassage: reopenedFixture.HasValue);
         var route = model.SelectionKey;
         var parent = new ProviderModelBenchmarkReport
         {
@@ -37,13 +61,15 @@ internal sealed partial class BenchmarkFaultQualification
             PlannedTasksPerProfile = scenario.Cases.Select(t => t.Name).ToList(),
             PlannedProfiles = [new(route, "fixture", 512, 64, null)]
         };
-        typeof(NutsBenchmarkAssessment).GetMethod("Freeze", flags)!.Invoke(assessment, [scenario, parent]);
+        var freeze = typeof(NutsBenchmarkAssessment).GetMethod("Freeze", flags)!;
+        freeze.Invoke(assessment, [scenario, parent]);
 
         Task Save(string name) => (Task)archive.Invoke(Service("continuation"), [parent, name])!;
         async Task<object> Preview(object? approved = null, CancellationToken token = default, bool retry = false)
         {
             // A new scoped service for every call. Nothing in memory may substitute for evidence.
-            var task = (Task)api.Invoke(Service("continuation"), [parent.RunId, scenario, route, 5, retry, approved, token])!;
+            var service = Service(scenario.Attachments == null ? "continuation" : "passage-continuation");
+            var task = (Task)api.Invoke(service, [parent.RunId, scenario, route, 5, retry, approved, token])!;
             await task;
             return task.GetType().GetProperty("Result")!.GetValue(task)!;
         }
@@ -58,12 +84,17 @@ internal sealed partial class BenchmarkFaultQualification
         if (reopenedFixture is Guid reopened)
         {
             parent.RunId = reopened;
+            scenario.Attachments = null;
+            await Blocked(() => Preview());
+            scenario.Attachments = [StockReference("8 7")];
+            await Blocked(() => Preview());
+            scenario.Attachments = [StockReference(Passage)];
             var readOnly = await Preview(retry: true);
             if (Field<int>(readOnly, "Calls") != 0 || Field<int>(readOnly, "ExhaustedFailures") != 1 ||
                 Field<int>(readOnly, "Missing") != 3 || Field<int>(readOnly, "MaximumSubjectAttempts") != 2 ||
                 Field<Guid[]>(readOnly, "Children").Length != 2 || continuationCalls != 0)
                 throw new InvalidDataException("The child process did not recover the two-attempt boundary.");
-            Console.WriteLine("Reopened a two-attempt case in a fresh process with zero eligible retries.");
+            Console.WriteLine("Reopened a two-attempt case in a fresh process with zero eligible retries. Rejected missing and revised passages.");
             return;
         }
 
@@ -226,6 +257,8 @@ internal sealed partial class BenchmarkFaultQualification
 
         parent.RunId = Guid.NewGuid();
         parent.MaximumSubjectAttempts = 2;
+        scenario = Scenario(withPassage: true);
+        freeze.Invoke(assessment, [scenario, parent]);
         await Save("plan.json");
         continuationCalls = 0;
         interruptAfterFirst = true;
@@ -233,6 +266,11 @@ internal sealed partial class BenchmarkFaultQualification
         var firstFailure = await Preview(retry: true);
         if (Field<int>(firstFailure, "Calls") != 1 || Field<int>(firstFailure, "MaximumSubjectAttempts") != 2)
             throw new InvalidDataException("A fresh service lost the original retry allowance.");
+        // A valid digest and identical sum for a different source must not authorize dispatch.
+        scenario.Attachments = [StockReference("8 7")];
+        await Blocked(() => Preview(firstFailure, retry: true));
+        if (continuationCalls != 1) throw new InvalidDataException("A revised reference reached the provider.");
+        scenario.Attachments = [StockReference(Passage)];
         await Preview(firstFailure, retry: true);
         var exhausted = await Preview(retry: true);
         if (Field<int>(exhausted, "Calls") != 0 || Field<int>(exhausted, "ExhaustedFailures") != 1)
@@ -262,6 +300,8 @@ internal sealed partial class BenchmarkFaultQualification
         var eligibleChild = await Service("continuation").LoadStoredEvidenceAsync(Field<Guid[]>(mixedRetry, "Children").Last());
         if (eligibleChild?.DirectParent is not { TaskOrdinals: [2], RetryOperational: true } || continuationCalls != 4)
             throw new InvalidDataException("The approved retry did not select only the eligible task.");
+        if (eligibleChild.Targets.Single().Profiles.Single().Tasks.Single().AnswerCorrect != true)
+            throw new InvalidDataException("The simulated provider did not answer from the original passage.");
         await Preview(await Preview());
         var complete = await Preview(retry: true);
         if (Field<int>(complete, "Calls") != 0 || Field<int>(complete, "Missing") != 0 ||
@@ -274,6 +314,8 @@ internal sealed partial class BenchmarkFaultQualification
         parent.MaximumSubjectAttempts = null;
         Console.WriteLine("Passed per-case attempt limits across services, repeated outages, mixed eligibility and stale approvals.");
 
+        scenario = Scenario(withPassage: false);
+        freeze.Invoke(assessment, [scenario, parent]);
         parent.RunId = Guid.NewGuid();
         parent.DirectRouteRevisions = null;
         await Save("plan.json");

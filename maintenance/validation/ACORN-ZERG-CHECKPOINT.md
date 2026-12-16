@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 16 · Keeping the same reference after a restart
+
+The [continuation test](../../tests/NutsCaseAccounting/ContinuationQualification.cs) now binds a synthetic stock reference to the two-attempt plan. A fresh process rejected a missing reference and a revised file with a valid new digest, even though its quantities produced the same total. Restoring the original file kept the exhausted case closed. A different case retained its retry. The [simulated provider](../../tests/NutsCaseAccounting/BenchmarkFaultQualification.cs) calculated the total from the delivered message, and the saved result matched the separate answer key.
+
+The default NUTS accounting suite passed against the 8.8.3 application assembly. This checks delivery and recovery with a test double. A future LearnBase comparison still needs a reviewed passage from a separate source, a pinned model revision and profile, approved comparison conditions and an independent verdict. Keep the two-call video example closed.
+
 ## December 15 · LocalGPT 8.8.3 and the Mac handoff
 
 [Muddled Marmot](https://github.com/Michi0403/LocalGPT/releases/tag/v8.8.3) includes the NUTS [attempt limits](VALIDATION-20261215-NUTS-LIMITS.md), [child plan recovery](VALIDATION-20261215-NUTS-CHILD-PLANS.md) and [host timeout handling](VALIDATION-20261215-NUTS-TIMEOUTS.md). The [release build](https://github.com/Michi0403/LocalGPT/actions/runs/49552060194) and [documentation checks](https://github.com/Michi0403/LocalGPT/actions/runs/49553919453) passed. All 41 published asset digests matched. Apple accepted both DMG and PKG installers for Intel and Apple Silicon.

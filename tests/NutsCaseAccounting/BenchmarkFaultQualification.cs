@@ -264,7 +264,8 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
         var sends = 0;
         var client = FaultProxy.For<IChatClient>((method, args) => method.Name switch
         {
-            "GetStreamingResponseAsync" => StreamAsync(fault == "recover" && sends++ == 0 ? "refusal" : fault, (CancellationToken)args[^1]!),
+            "GetStreamingResponseAsync" => StreamAsync(fault == "recover" && sends++ == 0 ? "refusal" : fault,
+                (IEnumerable<ChatMessage>)args[0]!, (CancellationToken)args[^1]!),
             "Dispose" => null,
             _ => throw new InvalidOperationException(method.Name)
         });
@@ -285,7 +286,8 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
         return service;
     }
 
-    private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(string fault, [EnumeratorCancellation] CancellationToken token)
+    private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(string fault, IEnumerable<ChatMessage> messages,
+        [EnumeratorCancellation] CancellationToken token)
     {
         if (fault is "host-return" or "host-http-return")
         {
@@ -297,12 +299,13 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
             if (fault == "host-return") throw hostInterruption;
             fault = "http"; // Exercise the loopback server's HTTP 503 before the route returns.
         }
-        if (fault == "continuation")
+        if (fault is "continuation" or "passage-continuation")
         {
             continuationCalls++;
             if (continuationCalls == timeoutOnCall) throw new TaskCanceledException("Provider timeout.");
             if (interruptAfterFirst) throw new HttpRequestException("Temporary fixture outage.");
-            yield return new ChatResponseUpdate(ChatRole.Assistant, "{\"sum\":15}");
+            var answer = fault == "passage-continuation" ? AnswerFromPassage(messages) : "{\"sum\":15}";
+            yield return new ChatResponseUpdate(ChatRole.Assistant, answer);
             yield break;
         }
         if (fault is "http" or "connection")
