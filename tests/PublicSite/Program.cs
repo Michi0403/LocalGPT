@@ -139,6 +139,17 @@ try
             var lesson = WebUtility.HtmlDecode(features);
             Require(lesson.Contains("src=\"/clips/learn-dotnet.webm\"") && lesson.Contains("src=\"/clips/learn-dotnet.mp4\""),
                 "The walkthrough needs a WebM source and an MP4 fallback.");
+            Require(lesson.Contains("LocalGPT 8.9.0") && lesson.Contains("src=\"/clips/companion-tour.mp4\"") &&
+                lesson.Contains("id=\"companion-guide\"") && lesson.Contains("lg-sky-palette.png") &&
+                lesson.Contains("lg-landing-glass.png"), "Missing the companion or Theme Fusion examples.");
+            foreach (var name in new[] { "gallery/lg-companion.png", "gallery/lg-sky-palette.png",
+                         "gallery/lg-landing-glass.png", "clips/companion-tour.mp4" })
+            {
+                using var media = await client.GetAsync("/" + name);
+                Require(media.Content.Headers.ContentType?.MediaType == (name.EndsWith(".mp4") ? "video/mp4" : "image/png") &&
+                    (await media.Content.ReadAsByteArrayAsync()).SequenceEqual(File.ReadAllBytes(Path.Combine(site, "wwwroot", name))),
+                    "Companion media did not match the published file.");
+            }
             Require(lesson.Contains("LocalGPT 8.8.3") && lesson.Contains("src=\"/clips/theme-glass.mp4\"") &&
                 lesson.Contains("id=\"glass-guide\"") && lesson.Contains("lg-training-sources.jpg") && lesson.Contains("lg-mcp.jpg"),
                 "Missing the 8.8.3 walkthrough or Install examples.");

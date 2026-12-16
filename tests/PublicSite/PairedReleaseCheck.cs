@@ -82,19 +82,29 @@ internal sealed class PairedReleaseCheck
                     throw new InvalidDataException("Missing glass walkthrough poster or transcript.");
                 pictures = [.. pictures, "lg-glass.jpg"];
             }
-            if (pictures.Length != (publisher ? 16 : hasGlassTour ? 24 : 20) || pictures.Distinct().Count() != pictures.Length ||
+            var hasCompanion = !publisher && version >= new Version(1, 5, 9);
+            if (hasCompanion)
+            {
+                if (!gallery.Contains("poster=\"/gallery/lg-companion.png\"") || !gallery.Contains("id=\"companion-guide\"") ||
+                    !pictures.Contains("lg-landing-glass.png") || !pictures.Contains("lg-sky-palette.png"))
+                    throw new InvalidDataException("Missing companion or theme screenshots.");
+                pictures = [.. pictures, "lg-companion.png"];
+            }
+            if (pictures.Length != (publisher ? 16 : hasCompanion ? 27 : hasGlassTour ? 24 : 20) || pictures.Distinct().Count() != pictures.Length ||
                 !gallery.Contains("id=\"together\"") || (!publisher && !gallery.Contains("id=\"benchmark\"")))
                 throw new InvalidDataException("Unexpected gallery size.");
             foreach (var picture in pictures)
             {
-                if (!System.Text.RegularExpressions.Regex.IsMatch(picture, @"\A[a-z-]+\.jpg\z") ||
-                    !(await Read("/gallery/" + picture, "image/jpeg"))
+                var png = hasCompanion && picture is "lg-companion.png" or "lg-landing-glass.png" or "lg-sky-palette.png";
+                if ((!png && !System.Text.RegularExpressions.Regex.IsMatch(picture, @"\A[a-z-]+\.jpg\z")) ||
+                    !(await Read("/gallery/" + picture, png ? "image/png" : "image/jpeg"))
                         .SequenceEqual(File.ReadAllBytes(Path.Combine(release, "wwwroot", "gallery", picture))))
                     throw new InvalidDataException("Different gallery screenshot.");
             }
             var clips = gallery.Split("src=\"/clips/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : hasGlassTour ? ["learn-dotnet.webm", "learn-dotnet.mp4", "theme-glass.mp4"] : new[] { "learn-dotnet.webm", "learn-dotnet.mp4" }) ||
-                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (publisher ? 4 : hasGlassTour ? 3 : 2))
+            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : hasCompanion ?
+                ["learn-dotnet.webm", "learn-dotnet.mp4", "companion-tour.mp4", "theme-glass.mp4"] : hasGlassTour ? ["learn-dotnet.webm", "learn-dotnet.mp4", "theme-glass.mp4"] : new[] { "learn-dotnet.webm", "learn-dotnet.mp4" }) ||
+                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (publisher || hasCompanion ? 4 : hasGlassTour ? 3 : 2))
                 throw new InvalidDataException("Unexpected walkthroughs or playback controls.");
             if (!publisher)
             {

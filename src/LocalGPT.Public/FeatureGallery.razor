@@ -17,6 +17,7 @@
         <p>Can EF Core show deleted notes without exposing another tenant’s data? Follow the source from GitHub to LocalGPT and see what a working query proves.</p>
         <p class="actions">
             <a class="primary" href="/features#learn-dotnet">Watch the .NET walkthrough ↓</a>
+            <a href="/features#companion">Meet Peanut</a>
             <a href="/features#glass">Glass and Council setup</a>
             <a href="/features#benchmark">Benchmark a model</a>
             <a href="/#models">Council results</a>
@@ -24,7 +25,7 @@
             <a href="/features#together">With PublisherStudio</a>
         </p>
     }
-    <p class="build-note">Screen captures · LocalGPT 8.8.2 and 8.8.3 · PublisherStudio 5.3.4</p>
+    <p class="build-note">Screen captures · LocalGPT 8.8.2, 8.8.3 and the 8.9.0 preview · PublisherStudio 5.3.4</p>
 </section>
 @if (Publisher)
 {
@@ -99,9 +100,14 @@ else
         <div class="gallery" data-count="@group.Cards.Length">
             @foreach (var card in group.Cards)
             {
-                var path = "/gallery/" + card.File + ".jpg";
+                var path = "/gallery/" + card.File + (group == Companion ? ".png" : ".jpg");
                 <article>
-                    @if (card.File == "lg-glass")
+                    @if (card.File == "lg-companion")
+                    {
+                        <video controls muted playsinline preload="metadata" poster="@path" aria-label="@card.Alt"
+                               aria-describedby="companion-guide" src="/clips/companion-tour.mp4"></video>
+                    }
+                    else if (card.File == "lg-glass")
                     {
                         <video controls muted playsinline preload="metadata" poster="@path" aria-label="@card.Alt"
                                aria-describedby="glass-guide" src="/clips/theme-glass.mp4"></video>
@@ -115,7 +121,7 @@ else
                     <div>
                         <span class="kicker">@card.Tool</span>
                         <h3>@card.Title</h3>
-                        <p id="@(card.File == "lg-glass" ? "glass-guide" : null)">@card.Description</p>
+                        <p id="@(card.File == "lg-glass" ? "glass-guide" : card.File == "lg-companion" ? "companion-guide" : null)">@card.Description</p>
                     </div>
                 </article>
             }
@@ -175,6 +181,19 @@ else
         new("record-tab", "video", 12, "Record the exported tab", "In Video Studio, choose Record screen. Set the insertion point, share the Field Notes tab and stop recording to choose where to place the clip."),
         new("transcode", "converter", 13, "Convert a test clip", "Choose a source MP4, select the WebM preset and press Convert. When the job completes, download the file or send it to Video Studio.")
     ];
+
+    private static readonly Group Companion = new("LocalGPT 8.9.0 · Meet Peanut", "companion",
+    [
+        new("lg-companion", "Silent walkthrough · 30 seconds", "Ask about a card",
+            "How to open the talking logo, enable scratch help, replay a hint and adjust the sky and glass",
+            "Select the logo, switch Paw on and scratch Local Chat. You can also focus the card and press F1. Choose Replay to follow each word, or Open guide for the full article."),
+        new("lg-sky-palette", "Themes · Fusion Route", "Give the stars a color",
+            "The starry sky palette in Theme Fusion with Office White selected",
+            "Switch on Starry sky, then open the color palette. Pick a contrasting shade to keep stars visible on a light theme."),
+        new("lg-landing-glass", "Themes · Glass effect", "Try glass on the landing cards",
+            "A light theme with blue stars and translucent cards for chat, teams, projects and installation",
+            "Choose a glass percentage, select Done and check the landing cards against your sky. Set the percentage to zero for a solid background.")
+    ]);
 
     private static readonly Group Setup = new("LocalGPT 8.8.3 · Muddled Marmot", "glass",
     [
@@ -308,6 +327,6 @@ else
             "Describe the shot for an installed video generator. Review the result in PublisherStudio, then use Video Studio to trim the section you want.")
     ]);
 
-    private static readonly Group[] LocalGroups = [Setup, Chat, Benchmark, Tools, Together];
+    private static readonly Group[] LocalGroups = [Companion, Setup, Chat, Benchmark, Tools, Together];
     private static readonly Group[] PublisherGroups = [Studio, Together];
 }
