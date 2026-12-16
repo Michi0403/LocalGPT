@@ -46,7 +46,7 @@
     @* The DevExpress preload module registers with Blazor. The read-only site has no interactive circuits. *@
     <script src="/_framework/blazor.web.js" autostart="false"></script>
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
-    <link rel="stylesheet" href="/site.css?v=1.5.7" />
+    <link rel="stylesheet" href="/site.css?v=1.5.8" />
     <link rel="stylesheet" href="/sky.css?v=1.5.7" />
     <script type="module" src="/site.js?v=1.5.7"></script>
 </head>
@@ -193,27 +193,50 @@
                 {
                     <span class="kicker edition">@product.Name @current.Version · @codename</span>
                 }
-                <p>Choose your processor and check the SHA-256 before installing. On Windows, extract the setup ZIP and run
-                    <code>@(publisher ? "PublisherStudio.Setup.exe" : "LocalGPTInstallerConsole.exe")</code>.
-                    For an offline install, also save the Windows app ZIP for the same processor and version.</p>
+                <p>Choose your processor and check the SHA-256 before installing.
+                    On Windows, run the installer console to download the app, or extract the setup ZIP and run
+                    <code>@product.InstallerName</code>. For offline setup, save both the setup ZIP and the matching app ZIP.</p>
                 @foreach (var download in catalog.Downloads)
                 {
                     <article class="download">
                         @{
                             var direct = Mirror.IsReady(download);
                             var link = direct ? $"{product.Prefix}/downloads/{download.Sha256}/{download.Name}/file" : download.Url(product.Prefix);
+                            var installer = product.InstallerFor(download, Mirror);
                         }
-                        <a class="installer" href="@link">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-                            @download.Label
-                        </a>
+                        @if (installer is not null)
+                        {
+                            <strong>@download.Label</strong>
+                            <div class="setup-options">
+                                <a class="installer" href="@($"{product.Prefix}/downloads/{installer.Sha256}/{installer.Name}/file")"
+                                   aria-label="@($"{download.Label} · {installer.Label}")">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+                                    @installer.Label <small>@((installer.Bytes / 1048576d).ToString("N1")) MiB</small>
+                                </a>
+                                <a class="installer" href="@link" aria-label="@($"{download.Label} · Setup ZIP")">
+                                    Setup ZIP <small>@((download.Bytes / 1048576d).ToString("N1")) MiB</small>
+                                </a>
+                            </div>
+                        }
+                        else
+                        {
+                            <a class="installer" href="@link">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+                                @download.Label
+                            </a>
+                        }
                         <details>
-                            <summary>@((download.Bytes / 1048576d).ToString("N1")) MiB · SHA-256</summary>
+                            <summary>@(installer is null ? $"{download.Bytes / 1048576d:N1} MiB · SHA-256" : "SHA-256 · EXE and ZIP")</summary>
+                            @if (installer is not null)
+                            {
+                                <p>@installer.Name · @installer.Bytes.ToString("N0") bytes</p>
+                                <code>@installer.Sha256</code>
+                            }
                             <p>@download.Name · @download.Bytes.ToString("N0") bytes</p>
                             <code>@download.Sha256</code>
                             @if (direct)
                             {
-                                <p><a href="@download.Mirror">Download from GitHub instead ↗</a></p>
+                                <p><a href="@download.Mirror">@(installer is null ? "Download from GitHub instead ↗" : "Download setup ZIP from GitHub ↗")</a></p>
                             }
                         </details>
                     </article>

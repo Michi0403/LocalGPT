@@ -134,8 +134,27 @@ internal sealed class PairedReleaseCheck
                     digest.Length != 64 || !digest.All(char.IsAsciiHexDigit) || bytes <= 0)
                     throw new InvalidDataException("Invalid mirror metadata.");
                 var direct = $"{prefix}/downloads/{digest}/{name}/file";
-                if (!cards.Single(card => card.Contains(hash) && card.Contains(target)).Contains($"class=\"installer\" href=\"{direct}\""))
+                var card = cards.Single(card => card.Contains(hash) && card.Contains(target));
+                if (!card.Contains($"class=\"installer\" href=\"{direct}\""))
                     throw new InvalidDataException($"Primary link for {name} has not switched to the website.");
+                if (version >= new Version(1, 5, 8) && name.StartsWith("setupwin", StringComparison.Ordinal))
+                {
+                    var exe = publisher ? "PublisherStudio.Setup.exe" : "LocalGPTInstallerConsole.exe";
+                    var suffix = System.Text.RegularExpressions.Regex.Escape(exe);
+                    var matches = System.Text.RegularExpressions.Regex.Matches(card,
+                        $"href=\"({prefix}/downloads/([0-9a-f]{{64}})/{suffix}/file)\"");
+                    if (matches.Count != 1 || !card.Contains($"<code>{matches[0].Groups[2].Value}</code>"))
+                        throw new InvalidDataException($"Missing installer console or checksum for {product} {name}.");
+                    using var probe = new HttpRequestMessage(HttpMethod.Get, matches[0].Groups[1].Value);
+                    probe.Headers.Range = new(0, 1);
+                    using var console = await client.SendAsync(probe, HttpCompletionOption.ResponseHeadersRead);
+                    if (console.StatusCode != HttpStatusCode.PartialContent || console.Content.Headers.ContentLength != 2 ||
+                        console.Content.Headers.ContentRange?.Length is not (> 0 and <= 134217728) ||
+                        console.Content.Headers.ContentDisposition?.FileNameStar != exe ||
+                        console.Headers.ETag?.Tag != $"\"{matches[0].Groups[2].Value}\"" ||
+                        !(await console.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual("MZ"u8))
+                        throw new InvalidDataException($"Incorrect installer console for {product} {name}.");
+                }
                 using var head = await client.SendAsync(new(HttpMethod.Head, direct));
                 if (head.StatusCode != HttpStatusCode.OK || head.Content.Headers.ContentLength != bytes ||
                     head.Headers.ETag?.Tag != $"\"{digest}\"")

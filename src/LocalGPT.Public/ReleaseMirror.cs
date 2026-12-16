@@ -9,7 +9,11 @@ namespace LocalGPT.PublicSite;
 internal sealed class ReleaseMirror(Products products, SiteSettings settings, ILogger<ReleaseMirror> logger) : BackgroundService
 {
     private readonly ConcurrentDictionary<Download, FileInfo> ready = new();
+    private readonly ConcurrentDictionary<Download, Download> installers = new();
     private readonly DirectoryInfo folder = new(Path.Combine(AppContext.BaseDirectory, "release-files"));
+
+    internal Download? InstallerFor(Download setup) =>
+        installers.TryGetValue(setup, out var installer) && IsReady(installer) ? installer : null;
 
     internal bool IsReady(Download asset) => ready.TryGetValue(asset, out var file) && ValidFile(file, asset);
     internal IResult Serve(Download asset)
@@ -34,7 +38,7 @@ internal sealed class ReleaseMirror(Products products, SiteSettings settings, IL
                        from asset in product.Catalog.Downloads
                        where asset.Mirror is not null && asset.Bytes <= 2L * 1024 * 1024 * 1024
                        where AllowedSource(product, asset)
-                       select asset).ToList();
+                       select (product, asset)).ToList();
         using var client = new HttpClient(new SocketsHttpHandler
         {
             AllowAutoRedirect = false, UseCookies = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(15)
@@ -43,7 +47,7 @@ internal sealed class ReleaseMirror(Products products, SiteSettings settings, IL
         var buffer = new byte[128 * 1024];
         while (pending.Count > 0)
         {
-            foreach (var asset in pending.ToArray())
+            foreach (var (product, asset) in pending.ToArray())
             {
                 stoppingToken.ThrowIfCancellationRequested();
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -66,7 +70,7 @@ internal sealed class ReleaseMirror(Products products, SiteSettings settings, IL
                     file.Refresh();
                     if (!ValidFile(file, asset)) throw new InvalidDataException();
                     ready[asset] = file;
-                    pending.Remove(asset);
+                    pending.Remove((product, asset));
                 }
                 catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
                     or UnauthorizedAccessException or OperationCanceledException)
@@ -74,6 +78,24 @@ internal sealed class ReleaseMirror(Products products, SiteSettings settings, IL
                     stoppingToken.ThrowIfCancellationRequested();
                     // A redirect URL may contain a temporary download grant.
                     logger.LogWarning("Mirror unavailable for {Name} ({Cause}). Keeping release link.", asset.Name, ex.GetType().Name);
+                    continue;
+                }
+
+                // A missing or malformed console must not disable the verified ZIP downloads.
+                if (!WindowsInstaller.IsSetup(asset.Name)) continue;
+                try
+                {
+                    var (installer, cached) = await WindowsInstaller.PrepareAsync(
+                        ready[asset], asset, product.InstallerName, buffer, timeout.Token);
+                    if (!ValidFile(cached, installer) || !IsReady(asset)) throw new InvalidDataException();
+                    ready[installer] = cached;
+                    installers[asset] = installer;
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or BadImageFormatException
+                    or UnauthorizedAccessException or OperationCanceledException or NotSupportedException)
+                {
+                    stoppingToken.ThrowIfCancellationRequested();
+                    logger.LogWarning("Console unavailable for {Name} ({Cause}). Keeping ZIPs.", asset.Name, ex.GetType().Name);
                 }
             }
             if (pending.Count > 0) await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);

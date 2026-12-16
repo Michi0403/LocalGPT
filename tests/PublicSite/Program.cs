@@ -94,12 +94,19 @@ try
     var directPath = $"/downloads/{hash}/mirror.zip/file";
     var items = content["downloads"]!.AsArray();
     var version = content["changes"]![0]!["version"]!.GetValue<string>();
+    var console = ConsoleFixture.Build();
+    var consoleDigest = Convert.ToHexStringLower(SHA256.HashData(console));
+    var consolePath = $"/downloads/{consoleDigest}/LocalGPTInstallerConsole.exe/file";
+    var setup = ConsoleFixture.Zip(console);
+    var setupDigest = Convert.ToHexStringLower(SHA256.HashData(setup));
     foreach (var name in new[] { "winx64.zip", "setupwinx64.zip", "winx86.zip", "winarm64.zip", "setupwinarm64.zip" })
     {
         var tag = name == "setupwinarm64.zip" ? "0.0.0" : version;
-        items.Add(new { name, label = name, bytes = data.Length, sha256 = hash,
+        var payload = name == "setupwinx64.zip" ? setup : data;
+        var digest = name == "setupwinx64.zip" ? setupDigest : hash;
+        items.Add(new { name, label = name, bytes = payload.Length, sha256 = digest,
             mirror = $"https://github.com/Michi0403/LocalGPT/releases/download/v{tag}/{name}" });
-        await File.WriteAllBytesAsync(Path.Combine(cache.FullName, $"{hash}-{name}"), data);
+        await File.WriteAllBytesAsync(Path.Combine(cache.FullName, $"{digest}-{name}"), payload);
     }
     foreach (var name in new[] { "mirror.zip", "corrupt.zip" })
     {
@@ -158,11 +165,30 @@ try
                 mirrorHead.Headers.ETag?.Tag == $"\"{hash}\"", "Incorrect mirror metadata.");
             foreach (var name in new[] { "winx64.zip", "setupwinx64.zip" })
             {
+                var payload = name == "setupwinx64.zip" ? setup : data;
+                var digest = name == "setupwinx64.zip" ? setupDigest : hash;
                 using var windowsResponse = await client.GetAsync($"/downloads/windows/{name}/file");
-                Require(windowsResponse.StatusCode == HttpStatusCode.OK && windowsResponse.Headers.ETag?.Tag == mirrorHead.Headers.ETag?.Tag &&
-                    windowsResponse.Headers.CacheControl?.NoStore == true && (await windowsResponse.Content.ReadAsByteArrayAsync()).SequenceEqual(data),
+                Require(windowsResponse.StatusCode == HttpStatusCode.OK && windowsResponse.Headers.ETag?.Tag == $"\"{digest}\"" &&
+                    windowsResponse.Headers.CacheControl?.NoStore == true && (await windowsResponse.Content.ReadAsByteArrayAsync()).SequenceEqual(payload),
                     "The matching Windows pair must come from verified local bytes.");
             }
+            Require(home.Contains(consolePath) && home.Contains($"<code>{consoleDigest}</code>") &&
+                !paired.Contains(consolePath) && (await client.GetByteArrayAsync(consolePath)).SequenceEqual(console),
+                "The EXE must match the one console inside this product's verified setup archive.");
+            using var consoleRange = new HttpRequestMessage(HttpMethod.Get, consolePath);
+            consoleRange.Headers.Range = new(0, 1);
+            using var start = await client.SendAsync(consoleRange);
+            Require(start.StatusCode == HttpStatusCode.PartialContent && start.Headers.ETag?.Tag == $"\"{consoleDigest}\"" &&
+                start.Content.Headers.ContentDisposition?.FileNameStar == "LocalGPTInstallerConsole.exe" &&
+                (await start.Content.ReadAsByteArrayAsync()).SequenceEqual(console[..2]), "Console range or download name changed.");
+            foreach (var invalidPath in new[] { "/publisherstudio" + consolePath, consolePath.Replace(consoleDigest, setupDigest),
+                consolePath.Replace("LocalGPTInstallerConsole", "PublisherStudio.Setup"), consolePath.Replace(".exe", ".cmd") })
+                Require((await client.GetAsync(invalidPath)).StatusCode == HttpStatusCode.NotFound, "Unexpected console route.");
+            File.WriteAllBytes(Path.Combine(cache.FullName, setupDigest + "-setupwinx64.zip.console"), [0]);
+            Require((await client.GetAsync(consolePath)).StatusCode == HttpStatusCode.NotFound &&
+                !(await client.GetStringAsync("/")).Contains(consolePath) &&
+                (await client.GetByteArrayAsync("/downloads/windows/setupwinx64.zip/file")).SequenceEqual(setup),
+                "A modified console must disappear without disabling the ZIP.");
             foreach (var name in new[] { "winx86.zip", "winarm64.zip", "setupwinarm64.zip" })
                 Require((await client.GetAsync($"/downloads/windows/{name}/file")).StatusCode == HttpStatusCode.ServiceUnavailable,
                     "Refuse a missing or cross-release Windows pair.");

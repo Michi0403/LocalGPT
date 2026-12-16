@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PdfSharp.Shared", "..\third
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PdfSharp.System", "..\third_party\PDFsharp\src\foundation\src\shared\src\PdfSharp.System\PdfSharp.System.csproj", "{58FA6A6A-5108-4A5A-83B2-E380DABAA05C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LocalGPT.Public", "LocalGPT.Public\LocalGPT.Public.csproj", "{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -181,6 +183,22 @@ Global
 		{B642DDF2-5612-4F9B-B4D1-E65D390FFB86}.Release|x64.Build.0 = Release|Any CPU
 		{B642DDF2-5612-4F9B-B4D1-E65D390FFB86}.Release|x86.ActiveCfg = Release|Any CPU
 		{B642DDF2-5612-4F9B-B4D1-E65D390FFB86}.Release|x86.Build.0 = Release|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Debug|arm64.ActiveCfg = Debug|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Debug|arm64.Build.0 = Debug|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Debug|x64.Build.0 = Debug|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Debug|x86.Build.0 = Debug|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Release|arm64.ActiveCfg = Release|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Release|arm64.Build.0 = Release|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Release|x64.ActiveCfg = Release|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Release|x64.Build.0 = Release|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Release|x86.ActiveCfg = Release|Any CPU
+		{852C95CD-6C65-49D2-A637-2FE42FB3E5D7}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
