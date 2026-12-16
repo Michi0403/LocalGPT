@@ -2,6 +2,11 @@
   "schema": 1,
   "news": [
     {
+      "date": "2026-12-16",
+      "title": "LocalGPT 8.9.0 · Underqualified Umbrellabird",
+      "text": "Ask the talking logo for help, switch on scratch hints or choose a sky color for a light theme. See the six steps in Features."
+    },
+    {
       "date": "2026-12-15",
       "title": "LocalGPT 8.8.3 · Muddled Marmot",
       "text": "Set the glass effect in Themes. In Install, choose training catalogs or connect an MCP server and select which tools the Council may request."
@@ -23,6 +28,11 @@
     }
   ],
   "changes": [
+    {
+      "version": "8.9.0",
+      "codename": "Underqualified Umbrellabird",
+      "text": "Choose MCP servers by chat, team, role and model. Ask a trained LocalGPT peer one approved question, or keep working locally. Set automatic Ollama tool rounds and calls per response."
+    },
     {
       "version": "8.8.3",
       "codename": "Muddled Marmot",
@@ -58,73 +68,73 @@
   "downloads": [
     {
       "name": "setupwinx64.zip",
-      "label": "Windows setup · x64 · 8.8.3",
-      "bytes": 33386069,
-      "sha256": "6c4c9f5735f8a95a3d8f53e7771701a1174ffbf9bd0f4702e3eafa7add198b3d",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/setupwinx64.zip"
+      "label": "Windows setup · x64 · 8.9.0",
+      "bytes": 33386101,
+      "sha256": "115012a6173baa7da610fd222102b92f961a46901fda182e638b1ea604d74362",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/setupwinx64.zip"
     },
     {
       "name": "setupwinarm64.zip",
-      "label": "Windows setup · ARM64 · 8.8.3",
-      "bytes": 31869671,
-      "sha256": "8d2ea9eab2f56c7106825267a02325d0a7f9087ce6ae9efa771f10330d63585d",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/setupwinarm64.zip"
+      "label": "Windows setup · ARM64 · 8.9.0",
+      "bytes": 31869585,
+      "sha256": "b85b9ebccefee16832bb956e73448eeef593195ea48547d1944ac1186db335a5",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/setupwinarm64.zip"
     },
     {
       "name": "setupwinx86.zip",
-      "label": "Windows setup · x86 · 8.8.3",
-      "bytes": 31061714,
-      "sha256": "a2695ae4b9c6a5ee4c84f8bdab1efeaf1ee9ed561a7f501109e9f9a22a031ec6",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/setupwinx86.zip"
+      "label": "Windows setup · x86 · 8.9.0",
+      "bytes": 31061706,
+      "sha256": "df82e780332d912ddad29f0980a7604777e5b82193163657becbb916eb166205",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/setupwinx86.zip"
     },
     {
       "name": "winx64.zip",
-      "label": "Windows app · x64 · 8.8.3",
-      "bytes": 563604916,
-      "sha256": "5cc4c0d3302c3d1cf3518db49af26ec0551caae94886fdb0e9eab7a9d25ad216",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/winx64.zip"
+      "label": "Windows app · x64 · 8.9.0",
+      "bytes": 564392430,
+      "sha256": "1349b1a021acde684f1a7a25ab1095fc297f1e58572aea08319010cf11139de0",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/winx64.zip"
     },
     {
       "name": "winarm64.zip",
-      "label": "Windows app · ARM64 · 8.8.3",
-      "bytes": 554330236,
-      "sha256": "96e3f17a3b44032333b52294daf58a92738a7325419cf4e55b995404b459c38a",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/winarm64.zip"
+      "label": "Windows app · ARM64 · 8.9.0",
+      "bytes": 555117944,
+      "sha256": "0fe4895621045b05b7fc6933f5be72d325ed754031a70b70d16e5d2496b602ea",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/winarm64.zip"
     },
     {
       "name": "winx86.zip",
-      "label": "Windows app · x86 · 8.8.3",
-      "bytes": 304244280,
-      "sha256": "d02a623a266f4017cd6fdabab36d4b487d07608a0fd2524cf585fdedb87e3b86",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/winx86.zip"
+      "label": "Windows app · x86 · 8.9.0",
+      "bytes": 305031974,
+      "sha256": "b5bd0a958e68bb7586dff6a493491df3b4f63fefd152086a84c1e23a18a3fd60",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/winx86.zip"
     },
     {
-      "name": "LocalGPT-8.8.3-osx-arm64-full.pkg",
-      "label": "macOS · Apple silicon · 8.8.3",
-      "bytes": 539118734,
-      "sha256": "b440f518eb8292de84264424338b965dea77696dfcd256034767e4590d875eba",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/LocalGPT-8.8.3-osx-arm64-full.pkg"
+      "name": "LocalGPT-8.9.0-osx-arm64-full.pkg",
+      "label": "macOS · Apple silicon · 8.9.0",
+      "bytes": 539897103,
+      "sha256": "1b750e6177295634ad8185e13535892260ac585203a36409bcf83dbf652e6e71",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/LocalGPT-8.9.0-osx-arm64-full.pkg"
     },
     {
-      "name": "LocalGPT-8.8.3-osx-x64-full.pkg",
-      "label": "macOS · Intel · 8.8.3",
-      "bytes": 299345835,
-      "sha256": "0aa202e6567896e69a4a9a2faf6ed253c4b43754650ac5c89526e6b491e0a750",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/LocalGPT-8.8.3-osx-x64-full.pkg"
+      "name": "LocalGPT-8.9.0-osx-x64-full.pkg",
+      "label": "macOS · Intel · 8.9.0",
+      "bytes": 300131349,
+      "sha256": "35731ca447851ab2910f3e7e1a5e553484b91383b86788a73b2c2b06f72faafe",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/LocalGPT-8.9.0-osx-x64-full.pkg"
     },
     {
-      "name": "LocalGPT-8.8.3-linux-x64-full.deb",
-      "label": "Ubuntu / Debian · x64 · 8.8.3",
-      "bytes": 545348904,
-      "sha256": "54be8ffacaad33d8d0e24a2058ff5ce130d5b02cd550a46478d699bd4c5ec654",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/LocalGPT-8.8.3-linux-x64-full.deb"
+      "name": "LocalGPT-8.9.0-linux-x64-full.deb",
+      "label": "Ubuntu / Debian · x64 · 8.9.0",
+      "bytes": 546101650,
+      "sha256": "f39085a318fb8020e83c07ba82afa819e87f61641735a2340e72f9a12230e011",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/LocalGPT-8.9.0-linux-x64-full.deb"
     },
     {
-      "name": "LocalGPT-8.8.3-linux-arm64-full.deb",
-      "label": "Ubuntu / Debian · ARM64 · 8.8.3",
-      "bytes": 536197072,
-      "sha256": "fbf1de2e727461cff3b37e3fcdfa73e8cf7e4137b448f91166948d1cedc74009",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.8.3/LocalGPT-8.8.3-linux-arm64-full.deb"
+      "name": "LocalGPT-8.9.0-linux-arm64-full.deb",
+      "label": "Ubuntu / Debian · ARM64 · 8.9.0",
+      "bytes": 536946498,
+      "sha256": "9179105eee3de6fa2f1905ababbc196894bcb62165e7aee8c1572bd3225ad5c2",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v8.9.0/LocalGPT-8.9.0-linux-arm64-full.deb"
     }
   ]
 }
