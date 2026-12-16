@@ -46,8 +46,10 @@ public sealed partial class NutsNeuralPolicyService
         if (existing != null)
         {
             var replay = Read<NutsPolicySelection>(existing);
-            if (replay.ConditionsSha256 != conditions || !EqualDigest(replay.PromptSha256, prompt) ||
-                !replay.Baseline.SequenceEqual(baseline))
+            if (existing.Kind != "selection" || existing.Scope != scope || replay.RunId != result.RunId ||
+                replay.ConditionsSha256 != conditions || !EqualDigest(replay.PromptSha256, prompt) ||
+                !ConsistentRoleChoice(replay) || !replay.Baseline.SequenceEqual(baseline) ||
+                !replay.Eligible.SequenceEqual(routes))
                 throw new InvalidOperationException("The same Council run attempted to change its frozen role choice.");
             result.RouteNeutralRoles.Add(role);
             return Describe(role, replay);
@@ -120,8 +122,7 @@ public sealed partial class NutsNeuralPolicyService
                     if (revision != Baseline)
                     {
                         scores = ranker.Score(policy, routes);
-                        selected = scores.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal)
-                            .Take(baseline.Count).Select(x => x.Key).ToArray();
+                        selected = [HighestScoringRoute(scores)];
                     }
                 }
             }
@@ -142,6 +143,26 @@ public sealed partial class NutsNeuralPolicyService
         transaction.Commit();
         result.RouteNeutralRoles.Add(role);
         return Describe(role, choice);
+    }
+
+    private string HighestScoringRoute(IReadOnlyDictionary<string, double> scores) =>
+        scores.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal).First().Key;
+
+    // The conditions digest describes the request. The stored winner and candidate revisions are separate fields.
+    private bool ConsistentRoleChoice(NutsPolicySelection choice)
+    {
+        if (choice.Selected is not [{ } selected] || choice.Baseline is not [{ } baseline] ||
+            choice.Eligible is not { Count: > 0 } eligible || choice.Scores is not { } scores ||
+            !ranker.IsDigest(choice.ConditionsSha256)) return false;
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var route in eligible)
+            if (route is null || string.IsNullOrWhiteSpace(route.RouteKey) ||
+                string.IsNullOrWhiteSpace(route.ModelRevision) || !keys.Add(route.RouteKey)) return false;
+        if (!keys.Contains(baseline) || !eligible.Contains(selected)) return false;
+        if (choice.Revision == Baseline)
+            return scores.Count == 0 && selected.RouteKey == baseline;
+        return ranker.IsDigest(choice.Revision) && keys.SetEquals(scores.Keys) &&
+            scores.Values.All(double.IsFinite) && selected.RouteKey == HighestScoringRoute(scores);
     }
 
     private (IReadOnlyList<string> Models, string Reason) Describe(string role, NutsPolicySelection choice)

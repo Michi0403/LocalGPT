@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Interfaces;
@@ -154,12 +155,54 @@ try
         return packet with { GuestExecution = new(decision, attempt) };
     }
     var fixtureRuntime = new SessionSandboxRuntimeIdentity("0.19.1", Digest("guest image"), Digest("guest launcher"));
-    var probe = Guid.NewGuid();
-    Select(probe, "Settings only");
-    string conditions;
-    using (var db = factory.CreateDbContext())
-        conditions = JsonDocument.Parse(db.NutsNeuralRecords.Single(x => x.Kind == "selection").Payload).RootElement
-            .GetProperty("ConditionsSha256").GetString()!;
+    string VerifyReplay(string task, int expected, bool learned)
+    {
+        var probe = Guid.NewGuid();
+        Check(Select(probe, task).Models.SequenceEqual([routes[expected]]), "Unexpected initial role choice.");
+        using var db = factory.CreateDbContext();
+        var prefix = $"selection:{probe}:";
+        var saved = db.NutsNeuralRecords.Single(x => x.Key.StartsWith(prefix));
+        var original = saved.Payload;
+        var conditions = JsonNode.Parse(original)!["ConditionsSha256"]!.GetValue<string>();
+        policies = Open();
+        void RejectReplay(string field, Action<JsonNode> edit)
+        {
+            var data = JsonNode.Parse(original)!;
+            edit(data);
+            saved.Payload = data.ToJsonString();
+            db.SaveChanges();
+            try
+            {
+                Select(probe, task);
+                throw new InvalidDataException($"Replayed a changed {field} in the role journal.");
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
+            Check(db.NutsNeuralRecords.AsNoTracking().Single(x => x.Key.StartsWith(prefix)).Payload == saved.Payload,
+                "Rejected replay replaced its original evidence.");
+        }
+        RejectReplay("model revision", data => data["Selected"]![0]!["ModelRevision"] = "different");
+        RejectReplay("role winner", data => data["Selected"]![0] = data["Eligible"]!.AsArray()
+            .Single(route => route!["RouteKey"]!.GetValue<string>() != routes[expected])!.DeepClone());
+        if (learned)
+        {
+            RejectReplay("missing score", data => data["Scores"]!.AsObject().Remove(routes[expected]));
+            RejectReplay("score ordering", data =>
+            {
+                data["Scores"]![routes[0]] = 0.1;
+                data["Scores"]![routes[1]] = 0.9;
+            });
+        }
+        RejectReplay("run identity", data => data["RunId"] = Guid.NewGuid());
+        RejectReplay("eligible revision", data => data["Eligible"]![0]!["ModelRevision"] = "different");
+        RejectReplay("missing selection", data => data["Selected"] = null);
+        RejectReplay("missing score table", data => data["Scores"] = null);
+        saved.Payload = original;
+        db.SaveChanges();
+        Check(Select(probe, task).Models.SequenceEqual([routes[expected]]), "Unchanged frozen choice failed replay.");
+        Console.WriteLine($"Passed frozen role replay, route revision, null record and evidence preservation controls (learned={learned}).");
+        return conditions;
+    }
+    var conditions = VerifyReplay("Settings only", 1, false);
     var families = Enumerable.Range(0,51).Select(i => new NutsFunctionalFamily("held-" + i, Digest("task " + i),
         i == 50, Digest("expected " + i))).ToArray();
     string ExactHash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -738,7 +781,7 @@ try
     if (plannerComparison)
         Check(activated.GetProperty("PairsChangingModel").GetInt32() == 153, "Exact route changes were not counted.");
     policies = Open();
-    Check(Select(Guid.NewGuid(), "Unseen future task").Models.Single() == routes[0], "Activated weights did not survive reloading.");
+    VerifyReplay("Unseen future task", 0, true);
     using (var db = factory.CreateDbContext())
     {
         var receipt = db.NutsNeuralRecords.First(x => x.Kind == "effect");

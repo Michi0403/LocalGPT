@@ -264,6 +264,15 @@ internal sealed partial class WorkbookGoalRecovery
                 }
                 await ChangedChoice(x => x["Selected"]![0]!["ModelRevision"] = "changed", "AuthorMismatch");
                 await ChangedChoice(x => x["Eligible"]![0]!["RouteKey"] = "elsewhere", "AuthorMismatch");
+                await ChangedChoice(x =>
+                {
+                    var eligible = x["Eligible"]!.AsArray();
+                    var conflicting = eligible[0]!.DeepClone();
+                    conflicting["ModelRevision"] = "another revision";
+                    eligible.Add(conflicting);
+                }, "AuthorMismatch");
+                await ChangedChoice(x => x["Baseline"] = null, "AuthorMismatch");
+                await ChangedChoice(x => x["Baseline"]![0] = "different author", "AuthorMismatch");
                 await ChangedChoice(x => x["PromptSha256"] = Digest("changed"), "InputMismatch");
                 await ChangedChoice(x => x["RunId"] = Guid.NewGuid(), "HistoryUnavailable");
                 await ChangedChoice(x => x["TrainingPlanId"] = Guid.NewGuid(), "ReservedFamily");

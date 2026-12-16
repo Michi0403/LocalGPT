@@ -199,8 +199,8 @@ public sealed partial class NutsNeuralPolicyService
                     // author's exact route and revision independently of assignments for other roles.
                     if (choice.GuestExperimentId.HasValue) return "ReservedFamily";
                     if (!prompts.Contains(choice.PromptSha256)) return "InputMismatch";
-                    if (row.Scope == authorScope && (choice.Selected is not [var route] ||
-                        route != observation?.Author?.Route || choice.Eligible?.Contains(route) != true))
+                    if (row.Scope == authorScope && (!ConsistentRoleChoice(choice) ||
+                        choice.Selected[0] != observation?.Author?.Route))
                         return "AuthorMismatch";
                     break;
             }

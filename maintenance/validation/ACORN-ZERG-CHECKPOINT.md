@@ -2,6 +2,16 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 16 · Replaying the original Council choice
+
+The [SQLite role test](../../tests/NutsNeural/Program.cs) reproduced a replay with a changed selected revision even though the request digest was unchanged. The [paired workbook test](../../tests/OneWireInteraction/WorkbookQualification.cs) also reproduced a worksheet match when the same author route had two conflicting eligible revisions.
+
+[Role replay](../../src/LocalGPT/Services/NutsNeuralPolicyService.Inference.cs) now compares the run, scope, baseline and complete eligible routes with the current request. The stored choice must agree with the configured model or the winner of the recorded scores. The [workbook check](../../src/LocalGPT/Services/NutsNeuralPolicyService.WorkbookCheck.cs) applies the same consistency test to a recorded author before matching that route to the independently observed author. Missing historical assignments still carry no proof of strategy use.
+
+The Release build passed with four existing nullable warnings. The default, planner, mixed-runtime, draft and budget fixtures passed. Four isolated LocalGPT profiles checked PublisherStudio delivery and reopened all 459 scheduled positions per profile. No service listener was needed. The sandbox denied the optional startup port probes.
+
+These are consistency checks on local evidence. They cannot authenticate a complete replacement record. Before crediting a prospective workbook comparison, bind the protected assignment to its reserved position, policy, actual participant, attempt and time budgets and terminal receiver evidence. No model was assessed and no live policy changed.
+
 ## December 16 · Final calibration and the LearnBase control
 
 The [terminal report](VALIDATION-20261216-MAC-RTX-FINAL.md) closes the original assessment. The M1 Max completed 35,145 positions with 274 ungraded. The RTX 3060 completed 21,655 with 1,130 ungraded. Of 55,396 graded results, 28,449 passed. All 56,800 positions have final records. The [live grid](https://localgptbymichi0403.legendarymichi.eu/#models) and GitHub matched the reviewed aggregate. Preserve the originals. The RX 7900 XTX needs a separate plan after the owner hands over that machine.
