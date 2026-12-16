@@ -75,13 +75,13 @@ export function voiceClip(cues) {
     return new Blob([buffer], {type:'audio/wav'});
 }
 
-export function createPeanut() {
+export function createPeanut({ mascot = document.querySelector('.hero .mascot') } = {}) {
     const panel = document.getElementById('peanut');
     // Keep both pieces together above the scrolling results and sticky column headers.
     document.body.append(panel);
     const replay = document.getElementById('peanut-replay');
     let currentCues = [], hovering = false, reading = false;
-    const face = document.querySelector('.hero .mascot').cloneNode(true);
+    const face = mascot.cloneNode(true);
     face.setAttribute('class','peanut-face');
     panel.prepend(face);
     const task = document.getElementById('peanut-task');
@@ -274,7 +274,7 @@ export function createPeanut() {
         hold();
         stopVoice();
         replay.textContent = 'Replay';
-        task.textContent = row.model + ' · ' + row.platform + ' · ' + field.description;
+        task.textContent = [row.model, row.platform, field.description].filter(Boolean).join(' · ');
         currentCues = wordCues(text);
         // Keep the entire sentence available to assistive technology even before playback.
         const words = document.createDocumentFragment();

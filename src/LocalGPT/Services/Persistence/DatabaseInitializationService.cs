@@ -146,6 +146,7 @@ public sealed partial class DatabaseInitializationService : IDatabaseInitializat
                 // Each seed stage receives a fresh DbContext. A failed SaveChanges therefore cannot leave
                 // stale tracked entities behind and trigger unrelated concurrency failures in the next stage.
                 await RunSeedStageAsync("regex definitions", SeedRegexAsync, cancellationToken).ConfigureAwait(false);
+                await RunSeedStageAsync("companion explanations", SeedCompanionAsync, cancellationToken).ConfigureAwait(false);
                 await RunSeedStageAsync("prompt definitions", SeedPromptsAsync, cancellationToken).ConfigureAwait(false);
                 await RunSeedStageAsync("system variables", SeedVariablesAsync, cancellationToken).ConfigureAwait(false);
                 await RunSeedStageAsync("knowledge entries", SeedKnowledgeAsync, cancellationToken).ConfigureAwait(false);
@@ -263,11 +264,16 @@ public sealed partial class DatabaseInitializationService : IDatabaseInitializat
 
     }
 
-    /// <summary>Checks durable baseline keys after a seed stage committed; never mistakes a partial seed for readiness.</summary>
-    /// <param name="db">Freshly committed database context.</param>
-    /// <param name="stageName">Current seed stage.</param>
-    /// <param name="token">Cancellation token.</param>
-    /// <returns>A completed task only after mandatory seed records have been verified.</returns>
+    private async Task SeedCompanionAsync(LocalGptMemoryDbContext db, CancellationToken token)
+    {
+        var existing = await db.CompanionExplanations.AsNoTracking()
+            .Select(e => new { e.Component, e.Reaction }).ToListAsync(token).ConfigureAwait(false);
+        var keys = existing.Select(e => (e.Component, e.Reaction)).ToHashSet();
+        db.CompanionExplanations.AddRange(new CompanionDefaults().Entries
+            .Where(item => !keys.Contains((item.Component, item.Reaction))));
+    }
+
+    /// <summary>Checks durable baseline keys after a seed stage committed.</summary>
     private async Task VerifySeedStageAsync(LocalGptMemoryDbContext db, string stageName, CancellationToken token)
     {
         if (stageName == "regex definitions")
@@ -277,6 +283,14 @@ public sealed partial class DatabaseInitializationService : IDatabaseInitializat
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (!expected.IsSubsetOf(actual))
                 throw new InvalidOperationException($"Regex seed incomplete: {expected.Except(actual).Count()} required patterns are missing.");
+        }
+        else if (stageName == "companion explanations")
+        {
+            var rows = await db.CompanionExplanations.AsNoTracking()
+                .Select(e => new { e.Component, e.Reaction }).ToListAsync(token).ConfigureAwait(false);
+            var expected = new CompanionDefaults().Entries.Select(e => (e.Component, e.Reaction)).ToHashSet();
+            if (!expected.IsSubsetOf(rows.Select(e => (e.Component, e.Reaction))))
+                throw new InvalidOperationException("Companion explanations are incomplete.");
         }
         else if (stageName == "prompt definitions")
         {

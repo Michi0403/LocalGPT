@@ -128,6 +128,9 @@
 	  <None Remove="wwwroot\help-docs\**\*" />
 	</ItemGroup>
 	<ItemGroup>
+        <Content Include="../LocalGPT.Public/wwwroot/peanut.js" Link="wwwroot/js/peanut.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <Content Include="../LocalGPT.Public/wwwroot/paw-cursor.svg" Link="wwwroot/images/paw-cursor.svg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <Content Include="../../docs/templates/localgpt/public/main.js" Link="wwwroot/js/docfx-sky.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 		<WwwrootFiles Include="wwwroot\**\*.*" />
 	</ItemGroup>
 	

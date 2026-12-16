@@ -14,6 +14,18 @@ LocalGPT is one local application with several cooperating surfaces:
 
 The desktop wrapper and web host expose the same backend application. The wrapper is a host, not a second architecture.
 
+## Ask the LocalGPT logo
+
+Click the logo in the navigation drawer for a hint about the current page. Focus a landing card and press **F1** for its explanation. The first welcome is quiet. Choose **Replay** to hear the same voice as the release site, or switch the voice off and read the text. **Escape** dismisses the bubble. **Open guide** opens the relevant page on the public documentation site.
+
+Select **Paw off** in the bubble to turn on scratch help. Drag across a card to ask about it. On touchscreens, swipe sideways across the card so you can still scroll vertically. A normal click opens the card. The paw starts disabled and the browser remembers your choice. Turn it off again from the logo.
+
+The companion reads short explanations from the local database. No model download is needed. It looks up component names without reading your messages, selected text or form fields. In **SQLite Database** you can edit the title and message of a row in `CompanionExplanations` and reload the page. Keep the component and reaction keys intact. Startup fills missing defaults and preserves existing rows.
+
+## Personalize the sky and cards
+
+Open **Themes** and find **Starry sky** in **Fusion Route**. Choose **Pick color** or enter a six-digit hex value and select **Apply color**. **Use base color** follows the current base theme again. Change **Glass effect** to adjust landing cards and panels. Zero gives solid surfaces. System settings for reduced transparency and forced colors take priority.
+
 ## Configure a model provider
 
 Provider identity is more than a model name. LocalGPT addresses a model using:

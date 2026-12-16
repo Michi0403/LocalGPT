@@ -7,7 +7,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
 };
 (() => { try {
     'use strict';
-    const excludedSelector = 'script,style,code,pre,textarea,[contenteditable="true"],.demo-chat-content,.publication-content-source,.memory-thoughts p,.memory-thoughts pre,.memory-thoughts code';
+    const excludedSelector = 'script,style,code,pre,textarea,#peanut-tip,[contenteditable="true"],.demo-chat-content,.publication-content-source,.memory-thoughts p,.memory-thoughts pre,.memory-thoughts code';
     let culture = 'en-US';
     let neutral = 'en';
     let dictionary = {};

@@ -1,0 +1,135 @@
+.companion-logo {
+    display: inline-flex;
+    padding: .2rem;
+    min-width: 0;
+    border-radius: 1.2rem;
+}
+.companion-logo img { max-width: 100%; }
+#peanut {
+    position: fixed;
+    right: max(.8rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    width: min(33rem, 100vw - 1.6rem);
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    z-index: 2147483500;
+    color: var(--localgpt-shell-foreground, var(--bs-body-color));
+    font: 1rem/1.48 var(--localgpt-display-font);
+    transition: opacity .38s;
+    pointer-events: none;
+}
+#peanut[hidden], #peanut [hidden] { display: none; }
+#peanut.above { top: max(1rem, env(safe-area-inset-top)); bottom: auto; }
+#peanut.fading, .companion-marks.fading { opacity: 0; }
+#peanut .peanut-face {
+    width: clamp(3rem, 9vw, 6.5rem);
+    flex: none;
+    filter: drop-shadow(0 .3rem .6rem #19163244);
+    transform-origin: center bottom;
+}
+#peanut .peanut-bubble {
+    min-width: 0;
+    max-height: 65dvh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+    border: 1px solid color-mix(in srgb, currentColor 30%, var(--localgpt-sky-tint));
+    border-radius: 1.35rem 1.35rem 1.35rem .3rem;
+    padding: clamp(.65rem, 2vw, 1rem);
+    background: linear-gradient(140deg, var(--localgpt-sky-glow), transparent 70%),
+                var(--localgpt-shell-surface-bg, var(--bs-body-bg));
+    box-shadow: var(--localgpt-shadow-raised);
+}
+#peanut :is(.peanut-bar, .peanut-links) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    font-size: .85rem;
+}
+#peanut .peanut-bar { margin-bottom: .65rem; }
+#peanut button {
+    background: transparent;
+    color: inherit;
+    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+    border-radius: 2rem;
+    padding: .28rem .58rem;
+    font: inherit;
+}
+#peanut button:is(:hover, :focus-visible, [aria-pressed=true]) {
+    background: color-mix(in srgb, var(--localgpt-sky-tint) 20%, transparent);
+    border-color: currentColor;
+}
+#peanut-close { margin-left: auto; }
+#peanut a { color: inherit; margin-right: auto; text-underline-offset: .15em; }
+#peanut-tip { margin: .4rem 0 .75rem; }
+#peanut-tip .spoken {
+    color: var(--localgpt-shell-background, var(--bs-body-bg));
+    background: var(--localgpt-shell-foreground, var(--bs-body-color));
+    border-radius: .24em;
+    box-shadow: 0 0 0 .1em var(--localgpt-shell-foreground, var(--bs-body-color));
+}
+@media (prefers-reduced-motion: no-preference) {
+    #peanut .peanut-face, .companion-logo img { transition: transform 85ms ease-out; }
+    #peanut.voicing .peanut-face, body:has(#peanut.voicing) .companion-logo img { transform: translateY(-4%) rotate(3deg); }
+    #peanut.voicing.accent .peanut-face, body:has(#peanut.voicing.accent) .companion-logo img { transform: translateY(-6%) rotate(-3deg); }
+}
+@media (max-width: 540px) {
+    #peanut { gap: .25rem; font-size: .92rem; }
+    #peanut button { padding: .32rem .4rem; }
+}
+@media (any-pointer: fine) {
+    html[data-companion-paw] body :where(.page, .page *, .themeswitcher-container, .themeswitcher-container *):not(:is(input,textarea,select,[contenteditable],[contenteditable] *)) {
+        cursor: url(../images/paw-cursor.svg) 6 9, help;
+    }
+}
+html[data-companion-paw] :is(.welcome-card, .first-run-quickstart, .first-run-status-card, .provider-model-heading) {
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-y pinch-zoom;
+}
+.companion-touch {
+    position: fixed;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    z-index: 2147483500;
+    width: 54px;
+    height: 54px;
+}
+.companion-marks {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    pointer-events: none;
+    z-index: 2147483499;
+}
+.companion-marks.fading { transition: opacity .7s ease .18s; }
+@media print { #peanut, .companion-marks { display: none; } }
+/* DocFX tear layers. The halo follows the claw contours, including across bright cards. */
+.companion-marks .localgpt-tear-shadow{stroke:#0a031294;stroke-width:1.35;filter:drop-shadow(0 1px 1px #05000c73)}
+.companion-marks .localgpt-tear-bloom{stroke:#b953e8;stroke-width:3;opacity:.72;filter:blur(3px)}
+.companion-marks .localgpt-tear-void{
+  fill:url(#localgpt-tear-space-dark) #512583;stroke:#1a0c2aad;stroke-width:.55;
+  filter:drop-shadow(0 0 2px #e6cef9) drop-shadow(0 0 6px #7995ff99)
+}
+.companion-marks .localgpt-tear-paper{stroke:#d8c2dc;stroke-width:.7;opacity:.85}
+.companion-marks .localgpt-tear-rim{stroke:#f8dfff;stroke-width:.62;opacity:.82}
+.companion-marks :is(.localgpt-tear-paper-lip,.localgpt-tear-flap){
+  fill:url(#localgpt-tear-flap-shade) #d9c6df;stroke:#ffebff61;stroke-width:.32;
+  filter:drop-shadow(.5px 1px .6px #0006)
+}
+.companion-marks .localgpt-tear-flap{stroke:#f1d9f1;stroke-width:.38;opacity:.94}
+.companion-marks .localgpt-tear-flap-shadow{fill:#0b0617;opacity:.3;transform:translate(.6px,1px)}
+.companion-marks .localgpt-tear-fold{stroke:#ffffff9e;stroke-width:.45}
+.companion-marks .localgpt-tear-fiber{stroke:#f5dfed;stroke-width:.45;stroke-linecap:round}
+html[data-bs-theme="light"] .companion-marks .localgpt-tear-shadow{stroke:#60427638;filter:blur(.35px)}
+html[data-bs-theme="light"] .companion-marks .localgpt-tear-bloom{stroke:#fff8ff;opacity:.44;filter:blur(2.4px)}
+html[data-bs-theme="light"] .companion-marks .localgpt-tear-void{
+  fill:url(#localgpt-tear-space-light) #efe2ff;stroke:#7e6494bd;
+  filter:drop-shadow(0 0 1px #fffffffa) drop-shadow(0 0 4px #ffffffe0)
+         drop-shadow(0 0 7px #a9d6ff7a) drop-shadow(0 0 11px #ffb9ed61)
+}

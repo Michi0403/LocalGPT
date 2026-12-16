@@ -220,6 +220,8 @@ namespace LocalGPT.BusinessObjects.EFCore
         /// </summary>
         /// <value>The council team configurations value exposed by <see cref="LocalGptMemoryDbContext"/>.</value>
         public DbSet<CouncilTeamConfiguration> CouncilTeamConfigurations => Set<CouncilTeamConfiguration>();
+        public DbSet<CompanionExplanation> CompanionExplanations => Set<CompanionExplanation>();
+
         public DbSet<ChatMcpAccess> ChatMcpAccessRules => Set<ChatMcpAccess>();
         public DbSet<CouncilRoleIndex> CouncilRoleIndexes => Set<CouncilRoleIndex>();
         public DbSet<CouncilRoleModelBinding> CouncilRoleModelBindings => Set<CouncilRoleModelBinding>();
@@ -829,6 +831,12 @@ namespace LocalGPT.BusinessObjects.EFCore
                 entity.HasKey(item => item.Id);
                 entity.HasIndex(item => item.AdapterModelKey);
             });
+            modelBuilder.Entity<CompanionExplanation>(entity =>
+            {
+                entity.ToTable("CompanionExplanations");
+                entity.HasKey(e => new { e.Component, e.Reaction });
+            });
+
             modelBuilder.Entity<ChatMcpAccess>(entity =>
             {
                 entity.ToTable("ChatMcpAccessRules");

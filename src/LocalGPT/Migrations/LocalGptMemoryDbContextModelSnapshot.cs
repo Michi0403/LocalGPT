@@ -356,6 +356,31 @@ namespace LocalGPT.Migrations
                     b.ToTable("ApplicationLogs", (string)null);
                 });
 
+            modelBuilder.Entity("LocalGPT.BusinessObjects.CompanionExplanation", b =>
+                {
+                    b.Property<string>("Component")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reaction")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Guide")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Component", "Reaction");
+
+                    b.ToTable("CompanionExplanations", (string)null);
+                });
+
             modelBuilder.Entity("LocalGPT.BusinessObjects.ChatMcpAccess", b =>
                 {
                     b.Property<Guid>("ConversationId")

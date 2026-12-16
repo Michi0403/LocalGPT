@@ -32,7 +32,7 @@ async function check(port) {
       await page.locator('[aria-label="Themes"]').first().click();
       await sky.waitFor();
     };
-    const tint=sky.locator('input:not([type=checkbox])');
+    const tint=sky.locator('.theme-sky-tint input');
     const apply=sky.getByRole('button',{name:'Apply color'});
     const submit=async s=>{await tint.fill(s);await apply.click()};
     const visible=async on=>await page.waitForFunction(value=>document.documentElement.dataset.localgptSky===value,on?'on':'off');

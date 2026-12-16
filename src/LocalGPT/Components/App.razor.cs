@@ -5,4 +5,10 @@ namespace LocalGPT.Components;
 /// </summary>
 public partial class App
 {
+    private IReadOnlyList<BusinessObjects.CompanionExplanation> explanations = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        explanations = await Companion.ReadAsync(HttpContextAccessor.HttpContext?.RequestAborted ?? CancellationToken.None);
+    }
 }

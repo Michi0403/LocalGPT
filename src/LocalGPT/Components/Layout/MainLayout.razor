@@ -201,7 +201,10 @@
         try
         {
             return @<div class="navigation-drawer-header">
-        <img class="logo" src="images/TacosLogos.svg" alt="LocalGPT logo" />
+        <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" CssClass="companion-logo"
+                  aria-label="LocalGPT help" title="Ask Peanut about this page (F1)">
+            <img class="logo" src="images/TacosLogos.svg" alt="LocalGPT logo" />
+        </DxButton>
         <NavLink data-enhance-nav="false" href="@NavigationUrls.GetUrl(new Uri(NavigationManager.Uri).LocalPath, !ToggledSidebar)">
             <DxButton RenderStyle="@ButtonRenderStyle.Light" RenderStyleMode="@ButtonRenderStyleMode.Text" CssClass="menu-button-nav localgpt-navigation-button" IconCssClass="@(ToggledSidebar ? "icon icon-close" : "icon icon-menu")"></DxButton>
         </NavLink>
