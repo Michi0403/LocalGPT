@@ -29,16 +29,20 @@ if (diagrams.length) {
         element.scrollLeft = 0;
       });
       element.before(control);
-      const sizes = new ResizeObserver(([{ contentRect }]) => {
+      function updateSize() {
         const svg = element.querySelector(":scope > svg");
         if (!svg) return;
+        const style = getComputedStyle(element);
+        const width = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
         // A small reduction can avoid a scrollbar without making 16px text tiny.
-        const wide = svg.viewBox.baseVal.width * .8 > contentRect.width;
+        const wide = svg.viewBox.baseVal.width * .8 > width;
         element.classList.toggle("diagram-auto-fit", !wide);
         control.hidden = !wide;
         element.tabIndex = wide && !element.classList.contains("diagram-fit") ? 0 : -1;
-      });
+      }
+      const sizes = new ResizeObserver(updateSize);
       sizes.observe(element);
+      return updateSize;
     }
 
     async function renderTheme() {
@@ -61,7 +65,8 @@ if (diagrams.length) {
             state: { useMaxWidth: false },
             class: { useMaxWidth: false }
           });
-          for (const [index, { element, source }] of diagrams.entries()) {
+          for (const [index, diagram] of diagrams.entries()) {
+            const { element, source } = diagram;
             if (theme !== currentTheme()) break;
             if (element.dataset.docsMermaidTheme === theme) continue;
             try {
@@ -69,9 +74,11 @@ if (diagrams.length) {
               if (theme !== currentTheme()) break;
               const scrollLeft = element.scrollLeft;
               element.innerHTML = svg;
-              element.scrollLeft = scrollLeft;
               bindFunctions?.(element);
-              if (!element.dataset.docsMermaidRendered) addSizingControl(element, index);
+              // ResizeObserver runs later and a replacement SVG may not resize its container.
+              diagram.updateSize ??= addSizingControl(element, index);
+              diagram.updateSize();
+              element.scrollLeft = scrollLeft;
               element.dataset.docsMermaidTheme = theme;
               element.dataset.docsMermaidRendered = "true";
             } catch (error) {
