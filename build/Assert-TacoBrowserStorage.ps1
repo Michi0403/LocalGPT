@@ -62,11 +62,11 @@ assert.match(await exercise(5, {}, true), /canceled/);
 assert.equal(aborted, 4);
 assert.equal(committed, original);
 assert.match(await exercise(1, {url: url.replace('huggingface.co','example.org')}), /invalid/);
-assert.match(await exercise(384), /desktop runtime/);
+assert.match(await exercise(384), /compatible native app/);
 assert.equal(committed, 384 * block.length + 4);
 await self.onmessage({data:{action:'load-catalog', file, bytes: committed}});
-assert.match(last, /desktop use/);
-console.log('PASS streaming SHA-256, split header, cancellation, truncation, oversize, wrong host, prior copy and desktop-only load guard.');
+assert.match(last, /browser limit/);
+console.log('PASS streaming SHA-256, split header, cancellation, truncation, oversize, wrong host, prior copy and native app load guard.');
 '@
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {

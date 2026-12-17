@@ -11,12 +11,27 @@ internal sealed record BrowserHelperModel(string Name, string Use, string Reposi
     public string Size => Bytes >= 1073741824
         ? FormattableString.Invariant($"{Bytes / 1073741824d:0.00} GiB")
         : FormattableString.Invariant($"{Bytes / 1048576d:0.#} MiB");
-    public string DownloadLabel => BrowserCandidate ? Label : $"{Label} · Desktop";
+    // Planning guidance for short text on the client. The host may be a different device.
+    private const long GiB = 1L << 30;
+    public string DeviceFit => BrowserCandidate
+        ? "Mobile or desktop · Taco CPU"
+        : Bytes switch
+        {
+            <= GiB => "Mobile or desktop · Native app",
+            <= 3 * GiB => "High-memory mobile or desktop · Native app",
+            _ => "Desktop recommended · Native app"
+        };
+    public string MemoryGuide => $"≈{(Bytes + GiB - 1) / GiB + (BrowserCandidate ? 1 : 2)} GiB free RAM";
+    public string DownloadLabel => $"{Label} · {DeviceFit} · {MemoryGuide}";
     public string Label => $"{Name} · {Quantization} · {Size}";
 }
 
 internal static class BrowserHelperModelCatalog
 {
+    public const string MemoryNote = "For short text on CPU, allow the file size plus 1 GiB in Taco or 2 GiB in a native app, rounded up. Longer contexts and device limits can require more headroom.";
+    public const string NativeAcceleration = "A compatible CPU build needs no GPU or NPU. Optional acceleration depends on the device and app build — NVIDIA CUDA, Apple Metal, AMD HIP (ROCm) or Vulkan.";
+    public const string NpuNote = "NPU support is unverified. Even a small model needs an app that supports your exact NPU, model and quantization. It may require converted weights.";
+    public const string BackendGuide = "https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md";
     public const string ApertusModelCard = "https://huggingface.co/swiss-ai/Apertus-v1.5-8B";
     private const string Smol135 = "lmstudio-community/SmolLM2-135M-Instruct-GGUF";
     private const string Smol135Rev = "04f7f8a05a8e4bc208e88d11e8c9122be36c2f9b";
@@ -64,7 +79,7 @@ internal static class BrowserHelperModelCatalog
         new("Qwen2.5 Coder 0.5B Instruct", Code, QwenCoder, QwenCoderRev, "IQ4_XS", 349402784, "170ec602b570205ce6e8ffc9dcdfec59ac813b93a7459bd74f34c45f6a46d5c8"),
         new("Qwen2.5 Coder 0.5B Instruct", Code, QwenCoder, QwenCoderRev, "Q4_K_M", 397808288, "0128e77564e43d40682f82d7ebe8a9abdf0c24c8f55fa85629f8cc156b1b6560"),
         new("Qwen3 0.6B", General, Qwen3, Qwen3Rev, "Q4_K_M", 484219552, "dd6df9d5627007fa6e29cf2fff3464b1ab01a789fa8220c61ff5f3cf4989ce0e", BrowserCandidate: false),
-        new("TinyLlama 1.1B Chat v1.0", "Desktop chat", "TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF", "52e7645ba7c309695bec7ac98f4f005b139cf465",
+        new("TinyLlama 1.1B Chat v1.0", "Chat", "TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF", "52e7645ba7c309695bec7ac98f4f005b139cf465",
             "Q4_K_M", 668788096, "9fecc3b3cd76bba89d504f29b616eedf7da85b96540e490ca5824d3f7d2776a0", BrowserCandidate: false,
             UpstreamFileName: "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf"),
         new("Qwen3 1.7B", General, "Qwen/Qwen3-1.7B-GGUF", "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
@@ -73,10 +88,10 @@ internal static class BrowserHelperModelCatalog
         new("SmolLM3 3B", General, "bartowski/HuggingFaceTB_SmolLM3-3B-GGUF", "86b3536ed1ca0dcb4716745642db4e6804bf3d32",
             "Q4_K_M", 1915305792, "519732558d5fa7420ab058e1b776dcfe73da78013c2fe59c7ca43c325ef89132", BrowserCandidate: false,
             UpstreamFileName: "HuggingFaceTB_SmolLM3-3B-Q4_K_M.gguf"),
-        new("Granite 4.2 3B", "Multilingual desktop help", "ibm-granite/granite-4.2-3b-GGUF", "c40945d71cd90f249a56985e8155551a9188dc30",
+        new("Granite 4.2 3B", "Multilingual help", "ibm-granite/granite-4.2-3b-GGUF", "c40945d71cd90f249a56985e8155551a9188dc30",
             "Q4_K_M", 2244011552, "e0406663965846ae22a403456eb826ccce5f450840491f71952f18a7cb78e7d5", BrowserCandidate: false,
             UpstreamFileName: "granite-4.2-3b-Q4_K_M.gguf"),
-        new("Phi-4-mini-instruct", "Desktop reasoning", "bartowski/microsoft_Phi-4-mini-instruct-GGUF", "7ff82c2aaa4dde30121698a973765f39be5288c0",
+        new("Phi-4-mini-instruct 3.8B", "Reasoning", "bartowski/microsoft_Phi-4-mini-instruct-GGUF", "7ff82c2aaa4dde30121698a973765f39be5288c0",
             "Q4_K_M", 2491874688, "01999f17c39cc3074afae5e9c539bc82d45f2dd7faa3917c66cbef76fce8c0c2", BrowserCandidate: false,
             UpstreamFileName: "microsoft_Phi-4-mini-instruct-Q4_K_M.gguf", License: "MIT"),
         new("Qwen3 4B", General, "Qwen/Qwen3-4B-GGUF", "bc640142c66e1fdd12af0bd68f40445458f3869b",
@@ -91,7 +106,7 @@ internal static class BrowserHelperModelCatalog
         new("Qwen3 8B", General, "Qwen/Qwen3-8B-GGUF", "7c41481f57cb95916b40956ab2f0b139b296d974",
             "Q4_K_M", 5027783488, "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785", BrowserCandidate: false,
             UpstreamFileName: "Qwen3-8B-Q4_K_M.gguf"),
-        new("Granite 4.2 8B", "Multilingual desktop help", "ibm-granite/granite-4.2-8b-GGUF", "40810e10af3567962da08f06a982d795f4238bd5",
+        new("Granite 4.2 8B", "Multilingual help", "ibm-granite/granite-4.2-8b-GGUF", "40810e10af3567962da08f06a982d795f4238bd5",
             "Q4_K_M", 5347917952, "16a9369d0805f80b7377d25d87f937a90c05dc04ad79173a52001e42c9aab311", BrowserCandidate: false,
             UpstreamFileName: "granite-4.2-8b-Q4_K_M.gguf")
     ];

@@ -41,7 +41,15 @@ The companion reads short explanations from the local database. No model downloa
 
 Open **Install → Model catalogs** or Taco’s **Optional local AI helper**. Search by model or quantization, select a row and check the model name above the download buttons. Choose a download source. The progress bar reaches 100% after the catalog size and hash pass verification and the browser has saved the file.
 
-Open **Saved in this browser** to switch between downloads. In Taco, select a small model and choose **Load selected model**. Loading replaces the running helper while keeping your other downloads. Select **Stop and unload** to release memory or **Remove selected download** to delete that file. Desktop entries are available for export.
+Open **Saved in this browser** to switch between downloads. In Taco, select a small model and choose **Load selected model**. Loading replaces the running helper while keeping your other downloads. Select **Stop and unload** to release memory or **Remove selected download** to delete that file.
+
+### Choose for the device running the model
+
+On a phone, start with **SmolLM2 135M**. **Taco CPU** uses WebAssembly and accepts files up to 384 MiB. It uses neither GPU nor NPU acceleration. For a larger **Native app** entry, choose **Save GGUF to disk** and open the file in a compatible mobile or desktop app.
+
+**4B** and **8B** describe parameter counts. The file size tells you how much to download. The free RAM estimate for short text on CPU rounds the file size up to whole GiB and adds 1 GiB for Taco or 2 GiB for a native app. For example, plan for about 5 GiB free for Qwen3 4B Q4_K_M or 7 GiB for Qwen3 8B Q4_K_M. Allow extra room for longer contexts. Mobile apps and browsers can have lower limits than the device. On unified memory systems, CPU and GPU share one pool.
+
+A compatible native CPU build can run without a GPU. Check the [llama.cpp build guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md) for optional NVIDIA CUDA, Apple Metal, AMD HIP (ROCm) and Vulkan support. Before relying on a small NPU, check your exact device, app, model and quantization. These GGUFs have no verified NPU path.
 
 For your own GGUF, choose **Keep a copy in this browser** before loading the file. Use **Previous model** and **Next model** under **Imported file storage** to choose a copy, then **Load saved**. Two imports with the same filename can be distinguished by their size and short hash. An older copy appears as **Saved Taco model · legacy**.
 

@@ -12,7 +12,13 @@
         </div>
     </div>
     <p>Built-in Taco help works without a model. For optional AI help, pick a browser-sized GGUF, import your own, or browse the <a href="https://ollama.com/library">Ollama model library</a> for desktop and server use.</p>
-    <p>Try SmolLM2 135M on a phone or a low-memory laptop. Larger files need more storage and working memory. Taco runs browser models using CPU WebAssembly. Device and browser support vary.</p>
+    <p>Try SmolLM2 135M on a phone or a low-memory laptop. Taco uses CPU WebAssembly only, with a 384 MiB file limit. Larger models need a separate app. Mobile browser memory limits vary.</p>
+    <details>
+        <summary>Device fit, free RAM and optional GPU or NPU acceleration</summary>
+        <p>4B and 8B describe parameter counts. Check the file size for disk space and the free RAM estimate for working memory. @BrowserHelperModelCatalog.MemoryNote</p>
+        <p>@BrowserHelperModelCatalog.NativeAcceleration <a href="@BrowserHelperModelCatalog.BackendGuide">llama.cpp hardware guide ↗</a></p>
+        <p>@BrowserHelperModelCatalog.NpuNote</p>
+    </details>
     <p>LocalGPT downloads are byte-for-byte copies verified against the pinned Hugging Face files.
         Read the <a href="/models/Apache-2.0.txt">Apache 2.0 license</a> and <a href="/models/NOTICE.txt">model credits</a>.
         These GGUFs are inference weights. The Taco practice pack contains examples for training.</p>
@@ -23,6 +29,7 @@
             <article>
                 <span class="kicker">@family.First().Use</span>
                 <h3>@family.Key</h3>
+                <strong>@family.First().DeviceFit</strong>
                 <p>@family.First().License · @family.Count() variants</p>
                 <div class="actions">
                     <a class="primary" href="@(Mirror.ModelUrl(family.First()) ?? (family.First().DownloadUrl + "?download=true"))" aria-label="@($"Download {family.First().Label}")">↓ @family.First().Quantization · @family.First().Size · @(Mirror.ModelUrl(family.First()) is null ? "Hugging Face" : "LocalGPT")</a>
@@ -30,7 +37,7 @@
                 @foreach (var model in family)
                 {
                     <details>
-                        <summary>@model.Quantization · @model.Size</summary>
+                        <summary>@model.Quantization · @model.Size · @model.MemoryGuide</summary>
                         <div class="actions">
                             @if (Mirror.ModelUrl(model) is { } path)
                             {
@@ -50,13 +57,27 @@
         <p>In LocalGPT, open <strong>Install → Model catalogs</strong>, or expand <strong>Optional local AI helper</strong> in Taco. Pick a model and download it, then use <strong>Load selected model</strong> in Taco. Files downloaded from this website must be selected manually because the sites have separate browser storage.</p>
     </details>
     <details>
-        <summary>Desktop GGUF downloads and Council setup</summary>
-        <p>In LocalGPT 9.0.0, entries marked Desktop can also be saved in the browser and exported with <strong>Save GGUF to disk</strong>. Run them in a desktop runtime. Taco's WebAssembly helper accepts models up to 384 MiB.</p>
-        @foreach (var model in BrowserHelperModelCatalog.Models.Where(model => !model.BrowserCandidate))
-        {
-            <p><a href="@model.DownloadUrl">Download @model.Label</a> · @model.License · @model.Use · <a href="@model.SourceUrl">Upstream files ↗</a></p>
-            <p>Upstream SHA-256 <code>@model.Sha256</code></p>
-        }
+        <summary>Native apps · Mobile and desktop GGUF downloads up to 8B and Council setup</summary>
+        <p>In LocalGPT, choose <strong>Save GGUF to disk</strong> to export a browser download. Open it in an app that supports the exact model and quantization. @BrowserHelperModelCatalog.NativeAcceleration</p>
+        <div class="model-families">
+            @foreach (var model in BrowserHelperModelCatalog.Models.Where(model => !model.BrowserCandidate))
+            {
+                <article>
+                    <span class="kicker">@model.DeviceFit</span>
+                    <h3>@model.Name</h3>
+                    <strong>@model.MemoryGuide</strong>
+                    <p>@model.Use · @model.License</p>
+                    <div class="actions">
+                        <a class="primary" href="@model.DownloadUrl" aria-label="@($"Download {model.Label}")">↓ @model.Quantization · @model.Size</a>
+                        <a href="@model.SourceUrl">Upstream files ↗</a>
+                    </div>
+                    <details>
+                        <summary>Upstream SHA-256</summary>
+                        <code>@model.Sha256</code>
+                    </details>
+                </article>
+            }
+        </div>
         <p><a href="@BrowserHelperModelCatalog.ApertusModelCard">Apertus v1.5 8B model card</a> · Requires Hugging Face sign-in and acceptance of its use policy.</p>
         <ol>
             <li>Download the <a href="https://github.com/ggml-org/llama.cpp/releases">official llama.cpp build</a> for your operating system and CPU or GPU.</li>

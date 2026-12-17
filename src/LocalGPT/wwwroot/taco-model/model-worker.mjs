@@ -96,7 +96,7 @@ async function downloadModel({ file, url, bytes, sha256, mirror }) {
         const handle = await directory.getFileHandle(name, { create: true });
         await bounded.pipeTo(await handle.createWritable(), { signal });
         return bytes > maxBytes
-            ? `Saved and verified ${name}. Use Save GGUF to disk for your desktop runtime.`
+            ? `Saved and verified ${name}. Use Save GGUF to disk for a compatible native app.`
             : `Saved ${name}. Open Taco and select Load selected model to use it.`;
     } finally {
         download = undefined;
@@ -209,7 +209,7 @@ self.onmessage = async ({ data }) => {
             const status = await downloadModel(data);
             postMessage({ status, loaded, verified: true });
         } else if (data.action === 'load-catalog') {
-            if (data.bytes > maxBytes) throw new Error('This GGUF is for desktop use. Choose Save GGUF to disk.');
+            if (data.bytes > maxBytes) throw new Error('This GGUF exceeds Taco’s browser limit. Choose Save GGUF to disk for a compatible native app.');
             await load(await savedCatalogFile(data), false);
             postMessage({ status: `${data.file} ready · CPU WebAssembly.`, loaded });
         } else if (data.action === 'export') {
@@ -224,7 +224,7 @@ self.onmessage = async ({ data }) => {
         }
     } catch (error) {
         let status = error?.message || 'The browser helper could not complete this action.';
-        if (error?.name === 'QuotaExceededError') status = 'Insufficient browser storage. Remove unused downloads or use the desktop download.';
+        if (error?.name === 'QuotaExceededError') status = 'Insufficient browser storage. Remove unused downloads or download the file directly from Upstream files.';
         if (error?.name === 'AbortError') status = 'Download canceled.';
         if (error?.name === 'NotFoundError') status = 'This model has no saved copy in this browser.';
         if (data.action === 'download' && error instanceof TypeError)

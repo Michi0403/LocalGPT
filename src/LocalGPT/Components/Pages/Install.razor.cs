@@ -106,7 +106,7 @@ namespace LocalGPT.Components.Pages
         new("guide", T("Install.Workbench.Nav.Guide", "Setup guide"), T("Install.Workbench.Nav.GuideHelp", "First-run status and quick starts")),
         new("toolchains", T("Install.Workbench.Nav.Toolchains", "Toolchains"), T("Install.Workbench.Nav.ToolchainsHelp", "Compilers and runtime discovery")),
         new("training", T("Install.Training.Nav", "Training studio"), T("Install.Training.Help", "Benchmark, verify and train language and media models")),
-        new("model-catalog", T("Install.Models.Nav", "Model catalogs"), T("Install.Models.NavHelp", "Browser help, desktop weights and provider catalogs")),
+        new("model-catalog", T("Install.Models.Nav", "Model catalogs"), T("Install.Models.NavHelp", "Browser, mobile and desktop models and provider catalogs")),
         new("local-ai", T("Install.Workbench.Nav.LocalAi", "Local AI runtimes"), T("Install.Workbench.Nav.LocalAiHelp", "Direct model sources, Python capabilities, optional hubs"), LocalAiInstalledModels.Count.ToString(CultureInfo.InvariantCulture)),
         new("languages", T("Install.Workbench.Nav.Languages", "Languages"), T("Install.Workbench.Nav.LanguagesHelp", "Runtime language catalogs")),
         new("layout", Localization.GetText("Layout Studio"), Localization.GetText("Page and editor FormLayout orchestration")),

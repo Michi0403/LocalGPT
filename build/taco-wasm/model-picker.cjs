@@ -64,6 +64,33 @@ async function checkPicker(page, origin, extra) {
     console.log('Checking pointer selection over the open companion');
     const choices = taco.locator('.taco-model-choices');
     const search = choices.locator('input:not([type=hidden])');
+    const fit = selected(first).locator('[data-taco-fit]');
+    assert.match(await fit.innerText(), /Mobile or desktop · Taco CPU/);
+    assert.match(await fit.innerText(), /CPU WebAssembly only/);
+    assert.match(await fit.innerText(), /2 GiB free RAM/);
+    for (const [model, device, memory] of [
+        ['0.6B', 'Mobile or desktop', 3],
+        ['4B', 'High-memory mobile or desktop', 5],
+        ['8B', 'Desktop recommended', 7]
+    ]) {
+        await search.fill('Qwen3 ' + model);
+        // Wait for the list filter to settle before the pointer targets a moving row.
+        await choices.getByRole('option').nth(1).waitFor({ state: 'hidden' });
+        await choices.getByRole('option', { name: 'Qwen3 ' + model }).click({ timeout: 10000 });
+        const native = selected('Qwen3-' + model + '-Q4_K_M.gguf');
+        const guidance = native.locator('[data-taco-fit]');
+        await guidance.waitFor();
+        const summary = await guidance.innerText();
+        assert.ok(summary.includes(device + ' · Native app'));
+        assert.ok(summary.includes(memory + ' GiB free RAM'));
+        assert.match(summary, /no GPU or NPU.*NVIDIA CUDA.*Apple Metal.*AMD HIP.*Vulkan/);
+        await guidance.locator('summary').click();
+        assert.match(await guidance.innerText(), /NPU support is unverified/);
+        await guidance.locator('summary').click();
+        assert.equal(await native.locator('[data-taco-load-catalog], [data-taco-mirror]').count(), 0);
+    }
+    assert.deepEqual(delivered, [first]);
+    console.log('Taco CPU and native 0.6B, 4B and 8B device guidance passed.');
     await search.fill('Q2_K');
     await choices.getByText(/SmolLM2 135M Instruct · Q4_K_M/).waitFor({ state: 'hidden' });
     // Exercise pointer hit testing instead of forcing a click through the companion.
@@ -91,6 +118,8 @@ async function checkPicker(page, origin, extra) {
     await selected(first).locator('[data-taco-load-catalog]').click();
     await status.filter({hasText:first + ' ready'}).waitFor({ timeout: 90000 });
     assert.equal(await search.inputValue(), '');
+    assert.ok(await fit.evaluate(el => el.scrollWidth <= el.clientWidth + 2),
+        'Narrow device guidance overflows');
     assert.ok(await page.locator('#peanut .peanut-bubble').evaluate(el => el.scrollWidth <= el.clientWidth + 2),
         'Narrow model library overflows');
     await page.setViewportSize({ width: 1280, height: 800 });
