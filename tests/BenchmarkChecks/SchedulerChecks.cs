@@ -284,6 +284,46 @@ internal sealed class SchedulerChecks
                 "A pending Council held an independent export or released dependent work after a decline.");
             Console.WriteLine("PASS pending Council stays yellow, independent export runs and a decline holds the dependent report");
 
+            // Older builds stored the answer before the outcome of the associated approval was surfaced.
+            var other = await reopened.ScheduleAsync(Plan("Earlier Council in the same conversation"), null, null, token);
+            await reopened.CheckDueAsync(token);
+            var completed = await reopened.ScheduleAsync(Plan("Original receipt"), null, null, token);
+            await reopened.CheckDueAsync(token);
+            var missing = await reopened.ScheduleAsync(Plan("Missing text") with { RequiredResponse = "Acceptance marker" }, null, null, token);
+            await reopened.CheckDueAsync(token);
+            calls.Warn = true;
+            var cautioned = await reopened.ScheduleAsync(Plan("Original warning"), null, null, token);
+            await reopened.CheckDueAsync(token);
+            calls.Warn = false;
+            var attempts = calls.Calls.Count;
+            await using (var witness = db.CreateDbContext())
+            {
+                var terms = new Vocabulary().Get();
+                witness.DeferredDxAiInvocations.AddRange(
+                    new() { CouncilRunId = completed, ConversationId = other, ApprovalRequestId = Guid.NewGuid(), Status = terms.DeferredDeclined },
+                    new() { CouncilRunId = cautioned, ConversationId = other, ApprovalRequestId = Guid.NewGuid(), Status = terms.DeferredFailed });
+                await witness.SaveChangesAsync(token);
+            }
+            using (var reader = Open())
+            {
+                var receipts = (await reader.ListAsync(false, token)).ToDictionary(x => x.Item.Id);
+                Check(receipts[completed].Error && receipts[completed].Result is { Failed: true, Summary: "Fixture receipt" } declined &&
+                    declined.Warning?.Contains("declined") == true, "The historical decline was not visible beside the original answer.");
+                Check(receipts[cautioned].Error && receipts[cautioned].Result?.Warning?.Contains("operation failed") == true,
+                    "An earlier caution masked the failed operation.");
+                Check(receipts[missing].Error && receipts[missing].Result?.Summary.Contains("Required text missing") == true,
+                    "A missing required answer was not marked as failed.");
+                Check(receipts[other].Item.Phase == ActivityPhase.Completed, "A decision leaked to another run sharing the chat.");
+            }
+            await using (var witness = db.CreateDbContext())
+            {
+                var original = await witness.ScheduledCouncilActivities.AsNoTracking().SingleAsync(x => x.Id == completed, token);
+                Check(original.Phase == ActivityPhase.Completed && !original.ResultJson.Contains("declined") &&
+                    await witness.ScheduledCouncilActivities.AnyAsync(x => x.Id == cautioned && x.Phase == ActivityPhase.Warning, token) &&
+                    calls.Calls.Count == attempts, "Reading decision history rewrote a receipt or dispatched work.");
+            }
+            Console.WriteLine("PASS prior Council declines, failed approvals and missing required answers are red without rewriting or replay");
+
             var assessment = new ScheduledAnswerReview();
             Check(assessment.Assess(Plan("English"), new("I&#39;m sorry, but I can&#39;t assist with that.")).Warning != null &&
                 assessment.Assess(Plan("German"), new("Es tut mir leid, aber ich kann dabei nicht helfen.")).Warning != null,

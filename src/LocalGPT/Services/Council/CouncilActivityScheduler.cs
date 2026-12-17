@@ -42,24 +42,48 @@ public sealed class CouncilActivityScheduler(
     {
         await initialization.InitializeAsync(token);
         await using var db = await database.CreateDbContextAsync(token);
+        await using var scope = scopes.CreateAsyncScope();
+        var terms = scope.ServiceProvider.GetRequiredService<ILocalGptVocabularyService>().Get();
+        var decisions = db.DeferredDxAiInvocations;
+        // Read the occurrence and its decisions in one snapshot, even for receipts from older builds.
         var rows = await db.ScheduledCouncilActivities.AsNoTracking()
-            .Where(x => !unreadOnly || x.ReadUtc == null).OrderBy(x => x.DueUtc).ThenBy(x => x.Id).ToListAsync(token);
+            .Where(x => !unreadOnly || x.ReadUtc == null).OrderBy(x => x.DueUtc).ThenBy(x => x.Id)
+            .Select(x => new
+            {
+                Item = x,
+                Pending = x.Phase == ActivityPhase.Running &&
+                    decisions.Any(d => d.CouncilRunId == x.Id && d.Status == terms.DeferredPendingApproval),
+                Declined = (x.Phase == ActivityPhase.Completed || x.Phase == ActivityPhase.Warning) &&
+                    decisions.Any(d => d.CouncilRunId == x.Id && d.Status == terms.DeferredDeclined),
+                Failed = (x.Phase == ActivityPhase.Completed || x.Phase == ActivityPhase.Warning) &&
+                    decisions.Any(d => d.CouncilRunId == x.Id && d.Status == terms.DeferredFailed)
+            }).ToListAsync(token);
         var list = new List<ActivityEntry>();
-        foreach (var row in rows)
+        foreach (var snapshot in rows)
         {
+            var row = snapshot.Item;
             try
             {
                 var entry = Read(row);
-                if (row.Phase == ActivityPhase.Running && (entry.Plan.Kind == ScheduledActivityKind.Council || entry.Plan.CouncilReview) &&
-                    await AwaitingDecisionAsync(db, row.Id, token))
+                var council = entry.Plan.Kind == ScheduledActivityKind.Council || entry.Plan.CouncilReview;
+                if (council && snapshot.Pending)
                     entry = entry with { Result = (entry.Result ?? new ScheduledOutcome("", Run: row.Id)) with
                         { Warning = "Waiting for your decision in Approvals & team." } };
-                // Offer the same warning on older receipts without rewriting their history.
-                if (row.Phase == ActivityPhase.Completed && entry.Plan.Kind is ScheduledActivityKind.SoloChat or ScheduledActivityKind.Council &&
-                    entry.Result is { } result && answers.Assess(entry.Plan, result) is { Warning: not null } reviewed)
+                else if (council && CouncilProblem(snapshot.Declined, snapshot.Failed) is { } reason)
                 {
-                    row.Phase = ActivityPhase.Warning;
-                    entry = entry with { Result = reviewed };
+                    row.Phase = ActivityPhase.Failed;
+                    entry = entry with { Result = (entry.Result ?? new ScheduledOutcome("", Run: row.Id)) with
+                        { Failed = true, Warning = reason } };
+                }
+                else if (row.Phase == ActivityPhase.Completed && entry.Plan.Kind is ScheduledActivityKind.SoloChat or ScheduledActivityKind.Council &&
+                    entry.Result is { } result)
+                {
+                    var reviewed = answers.Assess(entry.Plan, result);
+                    if (reviewed.Failed || reviewed.Warning != null)
+                    {
+                        row.Phase = reviewed.Failed ? ActivityPhase.Failed : ActivityPhase.Warning;
+                        entry = entry with { Result = reviewed };
+                    }
                 }
                 list.Add(entry);
             }
@@ -315,10 +339,12 @@ public sealed class CouncilActivityScheduler(
         if (states.Count == 0) return null;
         await using var scope = scopes.CreateAsyncScope();
         var terms = scope.ServiceProvider.GetRequiredService<ILocalGptVocabularyService>().Get();
-        if (states.Contains(terms.DeferredDeclined)) return "A Council request was declined. Check the session before retrying.";
-        if (states.Contains(terms.DeferredFailed)) return "A Council operation failed. Review the session and its outputs.";
-        return null;
+        return CouncilProblem(states.Contains(terms.DeferredDeclined), states.Contains(terms.DeferredFailed));
     }
+
+    private string? CouncilProblem(bool declined, bool failed) =>
+        declined ? "A Council request was declined. Check the session before retrying." :
+        failed ? "A Council operation failed. Review the session and its outputs." : null;
 
     private async Task<ScheduledOutcome> ObserveCouncilAsync(Task<ScheduledOutcome> work, Guid id, CancellationToken token)
     {

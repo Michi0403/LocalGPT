@@ -12,6 +12,7 @@ The later calendar changes passed a Release build and the in-process scheduler c
 - A missed appointment stayed visible until marked read. History and the next regular occurrence remained available. A changed interval preserved the series and applied to the next slot.
 - A declined approval stopped the dependent activity. An outdated selection or version could not import. Simulated receipt loss preserved the note and selection digest on the interrupted import.
 - A paused Council displayed a pending approval. An independent report completed exactly once. A declined decision made the Council result red and kept its dependent report on hold.
+- A new calendar reader showed old declines, failed operations and missing required answers in red. A separate occurrence sharing the conversation remained successful. Reading history preserved the saved phases and receipt and made no runner calls. This check used synthetic decisions in a disposable SQLite database.
 - The tests cover model refusals, quoted text, required answers, month end, daylight saving transitions and local artifact links.
 - Synthetic peer receipts covered missing or unrelated files, declined delivery, matched Story and PDF results, a queued browser request, a mismatched tab and a returned view. Live delivery needs an enabled, paired PublisherStudio editor and the applicable approvals.
 
