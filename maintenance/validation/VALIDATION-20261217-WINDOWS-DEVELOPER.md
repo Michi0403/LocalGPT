@@ -35,6 +35,14 @@ All 23 PDF sections completed, producing 5,662 pages. HTML preflight covered 2,1
 
 The disposable profile build described above passed with zero warnings and zero errors in 137 seconds. All nine benchmark verification modes returned 0. The scheduler check covered historical Council declines, failed approvals and missing required answers. It reported the old failures without changing their receipts or replaying operations. The 456 guest receipts in the strategy test are synthetic and contribute zero RX observations.
 
+## Benchmark command routing at 73fe0158
+
+The RX merge at 7d7312ea differed from Mac main only in two validation reports. Both Release builds used the disposable profile override described above. The build with benchmark checks enabled took 85 seconds and the build without them took 61 seconds. Each reported zero warnings and zero errors.
+
+Windows PowerShell 5.1 and PowerShell 7 each ran `tests/Test-BenchmarkCheckArguments.ps1 -LocalGptBin <checks-directory>`. Both passed the positive scheduler control and all 12 invalid argument cases. The nine developer suites also returned 0, including both workspace modes.
+
+With checks disabled, `dotnet LocalGPT.dll --verify-benchmark --scheduler` returned 2, wrote the developer build instruction to stderr and produced no stdout. The scratch directory contained only the two redirected streams. No installed copy or existing user profile was used for this test.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
