@@ -126,3 +126,24 @@ Eight initial planning responses and twenty additional planning responses yielde
 The audit matched 20 distinct primary runs against the two registrations, model revisions, original splits and guest receipts. The 14 development cases yielded four correct executions, two wrong answers and eight without a guest label. The six diagnostics yielded three correct, one wrong and two without a guest label. The only graded 0.5B execution was a diagnostic. Moving it to development would leak evaluation data. There is still no two-route guest fit or held-out result.
 
 G03 registers eight distinct new families with an explicit one-key file manifest example. The example supplies no implementation or expected result. The six development and two diagnostic assignments were fixed in advance. Any pooled fit must preserve the original splits across all three plans. The changed wording limits comparisons between batches.
+
+## Third guest batch · G03
+
+The same revisions, token limits, role and guest rules apply. Ollama reported both models entirely in VRAM. Windows build work overlapped some development runs. Council durations include internal recovery and exclude subsequent guest review and execution.
+
+| Case | Split | Qwen2.5-Coder | Council seconds | Failed JSON checks / plans | Guest result |
+| --- | --- | --- | ---: | ---: | --- |
+| Vowels | Development | 1.5B | 40.172 | 0/1 | Empty output |
+| Triangle | Development | 0.5B | 33.462 | 1/3 | No admitted plan |
+| Distance | Development | 0.5B | 45.581 | 0/3 | No admitted plan |
+| Upper | Development | 0.5B | 64.126 | 1/3 | No admitted plan |
+| Ascending | Development | 1.5B | 105.735 | 0/1 | Correct first execution |
+| Factorial | Development | 0.5B | 35.830 | 0/3 | No admitted plan |
+| Alternating | Diagnostic | 1.5B | 25.695 | 0/2 | Correct first execution |
+| Binary | Diagnostic | 0.5B | 44.518 | 0/3 | No admitted plan |
+
+Eight first plans and eleven additional plans produced two failed JSON checks. Three programs passed the file schema check and failed the separate inspection schema check. Each ran once after review with exit code zero. There were two first-execution passes, one wrong answer, five ungraded cases and no guest retries.
+
+All 28 primary runs now match their registrations, original splits and revision identifiers. The audit verified 13 guest labels against their approvals and output hashes on one guest runtime. Development yielded five correct, three wrong and twelve ungraded. Diagnostics yielded four correct, one wrong and three ungraded. All twelve 0.5B development cases lack an executable label. The single correct 0.5B diagnostic remains reserved. The two-revision guest ranker cannot train from this pool. No held-out qualification or activation took place.
+
+Eight 0.5B development planning replies included both C# example paths from the built-in planning instructions despite requests for Python. Two of those plans were admitted. This observation alone does not establish cause. A changed instruction or build requires a separate evaluation.
