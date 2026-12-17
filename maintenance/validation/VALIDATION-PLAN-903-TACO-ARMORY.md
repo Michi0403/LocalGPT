@@ -5,7 +5,7 @@
 ## Pull the noodle to equip Taco
 
 1. Drag the pool noodle far enough for the Weaponized Taco to get angry. Keep the tug, catch, randomized smack and short-lived crack. On release, let the reaction finish, then fan out a few harmless, deliberately unimpressive icons beside the agent hat. A tap, canceled drag, regular greeting or unrelated angry notification should never open the Armory.
-2. Pick an icon and give Taco that prop. A short pencil means Word or document help. A stubby paintbrush means pictures or design help. A stubby ruler means spreadsheets. A magnifying glass means knowledge lookup. Offer the pool noodle to return to the ordinary companion. Use the same friendly voice, word highlighting and existing help links. Keep the original pose, hands and noodle interaction available.
+2. Pick an icon and give Taco that prop. A short pencil means Word or document help. A stubby paintbrush and palette mean drawing and color help. A hand-cranked movie camera means video. A stubby ruler means spreadsheets. A magnifying glass means knowledge lookup. Offer the pool noodle to return to the ordinary companion. Use the same friendly voice, word highlighting and existing help links. Keep the original pose, hands and noodle interaction available.
 3. For example, pick the pencil, then ask for help shortening a paragraph. If a browser model can handle the supplied text, offer a draft in the bubble. If editing a real document needs PublisherStudio or a Council, explain the difference and offer the appropriate reviewed handoff. Never assume that writing a good answer proves the model can call a tool.
 4. Let the user dismiss the selection, switch tools and keep using Chat. Offer a labeled Armory button with keyboard access as an alternative to dragging. Handle touch, Escape, reduced motion, focus return and narrow displays. Avoid obstructing the composer or approvals.
 
@@ -16,12 +16,24 @@ Every equipped prop must work with the hit animation. Keep the existing grip, to
 | Prop | Task | Brief screen effect |
 | --- | --- | --- |
 | Tiny pencil with a worn eraser | Word and document help | A crooked graphite doodle |
-| Squashed paintbrush | Pictures, layout and color | A paint splat in the current accent color |
+| Squashed paintbrush | Drawing and illustration | A paint splat in the current accent color |
+| Little wooden palette | Picking and comparing colors | A row of accidental thumbprints |
+| Hand-cranked twin-reel film camera | Generating video | A few frames of wobbling film leader |
+| Overhead projector and marker | Embedded firmware and architecture | The pen taps the acetate and the projected line wobbles |
 | Pocket ruler | Spreadsheets and tables | A row of uneven tick marks |
 | Toy magnifier | Search and knowledge | A wobbling zoom ring |
 | Pool noodle | General help | The existing temporary glass crack |
 
 Keep effects cosmetic. They fade, ignore pointer input and never change the user's work. Honor sound and reduced-motion preferences. Selecting an icon must not trigger a new hit. If another tug follows, animate the equipped item. Keep the effect separate from any request, response or approval.
+
+## A special projection for firmware and architecture
+
+Use an old classroom overhead projector, not a slideshow. The lamp warms up. Taco nudges a wonky clear acetate sheet into focus. His hand casts a shadow as he draws a line on the sheet with a marker. A second, larger version of that exact stroke appears on the wall as he draws it. Let users see the little original and the big redraw together. Reuse the same underlying diagram for both. The marker does the comic tap. The projector stays on the desk.
+
+- **Firmware.** Start with the actual board outline and pin labels. Stack transparent sheets for the selected wiring, protocols and firmware responsibilities. Selecting a sensor follows its connection through a pin to a firmware handler and, where configured, its 1-Wire telemetry. Highlight a warning at the matching connection. Use the existing board catalog, wiring draft, validation and firmware plan via the permitted embedded functions. Never invent a pin assignment or present a proposal as verified hardware.
+- **Architecture.** Start with the project revision and draw components, their contracts and dependencies. A second sheet traces a selected requirement through the linked service, data and result. Show revision differences by lifting the top sheet. Use the existing project architecture service and permitted `project.architecture.get` briefing. Distinguish recorded links from proposed ones. Show missing evidence where information is unavailable.
+- **Interaction.** Let the user switch layers, pause a trace, replay it or jump to the underlying permitted record. Synchronize the highlighted line with Taco's spoken explanation. Supply a static, zoomable view and a keyboard-readable list of connections. Keep the projector user-invoked and dismissible. Never flash firmware, write files, execute code or publish telemetry through a drawing gesture.
+- **Test case.** Use a saved board and a single known sensor connection. Verify the small and projected traces agree, remain legible on a compact display and show the correct warning for an invalid draft. Repeat with a project revision and a missing link. No device or live execution is needed to view the result.
 
 ## Use existing LocalGPT permissions
 
