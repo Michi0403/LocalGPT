@@ -27,8 +27,11 @@ public sealed class NativeNutsAssessmentService(
     }
     internal sealed record ExecutedTurn(int Order, string WorkflowStep, string Role, string Route, string Provider,
         string Model, int ContextTokens, int OutputTokens, string Lane, DateTime StartedAtUtc, DateTime CompletedAtUtc, bool Failed);
+    internal enum DispatchEvidence { Recorded, Unstarted, LiveRun, ArchivedTranscript }
     internal sealed record CaseReceipt(Guid RunId, string Case, string Status, List<Outcome> Outcomes)
     {
+        // Only a fresh evidence lookup can authorize dispatch. Stored labels are for display.
+        [JsonIgnore] internal DispatchEvidence Evidence { get; init; }
         public string? EffectiveTeam { get; init; }
         public string[] EffectiveRoutes { get; init; } = [];
         public ExecutedTurn[] ProviderTurns { get; init; } = [];
@@ -93,13 +96,17 @@ public sealed class NativeNutsAssessmentService(
                 var saved = await JsonSerializer.DeserializeAsync<CaseReceipt>(receipt, cancellationToken: token).ConfigureAwait(false);
                 if (saved == null || saved.RunId != run.RunId || saved.Case != run.Name)
                     throw new InvalidDataException("The evaluation receipt does not match its frozen native Council case.");
-                result.Cases.Add(saved);
+                result.Cases.Add(saved.Status == "Planned" ? saved with { Status = "Evaluation recorded; review required" } : saved);
             }
             else
             {
-                var state = File.Exists(Path.Combine(folder, $"{run.RunId:N}-dispatch.json"))
-                    ? spooler.GetSnapshot(run.RunId)?.Status ?? "Dispatch recorded; evaluation pending" : "Planned";
-                result.Cases.Add(new(run.RunId, run.Name, state, []));
+                var live = spooler.GetSnapshot(run.RunId);
+                var evidence = DispatchEvidence.Unstarted;
+                if (File.Exists(Path.Combine(folder, $"{run.RunId:N}-dispatch.json"))) evidence = DispatchEvidence.Recorded;
+                else if (live != null) evidence = DispatchEvidence.LiveRun;
+                else if (File.Exists(Path.Combine(TranscriptFolder(), $"{run.RunId:N}.json"))) evidence = DispatchEvidence.ArchivedTranscript;
+                var state = live?.Status is null or "Planned" ? "Dispatch recorded; evaluation pending" : live.Status;
+                result.Cases.Add(new(run.RunId, run.Name, evidence == DispatchEvidence.Unstarted ? "Planned" : state, []) { Evidence = evidence });
             }
         }
         return result;
@@ -266,15 +273,23 @@ public sealed class NativeNutsAssessmentService(
         await using var writer = new FileStream(Path.Combine(folder, "execution.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var plan = manifest.Cases;
         var scenario = manifest.Scenario;
-        // A replaced case ID must never hide an existing dispatch, including on legacy plans without a checksum.
-        var dispatchNames = plan.Select(run => $"{run.RunId:N}-dispatch.json").ToHashSet(StringComparer.Ordinal);
-        foreach (var marker in Directory.EnumerateFiles(folder, "*-dispatch.json"))
+        // A partial restore may retain only the evaluation, including on legacy plans without a checksum.
+        var knownFiles = plan.SelectMany(run => new[] { $"{run.RunId:N}-dispatch.json", $"{run.RunId:N}-evaluation.json" })
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var marker in Directory.EnumerateFiles(folder, "*-dispatch.json").Concat(Directory.EnumerateFiles(folder, "*-evaluation.json")))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!dispatchNames.Contains(Path.GetFileName(marker)))
+            if (!knownFiles.Contains(Path.GetFileName(marker)))
                 throw new InvalidDataException("A recorded dispatch is missing from the saved native assessment plan.");
         }
         var prior = await ReadCasesAsync(id, plan, cancellationToken).ConfigureAwait(false);
+        // A live run can disappear at restart. Preserve the hold under the execution lock before
+        // starting any new work, without inventing a send time, evaluation or provider outcome.
+        foreach (var item in prior.Cases.Where(c => c.Evidence is DispatchEvidence.LiveRun or DispatchEvidence.ArchivedTranscript))
+            await WriteOnceAsync(folder, $"{item.RunId:N}-dispatch", new
+            {
+                id, item.RunId, RecoverySource = item.Evidence.ToString(), ObservedAtUtc = DateTime.UtcNow
+            }, cancellationToken).ConfigureAwait(false);
         for (var index = 0; index < plan.Count; ++index)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -282,7 +297,7 @@ public sealed class NativeNutsAssessmentService(
             var item = scenario.Cases[index];
             var exercise = assessment.Exercise(item, scenario.Attachments);
             // Dispatch is irreversible. After a crash only cases without a dispatch marker may start.
-            if (prior.Cases[index].Status != "Planned") continue;
+            if (prior.Cases[index].Evidence != DispatchEvidence.Unstarted) continue;
             var team = manifest.Teams.Values.Single(stored => string.Equals(stored.Key, item.TeamKey.Trim(), StringComparison.OrdinalIgnoreCase));
             var receipt = new CaseReceipt(run.RunId, item.Name, "Started", []);
             await WriteOnceAsync(folder, $"{run.RunId:N}-dispatch", new { id, run.RunId, DateTime.UtcNow }, cancellationToken).ConfigureAwait(false);

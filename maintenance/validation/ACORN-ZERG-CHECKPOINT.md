@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Partial restores and stale Council status
+
+The [native recovery fixture](../../tests/NativeCouncilContext/NativeAssessmentRecovery.cs) reproduced an extra simulated send when a restored evaluation still said `Planned` and its dispatch marker was missing. A second check lost the live spooler record between two resumes. The first fix stopped the immediate repeat but the second resume sent the case again.
+
+[Native assessments](../../src/LocalGPT/Services/NativeNutsAssessmentService.cs) now decide whether to dispatch from the available evidence. An evaluation, dispatch marker, archived transcript or live Council run blocks a repeat. On explicit resume, the service preserves a hold for a surviving transcript or live run under the execution lock. It records the source and observation time without inventing a provider result. Viewing an assessment writes nothing. A legacy plan that omits an existing evaluation also fails before sending.
+
+On the M1 Max, two intended simulated sends stayed at two through partial restores and fresh processes. The default benchmark, neural and scheduler checks passed. This covers evidence that survives a restore. If every record of an earlier request is lost, the original dispatch cannot be inferred. The joint LearnBase and interrupted delivery check below remains open.
+
 ## December 17 · Reopening the LearnBase review in fresh processes
 
 The [offline comparison](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) saved a redacted review before the baseline. Its exercise checksum covers the question, withheld scoring key, simulated participant and revision, role, context size, streaming mode and attempt budget. Changing the revision, role, context size, streaming mode or attempt budget blocked reuse.
