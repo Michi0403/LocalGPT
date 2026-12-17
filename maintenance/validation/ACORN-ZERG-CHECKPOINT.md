@@ -2,6 +2,12 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Reopening a reviewed passage exercise
+
+The [direct NUTS continuation fixture](../../tests/NutsCaseAccounting/ContinuationQualification.cs) checked the original plan hash, route revision, four pending cases and two sends per case. Changing the scoring key, installed revision, timeout, output allowance or attempt limit blocked the old approval before dispatch. The original plan still resumed. A fresh process rejected a changed key or passage and retained the exhausted allowance.
+
+The simulated provider refused the third case and answered the fourth. Reopening the child evidence preserved the refusal verbatim with one completed attempt. The refusal did not qualify for an operational retry. The full accounting suite passed. These checks cover saved attachments in a synthetic direct run. A prospective LearnBase comparison still needs to bind the reviewed source revision and consent to both arms, then verify the delivered input and independently score the replies.
+
 ## December 17 · Scoring the LearnBase control with NUTS
 
 The [SQLite fixture](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) now compares two requests under the same current grant. The first disables project knowledge and the second includes the approved passage. A third request follows revocation. The [loopback test](../../tests/NativeCouncilContext/Program.cs) checks one send per condition, the same question and context budget, and identical request hashes before inclusion and after revocation.
