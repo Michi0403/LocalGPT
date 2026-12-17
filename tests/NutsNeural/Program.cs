@@ -444,7 +444,7 @@ internal sealed class NeuralChecks
             using (var db = factory.CreateDbContext())
                 Check(db.NutsNeuralRecords.Count(x => x.Kind == "selection") == 1, "Opt-out was journaled.");
 
-            ChatSelectionFixture.Verify(factory, policies, models, routes, selectionMethod, Digest);
+            await ChatSelectionFixture.VerifyAsync(factory, policies, models, routes, selectionMethod, Digest);
 
             if (nativeGuest)
             {

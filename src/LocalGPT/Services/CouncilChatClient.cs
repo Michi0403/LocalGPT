@@ -90,8 +90,7 @@ public sealed partial class CouncilChatClient(
         using var observerCancellationRegistration = cancellationToken.Register(
             () => Interlocked.Exchange(ref attached, 0));
 
-        var requestMessages = messages.ToList();
-        var request = CreateRequest(requestMessages);
+        var request = CreateRequest(messages);
         if (request is null)
         {
             // A stale Blazor circuit can outlive the component that supplied requestFactory.
@@ -143,10 +142,7 @@ public sealed partial class CouncilChatClient(
         request.ChatRunId = chatRunId;
         var introduction = $"_AI Council requested {request.ModelNames.Count} model route(s): {string.Join(", ", request.ModelNames)}. Provider thinking, tool activity and answer text remain visible; model execution is host-aware while each member stream is presented as an intact readable block._\n\n";
         var liveMessageMarker = $"<!-- localgpt-live-council:{chatRunId:N} -->\n";
-        var initiatingUserMessage = requestMessages
-            .LastOrDefault(message => message.Role == ChatRole.User)
-            ?.Text
-            ?.Trim() ?? string.Empty;
+        var initiatingUserMessage = request.GoalText;
         var liveCancellation = liveSessions.Begin(
             chatRunId,
             request.ModelNames,
@@ -392,8 +388,10 @@ public sealed partial class CouncilChatClient(
                 request.Prompt += "\n" + string.Join("\n", uploadContextLines.Where(
                     line => line.StartsWith("Original attachment references: ", StringComparison.Ordinal)));
             // History cleanup can collapse duplicate turns. Check the original messages as well as the rendered text.
-            request.SingleTurnChat = history is [{ Role: var role, Contents: [TextContent] }] && role == ChatRole.User &&
-                councilRuntime.IsSingleUserPrompt(request.Prompt, request.GoalText)
+            var singleUserTurn = messages is CompositeChatClient.PreparedHistory prepared
+                ? prepared.HasIntactUserTurn
+                : history is [{ Role: var role, Contents: [TextContent] }] && role == ChatRole.User;
+            request.SingleTurnChat = singleUserTurn && councilRuntime.IsSingleUserPrompt(request.Prompt, request.GoalText)
                 ? (request.GoalText, request.Prompt) : null;
             return request;
         }
