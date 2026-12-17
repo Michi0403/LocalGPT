@@ -102,7 +102,7 @@ localGptDiagnostics.guardObject("DemoPageHelper", DemoPageHelper);
 // Only the Install island receives the short section key, never the URL or query.
 try {
     window.Blazor.registerCustomEventType("installfragment", {
-        createEventArgs: () => ({ value: window.location.hash.slice(1, 50) })
+        createEventArgs: () => ({ section: window.location.hash.slice(1, 50) })
     });
     window.addEventListener("hashchange", localGptDiagnostics.guard("setup fragment", () => {
         const panel = document.querySelector("[data-install-workbench]");

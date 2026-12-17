@@ -479,11 +479,11 @@ namespace LocalGPT.Components.Pages
     }
 
 
-    private void OnInstallFragmentChanged(ChangeEventArgs args)
+    private void OnInstallFragmentChanged(InstallFragmentEventArgs args)
     {
         try
         {
-            if (installDisposed || args.Value is not string { Length: > 0 and <= 48 } fragment) return;
+            if (installDisposed || args.Section is not { Length: > 0 and <= 48 } fragment) return;
             var previous = ActiveInstallSection;
             ApplyRequestedInstallSection(fragment);
             if (previous != ActiveInstallSection) InstallSectionUserSelected = true;

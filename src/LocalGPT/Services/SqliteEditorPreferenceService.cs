@@ -125,6 +125,9 @@ public sealed class SqliteEditorPreferenceService(
             var type = column.Type;
             if (name.Contains("Secret", StringComparison.OrdinalIgnoreCase) || name.Contains("Password", StringComparison.OrdinalIgnoreCase) || name.Contains("Token", StringComparison.OrdinalIgnoreCase))
                 return "Secret";
+            // "Json" also ends in "on". Check the explicit format before generic flag and date suffixes.
+            if (name.EndsWith("Json", StringComparison.OrdinalIgnoreCase))
+                return "Json";
             if (name.EndsWith("Id", StringComparison.OrdinalIgnoreCase) && Guid.TryParse(value, out _))
                 return "Guid";
             if (type.Contains("BOOL", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Is", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Has", StringComparison.OrdinalIgnoreCase))
@@ -133,8 +136,6 @@ public sealed class SqliteEditorPreferenceService(
                 return "Number";
             if (name.Contains("Date", StringComparison.OrdinalIgnoreCase) || name.EndsWith("AtUtc", StringComparison.OrdinalIgnoreCase) || name.EndsWith("On", StringComparison.OrdinalIgnoreCase))
                 return "DateTime";
-            if (name.EndsWith("Json", StringComparison.OrdinalIgnoreCase))
-                return "Json";
             if ((value?.Length ?? 0) > 120 || name.Contains("Content", StringComparison.OrdinalIgnoreCase) || name.Contains("Description", StringComparison.OrdinalIgnoreCase) || name.Contains("Message", StringComparison.OrdinalIgnoreCase))
                 return "LongText";
             return "Text";
