@@ -46,12 +46,14 @@ The positive reference and all nine motion controls passed. A copy of the receip
 
 All three historical tiny SVD failures reported a 224 × 224 image at a 32 × 32 encoder. The installed tiny checkpoint declares a 32-pixel CLIP input. Diffusers 0.40.0 resizes PIL inputs to 224 × 224 for this pipeline. A disposable CPU fixture reproduced the same error before the change. The bridge now downscales just the 224 × 224 tensor entering a smaller SVD image encoder. The video autoencoder still sees the requested frame resolution.
 
-All five regression tests passed on Windows in both PowerShell 7 and Windows PowerShell 5.1. They cover cached tiny and standard 224-pixel encoders, an unrelated pipeline and a local save and reload of randomly initialized weights. One test checked the frame dimensions before export. A second rendered a real MP4 with one denoising step. FFmpeg decoded exactly two 64 × 32 RGB frames at 8 fps. The 16 existing speech and cache checks also passed. The MP4 result verifies the CPU fixture. Installed weights and RX execution still need a separate approved run. The three historical failures remain in the grid.
+All five regression tests passed on Windows in both PowerShell 7 and Windows PowerShell 5.1. They cover tiny and standard 224-pixel encoders, an unrelated pipeline, a local save and reload of randomly initialized weights and MP4 export. The 16 speech and cache checks also passed.
 
-To repeat on Windows or macOS, point `$python` to an isolated interpreter with PyTorch, Diffusers, Transformers, Accelerate, safetensors, NumPy and Pillow. Include imageio and imageio-ffmpeg for the MP4 test or it will be reported as skipped. Run from the repository root with PowerShell 7. The video fixture runs on CPU offline and removes its temporary checkpoint and video.
+The first Windows fixture at `65063a38` decoded one uncached video at 8 fps. The shared [Mac test](VALIDATION-20261217-MAC-INTEGRATION.md#tiny-stable-video-diffusion-on-apple-silicon) at `b5aa6944` now exports twice with one cached pipeline. On Windows, FFmpeg 7.1 decoded both files to exactly two 64 × 32 RGB frames each at 4 fps, matching the M1 Max result. These are offline CPU checks. Installed weights and RX execution still need a separate approved run. The three historical failures remain in the grid.
+
+To repeat on Windows or macOS, point `$python` to an isolated interpreter with PyTorch, Diffusers, Transformers, Accelerate, safetensors, NumPy, Pillow, ImageIO and imageio-ffmpeg. Set `$ffmpeg` to the FFmpeg executable path. Omitting `-FfmpegExecutable` skips the MP4 round trip. Run from the repository root with PowerShell 7. The fixture removes its temporary checkpoint and videos.
 
 ```powershell
-pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeVideoEncoder.ps1 -PythonExecutable $python
+pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeVideoEncoder.ps1 -PythonExecutable $python -FfmpegExecutable $ffmpeg
 pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeAsr.ps1 -PythonExecutable $python
 ```
 
