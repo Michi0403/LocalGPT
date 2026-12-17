@@ -13,7 +13,7 @@ The closed Mac and RTX run accounts for 56,800 positions, including 1,404 ungrad
 
 **Coverage including interrupted routes** reaches 7,454 final RX positions out of 23,075 planned. Across all three systems, 64,254 positions are final and 62,848 are graded. Both counts exclude 1 uncertain delivery. The [interrupted routes](#interrupted-routes) contribute 354 final positions to coverage only.
 
-## Combined coverage through G04
+## Combined coverage through the first G05 case
 
 The Publisher image and video tasks grade written answers. See [Windows media evidence and the Mac exchange replay](VALIDATION-20261217-RX-MEDIA.md) for diffusion, video and speech checks in the same grid. Those checks have separate denominators and do not increase the position totals below.
 
@@ -27,11 +27,12 @@ The [shared grid](../../public-results/council-results.json) covers 225 model an
 | RX 7900 XTX · workbook | 0 | 130 |
 | RX development and diagnostics · 16 initial and 28 in G01–G03 | 44 | 0 |
 | RX development and diagnostics · G04 | 1 | 11 |
-| **Defined cases** | **64,619** | **15,762** |
+| RX development and diagnostics · G05 | 1 | 11 |
+| **Defined cases** | **64,620** | **15,773** |
 
-The 80,381 cases measure coverage only. Finals include ungraded outcomes. The 15,621 unresolved direct positions comprise 44 untouched routes (15,620 positions) and one uncertain delivery that must stay on hold. The 354 final positions on the interrupted route are counted once here, outside the uninterrupted grid scores.
+The 80,393 cases measure coverage only. Finals include ungraded outcomes. The 15,621 unresolved direct positions comprise 44 untouched routes (15,620 positions) and one uncertain delivery that must stay on hold. The 354 final positions on the interrupted route are counted once here, outside the uninterrupted grid scores.
 
-The [RX training and diagnostic cases](VALIDATION-20261217-RX-ACORN.md) are separate from the grid. One G04 case passed guest verification. Another ran after a rebuild changed the registered conditions and remains excluded. The other ten are on hold. Neither the excluded submission nor the uncertain direct delivery may be replayed. That leaves 15,750 unattempted direct and workbook cases, plus 12 positions without a qualifying result that cannot proceed under the current plans. Probes, child runs, retries, offline replays and fitting operations do not add cases. Future development and independent held-out work are outside this total.
+The [RX training and diagnostic cases](VALIDATION-20261217-RX-ACORN.md) are separate from the grid. One G04 case passed guest verification. Another ran after a rebuild changed the registered conditions and remains excluded. The other ten are on hold. Neither the excluded submission nor the uncertain direct delivery may be replayed. G05 added twelve fresh cases and the first finished ungraded. The outstanding count includes 15,750 unattempted direct and workbook cases, 11 unsent G05 cases and 12 positions that cannot proceed under the current plans. Probes, child runs, retries, offline replays and fitting operations do not add cases. Future development and independent held-out work are outside this total.
 
 ## RX results by model
 
