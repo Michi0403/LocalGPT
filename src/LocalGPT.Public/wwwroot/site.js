@@ -43,11 +43,18 @@ if (document.getElementById('matrix')) {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
-const lesson = document.getElementById('learn-film');
-if (lesson) {
-    const chapters = [...document.querySelectorAll('.chapters button[data-start]')];
-    const guide = document.getElementById('lesson-guide');
-    const mode = document.querySelector('.guide-mode');
+const lessons = document.querySelectorAll('.lesson');
+for (const section of lessons) {
+    const lesson = section.querySelector('video');
+    const chapters = [...section.querySelectorAll('.chapters button[data-start]')];
+    const guide = section.querySelector('.guide');
+    const mode = section.querySelector('.guide-mode');
+    if (!lesson || !guide || !mode || !chapters.length) continue;
+    lesson.addEventListener('play', () => {
+        for (const other of lessons) {
+            if (other !== section) other.querySelector('video')?.pause();
+        }
+    });
     const setExpanded = expanded => {
         guide.classList.toggle('following', !expanded);
         mode.setAttribute('aria-expanded', String(expanded));
@@ -74,7 +81,7 @@ if (lesson) {
         if (active === current) return;
         active = current;
         for (const chapter of chapters) {
-            const step = document.getElementById('step-' + chapter.dataset.start);
+            const step = document.getElementById(chapter.getAttribute('aria-controls').split(' ')[1]);
             step.classList.toggle('current', chapter === current);
             if (chapter === current) chapter.setAttribute('aria-current', 'step');
             else chapter.removeAttribute('aria-current');

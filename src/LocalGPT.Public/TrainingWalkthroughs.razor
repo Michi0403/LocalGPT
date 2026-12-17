@@ -1,0 +1,139 @@
+@namespace LocalGPT.PublicSite
+@using LocalGPT.Learning
+
+<section id="training-studio" class="training-tutorial" aria-labelledby="training-heading">
+    <span class="kicker">Practice with a checkable result</span>
+    <h2 id="training-heading">What changed after the model saw the docs?</h2>
+    <p>Start with one question. Does the model know the API? Can it call the right tool? Does the resulting project pass the test? Each answer needs its own evidence.</p>
+    @foreach (var film in films)
+    {
+        var player = film.Id + "-film";
+        var length = film.Steps.Length * Seconds;
+        <article class="lesson surface" aria-labelledby="@(film.Id + "-title")" id="@(film.Id + "-lesson")">
+            <video controls muted playsinline preload="metadata" id="@player" poster="@($"/clips/{film.Id}.jpg")"
+                   aria-labelledby="@(film.Id + "-title")" aria-describedby="@(film.Id + "-summary")">
+                <source src="@($"/clips/{film.Id}.webm")" type='video/webm; codecs="vp8"' />
+                <source src="@($"/clips/{film.Id}.mp4")" type="video/mp4" />
+            </video>
+            <div class="lesson-notes">
+                <span class="kicker">@film.Category · @(length / 60) min @(length % 60) sec · Silent</span>
+                <h3 id="@(film.Id + "-title")">@film.Title</h3>
+                <p id="@(film.Id + "-summary")">@film.Description</p>
+                <button type="button" class="guide-mode" aria-controls="@(film.Id + "-guide")" aria-expanded="false" hidden>Read all steps</button>
+                <div class="guide" id="@(film.Id + "-guide")">
+                    @foreach (var (index, step) in film.Steps.Index())
+                    {
+                        <div class="guide-step" id="@(film.Id + "-step-" + index * Seconds)">
+                            <span class="kicker">@(index + 1) / @film.Steps.Length · @step.Kind</span>
+                            <h4>@step.Title</h4>
+                            <p>@step.Action</p>
+                            <p>@step.Result</p>
+                        </div>
+                    }
+                </div>
+                <ol class="chapters" aria-label="@(film.Title + " chapters")">
+                    @foreach (var (index, step) in film.Steps.Index())
+                    {
+                        var start = index * Seconds;
+                        <li><button type="button" data-start="@start" aria-controls="@($"{player} {film.Id}-step-{start}")" disabled>
+                            <span>@($"{start / 60}:{start % 60:00}")</span> @step.Title
+                        </button></li>
+                    }
+                </ol>
+            </div>
+        </article>
+    }
+    <div class="tutorial-grid">
+        <article class="surface">
+            <span class="kicker">EF Core 10 · Two attempts</span>
+            <h3>A stored fact can still go unused</h3>
+            <p>We gave Qwen3 0.6B the reviewed sentence directly on the second attempt. It went from denying the feature to saying “unsure”. The same seed, temperature and answer budget kept the comparison small. Neither answer solved the task.</p>
+            <p>Check for outdated .NET 6 or 7 examples, missing passages, truncation and conflicting instructions. Ask for the exact supporting phrase. Then test the call <code>IgnoreQueryFilters(["SoftDelete"])</code> against two tenants.</p>
+            <a href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261215-DOCS-CASE.md">Read the setup and limits →</a>
+        </article>
+        <article class="surface">
+            <span class="kicker">Windows · Radeon RX 7900 XTX</span>
+            <h3>Valid JSON, unusable plan</h3>
+            <p>Qwen2.5 Coder 0.5B and 1.5B each passed one of two first-response JSON checks on separate validation tasks. The planner admitted zero of the four submissions. Execution quality remains unknown.</p>
+            <p>The fitted policy was overconfident on this small sample. It stayed inactive. Try fresh task families and measure both admission and execution before changing the router.</p>
+            <a href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261217-RX-ACORN.md">See the validation results →</a>
+        </article>
+        <article class="surface">
+            <span class="kicker">NUTS · 320 workbook cases</span>
+            <h3>Which answers actually improved?</h3>
+            <p>43 of 320 original answers matched. ACORN could check 65 proposals. It fixed balances in 15 more on copies and declined seven. That gave 58 matches among those 65. The original model score stayed at 43 of 320.</p>
+            <p>To measure learning, compare the same base with and without a reviewed adapter on unseen tasks. Keep the hardware, tools and time budget fixed. Record failures as well as successes.</p>
+            <a href="/training">Explore examples and adapters →</a>
+        </article>
+    </div>
+    <h2>Which change should you try first?</h2>
+    <p>Model listings describe supported inputs and settings. They cannot tell you which training will help your task. Check the installed revision, provider template and tool support. Use one change per comparison.</p>
+    <div class="tutorial-grid">
+        @foreach (var guide in guidance.Examples)
+        {
+            <article class="surface">
+                <h3>@guide.Model</h3>
+                <p>@guide.Observation</p>
+                <p><a href="@guide.Listing">Ollama listing ↗</a> · <a href="@guide.Reference">Model documentation ↗</a></p>
+                <h4>First experiment</h4>
+                <p>@guide.Experiment</p>
+                <h4>When to teach a skill</h4>
+                <p>@guide.Adapter</p>
+            </article>
+        }
+    </div>
+    <div class="tutorial-grid">
+        <article class="surface">
+            <span class="kicker">Inside the .NET 10 app</span>
+            <h3>Follow the request all the way to the file</h3>
+            <p>LocalGPT’s modular monolith uses typed requests and services. A source reader finds the passage. A writer proposes a project operation. A person reviews the path and action. A reviewer checks the saved file, build and test output.</p>
+            <p>Save the source revision, model settings and approval receipt with the test. A human maintainer or an AI assistant can trace a failure to a specific step and repeat the check. Stop if delivery is uncertain.</p>
+            <a href="https://github.com/Michi0403/LocalGPT/blob/main/docs/guide/chat-and-council.md#choose-a-training-task">Open the training guide →</a>
+        </article>
+        <article class="surface creator-observation">
+            <span class="kicker">Creator’s report · Personal comparison</span>
+            <h3>Better results on his coding tasks, about 40× as long</h3>
+            <p>Michael Fleischer, LocalGPT’s creator, reports that in his coding workflows, models ranging from <a href="https://ollama.com/library/qwen3.5:9b">qwen3.5:9B</a> to <a href="https://ollama.com/library/qwen3.6:27b">qwen3.6:27B</a> outperformed Claude Opus 5.5 while taking about 40 times as long.</p>
+            <p>He credits specialized teams, reviewed examples and repeatable project steps. He believes LocalGPT is the first system of its kind built with Codex and LocalGPT working together.</p>
+            <p>The published exercises do not establish that comparison or a worldwide first. For a fair test, use identical repositories, prompts, tool permissions and acceptance tests. Report elapsed time and human interventions alongside passing builds.</p>
+        </article>
+    </div>
+</section>
+@code {
+    private const int Seconds = 10;
+    private readonly TrainingModelGuidance guidance = new();
+    private sealed record Step(string Title, string Kind, string Action, string Result);
+    private sealed record Film(string Id, string Title, string Category, string Description, Step[] Steps);
+    private readonly Film[] films =
+    [
+        new("from-passage-to-project", "From a passage to a working project", "EF Core 10 · Worked example",
+            "Follow a missing fact through the knowledge database. See how a tested query differs from a correct answer or a call that only looks valid.",
+            [
+                new("Does the model know the API?", "Baseline", "Can we include deleted notes while keeping every other tenant’s rows hidden?", "Qwen3 0.6B denied the feature existed and hit the 32-token answer limit."),
+                new("Give it a source you can inspect", "Import", "In Remote knowledge choose .NET 10 docs. Keep the Markdown file and complete UTF-8 passages.", "Inspect the source and approve the import. The ASP.NET Core preset adds a second article."),
+                new("Find the one fact that matters", "Retrieval", "Open Council Knowledge. Four .NET passages and three ASP.NET Core passages were stored.", "Review part 4 of the .NET overview. It explains how a named filter can be disabled on its own."),
+                new("Check the stored record", "Knowledge", "In SQLite tables, choose CouncilKnowledgeEntries. Check UserVerified and the exact passage text.", "A saved row proves storage. Check separately which text actually reaches the model."),
+                new("Ask the same question again", "Second attempt", "We supplied the reviewed clause directly to the same model. It answered “unsure”.", "The model was uncertain. We changed its input and kept its weights fixed. Both attempts missed the goal."),
+                new("Let a test settle the answer", "Executed test", "Use IgnoreQueryFilters([\"SoftDelete\"]) for one EF Core 10 query. Leave the tenant filter active.", "An independent SQLite test returned rows 1 and 2, then only row 1 again. No other tenant appeared."),
+                new("What should the regex do?", "Workflow example", "In File include regex, try \\.md$ to select Markdown. Check that guide.md passes and photo.png fails.", "A pattern can help route evidence. Only a database test can tell us whether tenant isolation holds."),
+                new("A code block is only a draft", "Council roles", "Give one role the source, another the file operation and a reviewer the expected test outcome.", "Check the selected team and available tools. A convincing reply can still contain an unusable call."),
+                new("Can the planner use the JSON?", "RX 7900 XTX result", "On four validation tasks, the 0.5B and 1.5B Qwen2.5 Coder models each returned valid JSON once in two first attempts.", "The planner accepted neither model’s validation manifests. Even a parseable plan can fail before execution."),
+                new("Follow the project operation", "Approval", "Check the function, arguments and project path before approving a write. Read the resulting file back.", "Build and run the test. Save the outcome separately from the answer. Stop if delivery is uncertain."),
+                new("Make the next run auditable", ".NET 10 design", "In LocalGPT’s modular monolith, typed requests connect the UI to services, approvals and results.", "A person or AI assistant can trace the failed step. Keep this solved example out of the next blind test.")
+            ]),
+        new("training-studio", "What improved, and what still needs training?", "Training studio · Source preview",
+            "Recheck the original score, examine a correction on a copy and decide whether to change the source, role or model. The studio screens preview work after 8.9.1.",
+            [
+                new("Start with one skill", "Source preview", "Open Install → Training studio. Find benchmark models and choose a provider route for a baseline.", "Keep the task and settings fixed. Score the answer and any real action separately."),
+                new("Review a saved NUTS run", "Recorded result", "In NUTS role assessment, open the workbook review. Enter the saved run ID and check the plan digest.", "This review read 320 final cases without new calls. Only 43 had the requested cells right as submitted."),
+                new("What did ACORN fix?", "Replay on copies", "ACORN could review 65 proposals. Of these, 43 already matched. Recalculating balances fixed 15 more. It declined seven.", "That makes 58 matches on copies. The original score stays 43 of 320. No weights changed."),
+                new("Test an actual result", "ACORN & ZERG", "Load a mismatch. The source prints 11 + 3. The test expects 15. Run the isolated workflow and compare the two.", "ZERG records the attempt. Inspect one proposed revision after a mismatch. A proposal still needs a rerun."),
+                new("Make success harder", "Next experiment", "NUTS raises the difficulty after four distinct models pass the same task on their first try. Review the new task before running it.", "For the EF case, vary tenants and filter names. Keep the new family separate from examples used to teach."),
+                new("Check the route first", "Gemma 3", "Choose Which model? Compare one short passage with the same passage surrounded by unrelated material.", "Check the actual context window. If the fact was cut off, fix retrieval before training a different answer format."),
+                new("Identify the exact checkpoint", "DeepSeek R1", "An 8B label alone can hide a different base. Check the revision and the budget left after reasoning.", "Try the excerpt with the question. If only the call fails, test a dedicated tool writer before training it."),
+                new("Teach a repeatable skill", "LoRA", "In Learn and share, check the exact base and review examples of verified calls. Keep a separate test family.", "Compare with and without the adapter. A new fact may only need a better source or more answer space."),
+                new("Keep media examples separate", "GRAFT", "Choose a recipe, pinned checkpoint and upload workspace. Hold out a different subject or scene.", "Review file pairs and captions before requesting approval. Check results on the unseen examples."),
+                new("Compare quality and time", "Creator’s report", "Michael Fleischer reports that qwen3.5:9B through qwen3.6:27B outperformed Claude Opus 5.5 on his coding tasks.", "He says the Qwen runs took about 40× as long. This is his own comparison, separate from the workbook scores.")
+            ])
+    ];
+}

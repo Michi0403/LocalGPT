@@ -102,15 +102,38 @@ internal sealed class PairedReleaseCheck
                     throw new InvalidDataException("Different gallery screenshot.");
             }
             var clips = gallery.Split("src=\"/clips/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : hasCompanion ?
+            var hasTrainingStudio = !publisher && version >= new Version(1, 6, 3);
+            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : hasTrainingStudio ?
+                ["learn-dotnet.webm", "learn-dotnet.mp4", "from-passage-to-project.webm", "from-passage-to-project.mp4",
+                    "training-studio.webm", "training-studio.mp4", "companion-tour.mp4", "theme-glass.mp4"] : hasCompanion ?
                 ["learn-dotnet.webm", "learn-dotnet.mp4", "companion-tour.mp4", "theme-glass.mp4"] : hasGlassTour ? ["learn-dotnet.webm", "learn-dotnet.mp4", "theme-glass.mp4"] : new[] { "learn-dotnet.webm", "learn-dotnet.mp4" }) ||
-                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (publisher || hasCompanion ? 4 : hasGlassTour ? 3 : 2))
+                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (hasTrainingStudio ? 6 : publisher || hasCompanion ? 4 : hasGlassTour ? 3 : 2))
                 throw new InvalidDataException("Unexpected walkthroughs or playback controls.");
             if (!publisher)
             {
                 var starts = gallery.Split("data-start=\"").Skip(1).Select(part => part.Split('"')[0]).ToArray();
-                if (!starts.SequenceEqual(["0", "8", "20", "36", "48", "64", "72", "84"]) ||
-                    starts.Any(start => !gallery.Contains($"id=\"step-{start}\"") ||
+                var original = new[] { "0", "8", "20", "36", "48", "64", "72", "84" };
+                var expected = original.ToList();
+                if (hasTrainingStudio)
+                {
+                    foreach (var (film, count) in new[] { ("from-passage-to-project", 11), ("training-studio", 10) })
+                    {
+                        if (!gallery.Contains($"poster=\"/clips/{film}.jpg\"") ||
+                            !(await Read($"/clips/{film}.jpg", "image/jpeg")).SequenceEqual(
+                                File.ReadAllBytes(Path.Combine(release, "wwwroot", "clips", film + ".jpg"))))
+                            throw new InvalidDataException("Incorrect training walkthrough poster.");
+                        for (var index = 0; index < count; index++)
+                        {
+                            var start = index * 10;
+                            expected.Add(start.ToString());
+                            if (!gallery.Contains($"id=\"{film}-step-{start}\"") ||
+                                !gallery.Contains($"aria-controls=\"{film}-film {film}-step-{start}\""))
+                                throw new InvalidDataException("Missing training walkthrough chapter or transcript.");
+                        }
+                    }
+                }
+                if (!starts.SequenceEqual(expected) ||
+                    original.Any(start => !gallery.Contains($"id=\"step-{start}\"") ||
                         !gallery.Contains($"aria-controls=\"learn-film step-{start}\"")) ||
                     !gallery.Contains("Read all steps") || !gallery.Contains("CouncilKnowledgeEntries") ||
                     !WebUtility.HtmlDecode(gallery).Contains(".NET 10; C# 14; Microsoft docs") ||

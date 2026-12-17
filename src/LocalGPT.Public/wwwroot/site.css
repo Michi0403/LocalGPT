@@ -246,7 +246,7 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .guide-mode{background:transparent;color:var(--lilac);border-color:transparent;text-decoration:underline;text-underline-offset:.2em;padding:.6rem 0}
 .chapters{margin:.65rem 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.22rem}
 .chapters button{width:100%;text-align:left;background:transparent;border-color:transparent;padding:.42rem .5rem;display:flex;align-items:baseline;gap:.75rem}
-.chapters span{font-variant-numeric:tabular-nums;font-weight:650;color:var(--mint)}
+.chapters span{white-space:nowrap;flex:none;font-variant-numeric:tabular-nums;font-weight:650;color:var(--mint)}
 .chapters button:hover,.chapters button[aria-current=step]{background:var(--soft);border-color:var(--line)}
 .chapters button[aria-current=step]{border-color:var(--mint)}
 @media(min-width:1021px){.lesson video{position:sticky;top:.8rem;max-height:calc(100svh - 1.6rem)}}
@@ -352,3 +352,17 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
 .training-guide li+li{margin-top:.55rem}
 @media(max-width:1180px){header,nav[aria-label=Main]{flex-wrap:wrap}}
 @media(max-width:545px){nav[aria-label=Main]{gap:.5rem .85rem;font-size:.88rem}}
+
+.training-tutorial{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);margin-block:2rem}
+.training-tutorial h2,.training-tutorial>p{margin:0}
+.training-tutorial .lesson video{aspect-ratio:16/9}
+.training-tutorial h3{margin:.45rem 0;font-size:clamp(1.25rem,1.52vw,1.8rem);line-height:1.2}
+.training-tutorial h4{margin:.8rem 0 .25rem;font-size:1.03rem;color:var(--mint)}
+.training-tutorial .chapters button{font-size:.92rem;line-height:1.35;height:100%}
+.training-tutorial .lesson-notes,.training-tutorial .chapters li,.tutorial-grid>*{min-width:0;overflow-wrap:anywhere}
+.tutorial-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--gap)}
+.tutorial-grid p{margin:.55rem 0 .9rem}
+.tutorial-grid code{white-space:normal}
+.tutorial-grid .creator-observation{border-color:var(--gold)}
+.creator-observation .kicker{color:var(--gold)}
+@media(max-width:570px){.training-tutorial .chapters{grid-template-columns:minmax(0,1fr)}}

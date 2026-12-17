@@ -171,8 +171,25 @@ try
                 lesson.Contains("Qwen3 0.6B") && lesson.Contains("unsure") &&
                 lesson.Contains("IgnoreQueryFilters([\"SoftDelete\"])") && lesson.Contains("tests/DocsFilterCase") &&
                 lesson.Split("data-start=\"").Skip(1).Select(part => part.Split('"')[0])
-                    .SequenceEqual(["0", "8", "20", "36", "48", "64", "72", "84"]),
+                    .SequenceEqual(new[] { "0", "8", "20", "36", "48", "64", "72", "84" }
+                        .Concat(Enumerable.Range(0, 11).Select(i => (i * 10).ToString()))
+                        .Concat(Enumerable.Range(0, 10).Select(i => (i * 10).ToString()))),
                 "The walkthrough must connect source review, the two model attempts and the independent EF check.");
+            Require(lesson.Contains("id=\"training-studio\"") && lesson.Contains("43 of 320") &&
+                lesson.Contains("Creator’s report") && lesson.Contains("Michael Fleischer") && lesson.Contains("40×") &&
+                lesson.Contains("Claude Opus 5.5") && lesson.Contains("qwen3.5:9B") && lesson.Contains("qwen3.6:27B") &&
+                lesson.Contains("DeepSeek R1") && lesson.Contains("Gemma 3") && lesson.Contains("Ollama listing") &&
+                lesson.Contains("VALIDATION-20261217-RX-ACORN.md"), "Training comparisons need evidence and attribution.");
+            foreach (var film in new[] { "from-passage-to-project", "training-studio" })
+            foreach (var (extension, type) in new[] { ("webm", "video/webm"), ("mp4", "video/mp4"), ("jpg", "image/jpeg") })
+            {
+                var clip = $"clips/{film}.{extension}";
+                using var media = await client.GetAsync("/" + clip);
+                Require(lesson.Contains("/" + clip) && media.IsSuccessStatusCode &&
+                    media.Content.Headers.ContentType?.MediaType == type &&
+                    (await media.Content.ReadAsByteArrayAsync()).SequenceEqual(File.ReadAllBytes(Path.Combine(site, "wwwroot", clip))),
+                    "Tutorial media did not match the published file.");
+            }
             foreach (var page in new[] { home, paired, features, await client.GetStringAsync("/publisherstudio/features") })
                 Require(page.Contains("href=\"/impressum\""), "Missing Impressum.");
             var notice = await client.GetStringAsync("/impressum");

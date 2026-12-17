@@ -17,7 +17,8 @@
         <p>Can EF Core show deleted notes without exposing another tenant’s data? Follow the source from GitHub to LocalGPT and see what a working query proves.</p>
         <p class="actions">
             <a class="primary" href="/features#learn-dotnet">Watch the .NET walkthrough ↓</a>
-            <a href="/features#companion">Meet Peanut</a>
+            <a href="/features#training-studio">Training studio and model guide</a>
+            <a href="/features#companion">Meet the companion</a>
             <a href="/features#glass">Glass and Council setup</a>
             <a href="/features#benchmark">Benchmark a model</a>
             <a href="/#models">Council results</a>
@@ -88,6 +89,7 @@ else
             </details>
         </div>
     </section>
+    <TrainingWalkthroughs />
 }
 @foreach (var group in Publisher ? PublisherGroups : LocalGroups)
 {
@@ -182,7 +184,7 @@ else
         new("transcode", "converter", 13, "Convert a test clip", "Choose a source MP4, select the WebM preset and press Convert. When the job completes, download the file or send it to Video Studio.")
     ];
 
-    private static readonly Group Companion = new("LocalGPT 8.9.0 · Meet Peanut", "companion",
+    private static readonly Group Companion = new("LocalGPT 8.9.0 · Meet the talking companion", "companion",
     [
         new("lg-companion", "Silent walkthrough · 30 seconds", "Ask about a card",
             "How to open the talking logo, enable scratch help, replay a hint and adjust the sky and glass",
