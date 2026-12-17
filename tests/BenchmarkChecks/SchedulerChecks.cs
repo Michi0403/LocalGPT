@@ -33,9 +33,19 @@ internal sealed class SchedulerChecks
         public bool Fail { get; set; }
         public bool Warn { get; set; }
         public List<Guid> Imports { get; } = [];
+        public Guid HoldCouncil { get; set; }
+        public TaskCompletionSource Paused { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<ScheduledOutcome> Decision { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Exported { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<ScheduledOutcome> RunAsync(Guid id, CouncilActivityPlan plan, CancellationToken token)
         {
             Calls.Add(id);
+            if (id == HoldCouncil)
+            {
+                Paused.TrySetResult();
+                return Decision.Task.WaitAsync(token);
+            }
+            if (plan.Kind == ScheduledActivityKind.BenchmarkReport) Exported.TrySetResult();
             if (plan.Kind == ScheduledActivityKind.KnowledgeSync)
                 return Task.FromResult(new ScheduledOutcome("Preview", NeedsReview: true, ReviewHash: new string('A', 64)));
             if (plan.Kind == ScheduledActivityKind.Api)
@@ -239,6 +249,40 @@ internal sealed class SchedulerChecks
             var spring = Plan("DST") with { Start = new DateTime(2026, 3, 29, 1, 30, 0), Zone = "Europe/Berlin", Repeat = ActivityRepeat.Hourly };
             Check(calendar.Next(spring, 0, calendar.ToUtc(spring.Start, spring.Zone))?.Position == 2, "Invalid local time dispatched.");
             Console.WriteLine("PASS success-only dependencies, month end and DST");
+
+            calls.Warn = false;
+            calls.HoldCouncil = await reopened.ScheduleAsync(Plan("Paused Council"), null, null, token);
+            var held = (await reopened.ListAsync(false, token)).Single(e => e.Item.Id == calls.HoldCouncil);
+            var signoff = new DeferredDxAiInvocation { ApprovalRequestId = Guid.NewGuid(), CouncilRunId = calls.HoldCouncil,
+                OperationId = Guid.NewGuid(), Status = new Vocabulary().Get().DeferredPendingApproval };
+            await using (var witness = db.CreateDbContext())
+            {
+                witness.DeferredDxAiInvocations.Add(signoff);
+                await witness.SaveChangesAsync(token);
+            }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var checking = reopened.CheckDueAsync(timeout.Token);
+            await calls.Paused.Task.WaitAsync(timeout.Token);
+            var waiting = (await reopened.ListAsync(true, token)).Single(e => e.Item.Id == calls.HoldCouncil);
+            Check(waiting.Caution && waiting.Item.Phase == ActivityPhase.Running, "An active approval wait was hidden.");
+            var blockedReport = await reopened.ScheduleAsync(Plan("Blocked report") with
+                { Kind = ScheduledActivityKind.BenchmarkReport, AfterSeries = held.Item.SeriesId }, null, null, token);
+            var export = await reopened.ScheduleAsync(Plan("Independent report") with { Kind = ScheduledActivityKind.BenchmarkReport }, null, null, token);
+            await calls.Exported.Task.WaitAsync(timeout.Token);
+            await using (var witness = db.CreateDbContext())
+            {
+                var decisionRow = await witness.DeferredDxAiInvocations.SingleAsync(x => x.Id == signoff.Id, token);
+                decisionRow.RecordDecline(new Vocabulary().Get(), DateTime.UtcNow);
+                await witness.SaveChangesAsync(token);
+            }
+            calls.Decision.SetResult(new("Fixture answer"));
+            await checking;
+            var checkedEntries = await reopened.ListAsync(true, token);
+            Check(checkedEntries.Single(x => x.Item.Id == calls.HoldCouncil).Error &&
+                checkedEntries.Single(x => x.Item.Id == export).Item.Phase == ActivityPhase.Completed &&
+                !calls.Calls.Contains(blockedReport) && calls.Calls.Count(id => id == export) == 1,
+                "A pending Council held an independent export or released dependent work after a decline.");
+            Console.WriteLine("PASS pending Council stays yellow, independent export runs and a decline holds the dependent report");
 
             var assessment = new ScheduledAnswerReview();
             Check(assessment.Assess(Plan("English"), new("I&#39;m sorry, but I can&#39;t assist with that.")).Warning != null &&

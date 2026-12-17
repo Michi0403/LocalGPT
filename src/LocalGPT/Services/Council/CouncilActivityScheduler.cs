@@ -18,8 +18,7 @@ public sealed class CouncilActivityScheduler(
     private readonly object sync = new();
     private DateTime openedUtc = DateTime.UtcNow;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> uncertain = new();
-    private Guid executing;
-    private CancellationTokenSource? active;
+    private readonly Dictionary<Guid, CancellationTokenSource> active = [];
     public event Action? Changed;
 
     private void Publish()
@@ -51,6 +50,10 @@ public sealed class CouncilActivityScheduler(
             try
             {
                 var entry = Read(row);
+                if (row.Phase == ActivityPhase.Running && (entry.Plan.Kind == ScheduledActivityKind.Council || entry.Plan.CouncilReview) &&
+                    await AwaitingDecisionAsync(db, row.Id, token))
+                    entry = entry with { Result = (entry.Result ?? new ScheduledOutcome("", Run: row.Id)) with
+                        { Warning = "Waiting for your decision in Approvals & team." } };
                 // Offer the same warning on older receipts without rewriting their history.
                 if (row.Phase == ActivityPhase.Completed && entry.Plan.Kind is ScheduledActivityKind.SoloChat or ScheduledActivityKind.Council &&
                     entry.Result is { } result && answers.Assess(entry.Plan, result) is { Warning: not null } reviewed)
@@ -162,7 +165,7 @@ public sealed class CouncilActivityScheduler(
         if (version != row.Version) throw new InvalidOperationException("The schedule changed. Refresh and retry.");
         if (row.Phase == ActivityPhase.Running)
         {
-            lock (sync) { if (executing == id) active?.Cancel(); }
+            lock (sync) { if (active.TryGetValue(id, out var operation)) operation.Cancel(); }
             return;
         }
         if (row.Phase is not (ActivityPhase.Planned or ActivityPhase.Waiting or ActivityPhase.Review)) return;
@@ -280,13 +283,85 @@ public sealed class CouncilActivityScheduler(
         Publish();
     }
 
-    private async Task DispatchAsync(Guid? approvalId, Guid? version, string? hash, CancellationToken token, string? approvalNote = null)
+    private async Task<ScheduledCouncilActivity?> NextDueAsync(LocalGptMemoryDbContext db, DateTime now, bool reportsOnly,
+        CancellationToken token)
+    {
+        var due = db.ScheduledCouncilActivities.Where(x => x.Phase == ActivityPhase.Planned && x.DueUtc <= now)
+            .OrderBy(x => x.DueUtc).ThenBy(x => x.Id);
+        if (!reportsOnly) return await due.FirstOrDefaultAsync(token);
+        foreach (var candidate in await due.ToListAsync(token))
+        {
+            try
+            {
+                if (Read(candidate).Plan is { CouncilReview: false, Kind: ScheduledActivityKind.FolderReport or ScheduledActivityKind.BenchmarkReport })
+                    return candidate;
+            }
+            catch (JsonException) { /* The normal dispatcher records unreadable plans as failed. */ }
+        }
+        return null;
+    }
+
+    private async Task<bool> AwaitingDecisionAsync(LocalGptMemoryDbContext db, Guid id, CancellationToken token)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var pending = scope.ServiceProvider.GetRequiredService<ILocalGptVocabularyService>().Get().DeferredPendingApproval;
+        return await db.DeferredDxAiInvocations.AsNoTracking().AnyAsync(x => x.CouncilRunId == id && x.Status == pending, token);
+    }
+
+    private async Task<string?> CouncilDecisionAsync(LocalGptMemoryDbContext db, Guid id, CancellationToken token)
+    {
+        var states = await db.DeferredDxAiInvocations.AsNoTracking().Where(x => x.CouncilRunId == id)
+            .Select(x => x.Status).Distinct().ToListAsync(token);
+        if (states.Count == 0) return null;
+        await using var scope = scopes.CreateAsyncScope();
+        var terms = scope.ServiceProvider.GetRequiredService<ILocalGptVocabularyService>().Get();
+        if (states.Contains(terms.DeferredDeclined)) return "A Council request was declined. Check the session before retrying.";
+        if (states.Contains(terms.DeferredFailed)) return "A Council operation failed. Review the session and its outputs.";
+        return null;
+    }
+
+    private async Task<ScheduledOutcome> ObserveCouncilAsync(Task<ScheduledOutcome> work, Guid id, CancellationToken token)
+    {
+        // Keep a single owner of the dispatcher. Only local report exports can run alongside the Council.
+        // Each has an independent scope, committed claim and cancellation handle.
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
+        try
+        {
+            var pending = false;
+            while (!work.IsCompleted && !token.IsCancellationRequested)
+            {
+                var tick = wake.WaitAsync(TimeSpan.FromSeconds(15), waiting.Token);
+                if (await Task.WhenAny(work, tick) == work) break;
+                await tick;
+                if (work.IsCompleted) break;
+                await using var witness = await database.CreateDbContextAsync(token);
+                var current = await AwaitingDecisionAsync(witness, id, token);
+                if (current != pending)
+                {
+                    pending = current;
+                    Publish();
+                }
+                await DispatchAsync(null, null, null, token, reportsOnly: true);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            StorageUnavailable = true;
+            logger.LogWarning("Calendar checks paused during a Council run ({Reason}).", ex.GetType().Name);
+            Publish();
+        }
+        finally { waiting.Cancel(); }
+        return await work;
+    }
+
+    private async Task DispatchAsync(Guid? approvalId, Guid? version, string? hash, CancellationToken token,
+        string? approvalNote = null, bool reportsOnly = false)
     {
         await using var db = await database.CreateDbContextAsync(token);
         var now = DateTime.UtcNow;
         var row = approvalId == null
-            ? await db.ScheduledCouncilActivities.Where(x => x.Phase == ActivityPhase.Planned && x.DueUtc <= now)
-                .OrderBy(x => x.DueUtc).ThenBy(x => x.Id).FirstOrDefaultAsync(token)
+            ? await NextDueAsync(db, now, reportsOnly, token)
             : await db.ScheduledCouncilActivities.SingleAsync(x => x.Id == approvalId, token);
         if (row == null) return;
         ActivityEntry entry;
@@ -308,7 +383,7 @@ public sealed class CouncilActivityScheduler(
             row.ResultJson = JsonSerializer.Serialize(entry.Result! with { ApprovalNote = approvalNote }, json);
         }
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
-        lock (sync) { executing = row.Id; active = cancel; }
+        lock (sync) active.Add(row.Id, cancel);
         try
         {
             var missed = approvalId == null && row.DueUtc < openedUtc;
@@ -329,8 +404,12 @@ public sealed class CouncilActivityScheduler(
                     await using var scope = scopes.CreateAsyncScope();
                     var runner = scope.ServiceProvider.GetRequiredService<IScheduledActivityRunner>();
                     cancel.Token.ThrowIfCancellationRequested();
-                    result = approvalId == null ? await runner.RunAsync(row.Id, plan, cancel.Token)
-                        : await runner.ImportReviewedAsync(row.Id, plan, hash!, cancel.Token);
+                    var work = approvalId == null ? runner.RunAsync(row.Id, plan, cancel.Token)
+                        : runner.ImportReviewedAsync(row.Id, plan, hash!, cancel.Token);
+                    var council = plan.Kind == ScheduledActivityKind.Council || plan.CouncilReview;
+                    result = council ? await ObserveCouncilAsync(work, row.Id, token) : await work;
+                    if (council && await CouncilDecisionAsync(db, row.Id, cancel.Token) is { } reason)
+                        result = result with { Failed = true, Warning = reason };
                     end = result.Failed ? ActivityPhase.Failed : result.NeedsReview ? ActivityPhase.Review :
                         result.Warning != null ? ActivityPhase.Warning : ActivityPhase.Completed;
                 }
@@ -354,7 +433,7 @@ public sealed class CouncilActivityScheduler(
             uncertain.TryRemove(row.Id, out _);
             Publish();
         }
-        finally { lock (sync) { active = null; executing = Guid.Empty; } }
+        finally { lock (sync) active.Remove(row.Id); }
     }
     private async Task StoreAsync(LocalGptMemoryDbContext db, ScheduledCouncilActivity row, CouncilActivityPlan plan,
         ActivityPhase end, ScheduledOutcome result)
