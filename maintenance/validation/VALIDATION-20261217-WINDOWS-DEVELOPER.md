@@ -19,6 +19,12 @@ A second clean checkout at `63e08fb6` passed the same command end to end in 1,80
 
 The PDF check confirmed 5,575 pages from 2,148 source HTML pages. All four documentation sources retained LF in both the working tree and the index. The only tracked difference after the build was the generated Pages ZIP. These checks cover Windows developer builds. They do not establish release readiness or macOS behavior.
 
+## Integration checks on 616fc6bc
+
+The RX merge tree at `5328d996` matched `616fc6bc`. The Windows x64 Release test build succeeded with zero warnings and errors. The test build redirected the user root to a required disposable profile and disabled documentation, guest and compiler provisioning. All nine `--verify-benchmark` modes passed (default, scheduler, neural, planner comparison, mixed runtime, strategy drafts, transfer, portable scenario and workspace). The new scheduler fixture verified that an independent export can complete during an approval wait, and that declining the request holds its dependent report. Fixture outcomes are excluded from model results.
+
+Run `pwsh -NoProfile -File ./build/Test-LocalGptReleaseRuntime.ps1` from the checkout. On Windows also run it with `powershell.exe`. The test uses synthetic directories and ZIPs, putting a valid package in the process working directory and a different package at the PowerShell location. With the original verifier both shells incorrectly accepted all six negative cases when given relative paths. Resolving each literal path in PowerShell before opening the file fixed both input modes. Both shells accepted the valid pair, rejected outdated Core and ASP.NET runtimes independently and rejected a different minor line. This reproduces a relative-path problem in the standalone checker. It does not show that an earlier release using absolute paths was mischecked.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
