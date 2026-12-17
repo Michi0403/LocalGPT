@@ -19,6 +19,9 @@ public sealed record CouncilContextTransmission(int Status, string RequestSha256
 }
 public sealed record CouncilContextReceipt(string Policy, List<CouncilContextDecision> Decisions, List<CouncilContextTransmission> OllamaResponses);
 
+internal sealed class CouncilContextConsentException(Exception? cause = null) : InvalidOperationException(
+    "LocalGPT could not confirm the original project knowledge approval. Review the project references before trying again.", cause);
+
 /// <summary>Participant-local request preparation. Only the redacted receipt is persisted.</summary>
 public sealed class CouncilContextDelivery(string policy)
 {
@@ -35,7 +38,23 @@ public sealed class CouncilContextDelivery(string policy)
 
     internal CouncilNativeToolParticipant? NativeToolParticipant { get; set; }
     internal Dictionary<Guid, string> References { get; } = [];
+    internal Func<CancellationToken, Task<bool>>? RecheckConsentAsync { get; set; }
     public CouncilContextReceipt Receipt { get; } = new(policy, [], []);
+
+    internal async Task EnsureConsentAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (RecheckConsentAsync is not { } recheck) return;
+        bool authorized;
+        try
+        {
+            authorized = await recheck(token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex) { throw new CouncilContextConsentException(ex); }
+        token.ThrowIfCancellationRequested();
+        if (!authorized) throw new CouncilContextConsentException();
+    }
 
     internal void Consider(LocalGptProjectTopicKnowledgeLink link, CouncilExecutionIdentity execution, string role,
         DateTime utc, ref int remaining)
@@ -95,7 +114,7 @@ public sealed class CouncilContextDelivery(string policy)
         var conditions = json.RootElement.EnumerateObject().Where(property => property.Name is not ("model" or "stream"))
             .OrderBy(property => property.Name, StringComparer.Ordinal).ToDictionary(property => property.Name, property => property.Value);
         var conditionsHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(conditions)));
-        token.ThrowIfCancellationRequested();
+        await EnsureConsentAsync(token).ConfigureAwait(false);
         attemptedInput = conditionsHash;
         attemptedRequests++;
         var response = await client.SendAsync(request, completion, token).ConfigureAwait(false);

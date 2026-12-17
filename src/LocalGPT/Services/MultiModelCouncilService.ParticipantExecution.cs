@@ -800,13 +800,13 @@ namespace LocalGPT.Services
                     if (chatUnsupported)
                         failureDetail += " Choose a model that supports chat completion for this Council role.";
                     var failureNotice = $"{modelName} failed during {phase}: {failureDetail}";
-                    var retryFailedMember = allowRecovery && ex is not ProviderStreamRepetitionException && !contextOverflow && !chatUnsupported;
+                    var retryFailedMember = allowRecovery && ex is not (ProviderStreamRepetitionException or CouncilContextConsentException) && !contextOverflow && !chatUnsupported;
                     if (retryFailedMember)
                         failureNotice += " LocalGPT is starting the safe-limit retry for this member.";
                     streamUpdate?.Invoke($"<p class=\"localgpt-stream-status\"><em>{WebUtility.HtmlEncode(failureNotice)}</em></p>\n\n");
                     runtimeLease?.Dispose();
                     runtimeLease = null;
-                    var failure = providerModel.IsReachable && (ex is HttpRequestException or TimeoutException ||
+                    var failure = ex is not CouncilContextConsentException && providerModel.IsReachable && (ex is HttpRequestException or TimeoutException ||
                         projectContext?.Receipt.OllamaResponses is [{ Status: >= 400 and <= 599 }])
                         ? projectContext?.TransportFailure(new(providerModel.SelectionKey, providerModel.RevisionDigest), ex is TimeoutException) : null;
                     if (retryFailedMember)
@@ -833,7 +833,8 @@ namespace LocalGPT.Services
                         StartedAtUtc = started,
                         CompletedAtUtc = DateTime.UtcNow,
                         DurationSeconds = stopwatch.Elapsed.TotalSeconds,
-                        Error = chatUnsupported ? $"{MultiModelCouncilStep.ChatUnsupportedDiagnostic} {failureDetail}"
+                        Error = ex is CouncilContextConsentException ? $"{MultiModelCouncilStep.ConsentBlockedDiagnostic} {failureDetail}"
+                            : chatUnsupported ? $"{MultiModelCouncilStep.ChatUnsupportedDiagnostic} {failureDetail}"
                             : contextOverflow && !hasContextDiagnostic ? $"{contextDiagnostic} {failureDetail}" : failureDetail,
                         RepetitionWatchdogStopped = ex is ProviderStreamRepetitionException,
                         HostUnreachable = ex is not ProviderStreamRepetitionException && IsCouncilHostUnavailableForCurrentRun(modelName)

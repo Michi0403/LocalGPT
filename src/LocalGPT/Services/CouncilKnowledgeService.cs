@@ -34,6 +34,26 @@ namespace LocalGPT.Services
 
         public async Task<CouncilContextDelivery> PrepareCouncilContextAsync(CouncilExecutionIdentity execution, string role, int contextTokens, CancellationToken cancellationToken)
         {
+            var prepared = await ReadCouncilContextAsync(execution, role, contextTokens, null, cancellationToken).ConfigureAwait(false);
+            if (prepared.References.Count == 0) return prepared;
+
+            // A new grant can authorize identical text. Bind each send to the original grant and exact quotation.
+            var reviewed = prepared.Receipt.Decisions.Where(item => item.ConsentSha256 != null).ToArray();
+            var ids = prepared.References.Keys.ToArray();
+            prepared.RecheckConsentAsync = async token =>
+            {
+                var current = await ReadCouncilContextAsync(execution, role, contextTokens, ids, token).ConfigureAwait(false);
+                var decisions = current.Receipt.Decisions.ToHashSet();
+                return reviewed.All(decision => decisions.Contains(decision) &&
+                    current.References.TryGetValue(decision.KnowledgeId, out var quote) &&
+                    quote == prepared.References[decision.KnowledgeId]);
+            };
+            return prepared;
+        }
+
+        private async Task<CouncilContextDelivery> ReadCouncilContextAsync(CouncilExecutionIdentity execution, string role,
+            int contextTokens, Guid[]? selectedIds, CancellationToken cancellationToken)
+        {
             if (!execution.AllowProjectKnowledge || execution.ProjectId == null)
                 return new("Project knowledge disabled or unbound");
             var delivery = new CouncilContextDelivery("Human-authorized project references");
@@ -44,10 +64,11 @@ namespace LocalGPT.Services
             await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
             var links = db.LocalGptProjectTopicKnowledgeLinks.AsNoTracking().Include(link => link.ProjectTopic).Include(link => link.KnowledgeEntry)
                 .Where(link => link.ProjectTopic!.ProjectId == execution.ProjectId && !link.ProjectTopic.Project!.IsArchived &&
-                    (!execution.ProjectTopicId.HasValue || link.ProjectTopicId == execution.ProjectTopicId))
-                .OrderByDescending(link => link.LinkedAtUtc).ThenBy(link => link.ProjectTopicId).ThenBy(link => link.KnowledgeEntryId);
+                    (!execution.ProjectTopicId.HasValue || link.ProjectTopicId == execution.ProjectTopicId));
+            if (selectedIds != null) links = links.Where(link => selectedIds.Contains(link.KnowledgeEntryId));
+            var ordered = links.OrderByDescending(link => link.LinkedAtUtc).ThenBy(link => link.ProjectTopicId).ThenBy(link => link.KnowledgeEntryId);
             var utc = DateTime.UtcNow;
-            await foreach (var link in links.AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false))
+            await foreach (var link in ordered.AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false))
                 delivery.Consider(link, execution, role, utc, ref remaining);
             return delivery;
         }

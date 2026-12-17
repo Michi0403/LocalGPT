@@ -712,6 +712,7 @@ namespace LocalGPT.BusinessObjects
         internal PlannerTransportFailure? PlanningTransportFailure { get; init; }
         internal PlannerRetry? PlanningRetry { get; set; }
         internal const string ChatUnsupportedDiagnostic = "CouncilModelChatUnsupported;";
+        internal const string ConsentBlockedDiagnostic = "CouncilProjectConsentBlocked;";
 
         /// <summary>Whether the harness reported a context-budget failure rather than a model capability result.</summary>
         /// <value>True when a local preflight rejection was reported.</value>
@@ -728,10 +729,13 @@ namespace LocalGPT.BusinessObjects
         [JsonIgnore]
         internal bool IsChatUnsupported => Error?.StartsWith(ChatUnsupportedDiagnostic, StringComparison.Ordinal) == true;
 
+        [JsonIgnore]
+        internal bool IsConsentBlocked => Error?.StartsWith(ConsentBlockedDiagnostic, StringComparison.Ordinal) == true;
+
         /// <summary>Whether the recorded failure is an infrastructure condition and not a competence measurement.</summary>
         /// <value>True when this outcome must not be used to score model competence.</value>
         [JsonIgnore]
-        public bool IsInfrastructureFailure => IsContextBudgetFailure || IsProviderStartupTimeout || HostUnreachable || IsChatUnsupported ||
+        public bool IsInfrastructureFailure => IsContextBudgetFailure || IsProviderStartupTimeout || HostUnreachable || IsChatUnsupported || IsConsentBlocked ||
             Error?.StartsWith("CouncilRouteDisabled;", StringComparison.Ordinal) == true;
 
         /// <summary>
