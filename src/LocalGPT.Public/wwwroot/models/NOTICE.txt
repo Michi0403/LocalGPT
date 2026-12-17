@@ -1,0 +1,23 @@
+LocalGPT browser models
+
+The LocalGPT mirror distributes unchanged copies of selected GGUF files.
+Each download entry lists its revision, source and SHA-256. These files are
+licensed under the Apache License, Version 2.0. Keep the license with each
+redistributed copy. The license is available alongside this notice at
+https://localgptbymichi0403.legendarymichi.eu/models/Apache-2.0.txt
+
+SmolLM2 Instruct by Hugging Face
+https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct
+https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct
+GGUF conversions by lmstudio-community and bartowski
+https://huggingface.co/lmstudio-community/SmolLM2-135M-Instruct-GGUF/tree/04f7f8a05a8e4bc208e88d11e8c9122be36c2f9b
+https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/tree/09816acd5d99df7be770d85ea30822623dab342c
+https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/tree/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec
+
+Qwen2.5 Instruct and Qwen2.5 Coder Instruct
+Copyright 2024 Alibaba Cloud
+https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct
+https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct
+GGUF conversions by bartowski
+https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/tree/41ba88dbac95fed2528c92514c131d73eb5a174b
+https://huggingface.co/bartowski/Qwen2.5-Coder-0.5B-Instruct-GGUF/tree/69a2c192eed24297fb09a34d8ba948b8624cc3e2

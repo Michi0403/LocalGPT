@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
 using Microsoft.Net.Http.Headers;
+using LocalGPT.Learning;
 
 namespace LocalGPT.PublicSite;
 
@@ -31,10 +32,31 @@ internal sealed class ReleaseMirror(Products products, SiteSettings settings, IL
             current.LastWriteTimeUtc == file.LastWriteTimeUtc;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    private static readonly Dictionary<string, Download> BrowserFiles = BrowserHelperModelCatalog.Models
+        .Where(BrowserHelperModelCatalog.MayMirror)
+        .ToDictionary(model => model.MirrorPath!, model =>
+            new Download(model.FileName, model.Label, model.Bytes, model.Sha256, model.DownloadUrl), StringComparer.Ordinal);
+
+    internal string? ModelUrl(BrowserHelperModel model) =>
+        model.MirrorPath is { } path && BrowserFiles.TryGetValue(path, out var file) && IsReady(file) ? path : null;
+
+    internal IResult ServeModel(HttpContext context)
     {
-        if (!settings.MirrorReleases) return;
-        var pending = (from product in new[] { products.Local, products.Publisher }
+        if (!BrowserFiles.TryGetValue(context.Request.Path.Value ?? "", out var file) || !IsReady(file))
+            return Results.NotFound();
+        context.Response.Headers.AccessControlAllowOrigin = "*";
+        context.Response.Headers.Link = "</models/Apache-2.0.txt>; rel=\"license\", </models/NOTICE.txt>; rel=\"describedby\"";
+        return Serve(file);
+    }
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(MirrorAsync(false, stoppingToken), MirrorAsync(true, stoppingToken));
+
+    private async Task MirrorAsync(bool models, CancellationToken stoppingToken)
+    {
+        if (!(models ? settings.MirrorBrowserModels : settings.MirrorReleases)) return;
+        var pending = models ? BrowserFiles.Values.Select(asset => (product: products.Local, asset)).ToList()
+                      : (from product in new[] { products.Local, products.Publisher }
                        from asset in product.Catalog.Downloads
                        where asset.Mirror is not null && asset.Bytes <= 2L * 1024 * 1024 * 1024
                        where AllowedSource(product, asset)
@@ -59,7 +81,7 @@ internal sealed class ReleaseMirror(Products products, SiteSettings settings, IL
                     var file = new FileInfo(Path.Combine(folder.FullName, asset.Sha256 + "-" + asset.Name));
                     if (file.LinkTarget is not null) throw new InvalidDataException();
                     if (!file.Exists)
-                        await FetchAsync(client, asset, file.FullName, buffer, timeout.Token);
+                        await FetchAsync(client, asset, file.FullName, buffer, models, timeout.Token);
                     else
                     {
                         if (file.Length != asset.Bytes) throw new InvalidDataException();
@@ -111,12 +133,16 @@ internal sealed class ReleaseMirror(Products products, SiteSettings settings, IL
             parts[0].Length > 1 && parts[0].Skip(1).All(c => char.IsAsciiDigit(c) || c == '.');
     }
 
-    private static async Task FetchAsync(HttpClient client, Download asset, string destination, byte[] buffer, CancellationToken token)
+    private static async Task FetchAsync(HttpClient client, Download asset, string destination, byte[] buffer,
+        bool models, CancellationToken token)
     {
         using var initial = await client.GetAsync(asset.Mirror, HttpCompletionOption.ResponseHeadersRead, token);
         if (initial.StatusCode != HttpStatusCode.Found ||
             initial.Headers.Location is not { IsAbsoluteUri: true, Scheme: "https", IsDefaultPort: true, UserInfo.Length: 0,
-                Fragment.Length: 0, IdnHost: "release-assets.githubusercontent.com" or "objects.githubusercontent.com" } target)
+                Fragment.Length: 0 } target ||
+            !(models ? target.IdnHost is "cdn-lfs.huggingface.co" or "cas-bridge.xethub.hf.co" ||
+                       target.IdnHost.EndsWith(".cdn.hf.co", StringComparison.Ordinal)
+                     : target.IdnHost is "release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
             throw new InvalidDataException();
         using var response = await client.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, token);
         if (response.StatusCode != HttpStatusCode.OK ||

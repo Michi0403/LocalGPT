@@ -4,7 +4,8 @@ using System.Text.Json.Serialization;
 namespace LocalGPT.PublicSite;
 
 internal sealed record SiteSettings(bool MirrorReleases = false, string? Operator = null,
-    string[]? Address = null, string[]? AdditionalDetails = null, bool RefreshCouncilResults = false)
+    string[]? Address = null, string[]? AdditionalDetails = null, bool RefreshCouncilResults = false,
+    bool MirrorBrowserModels = false)
 {
     internal static async Task<SiteSettings> ReadAsync()
     {

@@ -49,6 +49,8 @@ app.Use(async (context, next) =>
 app.UseStaticFiles();
 app.UseAntiforgery();
 library.Map(app);
+app.MapMethods("/models/{sha256}/{file}", ["GET", "HEAD"],
+    (HttpContext context, ReleaseMirror mirror) => mirror.ServeModel(context));
 app.MapMethods("/results/latest", ["GET", "HEAD"], (CouncilFeed feed, HttpResponse response) => feed.Latest(response));
 products.Local.Map(app);
 products.Publisher.Map(app);
