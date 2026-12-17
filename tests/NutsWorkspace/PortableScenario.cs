@@ -16,6 +16,8 @@ using LocalGPT.WireProtocol;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.Logging.Abstractions;
 
+namespace LocalGPT.Validation.Workspace;
+
 internal static class PortableScenario
 {
     internal static async Task RunAsync(string stage, ChatUploadWorkspaceService uploads, string? publisherDll)

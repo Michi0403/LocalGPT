@@ -8,6 +8,16 @@ internal sealed class BenchmarkChecks
 {
     internal async Task RunAsync(string[] args)
     {
+        if (args is ["--transfer", .. var transferOptions])
+        {
+            new Transfer.TransferChecks().Run(transferOptions);
+            return;
+        }
+        if (args is ["--workspace", .. var workspaceOptions])
+        {
+            await new Workspace.WorkspaceChecks().RunAsync(workspaceOptions);
+            return;
+        }
         if (args is ["--neural", .. var options])
         {
             await new Neural.NeuralChecks().RunAsync(options);

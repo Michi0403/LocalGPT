@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
+namespace LocalGPT.Validation.Transfer;
+
 internal sealed class StrategyControls
 {
     internal void Check()

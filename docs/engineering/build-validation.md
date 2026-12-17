@@ -155,7 +155,13 @@ For earlier validation records, replace the former test executable with
 arguments. For the former NutsNeural project, include `--neural` before the original
 arguments. Its isolated SQLite exercises include `--planner-comparison`, `--mixed-runtime`,
 `--guest-strategies`, `--strategy-limits`, `--strategy-stops` and `--strategy-drafts`.
-The native guest modes still need a working guest installation. The stock ledger is now `src/LocalGPT/Resources/Benchmark/StockLedger.json`.
+The native guest modes still need a working guest installation.
+Use `--verify-benchmark --transfer` for transfer controls, optionally followed by
+the former strategy arguments. Use `--verify-benchmark --workspace SCRATCH` for the
+two-project developer check or add `--portable-scenario` for the editor round trip.
+Use an empty disposable directory and an installed .NET SDK for the workspace fixtures.
+The user-facing guided practice runs directly inside LocalGPT without the SDK.
+ The stock ledger is now `src/LocalGPT/Resources/Benchmark/StockLedger.json`.
 Keep the source scenario, ledger and plan digests pinned. The offline review never grants
 permission to dispatch, train, publish, activate or overwrite anything. Clear the isolated
 output folder when the checks finish.

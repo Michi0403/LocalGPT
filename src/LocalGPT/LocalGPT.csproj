@@ -1455,6 +1455,8 @@
     <DefineConstants>$(DefineConstants);LOCALGPT_BENCHMARK_CHECKS</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(LocalGptBenchmarkChecks)' == 'true'">
+    <Compile Include="../../tests/NutsWorkspace/*.cs" Link="Validation/Workspace/%(Filename)%(Extension)" />
+    <Compile Include="../../tests/NutsTransfer/*.cs" Link="Validation/Transfer/%(Filename)%(Extension)" />
     <Compile Include="../../tests/NutsNeural/*.cs" Link="Validation/Neural/%(Filename)%(Extension)" />
     <Compile Include="../../tests/BenchmarkChecks/*.cs" Link="Validation/Benchmark/%(Filename)%(Extension)" />
   </ItemGroup>
