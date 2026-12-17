@@ -43,9 +43,13 @@
             <a href="/help" target="_blank" rel="noopener noreferrer">@Label("HelpCenter", "Help") ↗</a>
             <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" Text="PublisherStudio" />
         </div>
+        <details class="peanut-model" data-taco-plan>
+            <summary>@Label("Plan.Title", "Set up LocalGPT without a model")</summary>
+            <TacoSetupGuide LocalConnection="@IsLocalConnection" />
+        </details>
         <details class="peanut-model" data-taco-model>
             <summary>@Label("Model.Title", "Optional local AI helper")</summary>
-            <p>@Label("Model.Description", "Choose a compatible GGUF. The model runs on this device and uses the help text shown above.")</p>
+            <p>@Label("Model.DescriptionWithPlan", "Choose a compatible GGUF. Ask uses the selected setup guide when open or the current help tip. The model runs on this device.")</p>
             <TacoModelPicker />
             <p>@Label("Model.DownloadHelp", "Downloads are optional and saved in this browser. The helper uses CPU WebAssembly. File sizes describe downloads, and running each model also uses device memory.")</p>
             <DxFormLayout CssClass="peanut-model-form">

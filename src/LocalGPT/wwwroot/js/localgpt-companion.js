@@ -152,13 +152,25 @@ function install(createPeanut, explain) {
     const publisher = panel.querySelector('.peanut-links button');
     const hits = panel.querySelector('.peanut-hits');
     const modelHelper = panel.querySelector('[data-taco-model]');
+    const planner = panel.querySelector('[data-taco-plan]');
     let updateModelContext;
     let modelContext = '';
+    // Only the authored instructions belong in the worker. Never collect storage, pairing or editor values.
+    const helperContext = () => planner?.open
+        ? planner.querySelector('[data-taco-brief]')?.textContent?.trim() || modelContext
+        : modelContext;
+    if (planner) {
+        planner.addEventListener('toggle', () => updateModelContext?.());
+        new MutationObserver(records => {
+            if (planner.open && records.some(record => record.target.closest?.('[data-taco-brief]') ||
+                record.target.parentElement?.closest('[data-taco-brief]'))) updateModelContext?.();
+        }).observe(planner, { childList: true, characterData: true, subtree: true });
+    }
     modelHelper?.addEventListener('toggle', async () => {
         if (!modelHelper.open || updateModelContext || !source.dataset.modelHelper) return;
         try {
             const helper = await import(new URL(source.dataset.modelHelper, document.baseURI).href);
-            updateModelContext ??= helper.attachModelHelper(modelHelper, () => modelContext);
+            updateModelContext ??= helper.attachModelHelper(modelHelper, helperContext);
         } catch (error) {
             modelHelper.querySelector('[data-taco-model-status]').textContent = 'Local model controls are unavailable. Built-in help is available.';
             globalThis.localGptJavaScriptDiagnostics?.report('Taco local helper', error);

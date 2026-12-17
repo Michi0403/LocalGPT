@@ -11,6 +11,9 @@ public partial class TacoCompanion
     private string? controlsGuide;
     private string? setupGuide;
 
+    private bool IsLocalConnection => HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress is { } address &&
+        System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
+
     private string Asset(string path) => FileVersionProvider.AddFileVersionToPath("/", path);
     private string Label(string key, string fallback) => Localization.Get($"Companion.{key}", fallback: fallback);
 

@@ -73,6 +73,14 @@ node build/taco-wasm/smoke.cjs --assets $fixture
 node build/taco-wasm/smoke.cjs "http://127.0.0.1:$port" $fixture
 ```
 
+## Taco before provider setup
+
+The setup guide changes on top of `016bc7f0` built in Release on Windows with zero warnings and errors. The 70 native context checks passed again. Headless Edge used a separate empty profile, an unused loopback provider endpoint and a local SmolLM2 GGUF. Run `node build/taco-wasm/smoke.cjs <loopback-origin> <gguf-path>` against an English test profile with the browser runtime built.
+
+The test opened F1, switched between Ollama, LM Studio and llama.cpp instructions, read three two-role templates and checked knowledge, training and MCP help. It read saved pairing counts without making a tool call. It selected a local drive, checked the USB warning and edited free space with the 10 GiB reserve. At 10 GiB nothing fit. At 11 GiB SmolLM2 fit and Phi-4 did not. The larger estimate contained distinct models and the bubble fit a 390-pixel viewport.
+
+CPU generation used the displayed storage instructions only. The test checked the worker input without recording it and verified that switching to Teams cleared the answer. Corrupt mirror rejection, export, saved model reload and removal also passed. This checks onboarding and local inference. No provider installation, external MCP call, weight training or model publication was part of this test.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
