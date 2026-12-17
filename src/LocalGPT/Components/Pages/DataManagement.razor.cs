@@ -162,6 +162,8 @@ public partial class DataManagement
     /// <value>The can edit current table value exposed by <see cref="DataManagement"/>.</value>
     private bool CanEditCurrentTable => SelectedTable is not null &&
         !TableEditor.IsLearningJournal(SelectedTable.Name) &&
+        !SelectedTable.Name.Equals("ScheduledCouncilActivities", StringComparison.OrdinalIgnoreCase) &&
+        !SelectedTable.Name.Equals("ScheduledReportSources", StringComparison.OrdinalIgnoreCase) &&
         !SelectedTable.Name.Equals("__EFMigrationsHistory", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Shows further pages when the live table count is known or a relationship page is full.</summary>

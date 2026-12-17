@@ -38,6 +38,9 @@ namespace LocalGPT.Services
 
         private void RequireEditableTable(string tableName)
         {
+            if (string.Equals(tableName, "ScheduledCouncilActivities", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tableName, "ScheduledReportSources", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Use the Council scheduler to change planned activities.");
             if (IsLearningJournal(tableName))
                 throw new InvalidOperationException("Learning receipts and decisions are written through Council and Human Collaboration.");
         }

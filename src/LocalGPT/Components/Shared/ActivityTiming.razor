@@ -1,0 +1,76 @@
+@inject ILogger<ActivityTiming> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ActivityTiming">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="activitytimingContext">
+                <div class="task-fields">
+                    @if (parents.Count != 0 || Draft.AfterSeries != null)
+                    {
+                        <label class="span">After each successful run of
+                            <DxComboBox Data="@parents" TextFieldName="Name" ValueFieldName="Id" Value="@Draft.AfterSeries"
+                                ValueChanged="@((Guid? id) => SetParent(id))" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto"
+                                NullText="Choose a time instead" />
+                        </label>
+                    }
+                    @if (Draft.AfterSeries == null)
+                    {
+                        <div class="span presets">
+                            <DxButton Text="In 10 minutes" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="@(() => Draft.Start = Now.AddMinutes(10))" />
+                            <DxButton Text="In an hour" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="@(() => Draft.Start = Now.AddHours(1))" />
+                            <DxButton Text="Tomorrow at 9" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="@(() => Draft.Start = Now.Date.AddDays(1).AddHours(9))" />
+                        </div>
+                        <label>First start · @Draft.Zone
+                            <DxDateEdit TimeSectionVisible="true" DisplayFormat="g" @bind-Date="Draft.Start" />
+                        </label>
+                        <label>Repeat
+                            <DxComboBox Data="@repeats" Value="@Draft.Repeat" ValueChanged="@((ActivityRepeat r) => Repeat(r))" />
+                        </label>
+                        @if (Draft.Repeat != ActivityRepeat.Once)
+                        {
+                            @if (Draft.Repeat != ActivityRepeat.Weekdays)
+                            { <label>Every (interval) <DxSpinEdit @bind-Value="Draft.Interval" MinValue="1" /></label> }
+                            <label>Repeat until (optional)
+                                <DxDateEdit TimeSectionVisible="true" DisplayFormat="g" @bind-Date="Draft.Until" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                            </label>
+                        }
+                    }
+                    else
+                    {
+                        <small>Follows this series. Missed, failed and unverified outcomes do not start a follow-up.</small>
+                    }
+                    <label>Calendar slot (minutes) <DxSpinEdit @bind-Value="Draft.DurationMinutes" MinValue="1" /></label>
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CouncilActivityPlan Draft { get; set; } = default!;
+    [Parameter] public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
+    private sealed record Parent(Guid? Id, string Name);
+    private readonly ActivityRepeat[] repeats = Enum.GetValues<ActivityRepeat>();
+    private List<Parent> parents = [];
+    private DateTime Now => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(Draft.Zone));
+
+    protected override void OnParametersSet() => parents = Entries
+        .Where(e => e.Item.Phase is ActivityPhase.Planned or ActivityPhase.Waiting or ActivityPhase.Review or ActivityPhase.Running)
+        .DistinctBy(e => e.Item.SeriesId)
+        .Select(e => new Parent(e.Item.SeriesId, $"{e.Item.Title} · {e.Item.DueUtc.ToLocalTime():g}")).ToList();
+
+    private void SetParent(Guid? id)
+    {
+        Draft.AfterSeries = id;
+        Repeat(ActivityRepeat.Once);
+    }
+
+    private void Repeat(ActivityRepeat repeat)
+    {
+        Draft.Repeat = repeat;
+        Draft.Interval = 1;
+        if (repeat == ActivityRepeat.Once) Draft.Until = null;
+    }
+}

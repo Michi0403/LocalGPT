@@ -119,6 +119,15 @@ public sealed class LearnBasePassageService(IDbContextFactory<LocalGptMemoryDbCo
                     throw new InvalidDataException("An existing passage was edited. Resolve that revision before resuming.");
             }
             await db.SaveChangesAsync(token).ConfigureAwait(false);
+            if (remote != null)
+            {
+                var verified = await db.CouncilKnowledgeEntries.AsNoTracking().Where(x => ids.Contains(x.Id))
+                    .Select(x => new { x.Id, x.Tags, x.SourceHash }).ToDictionaryAsync(x => x.Id, token).ConfigureAwait(false);
+                if (rows.Any(row => !verified.TryGetValue(row.Id, out var saved) || saved.SourceHash != row.SourceHash ||
+                        !saved.Tags.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                            .ToHashSet(StringComparer.OrdinalIgnoreCase).IsSupersetOf(tags)))
+                    result.Warnings.Add($"Review topic coverage for {relative}. Stored labels differ from the requested selection.");
+            }
             result.ExistingPassageCount += existing.Count;
             result.SavedKnowledgeCount += rows.Length - existing.Count;
             file.Imported = true;

@@ -2,6 +2,16 @@
 
 *The Undersuperiority Series*
 
+## Plan a Council session
+
+Open **Council calendar** and choose **New activity**. Use **Edit details** to select a team or a single model, set MCP access and choose the hardware settings you use in Chat. Each appointment starts fresh unless you choose a saved chat or the last successful run of the series. Add follow-ups for verified results such as an Excel benchmark report.
+
+A yellow warning flags possible refusals and pending reviews. A red exclamation mark identifies missed starts, failures and uncertain outcomes. LocalGPT verifies a database write before dispatch and leaves missed or uncertain work for you to review.
+
+## Build on Linux and macOS
+
+Both PowerShell builds now explain how to register a missing DevExpress key without prompting. Run `pwsh ./Setup-DevExpressLicense.ps1` for guided user or protected build-host setup.
+
 ## Try Training studio in a fresh installation
 
 Open **Install → Training studio → NUTS role assessment → Guided practice**. Run the EF Core example and see which rows remain visible when one filter is disabled. Next, enter **10** in the ACORN workbook. The checked copy shows **11** and your original still shows **10**. Both exercises work offline without downloading a model.

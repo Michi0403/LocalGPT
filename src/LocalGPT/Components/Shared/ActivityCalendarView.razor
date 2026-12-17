@@ -1,0 +1,60 @@
+@inject ILogger<ActivityCalendarView> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ActivityCalendarView">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="activitycalendarviewContext">
+                <div class="calendar-surface">
+                    <DxScheduler DataStorage="@store" @bind-StartDate="day" SelectedAppointmentChanged="SelectAppointment"
+                                 AllowDeleteAppointment="false" AllowCreateAppointment="false" AllowEditAppointment="false"
+                                 AllowDragAppointment="false" AllowResizeAppointment="false" ShowAppointmentTooltip="false"
+                                 CssClass="council-scheduler">
+                        <DxSchedulerDayView ShowWorkTimeOnly="false" />
+                        <DxSchedulerWeekView />
+                        <DxSchedulerMonthView />
+                    </DxScheduler>
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
+    [Parameter] public EventCallback<Guid> OnSelected { get; set; }
+    [Parameter] public DateTime FocusDate { get; set; }
+    private sealed record Slot(Guid Id, string Subject, DateTime Start, DateTime End)
+    {
+        public Slot() : this(Guid.Empty, "", default, default) { }
+    }
+    private DateTime day = DateTime.Today;
+    private DateTime lastFocus;
+    private IReadOnlyList<ActivityEntry>? previous;
+    private DxSchedulerDataStorage store = new();
+
+    protected override void OnParametersSet()
+    {
+        try
+        {
+            if (FocusDate != default && lastFocus != FocusDate) { lastFocus = FocusDate; day = FocusDate.Date; }
+            if (ReferenceEquals(previous, Entries)) return;
+            previous = Entries;
+            store = new DxSchedulerDataStorage
+            {
+                AppointmentsSource = Entries.Where(e => e.Item.Phase != ActivityPhase.Waiting).Select(e =>
+                    new Slot(e.Item.Id, $"{(e.Error ? "❗ " : e.Caution ? "⚠️ " : "")}{e.Item.Title} · {e.PhaseLabel}",
+                        e.Item.DueUtc.ToLocalTime(), e.Item.DueUtc.ToLocalTime().AddMinutes(e.Plan.DurationMinutes))).ToList(),
+                AppointmentMappings = new DxSchedulerAppointmentMappings
+                {
+                    Id = nameof(Slot.Id), Start = nameof(Slot.Start), End = nameof(Slot.End), Subject = nameof(Slot.Subject)
+                }
+            };
+        }
+        catch (Exception ex) { Logger.LogWarning("Calendar view unavailable ({Reason}).", ex.GetType().Name); }
+    }
+
+    private Task SelectAppointment(DxSchedulerAppointmentItem? item) =>
+        Guid.TryParse(item?.Id?.ToString(), out var id) ? OnSelected.InvokeAsync(id) : Task.CompletedTask;
+}

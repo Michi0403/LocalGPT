@@ -1,0 +1,162 @@
+@using LocalGPT.Services.Council
+@inject ScheduledReports Reports
+@inject ILogger<ActivityPlanEditor> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ActivityPlanEditor">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="activityplaneditorContext">
+                <div class="activity-editor">
+                    <h2>@(Editing ? "Edit activity" : "Plan an activity")</h2>
+                    <div class="task-fields">
+                        <label>Title <DxTextBox @bind-Text="Draft.Title" BindValueMode="BindValueMode.OnInput" /></label>
+                        <label>Activity
+                            <DxComboBox Data="@kinds" ValueFieldName="Value" TextFieldName="Label" Value="@Draft.Kind"
+                                ValueChanged="@((ScheduledActivityKind kind) => Switch(kind))" />
+                        </label>
+                    </div>
+                    <h3>Timing</h3>
+                    <ActivityTiming Draft="@Draft" Entries="@Entries" />
+                    <h3>@kinds.Single(x => x.Value == Draft.Kind).Label</h3>
+                    <div class="task-fields">
+                        @if (Draft.Kind == ScheduledActivityKind.KnowledgeSync)
+                        {
+                            <label>Public GitHub repository <DxTextBox @bind-Text="Draft.Repository" NullText="https://github.com/owner/repository" /></label>
+                            <label>Branch <DxTextBox @bind-Text="Draft.Branch" /></label>
+                            <label>Include file paths (regex) <DxTextBox @bind-Text="Draft.FileFilter" /></label>
+                            <label>File sample size <DxSpinEdit @bind-Value="Draft.FileCount" MinValue="1" /></label>
+                            <label>Topics (semicolon separated) <DxTextBox @bind-Text="Draft.Topics" /></label>
+                            <label>Knowledge role tags (semicolon separated) <DxTextBox @bind-Text="Draft.RoleTags" /></label>
+                            <small class="span">Changed selections wait for your review. Only verified imports unlock follow-ups.</small>
+                        }
+                        @if (Draft.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat or ScheduledActivityKind.FolderReport)
+                        { <label>Read reports from <DxTextBox @bind-Text="Draft.InputFolder" NullText="Relative folder under Reports" /></label> }
+                        @if (Report)
+                        {
+                            <label>Save to <DxTextBox @bind-Text="Draft.OutputFolder" NullText="Relative folder under Reports" /></label>
+                            <label>Latest runs <DxSpinEdit @bind-Value="Draft.ReportRuns" MinValue="1" /></label>
+                            <div class="span presets">
+                                <DxCheckBox @bind-Checked="Draft.Excel">Excel</DxCheckBox>
+                                <DxCheckBox @bind-Checked="Draft.Website">Website</DxCheckBox>
+                                <DxCheckBox @bind-Checked="Draft.Chart">Chart image</DxCheckBox>
+                            </div>
+                        }
+                        @if (Report || Draft.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat)
+                        { <small class="span">Report folders are relative to @Reports.Root. Only LocalGPT reports with matching checksums are loaded.</small> }
+                        @if (Report || Draft.Kind == ScheduledActivityKind.KnowledgeSync)
+                        { <DxCheckBox @bind-Checked="Draft.CouncilReview">Ask a Council team to review the results</DxCheckBox> }
+                    </div>
+                    @if (Draft.CouncilReview || Draft.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat or ScheduledActivityKind.Benchmark or ScheduledActivityKind.IdentityDataset)
+                    {
+                        @if (Draft.CouncilReview || Draft.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat)
+                        {
+                            <label>Instructions
+                                <DxMemo @bind-Text="Draft.Prompt" Rows="3" BindValueMode="BindValueMode.OnInput" />
+                            </label>
+                        }
+                        <div class="presets">
+                            <DxButton Text="Edit details" Click="@(() => details = true)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            <span>@(Draft.Models.Count > 0 ? Reports.ModelNames(Draft) : "Choose models")</span>
+                            @if (Draft.CouncilReview || Draft.Kind == ScheduledActivityKind.Council)
+                            { <span>Team · @Draft.TeamKey</span> }
+                            @if (Draft.CouncilReview || Draft.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat)
+                            { <span>@ContextLabel · MCP @Draft.Servers.Mode</span> }
+                        </div>
+                        @if (details)
+                        {
+                            <DxPopup @bind-Visible="details" HeaderText="Activity details" Width="min(94vw, 72rem)" MaxHeight="90dvh"
+                                Scrollable="true" ShowFooter="true" CloseOnOutsideClick="false">
+                                <BodyContentTemplate Context="modelPopup">
+                                    <ActivityModelPicker @key="Draft.Kind" Draft="@Draft" />
+                                </BodyContentTemplate>
+                                <FooterContentTemplate Context="detailFooter">
+                                    <DxButton Text="Done" Click="@(() => details = false)" />
+                                </FooterContentTemplate>
+                            </DxPopup>
+                        }
+                    }
+                    @if (Draft.Kind is ScheduledActivityKind.Training or ScheduledActivityKind.Api or ScheduledActivityKind.Organic or ScheduledActivityKind.PublisherReport)
+                    { <ActivityActionPicker @key="Draft.Kind" Draft="@Draft" /> }
+                    <small>Keep LocalGPT open. Missed work requires your decision. Review existing files and results before starting another run.</small>
+                    @if (error.Length > 0) { <p role="alert" class="alert alert-warning">@error</p> }
+                    <footer class="presets">
+                        <DxButton Text="@(Editing ? "Save changes" : "Schedule activity")" Enabled="@(!saving)" Click="@(() => SubmitAsync(false))" />
+                        @if (!Editing && Draft.AfterSeries == null && Draft.Repeat == ActivityRepeat.Once)
+                        { <DxButton Text="Run once now" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!saving)" Click="@(() => SubmitAsync(true))" /> }
+                        <DxButton Text="Close" RenderStyleMode="ButtonRenderStyleMode.Text" Enabled="@(!saving)" Click="@(() => OnClose.InvokeAsync())" />
+                    </footer>
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CouncilActivityPlan Draft { get; set; } = default!;
+    [Parameter] public bool Editing { get; set; }
+    [Parameter] public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
+    [Parameter] public EventCallback<CouncilActivityPlan> OnSubmit { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    private bool details;
+    private string ContextLabel => Draft.Context switch
+    {
+        ScheduledChatContext.Selected => "Continue a saved chat",
+        ScheduledChatContext.Series => "Continue this series",
+        _ => "Fresh session"
+    };
+    private bool saving;
+    private string error = "";
+    private bool Report => Draft.Kind is ScheduledActivityKind.BenchmarkReport or ScheduledActivityKind.FolderReport;
+    private sealed record KindChoice(ScheduledActivityKind Value, string Label);
+    private readonly KindChoice[] kinds =
+    [
+        new(ScheduledActivityKind.Council, "Council session"),
+        new(ScheduledActivityKind.SoloChat, "Single model"),
+        new(ScheduledActivityKind.Benchmark, "Model benchmark"),
+        new(ScheduledActivityKind.Training, "Train a checkpoint"),
+        new(ScheduledActivityKind.IdentityDataset, "Prepare identity training data"),
+        new(ScheduledActivityKind.BenchmarkReport, "Benchmark report"),
+        new(ScheduledActivityKind.FolderReport, "Report from folder"),
+        new(ScheduledActivityKind.KnowledgeSync, "GitHub knowledge review"),
+        new(ScheduledActivityKind.PublisherReport, "PublisherStudio Story and PDF"),
+        new(ScheduledActivityKind.Organic, "1-Wire capability"),
+        new(ScheduledActivityKind.Api, "LocalGPT API")
+    ];
+
+    private void Switch(ScheduledActivityKind kind)
+    {
+        if (kind == Draft.Kind) return;
+        Draft.Kind = kind;
+        Draft.CouncilReview = false;
+        Draft.Models.Clear();
+        Draft.Context = ScheduledChatContext.Fresh;
+        Draft.ConversationId = null;
+        Draft.Routes.Clear();
+        Draft.Servers = new() { Mode = McpAccessMode.None };
+        Draft.Function = Draft.PeerId = Draft.CapabilityKey = Draft.SchemaHash = Draft.InputFolder = Draft.OutputFolder = "";
+        Draft.Arguments = "{}";
+        error = "";
+    }
+
+    private async Task SubmitAsync(bool now)
+    {
+        if (saving) return;
+        saving = true;
+        error = "";
+        try
+        {
+            await OnSubmit.InvokeAsync(now ? Draft with { Start = DateTime.Now, Zone = TimeZoneInfo.Local.Id } : Draft);
+        }
+        catch (InvalidOperationException ex) when (ex is ActivityUnavailableException || ex.GetType() == typeof(InvalidOperationException))
+        { error = ex.Message; }
+        catch (System.Text.Json.JsonException) { error = "Check your JSON arguments."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Cannot confirm schedule ({Reason}).", ex.GetType().Name);
+            error = "Could not confirm the reservation. Refresh the calendar and check existing activity before trying again.";
+        }
+        finally { saving = false; }
+    }
+}

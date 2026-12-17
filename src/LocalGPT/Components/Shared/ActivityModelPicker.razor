@@ -1,0 +1,195 @@
+@implements IDisposable
+@inject ICouncilTeamConfigurationService TeamService
+@inject IProviderModelRuntimeService Providers
+@inject IChatMemoryService Memory
+@inject ICouncilRunConfigurationService Configurations
+@inject LocalGptCatalogService Catalog
+@inject ILogger<ActivityModelPicker> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ActivityModelPicker">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="activitymodelpickerContext">
+                <div class="task-fields" data-testid="activity-details">
+                    @if (Council)
+                    {
+                        <label>Council team
+                            <DxComboBox Data="@teams" TextFieldName="DisplayName" ValueFieldName="Key" @bind-Value="Draft.TeamKey" />
+                        </label>
+                        <DxButton Text="Copy prepared Council settings from Chat" Click="CopySettings" Enabled="@(!loading)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                        @if (copyStatus.Length > 0) { <p class="span" role="status">@copyStatus</p> }
+                    }
+                    @if (DispatchChat)
+                    {
+                        <label class="span">Required answer text (optional)
+                            <DxTextBox @bind-Text="Draft.RequiredResponse" NullText="Hold follow-ups when this text is missing" BindValueMode="BindValueMode.OnInput" />
+                        </label>
+                        <label class="span">Session context
+                            <DxComboBox Data="@contexts" ValueFieldName="Value" TextFieldName="Label" Value="@Draft.Context"
+                                ValueChanged="@((ScheduledChatContext mode) => ChangeContextAsync(mode))" />
+                        </label>
+                        @if (Draft.Context == ScheduledChatContext.Selected)
+                        {
+                            <label class="span">Continue this conversation
+                                <DxComboBox Data="@chats" TextFieldName="DisplayName" ValueFieldName="Id" @bind-Value="Draft.ConversationId" />
+                            </label>
+                            <small class="span">Uses the latest messages and appends the answer to this chat. Check that the selected models may see its history.</small>
+                        }
+                        else if (Draft.Context == ScheduledChatContext.Series)
+                        {
+                            <small class="span">The first run starts fresh. Later occurrences continue the last successfully saved chat in this series.</small>
+                        }
+                        else { <small class="span">Start a separate conversation for each occurrence. No prior chat messages are loaded.</small> }
+                        <div class="span">
+                            <McpServerPicker Label="MCP access for this run" @bind-Value="Draft.Servers" ParentRule="@TeamRule" />
+                            <small>Saved chat and Council rules still apply. The schedule grants no additional permissions.</small>
+                        </div>
+                    }
+                    <div class="span">
+                        <strong>@(Single ? "Choose one model" : "Choose models")</strong>
+                        <DxButton Text="Reload models" RenderStyleMode="ButtonRenderStyleMode.Text" Click="LoadAsync" Enabled="@(!loading)" />
+                        @if (loading) { <p role="status">Checking configured providers…</p> }
+                        @if (failure) { <p role="alert">Could not load all settings. Check the provider and try again.</p> }
+                        @if (!loading && available.Count == 0) { <p>No available models. <a href="/install">Open installation</a></p> }
+                        <div class="model-choices">
+                            @foreach (var model in available)
+                            {
+                                <DxCheckBox Checked="@Draft.Models.Any(m => m == model.Value)" ValidationEnabled="false"
+                                    CheckedChanged="@((bool include) => Choose(model.Value, include))">@model.Name</DxCheckBox>
+                            }
+                            @foreach (var stale in Draft.Models.Where(m => available.All(x => x.Value != m)))
+                            {
+                                <DxButton Text="@($"Remove unavailable model · {stale.Name}")" Click="@(() => Choose(stale, false))" />
+                            }
+                        </div>
+                    </div>
+                    @if (Draft.Kind == ScheduledActivityKind.Benchmark)
+                    {
+                        <label>Tasks per profile <DxSpinEdit @bind-Value="Draft.Tasks" MinValue="1" /></label>
+                        <label>Profiles per model <DxSpinEdit @bind-Value="Draft.Profiles" MinValue="1" /></label>
+                    }
+                    @if (DispatchChat)
+                    {
+                        <div class="span">
+                            <h3>Runtime settings</h3>
+                            <ChatExecutionSettings Council="@Council"
+                                @bind-OllamaAccelerationMode="GpuMode"
+                                @bind-LimitedGpuLayers="Layers"
+                                @bind-GenerateCouncilArtifacts="Draft.GenerateArtifacts"
+                                @bind-IncludeCouncilMemory="Draft.IncludeMemory"
+                                @bind-CouncilEditorMaxOutputTokens="Draft.MaxOutputTokens"
+                                @bind-CouncilEditorMaxContextTokens="Draft.MaxContextTokens"
+                                @bind-CouncilCritiqueRounds="Draft.Rounds"
+                                @bind-CouncilEditorResourceLoadPercent="Draft.ResourceLoadPercent"
+                                @bind-CouncilEditorSchedulingMode="Balance"
+                                @bind-CouncilEditorMaxParallelModels="Draft.MaxParallelModels"
+                                @bind-CouncilEditorModelTimeoutSeconds="Draft.ModelTimeoutSeconds" />
+                        </div>
+                        @if (Council && Draft.Models.Count > 0)
+                        {
+                            <details class="span">
+                                <summary>Hardware spooler and per-model CPU/GPU settings</summary>
+                                <CouncilHardwareRoadEditor ModelNames="@SelectionKeys" Routes="@Draft.Routes" ResourceLoadPercent="@Draft.ResourceLoadPercent" />
+                            </details>
+                        }
+                    }
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CouncilActivityPlan Draft { get; set; } = default!;
+    private bool DispatchChat => Council || Draft.Kind == ScheduledActivityKind.SoloChat;
+    private bool Council => Draft.Kind == ScheduledActivityKind.Council || Draft.CouncilReview;
+    private bool Single => Draft.Kind is ScheduledActivityKind.SoloChat or ScheduledActivityKind.IdentityDataset;
+    private McpServerSelection? TeamRule => Council ? teams.FirstOrDefault(x => x.Key == Draft.TeamKey)?.McpAccess.Servers : null;
+    private IReadOnlyList<OrganicCouncilTeamDefinition> teams = [];
+    private IReadOnlyList<ChatMemoryConversationSummary> chats = [];
+    private List<(string Name, ScheduledModel Value)> available = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private string copyStatus = "";
+    private IReadOnlyCollection<string> SelectionKeys => Draft.Models.Select(m => m.Key).ToList();
+    private readonly LocalGptSelectionOption<ScheduledChatContext>[] contexts =
+    [
+        new(ScheduledChatContext.Fresh, "Fresh session each time"),
+        new(ScheduledChatContext.Selected, "Continue a saved chat"),
+        new(ScheduledChatContext.Series, "Continue the last successful run in this series")
+    ];
+    private string Balance { get => Draft.ParallelRoads ? "road-parallel" : "host-balanced"; set => Draft.ParallelRoads = value == "road-parallel"; }
+    private int Layers { get => Draft.GpuLayers is > 0 ? Draft.GpuLayers.Value : 1; set => Draft.GpuLayers = value; }
+    private string GpuMode
+    {
+        get => Draft.GpuLayers switch { null => Catalog.OllamaModeAutoGpu, 0 => Catalog.OllamaModeSafeCpu, _ => Catalog.OllamaModeLimitedGpu };
+        set => Draft.GpuLayers = value == Catalog.OllamaModeSafeCpu ? 0 : value == Catalog.OllamaModeLimitedGpu ? Layers : null;
+    }
+
+    private async Task ChangeContextAsync(ScheduledChatContext mode)
+    {
+        Draft.Context = mode;
+        Draft.ConversationId = null;
+        if (mode == ScheduledChatContext.Selected) await LoadAsync();
+        else chats = [];
+    }
+
+    private void CopySettings()
+    {
+        var config = Configurations.GetPreparation();
+        if (config == null) { copyStatus = "Prepare a Council session in Chat first."; return; }
+        var members = available.Where(x => config.ModelNames.Contains(x.Value.Key, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (members.Count != config.ModelNames.Count || !teams.Any(t => t.Key == config.CouncilTeamKey))
+        {
+            copyStatus = "The saved team or a model is unavailable. Your choices are unchanged.";
+            return;
+        }
+        Draft.TeamKey = config.CouncilTeamKey;
+        Draft.Models = config.ModelNames.Select(key => members.Single(m => key.Equals(m.Value.Key, StringComparison.OrdinalIgnoreCase)).Value).ToList();
+        Draft.ResourceLoadPercent = config.ResourceLoadPercent;
+        Draft.MaxOutputTokens = config.MaxOutputTokens;
+        Draft.MaxContextTokens = config.MaxContextTokens;
+        Draft.ModelTimeoutSeconds = config.ModelTimeoutSeconds;
+        Draft.ParallelRoads = config.AllowParallelHardwareRoads;
+        Draft.MaxParallelModels = config.MaxParallelModels;
+        Draft.GpuLayers = config.OllamaNumGpu;
+        Draft.Rounds = config.CritiqueRounds;
+        Draft.IncludeMemory = config.IncludeMemory;
+        Draft.Routes = config.ModelRoutes.ToList();
+        copyStatus = "Copied the team, models, memory and runtime settings. Review MCP access and session context separately.";
+    }
+
+    private bool loading;
+    private bool failure;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (loading) return;
+        loading = true;
+        failure = false;
+        var token = lifetime.Token;
+        try
+        {
+            if (Council) teams = await TeamService.GetTeamsAsync(false, token);
+            if (DispatchChat && Draft.Context == ScheduledChatContext.Selected) chats = await Memory.GetConversationsAsync(cancellationToken: token);
+            available = (await Providers.GetCandidatesAsync(token))
+                .Where(m => (m.IsInstalled || m.IsConfigured && !m.IsLocal) && (Draft.Kind != ScheduledActivityKind.Benchmark || m.SupportsBenchmark))
+                .Select(m => (m.DisplayName, new ScheduledModel(m.SelectionKey, m.ModelName, m.RevisionDigest))).ToList();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) { failure = true; Logger.LogWarning("Model list unavailable ({Reason}).", ex.GetType().Name); }
+        finally { loading = false; }
+    }
+
+    private void Choose(ScheduledModel model, bool include)
+    {
+        if (Single && include) Draft.Models.Clear();
+        Draft.Models.RemoveAll(m => m.Key == model.Key);
+        if (include) Draft.Models.Add(model);
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

@@ -245,6 +245,7 @@
   "Install.Workbench.Title": "LocalGPT セットアップ",
   "Nav.Chat": "ローカルチャット",
   "Nav.Council": "AI 評議会",
+  "Nav.Schedule": "評議会カレンダー",
   "Nav.CouncilTeams": "評議会チーム",
   "Nav.Database": "SQLite データベース",
   "Nav.DataManagement": "データ管理",

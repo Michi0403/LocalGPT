@@ -73,19 +73,30 @@ namespace LocalGPT.Services
     /// <param name="result">Result value supplied to the remote knowledge import operation and used when producing its result.</param>
     /// <param name="includeRegex">Include regex value supplied to the remote knowledge import operation and used when producing its result.</param>
     /// <param name="maxFiles">Max files value supplied to the remote knowledge import operation and used when producing its result.</param>
-    private void BuildFileResultList(string root, Uri sourceUri, RemoteKnowledgeImportResult result, Regex includeRegex, int maxFiles)
+    /// <param name="watched">Match repository-relative paths before applying the selection limit.</param>
+    /// <param name="token">Cancels file enumeration during import.</param>
+    private void BuildFileResultList(string root, Uri sourceUri, RemoteKnowledgeImportResult result, Regex includeRegex, int maxFiles, bool watched, CancellationToken token)
     {
     try
     {
             foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
             {
+                token.ThrowIfCancellationRequested();
+                if (watched)
+                {
+                    // GitHub wraps every entry in an archive-specific root directory.
+                    var archived = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+                    var separator = archived.IndexOf('/');
+                    var repositoryPath = separator < 0 ? archived : archived[(separator + 1)..];
+                    if (!includeRegex.IsMatch(repositoryPath)) continue;
+                }
                 if (result.Files.Count >= maxFiles)
                 {
                     result.Warnings.Add("The file limit was reached. Only the listed part of the repository was inspected.");
                     break;
                 }
                 var relative = Path.GetRelativePath(result.CacheRoot, path);
-                var matched = includeRegex.IsMatch(relative.Replace(Path.DirectorySeparatorChar, '/'));
+                var matched = watched || includeRegex.IsMatch(relative.Replace(Path.DirectorySeparatorChar, '/'));
                 result.Files.Add(new RemoteKnowledgeImportFile
                 {
                     RelativePath = relative,

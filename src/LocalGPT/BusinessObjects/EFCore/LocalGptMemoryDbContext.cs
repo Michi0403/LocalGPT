@@ -221,6 +221,8 @@ namespace LocalGPT.BusinessObjects.EFCore
         /// <value>The council team configurations value exposed by <see cref="LocalGptMemoryDbContext"/>.</value>
         public DbSet<CouncilTeamConfiguration> CouncilTeamConfigurations => Set<CouncilTeamConfiguration>();
         public DbSet<CompanionExplanation> CompanionExplanations => Set<CompanionExplanation>();
+        public DbSet<ScheduledReportSource> ScheduledReportSources => Set<ScheduledReportSource>();
+        public DbSet<ScheduledCouncilActivity> ScheduledCouncilActivities => Set<ScheduledCouncilActivity>();
 
         public DbSet<ChatMcpAccess> ChatMcpAccessRules => Set<ChatMcpAccess>();
         public DbSet<CouncilRoleIndex> CouncilRoleIndexes => Set<CouncilRoleIndex>();
@@ -831,6 +833,20 @@ namespace LocalGPT.BusinessObjects.EFCore
                 entity.HasKey(item => item.Id);
                 entity.HasIndex(item => item.AdapterModelKey);
             });
+            modelBuilder.Entity<ScheduledReportSource>(entity =>
+            {
+                entity.ToTable("ScheduledReportSources");
+                entity.HasKey(item => item.Scope);
+            });
+            modelBuilder.Entity<ScheduledCouncilActivity>(entity =>
+            {
+                entity.ToTable("ScheduledCouncilActivities");
+                entity.HasKey(item => item.Id);
+                entity.Property(item => item.Version).IsConcurrencyToken();
+                entity.HasIndex(item => new { item.Phase, item.DueUtc });
+                entity.HasIndex(item => new { item.SeriesId, item.Position }).IsUnique();
+            });
+
             modelBuilder.Entity<CompanionExplanation>(entity =>
             {
                 entity.ToTable("CompanionExplanations");

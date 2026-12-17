@@ -1,0 +1,128 @@
+@implements IDisposable
+@inject ICouncilActivityScheduler Schedule
+@inject LocalGPT.Services.Council.ScheduledReports Reports
+@inject ILogger<ActivityResult> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ActivityResult">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="activityresultContext">
+                <article class="calendar-result">
+                    <header>
+                        <div>
+                            <small>@Entry.Item.DueUtc.ToLocalTime().ToString("f") · @Entry.Plan.Kind</small>
+                            <h2>@Entry.Item.Title</h2>
+                        </div>
+                        <DxButton Text="Close details" RenderStyleMode="ButtonRenderStyleMode.Text" Click="@(() => OnDismiss.InvokeAsync())" />
+                    </header>
+                    @if (Entry.Error)
+                    {
+                        <div class="attention" role="alert"><b>!</b> @(Entry.Item.Phase == ActivityPhase.Interrupted ? "Outcome unknown. Check the original activity before starting another." : Entry.Item.Phase.ToString())</div>
+                    }
+                    else if (Entry.Caution)
+                    {
+                        <div class="attention caution" role="status"><b>!</b> @Entry.PhaseLabel · @(Entry.Result?.Warning ?? "Waiting for review or confirmed delivery.") Follow-ups are on hold.</div>
+                    }
+                    else { <strong>@Entry.PhaseLabel</strong> }
+                    <p>@Entry.Plan.Repeat · @Entry.Plan.Zone · @Entry.Plan.DurationMinutes min</p>
+                    @if (Entry.Plan.Models.Count > 0) { <p>@Reports.ModelNames(Entry.Plan) · MCP @Entry.Plan.Servers.Mode</p> }
+                    @if (Entry.Plan.Prompt.Length > 0) { <details><summary>Meeting brief</summary><p>@Entry.Plan.Prompt</p></details> }
+                    @if (Entry.Result is { } result)
+                    {
+                        @if (Entry.Error && result.Warning != null) { <strong>@result.Warning</strong> }
+                        <div class="report-text">@result.Summary</div>
+                        @if (result.Conversation != null) { <a href="@($"/chat?rejoinConversationId={result.Conversation}")">Open saved conversation</a> }
+                        @if (result.Run != null && Entry.Plan.Kind == ScheduledActivityKind.Council)
+                        { <a href="@($"/chat?rejoinCouncilRunId={result.Run}")">Open Council session</a> }
+                        @if (Entry.Plan.Kind == ScheduledActivityKind.Benchmark) { <a href="/install?training=true#training">Open Training studio</a> }
+                        @if (result.Files != null)
+                        {
+                            @foreach (var file in result.Files)
+                            {
+                                @if (file.Digest == null) { <a href="@file.Url">@file.Name</a> }
+                                else if (downloads.TryGetValue(file.Name, out var url))
+                                {
+                                    <a href="@url" download="@file.Name">Download @file.Name</a>
+                                    @if (Reports.IsChart(file))
+                                    { <img src="@url" alt="Profile scores by model" /> }
+                                }
+                            }
+                        }
+                        @if (Entry.Item.Phase == ActivityPhase.Review && result.ReviewHash != null)
+                        {
+                            <p>Source <strong>@Entry.Plan.Repository</strong> · @Entry.Plan.Branch</p>
+                            <code>@result.ReviewHash</code>
+                            <DxButton Text="Approve and import these passages" Click="@(() => PerformAsync(t => Schedule.ApproveImportAsync(Entry.Item.Id, Entry.Item.Version, result.ReviewHash, t)))" Enabled="@(!busy)" />
+                        }
+                    }
+                    @if (Entry.Plan.Kind is ScheduledActivityKind.PublisherReport or ScheduledActivityKind.Organic or ScheduledActivityKind.Api)
+                    { <ChatOfficeDownloads ConversationId="@Entry.Item.Id" /> }
+                    <p role="status">@status</p>
+                    <div class="actions">
+                        @if (Entry.Item.Phase is ActivityPhase.Planned or ActivityPhase.Waiting)
+                        {
+                            <DxButton Text="Edit plan" Click="@(() => OnEdit.InvokeAsync())" Enabled="@(!busy)" />
+                            <DxButton Text="Add follow-up" Click="@(() => OnFollow.InvokeAsync())" Enabled="@(!busy)" />
+                        }
+                        @if (Entry.Item.Phase is ActivityPhase.Planned or ActivityPhase.Waiting or ActivityPhase.Running ||
+                            Entry.Item.Phase == ActivityPhase.Review && Entry.Result?.ReviewHash != null)
+                        {
+                            <DxButton Text="@(Entry.Item.Phase == ActivityPhase.Running ? "Stop run" : "Cancel plan")" RenderStyle="ButtonRenderStyle.Danger"
+                                      Enabled="@(!busy)" Click="@(() => PerformAsync(t => Schedule.CancelAsync(Entry.Item.Id, Entry.Item.Version, t)))" />
+                        }
+                        @if (Entry.Item.Phase != ActivityPhase.Running)
+                        { <DxButton Text="@(Entry.Item.Phase == ActivityPhase.Missed ? "Run now or reschedule" : "Schedule again")" Enabled="@(!busy)" Click="@(() => OnRepeat.InvokeAsync())" /> }
+                        @if (Entry.Item.EndedUtc != null && Entry.Item.ReadUtc == null && Entry.Item.Phase != ActivityPhase.Review)
+                        { <DxButton Text="Dismiss from inbox" Enabled="@(!busy)" Click="@(() => PerformAsync(t => Schedule.MarkReadAsync(Entry.Item.Id, t)))" /> }
+                    </div>
+                </article>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ActivityEntry Entry { get; set; } = default!;
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnRepeat { get; set; }
+    [Parameter] public EventCallback OnFollow { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    private bool busy;
+    private string status = "";
+    private readonly Dictionary<string,string> downloads = [];
+    private readonly CancellationTokenSource lifetime = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            foreach (var file in Entry.Result?.Files ?? [])
+            {
+                if (file.Digest == null) continue;
+                var bytes = await Reports.VerifiedAsync(Entry, file, lifetime.Token);
+                var mime = Reports.IsChart(file) ? "image/svg+xml" : "application/octet-stream";
+                downloads[file.Name] = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { Logger.LogWarning("Cannot open a scheduled report ({Reason}).", ex.GetType().Name); status = "Report missing or changed. Check the output directory."; }
+    }
+
+    private async Task PerformAsync(Func<CancellationToken,Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await action(CancellationToken.None);
+            await OnRefresh.InvokeAsync();
+        }
+        catch (Exception ex) { Logger.LogWarning("Schedule action failed ({Reason}).", ex.GetType().Name); status = "Change not confirmed. Refresh the activity and check storage."; }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

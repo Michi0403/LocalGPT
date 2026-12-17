@@ -45,8 +45,13 @@ Assert-SourceContract 'src/LocalGPT/Services/Persistence/DatabaseInitializationS
     '262144 may be a deliberate user setting' `
     'row\.ValueString\s*==\s*"262144"' `
     'Startup may not rewrite a user-selected Council token budget merely because it matches an old seed'
-Assert-SourceContract 'src/LocalGPT/Components/Pages/Chat.razor' `
-    'Max="@Catalog.MaxCouncilContextTokens"' `
+foreach ($editor in @('Pages/Chat.razor','Shared/ActivityModelPicker.razor')) {
+    Assert-SourceContract "src/LocalGPT/Components/$editor" `
+        '<ChatExecutionSettings\b' '(Council answer tokens|Council context tokens)[\s\S]{0,175}Max="262144"' `
+        'Chat and the scheduler must use the shared runtime editor'
+}
+Assert-SourceContract 'src/LocalGPT/Components/Shared/ChatExecutionSettings.razor' `
+    'Max="@Catalog.MaxCouncilOutputTokens"[\s\S]*Max="@Catalog.MaxCouncilContextTokens"' `
     '(Council answer tokens|Council context tokens)[\s\S]{0,175}Max="262144"' `
     'Chat token editors must follow the Council persisted limits, not fixed UI ceilings'
 Assert-SourceContract 'src/LocalGPT/Components/Pages/Chat.razor' `

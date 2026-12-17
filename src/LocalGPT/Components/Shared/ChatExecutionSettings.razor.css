@@ -1,0 +1,4 @@
+.runtime-fields{grid-column:1/-1;width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem;align-items:start}
+.runtime-fields>label{display:grid;gap:.32rem;min-width:0}
+.runtime-fields .inline-dx-check{display:flex;align-items:center;gap:.4rem}
+.runtime-fields small{color:var(--bs-secondary-color)}

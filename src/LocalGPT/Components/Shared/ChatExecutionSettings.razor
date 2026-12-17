@@ -1,0 +1,128 @@
+@inject LocalGptCatalogService Catalog
+@inject ILogger<ChatExecutionSettings> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ChatExecutionSettings">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="chatexecutionsettingsContext">
+                <div class="runtime-fields">
+                    <label data-companion="chat-gpu" class="ollama-mode-setting" title="Controls Ollama's num_gpu option for DXAiChat and AI Council. Auto GPU lets Ollama use your GPU; Safe CPU forces num_gpu=0; Limited GPU uses a partial GPU-layer cap.">
+                        <span>Ollama acceleration</span>
+                        <DxComboBox Data="@OllamaAccelerationOptions"
+                                    Value="@OllamaAccelerationMode"
+                                    ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
+                                    TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
+                                    ValueChanged="@OllamaAccelerationModeChanged" />
+                    </label>
+                    @if (OllamaAccelerationMode == Catalog.OllamaModeLimitedGpu)
+                    {
+                        <BoundedNumberEditor CompanionKey="chat-layers" Label="GPU layers"
+                                             HelpText="Ollama num_gpu layer cap used by Limited GPU mode."
+                                             Min="1" Max="99"
+                                             Value="@LimitedGpuLayers"
+                                             ValueChanged="@LimitedGpuLayersChanged" />
+                    }
+                    @if (Council)
+                    {
+                    <label data-companion="chat-artifacts" class="inline-dx-check" title="Ask the selected Council team to prepare downloadable files for implementation requests. Builds can require a separate review.">
+                        <DxCheckBox ValidationEnabled="false" Checked="@GenerateCouncilArtifacts" CheckedChanged="@GenerateCouncilArtifactsChanged" />
+                        <span>Council downloadable artifacts</span>
+                    </label>
+                    <label data-companion="chat-include-memory" class="inline-dx-check" title="Adds saved chat memory, logs, and local project guidance to AI Council prompts. Turn off for small frontend smoke tests or narrow reviews.">
+                        <DxCheckBox ValidationEnabled="false" Checked="@IncludeCouncilMemory" CheckedChanged="@IncludeCouncilMemoryChanged" />
+                        <span>Council uses memory</span>
+                    </label>
+                    }
+                    <BoundedNumberEditor CompanionKey="chat-output" Label="@(Council ? "Council answer tokens" : "Answer tokens")"
+                                         HelpText="Maximum answer tokens requested from the selected model or Council."
+                                         Min="@Catalog.MinCouncilOutputTokens" Max="@Catalog.MaxCouncilOutputTokens" Step="1024"
+                                         Value="@CouncilEditorMaxOutputTokens"
+                                         ValueChanged="@CouncilEditorMaxOutputTokensChanged" />
+                    <BoundedNumberEditor CompanionKey="chat-context" Label="@(Council ? "Council context tokens" : "Context tokens")"
+                                         HelpText="Maximum context window requested for Council and detected model sessions."
+                                         Min="@Catalog.MinCouncilContextTokens" Max="@Catalog.MaxCouncilContextTokens" Step="2048"
+                                         Value="@CouncilEditorMaxContextTokens"
+                                         ValueChanged="@CouncilEditorMaxContextTokensChanged" />
+                    @if (Council)
+                    {
+                    <BoundedNumberEditor CompanionKey="chat-review-rounds" Label="Peer review rounds"
+                                         HelpText="Number of peer critique/refinement rounds after the initial proposal."
+                                         Min="0" Max="3"
+                                         Value="@CouncilCritiqueRounds"
+                                         ValueChanged="@CouncilCritiqueRoundsChanged" />
+                    <BoundedNumberEditor CompanionKey="chat-load" Label="Hardware load"
+                                         HelpText="Sets the session position between every selected model's own minimum and maximum CPU/GPU road values. 30% means min + 30% of that model's configured range."
+                                         Min="0" Max="100" Step="5" Suffix="%"
+                                         Value="@CouncilEditorResourceLoadPercent"
+                                         ValueChanged="@CouncilEditorResourceLoadPercentChanged" />
+                    <label data-companion="chat-balance" class="council-scheduling-setting" title="Choose the simple scheduling policy. Host-balanced keeps each AI host single-flight while allowing different machines to work in parallel. Hardware-road parallel additionally uses the configured CPU/GPU lanes within a host.">
+                        <span>Load balancing</span>
+                        <DxComboBox Data="@CouncilSchedulingOptions"
+                                    Value="@CouncilEditorSchedulingMode"
+                                    ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
+                                    TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
+                                    ValueChanged="@CouncilEditorSchedulingModeChanged" />
+                        <small>@CouncilSchedulingSummary</small>
+                    </label>
+                    <BoundedNumberEditor CompanionKey="chat-parallel" Label="Parallel models per AI host"
+                                         HelpText="Global per-host request ceiling used by hardware-road parallel scheduling. Per-model lane concurrency below can further constrain individual roads."
+                                         Min="1" Max="64"
+                                         Value="@CouncilEditorMaxParallelModels"
+                                         ValueChanged="@CouncilEditorMaxParallelModelsChanged" />
+                    }
+                    <BoundedNumberEditor CompanionKey="chat-timeout" Label="Model response timeout (seconds)"
+                                         HelpText="Maximum provider time for one model response."
+                                         Min="30" Max="1800" Step="30"
+                                         Value="@CouncilEditorModelTimeoutSeconds"
+                                         ValueChanged="@CouncilEditorModelTimeoutSecondsChanged" />
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public bool Council { get; set; } = true;
+    [Parameter] public string OllamaAccelerationMode { get; set; } = "";
+    [Parameter] public EventCallback<string> OllamaAccelerationModeChanged { get; set; }
+    [Parameter] public int LimitedGpuLayers { get; set; }
+    [Parameter] public EventCallback<int> LimitedGpuLayersChanged { get; set; }
+    [Parameter] public bool GenerateCouncilArtifacts { get; set; }
+    [Parameter] public EventCallback<bool> GenerateCouncilArtifactsChanged { get; set; }
+    [Parameter] public bool IncludeCouncilMemory { get; set; }
+    [Parameter] public EventCallback<bool> IncludeCouncilMemoryChanged { get; set; }
+    [Parameter] public int CouncilEditorMaxOutputTokens { get; set; }
+    [Parameter] public EventCallback<int> CouncilEditorMaxOutputTokensChanged { get; set; }
+    [Parameter] public int CouncilEditorMaxContextTokens { get; set; }
+    [Parameter] public EventCallback<int> CouncilEditorMaxContextTokensChanged { get; set; }
+    [Parameter] public int CouncilCritiqueRounds { get; set; }
+    [Parameter] public EventCallback<int> CouncilCritiqueRoundsChanged { get; set; }
+    [Parameter] public int CouncilEditorResourceLoadPercent { get; set; }
+    [Parameter] public EventCallback<int> CouncilEditorResourceLoadPercentChanged { get; set; }
+    [Parameter] public string CouncilEditorSchedulingMode { get; set; } = "";
+    [Parameter] public EventCallback<string> CouncilEditorSchedulingModeChanged { get; set; }
+    [Parameter] public int CouncilEditorMaxParallelModels { get; set; }
+    [Parameter] public EventCallback<int> CouncilEditorMaxParallelModelsChanged { get; set; }
+    [Parameter] public int CouncilEditorModelTimeoutSeconds { get; set; }
+    [Parameter] public EventCallback<int> CouncilEditorModelTimeoutSecondsChanged { get; set; }
+
+    private IReadOnlyList<LocalGptSelectionOption<string>> OllamaAccelerationOptions =>
+    [
+        new(Catalog.OllamaModeAutoGpu, "Auto GPU"),
+        new(Catalog.OllamaModeSafeCpu, "Safe CPU"),
+        new(Catalog.OllamaModeLimitedGpu, "Limited GPU")
+    ];
+
+    /// <summary>Gets the Council hardware-road scheduling policies for the DevExpress selector.</summary>
+    /// <value>The council scheduling options value exposed by <see cref="ChatExecutionSettings"/>.</value>
+    private IReadOnlyList<LocalGptSelectionOption<string>> CouncilSchedulingOptions =>
+    [
+        new("host-balanced", "Host-balanced · different AI hosts parallel"),
+        new("road-parallel", "Hardware-road parallel · use configured lanes")
+    ];
+    string CouncilSchedulingSummary => CouncilEditorSchedulingMode == "road-parallel"
+        ? $"Up to {CouncilEditorMaxParallelModels} request(s) per AI host may run concurrently, still constrained by each model road's lane setting; separate hosts also run independently."
+        : "Each AI host stays single-flight while separate machines/providers may run concurrently.";
+}

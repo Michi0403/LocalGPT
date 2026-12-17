@@ -159,6 +159,14 @@ namespace LocalGPT.Services
             IReadOnlyList<BlazorChatMessage> messages,
             Guid? conversationId = null,
             CancellationToken cancellationToken = default)
+            => await SaveCoreAsync(providerName, messages, conversationId, null, cancellationToken);
+
+        public Task<Guid?> SaveContinuationAsync(string providerName, IReadOnlyList<BlazorChatMessage> messages,
+            ChatMemoryConversationSnapshot source, CancellationToken cancellationToken)
+            => SaveCoreAsync(providerName, messages, source.Id, source.UpdatedAtUtc, cancellationToken);
+
+        private async Task<Guid?> SaveCoreAsync(string providerName, IReadOnlyList<BlazorChatMessage> messages,
+            Guid? conversationId, DateTime? expectedUpdate, CancellationToken cancellationToken)
         {
             await saveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -186,6 +194,8 @@ namespace LocalGPT.Services
                         .ConfigureAwait(false)
                         ?? new ChatMemoryConversation { Id = id, CreatedAtUtc = now };
                     isNewConversation = db.Entry(conversation).State == EntityState.Detached;
+                    if (expectedUpdate.HasValue && (isNewConversation || conversation.UpdatedAtUtc != expectedUpdate))
+                        return null;
                 }
                 else
                 {

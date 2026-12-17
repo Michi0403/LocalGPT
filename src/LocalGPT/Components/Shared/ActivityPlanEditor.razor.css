@@ -1,0 +1,11 @@
+.activity-editor{border:1px solid var(--bs-border-color);border-radius:1rem;padding:clamp(.75rem,2vw,1.4rem);display:grid;gap:.8rem;min-width:0;overflow-wrap:anywhere}
+.activity-editor h2{font-size:1.35rem;margin:0}
+.activity-editor h3{font-size:1.04rem;font-weight:650;margin:.35rem 0 0;border-top:1px solid var(--bs-border-color);padding-top:.85rem}
+.activity-editor ::deep .task-fields,.activity-editor ::deep .model-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem;align-items:end;min-width:0}
+.activity-editor ::deep .span{grid-column:1/-1}
+.activity-editor ::deep .model-choices{max-height:14rem;overflow:auto;align-items:start}
+.activity-editor ::deep .presets{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.activity-editor ::deep label{display:grid;gap:.25rem;font-size:.92rem;min-width:0}
+.activity-editor ::deep small{color:var(--bs-secondary-color)}
+.activity-editor ::deep pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.activity-editor footer{margin-top:.4rem}

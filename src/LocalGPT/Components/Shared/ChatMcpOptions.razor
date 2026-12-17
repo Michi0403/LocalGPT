@@ -16,11 +16,13 @@
                     <DxButton data-companion="chat-apply-tools" Text="Apply to this chat" Click="ApplyAsync" Enabled="@(!_saving)" />
                 }
                 <span role="status">@_status</span>
+                <ActivitySource Council="@Council" TeamKey="@TeamKey" ConversationId="@ConversationId" />
             </details>
         </Template></DxFormLayoutItem>
     </DxFormLayout>
 </div>
 @code {
+    [Parameter] public string TeamKey { get; set; } = "";
     [Parameter] public bool Council { get; set; }
     [Parameter] public Guid? ConversationId { get; set; }
     [Parameter, EditorRequired] public Func<Guid> EnsureConversation { get; set; } = default!;

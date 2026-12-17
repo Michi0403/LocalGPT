@@ -1,0 +1,65 @@
+@inject LocalGPT.Services.Council.ScheduledReports Reports
+@inject ILogger<ActivitySource> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ActivitySource">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="activitysourceContext">
+                <div data-companion="schedule-reports">
+                    <strong>Scheduled reports</strong>
+                    @if (scope.Length != 0)
+                    {
+                        <label>Default input folder under Reports
+                            <DxTextBox @bind-Text="folder" BindValueMode="BindValueMode.OnInput" NullText="Leave blank for no attachment" />
+                        </label>
+                        <DxButton Text="Save report folder" Click="SaveAsync" Enabled="@(!saving)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                        <small>Only new plans use this setting. Review the folder and recipients in the calendar.</small>
+                    }
+                    <a href="@Link">Plan a @(Council ? "Council" : "single-model") session</a>
+                    <p role="status">@status</p>
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public string TeamKey { get; set; } = "";
+    [Parameter] public Guid? ConversationId { get; set; }
+    [Parameter] public bool Council { get; set; }
+    private string scope = "";
+    private string folder = "";
+    private bool saving;
+    private string status = "";
+    private string Link => $"/schedule?solo={!Council}&team={Uri.EscapeDataString(TeamKey ?? "")}" +
+        (ConversationId.HasValue ? $"&conversation={ConversationId}" : "");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var next = Reports.SourceScope(ConversationId, Council, TeamKey);
+        if (scope == next) return;
+        scope = next;
+        folder = status = "";
+        try
+        {
+            var current = await Reports.FolderAsync(next, CancellationToken.None);
+            if (scope == next) folder = current;
+        }
+        catch (Exception ex) { Logger.LogWarning("Cannot load report source ({Reason}).", ex.GetType().Name); status = "Report source unavailable."; }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saving) return;
+        saving = true;
+        try
+        {
+            await Reports.SetFolderAsync(scope, folder, CancellationToken.None);
+            status = "Report folder preference saved.";
+        }
+        catch (Exception ex) { Logger.LogWarning("Cannot save report source ({Reason}).", ex.GetType().Name); status = "Use a relative folder under Reports and check database access."; }
+        finally { saving = false; }
+    }
+}

@@ -245,6 +245,7 @@
   "Install.Workbench.Title": "LocalGPT einrichten",
   "Nav.Chat": "Lokaler Chat",
   "Nav.Council": "KI-Council",
+  "Nav.Schedule": "Council-Kalender",
   "Nav.CouncilTeams": "Council-Teams",
   "Nav.Database": "SQLite-Datenbank",
   "Nav.DataManagement": "Datenverwaltung",

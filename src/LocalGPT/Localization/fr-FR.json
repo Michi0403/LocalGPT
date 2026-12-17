@@ -245,6 +245,7 @@
   "Install.Workbench.Title": "LocalGPT configuration",
   "Nav.Chat": "Chat local",
   "Nav.Council": "Conseil IA",
+  "Nav.Schedule": "Calendrier du Conseil",
   "Nav.CouncilTeams": "Conseil Équipes",
   "Nav.Database": "SQLite Base de données",
   "Nav.DataManagement": "Gestion des données",

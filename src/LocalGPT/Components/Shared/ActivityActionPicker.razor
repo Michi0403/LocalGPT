@@ -1,0 +1,94 @@
+@inject IScheduledActivityRunner Runner
+@inject IModelTrainingService Training
+@inject ILogger<ActivityActionPicker> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ActivityActionPicker">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="activityactionpickerContext">
+                <div class="task-fields">
+                    @if (Draft.Kind == ScheduledActivityKind.Training)
+                    {
+                        <label class="span">Prepared job folder <DxTextBox @bind-Text="Draft.TrainingJob" /></label>
+                        <label class="span">Installed checkpoint
+                            <DxComboBox Data="@catalog" TextFieldName="Label" Value="@catalog.FirstOrDefault(c => c.Id == Draft.CheckpointId && c.Revision == Draft.CheckpointRevision)"
+                                ValueChanged="@((Checkpoint item) => SetCheckpoint(item))" />
+                        </label>
+                        @if (catalog.Count == 0) { <p class="span">Install a revisioned checkpoint in Training studio first.</p> }
+                    }
+                    else if (Draft.Kind == ScheduledActivityKind.Api)
+                    {
+                        <label class="span">API function
+                            <DxComboBox Data="@availableFunctions" TextFieldName="Name" Value="@Selected" ValueChanged="@((DxaichatFunctionInfo f) => SetFunction(f))" />
+                        </label>
+                        @if (Selected is { } api)
+                        {
+                            <details class="span"><summary>@api.Purpose</summary>@api.SafetyNotes<pre>@api.ParameterSchemaJson</pre></details>
+                        }
+                    }
+                    else
+                    {
+                        <label class="span">Connected 1-Wire capability
+                            <DxComboBox Data="@peers" TextFieldName="Label" Value="@peers.FirstOrDefault(x => x.PeerId == Draft.PeerId && x.Capability == Draft.CapabilityKey && x.SchemaHash == Draft.SchemaHash)"
+                                ValueChanged="@((ScheduledEndpoint e) => SetEndpoint(e))" />
+                        </label>
+                        @if (peers.Count == 0) { <p class="span">Connect a compatible peer first. Then reopen this editor to load its capabilities.</p> }
+                        @if (Draft.Kind == ScheduledActivityKind.PublisherReport)
+                        { <p class="span">Choose a preceding activity. Its successful result goes to PublisherStudio as a Story document and a PDF. Review both requests in Approvals.</p> }
+                    }
+                    @if (Draft.Kind is ScheduledActivityKind.Organic or ScheduledActivityKind.Api)
+                    {
+                        <label class="span">Arguments (JSON object, no credentials) <DxMemo @bind-Text="Draft.Arguments" Rows="4" /></label>
+                        <p class="span">Actions that need approval will wait for you. Arguments cannot grant permission.</p>
+                    }
+                    @if (failed) { <p role="alert">The catalog could not be loaded.</p> }
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CouncilActivityPlan Draft { get; set; } = default!;
+    private sealed record Checkpoint(string Id, string Revision, string Label);
+    private List<Checkpoint> catalog = [];
+    private List<ScheduledEndpoint> peers = [];
+    private IReadOnlyList<DxaichatFunctionInfo> availableFunctions = [];
+    private DxaichatFunctionInfo? Selected => availableFunctions.FirstOrDefault(x => x.Name == Draft.Function && x.ParameterSchemaSha256 == Draft.SchemaHash);
+    private bool failed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (Draft.Kind == ScheduledActivityKind.Training)
+                catalog = (await Training.GetCatalogAsync()).Where(x => !string.IsNullOrWhiteSpace(x.CheckpointInstallationId) && !string.IsNullOrWhiteSpace(x.CheckpointRevision))
+                    .Select(x => new Checkpoint(x.CheckpointInstallationId!, x.CheckpointRevision!, $"{x.Model} · {x.Provider} · {x.CheckpointRevision}")).ToList();
+            else if (Draft.Kind == ScheduledActivityKind.Api) availableFunctions = Runner.Functions();
+            else peers = Runner.Endpoints().Where(x => Draft.Kind != ScheduledActivityKind.PublisherReport || x.Capability == "publisher.document.create")
+                .Select(x => x with { Label = $"{x.Peer} · {x.Label}" }).ToList();
+        }
+        catch (Exception ex) { failed = true; Logger.LogWarning("Activity catalog unavailable ({Reason}).", ex.GetType().Name); }
+    }
+
+    private void SetCheckpoint(Checkpoint? item)
+    {
+        Draft.CheckpointId = item?.Id ?? "";
+        Draft.CheckpointRevision = item?.Revision ?? "";
+    }
+
+    private void SetFunction(DxaichatFunctionInfo? item)
+    {
+        Draft.Function = item?.Name ?? "";
+        Draft.SchemaHash = item?.ParameterSchemaSha256 ?? "";
+    }
+
+    private void SetEndpoint(ScheduledEndpoint? item)
+    {
+        Draft.PeerId = item?.PeerId ?? "";
+        Draft.CapabilityKey = item?.Capability ?? "";
+        Draft.SchemaHash = item?.SchemaHash ?? "";
+    }
+}

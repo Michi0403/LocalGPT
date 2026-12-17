@@ -6,7 +6,7 @@ $controller = [IO.File]::ReadAllText((Join-Path $app 'Controller/OneWireControll
 $chat = [IO.File]::ReadAllText((Join-Path $app 'Components/Shared/ChatOfficeDownloads.razor'))
 
 $formats = [ordered]@{
-    spreadsheet = 'xlsx'; text = 'docx'; rtf = 'rtf'
+    spreadsheet = 'xlsx'; text = 'docx'; pdf = 'pdf'; rtf = 'rtf'
     html = 'html'; txt = 'txt'; csv = 'csv'
 }
 $schema = ([regex]::Match($request, '(?s)ParameterSchemaJson: """\s*(.*?)\s*"""').Groups[1].Value | ConvertFrom-Json)
@@ -23,7 +23,7 @@ foreach ($kind in $formats.Keys) {
 }
 
 # Previously approved work can still be read and downloaded.
-foreach ($kind in @('xls', 'pdf', 'odt', 'epub', 'doc', 'mht')) { $formats[$kind] = $kind }
+foreach ($kind in @('xls', 'odt', 'epub', 'doc', 'mht')) { $formats[$kind] = $kind }
 foreach ($kind in $formats.Keys) {
     if (-not $resultGuard.Contains('"' + $kind + '"') -or
         $controller -notmatch ('"' + $kind + '" => File\(bytes, "[^"]+", "PublisherStudio\.' + $formats[$kind] + '"\)') -or

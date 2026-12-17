@@ -64,25 +64,6 @@ namespace LocalGPT.Components.Pages
         .Select(session => new LocalGptSelectionOption<string>(session.Name, ProviderOptionLabel(session)))
         .ToList();
 
-    /// <summary>
-    /// Gets the Ollama acceleration options collection maintained or exposed by this chat instance for downstream processing.
-    /// </summary>
-    /// <value>The Ollama acceleration options value exposed by <see cref="Chat"/>.</value>
-    private IReadOnlyList<LocalGptSelectionOption<string>> OllamaAccelerationOptions =>
-    [
-        new(Catalog.OllamaModeAutoGpu, "Auto GPU"),
-        new(Catalog.OllamaModeSafeCpu, "Safe CPU"),
-        new(Catalog.OllamaModeLimitedGpu, "Limited GPU")
-    ];
-
-    /// <summary>Gets the Council hardware-road scheduling policies for the DevExpress selector.</summary>
-    /// <value>The council scheduling options value exposed by <see cref="Chat"/>.</value>
-    private IReadOnlyList<LocalGptSelectionOption<string>> CouncilSchedulingOptions =>
-    [
-        new("host-balanced", "Host-balanced · different AI hosts parallel"),
-        new("road-parallel", "Hardware-road parallel · use configured lanes")
-    ];
-
     /// <summary>Gets persisted hardware-performance presets including the explicit custom state.</summary>
     /// <value>The hardware performance preset options value exposed by <see cref="Chat"/>.</value>
     private IReadOnlyList<LocalGptSelectionOption<string>> HardwarePerformancePresetOptions =>
@@ -370,13 +351,6 @@ namespace LocalGPT.Components.Pages
         ? ActiveCouncilModelTimeoutSeconds
         : Math.Clamp(CouncilModelTimeoutSeconds, 30, 1800);
 
-    /// <summary>
-    /// Gets a compact explanation of the currently selected Council scheduling policy.
-    /// </summary>
-    /// <value>The council scheduling summary value exposed by <see cref="Chat"/>.</value>
-    string CouncilSchedulingSummary => CouncilEditorSchedulingMode == "road-parallel"
-        ? $"Up to {CouncilEditorMaxParallelModels} request(s) per AI host may run concurrently, still constrained by each model road's lane setting; separate hosts also run independently."
-        : "Each AI host stays single-flight while separate machines/providers may run concurrently.";
     /// <summary>
     /// Gets or sets the council max parallel models value that forms part of the chat state consumed or produced by the surrounding workflow.
     /// </summary>

@@ -8,6 +8,25 @@ Protocol profiles are stateless. They detect provider/model families and normali
 
 A Blazor circuit is a presentation adapter, not the lifetime of a Council run. [Reactive lifecycle and process equivalence](reactive-lifecycle-and-process-equivalence.md) records the UI attachment/unsubscription sequence and the boundary with server-owned Council work.
 
+## Scheduled sessions
+
+Open **Council calendar** at `/schedule` or follow the scheduling link in a team or a chat’s MCP settings. **New activity** opens a short form. **Edit details** shows the runtime controls shared with Chat. The single-model view omits Council-only settings. Copying prepared Council settings creates an independent plan. Each occurrence checks the selected provider and model revision again. Checkpoints, API schemas and 1-Wire peers are checked against the live catalogs.
+
+- **Fresh session each time** starts with no prior conversation. Council memory and attached report data are separate settings.
+- **Continue a saved chat** reads that conversation at execution time. A concurrent edit prevents the scheduled answer overwriting the changed chat.
+- **Continue the last successful run in this series** starts a fresh chat on the first run. Subsequent runs use the last saved successful conversation in that series. Check the recipients before enabling this option.
+- **Required answer text** tests for a case-insensitive phrase. A match alone cannot establish that the model created a file or carried out an action. Use file receipts or a separate review step for that.
+
+The database stores each occurrence with a concurrency token. LocalGPT commits a running record and independently reads back its version, time and plan before dispatch. If the check fails, work stops. A missing result after dispatch is an unknown outcome. Inspect outputs and peer history before manually creating another run. Starting LocalGPT after an appointment shows a missed event. Marking it read clears the inbox entry and retains calendar history.
+
+The inbox uses a yellow warning for possible refusals and human review, and a red alert for missed or failed work and uncertain results. Refusal detection uses opening phrases and can miss indirect refusals. Only a completed occurrence unlocks a follow-up. Running, unknown, declined and unverified operations cannot release one. Scheduling a task never confirms a tool request or a generated application launch.
+
+### Example workflows
+
+1. Schedule **Benchmark report** hourly. Enter a relative folder such as `Benchmarks` and choose Excel. Select the planned entry, choose **Add follow-up**, then select **Report from folder** with Excel, Website and Chart image. Check that the input folder matches the parent and save to `Benchmarks/Summary`. Reports contain a checksum manifest. The follow-up verifies the files and includes the exact triggering report. The optional Council review uses the selected models and can receive the report data.
+2. Schedule **GitHub knowledge review** for a public repository and branch. Enter a repository-relative expression such as `^docs/core/whats-new/dotnet-10/overview[.]md$` for `https://github.com/dotnet/docs`. Separate topics with semicolons. Review changed files, labels and the selection digest in the calendar before importing. A Learning team can review the results. A linked **PublisherStudio Story and PDF** activity needs a connected document peer. Review both requests and check that both files return.
+3. For an ongoing website project, select a Council team, enable downloadable artifacts and continue the series. Ask for idempotent hourly news, a joke and an image using one record per time slot. Verify the generated changes before approving a build or launch. Use the connected PublisherStudio browser capability to inspect the running page. A generated answer alone cannot certify the site.
+
 ## Council orchestration
 
 A Council request is decomposed into explicit workflow steps. The runtime owns:

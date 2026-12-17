@@ -356,6 +356,73 @@ namespace LocalGPT.Migrations
                     b.ToTable("ApplicationLogs", (string)null);
                 });
 
+            modelBuilder.Entity("LocalGPT.BusinessObjects.ScheduledReportSource", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Folder")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Scope");
+
+                    b.ToTable("ScheduledReportSources", (string)null);
+                });
+
+            modelBuilder.Entity("LocalGPT.BusinessObjects.ScheduledCouncilActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DueUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EndedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Phase")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PlanJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ReadUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("StartedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Phase", "DueUtc");
+
+                    b.HasIndex("SeriesId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("ScheduledCouncilActivities", (string)null);
+                });
+
             modelBuilder.Entity("LocalGPT.BusinessObjects.CompanionExplanation", b =>
                 {
                     b.Property<string>("Component")

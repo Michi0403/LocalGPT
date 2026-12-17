@@ -44,7 +44,7 @@ namespace LocalGPT.Services
             var extractRoot = Path.Combine(result.CacheRoot, "source");
             Directory.CreateDirectory(extractRoot);
 
-            var branches = new[] { branch, "main", "master" }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var branches = request.WatchRepositoryPaths ? new[] { branch } : new[] { branch, "main", "master" }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             HttpResponseMessage? response = null;
             string resolvedBranch = branch;
             foreach (var candidate in branches)
@@ -66,7 +66,7 @@ namespace LocalGPT.Services
             }
             result.ResolvedRevision = resolvedBranch;
             ExtractZipSafely(zipPath, extractRoot);
-            BuildFileResultList(extractRoot, sourceUri, result, includeRegex, maxFiles);
+            BuildFileResultList(extractRoot, sourceUri, result, includeRegex, maxFiles, request.WatchRepositoryPaths, cancellationToken);
     
     }
     catch (Exception __serviceMethodException)

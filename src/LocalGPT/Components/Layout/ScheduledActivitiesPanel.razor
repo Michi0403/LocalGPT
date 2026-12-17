@@ -1,0 +1,80 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@implements IDisposable
+@inject ICouncilActivityScheduler Schedule
+@inject ISupervisedTaskRunner Tasks
+@inject ILogger<ScheduledActivitiesPanel> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ScheduledActivitiesPanel">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="scheduledactivitiespanelContext">
+                <DxButton CssClass="scheduled-activities-launcher" Click="@(() => open = !open)" title="Scheduled Council activities">
+                    <span>Scheduled activities · @entries.Count</span>
+                    @if (Schedule.StorageUnavailable || entries.Any(x => x.Error))
+                    { <b class="schedule-alert" aria-label="Needs attention">!</b> }
+                    @if (entries.Any(x => x.Caution))
+                    { <b class="schedule-alert caution" aria-label="Review needed">!</b> }
+                </DxButton>
+                @if (open)
+                {
+                    <DxPopup @bind-Visible="open" HeaderText="Scheduled Council activities" Width="min(94vw, 42rem)" MaxHeight="90dvh" Scrollable="true">
+                        <BodyContentTemplate Context="scheduledPopup">
+                            <a href="/schedule">Open calendar and plan a meeting</a>
+                            @if (Schedule.StorageUnavailable) { <p role="alert">Scheduling paused. LocalGPT cannot verify the database.</p> }
+                            <p role="status">@notice</p>
+                            <ActivityAgenda Items="@entries" Inbox="true" />
+                        </BodyContentTemplate>
+                    </DxPopup>
+                }
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    private bool open;
+    private IReadOnlyList<ActivityEntry> entries = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private string notice = "";
+    private int refreshVersion;
+    protected override async Task OnInitializedAsync()
+    {
+        Schedule.Changed += OnChange;
+        await RefreshAsync();
+    }
+
+    private void OnChange()
+    {
+        if (!lifetime.IsCancellationRequested)
+            Tasks.Run(nameof(ScheduledActivitiesPanel), nameof(RefreshAsync), _ => InvokeAsync(RefreshAsync), lifetime.Token);
+    }
+
+    private async Task RefreshAsync()
+    {
+        var revision = ++refreshVersion;
+        try
+        {
+            var next = await Schedule.ListAsync(true, lifetime.Token);
+            if (revision != refreshVersion || lifetime.IsCancellationRequested) return;
+            entries = next;
+
+            StateHasChanged();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Calendar unavailable ({Reason}).", ex.GetType().Name);
+            notice = "Schedule unavailable. Check storage before changing any plans.";
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        Schedule.Changed -= OnChange;
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

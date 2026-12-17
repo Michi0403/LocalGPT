@@ -1,0 +1,187 @@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@page "/schedule"
+@attribute [LocalGptUiLayoutSurface("page", "Council calendar", "/schedule", CanHide = false)]
+@implements IDisposable
+@inject ICouncilActivityScheduler Schedule
+@inject LocalGPT.Services.Council.ScheduledReports Reports
+@inject McpAccessService Access
+@inject LocalGptCatalogService Catalog
+@inject ISupervisedTaskRunner Tasks
+@inject ILogger<CouncilSchedule> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner CouncilSchedule">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="councilscheduleContext">
+                <PageTitle>Council calendar</PageTitle>
+                <LocalGptFormLayoutSurface OwnerType="@typeof(CouncilSchedule)" SectionName="page" CanHide="false">
+                <main class="activity-page localgpt-surface">
+                    <header>
+                        <div>
+                            <h1>Council calendar</h1>
+                            <p>Local time · @TimeZoneInfo.Local.DisplayName</p>
+                        </div>
+                        <DxButton Text="New activity" RenderStyle="ButtonRenderStyle.Primary" Click="@(() => New(null, false))" />
+                        <DxButton Text="Refresh" RenderStyle="ButtonRenderStyle.Secondary" Click="RefreshAsync" />
+                    </header>
+                    @if (Schedule.StorageUnavailable) { <p class="alert alert-danger" role="alert">! Scheduling paused. Database access could not be verified. Check available disk space and permissions before taking further action.</p> }
+                    @if (notice.Length > 0) { <p role="status" class="alert alert-info">@notice</p> }
+                    <div class="activity-grid">
+                        <div>
+                        @if (draft != null)
+                        {
+                            <ActivityPlanEditor @key="draft" Draft="@draft" Editing="@(editing != null)" Entries="@entries" OnSubmit="SaveAsync" OnClose="CloseEditor" />
+                        }
+                        else
+                        {
+                            @if (Selected is { } choice)
+                            {
+                                <ActivityResult @key="choice.Item.Version" Entry="@choice" OnRepeat="@(() => New(choice, false))"
+                                    OnEdit="@(() => New(choice, true))" OnFollow="@(() => Follow(choice))"
+                                    OnDismiss="CloseResult" OnRefresh="RefreshAsync" />
+                            }
+                            <ActivityCalendarView Entries="@entries" FocusDate="@(Selected?.Item.DueUtc.ToLocalTime() ?? default)" OnSelected="Choose" />
+                            <p class="hint">Only the next occurrence is queued. Missed starts are never replayed. Review uncertain outcomes before creating another run.</p>
+                        }
+                        </div>
+                        <ActivityAgenda Items="@entries" Current="@selectedId" Select="Choose" />
+                    </div>
+                </main>
+                </LocalGptFormLayoutSurface>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "eventId")] public Guid? Requested { get; set; }
+    [SupplyParameterFromQuery(Name = "team")] public string? RequestedTeam { get; set; }
+    [SupplyParameterFromQuery(Name = "conversation")] public Guid? RequestedChat { get; set; }
+    [SupplyParameterFromQuery(Name = "solo")] public bool Solo { get; set; }
+    private Guid? selectedId;
+    private ActivityEntry? Selected => entries.FirstOrDefault(e => e.Item.Id == selectedId);
+    private ActivityEntry? editing;
+    private CouncilActivityPlan? draft;
+    private bool queryApplied;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (queryApplied) return;
+        queryApplied = true;
+        selectedId = Requested;
+        if (RequestedTeam != null || RequestedChat != null || Solo)
+        {
+            New(null, false);
+            draft!.Kind = Solo ? ScheduledActivityKind.SoloChat : ScheduledActivityKind.Council;
+            draft.TeamKey = string.IsNullOrWhiteSpace(RequestedTeam) ? "general" : RequestedTeam;
+            draft.SettingsSource = RequestedChat;
+            var target = draft;
+            try
+            {
+                var scope = Reports.SourceScope(RequestedChat, !Solo, draft.TeamKey);
+                target.InputFolder = await Reports.FolderAsync(scope, lifetime.Token);
+                if (RequestedChat.HasValue)
+                    target.Servers = await Access.ReadChatAsync(RequestedChat, Solo ? "" : McpAccessService.CouncilChat, lifetime.Token);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning("Cannot prefill schedule ({Reason}).", ex.GetType().Name);
+                notice = "Could not load default report or tool settings. Check the selection before scheduling.";
+            }
+        }
+    }
+
+    private void CloseEditor() { draft = null; editing = null; }
+    private void CloseResult() => selectedId = null;
+    private void Choose(Guid id) { if (draft == null) selectedId = id; }
+
+    private void New(ActivityEntry? from, bool edit)
+    {
+        try
+        {
+            notice = "";
+            editing = edit ? from : null;
+            draft = from == null ? new()
+            {
+                MaxContextTokens = Catalog.DefaultCouncilContextTokens, MaxOutputTokens = Catalog.DefaultCouncilOutputTokens
+            } : System.Text.Json.JsonSerializer.Deserialize<CouncilActivityPlan>(from.Item.PlanJson);
+            if (!edit && draft != null)
+            {
+                draft.Context = ScheduledChatContext.Fresh;
+                draft.ConversationId = null;
+                draft.Start = DateTime.Now.AddMinutes(10);
+                draft.Zone = TimeZoneInfo.Local.Id;
+                draft.Until = null;
+                draft.AfterSeries = null;
+                draft.TriggerId = null;
+                draft.Repeat = ActivityRepeat.Once;
+            }
+        }
+        catch (Exception ex) { Logger.LogWarning("Cannot copy activity ({Reason}).", ex.GetType().Name); notice = "This plan could not be copied."; }
+    }
+
+    private void Follow(ActivityEntry from)
+    {
+        New(null, false);
+        draft!.AfterSeries = from.Item.SeriesId;
+        draft.InputFolder = from.Plan.OutputFolder;
+        if (draft.InputFolder.Length > 0)
+        {
+            draft.Kind = ScheduledActivityKind.FolderReport;
+            draft.OutputFolder = draft.InputFolder + "/Summary";
+        }
+    }
+
+    private async Task SaveAsync(CouncilActivityPlan plan)
+    {
+        selectedId = await Schedule.ScheduleAsync(plan, editing?.Item.Id, editing?.Item.Version, lifetime.Token);
+        CloseEditor();
+        notice = "Activity scheduled. Select it in the calendar to see its status and results.";
+        await RefreshAsync();
+    }
+
+    private IReadOnlyList<ActivityEntry> entries = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private string notice = "";
+    private int refreshVersion;
+    protected override async Task OnInitializedAsync()
+    {
+        Schedule.Changed += OnChange;
+        await RefreshAsync();
+    }
+
+    private void OnChange()
+    {
+        if (!lifetime.IsCancellationRequested)
+            Tasks.Run(nameof(CouncilSchedule), nameof(RefreshAsync), _ => InvokeAsync(RefreshAsync), lifetime.Token);
+    }
+
+    private async Task RefreshAsync()
+    {
+        var revision = ++refreshVersion;
+        try
+        {
+            var next = await Schedule.ListAsync(false, lifetime.Token);
+            if (revision != refreshVersion || lifetime.IsCancellationRequested) return;
+            entries = next;
+
+            StateHasChanged();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Calendar unavailable ({Reason}).", ex.GetType().Name);
+            notice = "Schedule unavailable. Check storage before changing any plans.";
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        Schedule.Changed -= OnChange;
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

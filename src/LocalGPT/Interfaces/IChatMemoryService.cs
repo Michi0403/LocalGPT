@@ -38,6 +38,10 @@ namespace LocalGPT.Interfaces
         /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
         /// <returns>The GUID produced by the operation.</returns>
         Task<Guid?> SaveConversationAsync(string providerName, IReadOnlyList<BlazorChatMessage> messages, Guid? conversationId = null, CancellationToken cancellationToken = default);
+
+        /// <summary>Append a prepared continuation only if its source was not deleted or changed during inference.</summary>
+        Task<Guid?> SaveContinuationAsync(string providerName, IReadOnlyList<BlazorChatMessage> messages, ChatMemoryConversationSnapshot source, CancellationToken cancellationToken)
+            => throw new NotSupportedException("This chat store does not support verified continuation.");
         /// <summary>
         /// Retrieves message feedback as part of the chat memory service workflow, applying the service's runtime policy, state management, and diagnostics as required.
         /// </summary>

@@ -255,6 +255,14 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IInitialDataCatalog, InitialDataCatalog>();
                 builder.Services.AddSingleton<IDatabaseInitializationService, DatabaseInitializationService>();
                 builder.Services.AddHostedService<DatabaseInitializationHostedService>();
+                builder.Services.AddSingleton<LocalGPT.Services.Council.ActivityCalendar>();
+                builder.Services.AddScoped<LocalGPT.Services.Council.ScheduledReports>();
+                builder.Services.AddScoped<IScheduledActivityRunner, LocalGPT.Services.Council.ScheduledActivityRunner>();
+                builder.Services.AddSingleton<LocalGPT.Services.Council.ScheduledAnswerReview>();
+                builder.Services.AddSingleton<LocalGPT.Services.Council.ScheduledDeliveryCheck>();
+                builder.Services.AddSingleton<LocalGPT.Services.Council.CouncilActivityScheduler>();
+                builder.Services.AddSingleton<ICouncilActivityScheduler>(provider => provider.GetRequiredService<LocalGPT.Services.Council.CouncilActivityScheduler>());
+                builder.Services.AddHostedService(provider => provider.GetRequiredService<LocalGPT.Services.Council.CouncilActivityScheduler>());
                 builder.Services.AddSingleton<TrainingAttemptMonitor>();
                 builder.Services.AddSingleton<IDxAiFunctionJsonService, DxAiFunctionJsonService>();
                 builder.Services.AddScoped<IDxAiFunctionCallRecoveryService, DxAiFunctionCallRecoveryService>();

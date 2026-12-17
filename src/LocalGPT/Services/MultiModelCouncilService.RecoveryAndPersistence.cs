@@ -711,6 +711,9 @@ namespace LocalGPT.Services
                         new List<AIChatUploadFileInfo>()));
                 }
 
+                if (request.ExpectedContinuationUpdatedUtc.HasValue && continuedConversation != null)
+                    return await chatMemory.SaveContinuationAsync($"AI Council - {string.Join(" + ", result.ModelNames)}",
+                        messages, continuedConversation, cancellationToken).ConfigureAwait(false);
                 return await chatMemory.SaveConversationAsync(
                     $"AI Council - {string.Join(" + ", result.ModelNames)}",
                     messages,

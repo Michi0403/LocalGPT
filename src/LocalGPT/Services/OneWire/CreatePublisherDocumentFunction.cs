@@ -38,7 +38,7 @@ public sealed class CreatePublisherDocumentFunction(
         Name: "publisher.document.create.request",
         Method: "POST",
         Route: "/api/onewire/peers/connected/documents/create",
-        Purpose: "Creates an approved PublisherStudio document and returns a download in Chat. For XLSX prefer kind spreadsheet and a workbook object with sheetName and typed rows when the receiver supports it. Legacy spreadsheet and csv requests accept CSV content; for documents send plain text with kind text (DOCX), rtf, html or txt. Omit sessionId when there is one editor. If the peer reports multiple editors, call publisher.sessions.list. Read the result through organic.plugin.work.read and use its downloadUrl.",
+        Purpose: "Creates an approved PublisherStudio document and returns a download in Chat. For XLSX prefer kind spreadsheet and a workbook object with sheetName and typed rows when the receiver supports it. Legacy spreadsheet and csv requests accept CSV content; for documents send plain text with kind text (DOCX), pdf, rtf, html or txt. Omit sessionId when there is one editor. If the peer reports multiple editors, call publisher.sessions.list. Read the result through organic.plugin.work.read and use its downloadUrl.",
         Parameters: "kind, title, content or workbook, presentation, page, sessionId, peerId, workOrderKey",
         SafetyNotes: "Requires fresh LocalGPT approval and a fresh PublisherStudio approval for every request. Content is validated by PublisherStudio before anything is inserted; the insertion is undoable.",
         IsReadOnly: false,
@@ -48,7 +48,7 @@ public sealed class CreatePublisherDocumentFunction(
         SupportsAutomaticInvocation: false,
         Source: "OneWire",
         ParameterSchemaJson: """
-        {"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["spreadsheet","text","rtf","html","txt","csv"]},"title":{"type":"string","maxLength":120},"content":{"type":"string","description":"CSV or plain text for legacy requests. Omit for a typed workbook."},"workbook":{"type":"object","required":["sheetName","rows"],"properties":{"sheetName":{"type":"string","minLength":1,"maxLength":31},"rows":{"type":"array","minItems":1,"items":{"type":"array"}}},"additionalProperties":false,"description":"Typed workbook rows use text, finite numbers, booleans, null and same-sheet SUM ranges such as an object with sum B2:B3."},"presentation":{"type":"string","enum":["visible","silent"]},"page":{"type":"integer","minimum":1},"sessionId":{"type":"string","description":"Only when several PublisherStudio editors are open; take it from publisher.sessions.list."},"peerId":{"type":"string"},"workOrderKey":{"type":"string"}},"additionalProperties":false}
+        {"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["spreadsheet","text","pdf","rtf","html","txt","csv"]},"title":{"type":"string","maxLength":120},"content":{"type":"string","description":"CSV or plain text for legacy requests. Omit for a typed workbook."},"workbook":{"type":"object","required":["sheetName","rows"],"properties":{"sheetName":{"type":"string","minLength":1,"maxLength":31},"rows":{"type":"array","minItems":1,"items":{"type":"array"}}},"additionalProperties":false,"description":"Typed workbook rows use text, finite numbers, booleans, null and same-sheet SUM ranges such as an object with sum B2:B3."},"presentation":{"type":"string","enum":["visible","silent"]},"page":{"type":"integer","minimum":1},"sessionId":{"type":"string","description":"Only when several PublisherStudio editors are open; take it from publisher.sessions.list."},"peerId":{"type":"string"},"workOrderKey":{"type":"string"}},"additionalProperties":false}
         """,
         IsCoordinationOnly: true,
         SupportsDeferredApprovalRequest: true,
@@ -68,8 +68,8 @@ public sealed class CreatePublisherDocumentFunction(
                 return organicSupport.Invalid("Parameters must be a JSON object.");
             var kind = organicSupport.GetString(request.Parameters, "kind").Trim().ToLowerInvariant();
             var content = organicSupport.GetString(request.Parameters, "content");
-            if (kind is not ("spreadsheet" or "text" or "rtf" or "html" or "txt" or "csv"))
-                return organicSupport.Invalid("kind must be 'spreadsheet', 'text' (Word), 'rtf', 'html', 'txt', or 'csv'.");
+            if (kind is not ("spreadsheet" or "text" or "pdf" or "rtf" or "html" or "txt" or "csv"))
+                return organicSupport.Invalid("kind must be 'spreadsheet', 'text' (Word), 'pdf', 'rtf', 'html', 'txt', or 'csv'.");
             var hasWorkbook = workbookPolicy.TryGetWorkbook(request.Parameters, out var workbook);
             if (request.Parameters.TryGetProperty("workbook", out _) && (!hasWorkbook || kind != "spreadsheet" || !string.IsNullOrEmpty(content)))
                 return organicSupport.Invalid("A typed workbook requires kind spreadsheet and a workbook object. Omit content.");

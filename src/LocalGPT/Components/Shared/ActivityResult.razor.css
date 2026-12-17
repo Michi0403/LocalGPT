@@ -1,0 +1,9 @@
+.calendar-result{padding:1rem;border:1px solid var(--bs-border-color);border-radius:1rem;margin-bottom:.75rem;overflow-wrap:anywhere;display:grid;gap:.45rem;background:color-mix(in srgb,var(--bs-body-bg) 83%,transparent)}
+.calendar-result header,.actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;justify-content:space-between}
+.calendar-result h2{font-size:1.28rem;margin:0}
+.calendar-result img{max-width:100%;border-radius:.7rem;max-height:46vh}
+.calendar-result p{margin:0}
+.attention{color:var(--bs-danger-text-emphasis);font-weight:620}
+.attention b{display:inline-grid;place-items:center;background:#bd1535;color:white;border-radius:50%;width:1.5rem;height:1.5rem}
+.report-text{white-space:pre-wrap;max-height:20rem;overflow:auto;line-height:1.55}
+.attention.caution{color:var(--bs-warning-text-emphasis)}.attention.caution b{background:#ffcf47;color:#302200}

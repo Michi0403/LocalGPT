@@ -12,7 +12,7 @@
     text-wrap: balance;
 }
 
-.localgpt-assistant-rail ::deep :is(.human-inbox-launcher, .council-spooler-launcher, .council-source-progress-launcher, .global-ascii-terminal-launcher) {
+.localgpt-assistant-rail ::deep :is(.human-inbox-launcher, .council-spooler-launcher, .council-source-progress-launcher, .global-ascii-terminal-launcher, .scheduled-activities-launcher) {
     border-radius: var(--localgpt-action-radius);
     padding: .42rem .82rem;
     font-family: var(--localgpt-display-font);
@@ -212,6 +212,7 @@
 .localgpt-assistant-rail ::deep .human-inbox-launcher,
 .localgpt-assistant-rail ::deep .council-spooler-launcher,
 .localgpt-assistant-rail ::deep .council-source-progress-launcher,
+.localgpt-assistant-rail ::deep .scheduled-activities-launcher,
 .localgpt-assistant-rail ::deep .global-ascii-terminal-launcher {
     position: static !important;
     inset: auto !important;
@@ -243,7 +244,7 @@
         align-items: stretch;
     }
 
-    .localgpt-assistant-rail ::deep :is(.human-inbox-launcher, .council-spooler-launcher, .council-source-progress-launcher, .global-ascii-terminal-launcher) {
+    .localgpt-assistant-rail ::deep :is(.human-inbox-launcher, .council-spooler-launcher, .council-source-progress-launcher, .global-ascii-terminal-launcher, .scheduled-activities-launcher) {
         padding-inline: .4rem;
         white-space: normal;
     }

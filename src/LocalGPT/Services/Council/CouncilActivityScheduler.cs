@@ -1,0 +1,414 @@
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace LocalGPT.Services.Council;
+
+/// <summary>Claims one occurrence at a time. A restart never repeats a dispatched model or peer call.</summary>
+public sealed class CouncilActivityScheduler(
+    IDbContextFactory<LocalGptMemoryDbContext> database, IDatabaseInitializationService initialization,
+    IServiceScopeFactory scopes, ActivityCalendar calendar, ScheduledDeliveryCheck deliveries, ScheduledAnswerReview answers, ILogger<CouncilActivityScheduler> logger)
+    : BackgroundService, ICouncilActivityScheduler
+{
+    private readonly JsonSerializerOptions json = new() { RespectNullableAnnotations = true, AllowDuplicateProperties = false };
+    private readonly SemaphoreSlim wake = new(0, 1);
+    private readonly SemaphoreSlim dispatch = new(1, 1);
+    private readonly object sync = new();
+    private DateTime openedUtc = DateTime.UtcNow;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> uncertain = new();
+    private Guid executing;
+    private CancellationTokenSource? active;
+    public event Action? Changed;
+
+    private void Publish()
+    {
+        lock (sync) { if (wake.CurrentCount == 0) wake.Release(); }
+        foreach (var subscriber in Changed?.GetInvocationList() ?? [])
+        {
+            try { ((Action)subscriber)(); }
+            catch (Exception ex) { logger.LogWarning("Schedule view unavailable ({Reason}).", ex.GetType().Name); }
+        }
+    }
+
+    private ActivityEntry Read(ScheduledCouncilActivity item)
+    {
+        item.DueUtc = DateTime.SpecifyKind(item.DueUtc, DateTimeKind.Utc);
+        return new(item, JsonSerializer.Deserialize<CouncilActivityPlan>(item.PlanJson, json) ?? throw new InvalidDataException(),
+            item.ResultJson.Length == 0 ? null : JsonSerializer.Deserialize<ScheduledOutcome>(item.ResultJson, json));
+    }
+
+    public async Task<IReadOnlyList<ActivityEntry>> ListAsync(bool unreadOnly, CancellationToken token)
+    {
+        await initialization.InitializeAsync(token);
+        await using var db = await database.CreateDbContextAsync(token);
+        var rows = await db.ScheduledCouncilActivities.AsNoTracking()
+            .Where(x => !unreadOnly || x.ReadUtc == null).OrderBy(x => x.DueUtc).ThenBy(x => x.Id).ToListAsync(token);
+        var list = new List<ActivityEntry>();
+        foreach (var row in rows)
+        {
+            try
+            {
+                var entry = Read(row);
+                // Offer the same warning on older receipts without rewriting their history.
+                if (row.Phase == ActivityPhase.Completed && entry.Plan.Kind is ScheduledActivityKind.SoloChat or ScheduledActivityKind.Council &&
+                    entry.Result is { } result && answers.Assess(entry.Plan, result) is { Warning: not null } reviewed)
+                {
+                    row.Phase = ActivityPhase.Warning;
+                    entry = entry with { Result = reviewed };
+                }
+                list.Add(entry);
+            }
+            catch (JsonException)
+            {
+                list.Add(new(row, new() { Title = row.Title }, new("This plan could not be read. Cancel it and create a fresh plan.", Failed: true)));
+            }
+        }
+        return list;
+    }
+
+    private ScheduledCouncilActivity New(CouncilActivityPlan p, DateTime due, Guid series, int position) => new()
+    {
+        Id = Guid.NewGuid(), SeriesId = series, Position = position, PlanJson = JsonSerializer.Serialize(p, json),
+        DueUtc = due, Title = p.Title.Trim(), Version = Guid.NewGuid(),
+        Phase = p.AfterSeries.HasValue && !p.TriggerId.HasValue ? ActivityPhase.Waiting : ActivityPhase.Planned
+    };
+
+    public async Task<Guid> ScheduleAsync(CouncilActivityPlan plan, Guid? replacing, Guid? expectedVersion, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var p = JsonSerializer.Deserialize<CouncilActivityPlan>(JsonSerializer.Serialize(plan, json), json)!;
+        p.TriggerId = null;
+        p.Start = DateTime.SpecifyKind(p.Start, DateTimeKind.Unspecified);
+        if (string.IsNullOrWhiteSpace(p.Title) || p.Title.Length > 160 || !Enum.IsDefined(p.Repeat) || !Enum.IsDefined(p.Kind)
+            || p.Interval <= 0 || p.DurationMinutes <= 0 || p.Until < p.Start || p.Repeat == ActivityRepeat.Weekdays && p.Interval != 1)
+            throw new InvalidOperationException("Check the title, repeat interval, duration and end date.");
+        if (p.Repeat == ActivityRepeat.Weekdays && p.Start.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            throw new InvalidOperationException("Choose a weekday for the first meeting.");
+        var due = calendar.ToUtc(p.Start, p.Zone);
+        await initialization.InitializeAsync(token);
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IScheduledActivityRunner>().ValidateAsync(p, token);
+        await using var db = await database.CreateDbContextAsync(token);
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        var series = Guid.NewGuid();
+        var position = 0;
+        ScheduledCouncilActivity? old = null;
+        if (replacing.HasValue)
+        {
+            old = await db.ScheduledCouncilActivities.SingleAsync(x => x.Id == replacing, token);
+            if (old.Version != expectedVersion || old.Phase is not (ActivityPhase.Planned or ActivityPhase.Waiting))
+                throw new InvalidOperationException("This event changed. Refresh the calendar before editing.");
+            series = old.SeriesId;
+            position = old.Position;
+        }
+        if (p.AfterSeries is { } parent)
+        {
+            var pending = await db.ScheduledCouncilActivities.AsNoTracking()
+                .Where(x => x.SeriesId == parent && (x.Phase == ActivityPhase.Planned || x.Phase == ActivityPhase.Running ||
+                        x.Phase == ActivityPhase.Waiting || x.Phase == ActivityPhase.Review)).OrderBy(x => x.Position).FirstOrDefaultAsync(token);
+            if (pending == null || p.Repeat != ActivityRepeat.Once)
+                throw new InvalidOperationException("Select an active predecessor. Follow-ups inherit its cadence.");
+            due = pending.DueUtc;
+            var seen = new HashSet<Guid> { series };
+            while (pending != null)
+            {
+                if (!seen.Add(pending.SeriesId)) throw new InvalidOperationException("Choose a dependency without a loop.");
+                var next = Read(pending).Plan.AfterSeries;
+                pending = next == null ? null : await db.ScheduledCouncilActivities.AsNoTracking()
+                    .Where(x => x.SeriesId == next).OrderByDescending(x => x.Position).FirstOrDefaultAsync(token);
+            }
+        }
+        else if (due < DateTime.UtcNow.AddMinutes(-1))
+            throw new InvalidOperationException("Choose a future start or use Run now.");
+        var row = New(p, due, series, position);
+        if (old == null) db.Add(row);
+        else
+        {
+            row.Id = old.Id;
+            db.Entry(old).CurrentValues.SetValues(row);
+        }
+        await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
+        Publish();
+        return row.Id;
+    }
+
+    public async Task MarkReadAsync(Guid id, CancellationToken token)
+    {
+        await using var db = await database.CreateDbContextAsync(token);
+        var row = await db.ScheduledCouncilActivities.SingleAsync(x => x.Id == id, token);
+        if (row.EndedUtc == null || row.Phase == ActivityPhase.Review) return;
+        row.ReadUtc = DateTime.UtcNow;
+        row.Version = Guid.NewGuid();
+        await db.SaveChangesAsync(token);
+        Publish();
+    }
+
+    public async Task CancelAsync(Guid id, Guid version, CancellationToken token)
+    {
+        await using var db = await database.CreateDbContextAsync(token);
+        var row = await db.ScheduledCouncilActivities.SingleAsync(x => x.Id == id, token);
+        if (version != row.Version) throw new InvalidOperationException("The schedule changed. Refresh and retry.");
+        if (row.Phase == ActivityPhase.Running)
+        {
+            lock (sync) { if (executing == id) active?.Cancel(); }
+            return;
+        }
+        if (row.Phase is not (ActivityPhase.Planned or ActivityPhase.Waiting or ActivityPhase.Review)) return;
+        Finish(row, ActivityPhase.Cancelled, new("Cancelled in the calendar. No further runs of this plan are scheduled."));
+        await db.SaveChangesAsync(token);
+        Publish();
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await Task.Yield();
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { await CheckDueAsync(stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex)
+            {
+                logger.LogWarning("Scheduler storage unavailable. No action will be replayed ({Reason}).", ex.GetType().Name);
+            }
+            await wake.WaitAsync(TimeSpan.FromSeconds(15), stoppingToken);
+        }
+    }
+
+    private bool recovered;
+    public bool StorageUnavailable { get; private set; }
+
+    internal async Task CheckDueAsync(CancellationToken token)
+    {
+        await dispatch.WaitAsync(token);
+        try
+        {
+            await initialization.InitializeAsync(token);
+            if (!recovered || StorageUnavailable || !uncertain.IsEmpty)
+            {
+                await RecoverAsync(token);
+                if (StorageUnavailable)
+                {
+                    openedUtc = DateTime.UtcNow;
+                    StorageUnavailable = false;
+                    Publish();
+                }
+            }
+            await DispatchAsync(null, null, null, token);
+            await CheckDeliveriesAsync(token);
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            if (!StorageUnavailable)
+            {
+                StorageUnavailable = true;
+                Publish();
+            }
+            throw;
+        }
+        finally { dispatch.Release(); }
+    }
+
+    private async Task RecoverAsync(CancellationToken token)
+    {
+        await using var db = await database.CreateDbContextAsync(token);
+        var ids = uncertain.Keys.ToArray();
+        var rows = await db.ScheduledCouncilActivities
+            .Where(x => x.Phase == ActivityPhase.Running ||
+                        x.Phase == ActivityPhase.Planned && ids.Contains(x.Id))
+            .ToListAsync(token);
+        var changed = false;
+        foreach (var row in rows.Where(x => !recovered || uncertain.ContainsKey(x.Id)))
+        {
+            changed = true;
+            Finish(row, ActivityPhase.Interrupted, new(
+                "Outcome unknown. LocalGPT stopped or could not verify storage. Check existing outputs before starting another run.", Run: row.Id));
+        }
+        await db.SaveChangesAsync(token);
+        uncertain.Clear();
+        recovered = true;
+        if (changed) Publish();
+    }
+
+    public async Task ApproveImportAsync(Guid id, Guid version, string selectionHash, CancellationToken token)
+    {
+        if (StorageUnavailable) throw new InvalidOperationException("Storage is unavailable.");
+        if (!await dispatch.WaitAsync(0, token)) throw new InvalidOperationException("A scheduled job is running. Please review again when it finishes.");
+        try { await DispatchAsync(id, version, selectionHash, token); }
+        finally { dispatch.Release(); }
+    }
+
+    private void Finish(ScheduledCouncilActivity row, ActivityPhase phase, ScheduledOutcome result)
+    {
+        row.Version = Guid.NewGuid();
+        row.EndedUtc = DateTime.UtcNow;
+        row.Phase = phase;
+        row.ReadUtc = null;
+        row.ResultJson = JsonSerializer.Serialize(result, json);
+    }
+
+    private async Task ClaimAndVerifyAsync(LocalGptMemoryDbContext db, ScheduledCouncilActivity row, DateTime now, CancellationToken token)
+    {
+        // A connection or a rolled-back probe is insufficient. Commit the actual
+        // occurrence before starting work and independently read its exact version.
+        row.Phase = ActivityPhase.Running;
+        row.StartedUtc = now;
+        row.EndedUtc = null;
+        row.Version = Guid.NewGuid();
+        if (!uncertain.TryAdd(row.Id, 0)) throw new InvalidOperationException("Unresolved schedule claim.");
+        if (await db.SaveChangesAsync(token) != 1) throw new InvalidOperationException("Schedule claim was not saved.");
+        await using var witness = await database.CreateDbContextAsync(token);
+        var claim = await witness.ScheduledCouncilActivities.AsNoTracking().SingleAsync(x => x.Id == row.Id, token);
+        if (claim.Version != row.Version || claim.Phase != ActivityPhase.Running || claim.DueUtc != row.DueUtc ||
+            claim.PlanJson != row.PlanJson || claim.StartedUtc != row.StartedUtc || claim.SeriesId != row.SeriesId)
+            throw new InvalidOperationException("The schedule claim could not be verified.");
+        Publish();
+    }
+
+    private async Task DispatchAsync(Guid? approvalId, Guid? version, string? hash, CancellationToken token)
+    {
+        await using var db = await database.CreateDbContextAsync(token);
+        var now = DateTime.UtcNow;
+        var row = approvalId == null
+            ? await db.ScheduledCouncilActivities.Where(x => x.Phase == ActivityPhase.Planned && x.DueUtc <= now)
+                .OrderBy(x => x.DueUtc).ThenBy(x => x.Id).FirstOrDefaultAsync(token)
+            : await db.ScheduledCouncilActivities.SingleAsync(x => x.Id == approvalId, token);
+        if (row == null) return;
+        ActivityEntry entry;
+        try { entry = Read(row); }
+        catch (JsonException)
+        {
+            Finish(row, ActivityPhase.Failed, new("The stored settings cannot be read. Create a fresh plan.", Failed: true));
+            await db.SaveChangesAsync(token);
+            Publish();
+            return;
+        }
+        var plan = entry.Plan;
+        if (approvalId != null && (row.Version != version || row.Phase != ActivityPhase.Review || plan.Kind != ScheduledActivityKind.KnowledgeSync
+            || string.IsNullOrEmpty(hash) || entry.Result?.ReviewHash != hash))
+            throw new InvalidOperationException("This review is no longer current. Reopen the event.");
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        lock (sync) { executing = row.Id; active = cancel; }
+        try
+        {
+            var missed = approvalId == null && row.DueUtc < openedUtc;
+            if (!missed)
+                await ClaimAndVerifyAsync(db, row, now, token);
+
+            ScheduledOutcome result;
+            ActivityPhase end;
+            try
+            {
+                if (missed)
+                {
+                    result = new("LocalGPT or its storage was unavailable at the scheduled time. Run now, reschedule or dismiss.");
+                    end = ActivityPhase.Missed;
+                }
+                else
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    var runner = scope.ServiceProvider.GetRequiredService<IScheduledActivityRunner>();
+                    cancel.Token.ThrowIfCancellationRequested();
+                    result = approvalId == null ? await runner.RunAsync(row.Id, plan, cancel.Token)
+                        : await runner.ImportReviewedAsync(row.Id, plan, hash!, cancel.Token);
+                    end = result.Failed ? ActivityPhase.Failed : result.NeedsReview ? ActivityPhase.Review :
+                        result.Warning != null ? ActivityPhase.Warning : ActivityPhase.Completed;
+                }
+
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                end = token.IsCancellationRequested ? ActivityPhase.Interrupted : ActivityPhase.Cancelled;
+                result = new("Execution stopped. Check prior outputs before starting another run.", Run: row.Id);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("Scheduled activity {Id} stopped ({Reason}).", row.Id, ex.GetType().Name);
+                end = ActivityPhase.Failed;
+                result = new(ex is ActivityUnavailableException ? ex.Message :
+                    "The activity could not finish. Check the source, provider and permissions before retrying.", Run: row.Id, Failed: true);
+            }
+
+            await StoreAsync(db, row, plan, end, result);
+            uncertain.TryRemove(row.Id, out _);
+            Publish();
+        }
+        finally { lock (sync) { active = null; executing = Guid.Empty; } }
+    }
+    private async Task StoreAsync(LocalGptMemoryDbContext db, ScheduledCouncilActivity row, CouncilActivityPlan plan,
+        ActivityPhase end, ScheduledOutcome result)
+    {
+        Finish(row, end, result);
+        var missed = end == ActivityPhase.Missed;
+        if (missed) row.StartedUtc = null;
+        await using var tx = await db.Database.BeginTransactionAsync(CancellationToken.None);
+        if (end is not (ActivityPhase.Review or ActivityPhase.Interrupted or ActivityPhase.Cancelled))
+        {
+            if (plan.AfterSeries == null && calendar.Next(plan, row.Position, missed ? row.DueUtc : row.EndedUtc!.Value) is { } next)
+                db.Add(New(plan, next.Utc, row.SeriesId, next.Position));
+            if (plan.AfterSeries is { } parent)
+            {
+                var future = await db.ScheduledCouncilActivities.AsNoTracking()
+                    .Where(x => x.SeriesId == parent && (x.Phase == ActivityPhase.Planned || x.Phase == ActivityPhase.Waiting))
+                    .OrderBy(x => x.DueUtc).FirstOrDefaultAsync();
+                if (future != null)
+                    db.Add(New(plan with { TriggerId = null }, future.DueUtc, row.SeriesId, row.Position + 1));
+            }
+            if (end == ActivityPhase.Completed)
+            {
+                var waiting = await db.ScheduledCouncilActivities.Where(x => x.Phase == ActivityPhase.Waiting).ToListAsync();
+                foreach (var child in waiting)
+                {
+                    if (Read(child).Plan is not { } link || link.AfterSeries != row.SeriesId) continue;
+                    child.PlanJson = JsonSerializer.Serialize(link with { TriggerId = row.Id }, json);
+                    child.DueUtc = row.EndedUtc!.Value;
+                    child.Phase = ActivityPhase.Planned;
+                    child.Version = Guid.NewGuid();
+                }
+            }
+        }
+        await db.SaveChangesAsync(CancellationToken.None);
+        await tx.CommitAsync(CancellationToken.None);
+    }
+
+    private async Task CheckDeliveriesAsync(CancellationToken token)
+    {
+        await using var db = await database.CreateDbContextAsync(token);
+        var reviews = await db.ScheduledCouncilActivities.Where(x => x.Phase == ActivityPhase.Review)
+            .OrderBy(x => x.DueUtc).ToListAsync(token);
+        if (reviews.Count == 0) return;
+        await using var scope = scopes.CreateAsyncScope();
+        foreach (var row in reviews)
+        {
+            var entry = Read(row);
+            if (entry.Result?.Operations is not { Count: > 0 } ids) continue;
+            var vocabulary = scope.ServiceProvider.GetRequiredService<ILocalGptVocabularyService>().Get();
+            var requests = await db.DeferredDxAiInvocations.AsNoTracking()
+                .Where(x => x.ConversationId == row.Id && ids.Contains(x.OperationId))
+                .Select(x => new { x.OperationId, x.Status, x.ResultStatus }).ToListAsync(token);
+            var failed = requests.Any(x => x.Status == vocabulary.DeferredFailed);
+            var statuses = string.Join(", ", requests.Select(x => x.ResultStatus));
+            if (!failed && entry.Plan.Kind == ScheduledActivityKind.Api)
+            {
+                if (!ids.All(id => requests.Any(x => x.OperationId == id && x.Status == vocabulary.DeferredCompleted))) continue;
+            }
+            else if (!failed)
+            {
+                var spool = scope.ServiceProvider.GetRequiredService<IOneWireWorkSpooler>();
+                var outcome = deliveries.Check(entry, spool.GetSnapshot());
+                if (outcome == null) continue;
+                failed = outcome.Failed;
+                statuses = outcome.Summary;
+            }
+            await StoreAsync(db, row, entry.Plan, failed ? ActivityPhase.Failed : ActivityPhase.Completed,
+                entry.Result with { NeedsReview = false, Failed = failed, Summary = statuses });
+            Publish();
+            break;
+        }
+    }
+
+}
+
+public sealed class ActivityUnavailableException(string message) : InvalidOperationException(message);

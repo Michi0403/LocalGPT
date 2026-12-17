@@ -1,0 +1,67 @@
+@using LocalGPT.Services.Council
+@inject ICouncilActivityScheduler Schedule
+@inject ILogger<ActivityAgenda> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ActivityAgenda">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="activityagendaContext">
+                <div class="activity-agenda" aria-label="Scheduled activity list">
+                    <strong>@(Inbox ? "Planned and unread" : "Agenda") · @Items.Count</strong>
+                    @if (Items.Count == 0) { <p>@(Inbox ? "You’re caught up." : "Plan your first Council meeting or report.")</p> }
+                    @foreach (var entry in Sorted)
+                    {
+                        <article @key="entry.Item.Id" class="activity-line @(Current == entry.Item.Id ? "selected" : "")">
+                            <div class="state @entry.Item.Phase">
+                                @if (entry.Error)
+                                { <b class="alert-dot" title="Needs attention">!</b> }
+                                else if (entry.Caution)
+                                { <b class="alert-dot caution" title="Review needed">!</b> }
+                                <span>@entry.PhaseLabel</span>
+                                <time>@entry.Item.DueUtc.ToLocalTime().ToString("ddd d MMM · HH:mm")</time>
+                            </div>
+                            @if (Inbox)
+                            {
+                                <a href="@($"/schedule?eventId={entry.Item.Id}")">@entry.Item.Title</a>
+                            }
+                            else
+                            {
+                                <DxButton Text="@entry.Item.Title" RenderStyleMode="ButtonRenderStyleMode.Text" Click="@(() => Select.InvokeAsync(entry.Item.Id))" />
+                            }
+                            <small>@entry.Plan.Kind · @(entry.Plan.AfterSeries != null ? "After success" : entry.Plan.Repeat.ToString())</small>
+                            @if (entry.Result is { } result)
+                            {
+                                @if (result.Warning != null) { <strong>@result.Warning</strong> }
+                                <p>@result.Summary</p>
+                                @if (result.Conversation is Guid conversation)
+                                { <a href="@($"/chat?rejoinConversationId={conversation}")">Open saved chat</a> }
+                            }
+                            @if (Inbox && entry.Item.EndedUtc != null && entry.Item.Phase != ActivityPhase.Review)
+                            { <DxButton Text="Mark read" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="@(() => MarkAsync(entry.Item.Id))" /> }
+                        </article>
+                    }
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ActivityEntry> Items { get; set; } = [];
+    [Parameter] public bool Inbox { get; set; }
+    [Parameter] public Guid? Current { get; set; }
+    [Parameter] public EventCallback<Guid> Select { get; set; }
+
+    private IEnumerable<ActivityEntry> Sorted => Items.OrderBy(e => e.Item.ReadUtc == null && (e.Error || e.Caution) ? 0 :
+        e.Item.Phase == ActivityPhase.Running ? 1 : e.Item.EndedUtc == null ? 2 : 3)
+        .ThenBy(e => e.Item.EndedUtc == null ? e.Item.DueUtc.Ticks : -e.Item.DueUtc.Ticks);
+
+
+    private async Task MarkAsync(Guid id)
+    {
+        try { await Schedule.MarkReadAsync(id, CancellationToken.None); }
+        catch (Exception ex) { Logger.LogWarning("Could not mark an event read ({Reason}).", ex.GetType().Name); }
+    }
+}

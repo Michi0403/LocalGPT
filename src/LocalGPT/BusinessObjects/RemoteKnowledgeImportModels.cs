@@ -5,6 +5,9 @@ namespace LocalGPT.BusinessObjects;
 /// </summary>
 public sealed class RemoteKnowledgeImportRequest
 {
+    // Scheduled watches select by repository-relative path before applying the file quota.
+    internal bool WatchRepositoryPaths { get; set; }
+
     /// <summary>Store ordered UTF-8 passages instead of compact source maps.</summary>
     public bool ImportPassages { get; set; }
     /// <summary>Label of a locally configured LearnBase preset. A caller cannot supply a destination path.</summary>

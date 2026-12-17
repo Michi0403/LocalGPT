@@ -174,6 +174,8 @@ namespace LocalGPT.BusinessObjects
         /// <value>The continue conversation identifier value exposed by <see cref="MultiModelCouncilRequest"/>.</value>
         public Guid? ContinueConversationId { get; set; }
 
+        internal DateTime? ExpectedContinuationUpdatedUtc { get; set; }
+
         /// <summary>
         /// Gets or sets a value indicating whether generate implementation artifact applies to the multi model council state.
         /// </summary>

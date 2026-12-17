@@ -133,6 +133,8 @@ namespace LocalGPT.Services
                     request.ContinueConversationId,
                     cancellationToken,
                     logger).ConfigureAwait(false);
+                if (request.ExpectedContinuationUpdatedUtc.HasValue && continuedConversation?.UpdatedAtUtc != request.ExpectedContinuationUpdatedUtc)
+                    throw new InvalidOperationException("The selected conversation changed before the scheduled session started.");
                 if (continuedConversation is not null)
                 {
                     result.ContinuedFromConversationId = continuedConversation.Id;

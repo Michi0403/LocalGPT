@@ -15,6 +15,8 @@ $expected = [ordered]@{
     'Components/Layout/ToastWrapper.razor' = '@rendermode @(new InteractiveServerRenderMode(prerender: false))'
     'Components/Pages/Chat.razor' = '@rendermode InteractiveServer'
     'Components/Pages/CouncilTeams.razor' = '@rendermode InteractiveServer'
+    'Components/Pages/CouncilSchedule.razor' = '@rendermode @(new InteractiveServerRenderMode(prerender: false))'
+    'Components/Layout/ScheduledActivitiesPanel.razor' = '@rendermode @(new InteractiveServerRenderMode(prerender: false))'
     'Components/Pages/DataManagement.razor' = '@rendermode @(new InteractiveServerRenderMode(prerender: false))'
     'Components/Pages/Database.razor' = '@rendermode InteractiveServer'
     'Components/Pages/DxFunctionCatalog.razor' = '@rendermode InteractiveServer'
@@ -60,7 +62,7 @@ foreach ($relative in $inheritedThemeChildren) {
 # reviewed InteractiveServer boundary. Data Management is deliberately non-prerendered because
 # its scoped data-domain services belong to one interactive circuit, not a duplicated SSR pass.
 # The exact non-prerendered route remains explicitly owned here, without a general opt-out.
-$reviewedNonPrerenderedPages = @('Components/Pages/DataManagement.razor', 'Components/Pages/GameStudio.razor')
+$reviewedNonPrerenderedPages = @('Components/Pages/CouncilSchedule.razor', 'Components/Pages/DataManagement.razor', 'Components/Pages/GameStudio.razor')
 $pagesRoot = Join-Path $appRoot 'Components/Pages'
 if (@(Get-ChildItem -LiteralPath $pagesRoot -Recurse -File -Filter 'ModelCouncil.razor*').Count -gt 0) {
     Fail 'The standalone ModelCouncil component was removed. Use Chat and Chat Configuration for Council.'

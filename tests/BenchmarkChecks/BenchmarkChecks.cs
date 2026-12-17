@@ -18,6 +18,11 @@ internal sealed class BenchmarkChecks
             await new Workspace.WorkspaceChecks().RunAsync(workspaceOptions);
             return;
         }
+        if (args is ["--scheduler"])
+        {
+            await new SchedulerChecks().RunAsync();
+            return;
+        }
         if (args is ["--neural", .. var options])
         {
             await new Neural.NeuralChecks().RunAsync(options);
