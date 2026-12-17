@@ -1,6 +1,7 @@
 @using LocalGPT.Services.Benchmarking
 @using System.Text.Json
 @inject BenchmarkReviewService Reviews
+@inject IJSRuntime JavaScript
 @inject ILogger<BenchmarkReviewPanel> Logger
 @inject IComponentActivityService ComponentActivity
 @inject INotificationService Notifier
@@ -13,6 +14,28 @@
         <DxButton Click="@(() => OpenAsync(1))" Enabled="@Ready" Text="Open stock exercises" />
         <DxButton Click="@(() => OpenAsync(2))" Enabled="@Ready" Text="Open revision 2" RenderStyleMode="ButtonRenderStyleMode.Outline" />
     </div>
+    <details class="private-plan">
+        <summary>Prepare private stock families</summary>
+        <p>For independent reviewers only. Use your trusted LocalGPT host. The private stock-reference-v2 JSON file goes to this host for an in-memory check. No model sees it. Use 50 or more fresh tasks and at least one order-conflict control.</p>
+        <label>Reviewed source SHA-256
+            <DxTextBox Text="@sourcePin" TextChanged="@ChangeSource" BindValueMode="BindValueMode.OnInput" Enabled="@Ready" MaxLength="64" />
+        </label>
+        @if (sourcePin.Length == 64 && sourcePin.All(char.IsAsciiHexDigit))
+        {
+            <DxFileInput @key="sourcePin" FilesUploading="PrepareAsync" UploadMode="UploadMode.OnButtonClick" MaxFileCount="1"
+                         MaxFileSize="@StockFamilyPreparation.MaximumBytes" AllowedFileExtensions="@extensions" />
+        }
+        <p role="status">@preparationStatus</p>
+        @if (prepared is { } plan)
+        {
+            <p>@plan.Positive tasks and @plan.Controls controls. Save the private array unchanged. No reservation or training has started.</p>
+            <code>@plan.Sha256</code>
+            <div class="actions">
+                <DxButton Click="SaveAsync" Text="Save family digests" Enabled="@Ready" />
+                <DxButton Click="@(() => ChangeSource(string.Empty))" Text="Clear review" Enabled="@Ready" />
+            </div>
+        }
+    </details>
     <h4>Check a saved direct run</h4>
     <p>Load the original scenario above, then enter the run ID from the evidence history. This rechecks stored answers without sending a prompt. An optional original SHA-256 also verifies the saved plan.</p>
     <div class="fields">
@@ -67,6 +90,56 @@
     private BenchmarkReviewService.ReviewResult? result;
     private string run = "", pin = "", status = "", snapshot = "";
     private bool Ready => operation is null && !Disabled;
+
+    private readonly List<string> extensions = [".json"];
+    private string sourcePin = "", preparationStatus = "";
+    private StockFamilyPreparation.Preparation? prepared;
+
+    private void ChangeSource(string value)
+    {
+        if (!Ready) return;
+        sourcePin = value?.Trim() ?? "";
+        preparationStatus = "";
+        prepared = null;
+    }
+
+    private async Task PrepareAsync(FilesUploadingEventArgs args)
+    {
+        if (!Ready || args.Files.FirstOrDefault() is not { } file) return;
+        using var owner = operation = new CancellationTokenSource();
+        prepared = null;
+        preparationStatus = "Checking the source and scoring references…";
+        try
+        {
+            await using var stream = file.OpenReadStream(StockFamilyPreparation.MaximumBytes);
+            var review = await Reviews.PreparePrivateAsync(stream, checked((long)file.Size), sourcePin, owner.Token);
+            owner.Token.ThrowIfCancellationRequested();
+            prepared = review;
+            preparationStatus = "Reference check passed.";
+        }
+        catch (OperationCanceledException) { preparationStatus = "Reference check stopped."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Private stock reference check failed ({Reason}).", ex.GetType().Name);
+            preparationStatus = "Check the source SHA-256, JSON format, family separation and refusal controls.";
+        }
+        finally { operation = null; }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!Ready || prepared is not { } plan) return;
+        try
+        {
+            using var stream = new DotNetStreamReference(new MemoryStream(plan.Bytes, writable: false));
+            await JavaScript.InvokeVoidAsync("localGptChatUi.downloadBenchmarkEvidence", plan.Sha256 + ".json", stream);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Private stock reference download failed ({Reason}).", ex.GetType().Name);
+            preparationStatus = "Could not save this review. Check your browser downloads and try again.";
+        }
+    }
 
     private async Task OpenAsync(int revision)
     {

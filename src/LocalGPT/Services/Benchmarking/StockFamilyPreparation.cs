@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Services.Benchmarking;
@@ -7,6 +8,28 @@ namespace LocalGPT.Services.Benchmarking;
 // Offline only. Neither the editor, model nor repair loop receives the scoring references.
 internal sealed class StockFamilyPreparation
 {
+    internal const int MaximumBytes = 16 * 1024 * 1024;
+    internal sealed record Preparation(int Positive, int Controls, byte[] Bytes, string Sha256);
+
+    internal Preparation PreparePinned(byte[] bytes, string pin, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (bytes.Length is < 1 or > MaximumBytes)
+            throw new InvalidDataException("Invalid reference input size.");
+        if (!Digest(bytes).Equals(pin, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Reference input differs from its SHA-256.");
+        var json = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false,
+            RespectRequiredConstructorParameters = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        };
+        var plan = JsonSerializer.Deserialize<Plan>(bytes, json) ?? throw new InvalidDataException("Missing private plan.");
+        var families = Prepare(plan, token);
+        var output = JsonSerializer.SerializeToUtf8Bytes(families, json);
+        var controls = families.Count(f => f.NegativeControl);
+        return new(families.Length - controls, controls, output, Digest(output).ToLowerInvariant());
+    }
+
     internal sealed record Plan(string Format, TaskSpec[] Families);
     internal sealed record TaskSpec(string Prompt, string Rule, StockSheet Ledger, string[]? RequiredOrder = null);
 
@@ -40,7 +63,7 @@ internal sealed class StockFamilyPreparation
         }
     }
 
-    internal NutsWorkbookFamily[] Prepare(Plan plan, CancellationToken token = default)
+    private NutsWorkbookFamily[] Prepare(Plan plan, CancellationToken token = default)
     {
         if (plan is not { Format: "stock-reference-v2", Families.Length: >= 51 and <= 10000 })
             throw new InvalidDataException("Expected 51 to 10000 tasks in stock-reference-v2 format.");

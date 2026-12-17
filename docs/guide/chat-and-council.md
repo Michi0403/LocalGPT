@@ -300,6 +300,8 @@ An actual delivery on a refusal case returns `DeliveredDespiteRefusal`. A failed
 
 #### Preparing a private stock comparison
 
+On a trusted LocalGPT host, open **Install → Training studio → NUTS role assessment → ACORN workbook exercises and NUTS result checks → Prepare private stock families**. Paste the SHA-256 from the independent reviewer and choose the matching private JSON file (up to 16 MiB). Select Upload to check it in memory. The file goes to the LocalGPT host, so only do this where the reviewer permits access. The check rejects overlap with calibration examples and requires at least 50 assessment families and one refusal control. Save the private family array under its digest, then clear the review. This operation grants no approval or reservation.
+
 For `acorn.workbook.balance-v1`, you can prepare a plan for ordinary Council behavior, a fixed policy and the saved candidate. Omit `goalId`. Use the unchanged array from the LocalGPT workbook preparation step as `families` and add a `comparison` object.
 
 | Field | What to provide |
@@ -340,7 +342,7 @@ If the plan has changed or an input was observed outside the comparison, the ins
 
 The deferred queue accepts up to 64,000 characters in the exact parameter JSON. If the full request is too large, keep the same reviewed plan and use the local file option.
 
-1. Copy the unchanged output of `--prepare-stock-families` into `WorkbookReviews` under the current LocalGPT user data folder. Name the file with the lowercase 64-digit `familiesSha256` followed by `.json`. Use a regular file up to 4 MiB. Keep the original prompts and scoring instructions in a separate private location.
+1. Copy the unchanged family array from Training studio or `--prepare-stock-families` into `WorkbookReviews` under the current LocalGPT user data folder. Name the file with the lowercase 64-digit `familiesSha256` followed by `.json`. Use a regular file up to 4 MiB. Keep the original prompts and scoring instructions in a separate private location.
 2. In the **reservation** request only, replace `check.families` with `[]` and add `"usePreparedFamiliesFile": true` next to `check`. Keep the original comparison settings, digests, trial ID and UTC time. Preview and review this exact request.
 3. Leave the file in place through approval and execution. LocalGPT checks its bytes against the digest, reconstructs the original plan and repeats screening before saving any reservation. Missing, linked or altered files fail the check. Once the receipt is saved, the approved operation can replay from the protected journal after the file is archived.
 

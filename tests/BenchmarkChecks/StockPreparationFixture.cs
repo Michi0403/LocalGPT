@@ -1,10 +1,7 @@
 using LocalGPT.Services.Benchmarking;
 namespace LocalGPT.Validation;
 
-using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using LocalGPT.BusinessObjects;
 
 internal sealed class StockPreparationFixture
 {
@@ -12,26 +9,16 @@ internal sealed class StockPreparationFixture
     {
         try
         {
-            var json = new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false,
-                RespectRequiredConstructorParameters = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-            };
-            var plan = JsonSerializer.Deserialize<StockFamilyPreparation.Plan>(Read(input, pin), json);
-            if (plan is null) throw new InvalidDataException("Missing private plan.");
-            var check = new StockFamilyPreparation();
-            var families = check.Prepare(plan);
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(families, json);
+            var review = new StockFamilyPreparation().PreparePinned(Read(input), pin);
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
             if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             using (var stream = new FileStream(output, options))
             {
-                stream.Write(bytes);
+                stream.Write(review.Bytes);
                 stream.Flush(flushToDisk: true);
             }
-            var controls = families.Count(f => f.NegativeControl);
-            Console.WriteLine($"Prepared {families.Length - controls} worksheet references and {controls} order-conflict controls. " +
-                $"Families SHA-256 {Digest(bytes)}. No registration or dispatch.");
+            Console.WriteLine($"Prepared {review.Positive} worksheet references and {review.Controls} order-conflict controls. " +
+                $"Families SHA-256 {review.Sha256.ToUpperInvariant()}. No registration or dispatch.");
             return 0;
         }
         catch (InvalidDataException ex)
@@ -46,16 +33,14 @@ internal sealed class StockPreparationFixture
         }
     }
 
-    private static byte[] Read(string path, string pin)
+    private static byte[] Read(string path)
     {
         using var file = File.OpenRead(path);
-        if (file.Length is < 1 or > 16 * 1024 * 1024) throw new InvalidDataException("Invalid reference input size.");
+        if (file.Length is < 1 or > StockFamilyPreparation.MaximumBytes) throw new InvalidDataException("Invalid reference input size.");
         var bytes = new byte[file.Length];
         file.ReadExactly(bytes);
-        if (file.ReadByte() != -1 || !Digest(bytes).Equals(pin, StringComparison.OrdinalIgnoreCase))
+        if (file.ReadByte() != -1)
             throw new InvalidDataException("Reference input differs from its SHA-256.");
         return bytes;
     }
-
-    private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 }

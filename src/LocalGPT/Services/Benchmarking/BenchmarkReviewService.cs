@@ -12,6 +12,22 @@ internal sealed class BenchmarkReviewService(
 {
     internal sealed record ReviewResult(CalibrationReview Summary, string Details, bool KnownWorkbook, bool IndependentlyPinned);
 
+    internal async Task<StockFamilyPreparation.Preparation> PreparePrivateAsync(Stream input, long size,
+        string digest, CancellationToken token)
+    {
+        if (size is < 1 or > StockFamilyPreparation.MaximumBytes || digest.Length != 64 || !digest.All(char.IsAsciiHexDigit))
+            throw new InvalidDataException("Invalid reference size or SHA-256.");
+        var bytes = new byte[size];
+        try
+        {
+            await input.ReadExactlyAsync(bytes, token);
+            if (await input.ReadAsync(new byte[1], token) != 0)
+                throw new InvalidDataException("Reference size changed.");
+            return await Task.Run(() => new StockFamilyPreparation().PreparePinned(bytes, digest, token), token);
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
     internal NutsBenchmarkScenario Workbook(int revision) => assessment.Parse(
         new BenchmarkResources().Text(revision switch
         {
