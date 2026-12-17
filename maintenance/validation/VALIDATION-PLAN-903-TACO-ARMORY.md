@@ -5,9 +5,23 @@
 ## Pull the noodle to equip Taco
 
 1. Drag the pool noodle far enough for the Weaponized Taco to get angry. Keep the tug, catch, randomized smack and short-lived crack. On release, let the reaction finish, then fan out a few harmless, deliberately unimpressive icons beside the agent hat. A tap, canceled drag, regular greeting or unrelated angry notification should never open the Armory.
-2. Pick an icon and give Taco that prop. A short pencil means Word or document help. A stubby ruler means spreadsheets. A magnifying glass means knowledge lookup. Offer the pool noodle to return to the ordinary companion. Use the same friendly voice, word highlighting and existing help links. Keep the original pose, hands and noodle interaction available.
+2. Pick an icon and give Taco that prop. A short pencil means Word or document help. A stubby paintbrush means pictures or design help. A stubby ruler means spreadsheets. A magnifying glass means knowledge lookup. Offer the pool noodle to return to the ordinary companion. Use the same friendly voice, word highlighting and existing help links. Keep the original pose, hands and noodle interaction available.
 3. For example, pick the pencil, then ask for help shortening a paragraph. If a browser model can handle the supplied text, offer a draft in the bubble. If editing a real document needs PublisherStudio or a Council, explain the difference and offer the appropriate reviewed handoff. Never assume that writing a good answer proves the model can call a tool.
 4. Let the user dismiss the selection, switch tools and keep using Chat. Offer a labeled Armory button with keyboard access as an alternative to dragging. Handle touch, Escape, reduced motion, focus return and narrow displays. Avoid obstructing the composer or approvals.
+
+## Harmless props, same comic timing
+
+Every equipped prop must work with the hit animation. Keep the existing grip, toss, catch and quick tap against the glass. Attach each prop to the same hand anchors and give it a contact point so the effect lands at its tip. Use only silly, everyday objects. No attacks on people, realistic weapons or injuries.
+
+| Prop | Task | Brief screen effect |
+| --- | --- | --- |
+| Tiny pencil with a worn eraser | Word and document help | A crooked graphite doodle |
+| Squashed paintbrush | Pictures, layout and color | A paint splat in the current accent color |
+| Pocket ruler | Spreadsheets and tables | A row of uneven tick marks |
+| Toy magnifier | Search and knowledge | A wobbling zoom ring |
+| Pool noodle | General help | The existing temporary glass crack |
+
+Keep effects cosmetic. They fade, ignore pointer input and never change the user's work. Honor sound and reduced-motion preferences. Selecting an icon must not trigger a new hit. If another tug follows, animate the equipped item. Keep the effect separate from any request, response or approval.
 
 ## Use existing LocalGPT permissions
 
@@ -18,4 +32,4 @@
 
 ## Checks before shipping
 
-Verify one chooser per genuine pull, canceled gestures, other anger events, touch and keyboard selection, reduced motion and a return to the noodle. Exercise a local draft, an allowed read, a pending edit, a rejected edit, changed permissions, a disconnected peer and a chat switch mid-request. A canceled or uncertain operation must never be resubmitted by the animation. Check the real tool inventory with MCP set to all, a subset and none. Verify the default settings separately from an explicitly enabled document workflow.
+Test each prop's grip, contact point, random hit count, fading effect and return to idle. Confirm that hitting the glass never changes a document or calls a tool. Verify one chooser per genuine pull, canceled gestures, other anger events, touch and keyboard selection, reduced motion and a return to the noodle. Exercise a local draft, an allowed read, a pending edit, a rejected edit, changed permissions, a disconnected peer and a chat switch mid-request. A canceled or uncertain operation must never be resubmitted by the animation. Check the real tool inventory with MCP set to all, a subset and none. Verify the default settings separately from an explicitly enabled document workflow.
