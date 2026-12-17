@@ -15,7 +15,8 @@ async function main() {
     const assets = new Map([
         ['/taco-model/model-worker.mjs', 'text/javascript'],
         ['/taco-model/meowreal-llama.mjs', 'text/javascript'],
-        ['/taco-model/meowreal-llama.wasm', 'application/wasm']
+        ['/taco-model/meowreal-llama.wasm', 'application/wasm'],
+        ...['sha2', '_md', '_u64', 'utils'].map(name => ['/js/vendor/noble-hashes/' + name + '.js', 'text/javascript'])
     ]);
     const server = http.createServer((request, response) => {
         response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
