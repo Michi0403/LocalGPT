@@ -47,13 +47,8 @@ internal static class PublicScores
             if (tasks[i].GetProperty("name").GetString() != task.Name || tasks[i].GetProperty("role").GetString() != role)
                 throw new InvalidDataException("Review task identity or order.");
         }
-        var seen = new HashSet<int>();
-        foreach (var item in feed.GetProperty("models").EnumerateArray())
+        CouncilCalibration Measurement(JsonElement item)
         {
-            var name = item.GetProperty("name").GetString();
-            int index = Array.FindIndex(data.Models, row => row.Model == name && row.Platform == platform);
-            if (index < 0 || !seen.Add(index)) throw new InvalidDataException("Unknown or duplicate public route.");
-            var row = data.Models[index];
             var metrics = new CouncilCalibration(item.GetProperty("retryCalls").GetInt32(),
                 item.GetProperty("medianSeconds").GetDouble(), item.GetProperty("p95Seconds").GetDouble(),
                 item.GetProperty("sampledAllocation").GetString()!,
@@ -61,7 +56,6 @@ internal static class PublicScores
             if (!Regex.IsMatch(metrics.SampledAllocation,
                 @"\A(?:unmeasured|(?:all VRAM|partial VRAM|CPU)(?: / (?:all VRAM|partial VRAM|CPU))*; sampled contexts [0-9]+(?:, [0-9]+)*)\z"))
                 throw new InvalidDataException("Unexpected allocation evidence.");
-            var scores = metrics.Totals(data);
             var codes = string.Concat(metrics.TaskOutcomes);
             int category = 0;
             foreach (var key in feed.GetProperty("outcomes").EnumerateArray())
@@ -70,9 +64,33 @@ internal static class PublicScores
                     throw new InvalidDataException("Aggregate and task outcomes disagree.");
                 category++;
             }
+            return metrics;
+        }
+        var seen = new HashSet<int>();
+        int FindRoute(JsonElement item)
+        {
+            var name = item.GetProperty("name").GetString();
+            int index = Array.FindIndex(data.Models, row => row.Model == name && row.Platform == platform);
+            if (index < 0 || !seen.Add(index)) throw new InvalidDataException("Unknown or duplicate public route.");
+            return index;
+        }
+        foreach (var item in feed.GetProperty("models").EnumerateArray())
+        {
+            int index = FindRoute(item);
+            var row = data.Models[index];
+            var metrics = Measurement(item);
+            var scores = metrics.Totals(data);
             for (int i = 0; i < scores.Length; i++) scores[i] ??= row.Scores[i];
             data.Models[index] = row with { Scores = scores, Calibration = metrics };
         }
+        if (feed.TryGetProperty("recoveries", out var recoveries))
+            foreach (var item in recoveries.EnumerateArray())
+            {
+                int index = FindRoute(item);
+                var recovery = new CouncilRecovery(Measurement(item.GetProperty("original")),
+                    Measurement(item.GetProperty("continuation")));
+                data.Models[index] = data.Models[index] with { Recovery = recovery };
+            }
         if (seen.Count == 0) throw new InvalidDataException("No completed routes.");
         var next = data with { Through = feed.GetProperty("throughUtc").GetDateTimeOffset() };
         Save(file, original, prior, CouncilSnapshot.Read(next.Json()));
@@ -166,6 +184,23 @@ internal static class PublicScores
             ExpectInvalid(copy);
             copy = CouncilSnapshot.Read(next.Json());
             copy.Models[1] = copy.Models[0];
+            ExpectInvalid(copy);
+            var first = metrics with { RetryCalls = 0, TaskOutcomes = metrics.TaskOutcomes.Select(_ => "-----").ToArray() };
+            var later = metrics with { RetryCalls = 0, TaskOutcomes = metrics.TaskOutcomes.Select(_ => "00000").ToArray() };
+            first.TaskOutcomes[0] = "0?---";
+            later.TaskOutcomes[0] = "--000";
+            var split = new CouncilRecovery(first, later);
+            copy = CouncilSnapshot.Read(earlier.Json()) with { Through = next.Through };
+            copy.Models[measured] = earlier.Models[measured] with { Recovery = split };
+            var reviewed = CouncilSnapshot.Read(copy.Json());
+            if (!reviewed.Advances(earlier) || (next with { Through = next.Through.AddSeconds(1) }).Advances(reviewed))
+                throw new InvalidDataException("Recovery review was lost or replaced.");
+            copy.Models[measured] = completed with { Recovery = split };
+            ExpectInvalid(copy);
+            copy.Models[measured] = earlier.Models[measured] with { Recovery = split };
+            later.TaskOutcomes[0] = "-0000"; // Attempted replay of an uncertain send.
+            ExpectInvalid(copy);
+            later.TaskOutcomes[0] = "---00"; // A case is still missing.
             ExpectInvalid(copy);
         }
         foreach (var invalid in new[] { new byte[CouncilSnapshot.Limit + 1], "{\"extra\":1,"u8.ToArray().Concat(bytes.Skip(1)).ToArray(),

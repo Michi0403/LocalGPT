@@ -24,7 +24,17 @@ for (const layer of ["bloom", "void", "rim"]) {
 assert.doesNotMatch(marks, /NaN|undefined/);
 assert.match(readFileSync("site.js", "utf8"), /kawaiiTearMarks\(claws\)/);
 const grid = readFileSync("results.js").toString("base64");
-const {configuration, grade} = await import("data:text/javascript;base64," + grid);
+const {configuration, grade, recoveryRole} = await import("data:text/javascript;base64," + grid);
+const interrupted = {
+    original:{taskOutcomes:["0?---","0----","-----"]},
+    continuation:{taskOutcomes:["--030","-0000","00000"]}
+};
+const splitRole = index => recoveryRole(interrupted, {cases:[{index}], planned:5});
+assert.equal(splitRole(0).symbol, "?");
+assert.match(splitRole(0).text, /Original · 1 first try.*1 uncertain.*Recovery · 2 first try.*1 wrong/);
+assert.equal(splitRole(1).symbol, "◧");
+assert.equal(splitRole(2).symbol, "✓");
+assert.equal(splitRole(2).graded, true);
 const base = configuration("codex-nuts-gguf-base:all57", "RTX");
 const merged = configuration("codex-nuts-gguf-lora:all57", "RTX");
 const working = configuration("codex-nuts-rtx-20261210:lora", "RTX");

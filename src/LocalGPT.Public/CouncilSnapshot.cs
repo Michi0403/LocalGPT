@@ -30,6 +30,13 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
         data.CheckCatalog();
         foreach (var row in data.Models)
         {
+            if (row.Recovery is { } recovery)
+            {
+                if (row.Calibration is not null || row.Scores.Where((_, i) =>
+                        data.Roles[i].Key.StartsWith("council/", StringComparison.Ordinal)).Any(s => s is not null))
+                    throw new InvalidDataException("Recovery measurements cannot contribute to calibration scores.");
+                recovery.Validate(data);
+            }
             if (row.Calibration is { } calibration)
             {
                 var totals = calibration.Totals(data);
@@ -53,7 +60,7 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
     {
         // Legacy projections have no per-task evidence. Never infer their individual task outcomes.
         if (Hardware is null && Tasks is null && Settings is null &&
-            Models.Length == 160 && Roles.Length == 35 && Models.All(r => r.Calibration is null)) return;
+            Models.Length == 160 && Roles.Length == 35 && Models.All(r => r.Calibration is null && r.Recovery is null)) return;
         if (Hardware is not { Length: > 0 } || Hardware.Any(h => h is null || string.IsNullOrWhiteSpace(h.Platform) ||
                 string.IsNullOrWhiteSpace(h.Device) || string.IsNullOrWhiteSpace(h.Memory)) ||
             Hardware.DistinctBy(h => h.Platform).Count() != Hardware.Length ||
@@ -83,7 +90,9 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
         foreach (var (row, old) in Models.Zip(previous.Models))
         {
             if (row.Model != old.Model || row.Platform != old.Platform ||
-                (old.Calibration is { } saved && !saved.Matches(row.Calibration))) return false;
+                (old.Calibration is { } saved && !saved.Matches(row.Calibration)) ||
+                (old.Recovery is { } prior && !prior.Matches(row.Recovery))) return false;
+            grew |= old.Recovery is null && row.Recovery is not null;
             for (int i = 0; i < Roles.Length; i++)
             {
                 var before = old.Scores[i];
@@ -114,7 +123,27 @@ internal sealed record CouncilRole(string Key, int Planned);
 internal sealed record CouncilHardware(string Platform, string Device, string Memory);
 internal sealed record CouncilTask(string Name, int Role);
 internal sealed record CouncilSetting(int Context, int Output);
-internal sealed record CouncilRow(string Model, string Platform, int[]?[] Scores, CouncilCalibration? Calibration = null);
+internal sealed record CouncilRow(string Model, string Platform, int[]?[] Scores,
+    CouncilCalibration? Calibration = null, CouncilRecovery? Recovery = null);
+
+// Each position belongs to exactly one measurement. '?' is an unresolved send, '-' is outside that measurement.
+internal sealed record CouncilRecovery(CouncilCalibration Original, CouncilCalibration Continuation)
+{
+    internal bool Matches(CouncilRecovery? next) => next is not null &&
+        Original.Matches(next.Original) && Continuation.Matches(next.Continuation);
+
+    internal void Validate(CouncilSnapshot data)
+    {
+        Original.Totals(data, split: true);
+        Continuation.Totals(data, split: true);
+        var first = string.Concat(Original.TaskOutcomes);
+        var later = string.Concat(Continuation.TaskOutcomes);
+        if (!first.Any(c => c != '-') || !later.Any(c => c != '-') ||
+            first.Zip(later).Any(pair => (pair.First == '-') == (pair.Second == '-')) ||
+            Continuation.RetryCalls != 0)
+            throw new InvalidDataException("Invalid or overlapping missing-case measurements.");
+    }
+}
 
 internal sealed record CouncilCalibration(int RetryCalls, double MedianSeconds, double P95Seconds,
     string SampledAllocation, string[] TaskOutcomes)
@@ -123,7 +152,7 @@ internal sealed record CouncilCalibration(int RetryCalls, double MedianSeconds, 
         RetryCalls == next.RetryCalls && MedianSeconds == next.MedianSeconds && P95Seconds == next.P95Seconds &&
         SampledAllocation == next.SampledAllocation && TaskOutcomes.SequenceEqual(next.TaskOutcomes);
 
-    internal int[]?[] Totals(CouncilSnapshot data)
+    internal int[]?[] Totals(CouncilSnapshot data, bool split = false)
     {
         if (data.Tasks is not { } tasks || data.Settings is not { } settings || TaskOutcomes.Length != tasks.Length ||
             RetryCalls < 0 || MedianSeconds < 0 || P95Seconds < MedianSeconds || !double.IsFinite(P95Seconds) ||
@@ -138,6 +167,7 @@ internal sealed record CouncilCalibration(int RetryCalls, double MedianSeconds, 
             var score = totals[tasks[i].Role] ??= new int[4];
             foreach (char outcome in outcomes)
             {
+                if (split && outcome is '-' or '?') continue;
                 score[0]++;
                 switch (outcome)
                 {

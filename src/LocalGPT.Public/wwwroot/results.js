@@ -49,6 +49,33 @@ export function grade(score, planned) {
     return passed ? ['◐', 'mixed', 'Some passed'] : ['×', 'miss', 'None passed'];
 }
 
+function countOutcomes(codes) {
+    const counts = [0,0,0,0,0,0];
+    for (const code of codes) {
+        if (code !== '-') counts[code === '?' ? 5 : Number(code)]++;
+    }
+    return counts;
+}
+
+// Only a single uninterrupted measurement can earn a role grade.
+export function recoveryRole(recovery, field) {
+    const parts = [];
+    let graded = false, uncertain = false, result;
+    for (const [label, measurement] of [['Original', recovery.original], ['Recovery', recovery.continuation]]) {
+        const [first, retry, format, wrong, unknown, open] =
+            countOutcomes(field.cases.map(task => measurement.taskOutcomes[task.index]).join(''));
+        const done = first + retry + format + wrong + unknown;
+        if (!done && !open) continue;
+        graded ||= done > unknown;
+        uncertain ||= open > 0;
+        parts.push(label + ' · ' + first + ' first try, ' + retry + ' retry passes, ' + format +
+            ' format failures, ' + wrong + ' wrong, ' + unknown + ' ungraded, ' + open + ' uncertain.');
+        result = grade([done, first + retry, first, unknown], field.planned);
+    }
+    const [symbol, style] = uncertain ? ['?', 'unknown'] : parts.length > 1 ? ['◧', 'mixed'] : result;
+    return {symbol, style, text:parts.join(' '), graded};
+}
+
 export async function showResults() {
     const latest = async () => {
         const response = await fetch('/results/latest', {cache:'no-cache'});
@@ -95,9 +122,16 @@ export async function showResults() {
     function summarize() {
         const counters = new Map();
         let done = 0, passed = 0, unknown = 0, workbookPassed = 0, workbookDone = 0;
-        for (const {platform, scores} of models) {
-            const host = counters.get(platform) ?? {done:0, planned:0};
+        for (const {platform, scores, recovery} of models) {
+            const host = counters.get(platform) ?? {done:0, planned:0, original:0, recovery:0, uncertain:0};
             counters.set(platform, host);
+            if (recovery) {
+                for (const [key, measurement] of [['original', recovery.original], ['recovery', recovery.continuation]]) {
+                    const counts = countOutcomes(measurement.taskOutcomes.join(''));
+                    host.uncertain += counts.pop();
+                    host[key] += counts.reduce((a,b) => a+b, 0);
+                }
+            }
             for (const {suite, planned, index} of fields) {
                 const [total, correct, , ungraded] = scores[index] || [0,0,0,0];
                 if (suite === 'workbook') {
@@ -114,7 +148,10 @@ export async function showResults() {
         }
         for (const [host, counts] of counters) {
             buttons.get(host).lastElementChild.textContent =
-                format(counts.done) + ' of ' + format(counts.planned) + ' NUTS cases finished';
+                format(counts.done) + ' of ' + format(counts.planned) + ' NUTS cases finished' +
+                (counts.original || counts.recovery || counts.uncertain ?
+                    ' · Separate runs with ' + format(counts.original) + ' original, ' + format(counts.recovery) +
+                    ' recovery and ' + format(counts.uncertain) + ' uncertain' : '');
         }
         get('snapshot').textContent = new Set(models.map(row => row.model)).size + ' models · ' + models.length +
             ' configurations · ' + format(done) + ' NUTS cases finished · ' +
@@ -135,25 +172,32 @@ export async function showResults() {
         const cell = button.closest('td');
         const row = sources.get(cell.parentElement);
         const field = columns[cell.cellIndex - 1];
-        const calibration = row.calibration;
+        const {calibration, recovery} = row;
         detail.replaceChildren();
-        detail.hidden = !calibration || !field.cases.length;
+        detail.hidden = !(calibration || recovery) || !field.cases.length;
         if (detail.hidden) return;
-        const {taskOutcomes, retryCalls, medianSeconds, p95Seconds, sampledAllocation} = calibration;
-        const totals = [0,0,0,0,0];
-        for (const code of taskOutcomes.join('')) totals[code]++;
+        const measurements = recovery ? [['Original', recovery.original], ['Recovery', recovery.continuation]] :
+            [['All calibration tasks', calibration]];
+        if (recovery) detail.append(tag('p', 'An interruption split this run. Both sets of results are excluded from calibration totals. Uncertain deliveries were never replayed.'));
         const labels = ['First try', 'Retry pass', 'Format failure', 'Wrong answer', 'Ungraded'];
         const styles = ['direct', 'retry', 'miss', 'miss', 'unknown'];
-        detail.append(tag('strong', 'All calibration tasks · ' + row.model + ' · ' + row.platform),
-            tag('p', totals[0] + ' first try · ' + totals[1] + ' retry passes · ' + retryCalls + ' retry calls · ' +
-                totals[2] + ' format failures · ' + totals[3] + ' wrong answers · ' + totals[4] + ' ungraded'),
-            tag('p', 'Median ' + medianSeconds + ' s · P95 ' + p95Seconds + ' s · ' + sampledAllocation));
+        for (const [title, measurement] of measurements) {
+            const {taskOutcomes, retryCalls, medianSeconds, p95Seconds, sampledAllocation} = measurement;
+            const totals = countOutcomes(taskOutcomes.join(''));
+            detail.append(tag('strong', title + ' · ' + row.model + ' · ' + row.platform),
+                tag('p', totals[0] + ' first try · ' + totals[1] + ' retry passes · ' + retryCalls + ' retry calls · ' +
+                    totals[2] + ' format failures · ' + totals[3] + ' wrong answers · ' + totals[4] + ' ungraded' +
+                    (totals[5] ? ' · ' + totals[5] + ' uncertain' : '')),
+                tag('p', 'Median ' + medianSeconds + ' s · P95 ' + p95Seconds + ' s · ' + sampledAllocation));
+        }
         for (const task of field.cases) {
             const list = tag('ul');
-            for (const [i, code] of [...taskOutcomes[task.index]].entries()) {
-                const {context, output} = snapshot.settings[i];
+            for (const [i, {context, output}] of snapshot.settings.entries()) {
+                const [title, measurement] = measurements.find(([,m]) => m.taskOutcomes[task.index][i] !== '-');
+                const code = measurement.taskOutcomes[task.index][i];
                 const item = tag('li', context + '/' + output);
-                item.append(tag('strong', labels[code], styles[code]));
+                item.append(tag('strong', (recovery ? title + ' · ' : '') +
+                    (code === '?' ? 'Delivery uncertain' : labels[code]), code === '?' ? 'unknown' : styles[code]));
                 list.append(item);
             }
             detail.append(tag('strong', task.name + ' · requested context/output'), list);
@@ -202,24 +246,31 @@ export async function showResults() {
         const term = taskSearch.value.trim().toLowerCase();
         columns = fields.filter(f => (!capability.value || f.index === Number(capability.value)) && f.terms.includes(term));
         const rows = [];
-        for (const {model, platform:host, scores, calibration} of models) {
+        for (const {model, platform:host, scores, calibration, recovery} of models) {
             if (!columns.length) break;
             const {label, pair} = configuration(model, host);
             if (platform.value && host !== platform.value) continue;
             if (!model.toLowerCase().includes(query) && !label.toLowerCase().includes(query)) continue;
             let passed = 0, graded = 0, finished = 0, pending = false, applicable = 0;
-            for (const {index, planned, suite} of columns) {
+            const separate = new Map();
+            for (const field of columns) {
+                const {index, planned, suite} = field;
                 if (suite === 'workbook' && !scores[index]) continue;
                 applicable++;
+                if (recovery && field.cases.length) {
+                    separate.set(index, recoveryRole(recovery, field));
+                    continue;
+                }
                 const [total, correct, , unknown] = scores[index] || [0,0,0,0];
                 finished += total;
                 if (correct === planned) passed++;
                 graded += total - unknown;
                 if (total < planned) pending = true;
             }
-            if ((coverage.value === 'passed' && !passed) || (coverage.value === 'graded' && !graded) ||
+            if ((coverage.value === 'passed' && !passed) ||
+                (coverage.value === 'graded' && !graded && ![...separate.values()].some(s => s.graded)) ||
                 (coverage.value === 'pending' && !pending)) continue;
-            rows.push({model, host, scores, passed, graded, finished, applicable, label, pair, calibration});
+            rows.push({model, host, scores, passed, graded, finished, applicable, label, pair, calibration, recovery, separate});
         }
         rows.sort((a,b) => b.passed - a.passed || b.graded - a.graded || a.model.localeCompare(b.model));
         const pairShown = rows[0]?.pair;
@@ -232,14 +283,14 @@ export async function showResults() {
             th.append(tag('small', field.role));
             head.append(th);
         }
-        for (const {model, host, scores, passed, graded, finished, applicable, label, pair, calibration} of rows) {
+        for (const {model, host, scores, passed, graded, finished, applicable, label, pair, calibration, recovery, separate} of rows) {
             const row = body.insertRow();
-            sources.set(row, {model, platform:host, scores, label, pair, calibration});
+            sources.set(row, {model, platform:host, scores, label, pair, calibration, recovery});
             const name = tag('th', label);
             name.scope = 'row';
             if (pair) name.append(tag('small', model));
             const ungraded = finished > 0 && !graded;
-            const status = !applicable ? 'Not tested' : !finished ? 'Pending' :
+            const status = !applicable ? 'Not tested' : separate.size ? 'Original and recovery shown separately' : !finished ? 'Pending' :
                 ungraded ? (pair === archive ? 'Server error · ungraded' : 'Ungraded') : passed + '/' + applicable;
             const system = hardware.get(host);
             name.append(tag('small', host + ' · ' + system.device + ' · ' + status, ungraded ? 'unknown' : ''));
@@ -249,14 +300,16 @@ export async function showResults() {
             row.append(name);
             for (const {index, planned, description, suite} of columns) {
                 const untested = suite === 'workbook' && !scores[index];
-                const [symbol, style, text] = untested ? ['·', 'pending', 'Not tested'] : grade(scores[index], planned);
+                const split = separate.get(index);
+                const [symbol, style, text] = split ? [split.symbol, split.style, split.text] :
+                    untested ? ['·', 'pending', 'Not tested'] : grade(scores[index], planned);
                 const [done, correct, first, unknown] = scores[index] || [0,0,0,0];
                 const control = tag('button', symbol, style);
                 control.type = 'button';
                 const reason = pair === archive && unknown && unknown === done ?
                     'Ollama returned a server error. No answer to grade' : text;
                 control.title = label + ' (' + host + ' · ' + system.device + ' · ' + system.memory + ') · ' +
-                    description + ' · ' + reason + '.' + (untested ? '' :
+                    description + ' · ' + reason + (split ? '' : '.') + (untested || split ? '' :
                     ' ' + done + '/' + planned + ' finished, ' + first + ' first try, ' + (correct - first) +
                     ' after retry, ' + (done - correct - unknown) + ' failed, ' + unknown + ' ungraded.');
                 control.setAttribute('aria-label', control.title);
@@ -311,7 +364,7 @@ export async function showResults() {
     });
     setInterval(checkResults, 5 * 60 * 1000);
     // Keep the filters, case counts and workbook usable if the optional mascot fails to load.
-    import('./peanut.js?v=1.5.7').then(({createPeanut, advice, suggestedField}) => {
+    import('./peanut.js?v=1.5.7-2').then(({createPeanut, advice, suggestedField}) => {
         peanut = createPeanut();
         function explain(cell, y, speak) {
             const row = sources.get(cell?.parentElement);
@@ -322,7 +375,8 @@ export async function showResults() {
             const score = row.scores[field.index];
             const unavailable = row.pair === archive && score?.[3] && score[3] === score[0];
             const message = field.suite === 'workbook' && !score ?
-                'This configuration has no stock workbook result. Its NUTS scores are separate.' : unavailable ?
+                'This configuration has no stock workbook result. Its NUTS scores are separate.' : row.recovery && field.cases.length ?
+                'An interruption split this run. ' + recoveryRole(row.recovery, field).text : unavailable ?
                 'The all57 test model and its merged LoRA both hit a server error. No answer could be graded. Compare the Qwen2.5 pair to see a working example.' :
                 advice(models, row, field);
             peanut.show({...row, model:row.label}, field, message, y, speak);
