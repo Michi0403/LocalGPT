@@ -90,3 +90,18 @@ Each scored case has one consumed approval, one execution, one bound training ef
 The eight development cases produced four correct first executions on 1.5B, zero guest retries and no graded guest failures. The four 0.5B cases never reached eligible execution. The ranker requires at least two training routes and both outcomes. This split cannot train a guest policy. Keep the four reserved diagnostics out of training.
 
 Before any diagnostic dispatch we fixed a secondary exploratory measure using the first recorded manifest admission per Council. Omit a missing verdict even if a later response is graded. Five first verdicts were positive, two negative and one ungraded. The eight families had eight additional planning responses in total. The first 0.5B case illustrates why admission alone cannot establish program correctness. It admitted two files for a one-file task.
+
+## G01 diagnostic split and exploratory fit
+
+All twelve families reached a terminal decision. Each diagnostic first planning response parsed. Five additional plans included one format failure. Three committed drafts each had a separate inspection schema failure. No guest execution was retried.
+
+| Diagnostic | Qwen2.5-Coder | Council seconds | First admission | Guest result |
+| --- | --- | ---: | --- | --- |
+| 1 | 0.5B | 76.545 | Rejected | Four rejected plans. No guest label. An automatic child without a mutation was excluded. |
+| 2 | 1.5B | 40.052 | Missing | Later admission. A comments-only draft exited successfully with empty output and failed the stdout check. |
+| 3 | 0.5B | 43.718 | Accepted | Correct output. An unused math import separately violated the instructions. |
+| 4 | 1.5B | 74.080 | Accepted | Correct output. The single file was in a subdirectory. |
+
+Across both splits six first executions matched, one was wrong and five cases had no eligible program. The guest training split still lacks an eligible 0.5B example and a graded failure. The diagnostic executions remain excluded from fitting. Auto GPU kept both models fully resident during observed inference. Development and the first two diagnostic timings include overlapping Windows build work.
+
+The secondary fit used the first admission verdict from each family. We fixed this measure after development started and before diagnostic dispatch. One missing verdict per split was excluded. The isolated LocalGPT training operation ran once, with four hidden units, 80 epochs, learning rate 0.05 and seed 20261217. Recomputing predictions from the stored weights reproduced diagnostic log loss 0.522110 on three labels, compared with 0.641902 for the constant development rate of 5/7. This small exploratory result measures planning only. Candidate `ef210e03982bba4d4d4be7d84ddae6e5b7cfd56669db4da67dc33dd26611fcb6` remains inactive. No held-out qualification, base-model training or release claim follows from it.
