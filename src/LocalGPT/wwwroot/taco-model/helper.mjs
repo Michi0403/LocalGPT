@@ -68,18 +68,26 @@ function formatSize(bytes) {
     return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GiB' : (bytes / 1048576).toFixed(1) + ' MiB';
 }
 
-export function attachModelHelper(panel, getContext) {
-    return bindModelControls(panel, getContext).updateContext;
+export function attachModelHelper(panel, getContext, presentReply) {
+    const bubble = panel.closest('#peanut');
+    return bindModelControls(bubble?.querySelector('[data-taco-dialog]') ? bubble : panel, getContext, presentReply).updateContext;
 }
 
-function bindModelControls(panel, getContext) {
+function bindModelControls(panel, getContext, presentReply) {
     const file = panel.querySelector('[data-taco-weights]');
     const browse = panel.querySelector('[data-taco-browse]');
     const filename = panel.querySelector('[data-taco-filename]');
     const emptyFilename = filename?.textContent;
     const remember = panel.querySelector('[data-taco-remember]');
     const status = panel.querySelector('[data-taco-model-status]');
-    const answer = panel.querySelector('[data-taco-model-answer]');
+    const settings = panel.querySelector('[data-taco-model]');
+    const settingsStatus = panel.querySelector('[data-taco-settings-status]');
+    const legacyAnswer = panel.querySelector('[data-taco-model-answer]');
+    const dialog = panel.querySelector('[data-taco-dialog]');
+    const prompt = dialog?.querySelector('[data-taco-prompt]');
+    const submit = dialog?.querySelector('[data-taco-send]');
+    const reset = dialog?.querySelector('[data-taco-reset]');
+    const question = panel.querySelector('[data-taco-question]');
     const load = panel.querySelector('[data-taco-load]');
     const reload = panel.querySelector('[data-taco-reload]');
     const forget = panel.querySelector('[data-taco-forget]');
@@ -90,7 +98,9 @@ function bindModelControls(panel, getContext) {
     let ready = false;
     let pending = false;
     let downloading = false;
-    let questionContext = '';
+    let activeModel = '';
+    let previous;
+    let requested;
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
     let lastProgress = -1;
@@ -98,6 +108,57 @@ function bindModelControls(panel, getContext) {
     let generation = 0;
     let imported = [];
     let currentImport = 0;
+
+    function report(message) {
+        status.textContent = message;
+        if (settingsStatus) settingsStatus.textContent = message;
+    }
+
+    function clearConversation(showTip = true) {
+        if (legacyAnswer) legacyAnswer.textContent = '';
+        if (previous?.limited || requested) worker?.postMessage({action:'reset-reply'});
+        requested = undefined;
+        if (!dialog) return;
+        prompt.value = '';
+        question.hidden = true;
+        question.querySelector('span').textContent = '';
+        if (previous && showTip) presentReply('');
+        previous = undefined;
+    }
+
+    function resetTopic(showTip = true) {
+        if (ready && !pending && previous) report('Model ready · CPU WebAssembly.');
+        clearConversation(showTip);
+        render();
+    }
+
+    function askTaco(text, intent) {
+        const context = getContext();
+        if (!ready || pending || !text || (!context && !dialog)) return;
+        const resume = intent === 'continue';
+        if (resume && !previous?.limited) return;
+        requested = {question:resume ? previous.question : text, context, resume};
+        send({ action:'ask', context, question:text, previous, intent }, 'Generating on this device…');
+    }
+
+    function receiveReply(response, limited) {
+        const turn = requested;
+        requested = undefined;
+        if (previous) previous.limited = false;
+        if (!turn || turn.context !== getContext() || !response || panel.hidden) return;
+        if (!dialog) {
+            if (legacyAnswer) legacyAnswer.textContent = response;
+            return;
+        }
+        // The shared voice renders text nodes only. Drop common Markdown decoration before speaking.
+        const reply = response.replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1')
+            .replace(/^\s*[-*] /gm, '• ').trim() || response;
+        previous = {question:turn.question, reply, limited};
+        question.querySelector('span').textContent = turn.question;
+        question.hidden = false;
+        if (!turn.resume && prompt.value.trim() === turn.question) prompt.value = '';
+        presentReply(reply);
+    }
 
     function selectImport(index) {
         currentImport = imported.length ? (index + imported.length) % imported.length : 0;
@@ -140,6 +201,19 @@ function bindModelControls(panel, getContext) {
             imports?.querySelectorAll('button').forEach(button => { button.disabled = pending; });
             ask.disabled = pending || !ready || !getContext();
             stop.disabled = !worker;
+            if (dialog) {
+                dialog.hidden = !ready && (!pending || downloading);
+                dialog.querySelector('[data-taco-active]').textContent = activeModel;
+                dialog.querySelector('[data-taco-topic]').textContent = getContext().split('\n')[0].slice(0, 100);
+                prompt.disabled = pending || !ready;
+                submit.disabled = pending || !ready || !prompt.value.trim();
+                reset.hidden = !previous;
+                reset.disabled = pending;
+                dialog.querySelectorAll('[data-taco-follow]').forEach(button => {
+                    button.hidden = !previous || (button.dataset.tacoFollow === 'continue' && !previous.limited);
+                    button.disabled = pending;
+                });
+            }
         }
         panel.querySelectorAll('[data-taco-download], [data-taco-mirror], [data-taco-load-catalog], [data-taco-remove-catalog], [data-taco-export]')
             .forEach(button => { button.disabled = pending; });
@@ -151,10 +225,11 @@ function bindModelControls(panel, getContext) {
         worker?.terminate();
         worker = undefined;
         ready = pending = downloading = false;
-        if (answer) answer.textContent = '';
+        activeModel = '';
+        clearConversation();
         const chart = panel.querySelector('[data-taco-transfer]');
         if (chart) chart.hidden = true;
-        status.textContent = message;
+        report(message);
         render();
     }
 
@@ -163,10 +238,11 @@ function bindModelControls(panel, getContext) {
         try {
             if (!worker) {
                 worker = new Worker(new URL('./model-worker.mjs', import.meta.url), { type: 'module' });
-                worker.addEventListener('message', ({ data }) => {
+                worker.addEventListener('message', ({ data, currentTarget }) => {
+                    if (currentTarget !== worker) return;
                     if (downloading && typeof data?.progress === 'string') {
                         if (Number.isFinite(data.received)) progress(data.received);
-                        else status.textContent = data.progress;
+                        else report(data.progress);
                     }
                     if (typeof data?.loaded !== 'boolean' || typeof data?.status !== 'string') return;
                     if (downloading) {
@@ -175,7 +251,11 @@ function bindModelControls(panel, getContext) {
                     }
                     pending = downloading = false;
                     ready = data.loaded;
-                    status.textContent = data.status;
+                    report(data.response !== undefined && !requested && dialog ? 'Model ready · CPU WebAssembly.' : data.status);
+                    if (data.modelName || !ready) {
+                        activeModel = data.modelName || '';
+                        clearConversation();
+                    }
                     if (data.exportFile instanceof File) {
                         const link = document.createElement('a');
                         link.href = URL.createObjectURL(data.exportFile);
@@ -183,14 +263,21 @@ function bindModelControls(panel, getContext) {
                         link.click();
                         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
                     }
-                    if (answer && data.response && questionContext === getContext()) answer.textContent = data.response;
-                    if (!data.response) {
+                    if (requested) receiveReply(data.response, data.limited);
+                    if (data.response === undefined) {
                         window.dispatchEvent(new Event(changed));
                         void refreshImports(data.savedKey);
                     }
                     render();
+                    if (dialog && data.modelName && ready) {
+                        settings.open = false;
+                        panel.querySelector('.peanut-bubble').scrollTop = 0;
+                        if (!panel.hidden) ask.focus({preventScroll:true});
+                    }
                 });
-                worker.addEventListener('error', () => release('The browser helper stopped. Built-in help is available.'));
+                worker.addEventListener('error', event => {
+                    if (event.currentTarget === worker) release('The browser helper stopped. Built-in help is available.');
+                });
             }
             pending = true;
             downloading = data.action === 'download';
@@ -201,8 +288,7 @@ function bindModelControls(panel, getContext) {
             } else {
                 panel.querySelector('[data-taco-transfer]')?.setAttribute('hidden', '');
             }
-            if (answer && ['local','saved','load-catalog'].includes(data.action)) answer.textContent = '';
-            status.textContent = message;
+            report(message);
             worker.postMessage(data);
             render();
         } catch {
@@ -217,14 +303,25 @@ function bindModelControls(panel, getContext) {
     panel.querySelector('[data-taco-next]')?.addEventListener('click', () => selectImport(currentImport + 1), options);
     reload?.addEventListener('click', () => send({ action: 'saved', key: imported[currentImport]?.[0] }, 'Opening the saved model…'), options);
     forget?.addEventListener('click', () => send({ action: 'forget', key: imported[currentImport]?.[0] }, 'Removing the saved copy…'), options);
-    ask?.addEventListener('click', () => {
-        answer.textContent = '';
-        questionContext = getContext();
-        send({ action: 'ask', context: questionContext }, 'Generating on this device…');
+    ask?.addEventListener('click', () => askTaco(ask.textContent.trim(), 'next'), options);
+    dialog?.querySelectorAll('[data-taco-follow]').forEach(button => {
+        button.addEventListener('click', () => askTaco(button.textContent.trim(), button.dataset.tacoFollow), options);
+    });
+    prompt?.addEventListener('input', () => { submit.disabled = pending || !ready || !prompt.value.trim(); }, options);
+    prompt?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        askTaco(prompt.value.trim());
+    }, options);
+    submit?.addEventListener('click', () => askTaco(prompt.value.trim()), options);
+    reset?.addEventListener('click', () => {
+        resetTopic();
+        prompt.focus();
     }, options);
     function cancelDownload() {
         worker.postMessage({ action: 'cancel-download' });
-        status.textContent = 'Canceling download…';
+        report('Canceling download…');
     }
 
     panel.addEventListener('click', event => {
@@ -252,12 +349,12 @@ function bindModelControls(panel, getContext) {
     if (imports) {
         window.addEventListener(changed, () => refreshImports(), options);
         window.addEventListener('focus', () => refreshImports(), options);
-        panel.addEventListener('toggle', () => refreshImports(), options);
+        (settings ?? panel).addEventListener('toggle', () => refreshImports(), options);
         void refreshImports();
     }
     render();
     return {
-        updateContext() { if (answer) answer.textContent = ''; render(); },
+        updateContext(newTip = false) { resetTopic(!newTip); },
         dispose() { listeners.abort(); worker?.terminate(); }
     };
 }

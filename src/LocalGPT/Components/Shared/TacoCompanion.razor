@@ -32,11 +32,43 @@
             <DxButton CssClass="peanut-voice" RenderStyleMode="ButtonRenderStyleMode.Text" aria-label="@Label("Voice", "Companion voice")" />
             <DxButton id="peanut-close" RenderStyleMode="ButtonRenderStyleMode.Text" Text="×" aria-label="@Label("Close", "Close companion")" />
         </div>
+        <div class="peanut-question" data-taco-question hidden>
+            <strong>@Label("Model.You", "You")</strong>
+            <span dir="auto"></span>
+        </div>
         <div role="status" aria-atomic="true">
             <strong id="peanut-task"></strong>
-            <p id="peanut-tip"></p>
+            <p id="peanut-tip" dir="auto"></p>
             <dl class="peanut-hits" hidden></dl>
         </div>
+        <div class="peanut-dialog" role="group" data-taco-dialog hidden aria-label="@Label("Model.Chat", "Talk to Taco")">
+            <div class="peanut-model-actions">
+                <DxButton Text="@Label("Model.Ask", "Ask for a next step")" data-taco-ask="" disabled="disabled" />
+                <DxButton Text="@Label("Model.Simple", "Explain simply")" data-taco-follow="simple" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <DxButton Text="@Label("Model.Example", "Give an example")" data-taco-follow="example" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <DxButton Text="@Label("Model.Continue", "Continue reply")" data-taco-follow="continue" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <DxButton Text="@Label("Model.Read", "Read aloud")" data-taco-read="" data-stop-label="@Label("Model.Quiet", "Stop reading")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <DxButton Text="@Label("Model.Reset", "New question")" data-taco-reset="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+            </div>
+            <DxFormLayout CssClass="peanut-model-form">
+                <DxFormLayoutItem ColSpanXs="12">
+                    <Template Context="tacoQuestionContext">
+                        <div class="peanut-compose">
+                            @* Keep prompts on the device even without a Blazor circuit. *@
+                            <input type="text" data-taco-prompt maxlength="320" autocomplete="off" spellcheck="false"
+                                   aria-label="@Label("Model.Question", "Ask Taco on this device")" placeholder="@Label("Model.Type", "Ask Taco…")" />
+                            <DxButton Text="@Label("Model.Send", "Ask Taco")" data-taco-send="" disabled="disabled" />
+                        </div>
+                    </Template>
+                </DxFormLayoutItem>
+            </DxFormLayout>
+            <small data-taco-topic></small>
+            <div class="peanut-model-actions">
+                <small data-taco-active></small>
+                <DxButton Text="@Label("Model.Stop", "Stop and unload")" RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-stop="" disabled="disabled" />
+            </div>
+        </div>
+        <small role="status" data-taco-model-status></small>
         <div class="peanut-links">
             <a data-guide-link target="_blank" rel="noopener noreferrer">@Label("Guide", "Open guide") ↗</a>
             <a data-controls-link hidden target="_blank" rel="noopener noreferrer">@Label("Controls", "Control details") ↗</a>
@@ -49,7 +81,7 @@
         </details>
         <details class="peanut-model" data-taco-model>
             <summary>@Label("Model.Title", "Optional local AI helper")</summary>
-            <p>@Label("Model.DescriptionWithPlan", "Choose a compatible GGUF. Ask uses the selected setup guide when open or the current help tip. The model runs on this device.")</p>
+            <p>@Label("Model.Talk", "Load a GGUF to talk to Taco on this device. Taco uses the open setup guide or current help tip, your question and the last exchange. Check its advice before acting.")</p>
             <TacoModelPicker />
             <p>@Label("Model.DownloadHelp", "Downloads are optional and saved in this browser. The helper uses CPU WebAssembly. File sizes describe downloads, and running each model also uses device memory.")</p>
             <DxFormLayout CssClass="peanut-model-form">
@@ -91,12 +123,7 @@
                 </DxFormLayoutGroup>
                 <DxFormLayoutItem ColSpanXs="12">
                     <Template Context="modelActionContext">
-                        <div class="peanut-model-actions">
-                            <DxButton Text="@Label("Model.Ask", "Ask for a next step")" data-taco-ask="" disabled="disabled" />
-                            <DxButton Text="@Label("Model.Stop", "Stop and unload")" RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-stop="" disabled="disabled" />
-                        </div>
-                        <p role="status" data-taco-model-status></p>
-                        <p aria-live="polite" data-taco-model-answer></p>
+                        <small role="status" data-taco-settings-status></small>
                     </Template>
                 </DxFormLayoutItem>
             </DxFormLayout>

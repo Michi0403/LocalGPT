@@ -38,7 +38,12 @@ async function checkPicker(page, origin, extra) {
     const install = page.locator('#model-catalog');
     const first = 'SmolLM2-135M-Instruct-Q4_K_M.gguf';
     const second = 'SmolLM2-135M-Instruct-Q2_K.gguf';
-    const status = taco.locator('[data-taco-model-status]');
+    const status = page.locator('#peanut [data-taco-model-status]');
+    const active = page.locator('#peanut [data-taco-active]');
+    const openSettings = async () => {
+        if (!await taco.evaluate(el => el.open)) await taco.locator(':scope > summary').click();
+    };
+    await openSettings();
     const selected = file => taco.locator('[data-taco-catalog][data-file="' + file + '"]');
     const saved = (panel, file) => panel.locator('[data-taco-stored="' + file + '"]:not([hidden])');
     const headers = { 'access-control-allow-origin': '*' };
@@ -104,6 +109,8 @@ async function checkPicker(page, origin, extra) {
         for (const panel of [taco, install]) await saved(panel, second).waitFor({ state: 'attached' });
         await selected(second).locator('[data-taco-load-catalog]').click();
         await status.filter({hasText:second + ' ready'}).waitFor({ timeout: 90000 });
+        await active.filter({hasText:second}).waitFor();
+        await openSettings();
     } else {
         await status.filter({ hasText: /size|length|incomplete|catalog|digest/i }).waitFor();
         assert.equal(await saved(taco, second).count(), 0);
@@ -117,6 +124,10 @@ async function checkPicker(page, origin, extra) {
     await selected(first).locator('[data-taco-stored-badge]').waitFor();
     await selected(first).locator('[data-taco-load-catalog]').click();
     await status.filter({hasText:first + ' ready'}).waitFor({ timeout: 90000 });
+    await active.filter({hasText:first}).waitFor();
+    assert.ok(await page.locator('#peanut .peanut-bubble').evaluate(el => el.scrollWidth <= el.clientWidth + 2),
+        'Narrow Taco conversation overflows');
+    await openSettings();
     assert.equal(await search.inputValue(), '');
     assert.ok(await fit.evaluate(el => el.scrollWidth <= el.clientWidth + 2),
         'Narrow device guidance overflows');

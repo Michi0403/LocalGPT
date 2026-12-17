@@ -155,6 +155,13 @@ function install(createPeanut, explain) {
     const planner = panel.querySelector('[data-taco-plan]');
     let updateModelContext;
     let modelContext = '';
+    let currentTip;
+    function presentReply(text) {
+        if (!currentTip || panel.hidden) return;
+        if (hits) hits.hidden = !!text || hits.childElementCount < 2;
+        voice.show({model:'Weaponized Taco'}, {description: text ? 'Local AI' : currentTip.title},
+            text || currentTip.message, currentTip.y, !!text, !!text);
+    }
     // Only the authored instructions belong in the worker. Never collect storage, pairing or editor values.
     const helperContext = () => planner?.open
         ? planner.querySelector('[data-taco-brief]')?.textContent?.trim() || modelContext
@@ -170,9 +177,9 @@ function install(createPeanut, explain) {
         if (!modelHelper.open || updateModelContext || !source.dataset.modelHelper) return;
         try {
             const helper = await import(new URL(source.dataset.modelHelper, document.baseURI).href);
-            updateModelContext ??= helper.attachModelHelper(modelHelper, helperContext);
+            updateModelContext ??= helper.attachModelHelper(modelHelper, helperContext, presentReply);
         } catch (error) {
-            modelHelper.querySelector('[data-taco-model-status]').textContent = 'Local model controls are unavailable. Built-in help is available.';
+            panel.querySelector('[data-taco-model-status]').textContent = 'Local model controls are unavailable. Built-in help is available.';
             globalThis.localGptJavaScriptDiagnostics?.report('Taco local helper', error);
         }
     });
@@ -220,7 +227,8 @@ function install(createPeanut, explain) {
         const references = (answers.length ? answers : [answer]).filter(entry => !entry.displayOnly);
         if (!references.length) references.push(explain(key) ?? explain('help'));
         modelContext = references.filter(Boolean).map(entry => `${entry.title}\n${entry.message}`).join('\n\n');
-        updateModelContext?.();
+        currentTip = {title, message:answer.message, y};
+        updateModelContext?.(true);
         voice.show({model:'Weaponized Taco'}, {description:title}, answer.message, y, speak);
     }
     publisher.addEventListener('click', () => show('publisher', 0));

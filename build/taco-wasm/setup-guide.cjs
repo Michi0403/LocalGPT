@@ -61,6 +61,11 @@ module.exports = async function setupGuide(page, fixture) {
                 const expected = document.querySelector('[data-taco-brief]').textContent.trim();
                 window.guideOnly = message.context === expected && expected.includes('USB sticks') &&
                     !/12345|12,345|sustained use|GiB/.test(expected);
+                window.freshQuestion = !message.previous;
+                window.tacoIntent = message.intent;
+                window.continuation = !!message.previous &&
+                    message.previous.question === document.querySelector('[data-taco-question] span').textContent &&
+                    message.previous.reply === document.getElementById('peanut-tip').textContent;
             }
             return original.call(this, message, ...rest);
         };
@@ -69,12 +74,74 @@ module.exports = async function setupGuide(page, fixture) {
     await model.locator(':scope > summary').click();
     await model.locator('[data-taco-weights]').setInputFiles(fixture);
     await model.locator('[data-taco-load]').click();
-    await model.locator('[data-taco-ask]').click({ timeout: 90000 });
-    const answer = model.locator('[data-taco-model-answer]');
-    await answer.filter({ hasText: /\S/ }).waitFor({ timeout: 90000 });
-    assert.ok(await page.evaluate(() => window.guideOnly));
+    const dialog = bubble.locator('[data-taco-dialog]');
+    const question = bubble.locator('[data-taco-question]:not([hidden]) span');
+    const answer = bubble.locator('#peanut-tip');
+    const prompt = dialog.locator('[data-taco-prompt]');
+    await dialog.locator('[data-taco-active]').filter({hasText:/\.gguf/i}).waitFor({timeout:90000});
+    assert.ok(!await model.evaluate(el => el.open));
+    await dialog.locator('[data-taco-ask]').click();
+    await question.filter({hasText:'Ask for a next step'}).waitFor({timeout:90000});
+    await bubble.locator('#peanut-task').filter({hasText:'Weaponized Taco · Local AI'}).waitFor();
+    await answer.locator('.spoken').waitFor({timeout:10000});
+    assert.ok(await page.evaluate(() => window.guideOnly && window.freshQuestion && window.tacoIntent === 'next'));
+    await bubble.locator('#peanut-replay').click();
+    await answer.locator('.spoken').waitFor({timeout:10000});
+    await dialog.locator('[data-taco-follow="simple"]').waitFor();
+    await dialog.locator('[data-taco-follow="example"]').click();
+    await question.filter({hasText:'Give an example'}).waitFor({timeout:90000});
+    assert.ok(await page.evaluate(() => window.guideOnly && window.continuation && window.tacoIntent === 'example'));
+    const limited = (await bubble.locator('[data-taco-model-status]').textContent()).includes('96-token');
+    assert.equal(await dialog.locator('[data-taco-follow="continue"]').isVisible(), limited);
+    if (limited) {
+        const start = (await answer.textContent()).slice(0, 60);
+        await dialog.locator('[data-taco-follow="continue"]').click();
+        await page.waitForFunction(() => window.tacoIntent === 'continue' &&
+            !document.querySelector('[data-taco-prompt]').disabled, null, {timeout:90000});
+        assert.ok((await answer.textContent()).startsWith(start), 'Continuation lost the first part');
+        assert.ok((await question.textContent()).includes('Give an example'), 'Continuation replaced the original question');
+        console.log('Resumed a paused model reply in place.');
+    }
+    // Headless hosts need no installed speech pack. A remote-only list must never enable reading.
+    const read = dialog.locator('[data-taco-read]');
+    await page.evaluate(() => {
+        const lang = document.documentElement.lang || navigator.language;
+        const remote = {localService:false, lang};
+        const local = {localService:true, lang};
+        window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+        speechSynthesis.getVoices = () => [remote];
+        speechSynthesis.speak = request => {
+            window.readOnlyReply = request.voice === local && request.text === document.getElementById('peanut-tip').textContent;
+        };
+        speechSynthesis.cancel = () => { window.stoppedReading = true; };
+        window.offerDeviceVoice = () => {
+            speechSynthesis.getVoices = () => [remote, local];
+            speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+        };
+        speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+    });
+    await read.waitFor({state:'hidden'});
+    await page.evaluate(() => window.offerDeviceVoice());
+    await page.setViewportSize({width:390, height:844});
+    await read.click();
+    assert.ok(await page.evaluate(() => window.readOnlyReply));
+    assert.ok(await bubble.evaluate(el => el.scrollWidth <= el.clientWidth + 2), 'Narrow follow-up controls overflow');
+    await read.filter({hasText:'Stop reading'}).click();
+    assert.ok(await page.evaluate(() => window.stoppedReading));
+    await page.setViewportSize({width:1280, height:800});
+    await dialog.locator('[data-taco-reset]').click();
+    await question.waitFor({state:'hidden'});
+    assert.ok(!(await bubble.locator('[data-taco-model-status]').textContent()).includes('token'));
+    await prompt.fill('How do I choose a drive?');
+    await prompt.press('Enter');
+    await question.filter({hasText:'How do I choose a drive?'}).waitFor({timeout:90000});
+    assert.ok(await page.evaluate(() => window.guideOnly && window.freshQuestion && !window.tacoIntent));
+    assert.equal(await prompt.inputValue(), '');
     await choose('Teams', 'Editor prompt');
-    await answer.filter({ hasText: /^$/ }).waitFor({ state: 'attached' });
-    await model.locator('[data-taco-stop]').click();
+    await question.waitFor({state:'hidden'});
+    assert.ok(!await bubble.locator('#peanut-task').evaluate(el => el.textContent.includes('Local AI')));
+    await dialog.locator('[data-taco-stop]').click();
+    await dialog.waitFor({state:'hidden'});
+    console.log('Taco conversation passed: highlighted reply, Replay, device speech fixture, contextual follow-up, reset, typed question, topic change and unload.');
     console.log('Taco setup passed: offline topics, saved MCP counts, drive estimate, USB guidance, narrow layout and private CPU advice.');
 };

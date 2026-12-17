@@ -129,9 +129,44 @@
     background: var(--bs-primary);
     color: var(--bs-white);
 }
-#peanut .peanut-model [data-taco-model-status]:empty,
-#peanut .peanut-model [data-taco-model-answer]:empty { margin: 0; }
-#peanut .peanut-model [data-taco-model-answer] { white-space: pre-wrap; }
+#peanut:has([data-taco-dialog]:not([hidden])) { width: min(41rem, 100vw - 1.6rem); }
+#peanut:has([data-taco-dialog]:not([hidden])) .peanut-bubble { max-height: min(85dvh, 100dvh - 2rem); }
+#peanut .peanut-question {
+    margin: .25rem 0 .85rem auto;
+    width: fit-content;
+    max-width: 92%;
+    padding: .5rem .85rem;
+    border-radius: 1rem 1rem .25rem 1rem;
+    background: color-mix(in srgb, var(--localgpt-sky-tint, currentColor) 15%, transparent);
+}
+#peanut .peanut-question strong { display: block; font-size: .82rem; }
+#peanut .peanut-question:not([hidden]) + div #peanut-tip { white-space: pre-wrap; }
+#peanut .peanut-dialog {
+    display: grid;
+    gap: .55rem;
+    padding-block: .4rem .8rem;
+    border-bottom: 1px solid var(--localgpt-border-color);
+    margin-bottom: .65rem;
+    grid-template-columns: minmax(0, 1fr);
+}
+#peanut .peanut-dialog .peanut-model-actions { align-items: center; }
+#peanut .peanut-dialog .dxbl-btn { font-size: .86rem; }
+#peanut .peanut-compose { display: flex; flex-wrap: wrap; gap: .45rem; }
+#peanut .peanut-compose input {
+    flex: 1 1 10rem;
+    min-width: 0;
+    border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+    border-radius: .5rem;
+    color: inherit;
+    background: var(--localgpt-shell-surface-bg, var(--bs-body-bg));
+    padding: .5rem .65rem;
+    font: inherit;
+    font-size: 1rem;
+}
+#peanut .peanut-compose input:focus-visible { outline: 2px solid var(--bs-primary); }
+#peanut .peanut-compose input::placeholder { opacity: .8; color: inherit; }
+#peanut [data-taco-active] { flex: 1 1 10rem; font-weight: 600; }
+#peanut [data-taco-model-status]:not(:empty) { display: block; margin-block: .5rem; }
 #peanut .peanut-bar button {
     background: transparent;
     color: inherit;
