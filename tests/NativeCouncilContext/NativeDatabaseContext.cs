@@ -80,6 +80,40 @@ internal static class NativeDatabaseContext
         else Check(Matches(current, review.Decision), "reviewed grant did not survive restart");
     }
 
+    private static async Task CheckGuidanceScopeAsync(TestFactory factory)
+    {
+        var profile = Guid.NewGuid();
+        var current = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var vocabulary = FixtureProxy.Create<ILocalGptVocabularyService>((name, _) => name == "Get"
+            ? new LocalGptVocabularySnapshot { HumanRequestApproval = "Approval", HumanStatusAnswered = "Answered", HumanStatusConsumed = "Consumed" }
+            : throw new UnexpectedMethodException(name));
+        var policy = FixtureProxy.Create<ILocalGptRuntimePolicyDataService>((name, args) =>
+            name == "GetGuid" && args?[0] is "LocalHumanProfileId" ? profile : throw new UnexpectedMethodException(name));
+        var human = new HumanCollaborationService(vocabulary, factory, null!, null!, policy, null!, NullLogger<HumanCollaborationService>.Instance);
+        static HumanCollaborationRequest Answer(string label, Guid? run, string operation = "ai.help.escalate") => new()
+        {
+            CorrelationId = label, CouncilRunId = run, OperationKey = operation, RequestKind = "Guidance",
+            Status = "Answered", UserResponse = label
+        };
+        var task = Answer("private-task-answer", null);
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.AddRange(task, Answer("matching-answer", current), Answer("another-answer", other),
+                Answer("shared-answer", null, "council.feedback"));
+            await seed.SaveChangesAsync();
+        }
+        var first = await human.BuildCouncilBriefingAsync(current, 1);
+        Check(!first.Contains("private-task-answer") && !first.Contains("another-answer") &&
+            first.Contains("matching-answer") && first.Contains("shared-answer"), "Council received guidance for an unrelated task");
+        var second = await human.BuildCouncilBriefingAsync(other, 1);
+        Check(!second.Contains("private-task-answer") && !second.Contains("matching-answer") &&
+            !second.Contains("shared-answer") && second.Contains("another-answer"), "Council guidance was lost or replayed");
+        await using var verify = factory.CreateDbContext();
+        var reserved = await verify.HumanCollaborationRequests.SingleAsync(row => row.Id == task.Id);
+        Check(reserved.Status == "Answered" && reserved.ConsumedAtUtc == null, "Task owner lost its help response");
+    }
+
     internal static async Task RunAsync(Func<CouncilContextDelivery, bool, Task> checkStockQuestion)
     {
         var id = Guid.NewGuid();
@@ -110,6 +144,7 @@ internal static class NativeDatabaseContext
                 seed.AddRange(local, other, topic, otherTopic, revision, allowed, prohibited, unlinked);
                 await seed.SaveChangesAsync();
             }
+            await CheckGuidanceScopeAsync(factory);
             Task Grant() => projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true,
                 AllowCouncilContext = true, CouncilRole = Stock.Role, BindCurrentRevision = true });
             await Grant();

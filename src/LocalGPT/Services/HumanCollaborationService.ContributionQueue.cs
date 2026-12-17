@@ -186,9 +186,12 @@ namespace LocalGPT.Services
             try
             {
                 using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+                // Standalone recovery reads its own answer by request ID. Consuming it here
+                // would both disclose it to another run and leave the task unable to resume.
                 var recentAnswers = await db.HumanCollaborationRequests
                     .Where(item => item.RequestKind != vocabulary.Get().HumanRequestApproval &&
-                        (item.CouncilRunId == councilRunId || item.CouncilRunId == null) &&
+                        (item.CouncilRunId == councilRunId ||
+                            (item.CouncilRunId == null && item.OperationKey != HumanCollaborationRequest.HelpEscalationOperation)) &&
                         item.Status == vocabulary.Get().HumanStatusAnswered &&
                         item.EarliestCouncilRound <= currentRound)
                     .OrderBy(item => item.DecidedAtUtc)

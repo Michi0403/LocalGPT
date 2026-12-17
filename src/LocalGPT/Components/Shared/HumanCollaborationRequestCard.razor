@@ -1,6 +1,8 @@
 @using LocalGPT.BusinessObjects
 @using LocalGPT.Interfaces
 @inject IHumanCollaborationService Collaboration
+@inject ICouncilSpoolerService Spooler
+@inject CouncilTextService CouncilText
 @inject ILocalGptVocabularyService Vocabulary
 @inject ILocalGptRuntimePolicyDataService RuntimePolicy
 @inject ILocalHumanInteractionContext HumanAmbientContext
@@ -17,8 +19,25 @@
                 <article data-companion="approval" class="human-unified-request" data-testid="human-unified-request" data-request-id="@Request.Id">
                     <header>
                         <strong>@Request.Title</strong>
-                        <span>@Request.RequestKind · @Request.RiskLevel · @Request.GateMode</span>
+                        <span>@Request.RequestKind · @Request.RiskLevel · @(IsStandaloneHelp ? "Task recovery" : Request.GateMode)</span>
                     </header>
+                    @if (Request.CouncilRunId.HasValue)
+                    {
+                        <div class="human-request-origin">
+                            <DxButton Text="@(originalRequest is null ? "Show original Council request" : "Hide original Council request")"
+                                      RenderStyle="ButtonRenderStyle.Secondary" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                                      Click="ToggleOriginalRequest" />
+                            @if (originalRequest is not null)
+                            {
+                                <p class="human-unified-note">@originStatus</p>
+                                <p class="human-request-prompt" tabindex="0">@originalRequest</p>
+                            }
+                        </div>
+                    }
+                    else if (IsStandaloneHelp)
+                    {
+                        <p class="human-unified-note">Only the task that asked for help can use this reply. It does not approve an action or block the next Council run.</p>
+                    }
                     <p>@Request.Description</p>
                     @if (DeferredReviewNote is { } queueNote)
                     {
@@ -29,17 +48,14 @@
                         <div><dt>Source</dt><dd>@Request.Source</dd></div>
                         <div><dt>Role</dt><dd>@Request.RequestedRole</dd></div>
                         <div><dt>Question scope</dt><dd>@Request.QuestionScope</dd></div>
-                        <div><dt>Execution gate</dt><dd>@Request.GateMode</dd></div>
+                        <div><dt>Execution gate</dt><dd>@(IsStandaloneHelp ? "Originating task only" : Request.GateMode)</dd></div>
                         @if (!string.IsNullOrWhiteSpace(Request.RequestedCouncilPhase))
                         {
                             <div><dt>Asked during</dt><dd>Round @Request.RequestedCouncilRound · @Request.RequestedCouncilPhase</dd></div>
                         }
                         <div><dt>Operation</dt><dd>@Request.OperationKey</dd></div>
-                        @if (IsApproval)
-                        {
-                            <div><dt>Request ID</dt><dd><code>@(Request.Id.ToString("N")[..8])</code></dd></div>
-                            <div><dt>Requested at</dt><dd>@Request.RequestedAtUtc.ToLocalTime().ToString("g")</dd></div>
-                        }
+                        <div><dt>Request ID</dt><dd><code>@(Request.Id.ToString("N")[..8])</code></dd></div>
+                        <div><dt>Requested at</dt><dd>@Request.RequestedAtUtc.ToLocalTime().ToString("g")</dd></div>
                         @if (!string.IsNullOrWhiteSpace(Request.ParameterFingerprint))
                         {
                             <div><dt>Exact request</dt><dd>@FingerprintPreview</dd></div>
@@ -113,7 +129,7 @@
                     }
                     else
                     {
-                        <DxButton data-companion="chat-respond" Text="Send to team" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!isSubmitting && !string.IsNullOrWhiteSpace(response))" Click="@(() => SubmitAsync(null))" />
+                        <DxButton data-companion="chat-respond" Text="@(IsStandaloneHelp ? "Reply to this task" : "Send to team")" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!isSubmitting && !string.IsNullOrWhiteSpace(response))" Click="@(() => SubmitAsync(null))" />
                     }
                     @if (!string.IsNullOrWhiteSpace(statusText))
                     {

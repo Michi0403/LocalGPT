@@ -441,7 +441,9 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                     ParameterFingerprint = normalizedFingerprint,
                     RequestKind = requestKind,
                     Title = Normalize(request.Title, 240, "Human decision requested"),
-                    Description = Normalize(request.Description, 2000),
+                    Description = normalizedOperationKey == HumanCollaborationRequest.HelpEscalationOperation
+                        ? NormalizeMultiline(request.Description, 2000)
+                        : Normalize(request.Description, 2000),
                     RiskLevel = Normalize(request.RiskLevel, 40, "Medium"),
                     Source = Normalize(request.Source, 160),
                     RequestedBy = Normalize(request.RequestedBy, 160),
