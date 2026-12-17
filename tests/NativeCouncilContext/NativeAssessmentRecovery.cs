@@ -212,6 +212,54 @@ internal static class NativeAssessmentRecovery
             var transcript = (CouncilSpoolerSnapshot?)await Invoke(Method("LoadTranscriptAsync"), Service(emptySpooler), plan[0], CancellationToken.None);
             Check(transcript?.RunId == plan[0] && transcript.ChatRunId == plan[0], "restart rejoins the persisted native Chat transcript");
             await RunChildAsync("--reopen-native-fixture", assessmentId.ToString("N"), planDigest);
+
+            // A partial restore can leave an evaluation without its marker and a stale display status.
+            var completedMarker = Path.Combine(folder, $"{plan[0]:N}-dispatch.json");
+            var completedReceipt = Path.Combine(folder, $"{plan[0]:N}-evaluation.json");
+            var completedTranscript = Path.Combine(root, "transcripts", $"{plan[0]:N}.json");
+            var originalReceipt = File.ReadAllBytes(completedReceipt);
+            var stale = JsonNode.Parse(originalReceipt)!;
+            stale["Status"] = "Planned";
+            stale["Evidence"] = 1;
+            File.WriteAllText(completedReceipt, stale.ToJsonString());
+            File.Move(completedMarker, completedMarker + ".held");
+            File.Move(completedTranscript, completedTranscript + ".held");
+            await Invoke(Method("ResumeAsync"), Service(emptySpooler), assessmentId, callback, CancellationToken.None);
+            Check(received.Count == 2 && !File.Exists(completedMarker),
+                "restored evaluation must prevent redispatch even with a Planned label");
+            File.Move(completedTranscript + ".held", completedTranscript);
+            File.Delete(completedReceipt);
+            await Invoke(Method("ResumeAsync"), Service(emptySpooler), assessmentId, callback, CancellationToken.None);
+            static void CheckHold(string path, Guid runId, string source)
+            {
+                using var record = JsonDocument.Parse(File.ReadAllBytes(path));
+                var hold = record.RootElement;
+                Check(hold.GetProperty("RunId").GetGuid() == runId && hold.GetProperty("RecoverySource").GetString() == source &&
+                    hold.TryGetProperty("ObservedAtUtc", out _) && !hold.TryGetProperty("UtcNow", out _),
+                    "recovery records its source without inventing a dispatch time");
+            }
+            Check(received.Count == 2 && !File.Exists(completedReceipt), "a surviving transcript prevents redispatch");
+            CheckHold(completedMarker, plan[0], "ArchivedTranscript");
+            File.Delete(completedMarker);
+            File.Move(completedMarker + ".held", completedMarker);
+            File.WriteAllBytes(completedReceipt, originalReceipt);
+
+            var staleSpooler = FixtureProxy.Create<ICouncilSpoolerService>((name, args) => name == "GetSnapshot"
+                ? new CouncilSpoolerSnapshot { RunId = (Guid)args![0]!, Status = "Planned" } : throw new UnexpectedMethodException(name));
+            await Invoke(Method("ResumeAsync"), Service(staleSpooler), assessmentId, callback, CancellationToken.None);
+            Check(received.Count == 2, "stale spooler status cannot override an uncertain dispatch marker");
+            var uncertainMarker = Path.Combine(folder, $"{plan[2]:N}-dispatch.json");
+            File.Move(uncertainMarker, uncertainMarker + ".held");
+            await Invoke(Method("LoadAsync"), Service(staleSpooler), assessmentId, CancellationToken.None);
+            Check(!File.Exists(uncertainMarker), "read-only recovery cannot create dispatch evidence");
+            await Invoke(Method("ResumeAsync"), Service(staleSpooler), assessmentId, callback, CancellationToken.None);
+            await Invoke(Method("ResumeAsync"), Service(emptySpooler), assessmentId, callback, CancellationToken.None);
+            Check(received.Count == 2 && !File.Exists(Path.Combine(folder, $"{plan[2]:N}-evaluation.json")),
+                "observed activity must stay on hold after the live spooler disappears");
+            CheckHold(uncertainMarker, plan[2], "LiveRun");
+            await RunChildAsync("--reopen-native-fixture", assessmentId.ToString("N"), planDigest);
+            Console.WriteLine("Passed partial restore with only evaluation, transcript or live spooler evidence and stale Planned labels.");
+
             async Task RejectPlan(JsonNode changed)
             {
                 File.WriteAllText(manifestFile, changed.ToJsonString());
@@ -248,6 +296,11 @@ internal static class NativeAssessmentRecovery
             var orphan = legacy.DeepClone();
             orphan["Cases"]![2]!["RunId"] = replacementId;
             await RejectPlan(orphan);
+            var orphanReceipt = legacy.DeepClone();
+            orphanReceipt["Cases"]![0]!["RunId"] = replacementId;
+            File.Move(completedMarker, completedMarker + ".held");
+            await RejectPlan(orphanReceipt);
+            File.Move(completedMarker + ".held", completedMarker);
             Check(received.Count == 2 && !File.Exists(Path.Combine(folder, $"{replacementId:N}-dispatch.json")),
                 "replacing a case ID cannot hide an uncertain dispatch");
             var tampered = JsonNode.Parse(frozenBytes)!;
