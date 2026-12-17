@@ -30,6 +30,20 @@ Run `node build/Assert-DocfxSky.cjs app <port>` for a disposable LocalGPT profil
 
 Edge passed at 1,440, 390 and 320 CSS pixels, including reduced motion. In nine seconds at desktop width the first satellite moved about 65 pixels in chat and 69 pixels on the staged site. Positions vary on each load. The site passed in both day and night modes. The independent theme, glass, color and approval panel checks also passed.
 
+## Tiny Stable Video Diffusion on Apple Silicon
+
+The [RX video encoder fix](VALIDATION-20261217-RX-MEDIA.md#tiny-stable-video-diffusion-encoder-regression) at `1e6f2d3a` was tested on the M1 Max using CPU and random weights. With the earlier `b7a18be9` bridge, both the encoder test and local checkpoint reload failed when the 32-pixel CLIP encoder received a 224-pixel image. The standard 224-pixel control passed. With the fix, all four encoder tests and all 16 speech and cache checks passed.
+
+The optional FFmpeg check exports twice with the same cached pipeline. Both MP4 files decoded to exactly two 64 × 32 RGB frames at 4 fps. The test removes its temporary checkpoint and movies. These synthetic checks measure compatibility only. They leave the three historical RX failures in the public grid and provide no score for a trained checkpoint or GPU.
+
+For the [video test](../../tests/Test-LocalGptRuntimeVideoEncoder.ps1), use PowerShell 7 and an isolated Python environment with the video dependencies, including ImageIO and imageio-ffmpeg. Set `$python` and `$ffmpeg` to the corresponding executable paths. The verified combination used Python 3.14.7, PyTorch 2.15.0, Diffusers 0.40.0, Transformers 5.17.0, ImageIO 2.38.2 and imageio-ffmpeg 0.8.2.
+
+```powershell
+pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeVideoEncoder.ps1 -PythonExecutable $python -FfmpegExecutable $ffmpeg
+```
+
+Omit `-FfmpegExecutable` to run the four encoder controls without invoking an external encoder.
+
 ## Developer build and documentation
 
 On Apple Silicon, `pwsh -NoLogo -NoProfile -File ./Build-LocalDevelopment.ps1 -Configuration Debug -Platform arm64` completed with SDK 10.0.405 and Microsoft.AspNetCore.App 10.0.16. The normal executable rejected the opt-in benchmark command with exit code 2 before creating a database.

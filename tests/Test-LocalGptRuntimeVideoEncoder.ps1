@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [string]$PythonExecutable
+    [string]$PythonExecutable,
+    [string]$FfmpegExecutable
 )
 
 Set-StrictMode -Version Latest
@@ -88,27 +89,57 @@ class VideoEncoderTests(unittest.TestCase):
             bridge._configure_svd_image_encoder(SimpleNamespace(image_encoder=encoder), torch)
             register.assert_not_called()
 
+    def video_request(self, directory):
+        self.make_pipeline(32, 1).save_pretrained(directory, safe_serialization=True)
+        source = Path(directory) / "input.png"
+        Image.new("RGB", (320, 256), (29, 153, 217)).save(source)
+        return {
+            "model_path": directory, "input_path": str(source), "device": "cpu",
+            "output_path": str(Path(directory) / "result.mp4"), "cache_models": False,
+            "width": 64, "height": 32, "frames": 2, "steps": 1, "seed": 127,
+        }
+
     def test_tiny_video_keeps_requested_frame_size(self):
-        pipe = self.make_pipeline(32, 1)
         with tempfile.TemporaryDirectory() as directory, torch.no_grad(), \
                 patch("diffusers.utils.export_to_video") as export:
-            pipe.save_pretrained(directory, safe_serialization=True)
-            source = Path(directory) / "input.png"
-            Image.new("RGB", (320, 256), (29, 153, 217)).save(source)
-            result = bridge._image_to_video({
-                "model_path": directory, "input_path": str(source), "device": "cpu",
-                "output_path": str(Path(directory) / "result.mp4"), "cache_models": False,
-                "width": 64, "height": 32, "frames": 2, "steps": 1, "seed": 127,
-            }, "")
+            result = bridge._image_to_video(self.video_request(directory), "")
             self.assertEqual(result["status"], "Completed")
             export.assert_called_once()
             self.assertEqual([frame.size for frame in export.call_args.args[0]], [(64, 32), (64, 32)])
+
+    @unittest.skipUnless(len(sys.argv) > 2, "Pass -FfmpegExecutable to check the MP4 round trip")
+    def test_tiny_video_round_trip(self):
+        import imageio_ffmpeg
+        with tempfile.TemporaryDirectory() as directory, torch.inference_mode(), \
+                patch.dict(os.environ, IMAGEIO_FFMPEG_EXE=sys.argv[2]), \
+                patch.dict(bridge._MODEL_CACHE, clear=True):
+            request = dict(self.video_request(directory), cache_models=True, fps=4)
+            for attempt in range(2):
+                with self.subTest(attempt=attempt):
+                    target = Path(directory) / f"result-{attempt}.mp4"
+                    result = bridge._image_to_video(dict(request, output_path=str(target)), "")
+                    self.assertEqual(result["status"], "Completed")
+                    self.assertEqual(result["metadata"]["device"], "cpu")
+                    frames = imageio_ffmpeg.read_frames(str(target), pix_fmt="rgb24")
+                    try:
+                        metadata = next(frames)
+                        self.assertEqual(metadata["size"], (64, 32))
+                        self.assertEqual(metadata["fps"], 4)
+                        self.assertEqual([len(frame) for frame in frames], [64 * 32 * 3] * 2)
+                    finally:
+                        frames.close()
 
 
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0]], testRunner=unittest.TextTestRunner(stream=sys.stdout, verbosity=2))
 '@
-$fixture | & $PythonExecutable -B - $bridge
+$arguments = @($bridge)
+if ($FfmpegExecutable) {
+    $ffmpeg = Get-Item -LiteralPath $FfmpegExecutable -ErrorAction Stop
+    if ($ffmpeg -isnot [System.IO.FileInfo]) { throw 'Expected an FFmpeg executable file.' }
+    $arguments += $ffmpeg.FullName
+}
+$fixture | & $PythonExecutable -B - @arguments
 if ($LASTEXITCODE -ne 0) {
     throw "Stable Video Diffusion encoder regression failed with exit code $LASTEXITCODE."
 }
