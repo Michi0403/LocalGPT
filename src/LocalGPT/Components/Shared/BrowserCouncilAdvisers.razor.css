@@ -1,0 +1,7 @@
+.browser-advisers { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.browser-advisers fieldset { display: grid; gap: .55rem; margin-block: .7rem; }
+.browser-advisers legend { font-size: 1rem; }
+.browser-advisers label:not([hidden]) { display: block; }
+.browser-advisers [data-choice] ::deep button[aria-pressed=true] { outline: 2px solid currentColor; }
+.browser-advisers [data-choice] ::deep button[aria-pressed=true]::before { content: '✓ '; }
+.browser-advisers ol ::deep li { margin-block: .6rem; white-space: pre-wrap; }

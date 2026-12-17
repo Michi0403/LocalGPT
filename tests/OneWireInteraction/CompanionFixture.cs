@@ -1,4 +1,5 @@
 using LocalGPT.BusinessObjects.EFCore;
+using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using LocalGPT.Services.Persistence;
@@ -9,10 +10,38 @@ using Microsoft.JSInterop;
 
 internal static class CompanionFixture
 {
+    private static void CheckLocalAdvisers(LocalAdvisorPreset adviser)
+    {
+        var local = new MultiModelCouncilModelCandidate("smol", "llama.cpp", "http://127.0.0.1:8080/v1",
+            true, true, false, null, "openai-compatible");
+        var final = new CouncilWorkflowStepDefinition { Role = "Writer", ProducesFinalAnswer = true, UseBuiltInBehavior = true };
+        var team = new OrganicCouncilTeamDefinition { WorkflowSteps = [final] };
+        if (adviser.TryAdd(team, local) || team.Roles.Count != 0 || !final.UseBuiltInBehavior)
+            throw new InvalidDataException("A built-in pipeline was changed.");
+        final.UseBuiltInBehavior = false;
+        if (adviser.TryAdd(team, null) || adviser.TryAdd(team, local with { IsLocal = false }) ||
+            adviser.TryAdd(team, local with { IsInstalled = false }) ||
+            !adviser.TryAdd(team, local) || !adviser.TryAdd(team, local with { ModelName = "qwen" }) ||
+            team.Roles.Select(r => r.Role).Distinct().Count() != 2 || team.WorkflowSteps.Count != 3 ||
+            team.WorkflowSteps.Last() != final)
+            throw new InvalidDataException("Adviser eligibility or ordering failed.");
+        foreach (var role in team.Roles)
+        {
+            var step = team.WorkflowSteps.Single(s => s.Role == role.Role);
+            if (role.McpServers.Mode != McpAccessMode.None || role.AssignedModelKeys.Single() != step.AssignedModelName ||
+                step.ExecutionMode != "AssignedModelSingle" || step.IncludePriorTranscript || step.ProducesFinalAnswer ||
+                step.CanUseOrganicFunctions || step.AutomaticFunctionPolicyMode != CouncilAutomaticFunctionPolicyMode.Disabled ||
+                step.MemberFailureRecoveryMode != CouncilMemberFailureRecoveryMode.Disabled)
+                throw new InvalidDataException("Adviser gained unintended permissions or fallback.");
+        }
+        Console.WriteLine("Passed local GGUF adviser scope, offline exclusion, assignments and pipeline preservation.");
+    }
+
     internal static async Task CheckAsync(IServiceProvider provider)
     {
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
+        CheckLocalAdvisers(services.GetRequiredService<LocalAdvisorPreset>());
         if (services.GetRequiredService<ICompanionNotifier>() is not CompanionNotifier)
             throw new InvalidDataException("Missing companion event service.");
         var companion = services.GetRequiredService<ICompanionService>();
