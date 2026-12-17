@@ -1,0 +1,42 @@
+@namespace LocalGPT.PublicSite
+
+<section class="surface model-library" id="share-weights" aria-labelledby="share-heading">
+    <span class="kicker">Your account · Your repository</span>
+    <h2 id="share-heading">Share your own weights on Hugging Face</h2>
+    <p>Prepare a model card here or in <strong>Install → Model catalogs → Share your own weights</strong>.
+        This page works in your browser. LocalGPT's website never receives your model, account credentials or training data.</p>
+    <div id="model-card-builder" hidden>
+        <div class="card-fields">
+            <label>Hugging Face repository
+                <input type="text" maxlength="160" placeholder="your-account/your-model" autocomplete="off" />
+            </label>
+            <label>Weights
+                <select id="weight-format">
+                    <option value="GGUF">GGUF model</option>
+                    <option value="LoRA">LoRA adapter</option>
+                </select>
+            </label>
+            <label>License for your weights
+                <select id="weight-license">
+                    <option value="">Select a license</option>
+                    <option value="apache-2.0">Apache-2.0</option>
+                    <option value="mit">MIT</option>
+                    <option value="cc0-1.0">CC0-1.0</option>
+                    <option value="cc-by-4.0">CC-BY-4.0</option>
+                </select>
+            </label>
+        </div>
+        <p><label><input type="checkbox" /> I have permission to publish these weights under the selected terms.</label></p>
+        <p role="status" id="model-card-status"></p>
+        <div class="actions" id="model-card-actions" hidden>
+            <a class="primary" id="download-card" download="README.md">↓ Model card template</a>
+            <a id="open-upload" target="_blank" rel="noopener noreferrer">Open repository upload ↗</a>
+        </div>
+    </div>
+    <ol>
+        <li>Sign in to Hugging Face and <a href="https://huggingface.co/new">create a model repository ↗</a>. Start private while you review it.</li>
+        <li>Edit the downloaded README.md. Describe the base revision, license, runtime, limitations and evaluation results.</li>
+        <li>In your repository, upload the card and your GGUF or adapter files. Keep prompts, training sets, logs and tokens private. Review the file list before committing.</li>
+    </ol>
+    <a class="jump" href="https://huggingface.co/docs/hub/models-uploading">Hugging Face upload guide ↗</a>
+</section>

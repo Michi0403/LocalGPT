@@ -46,9 +46,9 @@
     @* The DevExpress preload module registers with Blazor. The read-only site has no interactive circuits. *@
     <script src="/_framework/blazor.web.js" autostart="false"></script>
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
-    <link rel="stylesheet" href="/site.css?v=1.6.1" />
+    <link rel="stylesheet" href="/site.css?v=1.6.2" />
     <link rel="stylesheet" href="/sky.css?v=1.5.7" />
-    <script type="module" src="/site.js?v=1.6.1"></script>
+    <script type="module" src="/site.js?v=1.6.2"></script>
 </head>
 <body>
     <a class="skip" href="@(currentPage + "#content")">Skip to content</a>
@@ -108,6 +108,11 @@
         else if (training)
         {
             <TrainingDownloads />
+            @if (!publisher)
+            {
+                <TacoModelDownloads />
+                <ModelSharing />
+            }
         }
         else if (features)
         {
@@ -185,7 +190,9 @@
                     <h2>Downloads</h2>
                     @if (!publisher)
                     {
+                        <a class="jump" href="#taco-models">Install a Taco model ↓</a>
                         <a class="jump" href="/training">Training packs →</a>
+                        <a class="jump" href="/training#share-weights">Share on Hugging Face ↗</a>
                     }
                     <a class="jump" href="@(product.Source + "/releases/latest")">GitHub release ↗</a>
                 </div>
@@ -295,6 +302,7 @@
         </div>
         @if (!publisher)
         {
+            <TacoModelDownloads />
             <CouncilResults />
         }
         }

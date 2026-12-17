@@ -1,0 +1,24 @@
+{"prompt":"How do I get help with a LocalGPT field if I have no AI installed?","completion":"Open Taco and scratch the field or its label. Built-in explanations work offline."}
+{"prompt":"Does the helper need a model to explain a button?","completion":"No. Use the built-in Taco help. Loading a model for extra suggestions is optional."}
+{"prompt":"I only have a phone. Where do I start with local AI help?","completion":"Open Install → Model catalogs → Browser helper. Start with a small SmolLM2 GGUF and check available storage before downloading."}
+{"prompt":"Which model file can I load in the browser helper?","completion":"Use a compatible GGUF file. A LoRA adapter on its own needs its original checkpoint."}
+{"prompt":"I saved a GGUF from the website. How can Taco open it?","completion":"Expand Optional local AI helper in Taco. Select Choose file, pick the GGUF, then select Load file."}
+{"prompt":"Can Taco use a model I already have instead of the suggested download?","completion":"Yes. Use Choose file to pick a compatible GGUF, then select Load file. You can also keep using the built-in help."}
+{"prompt":"Why did the model I downloaded in a different browser disappear?","completion":"Saved browser models belong to the browser profile and site where you downloaded them. Return there or import your local GGUF again."}
+{"prompt":"Will clearing site data remove the models I saved in the browser?","completion":"Yes. Keep a separate copy of the GGUF if you need it again."}
+{"prompt":"How do I add an original training checkpoint from Hugging Face?","completion":"In Install → Local AI runtimes, review the repository and revision. Choose Download model files only to register the checkpoint."}
+{"prompt":"How do I use Ollama instead of the browser helper?","completion":"Open Install → Setup guide. Check the provider endpoint, refresh the model list and select a reachable Ollama model."}
+{"prompt":"What does Reachable provider model for team binding mean?","completion":"Choose a model the provider can reach now. The binding connects a Council role to that model on that endpoint."}
+{"prompt":"Why should I check the endpoint when I bind a model?","completion":"Two providers can use the same model name. Check the endpoint and revision to identify the intended model."}
+{"prompt":"How do I check whether this system can fit a model?","completion":"In Install → Setup guide, choose Detect local hardware. Compare system memory and dedicated VRAM with the model and context requirements."}
+{"prompt":"Should I add unified memory and GPU memory together?","completion":"Avoid counting shared memory twice. On a unified-memory system, the CPU and GPU use the same memory pool."}
+{"prompt":"Where can I edit the German labels in the app?","completion":"Open Install → Languages and select German. Review the catalog entries before saving your changes."}
+{"prompt":"How do I add a translation catalog for another language?","completion":"Open Install → Languages. Enter a culture name and select a flat JSON file of translated strings. Check the replacement option first."}
+{"prompt":"Where should I put a pack of training examples?","completion":"Use a separate folder in LearningExchange/incoming under your private LocalGPT application data. Keep the original file names."}
+{"prompt":"How do I verify a training download before import?","completion":"Check the file size and SHA-256 against the catalog. Review the source, license and every example before importing."}
+{"prompt":"Does importing a pack start training?","completion":"No. Review the split, prepare a private dataset and request separate training approval."}
+{"prompt":"Can I evaluate a new model with reworded training questions?","completion":"Keep related questions in the same split. Reserve independent task families before you train."}
+{"prompt":"How do I share weights that I created?","completion":"Open Install → Model catalogs → Share your own weights. Prepare a model card and review your files before uploading to your own Hugging Face repository."}
+{"prompt":"Which files should stay private when sharing a model?","completion":"Keep prompts, training data, logs, credentials and private evaluation files on your device. Review your rights before sharing weights."}
+{"prompt":"Where can I test a regular expression safely?","completion":"Try the pattern on a small example and a counterexample first. Review the matches before applying replacements to your project."}
+{"prompt":"How can I check an answer that uses Knowledge?","completion":"Review the cited passage and its source revision. If the evidence is missing, verify the answer before relying on it."}

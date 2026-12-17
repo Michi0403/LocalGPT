@@ -5,14 +5,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>LocalGPT.PublicSite</RootNamespace>
     <UseAppHost>false</UseAppHost>
-    <Version>1.6.1</Version>
+    <Version>1.6.2</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/Learning/TrainingCatalog.cs" Link="Learning/TrainingCatalog.cs" />
+    <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="Learning/BrowserHelperModelCatalog.cs" />
     <Content Include="../../public-results/council-results.json" Link="wwwroot/council-results.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Remove="Training/**" />
     <EmbeddedResource Include="Training/catalog.json" LogicalName="training/catalog.json" />
-    <EmbeddedResource Include="Training/library-visibility/1.0.0/examples.jsonl;Training/library-paging/1.0.0/examples.jsonl" LogicalName="%(Identity)" />
+    <EmbeddedResource Include="Training/library-visibility/1.0.0/examples.jsonl;Training/library-paging/1.0.0/examples.jsonl;Training/taco-help/1.0.0/examples.jsonl" LogicalName="%(Identity)" />
     <PackageReference Include="DevExpress.Blazor" Version="26.1.6" />
     <Content Include="../../.github/pages/localgpt-kawaii-docs.zip" Link="docfx.zip" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../docs/templates/localgpt/public/main.js" Link="wwwroot/docfx-sky.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

@@ -382,3 +382,40 @@ if (packFilters) {
     });
     filterTraining();
 }
+
+const cardBuilder = document.getElementById('model-card-builder');
+if (cardBuilder) {
+    const repository = cardBuilder.querySelector('input[type=text]');
+    const rights = cardBuilder.querySelector('input[type=checkbox]');
+    const format = document.getElementById('weight-format');
+    const license = document.getElementById('weight-license');
+    const status = document.getElementById('model-card-status');
+    const actions = document.getElementById('model-card-actions');
+    const card = document.getElementById('download-card');
+    const upload = document.getElementById('open-upload');
+    function updateModelCard() {
+        const name = repository.value.trim();
+        const parts = name.split('/');
+        const valid = parts.length === 2 && parts.every(part =>
+            /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$/.test(part) && !/(\.\.|--|[.-]$|\.git$)/i.test(part));
+        actions.hidden = !valid || !license.value || !rights.checked;
+        if (actions.hidden) {
+            card.removeAttribute('href');
+            upload.removeAttribute('href');
+            status.textContent = !valid ? 'Enter a repository in the form account/model.' : 'Choose a license and confirm your rights to continue.';
+            return;
+        }
+        const template = [
+            '---', 'license: ' + license.value, '---', '', '# ' + name, '',
+            'Format: ' + format.value, '', '## Intended use and limitations', '',
+            '## Base checkpoint, revision and license', '', '## Runtime and loading instructions', '',
+            '## Evaluation and hardware', ''
+        ].join('\n');
+        card.href = 'data:text/markdown;charset=utf-8,' + encodeURIComponent(template);
+        upload.href = 'https://huggingface.co/' + name + '/upload/main';
+        status.textContent = 'Review the card before uploading it to ' + name + '.';
+    }
+    cardBuilder.addEventListener('input', updateModelCard);
+    cardBuilder.hidden = false;
+    updateModelCard();
+}

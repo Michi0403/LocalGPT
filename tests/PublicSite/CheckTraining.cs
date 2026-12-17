@@ -7,6 +7,11 @@ internal static class CheckTraining
     internal static async Task Run(HttpClient client, bool localFixture = false)
     {
         var html = await client.GetStringAsync("/training");
+        if (!html.Contains("id=\"taco-models\"") || !html.Contains("id=\"share-weights\"") ||
+            !html.Contains("https://huggingface.co/new") || !html.Contains("id=\"download-card\"") ||
+            !html.Contains("SmolLM2-135M-Instruct-Q4_K_M.gguf") ||
+            !html.Contains("/training/taco-help/1.0.0/examples.jsonl"))
+            throw new InvalidDataException("Missing Taco models, practice pack or external sharing tools.");
         using var expected = typeof(CheckTraining).Assembly.GetManifestResourceStream("training-index")!;
         var index = await client.GetByteArrayAsync("/training/catalog.json");
         if (index.Length != expected.Length || !SHA256.HashData(index).SequenceEqual(SHA256.HashData(expected)))

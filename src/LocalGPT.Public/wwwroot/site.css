@@ -338,6 +338,17 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
 .pack-grid details{margin:.7rem 0}
 .pack-grid summary{color:var(--mint);font-weight:600}
 .pack-grid code,.training-guide code{color:var(--blue);white-space:normal}
+.model-library{margin-block:var(--gap);overflow-wrap:anywhere}
+.model-library h2,.model-library h3{margin:.45rem 0}
+.model-library code{color:var(--blue);white-space:normal}
+.model-library details{margin:.85rem 0}
+.model-library summary{color:var(--mint);font-weight:600}
+.model-families,.card-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:var(--gap);margin:1rem 0}
+.model-families article,#model-card-builder{min-width:0;background:var(--soft);border:1px solid var(--line);border-radius:1rem;padding:1rem}
+.model-families article details{padding-top:.6rem;border-top:1px solid var(--line);font-size:.92em}
+.card-fields label{display:grid;gap:.35rem;min-width:0}
+.card-fields input,.card-fields select{width:100%}
+#model-card-status{color:var(--muted)}
 .training-guide li+li{margin-top:.55rem}
 @media(max-width:1180px){header,nav[aria-label=Main]{flex-wrap:wrap}}
 @media(max-width:545px){nav[aria-label=Main]{gap:.5rem .85rem;font-size:.88rem}}
