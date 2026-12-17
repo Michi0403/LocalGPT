@@ -2,6 +2,27 @@
   "schema": 1,
   "packs": [
     {
+      "id": "taco-help",
+      "version": "1.0.0",
+      "title": "Help with LocalGPT",
+      "scenario": "Weaponized Taco",
+      "format": "examples",
+      "model": "*",
+      "revision": "*",
+      "hardware": ["*"],
+      "author": "LocalGPT project / Codex",
+      "license": "Apache-2.0",
+      "verification": "Original practice questions about setup, Council roles and learning. Review the answers against your installed version before training.",
+      "rows": 24,
+      "files": [
+        {
+          "name": "examples.jsonl",
+          "bytes": 4676,
+          "sha256": "502736c0205de9ce94bb590a2b2168d53c6c80a6f5cbcae81e5c8680c6f4dc32"
+        }
+      ]
+    },
+    {
       "id": "library-visibility",
       "version": "1.0.0",
       "title": "Which books are visible?",
