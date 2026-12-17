@@ -1,0 +1,11 @@
+# LocalGPT 8.9.2 · Wobbly Wombat
+
+- **Training studio** brings NUTS, ACORN, ZERG, LoRA exchange and media training controls together under Install. Two guided examples run locally with no model calls. The optional model comparison opens for review before the benchmark starts.
+- **Scoring and recovery** keep the initial grade when a workbook copy is repaired. Restoring a changed plan checks for earlier dispatches. LearnBase comparisons check the approved source before each request. Single-turn role selection requires an intact original goal.
+- **Weaponized Taco** provides contextual help across pages. The browser bridge includes its build sources, a corrected file reader and a larger stack. Review a browser download, save it for later or remove the local copy.
+- **Model library** supports verified GGUF and safetensors transfers. Browser storage and the host library are separate. A local adviser can suggest an answer without acquiring Council tools.
+- **Setup and chat** restore operator-only mode, improve Windows hardware detection, group Council editors into responsive forms and share the terminal theme. Benchmark details show the original question alongside the response.
+
+[Reproduce the training checks](../validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser and library verification](../validation/VALIDATION-20261217-MAC-MEOWREAL.md) · [RX calibration](../validation/VALIDATION-20261217-RX-NUTS-CALIBRATION.md)
+
+Michi0403 pioneered LocalGPT and its integration with PublisherStudio. This release text was written and contributed by Codex.

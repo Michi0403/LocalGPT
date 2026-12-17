@@ -1,15 +1,21 @@
-# LocalGPT 8.9.1 · Vacillating Vole
+# LocalGPT 8.9.2 · Wobbly Wombat
 
 *The Undersuperiority Series*
 
-## Resume a Council task with the original model
+## Try Training studio in a fresh installation
 
-LocalGPT rechecks the saved role, model revision and eligible models when you reopen a task. If the record disagrees with the original choice, LocalGPT stops that replay and preserves the evidence. Workbook review also rejects an ambiguous author revision.
+Open **Install → Training studio → NUTS role assessment → Guided practice**. Run the EF Core example and see which rows remain visible when one filter is disabled. Next, enter **10** in the ACORN workbook. The checked copy shows **11** and your original still shows **10**. Both exercises work offline without downloading a model.
 
-## Read diagrams on small screens
+For a real model comparison, open the EF Core draft, review the questions and choose a model and hardware profile. Compare its answer before and after supplying the passage. Check tool calls separately. A correct answer alone doesn't prove the model can create and build a project.
 
-A wide UML diagram now offers **Fit full diagram** and keyboard scrolling as soon as it appears. Switch back to **Read at full size** to inspect labels. Changing themes recalculates the controls.
+## Give the Weaponized Taco a local model
 
-[Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v8.9.1.md) · [Mac and RTX calibration](maintenance/validation/VALIDATION-20261216-MAC-RTX-FINAL.md)
+Turn on the paw beside the theme brush and scratch a control for contextual help. You can now download a verified GGUF for the browser, manage files on the host and invite a local model to advise the Council. Advisers have no tool authority. Sending files to Hugging Face requires a separate review.
+
+## Pick up a review after an interruption
+
+NUTS keeps the original scores and checks for prior dispatches before repeating work. The benchmark view shows the question beside the answer. Setup also reports Windows processor, RAM and dedicated GPU memory, and the Council team editors adapt to narrower screens.
+
+[Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v8.9.2.md) · [Guided checks](maintenance/validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser model checks](maintenance/validation/VALIDATION-20261217-MAC-MEOWREAL.md)
 
 Michi0403 pioneered LocalGPT and its integration with PublisherStudio. This release text was written and contributed by Codex.
