@@ -186,6 +186,22 @@ internal static class PublicScores
                 catch (InvalidDataException) { return; }
                 throw new InvalidDataException("An inconsistent task projection was accepted.");
             }
+            if (next.Media is { Length: > 0 } media)
+            {
+                var sample = media[0];
+                Reject(next with { Media = null });
+                Reject(next with { Media = [.. media.Reverse()] });
+                ExpectInvalid(next with { Media = [sample, sample] });
+                ExpectInvalid(next with { Media = [sample with { Verified = sample.Files + 1 }] });
+                ExpectInvalid(next with { Media = [sample with { Kind = "image", Files = sample.Requests + 1 }] });
+                ExpectInvalid(next with { Media = [sample with { Platform = "unknown" }] });
+                ExpectInvalid(next with { Media = [sample with { Kind = "council" }] });
+                ExpectInvalid(next with { Media = [sample with { Kind = "exchange", Verified = 4 }] });
+                ExpectInvalid(next with { Media = [sample with { Files = null }] });
+                ExpectInvalid(next with { Media = [sample with { Kind = "motion", Change = new(0, 0, 9) }] });
+                ExpectInvalid(next with { Media = [new("Test", "RX", "motion", Change: new(0, 10, 9))] });
+                ExpectInvalid(next with { Media = [new("Test", "RX", "blue", Change: new(0, 0, 9))] });
+            }
             copy = CouncilSnapshot.Read(next.Json());
             copy.Models[measured].Scores[0] = null;
             ExpectInvalid(copy);

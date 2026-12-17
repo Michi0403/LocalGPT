@@ -284,6 +284,18 @@ async function check(port, engine) {
         await page.locator('#reset').tap();
         assert.equal(await rows.count(),total);
         assert.equal(await hardware.locator('[aria-pressed=true]').count(),0);
+        await page.locator('#show-media').tap();
+        await page.locator('#platform').selectOption('RX');
+        await search.fill('diffusers');
+        const tiny = rows.filter({hasText:'seinpark/'});
+        await tiny.getByRole('button',{name:/0 decoded files from 3 requests/}).tap();
+        assert.match(await page.locator('#cell-info').innerText(),/3 failed/);
+        assert.match(await page.locator('#case-detail a').getAttribute('href'),/RX-MEDIA/);
+        await page.locator('#platform').selectOption('Mac');
+        await rows.filter({hasText:'InstructPix2Pix'}).getByRole('button',{name:/blue square pixels/}).tap();
+        assert.match(await page.locator('#case-detail a').getAttribute('href'),/GRAFT-EDIT-TASK/);
+        assert.equal(await page.locator('#snapshot').innerText(),snapshotText);
+        assert.equal(await page.locator('#models table:not(.stock-answer)').count(),1);
         await page.goto(origin+'/?pair=all57#models',{waitUntil:'networkidle'});
         await note.waitFor();
         assert.equal(await search.inputValue(),'all57');

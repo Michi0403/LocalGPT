@@ -3,6 +3,7 @@
         <h2 id="results-title">Council capabilities</h2>
         <div class="actions">
             <a class="jump" href="#training">Training results ↓</a>
+            <a class="jump" id="show-media" href="?coverage=media#models">Image, video &amp; audio</a>
             <a class="jump" href="#workbook-example">Compare models ↓</a>
             <a class="jump" href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261216-MAC-RTX-FINAL.md">Mac and RTX report ↗</a>
             <a class="jump" href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261217-RX-NUTS-CALIBRATION.md">RX report ↗</a>
@@ -16,11 +17,12 @@
         <div class="filters">
             <label>Model <input id="find-model" type="search" placeholder="Search model names" /></label>
             <label>Platform <select id="platform"><option value="">All platforms</option></select></label>
-            <label>Capability <select id="capability"><option value="">All Council roles and workbook</option></select></label>
+            <label>Capability <select id="capability"><option value="">All roles, workbook and media</option></select></label>
             <label>Task or role <input id="find-task" type="search" placeholder="Search across columns" /></label>
             <label>Show <select id="coverage">
                 <option value="">All models</option><option value="passed">Passed every case in a role</option>
                 <option value="graded">Has graded results</option><option value="pending">Has pending cases</option>
+                <option value="media">Media and adapter checks</option>
             </select></label>
             <button type="button" id="reset">Reset</button>
         </div>
@@ -30,6 +32,8 @@
             <li><b class="unknown">!</b> Ungraded cases</li><li><b>…</b> In progress</li><li><b>—</b> Pending</li><li><b>·</b> Not tested</li>
             <li><b class="mixed">◧</b> Split across runs</li><li><b class="unknown">?</b> Delivery uncertain</li>
             <li><b class="trained">◆</b> Gain after training</li>
+            <li><b>1/3</b> Media files decoded / requests</li>
+            <li><b>1→2</b> CPU diagnostic before and after the adapter</li>
         </ul>
         <div class="section-title status"><span id="showing" role="status"></span>
             <div class="peanut-tools">
@@ -39,12 +43,14 @@
                 <button type="button" class="peanut-voice" aria-pressed="true" aria-label="Peanut’s voice">Voice on</button>
             </div>
         </div>
-        <div class="scroll" tabindex="0" role="region" aria-label="Model results by Council role" aria-describedby="cell-info">
+        <div class="scroll" tabindex="0" role="region" aria-label="Model results by capability" aria-describedby="cell-info">
             <table id="scores"></table>
         </div>
         <p id="cell-info" role="status">Select a score for case counts and available task details. Scroll across for more roles.</p>
         <div id="case-detail" hidden></div>
         <p class="comparison-note">Each row shows one model on one system. Matching names across systems may have different model revisions or thinking settings. The historical runs have role totals only.</p>
+        <p class="comparison-note">The <a href="?coverage=media#models">media rows</a> show file checks and CPU adapter tests.
+            A saved file alone tells us nothing about its quality or GPU use. The Publisher image and video roles test written answers.</p>
         <div id="peanut" hidden>
             <div class="peanut-bubble">
                 <div class="peanut-bar">
@@ -87,6 +93,8 @@
         }
     </div>
 
+    <p>On both Mac and Windows, all five Stable Diffusion CPU renders matched pixel for pixel.
+        <a href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261217-RX-MEDIA.md">Windows tests and installed media models ↗</a></p>
     <p class="training-key">Look for <b class="trained">◆</b> in the grid when a trained adapter turns a missed task into a pass.
         These six experiments measure individual skills and adapter behavior. No Council role has earned the diamond yet.</p>
 
@@ -145,8 +153,8 @@
         new("CogVideoX test models", "Video · text or image input", "Frames matching the target in each of two nine-frame clips.",
             "0 of 9", "0 of 9", "Show a blue disk moving left across a dark background. All nine frames must match and every step must move left.", "GRAFT-MOTION"),
         new("InstructPix2Pix test model", "Image editing · one square", "Pixels that turned from red to blue in the first test.",
-            "1 of 289", "2 of 289", "Turn at least 90% of the square blue while preserving its shape, the line and the background. A second run scored zero for both.", "GRAFT-EDIT-TASK"),
-        new("Stable Diffusion test model", "Image · adapter exchange", "Can you switch between two adapters and undo both changes?",
+            "1 of 289", "2 of 289", "The Mac first seed missed the 90% target. The Mac second seed and both Windows seeds scored zero before and after the adapter.", "GRAFT-EDIT-TASK"),
+        new("Stable Diffusion test model", "Image · adapter exchange", "Can you switch between two adapters and undo both changes on Mac and Windows?",
             "Image changed", "Original restored", "Removing the second adapter restored the first image. Removing both brought back the original, byte for byte.", "LEARNING-EXCHANGE",
             "Both loaded", "Both removed", "Verified")
     ];
