@@ -73,6 +73,7 @@
   "DataManagement.SystemHelp": "その他の保存済みエンティティ",
   "DataManagement.Reloaded": "{0} 件のエンティティと {1} 件の有効な判断を読み込みました。",
   "DataManagement.Saved": "レコードを保存しました。",
+  "DataManagement.NoChanges": "保存する変更はありません。",
   "DataManagement.Deleted": "レコードを削除しました。",
   "DataManagement.Released": "除外を解除し、モデルが再び利用可能になりました。",
   "DataManagement.ReleaseGone": "判断はすでに使用済みか変更済みです。",

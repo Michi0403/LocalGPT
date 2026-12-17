@@ -530,7 +530,8 @@ public partial class DataManagement
         Busy = true;
         try
         {
-            var values = CurrentTable.Columns.Where(column => SelectedRow is null || !column.IsPrimaryKey)
+            var values = CurrentTable.Columns.Where(column => SelectedRow is null || (!column.IsPrimaryKey &&
+                    !string.Equals(SelectedRow.Values.GetValueOrDefault(column.Name), GetEditValue(column.Name), StringComparison.Ordinal)))
                 .ToDictionary(column => column.Name,
                     column => CouncilText.NormalizeDBNullStringValue(GetEditValue(column.Name), Logger),
                     StringComparer.OrdinalIgnoreCase);
@@ -544,6 +545,12 @@ public partial class DataManagement
                 var changed = values.Where(pair => !string.Equals(
                     SelectedRow.Values.GetValueOrDefault(pair.Key), pair.Value, StringComparison.Ordinal))
                     .Select(pair => new SqliteCellUpdate { ColumnName = pair.Key, Value = pair.Value }).ToList();
+                if (changed.Count == 0)
+                {
+                    StatusText = T("DataManagement.NoChanges", "No changes to save.");
+                    Notifier.ShowInfo(ToastName, StatusText, "Data Management");
+                    return;
+                }
                 await TableEditor.UpdateRowAsync(CurrentTable.TableName, SelectedRow.RowId, changed).ConfigureAwait(true);
             }
             var retainedRowId = SelectedRow?.RowId;

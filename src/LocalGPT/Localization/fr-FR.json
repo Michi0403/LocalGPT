@@ -73,6 +73,7 @@
   "DataManagement.SystemHelp": "Autres entités conservées",
   "DataManagement.Reloaded": "{0} entités et {1} décisions actives chargées.",
   "DataManagement.Saved": "Enregistrement sauvegardé.",
+  "DataManagement.NoChanges": "Aucune modification à enregistrer.",
   "DataManagement.Deleted": "Enregistrement supprimé.",
   "DataManagement.Released": "Exclusion levée; le modèle est de nouveau éligible.",
   "DataManagement.ReleaseGone": "Décision déjà consommée ou modifiée.",

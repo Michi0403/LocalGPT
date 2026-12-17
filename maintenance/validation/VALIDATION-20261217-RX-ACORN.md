@@ -49,3 +49,11 @@ At 11:27 UTC an exploratory Council run finished in 86.719 seconds. Both Qwen re
 The RX change recognizes a single intact user message through the chat request builder. It checks the goal and rendering again at selection time and distinguishes that input in the conditions digest. A disposable SQLite test verifies the saved digest and rejects copied framing, earlier turns, modified text, extra content and attachments. These checks use synthetic data.
 
 LocalGPT preserved the supplied team and saved the reviewed role change under a new team key. The new team did not use the coordinated source workflow. The original candidate cannot be evaluated under that different scope. Qualification still needs a matching team, eligible routes, an observed selection and an independent frozen trial. No held-out result or activation is claimed.
+
+## Windows configuration regression
+
+The isolated RX profile needed an additional coordinated file-work route for the custom team. On two attempts the Data Management editor reported success while the original three routes remained in SQLite. No Council request was submitted during these checks.
+
+On the Windows Release build with the editor fix, saving an untouched record showed “No changes to save.” Editing the multiline JSON and saving once retained the original three routes and added only the reviewed fourth route. The entire value matched after reopening the page. A separate read-only SQLite check verified the route list before and after restarting the idle test app. The supplied team and its permissions stayed unchanged.
+
+For Mac regression testing, use a disposable profile. Select an existing multiline value, save without edits, then paste a changed value and save. Reopen the record in a fresh session and compare the full text. Confirm protected fields still require review after each change. These editor checks do not qualify a policy or contribute assessment cases.
