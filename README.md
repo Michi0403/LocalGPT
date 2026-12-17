@@ -152,21 +152,25 @@ Run `.\Clean-Build.cmd -WhatIf` on Windows or `pwsh ./Clean-Build.ps1 -WhatIf` o
 
 #### DevExpress license registration on macOS/Linux
 
-The pinned DevExpress packages perform build-time license validation. The exact file/environment-variable casing matters on Unix-like systems. LocalGPT build scripts run a preflight and never print the key value.
+Local development and release builds on **macOS and Linux** check for a readable .NET key before restoring packages. LocalGPT warns and continues without a prompt. [DevExpress may start a 30-day trial for packages outside your license](https://supportcenter.devexpress.com/ticket/details/t1235016/my-private-online-devexpress-feed-is-not-working). DevExpress checks version and product coverage during compilation and can still fail a build. On Windows, use the DevExpress Unified Installer and sign in.
 
-Default license locations:
-
-- Windows: `%AppData%\DevExpress\DevExpress_License.txt`
-- macOS: `$HOME/Library/Application Support/DevExpress/DevExpress_License.txt`
-- Linux: `$HOME/.config/DevExpress/DevExpress_License.txt`
-
-You can register a downloaded key file into the correct per-user location without adding it to the repository:
+Get the [DevExpress .NET key](https://www.devexpress.com/DX1001) for the version in `src/LocalGPT/LocalGPT.csproj`. Use PowerShell 7.3 or later to copy the downloaded file. Pass a file path only. Keep keys out of Git, logs and distributions.
 
 ```powershell
-pwsh ./build/Register-DevExpressLicense.ps1 -LicenseFile "$HOME/Downloads/DevExpress_License.txt"
+# Guided setup asks for User or Machine, then the path to the downloaded file.
+pwsh ./Setup-DevExpressLicense.ps1
+
+# For your account, with no administrator access
+pwsh ./Setup-DevExpressLicense.ps1 -Scope User -LicenseFile "$HOME/Downloads/DevExpress_License.txt"
+
+# Preview a protected host installation for an existing dedicated build group
+pwsh ./Setup-DevExpressLicense.ps1 -Scope Machine -BuildGroup dxbuild -LicenseFile "$HOME/Downloads/DevExpress_License.txt" -WhatIf
 ```
 
-Alternatively use the case-sensitive `DevExpress_LicensePath` (folder) or `DevExpress_License` (key value) environment variable. If DevExpress reports DX1002 after the key is found, update the key so it supports the DevExpress version pinned in this repo, then restart the IDE/terminal and rebuild. Never commit `DevExpress_License.txt` or a license value.
+- **User** uses the [DevExpress default location](https://docs.devexpress.com/GeneralInformation/405494/trial-register/set-up-your-dev-express-license-key) under `$HOME/Library/Application Support/DevExpress` on macOS and `$HOME/.config/DevExpress` on Linux. Only your account can read the copied file (0600).
+- **Machine** is for authorized builds on a managed host. Review the preview first. For installation, run the command as an administrator with an absolute source path and omit `-WhatIf`. The LocalGPT scripts discover `/Library/Application Support/LocalGPT/DevExpress` on macOS or `/etc/opt/localgpt/devexpress` on Linux. Root owns the directory (0750) and file (0640). Limit the dedicated group's membership to authorized build accounts. This setting does not grant extra licenses. For other build tools, set `DevExpress_LicensePath` to that directory in the build environment.
+
+Existing keys stay in place unless you specify `-Replace`. Discovery checks the case-sensitive `DevExpress_License` secret, then the explicit `DevExpress_LicensePath`, then user and machine files. An invalid explicit path needs correction or removal. Use `pwsh ./build/Initialize-DevExpressLicense.ps1` to check discovery without restoring packages. If DevExpress reports DX1002, download an updated key, restart the IDE and rebuild.
 
 #### Cross-platform documentation prerequisites
 

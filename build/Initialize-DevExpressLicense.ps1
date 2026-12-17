@@ -1,107 +1,65 @@
 [CmdletBinding()]
-param(
-    [switch]$Require
-)
+param([switch]$Require)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'DevExpressLicense.Common.ps1')
 
-function Get-LocalGptDevExpressDefaultLicenseDirectory {
-    $runningOnWindows = [IO.Path]::DirectorySeparatorChar -eq '\'
-    if ($runningOnWindows) {
-        if ([string]::IsNullOrWhiteSpace($env:APPDATA)) { return $null }
-        return Join-Path $env:APPDATA 'DevExpress'
-    }
-
-    $homePath = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
-    if ([string]::IsNullOrWhiteSpace($homePath)) { $homePath = $env:HOME }
-    if ([string]::IsNullOrWhiteSpace($homePath)) { return $null }
-
-    $unixName = ''
-    try {
-        $unixName = [string](& uname -s 2>$null | Select-Object -First 1)
-    }
-    catch {
-        $unixName = ''
-    }
-
-    if ([string]::Equals($unixName.Trim(), 'Darwin', [StringComparison]::OrdinalIgnoreCase)) {
-        return Join-Path (Join-Path $homePath 'Library') 'Application Support/DevExpress'
-    }
-
-    return Join-Path $homePath '.config/DevExpress'
-}
-
-function Write-LocalGptDevExpressCaseWarnings {
-    $expectedNames = @('DevExpress_License', 'DevExpress_LicensePath')
-    $environmentVariables = [Environment]::GetEnvironmentVariables()
-    foreach ($expectedName in $expectedNames) {
-        foreach ($key in $environmentVariables.Keys) {
-            $actualName = [string]$key
-            if ([string]::Equals($actualName, $expectedName, [StringComparison]::OrdinalIgnoreCase) -and
-                -not [string]::Equals($actualName, $expectedName, [StringComparison]::Ordinal)) {
-                Write-Warning "DevExpress licensing environment variable '$actualName' has the wrong casing. Unix-like systems require '$expectedName' exactly."
+function Resolve-LocalGptDevExpressKey {
+    foreach ($name in @('DevExpress_License','DevExpress_LicensePath')) {
+        foreach ($actual in [Environment]::GetEnvironmentVariables().Keys) {
+            if ($actual -ieq $name -and $actual -cne $name) {
+                Write-Warning "Use the exact casing $name on macOS and Linux."
             }
         }
     }
+    if (-not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('DevExpress_License'))) {
+        return 'DevExpress_License'
+    }
+
+    $configured = [Environment]::GetEnvironmentVariable('DevExpress_LicensePath')
+    if (-not [string]::IsNullOrWhiteSpace($configured)) {
+        $folder = [Environment]::ExpandEnvironmentVariables($configured.Trim())
+        if ([IO.Path]::GetFileName($folder) -ceq 'DevExpress_License.txt') {
+            $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($folder))
+        }
+        $folder = [IO.Path]::GetFullPath($folder)
+        if (Test-LocalGptDevExpressFile ([IO.Path]::Combine($folder,'DevExpress_License.txt'))) {
+            [Environment]::SetEnvironmentVariable('DevExpress_LicensePath', $folder, 'Process')
+            return 'DevExpress_LicensePath'
+        }
+        Write-Warning 'DevExpress_LicensePath overrides local discovery. Fix or unset it to use a registered file.'
+        return $null
+    }
+
+    foreach ($scope in @('User','Machine')) {
+        $folder = Get-LocalGptDevExpressDirectory -Scope $scope
+        if ($folder -and (Test-LocalGptDevExpressFile ([IO.Path]::Combine($folder,'DevExpress_License.txt')))) {
+            [Environment]::SetEnvironmentVariable('DevExpress_LicensePath', $folder, 'Process')
+            return "$scope file"
+        }
+    }
 }
 
-Write-LocalGptDevExpressCaseWarnings
-
-$licenseValue = [Environment]::GetEnvironmentVariable('DevExpress_License')
-if (-not [string]::IsNullOrWhiteSpace($licenseValue)) {
-    Write-Host 'DevExpress license preflight: using DevExpress_License from the current process environment (value not displayed).' -ForegroundColor DarkGreen
+try { $found = Resolve-LocalGptDevExpressKey }
+catch { $found = $null }
+if ($found) {
+    Write-Host "DevExpress .NET key source detected ($found). DevExpress verifies product and version coverage during compilation." -ForegroundColor DarkGreen
     return
 }
 
-$licensePathSetting = [Environment]::GetEnvironmentVariable('DevExpress_LicensePath')
-if (-not [string]::IsNullOrWhiteSpace($licensePathSetting)) {
-    $resolvedSetting = [Environment]::ExpandEnvironmentVariables($licensePathSetting.Trim())
-    if (Test-Path -LiteralPath $resolvedSetting -PathType Leaf) {
-        if ([string]::Equals([IO.Path]::GetFileName($resolvedSetting), 'DevExpress_License.txt', [StringComparison]::Ordinal)) {
-            $resolvedSetting = Split-Path -Parent ([IO.Path]::GetFullPath($resolvedSetting))
-            [Environment]::SetEnvironmentVariable('DevExpress_LicensePath', $resolvedSetting, [EnvironmentVariableTarget]::Process)
-        }
-        else {
-            Write-Warning "DevExpress_LicensePath points to a file named '$([IO.Path]::GetFileName($resolvedSetting))'. DevExpress expects a folder containing DevExpress_License.txt."
-        }
-    }
-
-    $customLicenseFile = Join-Path $resolvedSetting 'DevExpress_License.txt'
-    if (Test-Path -LiteralPath $customLicenseFile -PathType Leaf) {
-        $file = Get-Item -LiteralPath $customLicenseFile
-        if ($file.Length -gt 0) {
-            Write-Host "DevExpress license preflight: found DevExpress_License.txt through DevExpress_LicensePath at '$resolvedSetting'." -ForegroundColor DarkGreen
-            return
-        }
-    }
-
-    $message = "DevExpress_LicensePath is set to '$resolvedSetting', but a non-empty DevExpress_License.txt was not found there."
-    if ($Require) { throw $message }
-    Write-Warning $message
-    return
+$message = 'No readable DevExpress .NET key was detected. Installing NuGet packages outside your license can start a 30-day trial. Obtain a matching key at https://www.devexpress.com/DX1001.'
+if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+    $message += ' Use the DevExpress Unified Installer on Windows or configure DevExpress_LicensePath.'
 }
+else {
+    $message += @'
 
-$defaultDirectory = Get-LocalGptDevExpressDefaultLicenseDirectory
-$defaultLicenseFile = if ([string]::IsNullOrWhiteSpace($defaultDirectory)) { $null } else { Join-Path $defaultDirectory 'DevExpress_License.txt' }
-if (-not [string]::IsNullOrWhiteSpace($defaultLicenseFile) -and (Test-Path -LiteralPath $defaultLicenseFile -PathType Leaf)) {
-    $file = Get-Item -LiteralPath $defaultLicenseFile
-    if ($file.Length -gt 0) {
-        # DevExpress already probes its platform default folder. Exporting the same folder explicitly to
-        # the child dotnet process also makes VS Code/pwsh build behavior deterministic on macOS/Linux.
-        [Environment]::SetEnvironmentVariable('DevExpress_LicensePath', $defaultDirectory, [EnvironmentVariableTarget]::Process)
-        Write-Host "DevExpress license preflight: found the platform license file at '$defaultLicenseFile' and exported DevExpress_LicensePath for child dotnet processes." -ForegroundColor DarkGreen
-        return
-    }
+For copy assistance, run pwsh ./Setup-DevExpressLicense.ps1 from the LocalGPT repository.
+For your account, run pwsh ./Setup-DevExpressLicense.ps1 -Scope User -LicenseFile "$HOME/Downloads/DevExpress_License.txt"
+For a protected build host, choose Machine. Alternatively set DevExpress_LicensePath to the folder containing DevExpress_License.txt or supply DevExpress_License via a secret store.
+Keep personal keys outside source control and packages. DevExpress may issue its own warnings or compilation errors.
+'@
 }
-
-$expected = if ([string]::IsNullOrWhiteSpace($defaultLicenseFile)) { 'the platform-specific DevExpress license directory' } else { $defaultLicenseFile }
-$message = @"
-No DevExpress .NET license key was found for this build process.
-Expected a non-empty DevExpress_License.txt at: $expected
-Alternatively set the case-sensitive DevExpress_LicensePath (folder) or DevExpress_License (key value) environment variable.
-LocalGPT uses DevExpress 25.2.x; the registered key must support that major version. Do not commit the key to this repository.
-"@.Trim()
-
 if ($Require) { throw $message }
 Write-Warning $message

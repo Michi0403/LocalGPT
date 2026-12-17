@@ -65,7 +65,7 @@ Write-Host 'Council knowledge SQL seed preflight: executable idempotent INSERT s
 
 # SQL seed integrity is validated above using PowerShell; Python is not a build prerequisite.
 
-& (Join-Path $repositoryRoot 'build/Initialize-DevExpressLicense.ps1') -Require:(-not $AllowMissingDevExpressLicense)
+& (Join-Path $repositoryRoot 'build/Initialize-DevExpressLicense.ps1') -Require:([IO.Path]::DirectorySeparatorChar -eq '\' -and -not $AllowMissingDevExpressLicense)
 
 if (-not $SkipDocumentationNodeProvisioning) {
     . (Join-Path $repositoryRoot 'build/NodeRuntime.Common.ps1')
