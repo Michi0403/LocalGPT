@@ -110,6 +110,12 @@ namespace LocalGPT
 #else
         static void Main(string[] args)
         {
+            if (args is ["--verify-benchmark", ..])
+            {
+                Console.Error.WriteLine("Benchmark checks require a developer build with -p:LocalGptBenchmarkChecks=true.");
+                Environment.ExitCode = 2;
+                return;
+            }
 #endif
             try
             {

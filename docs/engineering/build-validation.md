@@ -142,11 +142,15 @@ sequenceDiagram
 
 Build the LocalGPT project with the optional regression fixtures into an isolated folder.
 Use a disposable profile for the checks. The default build omits the fault simulators.
+When called with `--verify-benchmark`, a regular build exits with code 2 before opening the application.
+Check the exit code after each command. Stop if the build fails so you do not test a stale assembly.
 
 ```powershell
 dotnet build src/LocalGPT/LocalGPT.csproj -c Release -o artifacts/benchmark-checks -p:LocalGptBenchmarkChecks=true -p:BuildLocalGptDocumentation=false
 dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark
 dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark --neural
+dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark --scheduler
+pwsh -NoProfile -File tests/Test-BenchmarkCheckArguments.ps1
 pwsh -NoProfile -File tests/Test-StockFamilyPreparation.ps1
 ```
 
@@ -155,13 +159,15 @@ For earlier validation records, replace the former test executable with
 arguments. For the former NutsNeural project, include `--neural` before the original
 arguments. Its isolated SQLite exercises include `--planner-comparison`, `--mixed-runtime`,
 `--guest-strategies`, `--strategy-limits`, `--strategy-stops` and `--strategy-drafts`.
-The native guest modes still need a working guest installation.
+Choose one neural check per invocation. Strategy checks accept an optional empty export directory.
+The native guest modes still need a working guest installation. The scheduler checks use
+temporary SQLite databases and synthetic approvals. They never confirm a real appointment.
 Use `--verify-benchmark --transfer` for transfer controls, optionally followed by
 the former strategy arguments. Use `--verify-benchmark --workspace SCRATCH` for the
 two-project developer check or add `--portable-scenario` for the editor round trip.
 Use an empty disposable directory and an installed .NET SDK for the workspace fixtures.
 The user-facing guided practice runs directly inside LocalGPT without the SDK.
- The stock ledger is now `src/LocalGPT/Resources/Benchmark/StockLedger.json`.
+The stock ledger is now `src/LocalGPT/Resources/Benchmark/StockLedger.json`.
 Keep the source scenario, ledger and plan digests pinned. The offline review never grants
 permission to dispatch, train, publish, activate or overwrite anything. Clear the isolated
 output folder when the checks finish.

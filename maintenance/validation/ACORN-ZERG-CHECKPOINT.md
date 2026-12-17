@@ -30,7 +30,7 @@ This identifies a preparation decision. Check delivery separately using the know
 
 ## December 17 · Reopening a reviewed passage exercise
 
-The [direct NUTS continuation fixture](../../tests/NutsCaseAccounting/ContinuationQualification.cs) checked the original plan hash, route revision, four pending cases and two sends per case. Changing the scoring key, installed revision, timeout, output allowance or attempt limit blocked the old approval before dispatch. The original plan still resumed. A fresh process rejected a changed key or passage and retained the exhausted allowance.
+The [direct NUTS continuation fixture](../../tests/BenchmarkChecks/ContinuationQualification.cs) checked the original plan hash, route revision, four pending cases and two sends per case. Changing the scoring key, installed revision, timeout, output allowance or attempt limit blocked the old approval before dispatch. The original plan still resumed. A fresh process rejected a changed key or passage and retained the exhausted allowance.
 
 The simulated provider refused the third case and answered the fourth. Reopening the child evidence preserved the refusal verbatim with one completed attempt. The refusal did not qualify for an operational retry. The full accounting suite passed. These checks cover saved attachments in a synthetic direct run. A prospective LearnBase comparison still needs to bind the reviewed source revision and consent to both arms, then verify the delivered input and independently score the replies.
 
@@ -70,7 +70,7 @@ The provider is simulated. A real comparison still needs a separately reviewed t
 
 ## December 16 · Keeping the same reference after a restart
 
-The [continuation test](../../tests/NutsCaseAccounting/ContinuationQualification.cs) now binds a synthetic stock reference to the two-attempt plan. A fresh process rejected a missing reference and a revised file with a valid new digest, even though its quantities produced the same total. Restoring the original file kept the exhausted case closed. A different case retained its retry. The [simulated provider](../../tests/NutsCaseAccounting/BenchmarkFaultQualification.cs) calculated the total from the delivered message, and the saved result matched the separate answer key.
+The [continuation test](../../tests/BenchmarkChecks/ContinuationQualification.cs) now binds a synthetic stock reference to the two-attempt plan. A fresh process rejected a missing reference and a revised file with a valid new digest, even though its quantities produced the same total. Restoring the original file kept the exhausted case closed. A different case retained its retry. The [simulated provider](../../tests/BenchmarkChecks/BenchmarkFaultQualification.cs) calculated the total from the delivered message, and the saved result matched the separate answer key.
 
 The default NUTS accounting suite passed against the 8.8.3 application assembly. This checks delivery and recovery with a test double. A future LearnBase comparison still needs a reviewed passage from a separate source, a pinned model revision and profile, approved comparison conditions and an independent verdict. Keep the two-call video example closed.
 
@@ -414,7 +414,7 @@ The [PublisherStudio fix](https://github.com/Michi0403/BlazorPublisher/commit/3e
 
 The pinned public projection through 20:32:19 UTC has 25,073 of 56,800 finals, 13,394 correct, 13,392 correct on first attempt and 272 ungraded. The independent stock control had 43 correct and 9 ungraded of 320. A first-pass check requires all planned cases. Retries and paired adapter evidence are distinct. No matched Council task yet demonstrates a training gain. At 20:10 UTC the independently checked continuation snapshot had 10,086 missing local cases, one local case in flight and 21,655 missing network cases. No new run was dispatched.
 
-To refresh, run the Release NutsCaseAccounting utility with `--public-council-results <evidence-root> <new-private-file>` from the repository root. Review the allowlisted model names, counts and timestamp before replacing `src/LocalGPT.Public/wwwroot/council-results.json`. Run `dotnet run --project tests/PublicSite -c Release` and the paired site verifier. The [example builder](../../tests/PublicSite/PublisherExamples.cs) pins the two source hashes. Regenerate with `dotnet run --project tests/PublicSite -c Release -- --build-examples <new-output-directory>` from the repository root with the sibling checkout present. Do not copy any raw benchmark directory, profile or editor recovery file to the server.
+For a historical comparison only, use the [integrated checks](../../docs/engineering/build-validation.md#integrated-benchmark-checks) with `--verify-benchmark --public-council-results <evidence-root> <new-private-file>` from the repository root. Keep the baseline export private. To update the shared grid without losing other systems, follow the [current calibration procedure](../../public-results/README.md#updating-the-grid). Run `dotnet run --project tests/PublicSite -c Release` and the paired site verifier. The [example builder](../../tests/PublicSite/PublisherExamples.cs) pins the two source hashes. Regenerate with `dotnet run --project tests/PublicSite -c Release -- --build-examples <new-output-directory>` from the repository root with the sibling checkout present. Do not copy any raw benchmark directory, profile or editor recovery file to the server.
 
 ### Public verification and 8.6.3 at 18:39 UTC
 
@@ -462,7 +462,7 @@ At 16:12:34 UTC the [direct replay](#direct-evidence) counted 24,892 final of 56
 
 There were **10,253 remaining locally and 21,655 on the network host**. The second host owns 61 routes with five profiles and 71 tasks each. It had no receipts on the large run and completed all 122 cases in the stock check. Eleven requested targets were excluded before planning. They contribute no cases to 56,800. The last three hours recorded 398 finals and the last day 17,447. Their respective constant-rate projections are 10.02 and 1.83 days. At the three-hour rate on this Mac and six times that rate on the other host, allow 4.35 days. Short calibration runs differ substantially by route. Recalculate when the network host starts the large scenario.
 
-The [recovery snapshot](../../tests/NutsCaseAccounting/DirectContinuation.cs) records only ordinals and status under the pinned parent run, scenario and plan. The first private capture had SHA-256 `3d9499e6299ec1510d0c61a380a1c57a23a21814d8c5de49861f03bbe4ed5714` and matched a fresh replay. It becomes stale with the next completed case. Use the command under [direct evidence](#direct-evidence) with `--snapshot-direct` in place of `--replay-direct` and append a new output path ending in `.continuation.json` outside the evidence directory. Use `--check-direct-snapshot` on that file to revalidate. The tested tool separates missing work, uncertain in-flight calls and final operational failures. It does not resume a live job or confer dispatch authority.
+The [recovery snapshot](../../tests/BenchmarkChecks/DirectContinuation.cs) records only ordinals and status under the pinned parent run, scenario and plan. The first private capture had SHA-256 `3d9499e6299ec1510d0c61a380a1c57a23a21814d8c5de49861f03bbe4ed5714` and matched a fresh replay. It becomes stale with the next completed case. Use the command under [direct evidence](#direct-evidence) with `--snapshot-direct` in place of `--replay-direct` and append a new output path ending in `.continuation.json` outside the evidence directory. Use `--check-direct-snapshot` on that file to revalidate. The tested tool separates missing work, uncertain in-flight calls and final operational failures. It does not resume a live job or confer dispatch authority.
 
 ### Added work for the next candidates
 
@@ -709,16 +709,15 @@ At 02:44:34 UTC the compiled replay counted 22,749/56,800 final cases, 22,876 ca
 
 The [02:36 UTC snapshot](VALIDATION-20261212-NUTS-DIRECT-RESULTS.md) covers 22,365 of 56,800 final cases, including 11,442 correct, with one additional attempt in progress. This is one run across 99 Mac and 61 RTX routes, five profiles and 71 tasks. Keep the owner running. Never start a duplicate to reconstruct a missing terminal report. In a separate completed 320-case stock run, preflight retained every exact proposal and rejected 34 of the 99 envelopes. The [signed workbook and approval evidence](VALIDATION-20261212-APPROVAL-RETRY.md) has a different scope.
 
-From the LocalGPT checkout after the Release application build, replay either run read-only. The commands report aggregate counts without printing the prompts, responses or provider addresses.
+From the LocalGPT checkout after the [opt-in benchmark build](../../docs/engineering/build-validation.md#integrated-benchmark-checks), replay either run read-only. The commands report aggregate counts without printing the prompts, responses or provider addresses.
 
 For a running snapshot the replay reports full three-hour and 24-hour windows ending at the latest final receipt. It counts every completed case once across all endpoints, including provider failures. Retries affect elapsed time but do not add cases. Counts in brackets use endpoint order from the frozen plan. In-flight cases remain in the work left. Each time estimate assumes a constant aggregate rate. Check the last receipt time separately for a stalled run. A terminal report or inconsistent receipt clock suppresses these estimates.
 
 ```sh
-dotnet build tests/NutsCaseAccounting/NutsCaseAccounting.csproj -c Release
 evidence="$HOME/Library/Application Support/LocalGPT/BenchmarkEvidence"
-suite=tests/NutsCaseAccounting/bin/Release/net10.0/NutsCaseAccounting.dll
-dotnet "$suite" --replay-direct "$evidence/56c10cd24ca345d49f26a79bad3b602f" NUTS-DEFAULT-TEAMS-SCENARIO.json --plan-sha256 ae99a1652449a8bd1681cb373da95c4d1af075a4d841673bae880f79ee78d7bc
-dotnet "$suite" --replay-direct "$evidence/8fd6323bfdeb48b8961ed1cd8747578f" maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V1.json --plan-sha256 d88b6fb538239012436e8d031d4fb2124cc34fb5d7f6c6be050d89b90abd5c97
+suite=artifacts/benchmark-checks/LocalGPT.dll
+dotnet "$suite" --verify-benchmark --replay-direct "$evidence/56c10cd24ca345d49f26a79bad3b602f" NUTS-DEFAULT-TEAMS-SCENARIO.json --plan-sha256 ae99a1652449a8bd1681cb373da95c4d1af075a4d841673bae880f79ee78d7bc
+dotnet "$suite" --verify-benchmark --replay-direct "$evidence/8fd6323bfdeb48b8961ed1cd8747578f" maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V1.json --plan-sha256 d88b6fb538239012436e8d031d4fb2124cc34fb5d7f6c6be050d89b90abd5c97
 ```
 
 An intact terminal copy passed. Separate temporary copies failed as expected for a stale schema, a running disposition in a terminal report, a changed role, one missing receipt and one case removed from both the report and the directory. Until the full run has a reconciled terminal report its counts are provisional.
