@@ -51,6 +51,28 @@ On Windows, both isolated Release builds passed with zero warnings and errors. T
 
 For macOS, build with `-p:LocalGptBenchmarkChecks=true` and run `dotnet LocalGPT.dll --verify-benchmark --workspace <scratch>` with a fresh scratch directory. The disposable SQLite fixture verifies the exact legacy upgrade, two custom values including a whitespace-only edit, and stable timestamps on repeat initialization. The workspace test also builds a valid .NET project and checks that an intentionally missing reference fails.
 
+## Clean Windows checkout at b7a18be9
+
+A fresh checkout on a local NTFS drive passed `.\Build-LocalDevelopment.cmd -Configuration Debug -Platform x64` in 1,679 seconds with SDK 10.0.404. Protocol, application, eight Hyperlight guests, browser compiler provisioning, installer, documentation and WinUI all completed. The final wrapper build reported zero warnings and zero errors. Its dependency file resolved Microsoft.Extensions.Validation 10.0.16 and the transitive vulnerability check found no affected packages.
+
+HTML preflight covered 2,190 files, including 2,136 API pages. All 23 PDF parts rendered from scratch. Structural verification counted 5,663 pages and 174,782,101 bytes from 2,183 source HTML pages. The four tracked documentation sources kept LF in the index and working tree. Only the generated Pages ZIP changed. See the [Apple Silicon developer run](VALIDATION-20261217-MAC-INTEGRATION.md#developer-build-and-documentation) for the corresponding arm64 command and results.
+
+The separate Release build with the disposable profile override and benchmark checks enabled took 88 seconds with zero warnings and zero errors. All nine benchmark verification modes returned 0. PowerShell 7 and Windows PowerShell 5.1 each passed the scheduler control and 12 invalid argument cases.
+
+### Chat and browser model installation
+
+Edge painted the satellite over the chat panels at 1,440, 390 and 320 CSS pixels. The staged website also passed in day and night modes. The storage tests passed in both shells, including cancellation, truncation and rollback. Both the standalone worker and the Install picker rejected a corrupt mirror and passed GGUF export, load, CPU generation, browser storage, reload and removal with SmolLM2 135M Instruct Q4_K_M. This checks the local model workflow. It contributes no assessment scores.
+
+To reproduce with Node, playwright-core and Edge, use a disposable app profile on loopback. Set `$port` to its port and `$fixture` to the 105,454,144-byte GGUF whose SHA-256 is checked by the smoke script. The staged site uses its own port and the `site` argument in place of `app`.
+
+```powershell
+$env:TACO_BROWSER = 'msedge'
+pwsh -NoProfile -File build/Assert-TacoBrowserStorage.ps1
+node build/Assert-DocfxSky.cjs app $port
+node build/taco-wasm/smoke.cjs --assets $fixture
+node build/taco-wasm/smoke.cjs "http://127.0.0.1:$port" $fixture
+```
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
