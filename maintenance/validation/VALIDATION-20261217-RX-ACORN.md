@@ -30,7 +30,13 @@ One 0.5B validation submission produced a second internal Council run in the sam
 
 ## Decision and scope
 
-As of 11:07 UTC, LocalGPT is waiting for human approval of one candidate policy fit using the 12 development labels and four diagnostic validation labels. The recipe uses four hidden units, 80 epochs, learning rate 0.05 and seed 20261217. The ranker fits on CPU. The Radeon ran Council inference. No policy has been activated and no base model weights have changed.
+At 11:10:39 UTC LocalGPT completed one approved fit in one attempt. The CPU ranker used 12 development labels, four hidden units, 80 epochs, learning rate 0.05 and seed 20261217. The Radeon ran the Council inference that supplied the labels. Reconciliation matched all 16 original receipts to their saved splits and reproduced both SHA-256 digests and the loss from the saved weights. The policy remains inactive. No base model weights changed.
+
+| Candidate | Dataset | Diagnostic validation log loss |
+| --- | --- | ---: |
+| `73bc83c8b0db` | `b0a2dd8c1826` | 1.558925 |
+
+The candidate was overconfident on these four validation labels. It estimated a 98.45% chance of parseable JSON for 0.5B and 84.91% for 1.5B. Each passed one of two checks. As a descriptive comparison, predicting the overall development pass rate of 11/12 for every response gave lower log loss (1.285959). That comparison does not measure the performance of the default Council router.
 
 Only one development response failed the JSON check. Neither model produced an admitted validation manifest. This small sample cannot establish suitability for routing. Independent held-out qualification still requires fresh families, negative controls and repeated strategy comparisons under the [ACORN and ZERG specification](../ACORN-ZERG-SPECIFICATION.md).
 
