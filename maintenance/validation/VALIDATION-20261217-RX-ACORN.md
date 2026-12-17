@@ -147,3 +147,11 @@ Eight first plans and eleven additional plans produced two failed JSON checks. T
 All 28 primary runs now match their registrations, original splits and revision identifiers. The audit verified 13 guest labels against their approvals and output hashes on one guest runtime. Development yielded five correct, three wrong and twelve ungraded. Diagnostics yielded four correct, one wrong and three ungraded. All twelve 0.5B development cases lack an executable label. The single correct 0.5B diagnostic remains reserved. The two-revision guest ranker cannot train from this pool. No held-out qualification or activation took place.
 
 Eight 0.5B development planning replies included both C# example paths from the built-in planning instructions despite requests for Python. Two of those plans were admitted. This observation alone does not establish cause. A changed instruction or build requires a separate evaluation.
+
+## Separate development registration with Qwen2.5 Coder 1.5B and Qwen2.5 3B
+
+The next registration reserved eight development families and four diagnostic families. The first development case selected Qwen2.5 Coder 1.5B. Its first manifest passed JSON and admission checks. File and inspection schemas passed. The single approved Python guest execution exited with code zero and matched the registered output hash. There were no guest retries. The separate .NET build review reported no build target for this Python source. Council elapsed time was 5,071.638 seconds including approval waits, so it cannot serve as a model latency measurement.
+
+The isolated app was rebuilt to keep unrelated help replies out of Council briefings. This changed the assembly identity used in the conditions fingerprint. The second submission selected Qwen2.5 3B but did not bind to the original registration. Four JSON checks passed, no source was admitted and no guest ran. Both routes were resident in GPU memory at 32,768 context. One Windows engine sample reached 99%. The submission is excluded from training and will never be repeated. The ten unsent cases are held. A new registration needs fresh families and the current build identity.
+
+This leaves one verified guest pass under the new pairing. No held-out evaluation, policy activation or model-weight training is implied.
