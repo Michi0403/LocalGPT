@@ -73,6 +73,7 @@
   "DataManagement.SystemHelp": "All remaining persisted entities",
   "DataManagement.Reloaded": "Loaded {0} entities and {1} active model-health decisions.",
   "DataManagement.Saved": "Record saved.",
+  "DataManagement.NoChanges": "No changes to save.",
   "DataManagement.Deleted": "Record deleted.",
   "DataManagement.Released": "One-run exclusion released; this model can participate again.",
   "DataManagement.ReleaseGone": "The decision had already been consumed or changed.",

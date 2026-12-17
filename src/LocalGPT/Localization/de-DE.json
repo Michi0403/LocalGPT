@@ -73,6 +73,7 @@
   "DataManagement.SystemHelp": "Alle weiteren gespeicherten Entitäten",
   "DataManagement.Reloaded": "{0} Entitäten und {1} aktive Modellentscheidungen geladen.",
   "DataManagement.Saved": "Datensatz gespeichert.",
+  "DataManagement.NoChanges": "Keine Änderungen zum Speichern.",
   "DataManagement.Deleted": "Datensatz gelöscht.",
   "DataManagement.Released": "Einmalausschluss freigegeben; das Modell kann wieder teilnehmen.",
   "DataManagement.ReleaseGone": "Die Entscheidung wurde bereits verbraucht oder geändert.",

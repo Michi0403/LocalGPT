@@ -625,16 +625,16 @@ namespace LocalGPT.Services
         /// <param name="value">Value value supplied to the council text operation and used when producing its result.</param>
         /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
         /// <returns>The string produced by the operation.</returns>
-        public string? NormalizeDBNullStringValue(string value, ILogger logger)
+        public string? NormalizeDBNullStringValue(string? value, ILogger logger)
         {
             try
             {
-                return value.Equals("[null]", StringComparison.OrdinalIgnoreCase) ? null : value;
+                return string.Equals(value, "[null]", StringComparison.OrdinalIgnoreCase) ? null : value;
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, $"Error in NormalizeDBNullStringValue value:{value}");
-                return null;
+                logger.LogError(ex, "Normalizing a SQLite editor value failed.");
+                throw;
             }
         }
 

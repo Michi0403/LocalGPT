@@ -73,6 +73,7 @@
   "DataManagement.SystemHelp": "Решта збережених сутностей",
   "DataManagement.Reloaded": "Завантажено {0} сутностей і {1} активних рішень.",
   "DataManagement.Saved": "Запис збережено.",
+  "DataManagement.NoChanges": "Немає змін для збереження.",
   "DataManagement.Deleted": "Запис видалено.",
   "DataManagement.Released": "Виключення знято; модель знову доступна.",
   "DataManagement.ReleaseGone": "Рішення вже використано або змінено.",

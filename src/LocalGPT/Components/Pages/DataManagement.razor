@@ -370,11 +370,11 @@
                                                         </div>
                                                     }
                                                     <p class="data-management-editor-hint">@T("DataManagement.EditorHelp", "Primary keys stay read-only on existing records. Enter [null] to persist SQL NULL. Saving uses the maintained SQLite editor service.")</p>
-                                                    <DxFormLayout CssClass="data-management-record-form">
+                                                    <DxFormLayout @key="EditValues" CssClass="data-management-record-form">
                                                         @foreach (var column in CurrentTable.Columns)
                                                         {
                                                             var value = GetEditValue(column.Name);
-                                                            var editorKind = GetEditorKind(column, value);
+                                                            var editorKind = GetEditorKind(column, SelectedRow?.Values.GetValueOrDefault(column.Name) ?? value);
                                                             var readOnly = GridPresentation.IsReadOnlyEditorColumn(column, SelectedRow is not null, CanEditCurrentTable, Logger);
                                                             var wide = editorKind is "Json" or "LongText";
                                                             <DxFormLayoutItem Caption="@column.Name" ColSpanMd="@(wide ? 12 : 6)">
@@ -384,7 +384,8 @@
                                                                     {
                                                                         case "Json":
                                                                         case "LongText":
-                                                                            <DxMemo Text="@value" TextChanged="@((string text) => SetEditValue(column.Name, text))" Rows="5" ReadOnly="@readOnly" />
+                                                                            <DxMemo Text="@value" TextChanged="@((string text) => SetEditValue(column.Name, text))"
+                                                                                    BindValueMode="BindValueMode.OnInput" Rows="5" ReadOnly="@readOnly" />
                                                                             break;
                                                                         case "Boolean":
                                                                             <DxComboBox Data="@BooleanOptions" Value="@value" ValueChanged="@((string text) => SetEditValue(column.Name, text))" ReadOnly="@readOnly" />

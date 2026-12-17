@@ -73,6 +73,7 @@
   "DataManagement.SystemHelp": "Entidades persistidas restantes",
   "DataManagement.Reloaded": "Se cargaron {0} entidades y {1} decisiones activas.",
   "DataManagement.Saved": "Registro guardado.",
+  "DataManagement.NoChanges": "No hay cambios que guardar.",
   "DataManagement.Deleted": "Registro eliminado.",
   "DataManagement.Released": "Exclusión liberada; el modelo vuelve a estar disponible.",
   "DataManagement.ReleaseGone": "La decisión ya se consumió o cambió.",
