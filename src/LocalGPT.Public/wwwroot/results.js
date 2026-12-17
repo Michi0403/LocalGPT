@@ -49,6 +49,33 @@ export function grade(score, planned) {
     return passed ? ['◐', 'mixed', 'Some passed'] : ['×', 'miss', 'None passed'];
 }
 
+function countOutcomes(codes) {
+    const counts = [0,0,0,0,0,0];
+    for (const code of codes) {
+        if (code !== '-') counts[code === '?' ? 5 : Number(code)]++;
+    }
+    return counts;
+}
+
+// Only a single uninterrupted measurement can earn a role grade.
+export function recoveryRole(recovery, field) {
+    const parts = [];
+    let graded = false, uncertain = false, result;
+    for (const [label, measurement] of [['Original', recovery.original], ['Recovery', recovery.continuation]]) {
+        const [first, retry, format, wrong, unknown, open] =
+            countOutcomes(field.cases.map(task => measurement.taskOutcomes[task.index]).join(''));
+        const done = first + retry + format + wrong + unknown;
+        if (!done && !open) continue;
+        graded ||= done > unknown;
+        uncertain ||= open > 0;
+        parts.push(label + ' · ' + first + ' first try, ' + retry + ' retry passes, ' + format +
+            ' format failures, ' + wrong + ' wrong, ' + unknown + ' ungraded, ' + open + ' uncertain.');
+        result = grade([done, first + retry, first, unknown], field.planned);
+    }
+    const [symbol, style] = uncertain ? ['?', 'unknown'] : parts.length > 1 ? ['◧', 'mixed'] : result;
+    return {symbol, style, text:parts.join(' '), graded};
+}
+
 export async function showResults() {
     const latest = async () => {
         const response = await fetch('/results/latest', {cache:'no-cache'});
@@ -62,6 +89,8 @@ export async function showResults() {
     let {schema, through, roles, models} = snapshot;
     if (schema !== 1) throw Error('Unknown score schema');
     const format = number => number.toLocaleString('en-US');
+    const hardware = new Map(snapshot.hardware.map(system => [system.platform, system]));
+    const tasks = snapshot.tasks.map((task, index) => ({...task, index}));
     const fields = roles.map(({key, planned}, index) => {
         const [suite, team, ...title] = key.split('/');
         const name = suite === 'workbook' ? 'Stock workbook' : team.replaceAll('-', ' ');
@@ -69,14 +98,40 @@ export async function showResults() {
         const label = name[0].toUpperCase() + name.slice(1);
         const description = label + ' · ' + role;
         get('capability').add(new Option(description, index));
-        return {index, planned, suite, label, description, role};
+        const cases = tasks.filter(task => task.role === index);
+        const terms = [description, ...cases.map(task => task.name)].join(' ').toLowerCase();
+        return {index, planned, suite, label, description, role, cases, terms};
     });
+    const search = get('find-model'), platform = get('platform'), capability = get('capability');
+    const taskSearch = get('find-task'), coverage = get('coverage');
+    const filters = [search, platform, capability, taskSearch, coverage];
+    const buttons = new Map();
+    for (const [host, system] of hardware) {
+        platform.add(new Option(host, host));
+        const button = tag('button');
+        button.type = 'button';
+        button.setAttribute('aria-controls', 'scores');
+        button.append(tag('strong', host + ' · ' + system.device), tag('span', system.memory), tag('small'));
+        button.addEventListener('click', () => {
+            platform.value = platform.value === host ? '' : host;
+            render();
+        });
+        buttons.set(host, button);
+        get('hardware').append(button);
+    }
     function summarize() {
         const counters = new Map();
         let done = 0, passed = 0, unknown = 0, workbookPassed = 0, workbookDone = 0;
-        for (const {platform, scores} of models) {
-            const host = counters.get(platform) ?? {done:0, planned:0};
+        for (const {platform, scores, recovery} of models) {
+            const host = counters.get(platform) ?? {done:0, planned:0, original:0, recovery:0, uncertain:0};
             counters.set(platform, host);
+            if (recovery) {
+                for (const [key, measurement] of [['original', recovery.original], ['recovery', recovery.continuation]]) {
+                    const counts = countOutcomes(measurement.taskOutcomes.join(''));
+                    host.uncertain += counts.pop();
+                    host[key] += counts.reduce((a,b) => a+b, 0);
+                }
+            }
             for (const {suite, planned, index} of fields) {
                 const [total, correct, , ungraded] = scores[index] || [0,0,0,0];
                 if (suite === 'workbook') {
@@ -91,10 +146,21 @@ export async function showResults() {
                 }
             }
         }
-        const byHost = Array.from(counters, ([host, counts]) =>
-            host + ' ' + format(counts.done) + '/' + format(counts.planned)).join(' · ');
+        let separate = 0, uncertain = 0;
+        for (const [host, counts] of counters) {
+            const split = counts.original + counts.recovery;
+            separate += split;
+            uncertain += counts.uncertain;
+            buttons.get(host).lastElementChild.textContent =
+                format(counts.done + split) + ' of ' + format(counts.planned) + ' NUTS cases finished' +
+                (split || counts.uncertain ? ' · ' + format(counts.done) + ' uninterrupted · ' +
+                    format(counts.original) + ' before interruption · ' + format(counts.recovery) +
+                    ' on recovery · ' + format(counts.uncertain) + ' uncertain' : '');
+        }
         get('snapshot').textContent = new Set(models.map(row => row.model)).size + ' models · ' + models.length +
-            ' configurations · ' + byHost + ' · ' + format(done) + ' NUTS cases finished · ' +
+            ' configurations · ' + format(done + separate) + ' NUTS cases finished · ' +
+            (separate || uncertain ? format(separate) + ' from interrupted runs count toward coverage only · ' +
+                format(uncertain) + ' uncertain and excluded · ' : '') +
             format(passed) + ' passed of ' + format(done - unknown) + ' graded · ' + format(unknown) + ' ungraded · ' +
             'Stock workbook ' + workbookPassed + ' passed of ' + workbookDone + ' finished · Snapshot ' +
             new Date(through).toISOString().slice(0,16).replace('T',' ') + ' UTC';
@@ -104,10 +170,45 @@ export async function showResults() {
     const table = get('scores');
     const info = get('cell-info');
     const hint = info.textContent;
-    const search = get('find-model'), platform = get('platform'), capability = get('capability'), coverage = get('coverage');
-    const filters = [search, platform, capability, coverage];
+    const detail = get('case-detail');
     let columns, peanut;
     const sources = new WeakMap();
+    function showCases(button) {
+        info.textContent = button.title;
+        const cell = button.closest('td');
+        const row = sources.get(cell.parentElement);
+        const field = columns[cell.cellIndex - 1];
+        const {calibration, recovery} = row;
+        detail.replaceChildren();
+        detail.hidden = !(calibration || recovery) || !field.cases.length;
+        if (detail.hidden) return;
+        const measurements = recovery ? [['Original', recovery.original], ['Recovery', recovery.continuation]] :
+            [['All calibration tasks', calibration]];
+        if (recovery) detail.append(tag('p', 'An interruption split this run. Both sets of results are excluded from calibration totals. Uncertain deliveries were never replayed.'));
+        const labels = ['First try', 'Retry pass', 'Format failure', 'Wrong answer', 'Ungraded'];
+        const styles = ['direct', 'retry', 'miss', 'miss', 'unknown'];
+        for (const [title, measurement] of measurements) {
+            const {taskOutcomes, retryCalls, medianSeconds, p95Seconds, sampledAllocation} = measurement;
+            const totals = countOutcomes(taskOutcomes.join(''));
+            detail.append(tag('strong', title + ' · ' + row.model + ' · ' + row.platform),
+                tag('p', totals[0] + ' first try · ' + totals[1] + ' retry passes · ' + retryCalls + ' retry calls · ' +
+                    totals[2] + ' format failures · ' + totals[3] + ' wrong answers · ' + totals[4] + ' ungraded' +
+                    (totals[5] ? ' · ' + totals[5] + ' uncertain' : '')),
+                tag('p', 'Median ' + medianSeconds + ' s · P95 ' + p95Seconds + ' s · ' + sampledAllocation));
+        }
+        for (const task of field.cases) {
+            const list = tag('ul');
+            for (const [i, {context, output}] of snapshot.settings.entries()) {
+                const [title, measurement] = measurements.find(([,m]) => m.taskOutcomes[task.index][i] !== '-');
+                const code = measurement.taskOutcomes[task.index][i];
+                const item = tag('li', context + '/' + output);
+                item.append(tag('strong', (recovery ? title + ' · ' : '') +
+                    (code === '?' ? 'Delivery uncertain' : labels[code]), code === '?' ? 'unknown' : styles[code]));
+                list.append(item);
+            }
+            detail.append(tag('strong', task.name + ' · requested context/output'), list);
+        }
+    }
     const note = tag('aside');
     note.id = 'pair-info';
     note.tabIndex = -1;
@@ -121,6 +222,7 @@ export async function showResults() {
             event.stopPropagation();
             search.value = pair?.query ?? '';
             coverage.value = '';
+            if (pair) platform.value = '';
             render();
             const target = pair ? note : search;
             target.focus({preventScroll:true});
@@ -142,23 +244,39 @@ export async function showResults() {
     }
     function render() {
         peanut?.dismiss();
+        for (const [host, button] of buttons)
+            button.setAttribute('aria-pressed', String(platform.value === host));
+        detail.hidden = true;
+        detail.replaceChildren();
         const query = search.value.trim().toLowerCase();
-        columns = fields.filter(f => !capability.value || f.index === Number(capability.value));
+        const term = taskSearch.value.trim().toLowerCase();
+        columns = fields.filter(f => (!capability.value || f.index === Number(capability.value)) && f.terms.includes(term));
         const rows = [];
-        for (const {model, platform:host, scores} of models) {
+        for (const {model, platform:host, scores, calibration, recovery} of models) {
+            if (!columns.length) break;
             const {label, pair} = configuration(model, host);
             if (platform.value && host !== platform.value) continue;
             if (!model.toLowerCase().includes(query) && !label.toLowerCase().includes(query)) continue;
-            let passed = 0, graded = 0, pending = false;
-            for (const {index, planned} of columns) {
+            let passed = 0, graded = 0, finished = 0, pending = false, applicable = 0;
+            const separate = new Map();
+            for (const field of columns) {
+                const {index, planned, suite} = field;
+                if (suite === 'workbook' && !scores[index]) continue;
+                applicable++;
+                if (recovery && field.cases.length) {
+                    separate.set(index, recoveryRole(recovery, field));
+                    continue;
+                }
                 const [total, correct, , unknown] = scores[index] || [0,0,0,0];
+                finished += total;
                 if (correct === planned) passed++;
                 graded += total - unknown;
                 if (total < planned) pending = true;
             }
-            if ((coverage.value === 'passed' && !passed) || (coverage.value === 'graded' && !graded) ||
+            if ((coverage.value === 'passed' && !passed) ||
+                (coverage.value === 'graded' && !graded && ![...separate.values()].some(s => s.graded)) ||
                 (coverage.value === 'pending' && !pending)) continue;
-            rows.push({model, host, scores, passed, graded, pending, label, pair});
+            rows.push({model, host, scores, passed, graded, finished, applicable, label, pair, calibration, recovery, separate});
         }
         rows.sort((a,b) => b.passed - a.passed || b.graded - a.graded || a.model.localeCompare(b.model));
         const pairShown = rows[0]?.pair;
@@ -171,28 +289,35 @@ export async function showResults() {
             th.append(tag('small', field.role));
             head.append(th);
         }
-        for (const {model, host, scores, passed, graded, pending, label, pair} of rows) {
+        for (const {model, host, scores, passed, graded, finished, applicable, label, pair, calibration, recovery, separate} of rows) {
             const row = body.insertRow();
-            sources.set(row, {model, platform:host, scores, label, pair});
+            sources.set(row, {model, platform:host, scores, label, pair, calibration, recovery});
             const name = tag('th', label);
             name.scope = 'row';
             if (pair) name.append(tag('small', model));
-            const ungraded = !pending && !graded;
-            const status = ungraded ? (pair === archive ? 'Server error · ungraded' : 'Ungraded') : passed + '/' + columns.length;
-            name.append(tag('small', host + ' · ' + status, ungraded ? 'unknown' : ''));
+            const ungraded = finished > 0 && !graded;
+            const status = !applicable ? 'Not tested' : separate.size ? 'Original and recovery shown separately' : !finished ? 'Pending' :
+                ungraded ? (pair === archive ? 'Server error · ungraded' : 'Ungraded') : passed + '/' + applicable;
+            const system = hardware.get(host);
+            name.append(tag('small', host + ' · ' + system.device + ' · ' + status, ungraded ? 'unknown' : ''));
+            name.append(tag('small', system.memory));
             if (pair && (rows.length === 1 || note.hidden))
                 name.append(compareButton(pair, pair === archive ? 'Explain all57' : 'Compare pair'));
             row.append(name);
-            for (const {index, planned, description} of columns) {
-                const [symbol, style, text] = grade(scores[index], planned);
+            for (const {index, planned, description, suite} of columns) {
+                const untested = suite === 'workbook' && !scores[index];
+                const split = separate.get(index);
+                const [symbol, style, text] = split ? [split.symbol, split.style, split.text] :
+                    untested ? ['·', 'pending', 'Not tested'] : grade(scores[index], planned);
                 const [done, correct, first, unknown] = scores[index] || [0,0,0,0];
                 const control = tag('button', symbol, style);
                 control.type = 'button';
                 const reason = pair === archive && unknown && unknown === done ?
                     'Ollama returned a server error. No answer to grade' : text;
-                control.title = label + ' (' + host + ') · ' + description + ' · ' + reason + '. ' +
-                    done + '/' + planned + ' finished, ' + first + ' first try, ' + (correct - first) +
-                    ' after retry, ' + (done - correct - unknown) + ' failed, ' + unknown + ' ungraded.';
+                control.title = label + ' (' + host + ' · ' + system.device + ' · ' + system.memory + ') · ' +
+                    description + ' · ' + reason + (split ? '' : '.') + (untested || split ? '' :
+                    ' ' + done + '/' + planned + ' finished, ' + first + ' first try, ' + (correct - first) +
+                    ' after retry, ' + (done - correct - unknown) + ' failed, ' + unknown + ' ungraded.');
                 control.setAttribute('aria-label', control.title);
                 row.insertCell().append(control);
             }
@@ -206,7 +331,7 @@ export async function showResults() {
     table.addEventListener('click', event => {
         // A wrapped model name can make the cell taller than the symbol button in WebKit.
         const score = event.target.closest('td')?.querySelector('button');
-        if (score) info.textContent = score.title;
+        if (score) showCases(score);
     });
     get('reset').addEventListener('click', () => {
         filters.forEach(input => input.value = '');
@@ -245,17 +370,19 @@ export async function showResults() {
     });
     setInterval(checkResults, 5 * 60 * 1000);
     // Keep the filters, case counts and workbook usable if the optional mascot fails to load.
-    import('./peanut.js?v=1.5.7').then(({createPeanut, advice, suggestedField}) => {
+    import('./peanut.js?v=1.6.1').then(({createPeanut, advice, suggestedField}) => {
         peanut = createPeanut();
         function explain(cell, y, speak) {
             const row = sources.get(cell?.parentElement);
             if (!row || !columns.length) return;
             const field = cell.cellIndex ? columns[cell.cellIndex - 1] : suggestedField(row, columns);
             const button = cell.parentElement.cells[columns.indexOf(field) + 1].querySelector('button');
-            info.textContent = button.title;
+            showCases(button);
             const score = row.scores[field.index];
             const unavailable = row.pair === archive && score?.[3] && score[3] === score[0];
-            const message = unavailable ?
+            const message = field.suite === 'workbook' && !score ?
+                'This configuration has no stock workbook result. Its NUTS scores are separate.' : row.recovery && field.cases.length ?
+                'An interruption split this run. ' + recoveryRole(row.recovery, field).text : unavailable ?
                 'The all57 test model and its merged LoRA both hit a server error. No answer could be graded. Compare the Qwen2.5 pair to see a working example.' :
                 advice(models, row, field);
             peanut.show({...row, model:row.label}, field, message, y, speak);
@@ -282,8 +409,15 @@ export async function showResults() {
         get('matrix').classList.add('has-peanut');
     }).catch(() => { get('cell-info').textContent = 'Peanut is unavailable. Select a score for the case counts.'; });
     // Let the browser finish anchoring the original layout before aligning the expanded grid.
+    function openSharedGrid() {
+        if (location.hash !== '#rx-calibration') return;
+        history.replaceState(history.state, '', '#models');
+        get('models').scrollIntoView({behavior: 'instant', block: 'start'});
+    }
+    window.addEventListener('hashchange', openSharedGrid);
+    openSharedGrid();
     const anchor = location.hash;
-    if (anchor === '#training' || anchor === '#workbook-example') {
+    if (anchor === '#training' || anchor === '#workbook-example' || anchor === '#models') {
         await document.fonts.ready;
         requestAnimationFrame(() => requestAnimationFrame(() => {
             if (location.hash === anchor) get(anchor.slice(1))?.scrollIntoView({behavior: 'instant', block: 'start'});

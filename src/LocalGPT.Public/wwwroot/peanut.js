@@ -249,7 +249,20 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
         hovering = false;
         panel.hidden = true;
     }
-    document.getElementById('peanut-close').addEventListener('click', dismiss);
+    const close = document.getElementById('peanut-close');
+    close.addEventListener('click', dismiss);
+    // Edge can omit the click on the first tap after a scratch. Consume only a completed tap
+    // on the close button so it cannot activate the score underneath the dismissed bubble.
+    let closeTap = false;
+    close.addEventListener('touchstart', event => { closeTap = event.touches.length === 1; }, {passive:true});
+    close.addEventListener('pointercancel', () => { closeTap = false; });
+    close.addEventListener('touchend', event => {
+        const finger = event.changedTouches[0];
+        if (!closeTap || event.touches.length || !event.cancelable ||
+            !close.contains(document.elementFromPoint(finger.clientX, finger.clientY))) return;
+        event.preventDefault();
+        dismiss();
+    }, {passive:false});
     document.addEventListener('keydown', event => { if (event.key === 'Escape') dismiss(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) dismiss(); });
     panel.addEventListener('focusin', hold);

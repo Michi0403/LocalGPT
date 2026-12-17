@@ -5,16 +5,19 @@
             <a class="jump" href="#training">Training results ↓</a>
             <a class="jump" href="#workbook-example">Compare models ↓</a>
             <a class="jump" href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261216-MAC-RTX-FINAL.md">Mac and RTX report ↗</a>
+            <a class="jump" href="https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261217-RX-NUTS-CALIBRATION.md">RX report ↗</a>
             <a class="jump" id="download-results" href="/results/latest" download="council-results.json">Results JSON ↓</a>
         </div>
     </div>
     <p id="snapshot">Local model tests · NUTS benchmark and ACORN stock workbook</p>
     <button id="refresh-results" type="button" class="jump" hidden>Show newer results</button>
     <div id="matrix" hidden>
+        <div id="hardware" role="group" aria-label="Filter results by test system"></div>
         <div class="filters">
             <label>Model <input id="find-model" type="search" placeholder="Search model names" /></label>
-            <label>Platform <select id="platform"><option value="">All platforms</option><option>Mac</option><option>RTX</option></select></label>
+            <label>Platform <select id="platform"><option value="">All platforms</option></select></label>
             <label>Capability <select id="capability"><option value="">All Council roles and workbook</option></select></label>
+            <label>Task or role <input id="find-task" type="search" placeholder="Search across columns" /></label>
             <label>Show <select id="coverage">
                 <option value="">All models</option><option value="passed">Passed every case in a role</option>
                 <option value="graded">Has graded results</option><option value="pending">Has pending cases</option>
@@ -24,7 +27,8 @@
         <ul class="legend">
             <li><b class="direct">✓</b> First try</li><li><b class="retry">↻</b> Needed retry</li>
             <li><b class="mixed">◐</b> Some passed</li><li><b class="miss">×</b> None passed</li>
-            <li><b class="unknown">!</b> Ungraded cases</li><li><b>…</b> In progress</li><li><b>—</b> Pending</li>
+            <li><b class="unknown">!</b> Ungraded cases</li><li><b>…</b> In progress</li><li><b>—</b> Pending</li><li><b>·</b> Not tested</li>
+            <li><b class="mixed">◧</b> Split across runs</li><li><b class="unknown">?</b> Delivery uncertain</li>
             <li><b class="trained">◆</b> Gain after training</li>
         </ul>
         <div class="section-title status"><span id="showing" role="status"></span>
@@ -38,7 +42,9 @@
         <div class="scroll" tabindex="0" role="region" aria-label="Model results by Council role" aria-describedby="cell-info">
             <table id="scores"></table>
         </div>
-        <p id="cell-info" role="status">Select a symbol for the team, role and case counts. Scroll across for more roles.</p>
+        <p id="cell-info" role="status">Select a score for case counts and available task details. Scroll across for more roles.</p>
+        <div id="case-detail" hidden></div>
+        <p class="comparison-note">Each row shows one model on one system. Matching names across systems may have different model revisions or thinking settings. The historical runs have role totals only.</p>
         <div id="peanut" hidden>
             <div class="peanut-bubble">
                 <div class="peanut-bar">

@@ -5,6 +5,20 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+if (args is ["--check-results"])
+{
+    const string file = "public-results/council-results.json";
+    PublicScores.Check(file);
+    PublicScores.TestUpdates(file);
+    return;
+}
+
+if (args is ["--update-calibration", var platform, var input])
+{
+    PublicScores.ImportCalibration("public-results/council-results.json", platform, input);
+    return;
+}
+
 if (args is ["--update-results", var projection])
 {
     PublicScores.Update("public-results/council-results.json", projection);

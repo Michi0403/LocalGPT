@@ -167,6 +167,16 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 #cell-info{margin:.8rem 0;color:var(--mint)}
 .method{border-block:1px solid var(--line);padding:.8rem 0;margin-bottom:1.2rem}
 .method summary{font-weight:650}
+#hardware{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.65rem;margin:1rem 0}
+#hardware button{display:grid;gap:.12rem;text-align:left;padding:.65rem .9rem}
+#hardware button[aria-pressed=true]{background:var(--soft);border-color:var(--mint);box-shadow:inset 3px 0 var(--mint)}
+#hardware strong{color:var(--mint)}
+#hardware span{font-size:.94em}
+#hardware small,.comparison-note{color:var(--muted);font-size:.86em}
+#case-detail{border:1px solid var(--line);border-radius:.75rem;padding:.85rem 1rem;font-size:.92em;overflow-wrap:anywhere}
+#case-detail p{margin:.25rem 0 .65rem}
+#case-detail ul{display:flex;flex-wrap:wrap;list-style:none;padding:0;gap:.45rem;margin:.5rem 0 .85rem}
+#case-detail li{flex:1 1 7rem;display:grid;gap:.12rem;background:var(--soft);border-radius:.5rem;padding:.5rem;font-variant-numeric:tabular-nums}
 .experiments,.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
 .experiments article,.stock-example>div{background:var(--soft);border:1px solid var(--line);border-radius:.9rem;padding:.9rem 1rem;min-width:0}
 .experiments article{align-self:stretch}

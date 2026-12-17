@@ -225,6 +225,65 @@ async function check(port, engine) {
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
         await page.locator('#reset').tap();
         assert.equal(await note.isVisible(),false);
+        // A shared model must stay comparable in one grid, including on narrow screens.
+        await page.goto(origin+'/#rx-calibration',{waitUntil:'networkidle'});
+        await page.locator('#matrix.has-peanut').waitFor();
+        assert.equal(new URL(page.url()).hash,'#models');
+        assert.equal(await page.locator('#models table:not(.stock-answer)').count(),1);
+        const hardware = page.locator('#hardware');
+        const labels = await hardware.innerText();
+        assert.match(labels,/M1 Max\s+32 GB unified memory/);
+        assert.match(labels,/RTX 3060\s+12 GB VRAM · 16 GB DDR5 RAM/);
+        assert.match(labels,/RX 7900 XTX\s+24 GB VRAM · 64 GB RAM/);
+        // Recompute coverage independently from the recorded task outcomes.
+        const rx = await page.evaluate(async () => {
+            const response = await fetch('/results/latest');
+            const {models} = await response.json();
+            const routes = models.filter(m => m.platform === 'RX');
+            const count = samples => samples.flatMap(m => m.taskOutcomes).join('').replace(/[-?]/g,'').length;
+            const full = count(routes.filter(m => m.calibration).map(m => m.calibration));
+            const split = count(routes.filter(m => m.recovery).flatMap(m => [m.recovery.original, m.recovery.continuation]));
+            return {full, split};
+        });
+        const fmt = n => n.toLocaleString('en-US');
+        assert.ok(rx.split > 0);
+        const rxText = await hardware.getByRole('button',{name:/7900 XTX/}).innerText();
+        assert.ok(rxText.includes(fmt(rx.full + rx.split) + ' of 23,075 NUTS cases finished'));
+        assert.ok(rxText.includes(fmt(rx.full) + ' uninterrupted'));
+        const snapshotText = await page.locator('#snapshot').innerText();
+        assert.ok(snapshotText.includes(fmt(56800 + rx.full + rx.split) + ' NUTS cases finished'));
+        assert.ok(snapshotText.includes(fmt(rx.split) + ' from interrupted runs count toward coverage only'));
+        const total = await rows.count();
+        assert.ok(total >= 225);
+        await search.fill('qwen3:1.7b');
+        assert.equal(await rows.count(),3);
+        const rowLabels = await rows.locator('th').allInnerTexts();
+        for (const [device, memory] of [
+            ['M1 Max', '32 GB unified memory'],
+            ['RTX 3060', '12 GB VRAM · 16 GB DDR5 RAM'],
+            ['RX 7900 XTX', '24 GB VRAM · 64 GB RAM']
+        ]) {
+            assert.ok(rowLabels.some(text => text.includes(device) && text.includes(memory)),
+                'Missing visible memory for ' + device);
+        }
+        await hardware.getByRole('button',{name:/7900 XTX/}).tap();
+        assert.equal(await page.locator('#platform').inputValue(),'RX');
+        assert.equal(await rows.count(),1);
+        await page.locator('#find-task').fill('adaptive-model-benchmark 1');
+        assert.equal(await rows.locator('td').count(),1);
+        await rows.locator('td button').tap();
+        assert.equal(await page.locator('#case-detail li').count(),10);
+        assert.match(await page.locator('#case-detail').innerText(),/185 first try.*32768\/1024/s);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+        await page.locator('#peanut-close').tap();
+        await page.locator('#find-task').fill('workbook');
+        assert.match(await rows.locator('th').innerText(),/Not tested/);
+        assert.equal(await page.locator('#case-detail').isVisible(),false);
+        await page.locator('#coverage').selectOption('pending');
+        assert.equal(await rows.count(),0);
+        await page.locator('#reset').tap();
+        assert.equal(await rows.count(),total);
+        assert.equal(await hardware.locator('[aria-pressed=true]').count(),0);
         await page.goto(origin+'/?pair=all57#models',{waitUntil:'networkidle'});
         await note.waitFor();
         assert.equal(await search.inputValue(),'all57');
