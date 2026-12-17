@@ -300,7 +300,7 @@ An actual delivery on a refusal case returns `DeliveredDespiteRefusal`. A failed
 
 #### Preparing a private stock comparison
 
-For `acorn.workbook.balance-v1`, you can prepare a plan for ordinary Council behavior, a fixed policy and the saved candidate. Omit `goalId`. Use the unchanged array from `NutsCaseAccounting --prepare-stock-families` as `families` and add a `comparison` object.
+For `acorn.workbook.balance-v1`, you can prepare a plan for ordinary Council behavior, a fixed policy and the saved candidate. Omit `goalId`. Use the unchanged array from the LocalGPT workbook preparation step as `families` and add a `comparison` object.
 
 | Field | What to provide |
 | --- | --- |

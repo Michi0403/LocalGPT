@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;

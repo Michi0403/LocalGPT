@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using LocalGPT.Components.Shared;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Hyperlight;

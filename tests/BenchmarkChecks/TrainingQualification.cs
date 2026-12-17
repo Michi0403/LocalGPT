@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Reflection;
@@ -181,7 +184,7 @@ internal sealed class TrainingQualification
 
         var crash = Directory.CreateDirectory(Path.Combine(fixture, "queue-interruption")).FullName;
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-        foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--training-queue-interruption", packagedRoot, managedPython, localCheckpoint, crash })
+        foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--verify-benchmark", "--training-queue-interruption", packagedRoot, managedPython, localCheckpoint, crash })
             start.ArgumentList.Add(argument);
         using var child = Process.Start(start) ?? throw new InvalidOperationException("Queue fixture failed to launch.");
         var marker = Path.Combine(crash, "fixture-ready");

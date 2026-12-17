@@ -1,15 +1,12 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Security.Cryptography;
 using System.Text.Json;
 
-// These ordinals address only the pinned parent plan. No model names, addresses, answers, or prompts.
-// Recompute the complete set from the receipts before using any old snapshot. This is never dispatch authority.
-internal sealed record DirectContinuation(int Schema, Guid ParentRun, string PlanSha256, string ScenarioSha256,
-    string Disposition, int TasksPerProfile, DirectContinuation.Profile[] Profiles)
+internal static class ContinuationFixtureFiles
 {
-    internal sealed record Profile(int PlanOrdinal, int EndpointOrdinal, string Location, int[] Missing,
-        int[] InFlight, int[] FinalOperationalFailures);
-
-    internal void SaveOrCheck(string evidenceDirectory, string path, bool check)
+    internal static void SaveOrCheck(this DirectContinuation index, string evidenceDirectory, string path, bool check)
     {
         if (!path.EndsWith(".continuation.json", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Use a new *.continuation.json file outside the evidence directory.");
@@ -21,7 +18,7 @@ internal sealed record DirectContinuation(int Schema, Guid ParentRun, string Pla
             if (string.Equals(parent.FullName, source.FullName, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Keep the recovery snapshot outside the original evidence tree.");
         if (file.LinkTarget != null) throw new InvalidDataException("Expected a regular continuation file.");
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(this);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(index);
         if (check)
         {
             if (!file.Exists || file.Length != bytes.Length || !File.ReadAllBytes(file.FullName).AsSpan().SequenceEqual(bytes))
@@ -33,7 +30,7 @@ internal sealed record DirectContinuation(int Schema, Guid ParentRun, string Pla
             stream.Write(bytes);
             stream.Flush(flushToDisk: true);
         }
-        foreach (var group in Profiles.GroupBy(p => (p.EndpointOrdinal, p.Location)))
+        foreach (var group in index.Profiles.GroupBy(p => (p.EndpointOrdinal, p.Location)))
             Console.WriteLine($"Endpoint {group.Key.EndpointOrdinal} ({group.Key.Location}): " +
                 $"{group.Sum(x => x.Missing.Length)} missing, {group.Sum(x => x.InFlight.Length)} in flight, " +
                 $"{group.Sum(x => x.FinalOperationalFailures.Length)} completed operational failures.");

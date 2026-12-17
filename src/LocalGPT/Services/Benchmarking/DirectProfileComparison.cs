@@ -1,5 +1,7 @@
 using LocalGPT.BusinessObjects;
 
+namespace LocalGPT.Services.Benchmarking;
+
 // Use the same route-task cohort at every budget. This is a retrospective calibration check, never a routing rule.
 internal sealed class DirectProfileComparison
 {
@@ -57,7 +59,7 @@ internal sealed class DirectProfileComparison
         }
     }
 
-    private static ProviderBenchmarkPlannedProfile Shape(ProviderBenchmarkPlannedProfile profile) =>
+    private ProviderBenchmarkPlannedProfile Shape(ProviderBenchmarkPlannedProfile profile) =>
         profile with { TargetSelectionKey = string.Empty };
 
     private sealed class BudgetTotals

@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -68,7 +71,7 @@ internal sealed class DifficultyQualification
         var root = Directory.CreateTempSubdirectory("nuts-difficulty-");
         try
         {
-            var text = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "NUTS-DEFAULT-TEAMS-SCENARIO.json"));
+            var text = new BenchmarkResources().Text("DefaultTeamsScenario");
             var all = (NutsBenchmarkScenario)Call("Parse", text);
             var baseline = new NutsBenchmarkScenario { Name = "Practice", Cases = all.Cases.Take(2).ToList() };
             var original = (string)Call("Serialize", baseline);

@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
@@ -36,7 +39,7 @@ internal sealed class LearningExchangeQualification
         var start = new ProcessStartInfo("dotnet")
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true,
-            ArgumentList = { typeof(LearningExchangeQualification).Assembly.Location, "--exchange-fixture-reader", path, id }
+            ArgumentList = { typeof(LearningExchangeQualification).Assembly.Location, "--verify-benchmark", "--exchange-fixture-reader", path, id }
         };
         using var reader = Process.Start(start) ?? throw new InvalidOperationException("Failed to start test reader.");
         try

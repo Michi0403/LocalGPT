@@ -1,80 +1,36 @@
 using System.Net;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LocalGPT.BusinessObjects;
-using LocalGPT.Services;
 using LocalGPT.Services.OneWire;
-using Microsoft.Extensions.Logging.Abstractions;
 
-// Read-only qualification of schema 4 direct Ollama runs. Keep responses, prompts and endpoints out of output.
-internal sealed class DirectEvidenceReplay(TextWriter output)
+namespace LocalGPT.Services.Benchmarking;
+
+internal sealed record CalibrationReview(DirectContinuation Continuation, int Finals, int Correct, int Uncertain,
+    int Calls, int ReviewableWorkbooks, int ExactWorkbooks, int CorrectedWorkbooks, int RecoveredRetries);
+
+/// <summary>Regrade persisted receipts without dispatching a request or altering the original scores.</summary>
+internal sealed class DirectCalibrationReview(NutsBenchmarkAssessment assessment, AcornWorkbookPolicy policy)
 {
     private readonly JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
     {
         AllowDuplicateProperties = false, Converters = { new JsonStringEnumConverter() }
     };
 
-    public void CheckStockRevision(string original, string revised, string ledgerPath)
+    internal CalibrationReview Review(string directory, NutsBenchmarkScenario scenario, string? planSha256,
+        TextWriter output, CancellationToken token, StockLedger? ledger = null, bool reviewBalances = false,
+        bool requireOllama = false, Action<ProviderModelBenchmarkTaskEvidenceArchive, bool>? observe = null,
+        Action<ProviderBenchmarkPlannedProfile, NutsBenchmarkCase, int, ProviderModelBenchmarkTaskEvidenceArchive>? publication = null)
     {
-        const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
-        var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
-        var freeze = typeof(NutsBenchmarkAssessment).GetMethod("Freeze", methods)!;
-        var ledger = Read<StockLedger>(ledgerPath);
-        if (string.IsNullOrEmpty(ledger.ScenarioSha256)) throw new InvalidDataException("Missing original scenario digest.");
-        var source = Read<NutsBenchmarkScenario>(original, ledger.ScenarioSha256);
-        var variant = Read<NutsBenchmarkScenario>(revised);
-        ProviderModelBenchmarkReport Check(NutsBenchmarkScenario scenario)
-        {
-            var report = new ProviderModelBenchmarkReport();
-            freeze.Invoke(assessment, [scenario, report]);
-            var diagnostic = new StockLedgerReplay(ledger, scenario);
-            for (var i = 0; i < scenario.Cases.Count; i++)
-                diagnostic.Record(i, JsonSerializer.SerializeToElement(scenario.Cases[i].Expected), true);
-            return report;
-        }
-        var before = Check(source);
-        var after = Check(variant);
-        var first = JsonSerializer.SerializeToNode(source, options)!;
-        var second = JsonSerializer.SerializeToNode(variant, options)!;
-        second["revision"] = first["revision"]!.DeepClone();
-        second["cases"]![0]!["prompt"] = first["cases"]![0]!["prompt"]!.DeepClone();
-        if (source.ScenarioId is null || variant.Revision != source.Revision + 1 || !JsonNode.DeepEquals(first, second)
-            || before.NutsCalibrationCases![0].PromptSha256 == after.NutsCalibrationCases![0].PromptSha256)
-            throw new InvalidDataException("The calibration control must change only the revision and the first prompt.");
-        output.WriteLine($"Stock calibration {before.NutsScenarioIdentity!.Sha256} -> {after.NutsScenarioIdentity!.Sha256}. No dispatch.");
-    }
-
-    public void Verify(string directory, string scenarioFile, string? planSha256 = null, string? stockLedgerFile = null,
-        Action<DirectContinuation>? continuation = null, PublicCouncilResults? publication = null, string? balanceLedgerSha256 = null,
-        DirectDifficultyPreview? preview = null)
-    {
-        if (continuation != null && string.IsNullOrEmpty(planSha256))
-            throw new InvalidDataException("A recovery snapshot requires an independently pinned plan.");
-        const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
-        var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
-        var policy = new AcornWorkbookPolicy();
-        var read = typeof(AcornWorkbookPolicy).GetMethod("TryReadCandidate", methods)!;
-        var bind = typeof(AcornWorkbookPolicy).GetMethod("TryBindWorksheetName", methods)!;
-        var submit = typeof(AcornWorkbookPolicy).GetMethod("CanSubmitCells", methods)!;
+        token.ThrowIfCancellationRequested();
+        if (new DirectoryInfo(directory).LinkTarget != null || reviewBalances && (ledger == null || scenario.HeldOut))
+            throw new InvalidDataException("A local run and matching calibration inputs are required.");
         var context = JsonSerializer.SerializeToElement(new { });
-        var score = typeof(NutsBenchmarkAssessment).GetMethod("AssessAnswer", methods)!
-            .CreateDelegate<Func<string, IReadOnlyDictionary<string, JsonElement>, (bool Format, bool Correct)>>(assessment);
-        if (balanceLedgerSha256 is not null && (stockLedgerFile is null || continuation is not null || publication is not null))
-            throw new InvalidDataException("Balance review requires an isolated, pinned calibration ledger.");
-        var ledger = stockLedgerFile is null ? null : Read<StockLedger>(stockLedgerFile, balanceLedgerSha256);
-        if (ledger is not null && (string.IsNullOrEmpty(ledger.ScenarioSha256) || string.IsNullOrEmpty(planSha256)))
-            throw new InvalidDataException("A stock diagnostic needs both the plan and scenario digests.");
-        var scenario = Read<NutsBenchmarkScenario>(scenarioFile, ledger?.ScenarioSha256);
-        if (preview != null && (string.IsNullOrEmpty(planSha256) || scenario.HeldOut))
-            throw new InvalidDataException("A difficulty preview requires a pinned practice assessment.");
         var stock = ledger is null ? null : new StockLedgerReplay(ledger, scenario);
         var frozen = new ProviderModelBenchmarkReport();
-        typeof(NutsBenchmarkAssessment).GetMethod("Freeze", methods)!.Invoke(assessment, [scenario, frozen]);
-        var tasks = (IReadOnlyList<ProviderModelBenchmarkTaskDefinition>)typeof(NutsBenchmarkAssessment)
-            .GetMethod("CreateTasks", methods)!.Invoke(assessment, [scenario])!;
+        scenario = assessment.Freeze(scenario, frozen);
+        var tasks = assessment.CreateTasks(scenario);
         var plan = Read<ProviderModelBenchmarkEvidenceArchive>(Path.Combine(directory, "plan.json"), planSha256);
         var run = plan.Report;
         if (plan.SchemaVersion != 4 || run.ExecutionKind != "DirectProvider" || run.Disposition != ProviderBenchmarkRunDisposition.Running ||
@@ -84,15 +40,16 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             run.PlannedTasksPerProfile?.SequenceEqual(tasks.Select(t => t.Name)) != true ||
             run.NutsCalibrationCases?.SequenceEqual(frozen.NutsCalibrationCases!) != true ||
             run.PlannedProfiles is not { Count: > 0 } profiles || profiles.Distinct().Count() != profiles.Count ||
-            profiles.Any(p => !p.TargetSelectionKey.StartsWith("Ollama — ", StringComparison.Ordinal)))
-            throw new InvalidDataException("This plan does not match the direct Ollama scenario, task order or run directory.");
+            profiles.Any(p => p == null || string.IsNullOrWhiteSpace(p.TargetSelectionKey) ||
+                requireOllama && !p.TargetSelectionKey.StartsWith("Ollama — ", StringComparison.Ordinal)))
+            throw new InvalidDataException("This plan does not match the direct benchmark scenario, task order or run directory.");
 
         var terminalFile = Path.Combine(directory, "report.json");
         var archive = File.Exists(terminalFile) ? Read<ProviderModelBenchmarkEvidenceArchive>(terminalFile) : null;
         var terminal = archive?.Report;
-        if (balanceLedgerSha256 is not null && terminal?.Disposition != ProviderBenchmarkRunDisposition.Completed)
+        if (reviewBalances && terminal?.Disposition != ProviderBenchmarkRunDisposition.Completed)
             throw new InvalidDataException("Balance review requires a completed calibration report.");
-        var balances = balanceLedgerSha256 is null ? null : new StockBalanceReplay(ledger!);
+        var balances = !reviewBalances ? null : new StockBalanceReplay(ledger!, policy);
         if (archive is not null && (archive.SchemaVersion != plan.SchemaVersion || terminal is null ||
             terminal.Disposition is not (ProviderBenchmarkRunDisposition.Completed or ProviderBenchmarkRunDisposition.Cancelled
                 or ProviderBenchmarkRunDisposition.Failed) ||
@@ -149,6 +106,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
         var latest = DateTimeOffset.MinValue;
         foreach (var file in Directory.EnumerateFiles(directory, "task-*.json"))
         {
+            token.ThrowIfCancellationRequested();
             var t = Read<ProviderModelBenchmarkTaskEvidenceArchive>(file);
             var i = t.TaskOrdinal - 1;
             if (t.SchemaVersion != 4 || t.RunId != id || t.PlannedProfile is not { } profile || !planned.Contains(profile) ||
@@ -161,7 +119,7 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                 throw new InvalidDataException("Invalid attempt history.");
             if (attempts.Count > 0 && !attempts[^1].Completed)
             {
-                preview?.Observe(t, false);
+                observe?.Invoke(t, false);
                 unfinished++;
                 pending.Add((profile, t.TaskOrdinal));
                 byProfile[profile].Unfinished++;
@@ -190,28 +148,25 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             {
                 var answer = WebUtility.HtmlDecode(t.ResponseText);
                 var expected = scenario.Cases[i].Expected;
-                var replay = score(answer, expected);
+                var replay = assessment.AssessAnswer(answer, expected);
                 // Earlier versions stored WrongAnswer for malformed answers as well.
                 var consistent = correct ? t.Failure is null : t.Failure == ProviderBenchmarkTaskFailure.WrongAnswer ||
-                    !replay.Format && t.Failure == ProviderBenchmarkTaskFailure.InvalidResponseFormat;
+                    !replay.FormatValid && t.Failure == ProviderBenchmarkTaskFailure.InvalidResponseFormat;
                 if (!consistent || t.Succeeded != correct || attempts.Count == 0 || t.ResponseCompleted != true || t.AnswerCorrect != correct ||
-                    replay.Format != t.NutsResponseFormatValid || replay.Correct != correct)
+                    replay.FormatValid != t.NutsResponseFormatValid || replay.Correct != correct)
                     throw new InvalidDataException($"Replay disagrees with ordinal {t.TaskOrdinal}.");
-                outcome = correct ? "Correct" : replay.Format ? "WrongContent" : "InvalidFormat";
+                outcome = correct ? "Correct" : replay.FormatValid ? "WrongContent" : "InvalidFormat";
                 if (expected.ContainsKey("sheetName") && expected.ContainsKey("rows"))
                 {
-                    object?[] parsed = [answer, null];
-                    if ((bool)read.Invoke(policy, parsed)!)
+                    if (policy.TryReadCandidate(answer, out var proposed))
                     {
                         envelopes++;
-                        var supported = (bool)submit.Invoke(policy, [parsed[1]])!;
+                        var supported = policy.CanSubmitCells(proposed);
                         if (supported) typed++;
-                        object?[] bound = [context, parsed[1], null];
-                        if (supported && (bool)bind.Invoke(policy, bound)!)
+                        if (supported && policy.TryBindWorksheetName(context, proposed, out var workbook))
                         {
                             ready++;
                             if (correct) exactReady++;
-                            var workbook = (JsonElement)bound[2]!;
                             stock?.Record(i, workbook, correct);
                             balances?.Record(Array.IndexOf(endpoints, byProfile[profile]) + 1, i, workbook);
                         }
@@ -230,8 +185,8 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                 or ProviderBenchmarkTaskFailure.Cancelled)
                 transport.Add((profile, t.TaskOrdinal));
             byProfile[profile].Record(profile, t, outcome);
-            preview?.Observe(t, outcome == "Correct");
-            publication?.Record(profile, scenario.Cases[i], Array.IndexOf(endpoints, byProfile[profile]), t);
+            observe?.Invoke(t, outcome == "Correct");
+            publication?.Invoke(profile, scenario.Cases[i], Array.IndexOf(endpoints, byProfile[profile]), t);
         }
         if (linked is { Count: > 0 } || terminal is not null && unfinished != 0 ||
             terminal?.Disposition == ProviderBenchmarkRunDisposition.Completed && seen.Count != profiles.Count * tasks.Count)
@@ -262,8 +217,6 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
             output.WriteLine($"ACORN replay: {envelopes} envelopes, {typed} with supported cells, {ready} eligible for review, {exactReady} eligible with correct answers. No dispatch.");
         stock?.Write(output);
         balances?.Write(output);
-        preview?.Write(assessment, scenario, output);
-        if (continuation != null)
         {
             var groups = profiles.Select((profile, index) =>
             {
@@ -277,8 +230,11 @@ internal sealed class DirectEvidenceReplay(TextWriter output)
                     range.Where(i => pending.Contains((profile, i))).ToArray(),
                     range.Where(i => transport.Contains((profile, i))).ToArray());
             }).ToArray();
-            continuation(new DirectContinuation(1, id, planSha256!.ToLowerInvariant(), frozen.NutsScenarioIdentity!.Sha256,
-                terminal?.Disposition?.ToString() ?? "NoTerminalReport", tasks.Count, groups));
+            var index = new DirectContinuation(1, id, planSha256?.ToLowerInvariant() ?? string.Empty, frozen.NutsScenarioIdentity!.Sha256,
+                terminal?.Disposition?.ToString() ?? "NoTerminalReport", tasks.Count, groups);
+            return new(index, totals.Values.Sum(), totals.GetValueOrDefault("Correct"), unfinished, calls, ready, exactReady,
+                balances?.Recovered ?? 0, effort.RecoveredCases);
+
         }
     }
 

@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -68,7 +71,7 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
 
         var id = Guid.NewGuid();
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-        foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--interrupt-fixture", directory, id.ToString() })
+        foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--verify-benchmark", "--interrupt-fixture", directory, id.ToString() })
             start.ArgumentList.Add(argument);
         using var child = Process.Start(start) ?? throw new InvalidOperationException("Fixture process failed to start.");
         var runDirectory = Path.Combine(directory, id.ToString("N"));
@@ -158,7 +161,7 @@ internal sealed partial class BenchmarkFaultQualification(string directory)
         {
             await (Task)serviceType.GetMethod("RunProfileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(service, [id, model, profile, result, input, fault == "timeout" ? 1 : 120, 1,
-                    fault == "stop-budget" ? 1 : 3, quiet, quiet, null, stop.Token])!;
+                    fault == "stop-budget" ? 1 : 3, quiet, quiet, null, null, stop.Token])!;
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         var restored = await service.LoadStoredEvidenceAsync(id) ?? throw new InvalidDataException("Missing task archive.");

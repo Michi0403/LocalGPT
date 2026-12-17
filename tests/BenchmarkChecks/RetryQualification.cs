@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Text.Json;
 using LocalGPT.BusinessObjects;
 

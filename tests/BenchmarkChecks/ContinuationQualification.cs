@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -316,7 +319,7 @@ internal sealed partial class BenchmarkFaultQualification
         await Blocked(() => Preview(firstFailure, retry: true));
         if (continuationCalls != 2) throw new InvalidDataException("The exhausted case was dispatched again.");
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-        foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--reopen-limit-fixture", directory, parent.RunId.ToString() })
+        foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--verify-benchmark", "--reopen-limit-fixture", directory, parent.RunId.ToString() })
             start.ArgumentList.Add(argument);
         using (var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the fixture reader."))
         using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30)))

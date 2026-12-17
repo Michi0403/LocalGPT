@@ -1,0 +1,74 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+using LocalGPT.Services.OneWire;
+
+namespace LocalGPT.Services.Benchmarking;
+
+/// <summary>Reads local plan and receipt files. A review has no dispatch, reservation or training authority.</summary>
+internal sealed class BenchmarkReviewService(
+    NutsBenchmarkAssessment assessment, AcornWorkbookPolicy policy, ILocalGptApplicationPathService paths)
+{
+    internal sealed record ReviewResult(CalibrationReview Summary, string Details, bool KnownWorkbook, bool IndependentlyPinned);
+
+    internal NutsBenchmarkScenario Workbook(int revision) => assessment.Parse(
+        new BenchmarkResources().Text(revision switch
+        {
+            1 => "StockV1",
+            2 => "StockV2",
+            _ => throw new ArgumentOutOfRangeException(nameof(revision))
+        }));
+
+    internal Task<ReviewResult> ReviewAsync(Guid runId, NutsBenchmarkScenario scenario, string? expectedPlan,
+        CancellationToken token)
+    {
+        if (runId == Guid.Empty) throw new ArgumentException("Choose a saved run.");
+        var pin = expectedPlan?.Trim();
+        if (!string.IsNullOrEmpty(pin) && (pin.Length != 64 || !pin.All(char.IsAsciiHexDigit)))
+            throw new ArgumentException("Use a SHA-256 digest with 64 hexadecimal digits.");
+        var frozen = new ProviderModelBenchmarkReport();
+        var copy = assessment.Freeze(scenario, frozen);
+        var root = paths.GetLayout().UserDataRoot;
+        return Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            var folder = new DirectoryInfo(Path.Combine(root, "BenchmarkEvidence", runId.ToString("N")));
+            var plan = new FileInfo(Path.Combine(folder.FullName, "plan.json"));
+            foreach (var item in new FileSystemInfo[] { new DirectoryInfo(root), folder.Parent!, folder, plan })
+                if (!item.Exists || item.LinkTarget != null || item.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    throw new InvalidDataException("A local plan is required.");
+            string digest;
+            using (var stream = plan.OpenRead())
+                digest = Convert.ToHexStringLower(SHA256.HashData(stream));
+            if (!string.IsNullOrEmpty(pin) && !string.Equals(pin, digest, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The selected plan differs from the original.");
+            StockLedger? ledger = null;
+            if (copy.Revision is 1 or 2 && !copy.HeldOut)
+            {
+                var known = new ProviderModelBenchmarkReport();
+                assessment.Freeze(Workbook(copy.Revision.Value), known);
+                if (known.NutsScenarioIdentity == frozen.NutsScenarioIdentity)
+                    ledger = new BenchmarkResources().Ledger();
+            }
+            using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+            var review = new DirectCalibrationReview(assessment, policy).Review(folder.FullName, copy, digest,
+                output, token, ledger, reviewBalances: ledger != null && File.Exists(Path.Combine(folder.FullName, "report.json")));
+            return new ReviewResult(review, output.ToString(), ledger != null, !string.IsNullOrEmpty(pin));
+        }, token);
+    }
+}
+
+internal sealed class BenchmarkResources
+{
+    internal string Text(string name)
+    {
+        using var stream = typeof(BenchmarkResources).Assembly.GetManifestResourceStream($"LocalGPT.Nuts.{name}.json")
+            ?? throw new InvalidDataException("A packaged benchmark reference is missing.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    internal StockLedger Ledger() => JsonSerializer.Deserialize<StockLedger>(Text("StockLedger"), JsonSerializerOptions.Web)
+        ?? throw new InvalidDataException("The stock ledger is missing.");
+}

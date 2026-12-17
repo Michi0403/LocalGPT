@@ -137,3 +137,21 @@ sequenceDiagram
     SDK->>Text: Run mandatory ownership validation again
     SDK->>Assets: Run mandatory static asset validation again
 ```
+
+## Integrated benchmark checks
+
+Build the LocalGPT project with the optional regression fixtures into an isolated folder.
+Use a disposable profile for the checks. The default build omits the fault simulators.
+
+```powershell
+dotnet build src/LocalGPT/LocalGPT.csproj -c Release -o artifacts/benchmark-checks -p:LocalGptBenchmarkChecks=true -p:BuildLocalGptDocumentation=false
+dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark
+pwsh -NoProfile -File tests/Test-StockFamilyPreparation.ps1
+```
+
+For earlier validation records, replace the former test executable with
+`dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark` and retain the original
+arguments. The stock ledger is now `src/LocalGPT/Resources/Benchmark/StockLedger.json`.
+Keep the source scenario, ledger and plan digests pinned. The offline review never grants
+permission to dispatch, train, publish, activate or overwrite anything. Clear the isolated
+output folder when the checks finish.

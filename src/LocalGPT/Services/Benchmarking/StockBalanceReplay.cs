@@ -1,25 +1,16 @@
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LocalGPT.Services.OneWire;
 
-// A counterfactual on a completed calibration only. The policy sees operator facts and the proposal.
-// The independent ledger checks the result afterward. Neither the scorer nor this harness can approve a handoff.
-internal sealed class StockBalanceReplay(StockLedger ledger)
-{
-    private readonly StockWorksheetReference[] references = ledger.Cases.Select(StockWorksheetReference.Create).ToArray();
-    private delegate bool Measure(JsonElement workbook, out string? digest);
-    private readonly Measure measure = typeof(AcornWorkbookPolicy)
-        .GetMethod("TryMeasureWorksheet", BindingFlags.Instance | BindingFlags.NonPublic)!
-        .CreateDelegate<Measure>(new AcornWorkbookPolicy());
-    internal sealed record Outcome(bool Refused, bool Matched, int Cells);
-    private delegate bool Review(JsonElement movements, JsonElement proposed, out JsonElement reviewed,
-        out string[] changes);
+namespace LocalGPT.Services.Benchmarking;
 
-    private readonly Review review = typeof(AcornWorkbookPolicy)
-        .GetMethod("TryReviewBalances", BindingFlags.Instance | BindingFlags.NonPublic)!
-        .CreateDelegate<Review>(new AcornWorkbookPolicy());
+// A counterfactual on a completed calibration only. The policy sees operator facts and the proposal.
+// The independent ledger checks the result afterward. Neither the scorer nor this review can approve a handoff.
+internal sealed class StockBalanceReplay(StockLedger ledger, AcornWorkbookPolicy policy)
+{
+    private readonly StockWorksheetReference[] references = ledger.Cases.Select(sheet => sheet.CreateReference()).ToArray();
+    internal sealed record Outcome(bool Refused, bool Matched, int Cells);
     private sealed record Observation(int Host, int Case, string Finding, Outcome After)
     {
         internal bool Original => Finding == "matched";
@@ -27,16 +18,18 @@ internal sealed class StockBalanceReplay(StockLedger ledger)
 
     private readonly List<Observation> results = [];
 
+    internal int Recovered => results.Count(row => !row.Original && row.After.Matched);
+
     internal Outcome Record(int host, int index, JsonElement proposal)
     {
         var sheet = ledger.Cases[index];
         var reference = references[index];
         var finding = Check(proposal);
         var outcome = new Outcome(true, false, 0);
-        if (review(reference.Movements, proposal, out var reviewed, out var changes))
+        if (policy.TryReviewBalances(reference.Movements, proposal, out var reviewed, out var changes))
         {
             VerifyChanges(proposal, reviewed, changes);
-            if (!review(reference.Movements, reviewed, out var repeated, out var retry) || retry.Length != 0 ||
+            if (!policy.TryReviewBalances(reference.Movements, reviewed, out var repeated, out var retry) || retry.Length != 0 ||
                 !JsonElement.DeepEquals(reviewed, repeated))
                 throw new InvalidDataException("A repeated balance check changed the reviewed worksheet.");
             outcome = new(false, Check(reviewed) == "matched", changes.Length);
@@ -49,14 +42,14 @@ internal sealed class StockBalanceReplay(StockLedger ledger)
         string Check(JsonElement workbook)
         {
             var diagnosis = sheet.Diagnose(workbook);
-            var typedMatch = measure(workbook, out var digest) && digest == reference.Sha256;
+            var typedMatch = policy.TryMeasureWorksheet(workbook, out var digest) && digest == reference.Sha256;
             if (typedMatch != (diagnosis == "matched"))
                 throw new InvalidDataException("Independent worksheet reference and stock diagnostic disagree.");
             return diagnosis;
         }
     }
 
-    internal static void VerifyChanges(JsonElement proposed, JsonElement reviewed, string[] changes)
+    internal void VerifyChanges(JsonElement proposed, JsonElement reviewed, string[] changes)
     {
         var expected = JsonNode.Parse(proposed.GetRawText())!;
         var before = proposed.GetProperty("rows");

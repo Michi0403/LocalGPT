@@ -134,7 +134,7 @@ public sealed partial class AcornWorkbookPolicy
     // the typed-v1 receiver can construct. PublisherStudio still builds and verifies the file.
     internal bool CanSubmitCells(JsonElement workbook) => TryMeasureWorksheet(workbook, out _);
 
-    private bool TryMeasureWorksheet(JsonElement workbook, out string? digest)
+    internal bool TryMeasureWorksheet(JsonElement workbook, out string? digest)
     {
         digest = null;
         if (workbook.ValueKind != JsonValueKind.Object || workbook.EnumerateObject().Count() != 2 ||

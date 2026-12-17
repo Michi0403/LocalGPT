@@ -2,11 +2,16 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+namespace LocalGPT.Services.Benchmarking;
+
 // Derive the target solely from the independent ledger. Do not feed the answer or scoring digest to the policy.
-internal sealed record StockWorksheetReference(string Sha256, JsonElement Movements)
+internal sealed record StockWorksheetReference(string Sha256, JsonElement Movements);
+
+internal sealed partial record StockSheet
 {
-    internal static StockWorksheetReference Create(StockSheet sheet)
+    internal StockWorksheetReference CreateReference()
     {
+        var sheet = this;
         sheet.Validate();
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var rows = sheet.Items.Length + 2;

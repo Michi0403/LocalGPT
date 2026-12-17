@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
@@ -79,7 +82,7 @@ internal sealed partial class BenchmarkFaultQualification
             try
             {
                 await (Task)serviceType.GetMethod("RunProfileAsync", flags)!
-                    .Invoke(service, [id, model, profile, result, input, 60, 0, 1, quiet, quiet, null, stop.Token])!;
+                    .Invoke(service, [id, model, profile, result, input, 60, 0, 1, quiet, quiet, null, null, stop.Token])!;
                 if (mode == "cancel") throw new InvalidDataException("Probe cancellation was swallowed.");
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

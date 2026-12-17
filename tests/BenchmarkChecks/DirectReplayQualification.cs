@@ -1,3 +1,6 @@
+using LocalGPT.Services.Benchmarking;
+namespace LocalGPT.Validation;
+
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -55,10 +58,10 @@ internal static class DirectReplayQualification
         MustReject(() => (sheet with { Items = [new("Pens", 7, -5, 1)] }).Validate());
         Console.WriteLine("Passed independent stock movement, label, formula, calibration and conflicting score controls.");
 
-        var reference = StockWorksheetReference.Create(sheet);
+        var reference = sheet.CreateReference();
         if (reference.Sha256 != "7C617FDD3A22F7BC453CA3DA9E1C75BA81C21345B037E46683E83B200A95F084")
             throw new InvalidDataException("The independent Python worksheet reference changed.");
-        var balances = new StockBalanceReplay(ledger);
+        var balances = new StockBalanceReplay(ledger, new());
         var incorrect = Example(3, 30, "B2:B2");
         var saved = incorrect.GetRawText();
         if (balances.Record(1, 0, Example(11, 27)) != new StockBalanceReplay.Outcome(false, true, 0) ||
@@ -71,18 +74,18 @@ internal static class DirectReplayQualification
         if (balances.Record(2, 0, Example(10, 28)) != new StockBalanceReplay.Outcome(false, true, 2))
             throw new InvalidDataException("The same total concealed different balances.");
         var empty = sheet with { Items = [sheet.Items[0], new("Paper", 30, 0, 30)] };
-        var other = new StockBalanceReplay(new StockLedger("fixture", [empty]));
+        var other = new StockBalanceReplay(new StockLedger("fixture", [empty]), new());
         if (other.Record(1, 0, Example(11, 0, "B2:B2")) != new StockBalanceReplay.Outcome(false, true, 1))
             throw new InvalidDataException("The same cached sum concealed the wrong range.");
         var large = sheet with { Items = [new("Pens", int.MaxValue, int.MaxValue, 0), sheet.Items[1]] };
-        new StockBalanceReplay(new StockLedger("fixture", [large])).Record(1, 0, Example(4294967294L, 27));
+        new StockBalanceReplay(new StockLedger("fixture", [large]), new()).Record(1, 0, Example(4294967294L, 27));
         var changedLedger = new StockLedger("fixture", [sheet]);
-        var pinned = new StockBalanceReplay(changedLedger);
+        var pinned = new StockBalanceReplay(changedLedger, new());
         changedLedger.Cases[0] = sheet with { Items = [new("Pens", 7, 5, 2), sheet.Items[1]] };
         MustReject(() => pinned.Record(1, 0, Example(10, 27)));
         Console.WriteLine("Passed independent worksheet digest, changed ledger, large balances, equal totals and cached formula controls.");
-        MustReject(() => StockBalanceReplay.VerifyChanges(incorrect, Example(11, 27), ["B2", "B3"]));
-        MustReject(() => StockBalanceReplay.VerifyChanges(incorrect, Example(11, 27, name: "Another"), ["B2", "B3", "B4"]));
+        MustReject(() => balances.VerifyChanges(incorrect, Example(11, 27), ["B2", "B3"]));
+        MustReject(() => balances.VerifyChanges(incorrect, Example(11, 27, name: "Another"), ["B2", "B3", "B4"]));
         Console.WriteLine("Passed simulated balance review, correction scope, refusal, remaining errors and receipt immutability.");
     }
 

@@ -46,6 +46,9 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LocalGPT.OnlineChecks" />
+    <EmbeddedResource Include="../../maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V1.json" LogicalName="LocalGPT.Nuts.StockV1.json" />
+    <EmbeddedResource Include="../../maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V2.json" LogicalName="LocalGPT.Nuts.StockV2.json" />
+    <EmbeddedResource Include="Resources/Benchmark/StockLedger.json" LogicalName="LocalGPT.Nuts.StockLedger.json" />
     <Compile Include="../Shared/Learning/TrainingCatalog.cs" Link="Learning/TrainingCatalog.cs" />
     <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="Learning/BrowserHelperModelCatalog.cs" />
     <Compile Include="../Shared/Hyperlight/*.cs" Link="Hyperlight/%(Filename)%(Extension)" />
@@ -1445,5 +1448,15 @@
           Condition="'$(DesignTimeBuild)' != 'true' and '$(EnableLocalGptBrowserCompilerProvisioning)' == 'true'">
     <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(BrowserCompilerBuildScript)&quot; -OutputDirectory &quot;$(PublishDir).&quot;"
           WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="High" StandardErrorImportance="High" />
+  </Target>
+  <!-- The same LocalGPT assembly owns the optional regression fixtures. They are never published. -->
+  <PropertyGroup Condition="'$(LocalGptBenchmarkChecks)' == 'true'">
+    <DefineConstants>$(DefineConstants);LOCALGPT_BENCHMARK_CHECKS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(LocalGptBenchmarkChecks)' == 'true'">
+    <Compile Include="../../tests/BenchmarkChecks/*.cs" Link="Validation/Benchmark/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="RejectLocalGptBenchmarkChecksPublish" BeforeTargets="PrepareForPublish;Publish" Condition="'$(LocalGptBenchmarkChecks)' == 'true'">
+    <Error Text="Build the regular LocalGPT configuration for publication." />
   </Target>
 </Project>

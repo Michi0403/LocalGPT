@@ -459,6 +459,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IProviderModelReviewerPolicyService, ProviderModelReviewerPolicyService>();
                 builder.Services.AddScoped<IProviderModelBenchmarkService, ProviderModelBenchmarkService>();
                 builder.Services.AddScoped<NutsBenchmarkAssessment>();
+                builder.Services.AddScoped<Services.Benchmarking.BenchmarkReviewService>();
                 builder.Services.AddScoped<NativeNutsAssessmentService>();
                 builder.Services.AddScoped<ModelAdapterRevisionService>();
                 builder.Services.AddSingleton<NutsNeuralRanker>();

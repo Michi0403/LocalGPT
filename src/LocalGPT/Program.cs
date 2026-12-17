@@ -99,8 +99,18 @@ namespace LocalGPT
         /// </summary>
         /// <param name="args">Args value supplied to the program operation and used when producing its result.</param>
         [STAThread]
+#if LOCALGPT_BENCHMARK_CHECKS
+        static async Task Main(string[] args)
+        {
+            if (args is ["--verify-benchmark", .. var checks])
+            {
+                await new Validation.BenchmarkChecks().RunAsync(checks);
+                return;
+            }
+#else
         static void Main(string[] args)
         {
+#endif
             try
             {
                 typeof(Program).Assembly.ToConsoleProductIdentity().WriteStartupHeader();

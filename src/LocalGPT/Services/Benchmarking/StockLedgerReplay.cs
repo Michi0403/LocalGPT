@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using LocalGPT.BusinessObjects;
 
+namespace LocalGPT.Services.Benchmarking;
+
 // Post-run calibration diagnostic only. The independently transcribed movements contain no final answers.
 // This code cannot submit a proposal, revise a response, or supply a model with a scoring key.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -12,7 +14,7 @@ internal sealed record StockMovement(string Item, [property: JsonRequired] int O
     [property: JsonRequired] int Received, [property: JsonRequired] int Issued);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-internal sealed record StockSheet(string Family, string SheetName, string[] Headers, string TotalLabel, StockMovement[] Items)
+internal sealed partial record StockSheet(string Family, string SheetName, string[] Headers, string TotalLabel, StockMovement[] Items)
 {
     internal void Validate()
     {
@@ -36,7 +38,7 @@ internal sealed record StockSheet(string Family, string SheetName, string[] Head
             faults.Add("layout");
         else
         {
-            static bool Text(JsonElement cell, string text) => cell.ValueKind == JsonValueKind.String && cell.ValueEquals(text);
+            bool Text(JsonElement cell, string text) => cell.ValueKind == JsonValueKind.String && cell.ValueEquals(text);
             if (!Text(rows[0][0], Headers[0]) || !Text(rows[0][1], Headers[1]) || !Text(rows[^1][0], TotalLabel)
                 || Items.Where((item, index) => !Text(rows[index + 1][0], item.Item)).Any())
                 faults.Add("labels or order");

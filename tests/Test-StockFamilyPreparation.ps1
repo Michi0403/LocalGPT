@@ -1,9 +1,9 @@
 [CmdletBinding()]
-param([string]$Scratch = [IO.Directory]::CreateTempSubdirectory('localgpt-stock-').FullName)
+param([string]$LocalGptBin = (Join-Path $PSScriptRoot "../artifacts/benchmark-checks"), [string]$Scratch = [IO.Directory]::CreateTempSubdirectory('localgpt-stock-').FullName)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$suite = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'NutsCaseAccounting/bin/Release/net10.0/NutsCaseAccounting.dll')).Path
+$suite = (Resolve-Path -LiteralPath (Join-Path $LocalGptBin 'LocalGPT.dll')).Path
 $output = Join-Path (Resolve-Path -LiteralPath $Scratch).Path 'review-families.json'
 # Independent Python computation over the ordered typed cells, normalized prompts and movement tuples.
 $reference = '45383CA2DC7D05B62A9238F922AA000F17973840B25821AD6B7FA6E8952DDCAB'
@@ -36,7 +36,7 @@ function Test-StockFixture([scriptblock]$Change, [switch]$BadPin, [switch]$Valid
     $path = Join-Path $Scratch ('fixture-' + [Guid]::NewGuid().ToString('N') + '.json')
     [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $plan -Depth 10 -Compress))
     $pin = if ($BadPin) { '0' * 64 } else { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
-    $messages = & dotnet $suite --prepare-stock-families $path --sha256 $pin --output $output 2>&1
+    $messages = & dotnet $suite --verify-benchmark --prepare-stock-families $path --sha256 $pin --output $output 2>&1
     $wanted = if ($Valid) { 0 } else { 2 }
     if ($LASTEXITCODE -ne $wanted -or ($messages -join ' ') -match 'Local fixture|Ｌocal fixture|Port 0|Fixture 0') {
         throw "Unexpected exit or leaked task details in stock preparation case $Change."
@@ -75,7 +75,7 @@ try {
     Test-StockFixture { param($c) $c[1].ledger.sheetName = 'Fixture 0'; $c[1].ledger.items = @(
         @{ item = 'Port 0'; opening = 8; received = 2; issued = 4 }
         $c[0].ledger.items[1]) } -Expected 'overlaps'
-    Test-StockFixture { param($c) $c[1].ledger.items = (Get-Content 'tests/NutsCaseAccounting/StockLedger.json' -Raw | ConvertFrom-Json).cases[0].items } -Expected 'overlaps'
+    Test-StockFixture { param($c) $c[1].ledger.items = (Get-Content 'src/LocalGPT/Resources/Benchmark/StockLedger.json' -Raw | ConvertFrom-Json).cases[0].items } -Expected 'overlaps'
     Test-StockFixture { param($c) $c[1].prompt = (Get-Content 'NUTS-DEFAULT-TEAMS-SCENARIO.json' -Raw | ConvertFrom-Json).cases[0].prompt } -Expected 'overlaps'
     Test-StockFixture { param($c) $c[0].approval = $true }
     Test-StockFixture {} -Valid

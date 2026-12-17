@@ -1,13 +1,9 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$PythonExecutable)
+param([Parameter(Mandatory)][string]$PythonExecutable, [string]$LocalGptBin = (Join-Path $PSScriptRoot "../artifacts/benchmark-checks"))
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$suite = Join-Path $PSScriptRoot 'NutsCaseAccounting/bin/Release/net10.0/NutsCaseAccounting.dll'
-$compiled = Join-Path $root 'src/LocalGPT/bin/Release/net10.0'
-if ((Get-FileHash (Join-Path (Split-Path $suite) 'LocalGPT.dll')).Hash -ne (Get-FileHash (Join-Path $compiled 'LocalGPT.dll')).Hash) {
-    throw 'Build the current Release application and NutsCaseAccounting harness first.'
-}
+$suite = (Resolve-Path -LiteralPath (Join-Path $LocalGptBin 'LocalGPT.dll')).Path
 $bridge = Join-Path $root 'src/LocalGPT/Runtime/Python/localgpt_runtime_bridge.py'
 $scratch = [IO.Directory]::CreateTempSubdirectory('learning-exchange-').FullName
 $fixture = @'
@@ -101,7 +97,7 @@ print("PASS single, paired, removed and original CPU image pixels", base, one, t
 '@
 $fixture | & $PythonExecutable -I -B -X faulthandler - create $scratch $bridge
 if ($LASTEXITCODE -ne 0) { throw 'Synthetic checkpoint creation failed.' }
-& dotnet $suite --learning-exchange $scratch
+& dotnet $suite --verify-benchmark --learning-exchange $scratch
 if ($LASTEXITCODE -ne 0) { throw 'Repository controls failed.' }
 $fixture | & $PythonExecutable -I -B -X faulthandler - render $scratch $bridge
 if ($LASTEXITCODE -ne 0) { throw 'Isolated CPU adapter comparison failed.' }
