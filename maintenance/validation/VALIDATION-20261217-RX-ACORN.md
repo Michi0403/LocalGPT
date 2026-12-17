@@ -67,3 +67,16 @@ The original test started at the Council client. The interactive path also uses 
 For Mac review, include the composite and streaming cases in the offline neural checks. The streaming fixture stops at unavailable-route preflight. It needs no model, live approval or guest. A synthetic pass does not establish a live baseline. RX must obtain a selection receipt under the exact training conditions before registering guest families.
 
 On Windows, the isolated Release builds with and without the benchmark fixtures passed on the first revision of the fix over `585b4ca3`. All eight offline modes passed, including the composite and streaming checks, mixed-runtime rejection, strategy drafts, transfer arithmetic and the two workspace scenarios. These checks contribute zero live assessment positions.
+
+## Live selection and guest evidence on Windows
+
+The integrated RX build `8876332e` over `9fc819cb` passed both Release builds and the eight offline modes. In an isolated chat the baseline selected Qwen2.5-Coder 1.5B from the two pinned Q4_K_M routes. Its receipt matched the original goal and settings. The probe took 43.909 seconds. Three planning responses parsed, including two bounded recoveries. None passed admission, so the probe supplied no guest result.
+
+Before the next runs we registered eight development and four diagnostic families with fixed stdout digests. Both routes used the local RX endpoint with 32,768 context and 4,096 output tokens. The sampler observed full VRAM allocation for both models. Council times include concurrent developer build activity and are unsuitable for speed comparisons.
+
+| Development case | Selected Qwen2.5-Coder | Council seconds | Result |
+| --- | --- | ---: | --- |
+| 1 | 0.5B | 392.287 | Two files violated the single-file contract. Recovery ended after clarification. No guest execution or label. |
+| 2 | 1.5B | 33.532 | First plan admitted, one source commit, one inspection schema failure. One reviewed Hyperlight Python execution exited successfully and matched the preregistered stdout digest. |
+
+The second case has one consumed approval, one execution, one bound training effect and one matching evidence row. The selected model, source author, project revision and source receipt agree. The guest used protocol 0.19.1. These are development observations. They add no direct NUTS positions, held-out scores or policy activation.
