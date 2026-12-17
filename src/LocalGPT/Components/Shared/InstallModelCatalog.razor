@@ -1,0 +1,132 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Learning
+@using System.Text.Json
+@inject ILogger<InstallModelCatalog> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="model-catalog">
+    <DxFormLayout CaptionPosition="CaptionPosition.Vertical">
+        <DxFormLayoutGroup Caption="Browser helper" ColSpanXs="12" ColSpanXl="6">
+            <DxFormLayoutItem ColSpanXs="12">
+                <Template Context="browserModelContext">
+                    <p class="catalog-description">Add optional AI help to Taco on this device. Downloads stay in this browser and run on CPU WebAssembly.</p>
+                    <TacoModelPicker StorageOnly="true" />
+                    <p class="catalog-note">After downloading, open Taco, choose the same model, and select <strong>Load selected model</strong>. To use a GGUF you already have, choose <strong>Load file</strong> in Taco.</p>
+                </Template>
+            </DxFormLayoutItem>
+        </DxFormLayoutGroup>
+        <DxFormLayoutGroup Caption="Desktop GGUF" ColSpanXs="12" ColSpanXl="6">
+            <DxFormLayoutItem ColSpanXs="12">
+                <Template Context="desktopModelContext">
+                    <p class="catalog-description">Download weights for a compatible desktop build of llama.cpp or LM Studio. The listed sizes are for the weights alone.</p>
+                    <ul class="catalog-models">
+                        @foreach (var model in BrowserHelperModelCatalog.Models.Where(model => !model.BrowserCandidate))
+                        {
+                            <li>
+                                <span><strong>@model.Name</strong><small>@model.Quantization · @model.Size · @model.License</small><small>@model.Use</small></span>
+                                <span class="catalog-links">
+                                    <a href="@(model.DownloadUrl + "?download=true")" aria-label="@($"Download {model.Name} GGUF")">Download</a>
+                                    <a href="@model.SourceUrl" target="_blank" rel="noopener noreferrer" aria-label="@($"View {model.Name} upstream files")">Files ↗</a>
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                    <p class="catalog-note">Apertus v1.5 8B requires Hugging Face sign-in and acceptance of its use policy. <a href="@BrowserHelperModelCatalog.ApertusModelCard" target="_blank" rel="noopener noreferrer">Read the Apertus model card ↗</a></p>
+                </Template>
+            </DxFormLayoutItem>
+        </DxFormLayoutGroup>
+        <DxFormLayoutGroup Caption="Provider catalogs" ColSpanXs="12">
+            <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6">
+                <Template Context="hubCatalogContext">
+                    <div class="catalog-provider">
+                        <div>
+                            <strong>Hugging Face</strong>
+                            <p>Search repository metadata and install approved snapshots for a local runtime or extension.</p>
+                        </div>
+                        <DxButton Text="Open Hugging Face integration" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                                  Click="@(() => OpenSection.InvokeAsync("local-ai"))" />
+                    </div>
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6">
+                <Template Context="runtimeCatalogContext">
+                    <div class="catalog-provider">
+                        <div>
+                            <strong>Ollama and other configured providers</strong>
+                            <p>Search the selected provider’s catalog and check hardware fit in Setup guide.</p>
+                        </div>
+                        <DxButton Text="Open provider model setup" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                                  Click="@(() => OpenSection.InvokeAsync("guide"))" />
+                    </div>
+                </Template>
+            </DxFormLayoutItem>
+        </DxFormLayoutGroup>
+        <DxFormLayoutGroup Caption="Share your own weights" ColSpanXs="12">
+            <DxFormLayoutItem ColSpanXs="12">
+                <Template Context="publishingIntroContext">
+                    <p class="catalog-description">Prepare a model card here, then upload the weights and card to a repository on your own Hugging Face account.</p>
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Model name" ColSpanXs="12" ColSpanMd="6">
+                <Template Context="publishedNameContext">
+                    <DxTextBox @bind-Text="modelName" BindValueMode="BindValueMode.OnInput" MaxLength="120" />
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="License" ColSpanXs="12" ColSpanMd="6">
+                <Template Context="publicationLicenseContext">
+                    <DxComboBox Data="@Licenses" @bind-Value="license" NullText="Choose the license for your weights" />
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Model summary" ColSpanXs="12">
+                <Template Context="modelDescriptionContext">
+                    <DxMemo @bind-Text="summary" BindValueMode="BindValueMode.OnInput" Rows="3" MaxLength="1500"
+                            NullText="What does it do, and what runtime or format does it use?" />
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanXs="12">
+                <Template Context="rightsContext">
+                    <DxCheckBox @bind-Checked="ownsWeights">I own these weights and can publish them under this license.</DxCheckBox>
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanXs="12">
+                <Template Context="modelCardContext">
+                    <div class="catalog-links">
+                        @if (CanPrepareCard)
+                        {
+                            <a href="@ModelCardUrl" download="README.md">Download model card</a>
+                            <a href="https://huggingface.co/new" target="_blank" rel="noopener noreferrer">Create Hugging Face repository ↗</a>
+                        }
+                        else
+                        {
+                            <span class="catalog-note">Enter a name, choose a license, and confirm ownership to prepare the card.</span>
+                        }
+                        <a href="https://huggingface.co/docs/hub/models-uploading" target="_blank" rel="noopener noreferrer">Upload instructions ↗</a>
+                    </div>
+                    <p class="catalog-note">In your repository, open <strong>Files and versions → Add file</strong> and upload the exported weights and <strong>README.md</strong>. Keep training data and private files on your device.</p>
+                </Template>
+            </DxFormLayoutItem>
+        </DxFormLayoutGroup>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public EventCallback<string> OpenSection { get; set; }
+
+    private static readonly string[] Licenses = ["Apache-2.0", "CC0-1.0", "CC-BY-4.0", "MIT"];
+    private string modelName = string.Empty;
+    private string? license;
+    private string summary = string.Empty;
+    private bool ownsWeights;
+
+    private bool CanPrepareCard => ownsWeights && !string.IsNullOrWhiteSpace(modelName) && Licenses.Contains(license);
+
+    private string ModelCardUrl
+    {
+        get
+        {
+            var card = $"---\nlicense: {license!.ToLowerInvariant()}\nmodel_name: {JsonSerializer.Serialize(modelName.Trim())}\n---\n\n# {modelName.Trim()}\n\n{summary?.Trim()}\n";
+            return "data:text/markdown;charset=utf-8," + Uri.EscapeDataString(card);
+        }
+    }
+}

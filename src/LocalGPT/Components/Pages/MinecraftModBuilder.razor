@@ -232,7 +232,7 @@
             <div class="result-summary">
                 Exit code @lastCommandResult.ExitCode in @lastCommandResult.Duration.TotalSeconds.ToString("0.0")s
             </div>
-            <pre>@lastCommandResult.StandardOutput</pre>
+            <pre data-localgpt-ascii-display="Minecraft build output">@lastCommandResult.StandardOutput</pre>
             @if (!string.IsNullOrWhiteSpace(artifactDownloadUrl))
             {
                 <div class="download-row">
@@ -251,7 +251,7 @@
             }
             @if (!string.IsNullOrWhiteSpace(lastCommandResult.StandardError))
             {
-                <pre class="error-output">@lastCommandResult.StandardError</pre>
+                <pre class="error-output" data-localgpt-ascii-display="Minecraft build errors">@lastCommandResult.StandardError</pre>
             }
         </div>
     </Template>

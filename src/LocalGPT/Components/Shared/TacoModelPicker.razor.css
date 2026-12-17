@@ -1,0 +1,17 @@
+.model-picker-details,
+.model-picker-actions {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .45rem .85rem;
+}
+
+.model-picker-details,
+.model-picker-status {
+    color: var(--bs-secondary-color, inherit);
+}
+
+.model-picker-status {
+    margin: .55rem 0 0;
+    overflow-wrap: anywhere;
+}

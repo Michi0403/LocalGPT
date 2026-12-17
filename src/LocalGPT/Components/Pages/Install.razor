@@ -140,7 +140,10 @@
                     <h3 id="provider-install-guide-heading">@T("Install.ProviderInstall.Title", "Need Ollama or LM Studio first?")</h3>
                     <p>@T("Install.ProviderInstall.Help", "Use the official installer for your operating system, start a local model server, then return here and refresh connectivity. Guided install/start/model actions run only after your explicit confirmation; if a guided action cannot install the vendor runtime, use the official download link and then click Detect again.")</p>
                 </div>
-                <DxButton data-companion="setup-guide" CssClass="localgpt-native-button" Click="OpenGuidedRuntimeSetup">@T("Install.ProviderInstall.GuidedAction", "Open guided install actions")</DxButton>
+                <div class="top-container">
+                    <DxButton Text='@T("Install.Models.Title", "Find a model for your device")' RenderStyleMode="ButtonRenderStyleMode.Outline" Click='() => OnInstallSectionChanged("model-catalog")' />
+                    <DxButton data-companion="setup-guide" CssClass="localgpt-native-button" Click="OpenGuidedRuntimeSetup">@T("Install.ProviderInstall.GuidedAction", "Open guided install actions")</DxButton>
+                </div>
             </header>
             <div class="provider-install-guide-grid">
                 <article class="provider-install-guide-card">
@@ -963,6 +966,7 @@
                     <p>@T("Install.Onboarding.PersistentHelp", "The guide remains available here after it has been reviewed. It does not disappear when completion is recorded.")</p>
                 </div>
                 <div class="top-container">
+                    <DxButton Text='@T("Install.Models.Title", "Find a model for your device")' RenderStyleMode="ButtonRenderStyleMode.Outline" Click='() => OnInstallSectionChanged("model-catalog")' />
                     <DxButton data-companion="help" Text='@T("Install.Onboarding.OpenDocumentation", "Open documentation")' Click="OpenDocumentation" />
                     <DxButton data-companion="council-teams" Text='@T("Install.Onboarding.EditTeams", "Edit Council teams")' Click="OpenCouncilTeams" />
                     <DxButton data-companion="setup-guide" Text='@T("Install.Onboarding.Refresh", "Refresh setup guide")' Enabled="@(!IsOnboardingLoading)" Click="RefreshOnboardingAsync" />
@@ -1560,6 +1564,18 @@
         </LocalGptFormLayoutSurface>
         </ConfigurationWorkbenchPanel>
 
+        <ConfigurationWorkbenchPanel SectionKey="model-catalog" ActiveKey="@ActiveInstallSection" AriaLabel="Model catalogs">
+            <div id="model-catalog" class="installer-workbench-card install-workbench-region">
+                <header class="installer-card-heading">
+                    <div>
+                        <h3 id="model-catalog-heading">@T("Install.Models.Title", "Find a model for your device")</h3>
+                        <p>@T("Install.Models.Description", "Choose a browser helper, download a desktop GGUF, or browse a provider catalog.")</p>
+                    </div>
+                </header>
+                <InstallModelCatalog OpenSection="OnInstallSectionChanged" />
+            </div>
+        </ConfigurationWorkbenchPanel>
+
         <ConfigurationWorkbenchPanel SectionKey="local-ai" ActiveKey="@ActiveInstallSection" AriaLabel="Local AI runtimes">
         <LocalGptFormLayoutSurface OwnerType="@typeof(Install)" SectionName="local-ai" CanHide="true">
         <DxFormLayout CssClass="razor-section-layout-owner">
@@ -1795,6 +1811,7 @@
             <details data-companion="setup-search" class="provider-install-guide" open>
                 <summary><strong>3 · Optional model hubs</strong> · Hugging Face provider integration</summary>
                 <p class="field-help">Hugging Face is optional, provider-bound functionality rather than LocalGPT's default model source. Search is metadata-only. Snapshot installation is available only when you explicitly choose it and install the optional hub client profile; it does not git-clone or execute repository setup scripts. Gated/private models use the configured token environment variable and custom repository code stays disabled unless explicitly approved.</p>
+                <p class="field-help">Snapshots use the configured model directory, which defaults to <code>LocalAiRuntime/Models</code> under your LocalGPT application data. For an individual GGUF or Taco helper, open <DxButton Text="Model catalogs" RenderStyleMode="ButtonRenderStyleMode.Text" Click='() => OnInstallSectionChanged("model-catalog")' />.</p>
                 <div class="local-ai-search-row">
                     <label>Search
                         <DxTextBox @bind-Text="LocalAiSearchQuery" BindValueMode="BindValueMode.OnInput" NullText="Qwen Image, Wan, Whisper..." />
@@ -1895,15 +1912,58 @@
             <div class="localization-catalog-list">
                 @foreach (var catalog in LocalizationCatalogs)
                 {
-                    <span class="localization-catalog-pill">
-                        @catalog.DisplayName (@catalog.Culture) · @catalog.StringCount strings
-                        @if (catalog.HasUserOverride)
-                        {
-                            <strong>@T("Install.Localization.UserOverride", "user override")</strong>
-                        }
-                    </span>
+                    var catalogLabel = $"{catalog.DisplayName} ({catalog.Culture}) · {catalog.StringCount} {T("Install.Localization.Strings", "strings")}";
+                    if (catalog.HasUserOverride)
+                        catalogLabel += $" · {T("Install.Localization.UserOverride", "user override")}";
+                    <DxButton Text="@catalogLabel" CssClass="localization-catalog-pill"
+                              aria-expanded="@(EditedLocalizationCulture == catalog.Culture ? "true" : "false")"
+                              RenderStyle="ButtonRenderStyle.Secondary" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                              Enabled="@(!LocalizationEditBusy && !LocalizationTranslationDirty)"
+                              Click="@(() => OpenLocalizationEditor(catalog.Culture))" />
                 }
             </div>
+            @if (EditedLocalizationCulture is { } editorCulture)
+            {
+                <div class="localization-editor" role="region" aria-labelledby="localization-editor-heading">
+                    <h4 id="localization-editor-heading">@T("Install.Localization.EditTranslations", "Edit translations") · @editorCulture</h4>
+                    <label class="localization-editor-field">
+                        @T("Install.Localization.TranslationKey", "Search translation keys")
+                        <DxComboBox Data="@EditableLocalizationKeys"
+                                    Value="@EditedLocalizationKey"
+                                    ValueChanged="@((string key) => SelectLocalizationKey(key))"
+                                    SearchMode="ListSearchMode.AutoSearch"
+                                    ListRenderMode="ListRenderMode.Virtual"
+                                    Enabled="@(!LocalizationTranslationDirty && !LocalizationEditBusy)" />
+                    </label>
+                    @if (EditedLocalizationKey is { } selectedKey)
+                    {
+                        @if (editorCulture != "en-US" && Localization.GetStrings("en-US").TryGetValue(selectedKey, out var referenceText))
+                        {
+                            <p class="localization-reference"><strong>@T("Install.Localization.EnglishReference", "English reference")</strong> @referenceText</p>
+                        }
+                        <label class="localization-editor-field">
+                            @T("Install.Localization.Translation", "Translation")
+                            <DxMemo @bind-Text="EditedLocalizationText" BindValueMode="BindValueMode.OnInput" Rows="4" ReadOnly="@LocalizationEditBusy" />
+                        </label>
+                    }
+                    <div class="localization-editor-actions">
+                        <DxButton Text='@T("Install.Localization.SaveTranslation", "Save translation")' Click="SaveLocalizationTranslationAsync"
+                                  Enabled="@(LocalizationTranslationDirty && !LocalizationEditBusy && !IsLocalizationImporting)" />
+                        @if (LocalizationTranslationDirty)
+                        {
+                            <DxButton Text='@T("Install.Localization.DiscardTranslationEdit", "Discard changes")'
+                                      Click="ResetLocalizationTranslation" Enabled="@(!LocalizationEditBusy)"
+                                      RenderStyle="ButtonRenderStyle.Secondary" />
+                        }
+                        <DxButton Text='@T("Install.Localization.CloseLanguageEditor", "Close editor")' Click="CloseLocalizationEditor"
+                                  Enabled="@(!LocalizationTranslationDirty && !LocalizationEditBusy)" RenderStyle="ButtonRenderStyle.Secondary" />
+                    </div>
+                    @if (LocalizationEditStatus.Length > 0)
+                    {
+                        <p role="status">@LocalizationEditStatus</p>
+                    }
+                </div>
+            }
             <div class="localization-import-grid">
                 <label>
                     @T("Install.Localization.CultureName", "Culture name")

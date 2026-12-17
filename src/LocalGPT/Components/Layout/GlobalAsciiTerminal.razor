@@ -8,11 +8,12 @@
         <DxFormLayoutItem ColSpanMd="12">
             <Template Context="terminalLauncherContext">
                 <DxButton Text="ASCII terminal" CssClass="global-ascii-terminal-launcher" Click="ToggleTerminal" />
-                <DxPopup @bind-Visible="visible" HeaderText="ASCII terminal" Width="min(96vw, 1100px)" Height="85dvh">
+                <DxPopup @bind-Visible="visible" HeaderText="ASCII terminal" Width="96vw" Height="94dvh"
+                         MaxWidth="100vw" MaxHeight="100dvh" Scrollable="true" CloseOnOutsideClick="false">
                     <BodyContentTemplate Context="terminalPopupContext">
                         @if (visible)
                         {
-                            <ChatGameConsole OperatorOnly="true" ConversationId="@terminalSessionId" CloseRequested="ToggleTerminal" />
+                            <ChatGameConsole Standalone="true" ConversationId="@terminalSessionId" CloseRequested="ToggleTerminal" />
                         }
                     </BodyContentTemplate>
                 </DxPopup>

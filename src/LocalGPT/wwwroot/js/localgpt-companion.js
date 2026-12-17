@@ -1,5 +1,5 @@
 // javascript-diagnostics: guarded
-// Only fixed component identifiers cross the help boundary. Never collect selection, form or chat text.
+// Help stays in the page. Read semantic labels and declared symbols, never editor values or selections.
 const source = document.getElementById('companion-catalog');
 const root = document.documentElement;
 const controls = '#peanut, .companion-logo, #touch-scratch, input, textarea, select, [contenteditable], [role=textbox], [role=slider], .monaco-editor, .cm-editor, canvas';
@@ -58,7 +58,7 @@ function seededProvider(template) {
         entry.dataset.component + '/' + entry.dataset.reaction,
         {title:entry.dataset.title, message:entry.textContent, guide:entry.dataset.guide}
     ]));
-    return (component, reaction = 'help') => rows.get(component + '/' + reaction) ?? rows.get('help/help');
+    return (component, reaction = 'help') => rows.get(component + '/' + reaction) ?? rows.get(component + '/help');
 }
 
 function topic(target) {
@@ -85,6 +85,48 @@ function topic(target) {
     const path = link?.origin === location.origin ? link.pathname : location.pathname;
     return path.replace(/^\/+|\/+$/g, '').toLowerCase() || 'home';
 }
+
+const helpElements = '[data-companion], [data-companion-symbol], label, button, summary, a[href], ' +
+    'input, textarea, select, [role=button], [role=combobox], [role=tab], [role=checkbox], ' +
+    '[role=switch], [role=slider], [role=spinbutton], [data-workbench-section]';
+const editorElements = 'input, textarea, select, [role=combobox], [role=checkbox], [role=switch], [role=slider], [role=spinbutton]';
+
+function hitElement(target) {
+    if (!target || target.closest('#peanut, .companion-logo, #touch-scratch')) return null;
+    const hit = target.closest(helpElements);
+    if (!hit?.matches(editorElements) || hit.matches('[data-companion], [data-companion-symbol]')) return hit;
+    return hit.closest('label') ?? (hit instanceof HTMLInputElement ? hit.labels?.[0] : null) ?? hit;
+}
+
+function elementHelp(element, explain) {
+    const key = element.dataset.companion;
+    const inferred = topic(element);
+    const seeded = key ? explain(key) : inferred.startsWith('chat-') ? explain(inferred) : undefined;
+    const name = element.getAttribute('aria-label') || element.querySelector(':scope > span:not([role])')?.textContent ||
+        (element.matches('button, summary, [role=tab], [role=button]') ? element.textContent : '') || element.getAttribute('title');
+    const title = name?.replace(/\s+/g, ' ').trim().slice(0, 140);
+    const symbol = element.dataset.companionSymbol;
+    const kind = element.dataset.companionKind ?? 'property';
+    if (seeded) return {...seeded, symbol};
+
+    const editor = element.matches(editorElements) ? element : element.querySelector(editorElements);
+    let message = '';
+    if (symbol && kind === 'interface') message = 'An interface declares the members an implementation must provide.';
+    else if (symbol && kind === 'class') message = 'A class defines the fields and behavior for this part of the application.';
+    else if (editor?.matches('input[type=checkbox], [role=checkbox], [role=switch]')) message = 'Toggle this option on or off.';
+    else if (editor?.matches('select, [role=combobox]')) message = 'Open this list and choose a value for the field.';
+    else if (editor?.matches('input[type=number], [role=spinbutton], [role=slider]')) message = 'Set the numeric value using the arrows or keyboard.';
+    else if (editor) message = 'Enter or edit the value for this field.';
+    else if (element.matches('summary')) message = 'Expand this section to see its settings, or collapse it to make room.';
+    else if (element.matches('[role=tab]')) message = 'Open this panel of settings.';
+    else if (element.matches('a[href]')) message = 'Follow this link to open its destination.';
+    else if (element.matches('button, [role=button]')) message = 'Activate this control to perform the named action.';
+    if (editor?.matches(':disabled, [aria-disabled=true]') || element.matches(':disabled, [aria-disabled=true]'))
+        message += ' This control is currently unavailable.';
+    if (element.dataset.companionHelp) message = element.dataset.companionHelp;
+    if (message && (title || symbol)) return {title: title || symbol, message: message.trim(), symbol};
+    return key || element.dataset.workbenchSection ? explain(topic(element)) : undefined;
+}
 function read(key) {
     try { return localStorage.getItem('LocalGPT.Peanut.' + key); }
     catch { return null; }
@@ -106,8 +148,23 @@ function install(createPeanut, explain) {
     const guide = panel.querySelector('[data-guide-link]') ?? panel.querySelector('.peanut-links a');
     const details = panel.querySelector('[data-controls-link]');
     const publisher = panel.querySelector('.peanut-links button');
-    function show(key, y, speak = true, reaction = 'help') {
-        const answer = explain(key, reaction);
+    const hits = panel.querySelector('.peanut-hits');
+    const modelHelper = panel.querySelector('[data-taco-model]');
+    let updateModelContext;
+    let modelContext = '';
+    modelHelper?.addEventListener('toggle', async () => {
+        if (!modelHelper.open || updateModelContext || !source.dataset.modelHelper) return;
+        try {
+            const helper = await import(new URL(source.dataset.modelHelper, document.baseURI).href);
+            updateModelContext ??= helper.attachModelHelper(modelHelper, () => modelContext);
+        } catch (error) {
+            modelHelper.querySelector('[data-taco-model-status]').textContent = 'Local model controls are unavailable. Built-in help is available.';
+            globalThis.localGptJavaScriptDiagnostics?.report('Taco local helper', error);
+        }
+    });
+    function show(key, y, speak = true, reaction = 'help', answers = []) {
+        const answer = answers.length > 1 ? {title: panel.dataset.multipleTitle, message: panel.dataset.multipleMessage} :
+            answers[0] ?? explain(key, reaction) ?? explain('help');
         if (!answer) return;
         const [book, section] = (answer.guide ?? '').split('#');
         const chapter = book === 'chat-controls' ? chapters.get(section) :
@@ -126,7 +183,29 @@ function install(createPeanut, explain) {
         }
         publisher.hidden = key === 'publisher';
         panel.dataset.cue = !speak && key.startsWith('setup-') ? 'connected' : reaction;
-        voice.show({model:'Weaponized Taco'}, {description:answer.title}, answer.message, y, speak);
+        if (hits) {
+            hits.replaceChildren();
+            hits.hidden = answers.length < 2;
+            if (!hits.hidden) for (const entry of answers) {
+                const row = document.createElement('div');
+                const term = document.createElement('dt');
+                const description = document.createElement('dd');
+                term.textContent = entry.title;
+                description.textContent = entry.message;
+                if (entry.symbol) {
+                    const code = document.createElement('code');
+                    code.textContent = entry.symbol;
+                    description.append(code);
+                }
+                row.append(term, description);
+                hits.append(row);
+            }
+        }
+        const title = answer.symbol && answer.symbol !== answer.title ? `${answer.title} · ${answer.symbol}` : answer.title;
+        modelContext = (answers.length ? answers : [answer])
+            .map(entry => `${entry.title}\n${entry.message}`).join('\n\n');
+        updateModelContext?.();
+        voice.show({model:'Weaponized Taco'}, {description:title}, answer.message, y, speak);
     }
     publisher.addEventListener('click', () => show('publisher', 0));
     // Both Blazor signals and gestures use the same presentation rules. Only gestures request audio.
@@ -151,10 +230,12 @@ function install(createPeanut, explain) {
     });
     document.addEventListener('keydown', event => {
         if (event.key !== 'F1' || event.altKey || event.ctrlKey || event.metaKey || event.repeat ||
-            (event.target.closest(controls) && !event.target.closest('.companion-logo, [data-companion], [data-workbench-section]'))) return;
+            event.target.closest('#peanut, [contenteditable], .monaco-editor, .cm-editor, canvas')) return;
         event.preventDefault();
         // A focused editor keeps its selection. F1 supplies the same guidance without a drag.
-        show(topic(event.target), event.target.getBoundingClientRect().top);
+        const element = hitElement(event.target);
+        const answer = element && elementHelp(element, explain);
+        show(topic(event.target), event.target.getBoundingClientRect().top, true, 'help', answer ? [answer] : []);
     });
 
     const contrast = matchMedia('(forced-colors: active)');
@@ -188,7 +269,11 @@ function install(createPeanut, explain) {
         observer.observe(menu, {childList:true, subtree:true});
     }
     updatePaw();
-    installScratch((key, y) => notify('Scratch', key, y), () => effects);
+    installScratch((elements, key, y) => {
+        const answers = [...elements].map(element => elementHelp(element, explain)).filter(Boolean);
+        show(key, y, true, 'help', answers);
+        defend?.(true, 'Automatic');
+    }, () => effects);
 
     if (location.pathname === '/' && !read('welcomed')) {
         // Wait for the interactive UI. Browsers require a gesture for voice, so offer Replay first.
@@ -225,6 +310,14 @@ function installScratch(show, load) {
         touchPaw.hidden = false;
     }
     function clear() { stroke = null; marks.replaceChildren(); touchPaw.hidden = true; }
+    function collectHits(current, from, to) {
+        const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 5));
+        for (let i = 1; i <= count; i++) {
+            const target = document.elementFromPoint(from.x + (to.x - from.x) * i / count, from.y + (to.y - from.y) * i / count);
+            const element = hitElement(target);
+            if (element) current.hits.add(element);
+        }
+    }
     function draw() {
         if (!effects || !stroke || !stroke.started) return;
         const paths = [0,1,2].map(i => effects.kawaiiTearGeometry(stroke.points, i));
@@ -239,7 +332,8 @@ function installScratch(show, load) {
         marks.classList.remove('fading');
         const point = {x:event.clientX, y:event.clientY};
         follow(event);
-        const pending = stroke = {id:event.pointerId, start:point, points:[point], key:topic(event.target)};
+        const element = hitElement(event.target);
+        const pending = stroke = {id:event.pointerId, start:point, points:[point], key:topic(event.target), hits:new Set(element ? [element] : [])};
         load()?.then(module => {
             if (pending !== stroke || !module) return;
             effects = module;
@@ -258,6 +352,7 @@ function installScratch(show, load) {
             stroke.started = true;
             if (audible() && effects) void effects.playKawaiiScratchSound(true);
         }
+        collectHits(stroke, last, point);
         stroke.points.push(point);
         if (stroke.points.length > 100) stroke.points.shift();
         draw();
@@ -268,9 +363,10 @@ function installScratch(show, load) {
         const completed = stroke;
         stroke = null;
         if (!completed.started) return;
+        collectHits(completed, completed.points.at(-1), {x:event.clientX, y:event.clientY});
         suppress = completed;
         setTimeout(() => { if (suppress === completed) suppress = null; }, 450);
-        show(completed.key, event.clientY);
+        show(completed.hits, completed.key, event.clientY);
         marks.classList.add('fading');
         fade = setTimeout(clear, 950);
     }, true);

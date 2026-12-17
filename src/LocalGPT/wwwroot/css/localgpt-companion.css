@@ -115,7 +115,24 @@
     font-size: .85rem;
 }
 #peanut .peanut-bar { margin-bottom: .65rem; }
-#peanut .peanut-bubble button {
+#peanut .peanut-hits { margin: .55rem 0 .85rem; }
+#peanut .peanut-hits > div + div { border-top: 1px solid var(--localgpt-border-color); padding-top: .55rem; margin-top: .55rem; }
+#peanut .peanut-hits dd { margin: .15rem 0 0; }
+#peanut .peanut-hits code { display: block; overflow-wrap: anywhere; }
+#peanut .peanut-model { border-top: 1px solid var(--localgpt-border-color); margin-top: .75rem; padding-top: .6rem; font-size: .88rem; }
+#peanut .peanut-model summary { cursor: pointer; font-weight: 600; }
+#peanut .peanut-model summary + p { margin-block: .55rem; }
+#peanut .peanut-model-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+#peanut .peanut-model-actions .dxbl-btn { max-width: 100%; white-space: normal; }
+#peanut .peanut-model [data-taco-filename] { display: block; margin-top: .35rem; }
+#peanut .peanut-model [data-taco-remember][aria-pressed=true] {
+    background: var(--bs-primary);
+    color: var(--bs-white);
+}
+#peanut .peanut-model [data-taco-model-status]:empty,
+#peanut .peanut-model [data-taco-model-answer]:empty { margin: 0; }
+#peanut .peanut-model [data-taco-model-answer] { white-space: pre-wrap; }
+#peanut .peanut-bar button {
     background: transparent;
     color: inherit;
     border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
@@ -123,7 +140,7 @@
     padding: .28rem .58rem;
     font: inherit;
 }
-#peanut .peanut-bubble button:is(:hover, :focus-visible, [aria-pressed=true]) {
+#peanut .peanut-bar button:is(:hover, :focus-visible, [aria-pressed=true]) {
     background: color-mix(in srgb, var(--localgpt-sky-tint) 20%, transparent);
     border-color: currentColor;
 }

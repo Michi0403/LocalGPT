@@ -105,6 +105,7 @@ namespace LocalGPT.Components.Pages
         new("tls", T("Install.Workbench.Nav.Certificate", "TLS certificate"), T("Install.Workbench.Nav.CertificateHelp", "Create and select the HTTPS certificate")),
         new("guide", T("Install.Workbench.Nav.Guide", "Setup guide"), T("Install.Workbench.Nav.GuideHelp", "First-run status and quick starts")),
         new("toolchains", T("Install.Workbench.Nav.Toolchains", "Toolchains"), T("Install.Workbench.Nav.ToolchainsHelp", "Compilers and runtime discovery")),
+        new("model-catalog", T("Install.Models.Nav", "Model catalogs"), T("Install.Models.NavHelp", "Browser help, desktop weights and provider catalogs")),
         new("local-ai", T("Install.Workbench.Nav.LocalAi", "Local AI runtimes"), T("Install.Workbench.Nav.LocalAiHelp", "Direct model sources, Python capabilities, optional hubs"), LocalAiInstalledModels.Count.ToString(CultureInfo.InvariantCulture)),
         new("languages", T("Install.Workbench.Nav.Languages", "Languages"), T("Install.Workbench.Nav.LanguagesHelp", "Runtime language catalogs")),
         new("layout", Localization.GetText("Layout Studio"), Localization.GetText("Page and editor FormLayout orchestration")),
@@ -322,6 +323,14 @@ namespace LocalGPT.Components.Pages
     /// Stores the in-memory localization catalogs collection maintained internally by <see cref="Install"/> for its current workflow state.
     /// </summary>
     private IReadOnlyList<LocalizationCatalogDescriptor> LocalizationCatalogs = Array.Empty<LocalizationCatalogDescriptor>();
+    private string? EditedLocalizationCulture;
+    private string? EditedLocalizationKey;
+    private string EditedLocalizationText = string.Empty;
+    private string OriginalLocalizationText = string.Empty;
+    private string LocalizationEditStatus = string.Empty;
+    private IReadOnlyList<string> EditableLocalizationKeys = [];
+    private bool LocalizationEditBusy;
+    private bool LocalizationTranslationDirty => EditedLocalizationKey is not null && EditedLocalizationText != OriginalLocalizationText;
     /// <summary>
     /// Stores the in-memory compiler installations collection maintained internally by <see cref="Install"/> for its current workflow state.
     /// </summary>
@@ -486,6 +495,7 @@ namespace LocalGPT.Components.Pages
                 "tls-certificate" => "tls",
                 "setup-guide" => "guide",
                 "toolchains" or "runtime-plugins" => "toolchains",
+                "model-catalog" => "model-catalog",
                 "local-ai" or "local-ai-runtime" => "local-ai",
                 "localization" => "languages",
                 "layout" or "layout-studio" => "layout",
@@ -1244,22 +1254,7 @@ namespace LocalGPT.Components.Pages
                 validation.Culture,
                 json,
                 OverwriteLocalizationCatalog).ConfigureAwait(false);
-            LocalizationCatalogs = Localization.GetCatalogs();
-            var catalogDescriptor = LocalizationCatalogs.FirstOrDefault(item => string.Equals(item.Culture, imported.Culture, StringComparison.OrdinalIgnoreCase));
-            await FeaturePersistence.SaveLocalizationCatalogAsync(new SaveFeatureRecordRequest<LocalizationCatalogRegistration>
-            {
-                UserConfirmed = true,
-                Record = new LocalizationCatalogRegistration
-                {
-                    CultureName = imported.Culture,
-                    DisplayName = catalogDescriptor?.DisplayName ?? imported.Culture,
-                    CatalogPath = $"user-localization://{imported.Culture}",
-                    StringCount = imported.StringCount,
-                    MissingBaselineKeyCount = imported.MissingBaselineKeyCount,
-                    IsUserOverride = true,
-                    IsEnabled = true
-                }
-            }).ConfigureAwait(false);
+            await RegisterLocalizationCatalogAsync(imported).ConfigureAwait(false);
             LocalizationCulture = imported.Culture;
             LocalizationImportStatus = $"Imported {imported.StringCount} strings for {imported.Culture}. {imported.MissingBaselineKeyCount} missing baseline keys use English fallback.";
             Notifier.ShowSuccess(toastName, LocalizationImportStatus, "Language catalog imported");
@@ -1275,6 +1270,87 @@ namespace LocalGPT.Components.Pages
             IsLocalizationImporting = false;
             await InvokeAsync(StateHasChanged).ConfigureAwait(false);
         }
+    }
+
+    private void OpenLocalizationEditor(string culture)
+    {
+        EditedLocalizationCulture = culture;
+        EditableLocalizationKeys = Localization.GetStrings(culture).Keys
+            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        SelectLocalizationKey(null);
+    }
+
+    private void SelectLocalizationKey(string? key)
+    {
+        EditedLocalizationKey = key;
+        OriginalLocalizationText = key is not null &&
+            Localization.GetStrings(EditedLocalizationCulture).TryGetValue(key, out var value)
+                ? value : string.Empty;
+        ResetLocalizationTranslation();
+    }
+
+    private void ResetLocalizationTranslation()
+    {
+        EditedLocalizationText = OriginalLocalizationText;
+        LocalizationEditStatus = string.Empty;
+    }
+
+    private void CloseLocalizationEditor()
+    {
+        EditedLocalizationCulture = null;
+        SelectLocalizationKey(null);
+    }
+
+    private async Task SaveLocalizationTranslationAsync()
+    {
+        if (EditedLocalizationCulture is not { } culture || EditedLocalizationKey is not { } key ||
+            !LocalizationTranslationDirty || LocalizationEditBusy || IsLocalizationImporting)
+            return;
+
+        LocalizationEditBusy = true;
+        try
+        {
+            var imported = await Localization.SaveCatalogStringAsync(culture, key, OriginalLocalizationText, EditedLocalizationText);
+            OriginalLocalizationText = EditedLocalizationText;
+            await RegisterLocalizationCatalogAsync(imported);
+            LocalizationEditStatus = T("Install.Localization.TranslationSaved", "Translation saved.");
+        }
+        catch (InvalidOperationException exception)
+        {
+            LocalizationEditStatus = exception.Message;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Localization edit failed with {FailureType}.", exception.GetType().Name);
+            LocalizationEditStatus = LocalizationTranslationDirty
+                ? T("Install.Localization.TranslationSaveFailed", "The translation could not be saved.")
+                : T("Install.Localization.TranslationRegistrationFailed", "Translation saved. The catalog registration could not be updated.");
+        }
+        finally
+        {
+            LocalizationEditBusy = false;
+        }
+    }
+
+    private async Task RegisterLocalizationCatalogAsync(LocalizationCatalogImportResult imported)
+    {
+        LocalizationCatalogs = Localization.GetCatalogs();
+        var catalogDescriptor = LocalizationCatalogs.FirstOrDefault(item =>
+            string.Equals(item.Culture, imported.Culture, StringComparison.OrdinalIgnoreCase));
+        await FeaturePersistence.SaveLocalizationCatalogAsync(new SaveFeatureRecordRequest<LocalizationCatalogRegistration>
+        {
+            UserConfirmed = true,
+            Record = new LocalizationCatalogRegistration
+            {
+                CultureName = imported.Culture,
+                DisplayName = catalogDescriptor?.DisplayName ?? imported.Culture,
+                CatalogPath = $"user-localization://{imported.Culture}",
+                StringCount = imported.StringCount,
+                MissingBaselineKeyCount = imported.MissingBaselineKeyCount,
+                IsUserOverride = true,
+                IsEnabled = true
+            }
+        }).ConfigureAwait(false);
     }
 
     /// <summary>Activates the selected imported culture and reloads Install through the localization controller.</summary>

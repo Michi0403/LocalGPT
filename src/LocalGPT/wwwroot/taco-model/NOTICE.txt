@@ -1,0 +1,18 @@
+LocalGPT Taco browser helper
+
+The meowreal-llama.mjs and meowreal-llama.wasm artifacts come from the
+MeowReal browser inference build. It uses llama.cpp b11878 with Emscripten,
+CPU WebAssembly SIMD and WorkerFS. The llama.cpp MIT license is included
+as LICENSE.llama.cpp.txt.
+
+Upstream: https://github.com/ggml-org/llama.cpp/tree/b11878
+
+SHA-256
+meowreal-llama.mjs  1f450af45ea451b7ef5ec701130a302388a1fc1b4dc306e0a102b20761a27acc
+meowreal-llama.wasm 9d86ed1ad855186f45368aeea9e97a03b3cbf1aa94f8d3329992d31c433ee9d6
+
+The worker uses a 1,024-token context and a ChatML prompt intended for the
+listed SmolLM2 Instruct models. It accepts a user-selected GGUF of up to
+384 MiB and can stream a copy into origin-private browser storage. The
+weights are distributed separately. Inference uses only built-in help
+descriptions passed from the Taco interface on request.

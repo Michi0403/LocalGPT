@@ -9,12 +9,15 @@ if (-not (Test-Path -LiteralPath $componentsRoot)) {
     throw "DevExpress Razor control guard could not find $componentsRoot"
 }
 
-# Only the reconnect/reload controls in App.razor are allowed to remain native because they must
-# still work while the InteractiveServer circuit itself is disconnected and DevExpress cannot dispatch events.
+# Reconnect controls must work while the InteractiveServer circuit is disconnected.
+# Taco's DxButton opens a local file picker without transferring the weights to the server.
 $allowed = @{
     'src/LocalGPT/Components/App.razor' = @(
         'data-localgpt-reconnect',
         'data-localgpt-reload'
+    )
+    'src/LocalGPT/Components/Shared/TacoCompanion.razor' = @(
+        'data-taco-weights'
     )
 }
 
@@ -100,4 +103,4 @@ if ($templateViolations.Count -gt 0) {
     throw "DevExpress Blazor template validation failed with $($templateViolations.Count) invalid DxGridLayoutItem template(s)."
 }
 
-Write-Output "DevExpress Blazor control validation passed: ordinary Razor controls use DevExpress components, DxGridLayoutItem content uses explicit Template children, and only the two circuit-independent App.razor reconnect controls are native."
+Write-Output "DevExpress Blazor control validation passed: ordinary Razor controls use DevExpress components, DxGridLayoutItem content uses explicit Template children, and native controls are limited to documented circuit-independent actions."

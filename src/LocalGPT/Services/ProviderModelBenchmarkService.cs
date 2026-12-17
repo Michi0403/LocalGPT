@@ -328,6 +328,9 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
                             maximumSubjectAttempts,
                             message => Publish($"  {message}"),
                             PublishProviderStream,
+                            request.OwnLiveSession && request.NutsScenario is not null
+                                ? prompt => liveSessions.Append(report.RunId, prompt)
+                                : null,
                             request.OwnLiveSession
                                 ? () => liveSessions.Append(report.RunId, $"\n\n<!--localgpt-council-stream-complete:{Guid.NewGuid():N}-->\n\n")
                                 : null,

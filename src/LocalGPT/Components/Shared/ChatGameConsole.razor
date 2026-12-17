@@ -33,40 +33,51 @@
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext002">
         <div id="@elementId"
-         class="chat-game-console @(IsCouncilDrivenStage ? "chat-game-console-council-stage" : string.Empty) @(operatorMode ? "chat-game-console-operator" : conversationMode ? "chat-game-console-conversation" : snapshot is null ? "chat-game-console-empty" : "chat-game-console-active")"
+         class="chat-game-console @(Standalone ? "chat-game-console-standalone" : string.Empty) @(IsCouncilDrivenStage ? "chat-game-console-council-stage" : string.Empty) @(pageDisplaysMode ? "chat-game-console-page" : operatorMode ? "chat-game-console-operator" : conversationMode ? "chat-game-console-conversation" : snapshot is null ? "chat-game-console-empty" : "chat-game-console-active")"
          tabindex="0"
          data-localgpt-game-console
          data-localgpt-copyable="true"
-         data-operator-workbench-open="@(operatorMode && operatorWorkbenchVisible ? "true" : null)"
          data-scale-mode="@fullscreenScaleMode.ToLowerInvariant()"
          data-display-mode="@gameDisplayMode.ToLowerInvariant()"
          aria-label="Persistent LocalGPT ASCII chat, game and operator console">
     <header class="chat-game-console-header">
         <div>
-            <strong>@(OperatorOnly ? "Operator" : AsciiSurfaceTitle)</strong>
-            @if (!OperatorOnly)
+            <strong>@(operatorWorkbenchVisible ? "Runtime workbench" : pageDisplaysMode ? "ASCII on this page" : AsciiSurfaceTitle)</strong>
+            @if (!Standalone && !pageDisplaysMode && !operatorWorkbenchVisible)
             {
                 <small>@AsciiSurfaceSubtitle</small>
             }
         </div>
         <div class="chat-game-console-actions">
-            @if (!OperatorOnly)
+            <DxButton Text="@(operatorWorkbenchVisible ? "Back to terminal" : "Hyperlight, C/C++ and plugins")"
+                      CssClass="ascii-console-button ascii-workbench-toggle"
+                      RenderStyle="ButtonRenderStyle.Primary"
+                      aria-expanded="@(operatorWorkbenchVisible ? "true" : "false")"
+                      Click="@(() => operatorWorkbenchVisible = !operatorWorkbenchVisible)" />
+            @if (!operatorWorkbenchVisible)
+            {
+            <DxButton Text="Page displays"
+                      CssClass="@("ascii-console-button ascii-operator-toggle" + (pageDisplaysMode ? " is-active" : string.Empty))"
+                      RenderStyle="ButtonRenderStyle.Secondary" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                      Click="@(() => pageDisplaysMode = !pageDisplaysMode)" />
+            @if (!Standalone)
             {
             <DxButton Text="Chat"
-                      CssClass="@("ascii-console-button ascii-operator-toggle" + (!operatorMode && conversationMode ? " is-active" : string.Empty))"
+                      CssClass="@("ascii-console-button ascii-operator-toggle" + (!pageDisplaysMode && !operatorMode && conversationMode ? " is-active" : string.Empty))"
                       RenderStyle="ButtonRenderStyle.Secondary"
                       RenderStyleMode="ButtonRenderStyleMode.Outline"
                       Click="ShowConversationModeAsync" />
-            @if (snapshot is not null)
+            }
+            @if (Standalone || snapshot is not null)
             {
-                <DxButton Text="Game"
-                          CssClass="@("ascii-console-button ascii-operator-toggle" + (!operatorMode && !conversationMode ? " is-active" : string.Empty))"
+                <DxButton Text="Game mode"
+                          CssClass="@("ascii-console-button ascii-operator-toggle" + (!pageDisplaysMode && !operatorMode && !conversationMode ? " is-active" : string.Empty))"
                           RenderStyle="ButtonRenderStyle.Secondary"
                           RenderStyleMode="ButtonRenderStyleMode.Outline"
                           Click="ShowGameModeAsync" />
             }
-            <DxButton Text="@(operatorMode ? "Operator OFF" : "Operator")"
-                      CssClass="@("ascii-console-button ascii-operator-toggle" + (operatorMode ? " is-active" : string.Empty))"
+            <DxButton Text="@(!pageDisplaysMode && operatorMode && !Standalone ? "Operator OFF" : "Operator")"
+                      CssClass="@("ascii-console-button ascii-operator-toggle" + (!pageDisplaysMode && operatorMode ? " is-active" : string.Empty))"
                       RenderStyle="ButtonRenderStyle.Secondary"
                       RenderStyleMode="ButtonRenderStyleMode.Outline"
                       Click="ToggleOperatorModeAsync" />
@@ -80,7 +91,7 @@
                             CssClass="ascii-console-combo" />
             </label>
             <DxButton Text="Fullscreen" CssClass="ascii-console-button chat-game-fullscreen-toggle" RenderStyle="ButtonRenderStyle.Secondary" Click="FullscreenAsync" />
-            @if (!operatorMode && snapshot is null)
+            @if (!operatorWorkbenchVisible && !pageDisplaysMode && !operatorMode && snapshot is null)
             {
                 @foreach (var launcher in launcherGames)
                 {
@@ -88,7 +99,7 @@
                     <DxButton Text="@launcherGame.LaunchLabel" CssClass="ascii-console-button" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => StartCatalogGameAsync(launcherGame))" />
                 }
             }
-            else if (!operatorMode && !conversationMode && snapshot is not null)
+            else if (!operatorWorkbenchVisible && !pageDisplaysMode && !operatorMode && !conversationMode && snapshot is not null)
             {
                 <label>
                     <span>Display</span>
@@ -140,7 +151,7 @@
                     <DxButton Text="New map" CssClass="ascii-console-button" RenderStyle="ButtonRenderStyle.Secondary" Click="StartFreshMapAsync" />
                 }
             }
-            @if (!operatorMode)
+            @if (!operatorWorkbenchVisible && !pageDisplaysMode && !operatorMode)
             {
                 <div class="chat-game-revision-picker @(showRevisionPicker ? "is-open" : string.Empty)" aria-label="Play an approved Game Studio revision">
                     <DxButton Text="@(playableRevisions.Count > 0 ? $"Games ({playableRevisions.Count})" : "Games (0)")"
@@ -180,10 +191,25 @@
         </div>
     </header>
 
-    @if (operatorMode)
+    @if (operatorWorkbenchVisible)
+    {
+        <div class="ascii-runtime-workbench" role="region" aria-label="Runtime workbench" tabindex="0">
+            <IsolatedCompilerWorkbench ConversationId="@(ConversationId ?? (CouncilRunId is null ? operatorSandboxSessionId : null))"
+                                       CouncilRunId="@CouncilRunId" InlineBrowserCompiler="@TerminalSupportsInlineCompiler" />
+        </div>
+    }
+    else if (pageDisplaysMode)
+    {
+        <div class="ascii-page-displays" tabindex="0" role="region" aria-label="ASCII displays on the current page">
+            <div data-localgpt-page-displays>
+                <p>No visible ASCII displays on this page.</p>
+            </div>
+        </div>
+    }
+    else if (operatorMode)
     {
         <div class="ascii-operator-stage" aria-busy="@OperatorBusyState">
-            <div class="ascii-operator-output" role="log" aria-live="polite">
+            <div class="ascii-operator-output" role="log" aria-live="polite" tabindex="0" aria-label="Operator output">
                 <pre class="chat-game-screen">@OperatorConsoleText</pre>
             </div>
             <form class="ascii-operator-command-row" @onsubmit="SubmitOperatorLineAsync" @onsubmit:preventDefault="true">
@@ -212,14 +238,7 @@
                 <span>@operatorStatus</span>
                 <span>@ActiveJobText</span>
             </div>
-            <DxButton Text="@(operatorWorkbenchVisible ? "Hide runtime workbench" : "Hyperlight, C/C++ and plugins")"
-                      Click="@(() => operatorWorkbenchVisible = !operatorWorkbenchVisible)" />
         </div>
-        @if (operatorWorkbenchVisible)
-        {
-            <IsolatedCompilerWorkbench ConversationId="@(ConversationId ?? (CouncilRunId is null ? operatorSandboxSessionId : null))"
-                                       CouncilRunId="@CouncilRunId" InlineBrowserCompiler="@TerminalSupportsInlineCompiler" />
-        }
     }
     else if (conversationMode)
     {

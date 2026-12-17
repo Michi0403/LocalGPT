@@ -10,6 +10,7 @@
 
 <template id="companion-catalog" data-voice="@Asset("js/peanut.js")" data-effects="@Asset("js/docfx-sky.js")"
           data-reaction="@Asset("js/taco-reaction.js")" data-toss="@Asset("images/taco-toss.webp")"
+          data-model-helper="@Asset("taco-model/helper.mjs")"
           data-controls-guide="@controlsGuide" data-setup-guide="@setupGuide">
     @foreach (var entry in explanations)
     {
@@ -17,7 +18,9 @@
               data-title="@Label($"{entry.Component}.{entry.Reaction}.Title", entry.Title)">@Label($"{entry.Component}.{entry.Reaction}.Message", entry.Message)</span>
     }
 </template>
-<aside id="peanut" hidden aria-label="@Label("Name", "Weaponized Taco")">
+<aside id="peanut" hidden aria-label="@Label("Name", "Weaponized Taco")"
+       data-multiple-title="@Label("Multiple.Title", "Controls you scratched")"
+       data-multiple-message="@Label("Multiple.Message", "Here is what each one does.")">
     <DxButton id="taco-poke" CssClass="peanut-face" RenderStyleMode="ButtonRenderStyleMode.Text"
               aria-label="@Label("React", "Play the pool noodle trick")"
               title="@Label("Tug", "Pull my pool noodle or tap me!")">
@@ -32,6 +35,7 @@
         <div role="status" aria-atomic="true">
             <strong id="peanut-task"></strong>
             <p id="peanut-tip"></p>
+            <dl class="peanut-hits" hidden></dl>
         </div>
         <div class="peanut-links">
             <a data-guide-link target="_blank" rel="noopener noreferrer">@Label("Guide", "Open guide") ↗</a>
@@ -39,6 +43,53 @@
             <a href="/help" target="_blank" rel="noopener noreferrer">@Label("HelpCenter", "Help") ↗</a>
             <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" Text="PublisherStudio" />
         </div>
+        <details class="peanut-model" data-taco-model>
+            <summary>@Label("Model.Title", "Optional local AI helper")</summary>
+            <p>@Label("Model.Description", "Choose a compatible GGUF. The model runs on this device and uses the help text shown above.")</p>
+            <TacoModelPicker />
+            <p>@Label("Model.DownloadHelp", "Downloads are optional and saved in this browser. The helper uses CPU WebAssembly. File sizes describe downloads, and running each model also uses device memory.")</p>
+            <DxFormLayout CssClass="peanut-model-form">
+                <DxFormLayoutGroup Caption="@Label("Model.Import", "Import your own GGUF")" ColSpanXs="12">
+                    <DxFormLayoutItem ColSpanXs="12">
+                        <Template Context="modelFileContext">
+                            <div class="peanut-model-actions">
+                                <DxButton Text="@Label("Model.Browse", "Choose file")" RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-browse="" />
+                                <DxButton Text="@Label("Model.Load", "Load file")" data-taco-load="" disabled="disabled" />
+                            </div>
+                            <input type="file" accept=".gguf" hidden data-taco-weights />
+                            <small data-taco-filename role="status">@Label("Model.NoFile", "No file selected")</small>
+                        </Template>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanXs="12">
+                        <Template Context="modelCatalogContext">
+                            <a href="/install?modelCatalog=true">@Label("Model.Downloads", "Find a model for your device")</a>
+                        </Template>
+                    </DxFormLayoutItem>
+                </DxFormLayoutGroup>
+                <DxFormLayoutGroup Caption="@Label("Model.ImportStorage", "Imported file storage")" ColSpanXs="12">
+                    <DxFormLayoutItem ColSpanXs="12">
+                        <Template Context="modelStorageContext">
+                            <div class="peanut-model-actions">
+                                <DxButton Text="@Label("Model.Remember", "Keep a copy in this browser")"
+                                          RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-remember="" aria-pressed="false" />
+                                <DxButton Text="@Label("Model.LoadSaved", "Load saved")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-reload="" />
+                                <DxButton Text="@Label("Model.Forget", "Remove saved copy")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-forget="" />
+                            </div>
+                        </Template>
+                    </DxFormLayoutItem>
+                </DxFormLayoutGroup>
+                <DxFormLayoutItem ColSpanXs="12">
+                    <Template Context="modelActionContext">
+                        <div class="peanut-model-actions">
+                            <DxButton Text="@Label("Model.Ask", "Ask for a next step")" data-taco-ask="" disabled="disabled" />
+                            <DxButton Text="@Label("Model.Stop", "Stop and unload")" RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-stop="" disabled="disabled" />
+                        </div>
+                        <p role="status" data-taco-model-status></p>
+                        <p aria-live="polite" data-taco-model-answer></p>
+                    </Template>
+                </DxFormLayoutItem>
+            </DxFormLayout>
+        </details>
     </div>
 </aside>
 <script type="module" src="@Asset("js/localgpt-companion.js")"></script>

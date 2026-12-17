@@ -1,0 +1,92 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Learning
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject ILogger<TacoModelPicker> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersions
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+
+<div @ref="pickerRoot">
+<DxFormLayout CssClass="peanut-model-form">
+    <DxFormLayoutItem Caption="@Label("CatalogChoice", "Browser model")" ColSpanXs="12">
+        <Template Context="modelContext">
+            <DxComboBox Data="@Models" TextFieldName="@nameof(BrowserHelperModel.Label)"
+                        ValueFieldName="@nameof(BrowserHelperModel.FileName)" @bind-Value="selectedFile"
+                        SearchMode="ListSearchMode.AutoSearch" />
+        </Template>
+    </DxFormLayoutItem>
+    <DxFormLayoutItem ColSpanXs="12">
+        <Template Context="actionsContext">
+            <div data-taco-catalog data-download="@Selected.DownloadUrl" data-file="@Selected.FileName" data-bytes="@Selected.Bytes">
+                <p class="model-picker-details">
+                    <span>@Selected.Use · @Selected.License</span>
+                    <a href="@Selected.SourceUrl" target="_blank" rel="noopener noreferrer">@Label("CatalogFiles", "Upstream files") ↗</a>
+                </p>
+                <div class="model-picker-actions">
+                    <DxButton Text="@Label("Download", "Download to this browser")" data-taco-download="" />
+                    <DxButton Text="@Label("CancelDownload", "Cancel download")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-cancel-download="" disabled="disabled" />
+                    @if (!StorageOnly)
+                    {
+                        <DxButton Text="@Label("CatalogLoad", "Load selected model")" RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-load-catalog="" />
+                    }
+                    <DxButton Text="@Label("CatalogRemove", "Remove selected download")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-remove-catalog="" />
+                </div>
+            </div>
+            @if (StorageOnly)
+            {
+                <p class="model-picker-status" role="status" data-taco-model-status></p>
+            }
+        </Template>
+    </DxFormLayoutItem>
+</DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public bool StorageOnly { get; set; }
+
+    private static readonly BrowserHelperModel[] Models =
+        BrowserHelperModelCatalog.Models.Where(model => model.BrowserCandidate).ToArray();
+
+    private ElementReference pickerRoot;
+    private IJSObjectReference? module;
+    private string selectedFile = Models[0].FileName;
+    private BrowserHelperModel Selected => Models.FirstOrDefault(model => model.FileName == selectedFile) ?? Models[0];
+    private string Label(string key, string fallback) => Localization.Get($"Companion.Model.{key}", fallback: fallback);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!StorageOnly || !firstRender)
+            return;
+
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", FileVersions.AddFileVersionToPath("", "/taco-model/helper.mjs"));
+            await module.InvokeVoidAsync("attachStorageCatalog", pickerRoot);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException exception)
+        {
+            Logger.LogWarning(exception, "Could not initialize the browser model catalog.");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null)
+            return;
+
+        try
+        {
+            await module.InvokeVoidAsync("detachStorageCatalog", pickerRoot);
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}
