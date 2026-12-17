@@ -1590,6 +1590,7 @@ public sealed partial class LocalAiRuntimeService(
     try
     {
             if (!operation.Equals("hf_snapshot_download", StringComparison.Ordinal)
+                && !operation.Equals("hf_weight_file", StringComparison.Ordinal)
                 && !operation.Equals("model_load_probe", StringComparison.Ordinal)
                 && !operation.Equals("web_extract", StringComparison.Ordinal)
                 && !operation.Equals("openai_whisper_download", StringComparison.Ordinal))

@@ -10,6 +10,32 @@ using Microsoft.JSInterop;
 
 internal static class CompanionFixture
 {
+    private static async Task CheckWeightsAsync(ILocalAiRuntimeService runtime)
+    {
+        var fixture = "GGUFsynthetic-file-header"u8.ToArray();
+        const string name = "fixture.gguf";
+        var request = new WeightFileTransfer("fixture/repo", name, "main", new string('a', 64));
+        async Task Reject(Func<Task> action)
+        {
+            try { await action(); }
+            catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException) { return; }
+            throw new InvalidDataException("A forbidden weight transfer succeeded.");
+        }
+        await Reject(() => runtime.UploadWeightAsync(request, false, default));
+        await Reject(() => runtime.DownloadWeightAsync(request, false, default));
+        await Reject(() => runtime.InspectWeightAsync("../fixture.gguf", default));
+        await Reject(() => runtime.ImportWeightAsync(name, new MemoryStream(fixture), fixture.Length, false, default));
+        await Reject(() => runtime.ImportWeightAsync(name, new MemoryStream(fixture), fixture.Length - 1, true, default));
+        await Reject(() => runtime.ImportWeightAsync(name, new MemoryStream(new byte[24]), 24, true, default));
+        var imported = await runtime.ImportWeightAsync(name, new MemoryStream(fixture), fixture.Length, true, default);
+        await Reject(() => runtime.ImportWeightAsync(name, new MemoryStream(fixture), fixture.Length, true, default));
+        if (imported != await runtime.InspectWeightAsync(name, default) ||
+            imported.Sha256 != Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(fixture)) ||
+            !runtime.GetWeightLibrary().Files.Contains(name))
+            throw new InvalidDataException("The standalone GGUF file changed.");
+        Console.WriteLine("Passed weight library checks for consent, containment, length, format, digest and no overwrite.");
+    }
+
     private static void CheckLocalAdvisers(LocalAdvisorPreset adviser)
     {
         var local = new MultiModelCouncilModelCandidate("smol", "llama.cpp", "http://127.0.0.1:8080/v1",
@@ -42,6 +68,7 @@ internal static class CompanionFixture
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
         CheckLocalAdvisers(services.GetRequiredService<LocalAdvisorPreset>());
+        await CheckWeightsAsync(services.GetRequiredService<ILocalAiRuntimeService>());
         if (services.GetRequiredService<ICompanionNotifier>() is not CompanionNotifier)
             throw new InvalidDataException("Missing companion event service.");
         var companion = services.GetRequiredService<ICompanionService>();

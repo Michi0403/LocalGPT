@@ -2,6 +2,20 @@
 
 Use **Install → Learning exchange** to review individual adapters and training examples offline. The library stores each version independently. Importing never changes ordinary model requests, Council decisions or training jobs.
 
+## Browser and host weights
+
+Open **Install → Model catalogs**. The browser helper offers the pinned Hugging Face model and a LocalGPT mirror. Both downloads use the same SHA-256. A failed verification preserves the last verified copy. Use **Save GGUF to disk** to export a browser download. **Stop and unload** releases worker memory. Removing a stored copy leaves exported files alone.
+
+Under **Local GGUF and training weights**, import a file to the displayed host folder or place a larger file directly there and refresh. To download one file, choose a catalog entry or supply the repository, exact top-level file name, 40-character source revision and expected SHA-256. Review and approve the transfer. Host transfers use the managed Python environment with `huggingface_hub`. This works without loading the file into a browser or adding it to Ollama.
+
+For uploads, prepare a model card and check the base license, provenance and evaluation notes. Create an empty or private model repository on Hugging Face and configure the token environment variable in LocalGPT. Choose your local file and enter the destination repository. **Review upload of local file** shows the file name, checksum, repository and branch. Approval applies to that snapshot only. Upload creates one file on the destination's main branch and refuses to replace an existing file. Check the repository before retrying an interrupted upload. A standalone safetensors file may also require adapter configuration and a compatible base model. Use **Learning exchange** for versioned adapter packages.
+
+## Small models in Council
+
+For a browser-only second opinion, open **Chat → Running session tools → Ask browser advisers**. Choose saved or local models and supply a short note. Models run in sequence without MCP or native tools. Review the suggestions, append checked ones to the contribution draft and use the normal human participation controls to share. A failed adviser can be skipped without stopping the Council.
+
+For a scheduled team member, serve a GGUF with a local OpenAI-compatible provider such as llama.cpp. Test the connection on Install, then open a custom workflow under **Council Teams → Roles → Add a local GGUF adviser**. Add one role per model and review the draft before saving. The preset requests one suggestion using the user prompt, disables tools and MCP, and leaves the final answer to the existing writer.
+
 ## Find training online
 
 In a model card, open **Properties → Training downloads** and choose **Check online for training**. LocalGPT fetches the selected catalog on demand. It filters model names, revisions, scenarios, versions, formats and hardware locally. The source sees your network address and requested path. Loading an individual file also reveals which pack you chose. Opening a model card alone makes no catalog request.

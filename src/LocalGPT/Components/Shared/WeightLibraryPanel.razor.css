@@ -1,0 +1,5 @@
+.weight-library { overflow-wrap: anywhere; }
+.weight-library legend { font-size: 1.05rem; font-weight: 600; margin-block: .7rem; }
+.weight-library .weight-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .75rem; align-items: end; margin-block: .75rem; }
+.weight-library label { display: block; min-width: 0; }
+.weight-library [role=status] { margin-block: .65rem; }

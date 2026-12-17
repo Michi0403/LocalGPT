@@ -1,0 +1,185 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Learning
+@using LocalGPT.BusinessObjects
+@implements IDisposable
+@inject ILocalAiRuntimeService Runtime
+@inject ILogger<WeightLibraryPanel> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="weight-library" data-weight-library>
+    <p>These files stay in the LocalGPT model folder, separate from browser storage and Ollama.
+        Import an existing GGUF or safetensors file, or download one file from a pinned Hugging Face revision.
+        Transfers use the managed Python environment and its configured Hugging Face credentials.</p>
+    <p>Model folder <code>@library.Folder</code></p>
+    @if (pending is null)
+    {
+        <fieldset disabled="@busy">
+            <legend>Import from disk</legend>
+            <DxCheckBox @bind-Checked="allowImport">Copy the selected file to this LocalGPT host</DxCheckBox>
+            @if (allowImport)
+            {
+                <DxFileInput FilesUploading="ImportAsync" UploadMode="UploadMode.OnButtonClick" MaxFileCount="1"
+                             MaxFileSize="@maxBytes" AllowedFileExtensions="@extensions" />
+            }
+            <small>Import limit @(maxBytes / 1048576) MiB. For larger files, place the weights directly in the model folder and refresh.</small>
+            <div class="weight-fields">
+                <label>Local files
+                    <DxComboBox Data="@library.Files" @bind-Value="localFile" NullText="Choose a local file" />
+                </label>
+                <div>
+                    <DxButton Text="Refresh files" Click="Refresh" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Text="Verify file" Click="InspectAsync" Enabled="@(!string.IsNullOrEmpty(localFile))" />
+                </div>
+            </div>
+        </fieldset>
+        <fieldset disabled="@busy">
+            <legend>Hugging Face</legend>
+            <label>Fill download details from catalog
+                <DxComboBox Data="@BrowserHelperModelCatalog.Models" TextFieldName="Label" ValueFieldName="FileName"
+                            Value="@catalogFile" ValueChanged="@((string value) => SelectCatalog(value))" />
+            </label>
+            <div class="weight-fields">
+                <label>Repository <DxTextBox @bind-Text="repository" NullText="owner/repository" MaxLength="160" /></label>
+                <label>Download file <DxTextBox @bind-Text="remoteFile" NullText="model.gguf or adapter_model.safetensors" MaxLength="160" /></label>
+                <label>Source revision <DxTextBox @bind-Text="revision" NullText="40-character commit" MaxLength="40" /></label>
+                <label>Expected SHA-256 <DxTextBox @bind-Text="digest" MaxLength="64" /></label>
+            </div>
+            <DxButton Text="Review download" Click="@(() => ReviewAsync(false))" />
+            <DxButton Text="Review upload of local file" Click="@(() => ReviewAsync(true))" Enabled="@(!string.IsNullOrEmpty(localFile))" />
+        </fieldset>
+    }
+    else
+    {
+        <p><strong>@(upload ? "Upload to" : "Download from") @pending.Repository</strong> · @pending.Revision</p>
+        <p>@pending.FileName · SHA-256 <code>@pending.Sha256</code></p>
+        @if (upload)
+        {
+            <p>This creates a commit in the existing repository. Its visibility applies immediately.
+                Uploads never replace an existing file. Check the license and prepare a model card below.</p>
+        }
+        <DxCheckBox @bind-Checked="confirmed" Enabled="@(!busy)">@(upload
+            ? "I have permission to publish this exact file to the displayed repository."
+            : "I approve downloading this exact file to the local model folder.")</DxCheckBox>
+        <DxButton Text="@(upload ? "Upload to Hugging Face" : "Download verified weights")" Click="TransferAsync" Enabled="@(confirmed && !busy)" />
+        <DxButton Text="Back" Click="Reset" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Text" />
+    }
+    @if (busy)
+    {
+        <DxButton Text="Cancel transfer" Click="@(() => operation?.Cancel())" />
+    }
+    <p role="status">@status</p>
+</div>
+
+@code {
+    private readonly List<string> extensions = [".gguf", ".safetensors"];
+    private WeightLibrary library = new("", []);
+    private WeightFileTransfer? pending;
+    private string catalogFile = "", localFile = "", repository = "", remoteFile = "", revision = "", digest = "", status = "";
+    private bool upload, confirmed, allowImport;
+    private int maxBytes;
+    private CancellationTokenSource? operation;
+    private bool busy => operation is not null;
+
+    protected override Task OnInitializedAsync() => RunAsync(async token =>
+    {
+        var options = await Runtime.GetRuntimeConfigurationAsync(token);
+        maxBytes = (int)Math.Clamp(options.MaximumInputMegabytes * 1048576L, 0, int.MaxValue);
+        Refresh();
+    });
+
+    private void Refresh()
+    {
+        try
+        {
+            library = Runtime.GetWeightLibrary();
+            if (!library.Files.Contains(localFile)) localFile = "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            library = new("", []);
+            localFile = "";
+            status = "Check access to the configured model folder.";
+        }
+    }
+
+    private void SelectCatalog(string value)
+    {
+        if (BrowserHelperModelCatalog.Models.FirstOrDefault(m => m.FileName == value) is not { } entry) return;
+        (catalogFile, repository, remoteFile, revision, digest) =
+            (entry.FileName, entry.Repository, entry.FileName, entry.Revision, entry.Sha256);
+    }
+
+    private Task ImportAsync(FilesUploadingEventArgs args) => RunAsync(async token =>
+    {
+        if (!allowImport || args.Files.FirstOrDefault() is not { } file) return;
+        await using var stream = file.OpenReadStream(maxBytes);
+        var imported = await Runtime.ImportWeightAsync(file.Name, stream, checked((long)file.Size), allowImport, token);
+        localFile = imported.Name;
+        allowImport = false;
+        Refresh();
+        status = $"Imported {imported.Name} · SHA-256 {imported.Sha256}";
+    });
+
+    private Task InspectAsync() => RunAsync(async token =>
+    {
+        var file = await Runtime.InspectWeightAsync(localFile, token);
+        status = $"{file.Name} · {file.Bytes:N0} bytes · SHA-256 {file.Sha256}";
+    });
+
+    private Task ReviewAsync(bool publishing) => RunAsync(async token =>
+    {
+        var repo = repository.Trim();
+        if (string.IsNullOrWhiteSpace(repo)) { status = "Enter the Hugging Face repository first."; return; }
+        confirmed = false;
+        upload = publishing;
+        if (publishing)
+        {
+            var file = await Runtime.InspectWeightAsync(localFile, token);
+            pending = new(repo, file.Name, "main", file.Sha256);
+        }
+        else pending = new(repo, remoteFile.Trim(), revision.Trim(), digest.Trim());
+        status = "";
+    });
+
+    private Task TransferAsync() => RunAsync(async token =>
+    {
+        if (pending is not { } transfer || !confirmed) return;
+        if (upload)
+        {
+            var commit = await Runtime.UploadWeightAsync(transfer, confirmed, token);
+            status = $"Uploaded {transfer.FileName} · commit {commit}";
+        }
+        else
+        {
+            var file = await Runtime.DownloadWeightAsync(transfer, confirmed, token);
+            localFile = file.Name;
+            Refresh();
+            status = $"Verified {file.Name} · SHA-256 {file.Sha256}";
+        }
+        Reset();
+    });
+
+    private async Task RunAsync(Func<CancellationToken, Task> work)
+    {
+        if (busy) return;
+        using var owner = operation = new CancellationTokenSource();
+        status = "Working…";
+        try { await work(owner.Token); }
+        catch (OperationCanceledException) { status = "Stopped. Check the repository before retrying an upload."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Weight operation failed ({FailureType}).", ex.GetType().Name);
+            status = "Operation incomplete. Check the file, checksum, repository access and managed Python setup. Existing files are preserved.";
+        }
+        finally
+        {
+            operation = null;
+            confirmed = false;
+            if (status == "Working…") status = "";
+        }
+    }
+
+    private void Reset() { pending = null; confirmed = false; }
+    public void Dispose() => operation?.Cancel();
+}

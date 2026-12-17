@@ -132,6 +132,13 @@ public interface ILocalAiRuntimeService
     /// </summary>
     /// <returns>The collection produced by the operation.</returns>
     IReadOnlyList<LocalAiModelInstallation> GetInstalledModels();
+
+    /// <summary>Lists the standalone GGUF and safetensors files in the managed model folder.</summary>
+    WeightLibrary GetWeightLibrary();
+    Task<WeightFileInfo> InspectWeightAsync(string file, CancellationToken cancellationToken);
+    Task<WeightFileInfo> ImportWeightAsync(string file, Stream data, long bytes, bool userConfirmed, CancellationToken cancellationToken);
+    Task<WeightFileInfo> DownloadWeightAsync(WeightFileTransfer request, bool userConfirmed, CancellationToken cancellationToken);
+    Task<string> UploadWeightAsync(WeightFileTransfer request, bool userConfirmed, CancellationToken cancellationToken);
     /// <summary>
     /// Performs install model as part of the local AI runtime service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
