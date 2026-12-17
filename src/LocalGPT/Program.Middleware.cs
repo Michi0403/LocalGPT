@@ -92,6 +92,12 @@ namespace LocalGPT
                         context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
                         context.Response.Headers["Cross-Origin-Embedder-Policy"] = "require-corp";
                     }
+                    // The Taco module worker must match the embedding policy of the WASIX pages.
+                    if (context.Request.Path.StartsWithSegments("/taco-model"))
+                    {
+                        context.Response.Headers["Cross-Origin-Embedder-Policy"] = "require-corp";
+                        context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+                    }
                     if (context.Request.Path.StartsWithSegments("/browser-compiler"))
                     {
                         var headers = context.Response.Headers;
