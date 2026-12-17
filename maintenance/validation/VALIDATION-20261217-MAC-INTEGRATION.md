@@ -10,6 +10,12 @@ All 14 scheduler check groups passed. The next hourly benchmark and its folder f
 
 The workspace check passed in a fresh temporary directory outside the checkout. It covered the old default file-planning instruction, preservation of edited instructions, repeated initialization, and compilation of positive and negative fixtures.
 
+## Standalone help and Council guidance
+
+The SQLite test from Windows commit `cf8f6c79` reproduced an unrelated Council receiving a standalone help reply on the previous Mac build. The independent help fix in `36cd8f25` kept that reply available to the original task. Two simulated Councils received only their own replies and the first also received shared feedback once. The Release check build passed with zero warnings and errors. The 70 native context checks, interrupted LearnBase delivery, default benchmark, neural and scheduler checks passed.
+
+An isolated Blazor fixture rendered the compiled request card with DevExpress in headless Edge at 1,320 and 390 pixels. The Chat and inbox layouts both kept the original prompt hidden until requested. Encoded markup appeared as plain text. Hiding the prompt and switching requests cleared it. Standalone guidance showed **Reply to this task**, an unavailable run showed a fallback, and an approval retained the exact-operation notice. Both layouts fit at both widths. These checks used synthetic prompts and submitted no decisions.
+
 ## Local model files
 
 The Install dropdown showed 15 browser candidates and 11 desktop variants. The latter can be stored and exported. They still require a desktop runtime for inference. A simulated stream over the browser inference limit exercised storage, cancellation, integrity checks and rollback. This was not a multi-gigabyte download.
