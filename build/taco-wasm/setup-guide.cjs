@@ -66,7 +66,7 @@ module.exports = async function setupGuide(page, fixture) {
         };
     });
     const model = page.locator('#peanut [data-taco-model]');
-    await model.locator('summary').click();
+    await model.locator(':scope > summary').click();
     await model.locator('[data-taco-weights]').setInputFiles(fixture);
     await model.locator('[data-taco-load]').click();
     await model.locator('[data-taco-ask]').click({ timeout: 90000 });
