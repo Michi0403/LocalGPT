@@ -1,3 +1,4 @@
+using LocalGPT.BusinessObjects;
 using LocalGPT.Learning;
 using Microsoft.AspNetCore.Components;
 
@@ -159,7 +160,7 @@ public partial class TacoSetupGuide
             {
                 try
                 {
-                    if (!OperatingSystem.IsWindows() && disk.Name != "/" &&
+                    if (PlatformRuntime.ToolchainPlatform != ToolchainPlatformKind.Windows && disk.Name != "/" &&
                         !new[] { "/Volumes/", "/media/", "/mnt/", "/run/media/" }.Any(root => CouncilText.StartsWithText(disk.Name, root, StringComparison.Ordinal))) continue;
                     var type = disk.DriveType;
                     if (type is not (DriveType.Fixed or DriveType.Removable) || !disk.IsReady) continue;
