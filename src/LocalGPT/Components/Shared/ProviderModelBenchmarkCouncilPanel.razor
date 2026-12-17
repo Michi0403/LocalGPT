@@ -34,6 +34,7 @@
 
     <details data-companion="chat-nuts">
         <summary>NUTS role assessment</summary>
+        <BenchmarkPracticePanel OpenScenario="OpenPractice" Disabled="@isBusy" />
         <DxCheckBox @bind-Checked="runNutsScenario" Enabled="@(!isBusy)">
             Run this scenario on selected benchmark-capable models
         </DxCheckBox>

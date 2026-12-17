@@ -366,3 +366,5 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
 .tutorial-grid .creator-observation{border-color:var(--gold)}
 .creator-observation .kicker{color:var(--gold)}
 @media(max-width:570px){.training-tutorial .chapters{grid-template-columns:minmax(0,1fr)}}
+.practice-path summary{cursor:pointer;color:var(--mint);font-weight:650}
+.practice-path li{margin:.65rem 0}

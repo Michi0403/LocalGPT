@@ -1,0 +1,10 @@
+.practice { margin-block:.8rem; overflow-wrap:anywhere; }
+.practice summary { font-weight:650; cursor:pointer; }
+.examples { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:1rem; }
+.examples > div { padding:1rem; border:1px solid color-mix(in srgb,currentColor 18%,transparent); background:color-mix(in srgb,var(--bs-primary,#6787dd) 5%,transparent); border-radius:.9rem; min-width:0; }
+.practice h4 { font-size:1.04rem; margin-block:.45rem; }
+.examples label { display:block; max-width:12rem; margin-bottom:.65rem; }
+.examples dl { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.3rem; padding:.7rem; margin-block:.6rem; font-variant-numeric:tabular-nums; }
+.examples dd { margin:0; }
+.practice code { white-space:normal; }
+.actions { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; margin-block:.85rem; }

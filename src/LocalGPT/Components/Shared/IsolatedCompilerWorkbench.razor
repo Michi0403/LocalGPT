@@ -29,6 +29,8 @@
             <p class="memory-status">Choose an available runtime, paste your code, and select Run inside sandbox. The small virtual machine receives your snippet and runs it without network or project-folder access. You can leave this page and return for the result.</p>
             @{
                 var readiness = SandboxRuns.RuntimeReadiness;
+                var selected = SandboxRuns.Languages.FirstOrDefault(item => item.Key == selectedSandboxLanguage);
+                var canRun = selected != null && readiness.Any(item => item.Runtime == selected.Runtime && item.Provisioned);
                 var blocker = readiness.FirstOrDefault(runtime => !runtime.Provisioned)?.Explanation;
             }
             @if (blocker is not null)
@@ -106,7 +108,11 @@
                 </label>
             }
             <div class="session-sandbox-buttons">
-                <DxButton data-companion="chat-run-code" Text="Run inside sandbox" RenderStyle="ButtonRenderStyle.Primary" Click="StartSandboxExecutionAsync" />
+                @if (BenchmarkMode && !canRun)
+                {
+                    <p class="memory-status" role="status">This runtime is unavailable. Choose an available runtime or use NUTS → Guided practice for local checks without a virtual machine.</p>
+                }
+                <DxButton data-companion="chat-run-code" Enabled="@(!BenchmarkMode || canRun)" Text="Run inside sandbox" RenderStyle="ButtonRenderStyle.Primary" Click="StartSandboxExecutionAsync" />
                 <DxButton data-companion="chat-refresh-code" Text="Refresh sandboxes" Click="RefreshSandboxExecutionAsync" />
             </div>
             @if (!string.IsNullOrWhiteSpace(sandboxFeedback))
@@ -189,7 +195,7 @@
                                 </details>
                             }
                             <DxButton Text="Run revised source against saved check"
-                                      Enabled="@(!string.IsNullOrWhiteSpace(sandboxSource))"
+                                      Enabled="@((!BenchmarkMode || canRun) && !string.IsNullOrWhiteSpace(sandboxSource))"
                                       Click="@(() => SubmitSandboxSourceAsync(sandbox.RunId))" />
                         }
                         else

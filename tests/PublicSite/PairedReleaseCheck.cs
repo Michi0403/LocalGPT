@@ -116,7 +116,7 @@ internal sealed class PairedReleaseCheck
                 var expected = original.ToList();
                 if (hasTrainingStudio)
                 {
-                    foreach (var (film, count) in new[] { ("from-passage-to-project", 11), ("training-studio", 10) })
+                    foreach (var (film, count) in new[] { ("from-passage-to-project", 11), ("training-studio", 13) })
                     {
                         if (!gallery.Contains($"poster=\"/clips/{film}.jpg\"") ||
                             !(await Read($"/clips/{film}.jpg", "image/jpeg")).SequenceEqual(

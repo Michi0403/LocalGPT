@@ -443,6 +443,14 @@ Training progress can show a different value because the last validation may pre
 
 Open **Install → Training studio** or follow the shortcut from Chat. Start with one question and a way to check the answer independently. Use a disposable project for actions that change files.
 
+### Try the examples without installing a model
+
+Open **NUTS role assessment → Guided practice**. Select **Check EF Core in memory**. The first and last query each return 1, and the middle query returns 1 and 2. Neither tenant 2 row may appear. This uses a fresh in-memory SQLite database. In the stock example, enter 10, choose **Check a copy with ACORN** and confirm 11 in the verified copy. Enter 11 and check again to see zero changes. **Save practice results** downloads those two checks. It contains no prompts, user data or model scores.
+
+For an optional live exercise, select a benchmark model and choose **Open EF Core comparison**. Review the two prompts, team and answer keys. Select **Benchmark selected models directly** using one profile. The second case adds a short reference. Both are practice cases. The earlier video used two direct free-text attempts. This exercise asks for structured answers that NUTS can score and can have different results.
+
+### Compare and review
+
 1. In **NUTS · Benchmark**, select **Find benchmark models**, choose the provider and model, and expand **NUTS role assessment**. Review the scenario and budgets before running. Keep the run ID, original plan digest and scenario together.
 2. Open **ACORN workbook exercises and NUTS result checks**. Load the original stock exercise or revision 2 for the corresponding run. **Check saved answers** reads local evidence without calling a model. The optional SHA-256 pins the original plan. A correction on a copy leaves the score and original workbook intact. Save the recovery index and review missing cases separately from uncertain deliveries.
 3. In **ACORN & ZERG · Verify**, load a mismatch. Review the code and expected output before running in isolation. Compare the receipt with the contract. Inspect a proposed revision before testing again. A suggestion alone earns no credit.

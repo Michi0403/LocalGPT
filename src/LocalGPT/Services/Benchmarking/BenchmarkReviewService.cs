@@ -28,6 +28,50 @@ internal sealed class BenchmarkReviewService(
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
+    internal NutsBenchmarkScenario FilterComparison()
+    {
+        const string question = "An EF Core 10 query uses the named filters Tenant and SoftDelete. Include deleted notes for the current tenant only, for one query. " +
+            "Reply as JSON with three string fields: method (the LINQ method name only), disable (the filter name), keep (the remaining filter name).";
+        const string passage = "EF Core 10 supports named query filters. A query can pass a list of filter names to IgnoreQueryFilters to disable only the listed filters. ";
+        NutsBenchmarkCase Case(string name, string context) => new()
+        {
+            Name = name, TeamKey = "program-compiler-team", Role = "Program architect", Family = "ef10-filter-practice",
+            Prompt = context + question,
+            Expected = new()
+            {
+                ["method"] = JsonSerializer.SerializeToElement("IgnoreQueryFilters"),
+                ["disable"] = JsonSerializer.SerializeToElement("SoftDelete"),
+                ["keep"] = JsonSerializer.SerializeToElement("Tenant")
+            }
+        };
+        var scenario = new NutsBenchmarkScenario
+        {
+            ScenarioId = new Guid("8ecee908-b5e2-48a4-9485-7d82c609ade7"), Revision = 1,
+            Name = "EF Core 10 · named filters with and without a reference",
+            Cases = [Case("Question alone", ""), Case("With a short reference", passage)]
+        };
+        assessment.ValidateDefinition(scenario);
+        return scenario;
+    }
+
+    internal sealed record PracticeBalance(int Submitted, long Reviewed, int Changed);
+
+    internal PracticeBalance CheckBalance(int proposed)
+    {
+        var ledger = new BenchmarkResources().Ledger();
+        var proposal = JsonSerializer.SerializeToElement(new
+        {
+            sheetName = "Seed inventory",
+            rows = new object[] { new[] { "Variety", "Available" }, new object[] { "Aster", proposed },
+                new object[] { "Poppy", 14 }, new object[] { "Total", new { sum = "B2:B3" } } }
+        });
+        var result = new StockBalanceReplay(ledger, policy).Record(1, 0, proposal);
+        if (!result.Matched || result.Refused)
+            throw new InvalidDataException("The independent reference did not verify this proposal.");
+        var item = ledger.Cases[0].Items[0];
+        return new(proposed, (long)item.Opening + item.Received - item.Issued, result.Cells);
+    }
+
     internal NutsBenchmarkScenario Workbook(int revision) => assessment.Parse(
         new BenchmarkResources().Text(revision switch
         {

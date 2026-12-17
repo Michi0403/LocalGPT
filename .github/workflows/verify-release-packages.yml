@@ -10,6 +10,7 @@ name: Verify LocalGPT release packages
       - "build/**"
       - "src/**"
       - "tests/LearningExchange/**"
+      - "tests/DocsFilterCase/**"
       - "Directory.Build.*"
       - "docs/**"
 
@@ -121,6 +122,8 @@ jobs:
           path: ${{ runner.temp }}/localgpt-docs
       - name: Verify learning package locks and example versions
         run: dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
+      - name: Check the Training studio EF Core exercise with bundled SQLite
+        run: dotnet run --project tests/DocsFilterCase/DocsFilterCase.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Run the maintained Windows release build and check its bundle
         shell: powershell
         env:
@@ -164,6 +167,8 @@ jobs:
           path: ${{ runner.temp }}/localgpt-docs
       - name: Verify learning package locks and example versions
         run: dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
+      - name: Check the Training studio EF Core exercise with bundled SQLite
+        run: dotnet run --project tests/DocsFilterCase/DocsFilterCase.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Run the maintained Apple Silicon package build
         shell: pwsh
         env:

@@ -169,11 +169,12 @@ try
                 "Missing the 8.8.3 walkthrough or Install examples.");
             Require(lesson.Contains("LocalGPT 8.8.2") && !lesson.Contains("8.7.7 preview") &&
                 lesson.Contains("Qwen3 0.6B") && lesson.Contains("unsure") &&
-                lesson.Contains("IgnoreQueryFilters([\"SoftDelete\"])") && lesson.Contains("tests/DocsFilterCase") &&
+                lesson.Contains("IgnoreQueryFilters([\"SoftDelete\"])") && lesson.Contains("EfCoreFilterExercise.cs") &&
+                lesson.Contains("Check EF Core in memory") && lesson.Contains("Open EF Core comparison") &&
                 lesson.Split("data-start=\"").Skip(1).Select(part => part.Split('"')[0])
                     .SequenceEqual(new[] { "0", "8", "20", "36", "48", "64", "72", "84" }
                         .Concat(Enumerable.Range(0, 11).Select(i => (i * 10).ToString()))
-                        .Concat(Enumerable.Range(0, 10).Select(i => (i * 10).ToString()))),
+                        .Concat(Enumerable.Range(0, 13).Select(i => (i * 10).ToString()))),
                 "The walkthrough must connect source review, the two model attempts and the independent EF check.");
             Require(lesson.Contains("id=\"training-studio\"") && lesson.Contains("43 of 320") &&
                 lesson.Contains("Creator’s report") && lesson.Contains("Michael Fleischer") && lesson.Contains("40×") &&

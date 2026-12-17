@@ -5,6 +5,16 @@
     <span class="kicker">Practice with a checkable result</span>
     <h2 id="training-heading">What changed after the model saw the docs?</h2>
     <p>Start with one question. Does the model know the API? Can it call the right tool? Does the resulting project pass the test? Each answer needs its own evidence.</p>
+    <details class="surface practice-path">
+        <summary>Try it in LocalGPT · No terminal, model or GPU required for the first two checks</summary>
+        <ol>
+            <li>In the source preview after 8.9.1, open <strong>Install → Training studio → NUTS role assessment → Guided practice</strong>.</li>
+            <li>Choose <strong>Check EF Core in memory</strong>. The three results should be 1, then 1 and 2, then 1. Rows 3 and 4 belong to the other tenant.</li>
+            <li>Choose <strong>Check a copy with ACORN</strong> with 10 in cell B2. Compare the corrected 11. Enter 11 and repeat to see zero corrections. Save the practice results as JSON.</li>
+            <li>For a live comparison, find and select a benchmark model. Choose <strong>Open EF Core comparison</strong>. Read both cases before choosing <strong>Benchmark selected models directly</strong>. The second prompt includes a reference. Use the same settings for each.</li>
+        </ol>
+        <p>These are portable exercises with fresh local results. The historical 320-case review below needs its original saved evidence. Isolated code execution also needs an available runtime.</p>
+    </details>
     @foreach (var film in films)
     {
         var player = film.Id + "-film";
@@ -124,10 +134,13 @@
         new("training-studio", "What improved, and what still needs training?", "Training studio · Source preview",
             "Recheck the original score, examine a correction on a copy and decide whether to change the source, role or model. The studio screens preview work after 8.9.1.",
             [
-                new("Start with one skill", "Source preview", "Open Install → Training studio. Find benchmark models and choose a provider route for a baseline.", "Keep the task and settings fixed. Score the answer and any real action separately."),
-                new("Review a saved NUTS run", "Recorded result", "In NUTS role assessment, open the workbook review. Enter the saved run ID and check the plan digest.", "This review read 320 final cases without new calls. Only 43 had the requested cells right as submitted."),
+                new("Start with one skill", "Source preview", "Open Install → Training studio. Expand NUTS role assessment, then Guided practice.", "Start offline. The first two checks need no terminal, model, GPU or virtual machine."),
+                new("Run the tenant check", "Guided practice", "Select Check EF Core in memory. Look for note 1, then 1 and 2, then just 1 again.", "LocalGPT creates a temporary database. The test fails if notes 3 or 4 from the other tenant appear."),
+                new("Correct a copy, then try again", "Guided practice", "Aster starts at 15 and ships 4. Submit 10 for B2. Choose Check a copy with ACORN. The verified copy shows 11.", "Try 11. The correction count falls to zero. Save practice results to keep both offline checks as JSON."),
+                new("Give a model both questions", "Optional live run", "Use Find benchmark models and select a route. Choose Open EF Core comparison to inspect the two cases.", "Keep one profile. Review the keys and choose Benchmark selected models directly. The second case adds a short reference."),
+                new("Review a saved NUTS run", "Recorded result", "For an existing run, load the matching scenario. Enter its ID and original plan digest. Select Check saved answers.", "This review read 320 final cases without new calls. Only 43 had the requested cells right as submitted."),
                 new("What did ACORN fix?", "Replay on copies", "ACORN could review 65 proposals. Of these, 43 already matched. Recalculating balances fixed 15 more. It declined seven.", "That makes 58 matches on copies. The original score stays 43 of 320. No weights changed."),
-                new("Test an actual result", "ACORN & ZERG", "Load a mismatch. The source prints 11 + 3. The test expects 15. Run the isolated workflow and compare the two.", "ZERG records the attempt. Inspect one proposed revision after a mismatch. A proposal still needs a rerun."),
+                new("Test an actual result", "ACORN & ZERG", "Under ACORN & ZERG, load a mismatch. The source prints 11 + 3. The test expects 15. Select an available runtime to run it.", "ZERG records actual attempts. Review a proposed revision before rerunning. If no runtime is ready, use Guided practice."),
                 new("Make success harder", "Next experiment", "NUTS raises the difficulty after four distinct models pass the same task on their first try. Review the new task before running it.", "For the EF case, vary tenants and filter names. Keep the new family separate from examples used to teach."),
                 new("Check the route first", "Gemma 3", "Choose Which model? Compare one short passage with the same passage surrounded by unrelated material.", "Check the actual context window. If the fact was cut off, fix retrieval before training a different answer format."),
                 new("Identify the exact checkpoint", "DeepSeek R1", "An 8B label alone can hide a different base. Check the revision and the budget left after reasoning.", "Try the excerpt with the question. If only the call fails, test a dedicated tool writer before training it."),
