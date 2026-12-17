@@ -40,6 +40,13 @@ public partial class HumanCollaborationRequestCard
     private Guid editorRequestId;
     /// <summary>The database decision version represented by this form.</summary>
     private int editorDecisionVersion;
+    /// <summary>Original prompt revealed only on demand for the run associated with this card.</summary>
+    private string? originalRequest;
+    /// <summary>State of the associated Council when the reviewer opened the original request.</summary>
+    private string originStatus = string.Empty;
+    /// <summary>True when the help task owns the reply independently of any Council.</summary>
+    private bool IsStandaloneHelp => Request.CouncilRunId is null &&
+        Request.OperationKey == HumanCollaborationRequest.HelpEscalationOperation && !IsApproval;
     /// <summary>True for a security-sensitive approval instead of a nonapproval response.</summary>
     /// <value>The is approval value exposed by <see cref="HumanCollaborationRequestCard"/>.</value>
     private bool IsApproval => string.Equals(Request.RequestKind, Vocabulary.Get().HumanRequestApproval, StringComparison.Ordinal);
@@ -80,6 +87,8 @@ public partial class HumanCollaborationRequestCard
                 return;
             editorRequestId = Request.Id;
             editorDecisionVersion = Request.DecisionVersion;
+            originalRequest = null;
+            originStatus = string.Empty;
             response = Request.PrefillText;
             reason = Request.DecisionReason;
             reuseScope = Request.ApprovalReuseScope;
@@ -90,6 +99,33 @@ public partial class HumanCollaborationRequestCard
         {
             Logger.LogError(ex, "Failed to initialize the shared human review card for request {RequestId}.", Request.Id);
             throw;
+        }
+    }
+
+    /// <summary>Shows the same retained request as the Council spooler without reopening or changing the run.</summary>
+    private void ToggleOriginalRequest()
+    {
+        try
+        {
+            originStatus = string.Empty;
+            if (originalRequest is not null || Request.CouncilRunId is not Guid runId)
+            {
+                originalRequest = null;
+                return;
+            }
+            var run = Spooler.GetSnapshot(runId);
+            if (run is null || run.RunId != runId || string.IsNullOrWhiteSpace(run.Prompt))
+            {
+                originalRequest = "The original request is unavailable. Check the run ID before deciding.";
+                return;
+            }
+            originStatus = $"{run.CouncilTeamKey} · {run.Status} · Started {run.StartedAtUtc.ToLocalTime():g}";
+            originalRequest = CouncilText.DecodeHumanVisibleText(run.Prompt);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Could not display the Council request for card {RequestId} ({ErrorType}).", Request.Id, ex.GetType().Name);
+            originalRequest = "Unable to load the original request. Check the Council spooler before deciding.";
         }
     }
 

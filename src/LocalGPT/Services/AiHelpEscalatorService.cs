@@ -233,12 +233,18 @@ public sealed class AiHelpEscalatorService(
         try
         {
             var context = ambient.Current;
+            // Give the reviewer the attempted step, without copying the goal, raw errors or model output.
+            var failure = report.Error?.Code?.Trim();
+            var details = $"Reported step · {report.Action.Trim()}\nOutcome · {report.Status}";
+            if (!string.IsNullOrEmpty(failure))
+                details += $" ({failure[..Math.Min(failure.Length, 120)]})";
             var receipt = await human.AuthorizeOrEnqueueAsync(new HumanApprovalRequestSpec(
-                correlation, "ai.help.escalate", "AI help required", question, "Low", "AiHelpEscalatorService",
+                correlation, HumanCollaborationRequest.HelpEscalationOperation, "AI help required",
+                $"{details}\n\n{question}", "Low", "AiHelpEscalatorService",
                 context.ActorDisplayName, "Human collaborator", context.CouncilRunId,
                 Math.Max(0, context.CouncilRound), RequiredBeforeCompletion: false,
                 IsSensitive: false, RequestKind: vocabulary.Get().HumanRequestGuidance,
-                QuestionScope: "Member", GateMode: "NextPhase",
+                QuestionScope: "Member", GateMode: context.CouncilRunId.HasValue ? "NextPhase" : "None",
                 RequestedCouncilRound: Math.Max(0, context.CouncilRound), RequestedCouncilPhase: context.Phase),
                 directHumanConfirmation: false, cancellationToken).ConfigureAwait(false);
             if (receipt.RequestId is not Guid id)

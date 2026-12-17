@@ -2,6 +2,8 @@
 .human-unified-request header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .human-unified-request header span, .human-unified-note { color: var(--bs-secondary-color); font-size: .85rem; }
 .human-unified-request p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.human-request-origin { display: grid; justify-items: start; gap: .45rem; min-width: 0; }
+.human-request-prompt { width: 100%; max-height: min(32vh, 18rem); overflow: auto; padding: .65rem; background: var(--bs-tertiary-bg); border-inline-start: .2rem solid var(--bs-primary); }
 .human-unified-request dl {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));

@@ -48,6 +48,9 @@ public enum HumanApprovalReuseScope
 /// </summary>
 public sealed class HumanCollaborationRequest
 {
+    /// <summary>Without a Council run this reply belongs exclusively to its originating help task.</summary>
+    internal const string HelpEscalationOperation = "ai.help.escalate";
+
     /// <summary>Populated only on the untracked inbox snapshot, outside persisted decisions and wire contracts.</summary>
     [NotMapped]
     internal DeferredReviewState DeferredReview { get; set; }
