@@ -1,0 +1,4 @@
+.model-guide { max-width:76rem; padding:.75rem; }
+.guide-steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:1rem; }
+.guide-steps > div { padding:1rem; border-radius:.8rem; background:color-mix(in srgb,currentColor 6%,transparent); }
+.model-guide p, .model-guide li { margin-block:.8rem; line-height:1.55; }

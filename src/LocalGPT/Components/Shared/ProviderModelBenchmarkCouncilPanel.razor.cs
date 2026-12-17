@@ -21,7 +21,7 @@ public partial class ProviderModelBenchmarkCouncilPanel
         {
             scenarioEditor.OpenPractice(batch);
             runNutsScenario = true;
-            statusText = "Harder cases are ready for review in the editor.";
+            statusText = "The exercises are ready for review in the editor.";
         }
         catch (ArgumentException ex) { statusText = ex.Message; }
     }

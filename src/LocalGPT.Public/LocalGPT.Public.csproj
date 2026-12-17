@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="../Shared/Learning/TrainingCatalog.cs" Link="Learning/TrainingCatalog.cs" />
     <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="Learning/BrowserHelperModelCatalog.cs" />
+    <Compile Include="../Shared/Learning/TrainingModelGuidance.cs" Link="Learning/TrainingModelGuidance.cs" />
     <Content Include="../../public-results/council-results.json" Link="wwwroot/council-results.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Remove="Training/**" />
     <EmbeddedResource Include="Training/catalog.json" LogicalName="training/catalog.json" />

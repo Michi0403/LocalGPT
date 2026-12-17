@@ -1,0 +1,30 @@
+@inject ILogger<TrainingModelGuide> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div role="region" class="model-guide" data-companion="chat-learning">
+    <h3>Why was the new API missed?</h3>
+    <p>A provider serves a model. Its template, tools and context settings can change what reaches the model. A training backend also needs compatible weights and layers. An installed model and a passing chat test alone establish neither.</p>
+    <DxComboBox Data="@guide.Examples" @bind-Value="selection" TextFieldName="Model" />
+    @if (selection is { } item)
+    {
+        <p>@item.Observation</p>
+        <div class="guide-steps">
+            <div><h4>Try first</h4><p>@item.Experiment</p></div>
+            <div><h4>When to train</h4><p>@item.Adapter</p></div>
+        </div>
+        <p><a href="@item.Listing" target="_blank" rel="noopener noreferrer">Ollama listing ↗</a> · <a href="@item.Reference" target="_blank" rel="noopener noreferrer">Model documentation ↗</a></p>
+    }
+    <h4>Trace the first failed step</h4>
+    <ol>
+        <li>Check the actual provider, revision and retrieved passage. Correct an outdated source, missing route or truncated input first.</li>
+        <li>Try a shorter verified passage. Keep the question and generation settings fixed. A knowledge import leaves the weights unchanged.</li>
+        <li>Check the call schema and arguments. Regex can flag a repeated format problem. Only a permitted tool can write a file.</li>
+        <li>Read the file back and run its acceptance test. Review the failing example before teaching it. Retest on an unseen project.</li>
+    </ol>
+</div>
+@code {
+    private readonly LocalGPT.Learning.TrainingModelGuidance guide = new();
+    private LocalGPT.Learning.TrainingModelGuidance.Guide? selection;
+    protected override void OnInitialized() => selection = guide.Examples[0];
+}

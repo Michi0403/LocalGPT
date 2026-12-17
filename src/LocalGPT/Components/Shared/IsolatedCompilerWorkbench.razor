@@ -10,6 +10,8 @@
 
 <details data-companion="chat-sandbox" class="session-sandbox-panel" data-testid="session-sandbox-workspace" open>
     <summary>Try code in isolation · @TotalRunningSandboxes running</summary>
+    @if (!BenchmarkMode)
+    {
     <aside class="session-sandbox-plugin" aria-label="LocalGPT plugin authoring">
         <h4>Build a LocalGPT plugin</h4>
         <p class="memory-status">Open a starter to make a reusable function. For a Hyperlight plugin, edit the starter or import a compatible WASI file. For a hosted .NET plugin, use the .NET contract, then build, sign, and load the package in Install.</p>
@@ -20,6 +22,7 @@
             <a href="install#runtime-plugins" data-enhance-nav="false">Manage plugins</a>
         </div>
     </aside>
+    }
     <div class="session-sandbox-body" aria-label="Isolated compilers and session execution">
         <div data-companion="chat-runtime" class="session-sandbox-provider" role="region" aria-label="Hyperlight micro-VM">
             <h4>Run a snippet in Hyperlight</h4>
@@ -68,6 +71,19 @@
                                 TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)" />
                 </label>
             </div>
+            @if (BenchmarkMode)
+            {
+                var history = SessionSandboxRuns.Where(run => run.GuestExecution != null).ToArray();
+                <div role="region" class="session-sandbox-codedom">
+                    <h4>Check a result · 11 + 4 should print 15</h4>
+                    <p>Load a working example or deliberately add 3 instead. Inspect the code and expected output, then run in isolation. After a mismatch review a correction against the same target.</p>
+                    <div class="session-sandbox-buttons">
+                        <DxButton Text="Load correct example" Click="@(() => StageCheck(false))" />
+                        <DxButton Text="Load a mismatch" Click="@(() => StageCheck(true))" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    </div>
+                    <p>@history.Select(x => x.GuestExecution!.Decision.Id).Distinct().Count() ACORN decisions · @history.Length ZERG attempts · @history.Count(x => x.OutputMatchesExpected == true) passed · @history.Count(x => x.OutputMatchesExpected == false) mismatched · @history.Count(x => x.OutputMatchesExpected == null) unmeasured</p>
+                </div>
+            }
             <details data-companion="chat-starter-code" class="session-sandbox-codedom" data-testid="session-sandbox-codedom">
                 <summary>Generate a C# starter</summary>
                 <p class="memory-status">Fill in the fields to generate a C# program, then review or edit the result below. Select Run inside sandbox when the C# runtime is available.</p>
@@ -110,6 +126,10 @@
                         }
                     </div>
                     <small>@sandbox.Permissions</small>
+                    @if (BenchmarkMode && sandbox.GuestExecution is { } check)
+                    {
+                        <small>ACORN @(check.Decision.Id.ToString("N")[..8]) · ZERG @check.Attempt.Stage · @check.Attempt.State · @(check.Previous == null ? 1 : 2) of @check.Decision.AttemptLimit</small>
+                    }
                     <small>Source: @sandbox.SourceKind · SHA-256 @(sandbox.SourceSha256.Length >= 12 ? sandbox.SourceSha256[..12] : "legacy receipt")</small>
                     @if (sandbox.ExpectedOutputSha256 is not null)
                     {

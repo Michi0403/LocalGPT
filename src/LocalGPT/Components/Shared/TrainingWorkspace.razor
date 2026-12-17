@@ -1,0 +1,135 @@
+@inject IProviderModelRuntimeService Providers
+@inject ILogger<TrainingWorkspace> Logger
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@implements IDisposable
+
+<div role="region" class="training-home" data-companion="chat-learning" aria-labelledby="training-title">
+    <header>
+        <div>
+            <small>LOCALGPT · LEARNING</small>
+            <h2 id="training-title">Training studio</h2>
+            <p>Start with a baseline, review the mistakes and test a change on an unseen example.</p>
+        </div>
+        <DxButton Click='@(() => OpenSection.InvokeAsync("local-ai"))' Text="Runtime and job monitor" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+    </header>
+    <div class="tracks" aria-label="Training areas">
+        @foreach (var entry in tracks.Index())
+        {
+            var number = entry.Index;
+            <DxButton CssClass="track" Text="@entry.Item.Name" Click="@(() => Select(number))"
+                      RenderStyleMode="@(active == number ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline)" />
+        }
+    </div>
+    <p class="intro">@tracks[active].Hint</p>
+    <div hidden="@(active != 0)">
+        <div class="tools">
+            <DxButton Text="Find benchmark models" Enabled="@(!loading)" Click="DiscoverAsync" />
+            <span role="status">@status</span>
+        </div>
+        @if (candidates.Length > 0)
+        {
+            <div class="model-options">
+                @foreach (var model in candidates)
+                {
+                    <DxCheckBox ValidationEnabled="false" Checked="@selected.ContainsKey(model.SelectionKey)" Enabled="@(!loading)"
+                        CheckedChanged="@((bool value) => SelectAsync(model, value))">
+                        @model.DisplayName · @model.Endpoint
+                    </DxCheckBox>
+                }
+            </div>
+        }
+        <ProviderModelBenchmarkCouncilPanel Models="@routes" />
+    </div>
+    @if (opened.Contains(1))
+    {
+        <div hidden="@(active != 1)">
+            <IsolatedCompilerWorkbench BenchmarkMode="true" InlineBrowserCompiler="false" GuestAuthors="@candidates" />
+        </div>
+    }
+    @if (opened.Contains(2))
+    {
+        <div hidden="@(active != 2)">
+            <ModelTrainingCatalog />
+            <CouncilLearningCandidates />
+        </div>
+    }
+    @if (opened.Contains(3))
+    {
+        <div hidden="@(active != 3)">
+            <MediaTrainingPanel />
+        </div>
+    }
+    @if (opened.Contains(4))
+    {
+        <div hidden="@(active != 4)">
+            <TrainingModelGuide />
+        </div>
+    }
+</div>
+@code {
+    [Parameter] public EventCallback<string> OpenSection { get; set; }
+    private readonly (string Name, string Hint)[] tracks =
+    [
+        ("NUTS · Benchmark", "Select provider routes to measure skills or review a saved run. Open NUTS role assessment to try the ACORN workbook exercises."),
+        ("ACORN & ZERG · Verify", "ACORN fixes the expected output before execution. ZERG records the attempt and allows one reviewed revision after a measured mismatch."),
+        ("LoRA · Learn and share", "Match an exact checkpoint to a role, review training candidates and exchange adapters for that model."),
+        ("GRAFT · Media", "Prepare image, editing, speech and video examples. Review the split before requesting training."),
+        ("Which model?", "Choose a small experiment based on the exact model and its serving configuration.")
+    ];
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly HashSet<int> opened = [];
+    private readonly Dictionary<string, ProviderModelReference> selected = new(StringComparer.Ordinal);
+    private MultiModelCouncilModelCandidate[] candidates = [];
+    private ProviderModelReference[] routes = [];
+    private int active;
+    private bool loading;
+    private string status = "Discovery checks your configured providers.";
+    private void Select(int index) { active = index; opened.Add(index); }
+
+    private async Task DiscoverAsync()
+    {
+        if (loading) return;
+        loading = true;
+        try
+        {
+            candidates = (await Providers.GetCandidatesAsync(lifetime.Token)).Where(c => c.SupportsBenchmark)
+                .DistinctBy(c => c.SelectionKey).OrderBy(c => c.DisplayName).ToArray();
+            selected.Clear();
+            routes = [];
+            status = candidates.Length == 0 ? "No eligible routes found. Check your provider connections." : $"Choose from {candidates.Length} routes.";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Fail(ex); }
+        finally { loading = false; }
+    }
+
+    private async Task SelectAsync(MultiModelCouncilModelCandidate candidate, bool use)
+    {
+        if (loading) return;
+        loading = true;
+        try
+        {
+            var key = candidate.SelectionKey;
+            if (use)
+            {
+                var route = await Providers.ResolveAsync(key, lifetime.Token);
+                if (route.SelectionKey != key) { status = "The selected provider route changed. Refresh the list."; return; }
+                selected[key] = route;
+            }
+            else selected.Remove(key);
+            routes = candidates.Where(c => selected.ContainsKey(c.SelectionKey)).Select(c => selected[c.SelectionKey]).ToArray();
+            status = $"{routes.Length} selected.";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Fail(ex); }
+        finally { loading = false; }
+    }
+
+    private void Fail(Exception ex)
+    {
+        Logger.LogWarning("Training provider selection failed ({Reason}).", ex.GetType().Name);
+        status = "Provider unavailable. Check the connection and try again.";
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

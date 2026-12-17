@@ -39,6 +39,7 @@
         </DxCheckBox>
         <NutsBenchmarkScenarioEditor @ref="scenarioEditor" InitialJson="@nutsScenarioJson" Disabled="@isBusy"
                                      SaveDefault="@SaveDefaultNutsScenarioAsync" SaveStatus="@scenarioSaveStatus" />
+        <BenchmarkReviewPanel ReadScenario="GetEditedScenario" OpenScenario="OpenPractice" Disabled="@isBusy" />
         <details data-companion="chat-difficulty" open="@(difficulty?.Batches.Count > 0)">
             <summary>Next difficulty · @(difficulty?.Batches.Sum(batch => batch.Cases.Count) ?? 0) harder cases ready</summary>
             <p>Four distinct model revisions must solve the same case on their first attempt. Only the earliest result counts across settings and hosts. Direct and native Council histories stay separate.</p>

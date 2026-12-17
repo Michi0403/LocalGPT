@@ -7,7 +7,31 @@ namespace LocalGPT.Components.Shared;
 /// <summary>Hosts independent Hyperlight and browser execution controls on compiler surfaces.</summary>
 public partial class IsolatedCompilerWorkbench : IDisposable
 {
-    /// <summary>Enables the embedded compiler on pages with cross-origin isolation headers.</summary>
+    /// <summary>Show checked ACORN exercises and ZERG attempt summaries.</summary>
+    [Parameter] public bool BenchmarkMode { get; set; }
+
+    private void StageCheck(bool mismatch)
+    {
+        var addend = mismatch ? 3 : 4;
+        sandboxSource = selectedSandboxLanguage switch
+        {
+            "hyperlight-python" => $"print(11 + {addend})",
+            "hyperlight-csharp" => $"System.Console.WriteLine(11 + {addend});",
+            "hyperlight-node" or "hyperlight-quickjs" => $"console.log(11 + {addend});",
+            "hyperlight-java" => $"System.out.println(11 + {addend});",
+            "hyperlight-php" => $"<?php echo 11 + {addend};",
+            "hyperlight-powershell" => $"Write-Output (11 + {addend})",
+            "hyperlight-bash" => $"echo $((11 + {addend}))",
+            _ => string.Empty
+        };
+        sandboxCodeDomDerived = false;
+        staged = preview = null;
+        expectedSandboxOutput = "15";
+        checkSandboxOutput = true;
+        sandboxFeedback = "Review the example before running. No code has been executed.";
+    }
+
+    /// <summary>Enables the browser compiler on cross-origin isolated pages.</summary>
     [Parameter] public bool InlineBrowserCompiler { get; set; } = true;
 
     /// <summary>The saved conversation associated with guest receipts on this surface.</summary>

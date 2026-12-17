@@ -1564,6 +1564,11 @@
         </LocalGptFormLayoutSurface>
         </ConfigurationWorkbenchPanel>
 
+        <ConfigurationWorkbenchPanel SectionKey="training" ActiveKey="@ActiveInstallSection" AriaLabel="Training studio">
+            <div id="training" class="installer-workbench-card install-workbench-region">
+                <TrainingWorkspace OpenSection="OnInstallSectionChanged" />
+            </div>
+        </ConfigurationWorkbenchPanel>
         <ConfigurationWorkbenchPanel SectionKey="model-catalog" ActiveKey="@ActiveInstallSection" AriaLabel="Model catalogs">
             <div id="model-catalog" class="installer-workbench-card install-workbench-region">
                 <header class="installer-card-heading">
@@ -1745,6 +1750,7 @@
                 <p class="field-help">The core profile keeps the managed environment minimal. PyTorch stays separate so CUDA, ROCm, Apple/MPS or other vendor-specific installs are never silently replaced by a generic wheel. OpenAI Whisper dependencies also avoid replacing PyTorch. Package/profile and Whisper installs run in the isolated environment process even after Python.NET was probed; when that happens LocalGPT marks a restart as required before the embedded runtime uses the changed packages.</p>
                 <article class="toolchain-card">
                     <h4>LoRA training</h4>
+                    <DxButton data-companion="chat-learning" Text="Open training studio" Click='() => OnInstallSectionChanged("training")' />
                     <div class="toolchain-actions">
                         <DxButton data-companion="setup-readiness" Text="Prepare LoRA training" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="@(() => CheckLocalAiTrainingAsync(true))" />
                         <DxButton data-companion="setup-readiness" Text="Check training readiness" Enabled="@(!LocalAiBusy)" Click="@(() => CheckLocalAiTrainingAsync(false))" />

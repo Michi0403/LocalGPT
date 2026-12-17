@@ -1,0 +1,196 @@
+@using LocalGPT.Services.Benchmarking
+@inject MediaTrainingPlanner Planner
+@inject ILogger<MediaTrainingPanel> Logger
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@implements IDisposable
+
+<div class="media-training" data-companion="setup-readiness">
+    <h3>Train a media adapter</h3>
+    <p>Use media you have permission to train on. Hold out a different subject or scene so the comparison can reveal memorization.</p>
+    @if (review is null)
+    {
+        <div class="fields">
+            <label>Recipe
+                <DxComboBox ValidationEnabled="false" Data="@Planner.Recipes" TextFieldName="Label" Value="@recipe"
+                            ValueChanged="@((MediaTrainingPlanner.Recipe item) => ChangeRecipe(item))" Enabled="@(!busy)" />
+            </label>
+            <label>Registered checkpoint
+                <DxComboBox Data="@models" TextFieldName="Label" ValueFieldName="Id" @bind-Value="installation"
+                            Enabled="@(!busy)" NullText="Choose an installed revision" />
+            </label>
+            <label>Chat upload workspace
+                <DxComboBox ValidationEnabled="false" Data="@workspaces" Value="@workspace" ValueChanged="@((string value) => SelectWorkspace(value))"
+                            Enabled="@(!busy)" NullText="Choose a workspace" />
+            </label>
+            @if (recipe.Capability == LocalAiCapability.SpeechRecognition)
+            {
+                <label>Transcription language <DxTextBox @bind-Text="language" Enabled="@(!busy)" MaxLength="40" /></label>
+            }
+        </div>
+        @if (models.Length == 0)
+        {
+            <p>Install a checkpoint with this capability, a pinned revision and remote code disabled. The trainer checks the exact architecture before starting.</p>
+        }
+        @if (workspaces.Length == 0 || !string.IsNullOrEmpty(workspace) && inputs.Length == 0)
+        {
+            <p>Upload your @recipe.Input.ToLowerInvariant() examples in <a href="chat">Chat</a> and refresh this list.</p>
+        }
+        <DxButton Text="Refresh checkpoints and workspaces" Click="Refresh" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+        @if (inputs.Length > 0)
+        {
+            <h4>Build your dataset</h4>
+            <p>Give related examples the same family, such as a speaker or a scene. Keep a family entirely in training or entirely in evaluation.</p>
+            <div class="fields">
+                <label>@recipe.Input <DxComboBox Data="@inputs" @bind-Value="source" Enabled="@(!busy)" /></label>
+                @if (recipe.Pair != null)
+                {
+                    <label>@recipe.Pair <DxComboBox Data="@pairs" @bind-Value="pair" Enabled="@(!busy)" /></label>
+                }
+                <label>Family <DxTextBox @bind-Text="family" MaxLength="100" Enabled="@(!busy)" /></label>
+                <label>@recipe.Text <DxMemo @bind-Text="description" Rows="2" Enabled="@(!busy)" /></label>
+            </div>
+            <div class="actions">
+                <DxCheckBox @bind-Checked="heldOut" Enabled="@(!busy)">Hold out for evaluation</DxCheckBox>
+                <DxButton Text="Add example" Click="Add" Enabled="@(!busy && CanAdd)" />
+            </div>
+        }
+    }
+    @if (samples.Count > 0)
+    {
+        <p><b>@samples.Count(x => !x.HoldOut) training · @samples.Count(x => x.HoldOut) held out</b></p>
+        @foreach (var row in samples)
+        {
+            <div class="sample" @key="row">
+                <strong>@(row.HoldOut ? "Evaluation" : "Training") · @row.Family</strong>
+                <span>@row.Path @row.Pair</span>
+                <span>@row.Text</span>
+                @if (review is null)
+                {
+                    <DxButton Text="Remove" RenderStyleMode="ButtonRenderStyleMode.Text" Enabled="@(!busy)" Click="@(() => Remove(row))" />
+                }
+            </div>
+        }
+        @if (review == null)
+        {
+            <p>Use at least two training examples and one evaluation example. Changing workspace or recipe clears this selection.</p>
+            <DxButton Text="Review files and split" Enabled="@(!busy && samples.Count >= 3 && !string.IsNullOrEmpty(installation))" Click="ReviewAsync" />
+        }
+    }
+    @if (review is { } snapshot)
+    {
+        <p>@snapshot.Checkpoint · <code>@snapshot.Revision</code> · @workspace</p>
+        <details><summary>Exact files and SHA-256 values for approval</summary><pre>@snapshot.Parameters.GetRawText()</pre></details>
+        <div class="actions">
+            <DxButton Text="Request training approval" Enabled="@(!busy)" Click="RequestAsync" />
+            <DxButton Text="Edit selection" Enabled="@(!busy)" Click="@(() => review = null)" RenderStyleMode="ButtonRenderStyleMode.Text" />
+        </div>
+    }
+    <p role="status">@status</p>
+</div>
+
+@code {
+    private sealed record Choice(string Id, string Label);
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<MediaTrainingPlanner.Sample> samples = [];
+    private MediaTrainingPlanner.Recipe recipe = default!;
+    private MediaTrainingPlanner.Review? review;
+    private Choice[] models = [];
+    private string[] workspaces = [], inputs = [], pairs = [];
+    private string installation = "", workspace = "", source = "", pair = "", description = "", family = "", language = "", status = "";
+    private bool heldOut, busy;
+    private bool CanAdd => inputs.Contains(source) && (recipe.Pair == null || pairs.Contains(pair)) &&
+        !string.IsNullOrWhiteSpace(description) && !string.IsNullOrWhiteSpace(family) && !samples.Any(s => s.Path == source);
+
+    protected override void OnInitialized() { recipe = Planner.Recipes[0]; Refresh(); }
+
+    private void Refresh()
+    {
+        try
+        {
+            models = Planner.Checkpoints(recipe).Select(m => new Choice(m.InstallationId, $"{m.ModelId} · {m.Revision[..10]}")).ToArray();
+            if (!models.Any(m => m.Id == installation)) installation = "";
+            workspaces = Planner.Workspaces();
+            SelectWorkspace(workspaces.Contains(workspace) ? workspace : "");
+        }
+        catch (Exception ex) { Fail(ex); }
+    }
+
+    private void ChangeRecipe(MediaTrainingPlanner.Recipe value)
+    {
+        if (value is null || recipe == value || busy) return;
+        recipe = value;
+        Clear();
+        Refresh();
+    }
+
+    private void SelectWorkspace(string name)
+    {
+        if (workspace != name) Clear();
+        workspace = name;
+        inputs = pairs = [];
+        try
+        {
+            inputs = Planner.Inputs(name, recipe);
+            if (recipe.Pair != null) pairs = Planner.Inputs(name, recipe, true);
+        }
+        catch (Exception ex) { Fail(ex); }
+    }
+
+    private void Clear()
+    {
+        samples.Clear();
+        source = pair = description = family = status = "";
+        heldOut = false;
+        review = null;
+    }
+
+    private void Add()
+    {
+        if (!CanAdd || busy) return;
+        samples.Add(new(source, description.Trim(), family.Trim(), heldOut, recipe.Pair == null ? null : pair));
+        source = pair = description = status = "";
+    }
+
+    private void Remove(MediaTrainingPlanner.Sample sample) { samples.Remove(sample); status = ""; }
+
+    private async Task ReviewAsync()
+    {
+        if (busy) return;
+        busy = true;
+        status = "Checking the split and hashing the selected files…";
+        try
+        {
+            review = await Planner.PrepareAsync(recipe, installation, workspace, language, samples, lifetime.Token);
+            status = "Review the selection before requesting approval.";
+        }
+        catch (ArgumentException ex) when (ex.GetType() == typeof(ArgumentException)) { status = ex.Message; }
+        catch (OperationCanceledException) { status = "Review canceled."; }
+        catch (Exception ex) { Fail(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task RequestAsync()
+    {
+        if (busy || review == null) return;
+        busy = true;
+        var snapshot = review;
+        try
+        {
+            var message = await Planner.RequestAsync(snapshot, lifetime.Token);
+            Clear();
+            status = message;
+        }
+        catch (OperationCanceledException) { status = "Check your Inbox before retrying."; }
+        catch (Exception ex) { Fail(ex); }
+        finally { busy = false; }
+    }
+
+    private void Fail(Exception ex)
+    {
+        Logger.LogWarning("Media training selection unavailable ({Reason}).", ex.GetType().Name);
+        status = "Check the checkpoint, workspace and approval inbox before retrying.";
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

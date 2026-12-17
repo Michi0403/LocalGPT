@@ -92,6 +92,9 @@ public partial class Install
     [SupplyParameterFromQuery(Name = "modelCatalog")]
     private bool OpenModelCatalog { get; set; }
     private bool appliedModelCatalog;
+    [SupplyParameterFromQuery(Name = "training")]
+    private bool OpenTraining { get; set; }
+    private bool appliedTraining;
 
     /// <summary>Opens the requested runtime plugin starter when navigating from a workbench.</summary>
     protected override void OnParametersSet()
@@ -104,6 +107,12 @@ public partial class Install
                 InstallSectionUserSelected = true;
             }
             appliedModelCatalog = OpenModelCatalog;
+            if (OpenTraining && !appliedTraining)
+            {
+                ActiveInstallSection = "training";
+                InstallSectionUserSelected = true;
+            }
+            appliedTraining = OpenTraining;
             if (string.Equals(RuntimePluginStarter, appliedRuntimePluginStarter, StringComparison.Ordinal))
                 return;
             appliedRuntimePluginStarter = RuntimePluginStarter;

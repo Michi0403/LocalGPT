@@ -1,0 +1,107 @@
+@using LocalGPT.Services.Benchmarking
+@using System.Text.Json
+@inject BenchmarkReviewService Reviews
+@inject ILogger<BenchmarkReviewPanel> Logger
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@implements IDisposable
+
+<details class="review" data-companion="chat-benchmark">
+    <summary>ACORN workbook exercises and NUTS result checks</summary>
+    <p>Open the two stock exercises in the scenario editor. The second version changes one instruction. Choose the same routes and budgets to compare how they handle it.</p>
+    <div class="actions">
+        <DxButton Click="@(() => OpenAsync(1))" Enabled="@Ready" Text="Open stock exercises" />
+        <DxButton Click="@(() => OpenAsync(2))" Enabled="@Ready" Text="Open revision 2" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+    </div>
+    <h4>Check a saved direct run</h4>
+    <p>Load the original scenario above, then enter the run ID from the evidence history. This rechecks stored answers without sending a prompt. An optional original SHA-256 also verifies the saved plan.</p>
+    <div class="fields">
+        <label>Run ID <DxTextBox @bind-Text="run" Enabled="@Ready" /></label>
+        <label>Original plan SHA-256 (optional) <DxTextBox @bind-Text="pin" Enabled="@Ready" MaxLength="64" /></label>
+    </div>
+    <div class="actions">
+        <DxButton Text="Check saved answers" Click="ReviewAsync" Enabled="@Ready" />
+        @if (operation != null)
+        {
+            <DxButton Text="Stop review" Click="@(() => operation?.Cancel())" />
+        }
+    </div>
+    <p role="status">@status</p>
+    @if (result is { Summary: var summary })
+    {
+        var index = summary.Continuation;
+        <strong>Run @index.ParentRun · @index.Disposition</strong>
+        <div class="counts">
+            <span>Final <b>@summary.Finals / @(index.Profiles.Length * index.TasksPerProfile)</b></span>
+            <span>Correct <b>@summary.Correct</b></span>
+            <span>Recovered on retry <b>@summary.RecoveredRetries</b></span>
+            <span>Uncertain <b>@summary.Uncertain</b></span>
+        </div>
+        @if (result.KnownWorkbook || summary.ReviewableWorkbooks > 0)
+        {
+            <p>ACORN found @summary.ReviewableWorkbooks reviewable workbooks. @summary.ExactWorkbooks originally matched the requested cells.</p>
+            @if (result.KnownWorkbook && index.Disposition == "Completed")
+            {
+                <p>Independent stock arithmetic corrected @summary.CorrectedWorkbooks additional proposals on copies. No file was delivered. Original scores are unchanged.</p>
+            }
+        }
+        @foreach (var host in index.Profiles.GroupBy(p => (p.EndpointOrdinal, p.Location)))
+        {
+            <p>Host @host.Key.EndpointOrdinal · @host.Key.Location · @host.Sum(x => x.Missing.Length) missing · @host.Sum(x => x.InFlight.Length) uncertain · @host.Sum(x => x.FinalOperationalFailures.Length) operational failures</p>
+        }
+        <p>Use Continue postponed direct cases to preview eligible work. Never resend an uncertain attempt.</p>
+        <details>
+            <summary>Review details and recovery index</summary>
+            <p>@(result.IndependentlyPinned ? "Original plan digest matched." : "Checked against the current local plan only.")</p>
+            <code>@index.PlanSha256</code>
+            <pre>@result.Details</pre>
+            <a download="@($"{index.ParentRun:N}.continuation.json")" href="@snapshot">Save recovery index without prompts or answers</a>
+        </details>
+    }
+</details>
+@code {
+    [Parameter, EditorRequired] public Func<NutsBenchmarkScenario> ReadScenario { get; set; } = default!;
+    [Parameter] public EventCallback<NutsBenchmarkScenario> OpenScenario { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    private CancellationTokenSource? operation;
+    private BenchmarkReviewService.ReviewResult? result;
+    private string run = "", pin = "", status = "", snapshot = "";
+    private bool Ready => operation is null && !Disabled;
+
+    private async Task OpenAsync(int revision)
+    {
+        if (!Ready) return;
+        result = null;
+        status = "";
+        await OpenScenario.InvokeAsync(Reviews.Workbook(revision));
+    }
+
+    private async Task ReviewAsync()
+    {
+        if (!Ready) return;
+        result = null;
+        snapshot = "";
+        if (!Guid.TryParse(run, out var id) || id == Guid.Empty)
+        {
+            status = "Enter the run ID from the saved evidence.";
+            return;
+        }
+        status = "Checking the scenario, routes and each stored answer…";
+        using var owner = operation = new CancellationTokenSource();
+        try
+        {
+            result = await Reviews.ReviewAsync(id, ReadScenario(), pin, owner.Token);
+            snapshot = "data:application/json;base64," + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(result.Summary.Continuation));
+            status = "Review complete. No new model calls.";
+        }
+        catch (OperationCanceledException) { status = "Review stopped."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Saved benchmark review failed ({Reason}).", ex.GetType().Name);
+            status = "Check the run ID, original scenario and plan digest. An incomplete or inconsistent report cannot be verified.";
+        }
+        finally { operation = null; }
+    }
+
+    public void Dispose() => operation?.Cancel();
+}

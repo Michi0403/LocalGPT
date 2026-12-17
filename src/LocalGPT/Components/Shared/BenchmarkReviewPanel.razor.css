@@ -1,0 +1,7 @@
+.review { padding: .8rem; border-inline-start: .2rem solid var(--bs-primary, #668dd5); }
+.fields, .counts { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.65rem; }
+.actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-block:.7rem; }
+.counts span { background:color-mix(in srgb,currentColor 6%,transparent); border-radius:.8rem; padding:.75rem; }
+.counts b { display:block; font-size:1.35rem; }
+.review pre { max-height:22rem; overflow:auto; white-space:pre-wrap; }
+.review code { overflow-wrap:anywhere; }
