@@ -105,3 +105,24 @@ All twelve families reached a terminal decision. Each diagnostic first planning 
 Across both splits six first executions matched, one was wrong and five cases had no eligible program. The guest training split still lacks an eligible 0.5B example and a graded failure. The diagnostic executions remain excluded from fitting. Auto GPU kept both models fully resident during observed inference. Development and the first two diagnostic timings include overlapping Windows build work.
 
 The secondary fit used the first admission verdict from each family. We fixed this measure after development started and before diagnostic dispatch. One missing verdict per split was excluded. The isolated LocalGPT training operation ran once, with four hidden units, 80 epochs, learning rate 0.05 and seed 20261217. Recomputing predictions from the stored weights reproduced diagnostic log loss 0.522110 on three labels, compared with 0.641902 for the constant development rate of 5/7. This small exploratory result measures planning only. Candidate `ef210e03982bba4d4d4be7d84ddae6e5b7cfd56669db4da67dc33dd26611fcb6` remains inactive. No held-out qualification, base-model training or release claim follows from it.
+
+## G02 programming results
+
+The second plan registered six new development families and two diagnostics before dispatch. The same two Q4_K_M revisions, 32,768 context tokens, 4,096 output tokens, role and single-file guest rules apply. Council time includes internal recovery and any wait for guidance. It excludes later guest approval and execution. Windows build work overlapped this batch. The table gives primary attempts only.
+
+| Case | Split | Qwen2.5-Coder | Council seconds | Failed JSON checks / plans | Guest result |
+| --- | --- | --- | ---: | ---: | --- |
+| Clock | Development | 0.5B | 90.274 | 2/4 | No admitted plan |
+| Squares | Development | 0.5B | 33.483 | 0/4 | No admitted plan |
+| Circular | Development | 1.5B | 52.834 | 0/4 | Wrong output |
+| Basin | Development | 0.5B | 57.805 | 1/4 | No admitted plan |
+| Routes | Development | 0.5B | 100.822 | 1/4 | Two files, no eligible script |
+| Modulus | Development | 1.5B | 44.467 | 0/3 | Empty output |
+| Coins | Diagnostic | 1.5B | 45.184 | 0/1 | Correct first execution |
+| Temperatures | Diagnostic | 0.5B | 275.062 | 3/4 | Two files, no eligible script |
+
+Eight initial planning responses and twenty additional planning responses yielded seven failed JSON checks. The two multi-file cases also failed eight file schema checks between them. Each of the three eligible programs failed its separate inspection schema check. All three ran once in the approved guest with exit code zero. None was retried. Automatic recovery started three separate child Councils for Clock, Squares and Basin. None delivered a guest label. These are excluded from primary counts. Held work stays closed to automatic replay.
+
+The audit matched 20 distinct primary runs against the two registrations, model revisions, original splits and guest receipts. The 14 development cases yielded four correct executions, two wrong answers and eight without a guest label. The six diagnostics yielded three correct, one wrong and two without a guest label. The only graded 0.5B execution was a diagnostic. Moving it to development would leak evaluation data. There is still no two-route guest fit or held-out result.
+
+G03 registers eight distinct new families with an explicit one-key file manifest example. The example supplies no implementation or expected result. The six development and two diagnostic assignments were fixed in advance. Any pooled fit must preserve the original splits across all three plans. The changed wording limits comparisons between batches.
