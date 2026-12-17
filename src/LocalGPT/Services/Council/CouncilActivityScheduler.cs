@@ -35,7 +35,7 @@ public sealed class CouncilActivityScheduler(
     private ActivityEntry Read(ScheduledCouncilActivity item)
     {
         item.DueUtc = DateTime.SpecifyKind(item.DueUtc, DateTimeKind.Utc);
-        return new(item, JsonSerializer.Deserialize<CouncilActivityPlan>(item.PlanJson, json) ?? throw new InvalidDataException(),
+        return new(item, JsonSerializer.Deserialize<CouncilActivityPlan>(item.PlanJson, json) ?? throw new JsonException(),
             item.ResultJson.Length == 0 ? null : JsonSerializer.Deserialize<ScheduledOutcome>(item.ResultJson, json));
     }
 
@@ -80,6 +80,7 @@ public sealed class CouncilActivityScheduler(
         ArgumentNullException.ThrowIfNull(plan);
         var p = JsonSerializer.Deserialize<CouncilActivityPlan>(JsonSerializer.Serialize(plan, json), json)!;
         p.TriggerId = null;
+        p.AnchorPosition = 0;
         p.Start = DateTime.SpecifyKind(p.Start, DateTimeKind.Unspecified);
         if (string.IsNullOrWhiteSpace(p.Title) || p.Title.Length > 160 || !Enum.IsDefined(p.Repeat) || !Enum.IsDefined(p.Kind)
             || p.Interval <= 0 || p.DurationMinutes <= 0 || p.Until < p.Start || p.Repeat == ActivityRepeat.Weekdays && p.Interval != 1)
@@ -102,6 +103,14 @@ public sealed class CouncilActivityScheduler(
                 throw new InvalidOperationException("This event changed. Refresh the calendar before editing.");
             series = old.SeriesId;
             position = old.Position;
+            var prior = Read(old).Plan;
+            // Editing a title in February must not turn a monthly 31st into the 28th.
+            if (due == old.DueUtc && prior.Zone == p.Zone && prior.Repeat == p.Repeat && prior.Interval == p.Interval)
+            {
+                p.Start = prior.Start;
+                p.AnchorPosition = prior.AnchorPosition;
+            }
+            else p.AnchorPosition = position;
         }
         if (p.AfterSeries is { } parent)
         {
@@ -223,7 +232,9 @@ public sealed class CouncilActivityScheduler(
         foreach (var row in rows.Where(x => !recovered || uncertain.ContainsKey(x.Id)))
         {
             changed = true;
-            var prior = row.ResultJson.Length == 0 ? null : JsonSerializer.Deserialize<ScheduledOutcome>(row.ResultJson, json);
+            ScheduledOutcome? prior = null;
+            try { if (row.ResultJson.Length > 0) prior = JsonSerializer.Deserialize<ScheduledOutcome>(row.ResultJson, json); }
+            catch (JsonException) { logger.LogWarning("Interrupted activity {Id} has an unreadable receipt.", row.Id); }
             Finish(row, ActivityPhase.Interrupted, new(
                 "Outcome unknown. LocalGPT stopped or could not verify storage. Check existing outputs before starting another run.",
                 Run: row.Id, ReviewHash: prior?.ReviewHash, ApprovalNote: prior?.ApprovalNote));
@@ -354,7 +365,7 @@ public sealed class CouncilActivityScheduler(
         await using var tx = await db.Database.BeginTransactionAsync(CancellationToken.None);
         if (end is not (ActivityPhase.Review or ActivityPhase.Interrupted or ActivityPhase.Cancelled))
         {
-            if (plan.AfterSeries == null && calendar.Next(plan, row.Position, missed ? row.DueUtc : row.EndedUtc!.Value) is { } next)
+            if (plan.AfterSeries == null && calendar.Next(plan, row.Position, row.EndedUtc!.Value) is { } next)
                 db.Add(New(plan, next.Utc, row.SeriesId, next.Position));
             if (plan.AfterSeries is { } parent)
             {
@@ -396,10 +407,21 @@ public sealed class CouncilActivityScheduler(
             var requests = await db.DeferredDxAiInvocations.AsNoTracking()
                 .Where(x => x.ConversationId == row.Id && ids.Contains(x.OperationId))
                 .Select(x => new { x.OperationId, x.Status, x.ResultStatus }).ToListAsync(token);
-            var failed = requests.Any(x => x.Status == vocabulary.DeferredFailed);
-            var statuses = string.Join(", ", requests.Select(x => x.ResultStatus));
+            var declined = requests.Any(x => x.Status == vocabulary.DeferredDeclined);
+            var failed = declined || requests.Any(x => x.Status == vocabulary.DeferredFailed);
+            var statuses = declined ? "Approval declined. Follow-ups are on hold. Check any other pending requests in Approvals." :
+                string.Join(", ", requests.Select(x => string.IsNullOrWhiteSpace(x.ResultStatus) ? x.Status : x.ResultStatus));
             if (!failed && entry.Plan.Kind == ScheduledActivityKind.Api)
             {
+                if (requests.Any(x => x.Status == vocabulary.DeferredCompletedElsewhere))
+                {
+                    await StoreAsync(db, row, entry.Plan, ActivityPhase.Interrupted, entry.Result with
+                    {
+                        NeedsReview = false, Summary = "Another operation used the approval. Verify the outcome before scheduling more work."
+                    });
+                    Publish();
+                    break;
+                }
                 if (!ids.All(id => requests.Any(x => x.OperationId == id && x.Status == vocabulary.DeferredCompleted))) continue;
             }
             else if (!failed)
@@ -407,8 +429,11 @@ public sealed class CouncilActivityScheduler(
                 var spool = scope.ServiceProvider.GetRequiredService<IOneWireWorkSpooler>();
                 var outcome = deliveries.Check(entry, spool.GetSnapshot());
                 if (outcome == null) continue;
-                failed = outcome.Failed;
-                statuses = outcome.Summary;
+                await StoreAsync(db, row, entry.Plan, outcome.Failed ? ActivityPhase.Failed :
+                    outcome.Warning != null ? ActivityPhase.Warning : ActivityPhase.Completed,
+                    outcome with { Operations = ids, Run = entry.Result.Run });
+                Publish();
+                break;
             }
             await StoreAsync(db, row, entry.Plan, failed ? ActivityPhase.Failed : ActivityPhase.Completed,
                 entry.Result with { NeedsReview = false, Failed = failed, Summary = statuses });

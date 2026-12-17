@@ -18,20 +18,37 @@ internal sealed class SchedulerChecks
         public Task InitializeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
+    private sealed class Vocabulary : ILocalGptVocabularyService
+    {
+        public LocalGptVocabularySnapshot Get() => new()
+        {
+            HumanStatusDeclined = "Rejected by operator", DeferredDeclined = "Declined", DeferredFailed = "Failed",
+            DeferredCompleted = "Completed", DeferredCompletedElsewhere = "Consumed", DeferredPendingApproval = "Pending"
+        };
+    }
+
     private sealed class Probe : IScheduledActivityRunner
     {
         public List<Guid> Calls { get; } = [];
         public bool Fail { get; set; }
         public bool Warn { get; set; }
+        public List<Guid> Imports { get; } = [];
         public Task<ScheduledOutcome> RunAsync(Guid id, CouncilActivityPlan plan, CancellationToken token)
         {
             Calls.Add(id);
+            if (plan.Kind == ScheduledActivityKind.KnowledgeSync)
+                return Task.FromResult(new ScheduledOutcome("Preview", NeedsReview: true, ReviewHash: new string('A', 64)));
+            if (plan.Kind == ScheduledActivityKind.Api)
+                return Task.FromResult(new ScheduledOutcome("Pending", NeedsReview: true, Operations: [id]));
             return Task.FromResult(new ScheduledOutcome("Fixture receipt", Failed: Fail, Warning: Warn ? "Review required" : null));
         }
 
         public Task ValidateAsync(CouncilActivityPlan plan, CancellationToken token) => Task.CompletedTask;
         public Task<ScheduledOutcome> ImportReviewedAsync(Guid id, CouncilActivityPlan plan, string selectionHash, CancellationToken token)
-            => throw new InvalidOperationException();
+        {
+            Imports.Add(id);
+            return Task.FromResult(new ScheduledOutcome("Imported", Revision: selectionHash));
+        }
         public IReadOnlyList<DxaichatFunctionInfo> Functions() => [];
         public IReadOnlyList<ScheduledEndpoint> Endpoints() => [];
     }
@@ -103,7 +120,8 @@ internal sealed class SchedulerChecks
             var db = new Storage(Path.Combine(temp.FullName, "calendar.db"));
             await using (var context = db.CreateDbContext()) await context.Database.EnsureCreatedAsync(token);
             var calls = new Probe();
-            await using var container = new ServiceCollection().AddSingleton<IScheduledActivityRunner>(calls).BuildServiceProvider();
+            await using var container = new ServiceCollection().AddSingleton<IScheduledActivityRunner>(calls)
+                .AddSingleton<ILocalGptVocabularyService, Vocabulary>().BuildServiceProvider();
             var calendar = new ActivityCalendar();
             CouncilActivityScheduler Open() => new(db, new Initialization(), container.GetRequiredService<IServiceScopeFactory>(),
                 calendar, new ScheduledDeliveryCheck(), new ScheduledAnswerReview(), NullLogger<CouncilActivityScheduler>.Instance);
@@ -162,6 +180,60 @@ internal sealed class SchedulerChecks
                     "The calendar severity did not match the stored outcome.");
                 if (!fail) Check(result.Plan.TriggerId == parent, "Child receipt detached from its predecessor.");
             }
+            var approval = await reopened.ScheduleAsync(Plan("Approval") with { Kind = ScheduledActivityKind.Api }, null, null, token);
+            var prerequisite = (await reopened.ListAsync(false, token)).Single(e => e.Item.Id == approval);
+            var dependent = await reopened.ScheduleAsync(Plan("Held") with { AfterSeries = prerequisite.Item.SeriesId }, null, null, token);
+            await reopened.CheckDueAsync(token);
+            var decision = new DeferredDxAiInvocation { ApprovalRequestId = Guid.NewGuid(), ConversationId = approval, OperationId = approval };
+            decision.RecordDecline(new Vocabulary().Get(), DateTime.UtcNow);
+            await using (var witness = db.CreateDbContext())
+            {
+                witness.DeferredDxAiInvocations.Add(decision);
+                await witness.SaveChangesAsync(token);
+            }
+            await reopened.CheckDueAsync(token);
+            await reopened.CheckDueAsync(token);
+            var stopped = (await reopened.ListAsync(true, token)).Single(e => e.Item.Id == approval);
+            Check(stopped.Error && stopped.Item.Phase == ActivityPhase.Failed && stopped.Result?.Summary.Contains("declined") == true &&
+                !calls.Calls.Contains(dependent) && calls.Calls.Count(x => x == approval) == 1, "Decline did not close the request safely.");
+            Console.WriteLine("PASS declined local approval is red and holds the dependent activity");
+
+            var import = await reopened.ScheduleAsync(Plan("Review") with { Kind = ScheduledActivityKind.KnowledgeSync }, null, null, token);
+            await reopened.CheckDueAsync(token);
+            var preview = (await reopened.ListAsync(true, token)).Single(e => e.Item.Id == import);
+            var digest = preview.Result!.ReviewHash!;
+            foreach (var (version, hash) in new[] { (Guid.NewGuid(), digest), (preview.Item.Version, new string('B', 64)) })
+            {
+                var invalid = false;
+                try { await reopened.ApproveImportAsync(import, version, hash, "Fixture note", token); }
+                catch (InvalidOperationException) { invalid = true; }
+                Check(invalid && calls.Imports.Count == 0, "A stale approval imported content.");
+            }
+            db.Current = Fault.LostReceipt;
+            try { await reopened.ApproveImportAsync(import, preview.Item.Version, digest, "Fixture note", token); }
+            catch (IOException) { }
+            finally { db.Current = Fault.None; }
+            await reopened.CheckDueAsync(token);
+            await reopened.CheckDueAsync(token);
+            var interrupted = (await reopened.ListAsync(true, token)).Single(e => e.Item.Id == import);
+            Check(calls.Imports.SequenceEqual([import]) && interrupted.Item.Phase == ActivityPhase.Interrupted &&
+                interrupted.Result?.ReviewHash == digest && interrupted.Result.ApprovalNote == "Fixture note",
+                "An interrupted import repeated or lost its approval scope.");
+            Console.WriteLine("PASS stale approval rejection, durable note and no replay after receipt loss");
+
+            var upcoming = history.Single(e => e.Item.SeriesId == missed.Item.SeriesId && e.Item.Phase == ActivityPhase.Planned);
+            var revised = upcoming.Plan with { Start = DateTime.UtcNow.AddDays(1), Interval = 2 };
+            await reopened.ScheduleAsync(revised, upcoming.Item.Id, upcoming.Item.Version, token);
+            var stored = (await reopened.ListAsync(false, token)).Single(e => e.Item.Id == upcoming.Item.Id);
+            var next = calendar.Next(stored.Plan, stored.Item.Position, stored.Item.DueUtc);
+            Check(next?.Utc == stored.Item.DueUtc.AddHours(2) && next.Value.Position == upcoming.Item.Position + 1,
+                "Editing the next recurrence skipped a slot or renumbered the series.");
+            var downloads = new ScheduledReports(null!, null!, db);
+            Check(downloads.IsCouncilDownload("/__artifacts/council/my%20report.zip") &&
+                !downloads.IsCouncilDownload("/__artifacts/council/%2e%2e%2freport.zip") &&
+                !downloads.IsCouncilDownload("/__artifacts/council/%255csecret") &&
+                !downloads.IsCouncilDownload("https://elsewhere.test/report.zip"), "Invalid download scope.");
+            Console.WriteLine("PASS editing a running series and local Council download scope");
             var monthly = Plan("Month end") with { Start = new DateTime(2026, 1, 31), Repeat = ActivityRepeat.Monthly };
             Check(calendar.Next(monthly, 1, new DateTime(2026, 2, 28))?.Utc.Day == 31, "Month end drifted.");
             var spring = Plan("DST") with { Start = new DateTime(2026, 3, 29, 1, 30, 0), Zone = "Europe/Berlin", Repeat = ActivityRepeat.Hourly };
@@ -176,7 +248,11 @@ internal sealed class SchedulerChecks
                 "A quotation in a report was flagged.");
             Check(assessment.Assess(Plan("Expected") with { RequiredResponse = "complete" }, new("Waiting")).Failed,
                 "An unmet result check should be red.");
-            Console.WriteLine("PASS refusal warnings, quoted text and required answers");
+            var filePlan = Plan("Source project") with { Kind = ScheduledActivityKind.Council, GenerateArtifacts = true };
+            Check(assessment.Assess(filePlan, new("The project is done.")).Warning != null &&
+                assessment.Assess(filePlan, new("Here is the draft.", Files: [new("site.zip", "/__artifacts/council/site.zip")])).Warning == null,
+                "A chat claim was mistaken for a delivered file.");
+            Console.WriteLine("PASS refusal warnings, quoted text, required answers and missing requested files");
 
             var delivery = new ScheduledDeliveryCheck();
             var job = Guid.NewGuid();
@@ -202,6 +278,29 @@ internal sealed class SchedulerChecks
             pdf.Status = OneWireWorkStatus.Declined;
             Check(delivery.Check(review, [story, pdf]) is { Failed: true }, "Declined PDF reported success.");
             Console.WriteLine("PASS paired Story/PDF delivery correlation and decline handling (synthetic receipts)");
+
+            var inspect = review with { Plan = review.Plan with { Kind = ScheduledActivityKind.Organic, CapabilityKey = "publisher.browser.view.inspect" } };
+            var browser = Document("view");
+            var tabId = Guid.NewGuid();
+            var requestId = Guid.NewGuid();
+            browser.Request.WorkOrderKey = $"calendar-{job:N}";
+            browser.CapabilityKey = inspect.Plan.CapabilityKey;
+            browser.ResultJson = System.Text.Json.JsonSerializer.Serialize(new { id = requestId, tabId, status = "Pending" });
+            var accepted = delivery.Check(inspect, [browser]);
+            Check(accepted is { Warning: not null, BrowserCheck: not null }, "Queued inspection was passed as a successful test.");
+            var endpoint = new ScheduledEndpoint("fixture", "Studio", "publisher.input.result", "Result", "revision", "", "{}");
+            var checkPlan = delivery.PrepareCheck(inspect with { Result = accepted }, [endpoint])!;
+            var resultCheck = new ActivityEntry(new() { Id = job, Phase = ActivityPhase.Completed }, checkPlan, null);
+            browser.CapabilityKey = checkPlan.CapabilityKey;
+            browser.ResultJson = System.Text.Json.JsonSerializer.Serialize(new
+                { id = requestId, tabId = Guid.NewGuid(), result = "wrong view", status = "Completed", readyForNextHeartbeat = true });
+            Check(delivery.Check(resultCheck, [browser]) is { Failed: true } && delivery.GetBrowserPreview(resultCheck, [browser]) == null,
+                "Accepted an unrelated browser tab.");
+            browser.ResultJson = System.Text.Json.JsonSerializer.Serialize(new
+                { id = requestId, tabId, result = "visible heading", status = "Completed", readyForNextHeartbeat = true });
+            Check(delivery.Check(resultCheck, [browser]) is { Failed: false, Warning: null } &&
+                delivery.GetBrowserPreview(resultCheck, [browser]) == "visible heading", "Lost the matching view result.");
+            Console.WriteLine("PASS queued browser command, mismatched tab and completed view (synthetic receipts)");
         }
         finally { temp.Delete(true); }
     }

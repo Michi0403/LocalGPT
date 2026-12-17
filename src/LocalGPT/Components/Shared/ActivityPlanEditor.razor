@@ -29,6 +29,8 @@
                             <label>File sample size <DxSpinEdit @bind-Value="Draft.FileCount" MinValue="1" /></label>
                             <label>Topics (semicolon separated) <DxTextBox @bind-Text="Draft.Topics" /></label>
                             <label>Knowledge role tags (semicolon separated) <DxTextBox @bind-Text="Draft.RoleTags" /></label>
+                            @if (Draft.Topics.Contains(',') || Draft.RoleTags.Contains(','))
+                            { <small class="span" role="status">Commas stay inside a single label. Separate different labels with semicolons.</small> }
                             <small class="span">Changed selections wait for your review. Only verified imports unlock follow-ups.</small>
                         }
                         @if (Draft.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat or ScheduledActivityKind.FolderReport)

@@ -31,10 +31,18 @@
                     else
                     {
                         <label class="span">Connected 1-Wire capability
-                            <DxComboBox Data="@peers" TextFieldName="Label" Value="@peers.FirstOrDefault(x => x.PeerId == Draft.PeerId && x.Capability == Draft.CapabilityKey && x.SchemaHash == Draft.SchemaHash)"
+                            <DxComboBox Data="@peers" TextFieldName="Label" Value="@SelectedPeer"
                                 ValueChanged="@((ScheduledEndpoint e) => SetEndpoint(e))" />
                         </label>
                         @if (peers.Count == 0) { <p class="span">Connect a compatible peer first. Then reopen this editor to load its capabilities.</p> }
+                        @if (SelectedPeer is { } endpoint)
+                        {
+                            <details class="span"><summary>@endpoint.Capability</summary>
+                                <p>@endpoint.Description</p>
+                                @if (Draft.Kind == ScheduledActivityKind.Organic) { <pre>@endpoint.Schema</pre> }
+                            </details>
+                            <small class="span">Each occurrence creates a separate request. Review it in both apps when prompted.</small>
+                        }
                         @if (Draft.Kind == ScheduledActivityKind.PublisherReport)
                         { <p class="span">Choose a preceding activity. Its successful result goes to PublisherStudio as a Story document and a PDF. Review both requests in Approvals.</p> }
                     }
@@ -57,6 +65,8 @@
     private List<ScheduledEndpoint> peers = [];
     private IReadOnlyList<DxaichatFunctionInfo> availableFunctions = [];
     private DxaichatFunctionInfo? Selected => availableFunctions.FirstOrDefault(x => x.Name == Draft.Function && x.ParameterSchemaSha256 == Draft.SchemaHash);
+    private ScheduledEndpoint? SelectedPeer => peers.FirstOrDefault(x => x.PeerId == Draft.PeerId &&
+        x.Capability == Draft.CapabilityKey && x.SchemaHash == Draft.SchemaHash);
     private bool failed;
 
     protected override async Task OnInitializedAsync()

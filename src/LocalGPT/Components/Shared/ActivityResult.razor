@@ -1,5 +1,7 @@
 @implements IDisposable
 @inject ICouncilActivityScheduler Schedule
+@inject LocalGPT.Services.Council.ScheduledDeliveryCheck Delivery
+@inject IOneWireWorkSpooler Spooler
 @inject LocalGPT.Services.Council.ScheduledReports Reports
 @inject ILogger<ActivityResult> Logger
 @inject INotificationService Notifier
@@ -33,15 +35,28 @@
                     {
                         @if (Entry.Error && result.Warning != null) { <strong>@result.Warning</strong> }
                         <div class="report-text">@result.Summary</div>
+                        <ChatArtifactPreview Content="@Reports.MediaLinks(result)" />
+                        @if (Entry.Plan.CapabilityKey == "publisher.input.result" && Entry.Item.Phase == ActivityPhase.Completed)
+                        {
+                            <details>
+                                <summary>Browser result</summary>
+                                <div class="report-text">@(browserPreview ?? "The result is no longer available in the local 1-Wire history.")</div>
+                            </details>
+                        }
+                        @if (result.BrowserCheck is { } check)
+                        {
+                            <small>Browser request @check.RequestId · Tab @check.TabId</small>
+                            <DxButton Text="Plan result check" Click="@(() => OnCheck.InvokeAsync())" />
+                        }
                         @if (result.Conversation != null) { <a href="@($"/chat?rejoinConversationId={result.Conversation}")">Open saved conversation</a> }
-                        @if (result.Run != null && Entry.Plan.Kind == ScheduledActivityKind.Council)
+                        @if (result.Run != null && (Entry.Plan.Kind == ScheduledActivityKind.Council || Entry.Plan.CouncilReview && result.Conversation != null))
                         { <a href="@($"/chat?rejoinCouncilRunId={result.Run}")">Open Council session</a> }
                         @if (Entry.Plan.Kind == ScheduledActivityKind.Benchmark) { <a href="/install?training=true#training">Open Training studio</a> }
                         @if (result.Files != null)
                         {
                             @foreach (var file in result.Files)
                             {
-                                @if (file.Digest == null) { <a href="@file.Url">@file.Name</a> }
+                                @if (file.Digest == null && Reports.IsCouncilDownload(file.Url)) { <a href="@file.Url">@file.Name</a> }
                                 else if (downloads.TryGetValue(file.Name, out var url))
                                 {
                                     <a href="@url" download="@file.Name">Download @file.Name</a>
@@ -64,7 +79,8 @@
                             <DxButton Text="Approve and import these passages" Click="@(() => PerformAsync(t => Schedule.ApproveImportAsync(Entry.Item.Id, Entry.Item.Version, result.ReviewHash, approvalNote, t)))" Enabled="@(!busy)" />
                         }
                     }
-                    @if (Entry.Plan.Kind is ScheduledActivityKind.PublisherReport or ScheduledActivityKind.Organic or ScheduledActivityKind.Api)
+                    @if (Entry.Plan.CouncilReview || Entry.Plan.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat or
+                        ScheduledActivityKind.PublisherReport or ScheduledActivityKind.Organic or ScheduledActivityKind.Api)
                     { <ChatOfficeDownloads ConversationId="@Entry.Item.Id" /> }
                     <p role="status">@status</p>
                     <div class="actions">
@@ -92,12 +108,14 @@
 
 @code {
     [Parameter, EditorRequired] public ActivityEntry Entry { get; set; } = default!;
+    [Parameter] public EventCallback OnCheck { get; set; }
     [Parameter] public EventCallback OnEdit { get; set; }
     [Parameter] public EventCallback OnRepeat { get; set; }
     [Parameter] public EventCallback OnFollow { get; set; }
     [Parameter] public EventCallback OnDismiss { get; set; }
     [Parameter] public EventCallback OnRefresh { get; set; }
     private bool busy;
+    private string? browserPreview;
     private string status = "";
     private string approvalNote = "";
     private readonly Dictionary<string,string> downloads = [];
@@ -107,6 +125,8 @@
     {
         try
         {
+            if (Entry.Plan.CapabilityKey == "publisher.input.result")
+                browserPreview = Delivery.GetBrowserPreview(Entry, Spooler.GetSnapshot());
             foreach (var file in Entry.Result?.Files ?? [])
             {
                 if (file.Digest == null) continue;

@@ -26,8 +26,10 @@ public sealed class ScheduledActivityRunner(
 
     public IReadOnlyList<ScheduledEndpoint> Endpoints() => peers.GetPeers()
         .Where(p => connections.IsConnected(p.PeerId))
-        .SelectMany(p => p.Capabilities.Select(c => new ScheduledEndpoint(p.PeerId, p.DisplayName, c.Key, c.DisplayName,
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(c.ParameterSchemaJson ?? ""))))))
+        .SelectMany(p => p.Capabilities.Where(c => c.IsEnabled && c.IsOnline && c.IsExposedToPeer && c.AllowPeerInvocation)
+            .Select(c => new ScheduledEndpoint(p.PeerId, p.DisplayName, c.Key, c.DisplayName,
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(c.ParameterSchemaJson ?? ""))),
+                c.Description, c.ParameterSchemaJson ?? "")))
         .OrderBy(x => x.Peer).ThenBy(x => x.Capability).ToList();
 
     private DxaichatFunctionInfo Function(CouncilActivityPlan plan) =>
@@ -241,9 +243,11 @@ public sealed class ScheduledActivityRunner(
                 GenerateImplementationArtifact = plan.GenerateArtifacts,
                 IncludeMemory = plan.IncludeMemory, SaveToMemory = true
             }, token);
-            var files = result.Artifacts.Where(a => a.DownloadUrl.StartsWith("/__artifacts/council/", StringComparison.Ordinal)
-                && Uri.IsWellFormedUriString(a.DownloadUrl, UriKind.Relative) && !a.DownloadUrl.Contains("..", StringComparison.Ordinal))
+            var files = result.Artifacts.Where(a => reports.IsCouncilDownload(a.DownloadUrl))
                 .Select(a => new ScheduledFile(a.Name, a.DownloadUrl)).ToList();
+            var links = string.Join("\n", result.Artifacts.Select(a => a.DownloadUrl));
+            files.AddRange(Service<ILocalAiArtifactService>().GetChatPreviews(links)
+                .Select(item => new ScheduledFile(item.FileName, item.DownloadUrl)));
             return Service<ScheduledAnswerReview>().Assess(plan, new(result.FinalAnswer, result.MemoryConversationId, result.RunId, files, result.UserPoll != null,
                 !string.IsNullOrWhiteSpace(result.FailureCode) || result.UserPoll == null &&
                 (string.IsNullOrWhiteSpace(result.FinalAnswer) || result.MemoryConversationId == null)));
@@ -289,7 +293,7 @@ public sealed class ScheduledActivityRunner(
         if (learned == null || string.IsNullOrEmpty(source.SelectionSha256) || learned.PassageCount == 0)
             throw new ActivityUnavailableException("No eligible passages matched. Check the branch and file filter.");
         var proof = $"{source.ResolvedRevision} · {source.MatchedFileCount} matched files · {learned.PassageCount} passages\n" +
-            $"Labels: {string.Join(", ", source.AppliedTags)}\n" +
+            $"Labels ({source.AppliedTags.Count})\n" + string.Join("\n", source.AppliedTags.Select(tag => "• " + tag)) + "\n" +
             string.Join("\n", files.Select(x => $"{x.RelativePath} · {x.Status}"));
         if (isReview)
         {
@@ -298,7 +302,8 @@ public sealed class ScheduledActivityRunner(
             var last = await db.ScheduledCouncilActivities.AsNoTracking().Where(x => x.SeriesId == series && x.Phase == ActivityPhase.Completed)
                 .OrderByDescending(x => x.Position).Select(x => x.ResultJson).FirstOrDefaultAsync(token);
             if (last != null && JsonSerializer.Deserialize<ScheduledOutcome>(last)?.Revision == source.SelectionSha256)
-                return new("Unchanged selection. No duplicate import.\n" + proof, Revision: source.SelectionSha256);
+                return await ReviewAsync(id, plan, new("Unchanged selection. No duplicate import.\n" + proof,
+                    Revision: source.SelectionSha256), token);
             return new("Review these files and labels before importing the exact selection.\n" + proof,
                 NeedsReview: true, ReviewHash: source.SelectionSha256);
         }

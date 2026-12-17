@@ -5,6 +5,8 @@
 @inject ICouncilActivityScheduler Schedule
 @inject LocalGPT.Services.Council.ScheduledReports Reports
 @inject McpAccessService Access
+@inject IScheduledActivityRunner Runner
+@inject LocalGPT.Services.Council.ScheduledDeliveryCheck Delivery
 @inject LocalGptCatalogService Catalog
 @inject ISupervisedTaskRunner Tasks
 @inject ILogger<CouncilSchedule> Logger
@@ -40,7 +42,7 @@
                             {
                                 <ActivityResult @key="choice.Item.Version" Entry="@choice" OnRepeat="@(() => New(choice, false))"
                                     OnEdit="@(() => New(choice, true))" OnFollow="@(() => Follow(choice))"
-                                    OnDismiss="CloseResult" OnRefresh="RefreshAsync" />
+                                    OnCheck="@(() => CheckBrowser(choice))" OnDismiss="CloseResult" OnRefresh="RefreshAsync" />
                             }
                             <ActivityCalendarView Entries="@entries" FocusDate="@(Selected?.Item.DueUtc.ToLocalTime() ?? default)" OnSelected="Choose" />
                             <p class="hint">Only the next occurrence is queued. Missed starts are never replayed. Review uncertain outcomes before creating another run.</p>
@@ -107,6 +109,8 @@
             {
                 MaxContextTokens = Catalog.DefaultCouncilContextTokens, MaxOutputTokens = Catalog.DefaultCouncilOutputTokens
             } : System.Text.Json.JsonSerializer.Deserialize<CouncilActivityPlan>(from.Item.PlanJson);
+            if (edit && draft != null && from != null && draft.AfterSeries == null)
+                draft.Start = TimeZoneInfo.ConvertTimeFromUtc(from.Item.DueUtc, TimeZoneInfo.FindSystemTimeZoneById(draft.Zone));
             if (!edit && draft != null)
             {
                 draft.Context = ScheduledChatContext.Fresh;
@@ -120,6 +124,13 @@
             }
         }
         catch (Exception ex) { Logger.LogWarning("Cannot copy activity ({Reason}).", ex.GetType().Name); notice = "This plan could not be copied."; }
+    }
+
+    private void CheckBrowser(ActivityEntry from)
+    {
+        editing = null;
+        draft = Delivery.PrepareCheck(from, Runner.Endpoints());
+        notice = draft == null ? "Reconnect the same PublisherStudio peer with browser result support." : "";
     }
 
     private void Follow(ActivityEntry from)

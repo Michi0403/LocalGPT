@@ -42,6 +42,7 @@ public sealed record CouncilActivityPlan
     public string Zone { get; set; } = TimeZoneInfo.Local.Id;
     public ActivityRepeat Repeat { get; set; }
     public int Interval { get; set; } = 1;
+    public int AnchorPosition { get; set; }
     public DateTime? Until { get; set; }
     public int DurationMinutes { get; set; } = 30;
     public string TeamKey { get; set; } = "general";
@@ -91,7 +92,9 @@ public sealed record CouncilActivityPlan
 public sealed record ScheduledFile(string Name, string Url, string? Digest = null);
 public sealed record ScheduledOutcome(string Summary, Guid? Conversation = null,
     Guid? Run = null, List<ScheduledFile>? Files = null, bool NeedsReview = false, bool Failed = false,
-    string? ReviewHash = null, string? Revision = null, List<Guid>? Operations = null, string? Warning = null, string? ApprovalNote = null);
+    string? ReviewHash = null, string? Revision = null, List<Guid>? Operations = null, string? Warning = null, string? ApprovalNote = null,
+    ScheduledBrowserCheck? BrowserCheck = null);
+public sealed record ScheduledBrowserCheck(Guid RequestId, Guid? TabId);
 public sealed record ActivityEntry(ScheduledCouncilActivity Item, CouncilActivityPlan Plan, ScheduledOutcome? Result)
 {
     public bool Error => Item.Phase is ActivityPhase.Interrupted or ActivityPhase.Missed or ActivityPhase.Failed;
@@ -99,9 +102,11 @@ public sealed record ActivityEntry(ScheduledCouncilActivity Item, CouncilActivit
     public string PhaseLabel => Item.Phase switch
     {
         ActivityPhase.Interrupted => "Outcome unknown",
+        ActivityPhase.Warning when Result?.BrowserCheck != null => "Check browser result",
         ActivityPhase.Warning => "Check answer",
         ActivityPhase.Review => "Review needed",
         _ => Item.Phase.ToString()
     };
 }
-public sealed record ScheduledEndpoint(string PeerId, string Peer, string Capability, string Label, string SchemaHash);
+public sealed record ScheduledEndpoint(string PeerId, string Peer, string Capability, string Label, string SchemaHash,
+    string Description, string Schema);

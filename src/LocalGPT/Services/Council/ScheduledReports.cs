@@ -42,6 +42,19 @@ public sealed class ScheduledReports(ILocalGptApplicationPathService paths, IPro
     }
 
     public string ModelNames(CouncilActivityPlan plan) => string.Join(", ", plan.Models.Select(m => m.Name));
+    public string MediaLinks(ScheduledOutcome result) => result.Summary + "\n" +
+        string.Join("\n", (result.Files ?? []).Where(f => f.Digest == null).Select(f => f.Url));
+
+    public bool IsCouncilDownload(string? url)
+    {
+        if (url == null || !url.StartsWith("/__artifacts/council/", StringComparison.Ordinal)) return false;
+        var leaf = url["/__artifacts/council/".Length..];
+        if (leaf.Length == 0 || !Uri.IsWellFormedUriString(url, UriKind.Relative)) return false;
+        var decoded = Uri.UnescapeDataString(leaf);
+        return decoded is not ("." or "..") && !decoded.Any(char.IsControl) &&
+            decoded.IndexOfAny(['/', '\\', '%', '?', '#']) < 0;
+    }
+
     public bool IsChart(ScheduledFile file) => file.Name.EndsWith(".svg", StringComparison.Ordinal);
     public string Root => Path.Combine(paths.GetLayout().UserDataRoot, "Reports");
 

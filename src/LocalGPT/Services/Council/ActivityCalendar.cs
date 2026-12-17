@@ -16,7 +16,7 @@ public sealed class ActivityCalendar
     public (DateTime Utc, int Position)? Next(CouncilActivityPlan plan, int position, DateTime afterUtc)
     {
         if (plan.Repeat == ActivityRepeat.Once) return null;
-        if (plan.Interval <= 0 || position < 0) throw new InvalidDataException("Invalid repeat interval.");
+        if (plan.Interval <= 0 || plan.AnchorPosition < 0 || position < plan.AnchorPosition) throw new InvalidDataException("Invalid repeat interval.");
         var zone = TimeZoneInfo.FindSystemTimeZoneById(plan.Zone);
         var start = DateTime.SpecifyKind(plan.Start, DateTimeKind.Unspecified);
         var now = TimeZoneInfo.ConvertTimeFromUtc(afterUtc, zone);
@@ -29,8 +29,8 @@ public sealed class ActivityCalendar
             _ => elapsed
         };
         // Coalesce missed occurrences rather than flooding a returning machine.
-        long next = Math.Max(position + 1L, (long)(periods / plan.Interval));
-        for (; next <= int.MaxValue; next++)
+        long next = Math.Max(position - plan.AnchorPosition + 1L, (long)(periods / plan.Interval));
+        for (; next <= int.MaxValue - plan.AnchorPosition; next++)
         {
             var n = next * plan.Interval;
             DateTime date;
@@ -50,7 +50,7 @@ public sealed class ActivityCalendar
             if (plan.Repeat == ActivityRepeat.Weekdays && date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
             if (zone.IsInvalidTime(date)) continue;
             var utc = TimeZoneInfo.ConvertTimeToUtc(date, zone);
-            if (utc > afterUtc) return (utc, (int)next);
+            if (utc > afterUtc) return (utc, (int)next + plan.AnchorPosition);
         }
         return null;
     }
