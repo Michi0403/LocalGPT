@@ -18,6 +18,15 @@ The desktop wrapper and web host expose the same backend application. The wrappe
 
 For your first local model, follow [First model and training](setup-controls.md). The same scratch help works on installation, hardware, benchmarking and training controls.
 
+Open **Set up LocalGPT without a model** in Taco. The steps work before a provider is installed.
+
+* **Providers** walks you through Ollama, LM Studio or llama.cpp. Test one chat model before assigning it to a role.
+* **Teams** gives you two round prompts for software, research or writing. Adapt them to your goal, bind reachable models and review the result in Council Teams. **Knowledge** shows how to add a first fact with a source and scope.
+* **Models & storage** lets you enter free space or check a drive on the local host. Adjust the 10 GiB reserve for updates and temporary files. The list fits the smallest catalog file for each model into the remaining space, smallest first. The separate file-size estimate uses the entire remaining budget. Neither estimate predicts which models will fit in memory. An internal SSD is preferable to a USB stick for frequent use. You still choose where to download.
+* **MCP** counts saved pairings and tools on request without contacting a server. Select access in the team and chat settings and review proposed calls. **Training** explains the difference between adding knowledge and training weights.
+
+For AI advice, load a compatible GGUF in **Optional local AI helper** and choose **Ask for a next step**. With the setup guide open, Taco uses just its written instructions. Drive readings, saved pairing details and editor values stay out of the model input. Close the guide to use the current help tip again.
+
 Click Weaponized Taco in the navigation drawer for a hint about the current page. Focus a landing card and press **F1** for its explanation. The first welcome is quiet. Choose **Replay** to hear the same voice as the release site, or switch the voice off and read the text. **Escape** dismisses the bubble. **Open guide** opens the relevant page on the public documentation site.
 
 Select the **Scratch paw** beside the theme brush to turn scratch help on or off. Drag across a card to ask about it. On touchscreens, swipe sideways across the card so you can still scroll vertically. A normal click opens the card. The paw starts disabled and the browser remembers your choice.

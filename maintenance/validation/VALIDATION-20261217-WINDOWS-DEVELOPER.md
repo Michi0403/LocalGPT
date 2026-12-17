@@ -98,6 +98,14 @@ The build completed with zero warnings and errors. The context suite passed all 
 
 The combined check passed on Windows x64 at `b2dc6fc1`, including Mac change `de5270d8` and RX change `cf8f6c79`. The Release build in a clean checkout took 57.5 seconds and reported zero warnings and errors. The test process exited successfully after the simulated interruption and two separate restarts. The original delivery stayed ungraded, the dispatch marker was unchanged and there were zero repeat calls both before and after revocation. All 70 context checks, including nine loopback requests, passed. A change to consent **before** the first dispatch is a separate test.
 
+## Taco before provider setup
+
+The setup guide changes on top of `016bc7f0` built in Release on Windows with zero warnings and errors. The 70 native context checks passed again. Headless Edge used a separate empty profile, an unused loopback provider endpoint and a local SmolLM2 GGUF. Run `node build/taco-wasm/smoke.cjs <loopback-origin> <gguf-path>` against an English test profile with the browser runtime built.
+
+The test opened F1, switched between Ollama, LM Studio and llama.cpp instructions, read three two-role templates and checked knowledge, training and MCP help. It read saved pairing counts without making a tool call. It selected a local drive, checked the USB warning and edited free space with the 10 GiB reserve. At 10 GiB nothing fit. At 11 GiB SmolLM2 fit and Phi-4 did not. The larger estimate contained distinct models and the bubble fit a 390-pixel viewport.
+
+CPU generation used the displayed storage instructions only. The test checked the worker input without recording it and verified that switching to Teams cleared the answer. Corrupt mirror rejection, export, saved model reload and removal also passed. This checks onboarding and local inference. No provider installation, external MCP call, weight training or model publication was part of this test.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.

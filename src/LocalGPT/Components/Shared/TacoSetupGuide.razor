@@ -1,0 +1,122 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Learning
+@rendermode InteractiveServer
+@inject ILogger<TacoSetupGuide> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+@inject NavigationManager Navigation
+@inject McpClientService Clients
+@inject CouncilTextService CouncilText
+
+<div class="setup-coach">
+    <DxFormLayout CssClass="peanut-model-form">
+        <DxFormLayoutItem ColSpanXs="12">
+            <Template Context="choice">
+                <div class="peanut-model-actions" role="group" aria-label="@T("Choose", "Choose a setup topic")">
+                    @foreach (var item in Enum.GetValues<Topic>())
+                    {
+                        <DxButton Text="@Title(item)" Click="@(() => topic = item)" aria-pressed="@(topic == item ? "true" : "false")"
+                                  RenderStyleMode="@(topic == item ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline)" />
+                    }
+                </div>
+                @if (topic is Topic.Teams or Topic.Providers)
+                {
+                    <div class="peanut-model-actions options" role="group" aria-label="@Title(topic)">
+                        @foreach (var (index, item) in Options.Index())
+                        {
+                            <DxButton Text="@item" Click="@(() => SelectOption(index))" aria-pressed="@(Selected == item ? "true" : "false")"
+                                      RenderStyleMode="ButtonRenderStyleMode.Text" />
+                        }
+                    </div>
+                }
+                <div class="guide-steps" aria-live="polite" role="region" aria-label="@Selected">
+                    <strong>@Selected</strong>
+                    <ol data-taco-brief>
+                        @foreach (var step in Steps)
+                        {
+                            <li>@step </li>
+                        }
+                    </ol>
+                </div>
+                @if (topic == Topic.Mcp && Local)
+                {
+                    <DxButton Text="@T("Pairs", "Check saved pairings")" Click="CheckPairings" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <p role="status">@pairingStatus</p>
+                }
+            </Template>
+        </DxFormLayoutItem>
+        @if (topic == Topic.Storage)
+        {
+            @if (Local)
+            {
+                <DxFormLayoutItem ColSpanXs="12">
+                    <Template Context="host">
+                        <div class="peanut-model-actions">
+                            <DxButton Text="@T("Inspect", "Check this computer")" Click="CheckDrives" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            @foreach (var volume in volumes)
+                            {
+                                <DxButton Text="@($"{volume.Root} · {volume.Free:N2} GiB")" Click="@(() => SelectDrive(volume))"
+                                          aria-pressed="@(volume.Root == drive ? "true" : "false")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            }
+                        </div>
+                        <span role="status">@diskStatus</span>
+                    </Template>
+                </DxFormLayoutItem>
+            }
+            <DxFormLayoutItem ColSpanXs="12" Caption="@T("Free", "Free space in GiB")">
+                <Template Context="free">
+                    <DxSpinEdit Value="freeGiB" ValueChanged="@((decimal value) => UseManualSpace(value))" MinValue="0m" MaxValue="1048576m" />
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanXs="12" Caption="@T("Reserve", "Keep free for updates and other files (GiB)")">
+                <Template Context="reserve">
+                    <DxSpinEdit @bind-Value="reserveGiB" MinValue="0m" MaxValue="1048576m" />
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanXs="12">
+                <Template Context="media">
+                    <DxCheckBox @bind-Checked="usbStick">@T("Stick", "I plan to use a USB stick")</DxCheckBox>
+                    @if (usbStick || removable)
+                    {
+                        <p class="caution">@T("Caution", "A removable drive can disconnect while a model is loading. Even fast USB sticks can slow down under sustained use. Prefer an internal SSD for daily use. You can still choose removable storage.")</p>
+                    }
+                    <div class="capacity" aria-live="polite" data-taco-capacity>
+                        <strong>@(drive ?? T("Manual", "Manual estimate")) · @Budget.ToString("N2") GiB @T("Available", "for models")</strong>
+                        @if (freeGiB < reserveGiB)
+                        {
+                            <p>@T("Low", "Free space is below the reserve. Try another drive or review your reserve.")</p>
+                        }
+                        <p>@T("Plan", "Smallest file per model, packed together from smallest to largest")</p>
+                        @{ var files = FittingModels(); }
+                        <strong>@files.Length / @choices.Length · @((files.Sum(file => file.Bytes) / GiB).ToString("N2")) GiB</strong>
+                        <ul>
+                            @foreach (var file in files)
+                            {
+                                <li>@file.DownloadLabel</li>
+                            }
+                        </ul>
+                    </div>
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanXs="12" Caption="@T("Other", "Try another model file size (GiB)")">
+                <Template Context="other">
+                    <DxSpinEdit @bind-Value="otherGiB" MinValue="0.01m" MaxValue="1048576m" />
+                    <p role="status">@T("Instead", "Files of this size that fit the whole budget") · @decimal.Floor(Budget / Math.Max(0.01m, otherGiB)).ToString("N0")</p>
+                </Template>
+            </DxFormLayoutItem>
+        }
+        <DxFormLayoutItem ColSpanXs="12">
+            <Template Context="next">
+                <div class="next-links">
+                    <a href="@Destination.Path" target="_blank" rel="noopener noreferrer">@Destination.Text ↗</a>
+                    @if (topic == Topic.Mcp)
+                    {
+                        <a href="/install#mcp" target="_blank" rel="noopener noreferrer">@T("Gateway", "MCP gateway") ↗</a>
+                    }
+                    <a href="/chat" target="_blank" rel="noopener noreferrer">@T("Chat", "Open Chat") ↗</a>
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
