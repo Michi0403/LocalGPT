@@ -1,17 +1,17 @@
 # Radeon RX 7900 XTX direct NUTS calibration
 
-Interim review through 07:54 UTC on December 17, 2026. The RX has completed **18 of 65 installed routes** without interruption. Each route covers the same 71 calibration tasks at five requested token settings. For uninterrupted calibration across all three hosts, **63,190 positions are final** and **61,784 are graded**.
+Interim review through 09:19 UTC on December 17, 2026. The RX has completed **19 of 65 installed routes** without interruption. Each route covers the same 71 calibration tasks at five requested token settings. For uninterrupted calibration across all three hosts, **63,545 positions are final** and **62,139 are graded**.
 
 | Host | Final positions |
 | --- | ---: |
 | Mac · Apple M1 Max · 32 GB unified memory | 35,145 |
 | Windows · GeForce RTX 3060 · 12 GB VRAM · 16 GB DDR5 RAM | 21,655 |
-| Windows · Radeon RX 7900 XTX · 24 GB VRAM · 64 GB RAM | 6,390 |
-| **Total** | **63,190** |
+| Windows · Radeon RX 7900 XTX · 24 GB VRAM · 64 GB RAM | 6,745 |
+| **Total** | **63,545** |
 
 The closed Mac and RTX run accounts for 56,800 positions, including 1,404 ungraded. The RX series adds 2 ungraded positions. The totals exclude the stock workbook, disposable probe, harder tasks, held-out tests and training. [Mac and RTX final validation](VALIDATION-20261216-MAC-RTX-FINAL.md)
 
-**Coverage including interrupted routes** reaches 6,744 final RX positions out of 23,075 planned. Across all three systems, 63,544 positions are final and 62,138 are graded. Both counts exclude 1 uncertain delivery. The [interrupted routes](#interrupted-routes) contribute 354 final positions to coverage only.
+**Coverage including interrupted routes** reaches 7,099 final RX positions out of 23,075 planned. Across all three systems, 63,899 positions are final and 62,493 are graded. Both counts exclude 1 uncertain delivery. The [interrupted routes](#interrupted-routes) contribute 354 final positions to coverage only.
 
 ## RX results by model
 
@@ -25,6 +25,7 @@ The **All five** column counts distinct tasks passed on the first attempt at eve
 | `qwen3:4b` | 307 | 59 | 0 | 0 | 7 | 41 | 0 | 4.870 / 17.052 | All VRAM, all five settings sampled |
 | `qwen3:8b` | 285 | 57 | 0 | 0 | 5 | 65 | 0 | 5.215 / 10.986 | All VRAM, all five settings sampled |
 | `qwen2.5-coder:14b` | 275 | 55 | 0 | 0 | 5 | 75 | 0 | 0.377 / 1.134 | All VRAM, all five settings sampled |
+| `deepseek-r1:8b` | 237 | 4 | 0 | 0 | 86 | 32 | 0 | 10.250 / 33.191 | All VRAM, all five settings sampled |
 | `deepseek-coder-v2:16b` | 235 | 47 | 0 | 0 | 6 | 114 | 0 | 0.125 / 2.549 | All VRAM, all five settings sampled |
 | `codegemma:7b` | 190 | 38 | 0 | 0 | 20 | 145 | 0 | 0.192 / 0.312 | All VRAM, context capped at 8192 |
 | `qwen2.5-coder:1.5b` | 185 | 37 | 0 | 0 | 15 | 155 | 0 | 0.109 / 0.149 | All VRAM, all five settings sampled |
@@ -37,7 +38,7 @@ The **All five** column counts distinct tasks passed on the first attempt at eve
 | `deepscaler:1.5b` | 48 | 8 | 0 | 3 | 155 | 150 | 2 | 2.426 / 14.285 | All VRAM, all five settings sampled |
 | `gemma3:1b` | 25 | 5 | 0 | 0 | 71 | 259 | 0 | 0.151 / 0.259 | All VRAM, all five settings sampled |
 | `codegemma:2b` | 2 | 0 | 0 | 0 | 345 | 8 | 0 | 2.381 / 4.424 | All VRAM, context capped at 8192 |
-| **Total** | **3,276** |  | **0** | **3** | **831** | **2,281** | **2** | | |
+| **Total** | **3,513** |  | **0** | **3** | **917** | **2,313** | **2** | | |
 
 ## Task results
 
@@ -124,6 +125,23 @@ The lists below group tasks by first-try success. A task in **Some settings** pa
 **No first-try passes (59)**
 
 `adaptive-model-benchmark 1`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `configuration-steward 1`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `dynamic-web-research 2`, `embedded-firmware-wiring 1`, `embedded-firmware-wiring 2`, `game-director-runtime 1`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `game-project-development 2`, `game-project-discovery 1`, `game-project-playtest 1`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 2`, `green-dragon-runtime-story 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 1`, `initial-setup-assistant 2`, `java-hosted-development 2`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 2`, `minecraft-development 1`, `minecraft-development 2`, `neural-training 1`, `openscad-team 2`, `powershell-build-development 1`, `powershell-build-development 2`, `program-compiler-team 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 1`, `publisher-panel 2`, `publisher-video 1`, `publisher-video 2`, `spreadsheet-team 1`, `spreadsheet-team 2`, `whisper-assistant 1`, `whisper-assistant 2`, `C# remainder`, `C# checked overflow`, `Layout reading order`.
+
+</details>
+
+<details>
+<summary>deepseek-r1:8b · 4 of 71 tasks passed at all five settings</summary>
+
+**All five settings (4)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`.
+
+**Some settings (55)**
+
+`ascii-hot-seat-showcase 2` (4/5), `configuration-steward 1` (4/5), `configuration-steward 2` (4/5), `csharp-modern-host-development 1` (4/5), `csharp-modern-host-development 2` (4/5), `dynamic-web-research 1` (4/5), `embedded-firmware-wiring 1` (4/5), `embedded-firmware-wiring 2` (4/5), `game-director-runtime 1` (4/5), `game-director-runtime 2` (4/5), `game-project-development 1` (3/5), `game-project-development 2` (4/5), `game-project-discovery 1` (4/5), `game-project-discovery 2` (4/5), `game-project-playtest 1` (4/5), `game-project-playtest 2` (4/5), `game-scene-art-curation 1` (4/5), `game-scene-art-curation 2` (4/5), `general 1` (4/5), `general 2` (4/5), `general-project 1` (4/5), `general-project 2` (4/5), `green-dragon-runtime-story 2` (4/5), `initial-setup-assistant 1` (4/5), `initial-setup-assistant 2` (4/5), `java-hosted-development 1` (4/5), `java-hosted-development 2` (4/5), `kernel-creature-tournament 1` (4/5), `kernel-creature-tournament 2` (4/5), `knowledge-assisted-coding-subagents 2` (4/5), `learning-round 1` (4/5), `minecraft-development 1` (4/5), `minecraft-development 2` (4/5), `neural-training 2` (4/5), `openscad-team 1` (4/5), `openscad-team 2` (4/5), `powershell-build-development 1` (4/5), `program-compiler-team 1` (4/5), `program-compiler-team 2` (4/5), `project-release-orchestration 1` (4/5), `publisher-audio 1` (4/5), `publisher-audio 2` (4/5), `publisher-image 1` (4/5), `publisher-image 2` (4/5), `publisher-panel 1` (2/5), `publisher-panel 2` (4/5), `publisher-video 1` (4/5), `publisher-video 2` (4/5), `spreadsheet-team 1` (4/5), `spreadsheet-team 2` (4/5), `whisper-assistant 1` (4/5), `C# remainder` (4/5), `C# checked overflow` (4/5), `Independent label` (4/5), `Publisher catalog before edits` (4/5).
+
+**No first-try passes (12)**
+
+`ascii-doom-council-adventure 1`, `dynamic-web-research 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `green-dragon-runtime-story 1`, `knowledge-assisted-coding-subagents 1`, `learning-round 2`, `neural-training 1`, `powershell-build-development 2`, `project-release-orchestration 2`, `whisper-assistant 2`, `Layout reading order`.
 
 </details>
 
@@ -388,7 +406,7 @@ Each string follows the five settings in order. The digits 0 through 4 use the t
 ## Method and coverage
 
 - The saved scenario matches the original 71-task file byte for byte. Its SHA-256 is `617640070647c09e8569eab2d1723697662e53533290f17d9aaa9c8f91c4cd19`. The requests use context/output token pairs 2048/128, 9728/352, 17408/576, 25088/800 and 32768/1024, temperature zero, zero reviewers and a 180-second call timeout. The application allows up to three subject sends per position. The grader accepts a JSON object with an optional single code fence, rejects duplicate keys and compares each expected property with exact JSON equality. Receipt latency includes the position's application-level attempts. [NUTS limits](VALIDATION-20261215-NUTS-LIMITS.md)
-- The uninterrupted calibration set contains 6,390 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. The table shows sampled runner memory placement. GPU utilization between samples is unknown.
+- The uninterrupted calibration set contains 6,745 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. The table shows sampled runner memory placement. GPU utilization between samples is unknown.
 - The effective historical thinking settings and model revision digests remain unverified. Local manifest digests were recorded. The direct scenario has no explicit per-profile thinking setting. The requested output tokens can differ from the native budget where Ollama reserves thinking tokens. [Chat routes](VALIDATION-20261215-CHAT-ROUTES.md)
 - The RX inventory contains 65 locally verified installed names, of which 59 occur in the historical roster and six are RX-only. A further 61 historical names were unavailable on the RX at inventory time. A shared tag establishes name overlap only. CPU offload, missing revisions and RX-only routes require their own qualifications in hardware comparisons.
 - The private ledger and receipts remain on the RX machine. Continue through the normal LocalGPT flow, one eligible model at a time, and reconcile before refreshing this aggregate. AMD ACORN/ZERG training and held-out evaluation remain pending and require separate evidence. [ACORN and ZERG checkpoint](ACORN-ZERG-CHECKPOINT.md)
