@@ -1,5 +1,7 @@
 # LocalGPT 9.0.0 · Wobbly Wombat
 
+- **Council calendar** plans individual model and team sessions, reports, benchmarks, training and 1-Wire requests. Start fresh or continue a conversation. A committed database claim precedes execution. Missed and uncertain work requires a decision. The calendar keeps links, verified files and approval notes with the result.
+- **Developer builds** offer optional DevExpress license setup on macOS and Linux. Release packaging checks the actual .NET and ASP.NET Core versions inside each portable application archive.
 - **Training studio** brings NUTS, ACORN, ZERG, LoRA exchange and media training controls together under Install. Two guided examples run locally with no model calls. The optional model comparison opens for review before the benchmark starts.
 - **Scoring and recovery** keep the initial grade when a workbook copy is repaired. Restoring a changed plan checks for earlier dispatches. LearnBase comparisons check the approved source before each request. Single-turn role selection requires an intact original goal.
 - **Weaponized Taco** provides contextual help across pages. The browser bridge includes its build sources, a corrected file reader and a larger stack. Review a browser download, save it for later or remove the local copy.

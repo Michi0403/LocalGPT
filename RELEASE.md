@@ -30,6 +30,6 @@ NUTS keeps the original scores and checks for prior dispatches before repeating 
 
 Data Management opens JSON fields in a multiline editor. Saving an untouched record reports that nothing changed. Reopen an edited record to check the complete value. Protected fields require another review whenever you change them.
 
-[Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v9.0.0.md) · [Guided checks](maintenance/validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser model checks](maintenance/validation/VALIDATION-20261217-MAC-MEOWREAL.md)
+[Calendar verification](maintenance/validation/VALIDATION-20261217-MAC-CALENDAR.md) · [Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v9.0.0.md) · [Guided checks](maintenance/validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser model checks](maintenance/validation/VALIDATION-20261217-MAC-MEOWREAL.md)
 
 Michi0403 pioneered LocalGPT and its integration with PublisherStudio. This release text was written and contributed by Codex.
