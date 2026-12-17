@@ -78,5 +78,15 @@ Before the next runs we registered eight development and four diagnostic familie
 | --- | --- | ---: | --- |
 | 1 | 0.5B | 392.287 | Two files violated the single-file contract. Recovery ended after clarification. No guest execution or label. |
 | 2 | 1.5B | 33.532 | First plan admitted, one source commit, one inspection schema failure. One reviewed Hyperlight Python execution exited successfully and matched the preregistered stdout digest. |
+| 3 | 1.5B | 53.982 | First plan admitted. One committed file, one inspection schema failure. First guest execution passed. |
+| 4 | 1.5B | 58.508 | First plan admitted. One committed file, one inspection schema failure. First guest execution passed. |
+| 5 | 0.5B | 55.665 | Four planning responses. Three parsed, one failed formatting. The first admission verdict was missing and the next three were negative. No guest execution or label. |
+| 6 | 0.5B | 34.507 | All four planning responses parsed. Three admissions failed and one was ungraded. No guest execution or label. |
+| 7 | 1.5B | 44.083 | First plan admitted. One committed file, one inspection schema failure. First guest execution passed. |
+| 8 | 0.5B | 153.296 | Two rejected plans followed by an admitted C# project with two files. Recovery ended after clarification. No eligible guest execution or label. |
 
-The second case has one consumed approval, one execution, one bound training effect and one matching evidence row. The selected model, source author, project revision and source receipt agree. The guest used protocol 0.19.1. These are development observations. They add no direct NUTS positions, held-out scores or policy activation.
+Each scored case has one consumed approval, one execution, one bound training effect and one matching evidence row. The selected model, source author, project revision and source receipt agree. The guest used protocol 0.19.1. The inspection format failures concern separate Council responses. Only execution against the frozen stdout digest supplies a guest label. These are development observations. They add no direct NUTS positions, held-out scores or policy activation.
+
+The eight development cases produced four correct first executions on 1.5B, zero guest retries and no graded guest failures. The four 0.5B cases never reached eligible execution. The ranker requires at least two training routes and both outcomes. This split cannot train a guest policy. Keep the four reserved diagnostics out of training.
+
+Before any diagnostic dispatch we fixed a secondary exploratory measure using the first recorded manifest admission per Council. Omit a missing verdict even if a later response is graded. Five first verdicts were positive, two negative and one ungraded. The eight families had eight additional planning responses in total. The first 0.5B case illustrates why admission alone cannot establish program correctness. It admitted two files for a one-file task.
