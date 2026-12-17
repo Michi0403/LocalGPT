@@ -2,6 +2,46 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Preventing repeat sends after a native assessment restore
+
+The [native recovery fixture](../../tests/NativeCouncilContext/NativeAssessmentRecovery.cs) replaced the ID of an interrupted exercise in a disposable manifest. The question, reference and answer key still matched. Before the fix, the simulated Council received a third request because the replacement ID hid the original dispatch record.
+
+[Native assessments](../../src/LocalGPT/Services/NativeNutsAssessmentService.cs) now include a checksum of the ordered plan in schema 3 and the summary export. This covers the case IDs, team definitions, model routes and revisions, references, answer key, token settings, timeout and review requirements. Resume checks the saved dispatch records against the verified plan under the execution lock. Older plans still open with an unknown checksum. The checksum detects inconsistent restores. It cannot authenticate a replacement of both the plan and its checksum.
+
+A fresh process reopened two completed cases and one uncertain dispatch with zero additional sends. Altered settings, removed revision, missing checksum, schema downgrade and a legacy plan with an orphaned dispatch all failed before sending. The native context and default NUTS accounting suites passed, including the direct two-attempt limit and refusal checks.
+
+Next join the separate SQLite review and frozen exercise controls. Verify that a current LearnBase grant is still available before resuming the assisted request. Keep the synthetic Council and direct provider results separate from live hardware measurements.
+
+## December 17 · Rechecking consent between LearnBase requests
+
+The [SQLite comparison](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) saves the reviewed decision before the baseline and reads current consent before each request. Preparation and transmission now use the same 4,096-token setting. A second authorized passage added between requests stopped the comparison. Removing it restored the reviewed input and allowed one assisted request. A replaced grant, missing review hash or revoked consent blocked reuse. The separate revocation control sent only the question.
+
+The [loopback checks](../../tests/NativeCouncilContext/Program.cs) verified the received messages and score against the frozen key. Only the fresh assisted delivery had a successful receipt for the reviewed passage. All 70 context checks, nine synthetic requests and native recovery fixtures passed. This exercise reopens a serialized review within the test process. No live model or training job ran.
+
+Next combine the source review with the frozen task, scoring key, participant revision, settings and attempt budget in an offline comparison plan. Reopen it across processes and check that an interrupted request cannot silently receive a second attempt.
+
+## December 17 · Identifying the approved source behind an excerpt
+
+[Council context decisions](../../src/LocalGPT/BusinessObjects/CouncilContextConsent.cs) now include a review hash when a passage fits the budget and passes the existing permission checks. The hash covers the project, topic, knowledge ID, link time and validated consent, which already includes the reviewed source fingerprint, role and revision scope. Exclusions and older receipts omit it. The model input stays unchanged.
+
+The [SQLite control](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) held the excerpt and link timestamp fixed while the file hash changed. The previous grant was rejected. After renewed approval, the provider input and text hash stayed equal but the review hash changed. The receipt survived serialization without including the passage, title or source URL. The native context suite passed 70 checks including nine loopback requests. The Council learning and workbook fixtures also passed.
+
+This identifies a preparation decision. Check delivery separately using the knowledge ID on the successful transmission. For a future paired trial, pin the approved review hash before either arm runs, recheck it on resumption and preserve a separate record of each actual attempt.
+
+## December 17 · Reopening a reviewed passage exercise
+
+The [direct NUTS continuation fixture](../../tests/NutsCaseAccounting/ContinuationQualification.cs) checked the original plan hash, route revision, four pending cases and two sends per case. Changing the scoring key, installed revision, timeout, output allowance or attempt limit blocked the old approval before dispatch. The original plan still resumed. A fresh process rejected a changed key or passage and retained the exhausted allowance.
+
+The simulated provider refused the third case and answered the fourth. Reopening the child evidence preserved the refusal verbatim with one completed attempt. The refusal did not qualify for an operational retry. The full accounting suite passed. These checks cover saved attachments in a synthetic direct run. A prospective LearnBase comparison still needs to bind the reviewed source revision and consent to both arms, then verify the delivered input and independently score the replies.
+
+## December 17 · Scoring the LearnBase control with NUTS
+
+The [SQLite fixture](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) now compares two requests under the same current grant. The first disables project knowledge and the second includes the approved passage. A third request follows revocation. The [loopback test](../../tests/NativeCouncilContext/Program.cs) checks one send per condition, the same question and context budget, and identical request hashes before inclusion and after revocation.
+
+The simulated provider returned a null sum, 15, then a null sum. The client used the same independently specified answer key for all three replies. NUTS credited only 15. Separate checks rejected an incorrect total, duplicate keys and a refusal. All 68 context checks passed across nine loopback requests, along with the native recovery fixtures.
+
+This establishes scoring and delivery behavior on synthetic data. Before a live comparison, bind the reviewed task and answer key to the source revision, exact model, settings and attempt budget. Record refusals separately from incorrect totals. Keep the two-call documentation example closed.
+
 ## December 16 · Replaying the original Council choice
 
 The [SQLite role test](../../tests/NutsNeural/Program.cs) reproduced a replay with a changed selected revision even though the request digest was unchanged. The [paired workbook test](../../tests/OneWireInteraction/WorkbookQualification.cs) also reproduced a worksheet match when the same author route had two conflicting eligible revisions.

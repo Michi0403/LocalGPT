@@ -146,15 +146,21 @@ export async function showResults() {
                 }
             }
         }
+        let separate = 0, uncertain = 0;
         for (const [host, counts] of counters) {
+            const split = counts.original + counts.recovery;
+            separate += split;
+            uncertain += counts.uncertain;
             buttons.get(host).lastElementChild.textContent =
-                format(counts.done) + ' of ' + format(counts.planned) + ' NUTS cases finished' +
-                (counts.original || counts.recovery || counts.uncertain ?
-                    ' · Separate runs with ' + format(counts.original) + ' original, ' + format(counts.recovery) +
-                    ' recovery and ' + format(counts.uncertain) + ' uncertain' : '');
+                format(counts.done + split) + ' of ' + format(counts.planned) + ' NUTS cases finished' +
+                (split || counts.uncertain ? ' · ' + format(counts.done) + ' uninterrupted · ' +
+                    format(counts.original) + ' before interruption · ' + format(counts.recovery) +
+                    ' on recovery · ' + format(counts.uncertain) + ' uncertain' : '');
         }
         get('snapshot').textContent = new Set(models.map(row => row.model)).size + ' models · ' + models.length +
-            ' configurations · ' + format(done) + ' NUTS cases finished · ' +
+            ' configurations · ' + format(done + separate) + ' NUTS cases finished · ' +
+            (separate || uncertain ? format(separate) + ' from interrupted runs count toward coverage only · ' +
+                format(uncertain) + ' uncertain and excluded · ' : '') +
             format(passed) + ' passed of ' + format(done - unknown) + ' graded · ' + format(unknown) + ' ungraded · ' +
             'Stock workbook ' + workbookPassed + ' passed of ' + workbookDone + ' finished · Snapshot ' +
             new Date(through).toISOString().slice(0,16).replace('T',' ') + ' UTC';
@@ -364,7 +370,7 @@ export async function showResults() {
     });
     setInterval(checkResults, 5 * 60 * 1000);
     // Keep the filters, case counts and workbook usable if the optional mascot fails to load.
-    import('./peanut.js?v=1.5.7-2').then(({createPeanut, advice, suggestedField}) => {
+    import('./peanut.js?v=1.6.1').then(({createPeanut, advice, suggestedField}) => {
         peanut = createPeanut();
         function explain(cell, y, speak) {
             const row = sources.get(cell?.parentElement);

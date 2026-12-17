@@ -79,10 +79,18 @@ async function check() {
             await page.mouse.up();
         }
 
-        await drag(x + width - 7, y + 23, 0, 144);
-        assert(await grid.evaluate(panel => panel.scrollTop > 0), 'Vertical grid thumb did not move.');
-        await drag(x + 24, y + height - 7, 150, 0);
-        assert(await grid.evaluate(panel => panel.scrollLeft > 0), 'Horizontal grid thumb did not move.');
+        // Center the native thumbs. A fixed offset can hit the track as the roster grows.
+        const center = await grid.evaluate(panel => {
+            panel.scrollTo({top:(panel.scrollHeight - panel.clientHeight) / 2,
+                left:(panel.scrollWidth - panel.clientWidth) / 2, behavior:'instant'});
+            return {x:panel.clientLeft + panel.clientWidth / 2, y:panel.clientTop + panel.clientHeight / 2,
+                left:panel.scrollLeft, top:panel.scrollTop};
+        });
+        await frame();
+        await drag(x + width - 7, y + center.y, 0, 144);
+        assert(await grid.evaluate(panel => panel.scrollTop) > center.top, 'Vertical grid thumb did not move.');
+        await drag(x + center.x, y + height - 7, 150, 0);
+        assert(await grid.evaluate(panel => panel.scrollLeft) > center.left, 'Horizontal grid thumb did not move.');
         const before = await grid.evaluate(panel => panel.scrollTop);
         await follow(704, 438);
         await page.mouse.wheel(0, 354);

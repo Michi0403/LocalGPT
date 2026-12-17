@@ -235,6 +235,24 @@ async function check(port, engine) {
         assert.match(labels,/M1 Max\s+32 GB unified memory/);
         assert.match(labels,/RTX 3060\s+12 GB VRAM · 16 GB DDR5 RAM/);
         assert.match(labels,/RX 7900 XTX\s+24 GB VRAM · 64 GB RAM/);
+        // Recompute coverage independently from the recorded task outcomes.
+        const rx = await page.evaluate(async () => {
+            const response = await fetch('/results/latest');
+            const {models} = await response.json();
+            const routes = models.filter(m => m.platform === 'RX');
+            const count = samples => samples.flatMap(m => m.taskOutcomes).join('').replace(/[-?]/g,'').length;
+            const full = count(routes.filter(m => m.calibration).map(m => m.calibration));
+            const split = count(routes.filter(m => m.recovery).flatMap(m => [m.recovery.original, m.recovery.continuation]));
+            return {full, split};
+        });
+        const fmt = n => n.toLocaleString('en-US');
+        assert.ok(rx.split > 0);
+        const rxText = await hardware.getByRole('button',{name:/7900 XTX/}).innerText();
+        assert.ok(rxText.includes(fmt(rx.full + rx.split) + ' of 23,075 NUTS cases finished'));
+        assert.ok(rxText.includes(fmt(rx.full) + ' uninterrupted'));
+        const snapshotText = await page.locator('#snapshot').innerText();
+        assert.ok(snapshotText.includes(fmt(56800 + rx.full + rx.split) + ' NUTS cases finished'));
+        assert.ok(snapshotText.includes(fmt(rx.split) + ' from interrupted runs count toward coverage only'));
         const total = await rows.count();
         assert.ok(total >= 225);
         await search.fill('qwen3:1.7b');

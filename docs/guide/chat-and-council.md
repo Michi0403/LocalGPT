@@ -78,6 +78,10 @@ The default import creates a compact reference. Repeat the inspection and import
 
 In DX Functions, `localgpt.knowledge.remote.inspect` accepts `importPassages`, a configured `learnBasePreset` label and the usual source filters. Pass its `selectionSha256` back as `reviewedSelectionSha256` with the same options to `localgpt.knowledge.remote.import`. Saving needs a fresh human decision. An imported file does not change model weights.
 
+When you inspect a saved Council step, check the project context receipt. Two editions can contain the same paragraph. In that case the text hash (`ContentSha256`) stays the same, while the review hash (`ConsentSha256`) changes when you approve the new edition. A fresh grant can change the review hash too. Older receipts and excluded passages have no review hash.
+
+The review hash identifies the permission used during preparation. Check the knowledge ID in a successful provider response to confirm delivery. For a new run, LocalGPT checks the current project permission again.
+
 ### Reuse a passage for recognition and training
 
 Search `localgpt.knowledge.passages` for a literal phrase such as `ASP.NET Core`. The results include passage IDs and hashes. Use `page` from zero to move through six references at a time. Treat quoted material as data.
@@ -360,6 +364,8 @@ Review the evidence IDs, family assignments, training and validation split and r
 ## Reviewing Council learning
 
 In **Chat configuration → AI Council → Benchmark Council → NUTS role assessment**, save the assessment ID when you run a frozen scenario through the native Council. Enter that ID under **Open native assessment** to see each case and rejoin its Chat. **Export native assessment summary JSON** downloads the route selections, case IDs, scored answers by digest, independent review counts and recorded provider turns. The planned and unmeasured totals include subjects whose case never ran. Use the linked Chat to inspect the conversation.
+
+New native assessments include a `PlanSha256` checksum in the summary. It covers the saved exercise, references, answer key, case IDs, teams, model revisions and settings. Save the summary with your results. If a restored plan fails verification, recover the original assessment folder from the same backup before resuming. Keep the dispatch records even when an answer is missing. They prevent a second send after an interruption. Older assessments show a null checksum.
 
 Open **Council learning candidates** in Chat. Filter by model, role, team, evaluator or review state. Expand a candidate to inspect the observation, source revision and earlier decisions. Use **Reconcile stored Council evidence** to recover supported observations from completed runs. Marking a candidate reviewed records a triage decision. Use the existing approval controls for training and activation.
 

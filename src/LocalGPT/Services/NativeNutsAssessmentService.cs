@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using Microsoft.Extensions.AI;
@@ -41,6 +43,8 @@ public sealed class NativeNutsAssessmentService(
         int ContextTokens, int OutputTokens, int TimeoutSeconds, Dictionary<string, string>? RouteRevisions = null)
     {
         public string[] ExcludedSubjectRoutes { get; init; } = [];
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? PlanSha256 { get; init; }
     }
 
     internal async Task<Result> LoadAsync(Guid id, CancellationToken token)
@@ -148,27 +152,43 @@ public sealed class NativeNutsAssessmentService(
                 throw new ArgumentException($"Conflicting revisions were selected for {route.SelectionKey}.");
             revisions[route.SelectionKey] = route.RevisionDigest;
         }
-        var manifest = new Manifest(2, "NativeCouncil", id, metadata.NutsScenarioIdentity!, scenario, frozenTeams, plan,
+        var manifest = new Manifest(3, "NativeCouncil", id, metadata.NutsScenarioIdentity!, scenario, frozenTeams, plan,
             subjects.Select(model => model.SelectionKey).ToArray(), reviewers.Select(model => model.SelectionKey).ToArray(),
             qualificationRun, maxReviewers, requiredReviews, context, output, timeout, revisions) { ExcludedSubjectRoutes = excluded };
-        await WriteOnceAsync(folder, "manifest", manifest, cancellationToken).ConfigureAwait(false);
-        return await ExecuteAsync(manifest, subjects, reviewers, calibration, onStart, cancellationToken).ConfigureAwait(false);
+        var snapshot = JsonSerializer.SerializeToNode(manifest)!.AsObject();
+        snapshot[nameof(Manifest.PlanSha256)] = PlanDigest(snapshot);
+        await WriteOnceAsync(folder, "manifest", snapshot, cancellationToken).ConfigureAwait(false);
+        return await ExecuteAsync(snapshot.Deserialize<Manifest>()!, subjects, reviewers, calibration, onStart, cancellationToken).ConfigureAwait(false);
     }
+
+    // Include the ordered dispatch IDs, routes, teams and budgets. Hash the stored fields so new
+    // defaults added to a team in a later version cannot change the checksum of an older plan.
+    private string PlanDigest(JsonObject plan) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(plan)));
 
     private async Task<(Manifest Manifest, ProviderModelBenchmarkReport Metadata)> ReadFrozenManifestAsync(Guid id, CancellationToken token)
     {
         await using var file = File.OpenRead(Path.Combine(EvidenceFolder(id), "manifest.json"));
-        var manifest = await JsonSerializer.DeserializeAsync<Manifest>(file, cancellationToken: token).ConfigureAwait(false);
-        if (manifest == null || manifest.Schema is not (1 or 2) || manifest.Execution != "NativeCouncil" || manifest.AssessmentId != id ||
-            manifest.Cases.Count != manifest.Scenario.Cases.Count)
+        if (await JsonNode.ParseAsync(file, documentOptions: new() { AllowDuplicateProperties = false }, cancellationToken: token)
+            .ConfigureAwait(false) is not JsonObject snapshot)
             throw new InvalidDataException("This native assessment manifest is unavailable or incompatible.");
-        if (manifest.Schema == 2 && (manifest.RouteRevisions == null ||
+        var manifest = snapshot.Deserialize<Manifest>();
+        if (manifest == null || manifest.Schema is not (1 or 2 or 3) || manifest.Execution != "NativeCouncil" || manifest.AssessmentId != id ||
+            manifest.Cases == null || manifest.Scenario?.Cases == null || manifest.Cases.Count != manifest.Scenario.Cases.Count ||
+            manifest.Cases.Any(run => run == null || run.RunId == Guid.Empty) ||
+            manifest.Cases.Select(run => run.RunId).Distinct().Count() != manifest.Cases.Count)
+            throw new InvalidDataException("This native assessment manifest is unavailable or incompatible.");
+        if (manifest.Schema >= 2 && (manifest.RouteRevisions == null || manifest.SubjectRoutes == null || manifest.ReviewerRoutes == null ||
             manifest.SubjectRoutes.Concat(manifest.ReviewerRoutes).Any(key => !manifest.RouteRevisions.ContainsKey(key))))
             throw new InvalidDataException("The native assessment manifest is missing frozen route revision information.");
         var metadata = new ProviderModelBenchmarkReport();
         assessment.Freeze(manifest.Scenario, metadata);
         if (metadata.NutsScenarioIdentity != manifest.NutsScenarioIdentity)
             throw new InvalidDataException("The stored native assessment scenario has changed.");
+        var hasDigest = snapshot.Remove(nameof(Manifest.PlanSha256));
+        if (!manifest.Cases.Select(run => run.Name).SequenceEqual(manifest.Scenario.Cases.Select(item => item.Name)) ||
+            (manifest.Schema == 3 ? !hasDigest || manifest.PlanSha256 != PlanDigest(snapshot) : hasDigest))
+            throw new InvalidDataException("The saved native assessment plan has changed. Restore the original manifest before resuming.");
         return (manifest, metadata);
     }
 
@@ -183,7 +203,7 @@ public sealed class NativeNutsAssessmentService(
         {
             await JsonSerializer.SerializeAsync(stream, new
             {
-                SchemaVersion = 1, manifest.Execution, manifest.AssessmentId, manifest.NutsScenarioIdentity,
+                SchemaVersion = 1, manifest.Execution, manifest.AssessmentId, manifest.NutsScenarioIdentity, manifest.PlanSha256,
                 manifest.SubjectRoutes, manifest.ExcludedSubjectRoutes, manifest.ReviewerRoutes, manifest.RouteRevisions, manifest.QualificationRun, manifest.MaximumReviewers,
                 manifest.RequiredIndependentReviews, manifest.ContextTokens, manifest.OutputTokens, manifest.TimeoutSeconds,
                 PlannedCases = manifest.Cases.Count, PlannedSubjectCases = planned, MeasuredSubjectCases = measured,
@@ -246,7 +266,15 @@ public sealed class NativeNutsAssessmentService(
         await using var writer = new FileStream(Path.Combine(folder, "execution.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var plan = manifest.Cases;
         var scenario = manifest.Scenario;
-        var prior = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        // A replaced case ID must never hide an existing dispatch, including on legacy plans without a checksum.
+        var dispatchNames = plan.Select(run => $"{run.RunId:N}-dispatch.json").ToHashSet(StringComparer.Ordinal);
+        foreach (var marker in Directory.EnumerateFiles(folder, "*-dispatch.json"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!dispatchNames.Contains(Path.GetFileName(marker)))
+                throw new InvalidDataException("A recorded dispatch is missing from the saved native assessment plan.");
+        }
+        var prior = await ReadCasesAsync(id, plan, cancellationToken).ConfigureAwait(false);
         for (var index = 0; index < plan.Count; ++index)
         {
             cancellationToken.ThrowIfCancellationRequested();
