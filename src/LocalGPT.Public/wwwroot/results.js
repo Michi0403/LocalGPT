@@ -243,7 +243,7 @@ export async function showResults() {
                 ungraded ? (pair === archive ? 'Server error · ungraded' : 'Ungraded') : passed + '/' + applicable;
             const system = hardware.get(host);
             name.append(tag('small', host + ' · ' + system.device + ' · ' + status, ungraded ? 'unknown' : ''));
-            name.title = system.device + ' · ' + system.memory;
+            name.append(tag('small', system.memory));
             if (pair && (rows.length === 1 || note.hidden))
                 name.append(compareButton(pair, pair === archive ? 'Explain all57' : 'Compare pair'));
             row.append(name);

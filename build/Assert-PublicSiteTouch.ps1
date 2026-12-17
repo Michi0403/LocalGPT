@@ -239,6 +239,15 @@ async function check(port, engine) {
         assert.ok(total >= 225);
         await search.fill('qwen3:1.7b');
         assert.equal(await rows.count(),3);
+        const rowLabels = await rows.locator('th').allInnerTexts();
+        for (const [device, memory] of [
+            ['M1 Max', '32 GB unified memory'],
+            ['RTX 3060', '12 GB VRAM · 16 GB DDR5 RAM'],
+            ['RX 7900 XTX', '24 GB VRAM · 64 GB RAM']
+        ]) {
+            assert.ok(rowLabels.some(text => text.includes(device) && text.includes(memory)),
+                'Missing visible memory for ' + device);
+        }
         await hardware.getByRole('button',{name:/7900 XTX/}).tap();
         assert.equal(await page.locator('#platform').inputValue(),'RX');
         assert.equal(await rows.count(),1);
