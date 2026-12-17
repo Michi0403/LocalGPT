@@ -30,7 +30,7 @@
             <article id="current-main-window" class="p-4 full-height @(IsChatPage ? "chat-main-window" : string.Empty)" data-testid="main-content">
                 <div class="nav-buttons-container drawer-target">
 
-                    <NavLink data-enhance-nav="false" href="@NavigationUrls.GetUrl(new Uri(NavigationManager.Uri).LocalPath, !ToggledSidebar)">
+                    <NavLink data-enhance-nav="false" href="@NavigationUrls.GetSidebarUrl(new Uri(NavigationManager.Uri), !ToggledSidebar)">
                         <DxButton RenderStyle="@ButtonRenderStyle.Dark" RenderStyleMode="@ButtonRenderStyleMode.Text" CssClass="menu-button localgpt-shell-toolbar-button" IconCssClass="icon icon-menu"></DxButton>
                     </NavLink>
                     @if (new Uri(NavigationManager.Uri).LocalPath != "/")
@@ -207,7 +207,7 @@
                   title="@Localization.Get("Companion.Launch", fallback: "Ask Weaponized Taco about this page (F1)")">
             <TacoPortrait Alt="LocalGPT logo" />
         </DxButton>
-        <NavLink data-enhance-nav="false" href="@NavigationUrls.GetUrl(new Uri(NavigationManager.Uri).LocalPath, !ToggledSidebar)">
+        <NavLink data-enhance-nav="false" href="@NavigationUrls.GetSidebarUrl(new Uri(NavigationManager.Uri), !ToggledSidebar)">
             <DxButton RenderStyle="@ButtonRenderStyle.Light" RenderStyleMode="@ButtonRenderStyleMode.Text" CssClass="menu-button-nav localgpt-navigation-button" IconCssClass="@(ToggledSidebar ? "icon icon-close" : "icon icon-menu")"></DxButton>
         </NavLink>
     </div>;

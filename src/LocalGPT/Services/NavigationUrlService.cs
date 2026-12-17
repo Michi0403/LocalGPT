@@ -13,6 +13,20 @@ public sealed class NavigationUrlService(ILogger<NavigationUrlService> logger)
     /// <summary>Gets the query-string key used for the sidebar state.</summary>
     public const string ToggleSidebarName = "toggledSidebar";
 
+    /// <summary>Retain explicit chat recovery without replaying starter or diagnostic actions on a sidebar toggle.</summary>
+    public string GetSidebarUrl(Uri current, bool expanded)
+    {
+        if (!current.AbsolutePath.TrimEnd('/').Equals("/chat", StringComparison.OrdinalIgnoreCase))
+            return GetUrl(current.AbsolutePath, expanded);
+
+        var query = HttpUtility.ParseQueryString(current.Query);
+        var target = HttpUtility.ParseQueryString(string.Empty);
+        foreach (var key in new[] { "rejoinConversationId", "rejoinCouncilRunId" })
+            if (Guid.TryParse(query[key], out var id) && id != Guid.Empty)
+                target[key] = id.ToString("D");
+        return GetUrl(target.Count == 0 ? current.AbsolutePath : $"{current.AbsolutePath}?{target}", expanded);
+    }
+
     /// <summary>
     /// Adds the current sidebar state to an application-relative URL while preserving an existing query string.
     /// </summary>

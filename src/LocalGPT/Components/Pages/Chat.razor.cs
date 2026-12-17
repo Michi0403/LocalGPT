@@ -1554,11 +1554,8 @@ namespace LocalGPT.Components.Pages
             {
                 // Restore the exact Chat BEFORE attaching the Council. The old marker-based
                 // lookup cannot recover a conversation whose Council marker wasn't saved yet.
-                var matching = SavedConversations.FirstOrDefault(item => item.Id == requestedConversationId);
-                if (matching is not null)
-                    await LoadSavedConversationAsync(matching, saveCurrentFirst: false, loadIntoDxChat: false).ConfigureAwait(false);
-                else
-                    Logger.LogWarning("Recovery conversation {ConversationId} is not available in saved memory; refusing to substitute an unrelated Chat.", requestedConversationId);
+                // Calendar links can point beyond the recent-memory page.
+                await RestoreConversationAsync(requestedConversationId, saveCurrentFirst: false, loadIntoDxChat: false).ConfigureAwait(false);
             }
             else if (AutoLoadLatestConversation && RejoinCouncilRunId is null)
             {

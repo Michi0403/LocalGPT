@@ -267,8 +267,8 @@ public sealed class ScheduledActivityRunner(
         if (string.IsNullOrWhiteSpace(reply.Text)) throw new ActivityUnavailableException("The model returned no response.");
         messages.Add(new(ChatRole.Assistant, reply.Text, []));
         var saved = history == null
-            ? await memory.SaveConversationAsync(models.Single().ModelName, messages, id, token)
-            : await memory.SaveContinuationAsync(models.Single().ModelName, messages, history, token);
+            ? await memory.SaveConversationAsync(models.Single().SelectionKey, messages, id, token)
+            : await memory.SaveContinuationAsync(models.Single().SelectionKey, messages, history, token);
         return saved.HasValue ? Service<ScheduledAnswerReview>().Assess(plan, new(reply.Text, saved, id))
             : new("The response was generated but the chat changed or could not be saved. Check the original conversation before retrying.", Run: id, Failed: true);
     }

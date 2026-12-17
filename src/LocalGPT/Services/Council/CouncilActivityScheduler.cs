@@ -53,9 +53,9 @@ public sealed class CouncilActivityScheduler(
                 Item = x,
                 Pending = x.Phase == ActivityPhase.Running &&
                     decisions.Any(d => d.CouncilRunId == x.Id && d.Status == terms.DeferredPendingApproval),
-                Declined = (x.Phase == ActivityPhase.Completed || x.Phase == ActivityPhase.Warning) &&
+                Declined = (x.Phase == ActivityPhase.Completed || x.Phase == ActivityPhase.Warning || x.Phase == ActivityPhase.Review) &&
                     decisions.Any(d => d.CouncilRunId == x.Id && d.Status == terms.DeferredDeclined),
-                Failed = (x.Phase == ActivityPhase.Completed || x.Phase == ActivityPhase.Warning) &&
+                Failed = (x.Phase == ActivityPhase.Completed || x.Phase == ActivityPhase.Warning || x.Phase == ActivityPhase.Review) &&
                     decisions.Any(d => d.CouncilRunId == x.Id && d.Status == terms.DeferredFailed)
             }).ToListAsync(token);
         var list = new List<ActivityEntry>();
@@ -73,7 +73,7 @@ public sealed class CouncilActivityScheduler(
                 {
                     row.Phase = ActivityPhase.Failed;
                     entry = entry with { Result = (entry.Result ?? new ScheduledOutcome("", Run: row.Id)) with
-                        { Failed = true, Warning = reason } };
+                        { Failed = true, NeedsReview = false, Warning = reason } };
                 }
                 else if (row.Phase == ActivityPhase.Completed && entry.Plan.Kind is ScheduledActivityKind.SoloChat or ScheduledActivityKind.Council &&
                     entry.Result is { } result)
@@ -175,7 +175,15 @@ public sealed class CouncilActivityScheduler(
     {
         await using var db = await database.CreateDbContextAsync(token);
         var row = await db.ScheduledCouncilActivities.SingleAsync(x => x.Id == id, token);
-        if (row.EndedUtc == null || row.Phase == ActivityPhase.Review) return;
+        if (row.EndedUtc == null) return;
+        if (row.Phase == ActivityPhase.Review)
+        {
+            // A decision may have arrived after the original review receipt. Only a
+            // confirmed failure is dismissible while the stored phase still says Review.
+            var plan = Read(row).Plan;
+            if (!(plan.Kind == ScheduledActivityKind.Council || plan.CouncilReview) ||
+                await CouncilDecisionAsync(db, row.Id, token) is null || await AwaitingDecisionAsync(db, row.Id, token)) return;
+        }
         row.ReadUtc = DateTime.UtcNow;
         row.Version = Guid.NewGuid();
         await db.SaveChangesAsync(token);
@@ -435,7 +443,7 @@ public sealed class CouncilActivityScheduler(
                     var council = plan.Kind == ScheduledActivityKind.Council || plan.CouncilReview;
                     result = council ? await ObserveCouncilAsync(work, row.Id, token) : await work;
                     if (council && await CouncilDecisionAsync(db, row.Id, cancel.Token) is { } reason)
-                        result = result with { Failed = true, Warning = reason };
+                        result = result with { Failed = true, NeedsReview = false, Warning = reason };
                     end = result.Failed ? ActivityPhase.Failed : result.NeedsReview ? ActivityPhase.Review :
                         result.Warning != null ? ActivityPhase.Warning : ActivityPhase.Completed;
                 }

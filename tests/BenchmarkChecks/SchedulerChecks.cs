@@ -123,6 +123,15 @@ internal sealed class SchedulerChecks
 
     internal async Task RunAsync()
     {
+        var urls = new Services.NavigationUrlService(NullLogger<Services.NavigationUrlService>.Instance);
+        var conversation = Guid.NewGuid();
+        var run = Guid.NewGuid();
+        var link = urls.GetSidebarUrl(new Uri($"http://localhost/chat?rejoinConversationId={conversation}&rejoinCouncilRunId={run}&toggledSidebar=False&autoStartCouncilStarter=true"), true);
+        Check(link == $"/chat?rejoinConversationId={conversation}&rejoinCouncilRunId={run}&toggledSidebar=True",
+            "The sidebar must preserve both recovery identities without replaying a starter.");
+        Check(urls.GetSidebarUrl(new Uri("http://localhost/chat?rejoinConversationId=invalid"), false) == "/chat?toggledSidebar=False",
+            "Invalid chat recovery identity.");
+        Console.WriteLine("PASS sidebar retains exact scheduler chat and Council IDs without replaying actions.");
         var temp = Directory.CreateTempSubdirectory("LocalGPT-calendar-");
         try
         {
@@ -295,11 +304,17 @@ internal sealed class SchedulerChecks
             var cautioned = await reopened.ScheduleAsync(Plan("Original warning"), null, null, token);
             await reopened.CheckDueAsync(token);
             calls.Warn = false;
+            var reviewed = await reopened.ScheduleAsync(Plan("Late Council decision"), null, null, token);
+            await reopened.CheckDueAsync(token);
             var attempts = calls.Calls.Count;
             await using (var witness = db.CreateDbContext())
             {
+                var originalReview = await witness.ScheduledCouncilActivities.SingleAsync(x => x.Id == reviewed, token);
+                originalReview.Phase = ActivityPhase.Review;
+                originalReview.ResultJson = System.Text.Json.JsonSerializer.Serialize(new ScheduledOutcome("Original review", other, reviewed, NeedsReview: true));
                 var terms = new Vocabulary().Get();
                 witness.DeferredDxAiInvocations.AddRange(
+                    new() { CouncilRunId = reviewed, ConversationId = other, ApprovalRequestId = Guid.NewGuid(), Status = terms.DeferredFailed },
                     new() { CouncilRunId = completed, ConversationId = other, ApprovalRequestId = Guid.NewGuid(), Status = terms.DeferredDeclined },
                     new() { CouncilRunId = cautioned, ConversationId = other, ApprovalRequestId = Guid.NewGuid(), Status = terms.DeferredFailed });
                 await witness.SaveChangesAsync(token);
@@ -313,6 +328,10 @@ internal sealed class SchedulerChecks
                     "An earlier caution masked the failed operation.");
                 Check(receipts[missing].Error && receipts[missing].Result?.Summary.Contains("Required text missing") == true,
                     "A missing required answer was not marked as failed.");
+                Check(receipts[reviewed].Error && receipts[reviewed].Result is { Failed: true, NeedsReview: false, Summary: "Original review" } late
+                    && late.Conversation == other, "A failed Council operation was still shown as waiting for review.");
+                await reader.MarkReadAsync(reviewed, token);
+                Check(!(await reader.ListAsync(true, token)).Any(x => x.Item.Id == reviewed), "A failed review could not be marked read.");
                 Check(receipts[other].Item.Phase == ActivityPhase.Completed, "A decision leaked to another run sharing the chat.");
             }
             await using (var witness = db.CreateDbContext())

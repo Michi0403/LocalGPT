@@ -204,6 +204,7 @@ namespace LocalGPT.Components.Pages
             return;
 
         // A function can defer work before the first message is saved to memory.
+        pendingSavedProvider = null;
         ActiveConversationId ??= Guid.NewGuid();
         SessionContext.SetConversation(ActiveConversationId);
         SessionContext.CaptureOutgoingUploads(ActiveConversationId.Value, args.Files?
@@ -353,6 +354,7 @@ namespace LocalGPT.Components.Pages
             memoryStatus = "New empty chat started.";
             RequestedRejoinCouncilRunId = null;
             RequestedRejoinConversationId = null;
+            pendingSavedProvider = null;
             RejoinCouncilRunId = null;
             pendingCouncilChatRestoreRunId = null;
             AttachedLiveCouncilRunId = null;
@@ -533,6 +535,7 @@ namespace LocalGPT.Components.Pages
                 return;
             }
 
+            pendingSavedProvider = null;
             hasUserSelectedSession = true;
             await VariableStore.SetAsync(SystemVariables.LastChatProviderSession.Name, value.Name);
             var currentMessages = DxAiChat.SaveMessages().ToList();

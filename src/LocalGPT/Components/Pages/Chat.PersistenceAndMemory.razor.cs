@@ -246,11 +246,16 @@ namespace LocalGPT.Components.Pages
     /// <param name="saveCurrentFirst">Value indicating whether save current first should apply to this operation.</param>
     /// <param name="loadIntoDxChat">Value indicating whether load into DevExpress chat should apply to this operation.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
-    private async Task LoadSavedConversationAsync(ChatMemoryConversationSummary? conversation, bool saveCurrentFirst, bool loadIntoDxChat)
+    private Task LoadSavedConversationAsync(ChatMemoryConversationSummary? conversation, bool saveCurrentFirst, bool loadIntoDxChat) =>
+        conversation is null ? Task.CompletedTask : RestoreConversationAsync(conversation.Id, saveCurrentFirst, loadIntoDxChat);
+
+    private string? pendingSavedProvider;
+
+    private async Task RestoreConversationAsync(Guid conversationId, bool saveCurrentFirst, bool loadIntoDxChat)
     {
         try
         {
-            if (conversation is null || ChatClientProvider is null)
+            if (ChatClientProvider is null)
                 return;
 
             try
@@ -259,15 +264,25 @@ namespace LocalGPT.Components.Pages
                     await PersistCurrentConversationAsync(force: true, showToast: false).ConfigureAwait(false);
 
                 isMemoryBusy = true;
-                var snapshot = await ChatMemory.LoadConversationAsync(conversation.Id).ConfigureAwait(false);
-                if (snapshot is null)
+                var snapshot = await ChatMemory.LoadConversationAsync(conversationId, componentLifetimeToken).ConfigureAwait(false);
+                if (isDisposed)
                     return;
+                if (snapshot is null)
+                {
+                    memoryStatus = "The requested saved conversation is unavailable.";
+                    await InvokeAsync(() => Notifier.ShowWarning(toastName, memoryStatus, "Chat memory"));
+                    return;
+                }
                 // A saved Council message can hold only its run marker (process restart, second window). Complete it from the
                 // live transcript or the durable spool so the chat box shows the Council and the conversation can continue here.
                 var loadedMessages = MaterializeCouncilMessages(snapshot.Messages);
 
-                var restoredSession = ChatClientProvider.AvailableChatClients.FirstOrDefault(session =>
-                    string.Equals(session.Name, snapshot.ProviderName, StringComparison.OrdinalIgnoreCase));
+                // Provider discovery follows the first interactive render. A restored conversation
+                // takes precedence over both the remembered provider and the empty default Council.
+                if (ChatClientProvider.AvailableChatClients.Count == 0)
+                    await InvokeAsync(RebuildDynamicSessions);
+                var restoredSession = ChatClientProvider.FindSavedProvider(snapshot.ProviderName);
+                pendingSavedProvider = restoredSession is null ? snapshot.ProviderName : null;
                 restoredSession ??= ChatClientProvider.SelectedSession;
                 restoredSession ??= ChatClientProvider.AvailableChatClients.FirstOrDefault();
                 if (restoredSession is null)
@@ -276,6 +291,7 @@ namespace LocalGPT.Components.Pages
                     return;
                 }
 
+                hasUserSelectedSession = true;
                 ChatClientProvider.SelectedSession = restoredSession;
                 ActiveConversationId = snapshot.Id;
                 SessionContext.Restore(new ChatSessionContextSnapshot(
@@ -284,7 +300,17 @@ namespace LocalGPT.Components.Pages
                     snapshot.ProjectVersionId,
                     SessionContext.ApplicationVersion));
                 await LoadSelectedChatProjectDetailsAsync(snapshot.ProjectId).ConfigureAwait(false);
-                SelectedConversation = conversation;
+                SelectedConversation = SavedConversations.FirstOrDefault(item => item.Id == snapshot.Id);
+                if (SelectedConversation is null)
+                {
+                    SelectedConversation = new(snapshot.Id, snapshot.Title, snapshot.ProviderName,
+                        snapshot.CreatedAtUtc, snapshot.UpdatedAtUtc, snapshot.Messages.Count)
+                    {
+                        ProjectId = snapshot.ProjectId, ProjectVersionId = snapshot.ProjectVersionId,
+                        ApplicationVersion = snapshot.ApplicationVersion
+                    };
+                    SavedConversations.Insert(0, SelectedConversation);
+                }
                 canonicalConversationMessages.Clear();
                 canonicalConversationMessages.AddRange(loadedMessages);
                 restoredSession.Messages.Clear();
@@ -309,7 +335,7 @@ namespace LocalGPT.Components.Pages
             }
             catch (Exception ex)
             {
-                Logger.LogError(ex, "LoadSavedConversationAsync failed: {Message}", ex.Message);
+                Logger.LogError(ex, "Could not restore the saved conversation.");
                 Notifier.ShowError(toastName, "The operation failed. See local application logs for technical details.", "Operation failed");
             }
             finally

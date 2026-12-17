@@ -322,7 +322,9 @@ $chatLifecycleSource = [IO.File]::ReadAllText((Join-Path $root 'src/LocalGPT/Com
 $chatLiveSource = [IO.File]::ReadAllText((Join-Path $root 'src/LocalGPT/Components/Pages/Chat.LiveCouncil.razor.cs'))
 foreach ($entry in @(
     @{ Name = 'Chat.razor.cs'; Content = $chatRazorSource; Token = 'RequestedRejoinConversationId' },
-    @{ Name = 'Chat.razor.cs'; Content = $chatRazorSource; Token = 'LoadSavedConversationAsync(matching, saveCurrentFirst: false, loadIntoDxChat: false)' },
+    @{ Name = 'Chat.razor.cs'; Content = $chatRazorSource; Token = 'RestoreConversationAsync(requestedConversationId, saveCurrentFirst: false, loadIntoDxChat: false)' },
+    @{ Name = 'Chat.PersistenceAndMemory.razor.cs'; Content = $chatPersistSource; Token = 'ChatMemory.LoadConversationAsync(conversationId, componentLifetimeToken)' },
+    @{ Name = 'Chat.PersistenceAndMemory.razor.cs'; Content = $chatPersistSource; Token = 'hasUserSelectedSession = true' },
     @{ Name = 'Chat.Lifecycle.razor.cs'; Content = $chatLifecycleSource; Token = 'localGptReconnect.setConversation' },
     @{ Name = 'Chat.LiveCouncil.razor.cs'; Content = $chatLiveSource; Token = 'firstAttachmentToRun && ActiveConversationId is null' },
     @{ Name = 'Chat.PersistenceAndMemory.razor.cs'; Content = $chatPersistSource; Token = 'chatConversationSaveGate.WaitAsync()' },

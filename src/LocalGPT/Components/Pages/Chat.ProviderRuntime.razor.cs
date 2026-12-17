@@ -123,6 +123,17 @@ namespace LocalGPT.Components.Pages
     private void RestoreProviderSession(string? previousSelection)
     {
         var provider = ChatClientProvider!;
+        if (pendingSavedProvider is { } savedProvider && ActiveConversationId is not null
+            && RejoinCouncilRunId is null && AttachedLiveCouncilRunId is null
+            && provider.FindSavedProvider(savedProvider) is { } restored)
+        {
+            pendingSavedProvider = null;
+            restored.Messages.Clear();
+            restored.Messages.AddRange(canonicalConversationMessages);
+            provider.SelectedSession = restored;
+            memoryStatus = $"Restored saved chat with {restored.Name}.";
+            return;
+        }
         var preserved = provider.AvailableChatClients.FirstOrDefault(session =>
             session.Name.Equals(previousSelection, StringComparison.OrdinalIgnoreCase));
         if (hasUserSelectedSession && provider.SelectedSession is { } current)

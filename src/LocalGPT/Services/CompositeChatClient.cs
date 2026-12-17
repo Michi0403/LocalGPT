@@ -22,6 +22,20 @@ public class CompositeChatClient : IChatClient
     /// </summary>
     /// <value>The selected session value exposed by <see cref="CompositeChatClient"/>.</value>
     public ChatClientSession? SelectedSession { get; set; }
+
+    /// <summary>Match chat session names and scheduled provider keys. A legacy model name must identify a single host.</summary>
+    internal ChatClientSession? FindSavedProvider(string provider)
+    {
+        if (string.IsNullOrWhiteSpace(provider))
+            return null;
+        var named = AvailableChatClients.FirstOrDefault(session => string.Equals(session.Name, provider, StringComparison.OrdinalIgnoreCase));
+        if (named is not null)
+            return named;
+        var matches = AvailableChatClients.Where(session => string.Equals(session.SelectionKey, provider, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(session.ModelName, provider, StringComparison.OrdinalIgnoreCase))
+            .Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
     /// <summary>
     /// Gets or sets the locked session name value that forms part of the composite chat state consumed or produced by the surrounding workflow.
     /// </summary>
