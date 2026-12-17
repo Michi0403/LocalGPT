@@ -160,7 +160,7 @@ async function load(file, remember) {
 }
 
 function beginReply({context, task, question, previous, intent}) {
-    const instruction = task === 'chat' ? 'You are Taco Gent. Answer the last question in the user’s language. LocalGPT offers MCP tools under Taco tools. You can draft parameters for review. Never claim to have executed a tool.' :
+    const instruction = task === 'chat' ? 'Answer in the user’s language. For tools, suggest Taco tools in Chat. Draft parameters only for review.' :
         task === 'summary' ? 'Summarize the note for review in one sentence.' :
         task === 'check' ? 'Identify one piece of missing information in this proposal.' :
         task === 'install' ? 'Explain one installation step from the supplied note.' :
@@ -176,7 +176,7 @@ function beginReply({context, task, question, previous, intent}) {
         intent === 'example' ? 'Show me one short example of how to apply this advice in LocalGPT.' :
         question ? clean(question, 320) : '';
     const user = question ? 'LocalGPT help:\n' + clean(context, previous ? 640 : 1200) + '\n\n' + request : clean(context, 1800);
-    const prompt = turn('system', 'You are Taco, the LocalGPT helper. Give a brief, practical answer in one or two sentences. ' +
+    const prompt = turn('system', 'You are Taco Gent, a friendly LocalGPT helper. Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
         'Never claim to run actions or grant permission.' + (question ? '' : ' ' + instruction)) +
         history + turn('user', user) + '<|im_start|>assistant\n';
     if (engine.ccall('meowreal_llama_prompt', 'number', ['string'], [prompt]) !== 0)

@@ -127,14 +127,14 @@ Write-Host "Refreshing reviewed LocalGPT frontend SHA-256 inventory before the o
 . (Join-Path $root 'build/RepositoryBuildCleanup.Common.ps1')
 function Clear-RepositoryReleaseBuildState {
     param([switch]$BestEffort)
-    Clear-LocalGptProjectBuildState -SourceRoot (Join-Path $root 'src') -IncludeBin -BestEffort:$BestEffort
+    Clear-LocalGptProjectBuildState -SourceRoot (Join-Path $root 'src') -Configuration $Configuration -IncludeBin -BestEffort:$BestEffort
 }
 
 Write-Host "[Build stage: preflight] LocalGPT: release-entrypoint checks complete; MSBuild architecture gates still run during compilation." -ForegroundColor Green
 Write-Host "[Build stage: compile] LocalGPT: preparing authoritative build inputs." -ForegroundColor Cyan
-Write-Host "Clearing repository-local bin/obj build state for the authoritative release build..." -ForegroundColor Cyan
+Write-Host "Clearing repository-local $Configuration bin/obj build state for the authoritative release build..." -ForegroundColor Cyan
 $clearedBuildStateCount = Clear-RepositoryReleaseBuildState
-Write-Host "Cleared $clearedBuildStateCount repository-local bin/obj director$(if ($clearedBuildStateCount -eq 1) { 'y' } else { 'ies' }). Durable documentation caches outside bin/obj were preserved." -ForegroundColor DarkCyan
+Write-Host "Cleared $clearedBuildStateCount repository-local $Configuration bin/obj director$(if ($clearedBuildStateCount -eq 1) { 'y' } else { 'ies' }). Durable documentation caches outside bin/obj were preserved." -ForegroundColor DarkCyan
 $solutionRoot = Join-Path $root "src"
 $configuredReleaseOutputRoot = if (-not [string]::IsNullOrWhiteSpace($ReleaseOutputRoot)) { $ReleaseOutputRoot } else { [string]$env:FUTURE2_RELEASE_OUTPUT_ROOT }
 $artifacts = if (-not [string]::IsNullOrWhiteSpace($configuredReleaseOutputRoot)) { [IO.Path]::GetFullPath($configuredReleaseOutputRoot) } else {
@@ -1369,7 +1369,7 @@ finally {
     Remove-Item -LiteralPath (Join-Path $artifacts 'LocalGPT.app') -Recurse -Force -ErrorAction SilentlyContinue
     $postReleaseBuildStateCount = Clear-RepositoryReleaseBuildState -BestEffort
     if ($postReleaseBuildStateCount -gt 0) {
-        Write-Host "Released $postReleaseBuildStateCount repository-local bin/obj build-state director$(if ($postReleaseBuildStateCount -eq 1) { 'y' } else { 'ies' }) after the release attempt." -ForegroundColor DarkCyan
+        Write-Host "Released $postReleaseBuildStateCount repository-local $Configuration bin/obj build-state director$(if ($postReleaseBuildStateCount -eq 1) { 'y' } else { 'ies' }) after the release attempt." -ForegroundColor DarkCyan
     }
 }
 

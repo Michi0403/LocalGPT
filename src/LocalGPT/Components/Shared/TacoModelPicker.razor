@@ -14,6 +14,15 @@
     <small>@Label("Origin", "Browser storage for") <bdi data-taco-origin></bdi></small>
     <DxButton Text="@Label("RefreshLibrary", "Refresh")" data-taco-refresh="" RenderStyleMode="ButtonRenderStyleMode.Text" />
 </div>
+@if (!StorageOnly)
+{
+    <div class="model-running" role="status">
+        <strong>@Label("Running", "Running in Taco")</strong>
+        <bdi data-taco-running hidden></bdi>
+        <span data-taco-idle>@Label("Idle", "Built-in help · no model loaded")</span>
+    </div>
+    <small>@Label("SelectHint", "Selecting a file shows its details. Choose Use in Taco to start a new conversation with a saved browser model.")</small>
+}
 <small data-taco-empty hidden>@Label("LibraryEmpty", "No catalog downloads here. Check the browser profile and port you used before.")</small>
 <small data-taco-unavailable hidden>@Label("LibraryUnavailable", "Browser storage could not be read. You can still load a file in Taco.")</small>
 <details class="model-library" data-taco-library hidden>
@@ -21,9 +30,17 @@
     <div class="model-shelf">
         @foreach (var entry in Models)
         {
-            <div data-taco-stored="@entry.FileName" data-size="@entry.Bytes" hidden @key="entry.FileName">
-                <DxButton Text="@entry.DownloadLabel" Click="@(() => SelectSaved(entry))"
+            <div data-taco-stored="@entry.FileName" data-size="@entry.Bytes" data-digest="@entry.Sha256" hidden @key="entry.FileName">
+                <DxButton Text="@entry.DownloadLabel" data-taco-choose="" Click="@(() => SelectSaved(entry))"
                           aria-pressed="@(entry == Selected ? "true" : "false")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                @if (!StorageOnly && entry.BrowserCandidate)
+                {
+                    <DxButton Text="@Label("Switch", "Use in Taco")" data-taco-switch="" Click="@(() => SelectSaved(entry))" />
+                }
+                else if (!StorageOnly)
+                {
+                    <small>@Label("StorageOnly", "Native app only · saving or selecting this file does not switch Taco.")</small>
+                }
             </div>
         }
     </div>

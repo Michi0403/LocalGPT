@@ -17,3 +17,9 @@ The Mac integration used a disposable application profile and an isolated Edge s
 - The public-site test suite passed for the device guidance changes. Release signing, notarization, GitHub upload and live deployment need their own receipts.
 
 Windows contributions adapted for this build include d239409a, 9f461a27, 3484e53f and 6101bdcb. The existing operating system checks and approval gates remain in force.
+
+## Release layout and browser regression checks
+
+- The first packaging pass removed intermediate assets used by a running Debug preview. Its scoped stylesheet returned HTTP 200 with an empty body. Restored the preview and stopped that packaging pass. The cleanup fixture now checks configuration isolation. The runtime test rejects missing or empty scoped styles in staged and archived applications.
+- Opened the calendar with saved activities at widths of 1440, 1280, 910 and 390 CSS pixels. Checked the side controls and opened and closed New activity without saving. Chat suggestion text measured at least 8.89 to 1 against its background in Office White, Cyborg, Journal and Fluent Dark. Turning the sky off removed the text glow.
+- Reproduced a hidden chat input when switching models after a spoken reply. Rebuilt with the context refresh fix. In isolated Edge sessions, SmolLM2 135M Q2_K and Q4_K_M each answered a question. Switching cleared previous turns and kept the input visible. The two-file browser smoke test also passed narrow selection, reload, invalid download, export, generation and deletion checks.

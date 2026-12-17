@@ -1,6 +1,7 @@
 function Clear-LocalGptProjectBuildState {
     param(
         [Parameter(Mandatory)][string]$SourceRoot,
+        [Parameter(Mandatory)][ValidateSet('Debug', 'Release')][string]$Configuration,
         [switch]$IncludeBin,
         [switch]$BestEffort
     )
@@ -26,6 +27,14 @@ function Clear-LocalGptProjectBuildState {
                 continue
             }
 
+            # A live app resolves scoped CSS and compressed assets from obj/<configuration>.
+            # Leave other configurations and shared restore files to their owning SDK targets.
+            $output = Get-Item -LiteralPath (Join-Path $output.FullName $Configuration) -Force -ErrorAction SilentlyContinue
+            if ($null -eq $output -or -not $output.PSIsContainer) { continue }
+            if ($output.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                Write-Warning "Skipping linked configuration directory '$($output.FullName)'."
+                continue
+            }
             try {
                 Write-Host "Removing $($output.FullName)"
                 Remove-Item -LiteralPath $output.FullName -Recurse -Force -ErrorAction Stop

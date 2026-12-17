@@ -40,9 +40,9 @@ Write-Host "Refreshing reviewed LocalGPT frontend SHA-256 inventory before the o
 & (Join-Path $root 'build/Assert-JavaScriptDiagnostics.ps1')
 $solutionRoot = Join-Path $root "src"
 if ($Clean) {
-    Write-Host "Cleaning LocalGPT project bin and obj directories..." -ForegroundColor Cyan
+    Write-Host "Cleaning LocalGPT $Configuration project bin and obj directories..." -ForegroundColor Cyan
     . (Join-Path $root 'build/RepositoryBuildCleanup.Common.ps1')
-    $removed = Clear-LocalGptProjectBuildState -SourceRoot $solutionRoot -IncludeBin
+    $removed = Clear-LocalGptProjectBuildState -SourceRoot $solutionRoot -Configuration $Configuration -IncludeBin
     Write-Host "Removed $removed LocalGPT build directories." -ForegroundColor Cyan
 }
 $restoreOptions = @("--disable-parallel")

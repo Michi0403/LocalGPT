@@ -45,7 +45,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         box.hidden = true;
         panel.closest('#peanut').removeAttribute('data-agent-ready');
     }
-    function client(context, tokens, cancellation, personal = false, intent) {
+    function client(context, tokens, cancellation, personal = false, intent, previous) {
         return new Promise((resolve,reject) => {
             if (pending || panel.getAttribute('aria-busy') === 'true') return reject(Error('Taco is busy.'));
             const cancel = () => {
@@ -54,7 +54,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             get('continue').hidden = true;
             pending = {resolve,reject,personal,cleanup:()=>cancellation?.removeEventListener('abort',cancel)};
             cancellation?.addEventListener('abort',cancel,{once:true});
-            send({action:'ask',task:'chat',context,tokens,intent,allowContinuation:personal}, 'Thinking on this device…');
+            send({action:'ask',task:'chat',context,tokens,intent,previous,allowContinuation:personal}, 'Thinking on this device…');
         });
     }
     function state(loaded, busy) {
@@ -94,13 +94,13 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         if (!text || get('send').disabled) return;
         const current = revision;
         const user = {role:'user', content:text};
-        const previous = (intent || selected('memory')) && turn ? turn.map(m =>
-            m.role + ': ' + (m.role === 'user' ? m.content.slice(-320) : m.content.slice(-520))).join('\n') + '\n' : '';
-        const context = intent === 'continue' ? '' : previous + 'user: ' + text;
+        const previous = intent !== 'continue' && (intent || selected('memory')) && turn
+            ? {question:turn[0].content.slice(-320),reply:turn[1].content.slice(-520)} : undefined;
+        const context = intent === 'continue' ? '' : text;
         get('status').textContent = 'Thinking on this device…';
         try {
-            if (new TextEncoder().encode(context).length > 1800) throw RangeError();
-            const content = await client(context,selected('short') ? 48 : 128,signal,true,intent);
+            if (new TextEncoder().encode((previous?.question ?? '') + (previous?.reply ?? '') + context).length > 1800) throw RangeError();
+            const content = await client(context,selected('short') ? 48 : 128,signal,true,intent,previous);
             if (current !== revision) return;
             const answer = {role:'assistant',content};
             turn = [user,answer];
