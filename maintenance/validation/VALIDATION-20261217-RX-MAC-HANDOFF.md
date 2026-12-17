@@ -11,7 +11,7 @@ of Git and public site artifacts.
 
 1. Read each repository's `AGENTS.md`. Fetch both origins and record local status,
    remote main, version files, shipped tags, live downloads and current checksums.
-   The RX candidate includes LocalGPT main `bb3a6c1c`. BlazorPublisher was at
+   The RX candidate includes LocalGPT main `728a664b`. BlazorPublisher was at
    `3920ebf942115c0b58e99e63c205076bcabfb6ea` with no RX implementation changes.
    Preserve any newer changes in either repository. Review the diff before integration.
 2. In LocalGPT, fetch and verify the bridge commit and its source files.
@@ -88,6 +88,17 @@ dotnet run --project tests/PublicSite -c Release
   `56c10cd2-4ca3-45d4-9f26-a79bad3b602f`. Preserve any newer reviewed results.
   The RX calibration does not establish ACORN/ZERG training, held-out performance,
   matching historical revisions or effective thinking budgets.
+- Review the [RX policy evidence](VALIDATION-20261217-RX-ACORN.md) separately.
+  The first candidate remains inactive. Check the single-turn chat digest and
+  exclusion controls with the disposable NUTS fixtures. These commands do not
+  send model requests or run live training.
+
+```sh
+dotnet run -c Release --project tests/NutsNeural/NutsNeural.csproj
+for scenario in --planner-comparison --mixed-runtime --strategy-drafts; do
+  dotnet run --no-build -c Release --project tests/NutsNeural/NutsNeural.csproj -- "$scenario" || exit 1
+done
+```
 
 ## Release only after verification
 

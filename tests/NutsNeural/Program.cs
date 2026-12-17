@@ -438,6 +438,8 @@ try
     using (var db = factory.CreateDbContext())
         Check(db.NutsNeuralRecords.Count(x => x.Kind == "selection") == 1, "Opt-out was journaled.");
 
+    ChatSelectionFixture.Verify(factory, policies, models, routes, selectionMethod, Digest);
+
     if (nativeGuest)
     {
         // Only the role choice and source commit are fixtures. The live issuer owns both transitions,

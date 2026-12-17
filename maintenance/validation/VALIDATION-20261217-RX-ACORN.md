@@ -41,3 +41,11 @@ The candidate was overconfident on these four validation labels. It estimated a 
 Only one development response failed the JSON check. Neither model produced an admitted validation manifest. This small sample cannot establish suitability for routing. Independent held-out qualification still requires fresh families, negative controls and repeated strategy comparisons under the [ACORN and ZERG specification](../ACORN-ZERG-SPECIFICATION.md).
 
 [Direct NUTS calibration](VALIDATION-20261217-RX-NUTS-CALIBRATION.md) remains at 7,454 final RX positions and 64,254 across all three hosts, including the separately reconciled interrupted route. None of the 16 Council submissions contributes to the calibration grid.
+
+## Separate chat baseline check
+
+At 11:27 UTC an exploratory Council run finished in 86.719 seconds. Both Qwen revisions matched the original digests. Ollama reported the full allocation of each model in VRAM at 32,768 context tokens. The run produced no NUTS selection receipt. The chat client had wrapped the task in its standard instructions, so comparing the entire rendered prompt with the goal failed. This single submission is excluded from all splits and will not be replayed.
+
+The RX change recognizes a single intact user message through the chat request builder. It checks the goal and rendering again at selection time and distinguishes that input in the conditions digest. A disposable SQLite test verifies the saved digest and rejects copied framing, earlier turns, modified text, extra content and attachments. These checks use synthetic data.
+
+LocalGPT preserved the supplied team and saved the reviewed role change under a new team key. The new team did not use the coordinated source workflow. The original candidate cannot be evaluated under that different scope. Qualification still needs a matching team, eligible routes, an observed selection and an independent frozen trial. No held-out result or activation is claimed.

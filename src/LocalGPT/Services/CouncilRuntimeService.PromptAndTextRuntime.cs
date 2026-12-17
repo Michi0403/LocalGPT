@@ -23,6 +23,17 @@ namespace LocalGPT.Services
     /// </summary>
     public sealed partial class CouncilRuntimeService
     {
+        private const string ChatIntroduction =
+            "Answer this DXAiChat conversation as the LocalGPT AI Council.\n" +
+            "Use the selected members, preserve user intent, and include a concise consensus.\n\n";
+        private const string UserTurnPrefix = "User:\n";
+
+        /// <summary>Recognizes an intact goal with only the Council's standard single-turn framing.</summary>
+        internal bool IsSingleUserPrompt(string prompt, string goal) =>
+            !string.IsNullOrWhiteSpace(goal) &&
+            string.Equals(prompt, ChatIntroduction + UserTurnPrefix + goal.Replace("\r\n", "\n", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+
         /// <summary>
         /// Reconstructs a bounded DXAiChat prompt while retaining recent user turns and compact assistant consensus context without recursively feeding complete Council transcripts back into later runs.
         /// </summary>
@@ -92,15 +103,12 @@ namespace LocalGPT.Services
                 var configuredLimit = runtimePolicy.GetInt("CouncilChatHistoryBudgetCharacters");
                 var historyLimit = Math.Clamp(configuredLimit, 4_096,
                     Math.Max(4_096, catalog.MaxDxAiChatPromptCharacters));
-                const string introduction =
-                    "Answer this DXAiChat conversation as the LocalGPT AI Council.\n" +
-                    "Use the selected members, preserve user intent, and include a concise consensus.\n\n";
                 const string omittedNotice =
                     "[Earlier chat turns were omitted from this model prompt to fit the configured context. " +
                     "The original conversation remains in LocalGPT persistent storage.]\n\n";
                 var selected = new List<string>();
                 var assistantBudget = Math.Clamp(runtimePolicy.GetInt("CouncilChatAssistantHistoryBudgetCharacters"), 0, historyLimit);
-                var reserved = introduction.Length + omittedNotice.Length;
+                var reserved = ChatIntroduction.Length + omittedNotice.Length;
                 var userCharacters = recentHistory.Where(item => item.Role == ChatRole.User).Sum(item => item.Text.Length + 9);
                 assistantBudget = Math.Min(assistantBudget, Math.Max(0, historyLimit - reserved - userCharacters));
                 // Start at the most recent user message. Keep complete normalized turns; do
@@ -109,8 +117,8 @@ namespace LocalGPT.Services
                 for (var index = recentHistory.Count - 1; index >= 0; index--)
                 {
                     var item = recentHistory[index];
-                    var block = (item.Role == ChatRole.Assistant ? "Previous assistant consensus" : "User") +
-                        ":\n" + item.Text + "\n\n";
+                    var block = (item.Role == ChatRole.Assistant ? "Previous assistant consensus:\n" : UserTurnPrefix) +
+                        item.Text + "\n\n";
                     if (item.Role == ChatRole.Assistant && block.Length > assistantBudget)
                         continue; // Do not break a code fence or turn a truncated answer into a requirement.
                     if (selected.Sum(text => text.Length) + block.Length + reserved > historyLimit)
@@ -120,7 +128,7 @@ namespace LocalGPT.Services
                 }
                 selected.Reverse();
                 var omittedCount = recentHistory.Count - selected.Count;
-                var builder = new StringBuilder(introduction);
+                var builder = new StringBuilder(ChatIntroduction);
                 if (omittedCount > 0)
                 {
                     builder.Append(omittedNotice);
