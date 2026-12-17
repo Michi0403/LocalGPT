@@ -258,6 +258,25 @@ def _verify_edit_test_checkpoint(model_path: str, graft: dict) -> None:
         _verify_graft_file(Path(model_path).joinpath(*relative.parts), component["sha256"], maximum_bytes)
 
 
+def _configure_svd_image_encoder(pipe, torch) -> None:
+    # Diffusers resizes PIL inputs to 224 square even for tiny SVD checkpoints.
+    # Adapt only the CLIP branch. The VAE needs the original image at video resolution.
+    if type(pipe).__name__ != "StableVideoDiffusionPipeline":
+        return
+    encoder = pipe.image_encoder
+    size = getattr(encoder.config, "image_size", None)
+    if type(size) is not int or not 0 < size < 224:
+        return
+
+    def resize_clip_input(_module, inputs):
+        if not inputs or inputs[0].ndim != 4 or inputs[0].shape[-2:] != (224, 224):
+            return None
+        pixels = torch.nn.functional.interpolate(inputs[0], size=(size, size), mode="area")
+        return (pixels, *inputs[1:])
+
+    encoder.register_forward_pre_hook(resize_clip_input)
+
+
 def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool,
                           memory_strategy: str = "native", graft_image_lora: dict | None = None,
                           graft_whisper_lora_test: dict | None = None, graft_image_edit_test: dict | None = None,
@@ -347,6 +366,8 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
                 if method is None:
                     raise ValueError("This Diffusers pipeline does not support the selected CPU offload method.")
                 method(gpu_id=gpu_id)
+        if kind == "image-to-video":
+            _configure_svd_image_encoder(pipe, torch)
     elif kind == "asr":
         pipe = _load_asr_pipeline(model_path, bool(trust_remote_code), device, torch, graft_whisper_lora_test)
     elif kind == "audio":

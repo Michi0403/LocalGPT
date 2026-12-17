@@ -42,6 +42,19 @@ Repeated the [Mac CogVideoX motion criteria](VALIDATION-20261213-GRAFT-MOTION.md
 
 The positive reference and all nine motion controls passed. A copy of the receipt with the wrong decoded digest was rejected. Windows FFmpeg 7.1 needed a 64-pixel stride at 16 pixels wide. The fresh Windows path permits that allocation while still requiring 16 × 16, 4 fps, exactly nine RGB frames and matching digests. The original archive mode keeps its pinned tool and file checks.
 
+### Tiny Stable Video Diffusion encoder regression
+
+All three historical tiny SVD failures reported a 224 × 224 image at a 32 × 32 encoder. The installed tiny checkpoint declares a 32-pixel CLIP input. Diffusers 0.40.0 resizes PIL inputs to 224 × 224 for this pipeline. A disposable CPU fixture reproduced the same error before the change. The bridge now downscales just the 224 × 224 tensor entering a smaller SVD image encoder. The video autoencoder still sees the requested frame resolution.
+
+All four regression tests passed on Windows in both PowerShell 7 and Windows PowerShell 5.1. They cover cached tiny and standard 224-pixel encoders, an unrelated pipeline and a local save and reload of randomly initialized weights. One denoising step produced two 64 × 32 frames. The test intercepted MP4 export to check both frame dimensions. The 16 existing speech and cache checks also passed. Installed weights, actual MP4 encoding and RX execution still need a separate approved run. The three historical failures remain in the grid.
+
+To repeat on Windows or macOS, point `$python` to an isolated interpreter with PyTorch, Diffusers, Transformers, Accelerate, safetensors, NumPy and Pillow. Run from the repository root with PowerShell 7. The video fixture runs on CPU offline and removes its temporary checkpoint.
+
+```powershell
+pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeVideoEncoder.ps1 -PythonExecutable $python
+pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeAsr.ps1 -PythonExecutable $python
+```
+
 ## Reproduction
 
 Use the [exchange instructions](VALIDATION-20261213-LEARNING-EXCHANGE.md#exchange) first. Use PowerShell 7, an offline test Python environment with imageio-ffmpeg available and a fresh output directory. Set `$python` to the interpreter path. Keep the fixture and log together in private storage.
