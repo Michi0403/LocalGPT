@@ -50,6 +50,22 @@ All five regression tests passed on Windows in both PowerShell 7 and Windows Pow
 
 The first Windows fixture at `65063a38` decoded one uncached video at 8 fps. The shared [Mac test](VALIDATION-20261217-MAC-INTEGRATION.md#tiny-stable-video-diffusion-on-apple-silicon) at `b5aa6944` now exports twice with one cached pipeline. On Windows, FFmpeg 7.1 decoded both files to exactly two 64 × 32 RGB frames each at 4 fps, matching the M1 Max result. These are offline CPU checks. Installed weights and RX execution still need a separate approved run. The three historical failures remain in the grid.
 
+### Frame rate and guidance inside Stable Video Diffusion
+
+On Windows at `fedd35ac`, the test exporter received the requested playback speed but the denoiser received the same settings for two different requests. Both 4 fps with guidance 1 and 12 fps with guidance 2.5 used the model defaults of 7 fps and guidance from 1 to 3. This also doubled the denoiser batch when guidance should have been off.
+
+The bridge now sends the playback rate to SVD and uses the requested guidance as the last frame's scale. Guidance starts at 1 for scales above 1. At or below 1 it stays constant and uses a single batch. Other pipelines keep their existing settings.
+
+All six tests passed in PowerShell 7 and Windows PowerShell 5.1 using the same offline CPU fixture. The new test reads the time IDs, batch size and guidance at the denoiser input across three calls to one cached pipeline. Diffusers subtracts one from the supplied frame rate.
+
+| Requested fps | Requested guidance | Observed time ID | First and last frame guidance | Batch |
+| ---: | ---: | ---: | --- | ---: |
+| 4 | 1 | 3 | 1 → 1 | 1 |
+| 12 | 2.5 | 11 | 1 → 2.5 | 2 |
+| 1 | 0.5 | 0 | 0.5 → 0.5 | 1 |
+
+This checks parameter delivery. The earlier Mac run predates this sixth test. Repeat it on Apple Silicon before claiming the same result there.
+
 To repeat on Windows or macOS, point `$python` to an isolated interpreter with PyTorch, Diffusers, Transformers, Accelerate, safetensors, NumPy, Pillow, ImageIO and imageio-ffmpeg. Set `$ffmpeg` to the FFmpeg executable path. Omitting `-FfmpegExecutable` skips the MP4 round trip. Run from the repository root with PowerShell 7. The fixture removes its temporary checkpoint and videos.
 
 ```powershell

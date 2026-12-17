@@ -107,6 +107,26 @@ class VideoEncoderTests(unittest.TestCase):
             export.assert_called_once()
             self.assertEqual([frame.size for frame in export.call_args.args[0]], [(64, 32), (64, 32)])
 
+    def test_svd_uses_requested_frame_rate_and_guidance(self):
+        with tempfile.TemporaryDirectory() as directory, torch.inference_mode(), \
+                patch.dict(bridge._MODEL_CACHE, clear=True), patch("diffusers.utils.export_to_video") as export:
+            request = dict(self.video_request(directory), cache_models=True)
+            pipe, _ = bridge._get_or_load_pipeline("image-to-video", directory, False, "cpu", True)
+            observed = []
+
+            def record_conditioning(_module, args, kwargs):
+                # SVD conditions on fps minus one. Guidance above one doubles the denoiser batch.
+                observed.append((kwargs["added_time_ids"][0, 0].item(), args[0].shape[0],
+                                 pipe.guidance_scale.flatten().tolist()))
+
+            with pipe.unet.register_forward_pre_hook(record_conditioning, with_kwargs=True):
+                for fps, scale, batch in ((4, 1.0, 1), (12, 2.5, 2), (1, 0.5, 1)):
+                    with self.subTest(fps=fps, scale=scale):
+                        observed.clear()
+                        bridge._image_to_video(dict(request, fps=fps, guidance_scale=scale), "")
+                        self.assertEqual(export.call_args.kwargs["fps"], fps)
+                        self.assertEqual(observed, [(fps - 1, batch, [min(1.0, scale), scale])])
+
     @unittest.skipUnless(len(sys.argv) > 2, "Pass -FfmpegExecutable to check the MP4 round trip")
     def test_tiny_video_round_trip(self):
         import imageio_ffmpeg
