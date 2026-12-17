@@ -94,6 +94,10 @@ The Windows Release fixture at `9db58913` reproduced a standalone task's answer 
 
 The build completed with zero warnings and errors. The context suite passed all 70 checks including nine loopback requests. The partial restore cases from `aa48bc47` passed, including lost spooler state and recovery without a repeated send. The Chat and inbox cards compiled with an on-demand original request. The interactive card still needs a browser check.
 
+## Interrupted delivery with a LearnBase attachment
+
+The combined check passed on Windows x64 at `b2dc6fc1`, including Mac change `de5270d8` and RX change `cf8f6c79`. The Release build in a clean checkout took 57.5 seconds and reported zero warnings and errors. The test process exited successfully after the simulated interruption and two separate restarts. The original delivery stayed ungraded, the dispatch marker was unchanged and there were zero repeat calls both before and after revocation. All 70 context checks, including nine loopback requests, passed. A change to consent **before** the first dispatch is a separate test.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
