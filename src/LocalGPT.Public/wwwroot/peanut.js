@@ -36,20 +36,93 @@ export function suggestedField(row, columns) {
 
 // A single score drives the voice, the word highlight and the mascot's expression.
 export function wordCues(text) {
-    let time = 0;
-    return (text.match(/\S+/gu) ?? []).map(word => {
+    let time = 0, beat = 0, phrase = 0, lastBurst = -Infinity;
+    return (text.match(/\S+/gu) ?? []).map((word, index, words) => {
         const start = time;
-        const duration = .14 + Math.min(word.length, 12) * .007;
-        time += duration + (/[.!?]$/.test(word) ? .135 : /[,;:]$/.test(word) ? .055 : 0);
-        return {word, start, duration, pitch: 205 + (word.length * 37) % 115};
+        const ending = /[.!?…]["'”’)]?$/u.test(word) || index === words.length - 1;
+        const question = /\?["'”’)]?$/u.test(word);
+        const pause = /[,;:—]$/u.test(word);
+        // Wind up, race through a few syllables, snap and then mutter. Vary
+        // the break point so a long answer doesn't loop the same tune.
+        const peak = 4 + phrase % 3;
+        const outburst = time - lastBurst > 1.6 && (/!["'”’)]?$/u.test(word) ||
+            (phrase % 3 !== 1 && !question && (beat === peak || (ending && beat >= 3 && beat < peak))));
+        if (outburst) lastBurst = time;
+        const fast = !ending && !pause && beat >= 2 && beat < peak;
+        const accent = beat === 0 || outburst;
+        const duration = outburst ? .32 + .035 * (word.length % 5) : fast ? .13 + .018 * (peak - beat)
+            : .18 + Math.min(word.length, 10) * .009 + (ending ? .14 : accent ? .105 : 0);
+        const pitch = (outburst ? 286 : fast ? 165 + 17 * beat : accent ? 183 : ending ? 139 : 158)
+            + (word.length * 13 + beat * 7) % 37;
+        time += duration + (ending ? .27 : outburst ? .19 : pause ? .15 : !beat ? .115 : fast ? 0 : .02);
+        if (ending || pause || beat >= peak + 2) {
+            beat = 0;
+            phrase++;
+        } else beat++;
+        const vowel = /[ie]/iu.test(word) ? 'ee' : /[ou]/iu.test(word) ? 'oo' : 'ah';
+        return {word, start, duration, pitch, accent, question, ending, vowel, outburst};
     });
+}
+
+// Speech synthesis sets pitch and rate per utterance. Keep natural clauses
+// together, including their whitespace, so the device reads the exact reply.
+export function speechPhrases(text) {
+    const parts = [];
+    let start = 0, words = 0;
+    for (const match of text.matchAll(/\S+\s*/gu)) {
+        const end = match.index + match[0].length;
+        const punctuation = /[.!?…]["'”’)]?\s*$/u.test(match[0]);
+        const pause = /[,;:—]\s*$/u.test(match[0]);
+        words++;
+        if (end < text.length && !punctuation && !(pause && words >= 3) && words < 9) continue;
+        const chunk = text.slice(start, end);
+        const emphatic = /!["'”’)]?\s*$/u.test(chunk);
+        const quick = emphatic || parts.length % 3 === 1;
+        parts.push({text: chunk, rate: emphatic ? 1.18 : quick ? 1.1 : .84,
+            pitch: emphatic ? 1.16 : quick ? 1.04 : .87, quick});
+        start = end;
+        words = 0;
+    }
+    return parts;
+}
+
+// Desktop and touch use exactly the same voice. Bend each vowel upwards before
+// the grumble, letting questions lift at the end instead of trailing down.
+const sampleRate = 22050;
+function voiceSamples(cues) {
+    const last = cues.at(-1);
+    const samples = new Float32Array(last ? Math.ceil((last.start + last.duration + .1) * sampleRate) : 0);
+    const tau = 2 * Math.PI;
+    for (const {start, duration, pitch, accent, question, ending, vowel, outburst} of cues) {
+        const offset = Math.round(start * sampleRate);
+        const length = Math.floor((duration - .035) * sampleRate);
+        const scoop = accent ? .3 : vowel === 'ee' ? .08 : .16;
+        const tail = question ? .33 : outburst ? -.55 : ending ? -.39 : vowel === 'ee' ? .07 : -.2;
+        let phase = 0;
+        for (let i = 0; i < length; i++) {
+            const u = i / length, t = i / sampleRate;
+            const rise = Math.min(1, u / .24), fall = Math.max(0, (u - .24) / .76);
+            const bend = 1 - scoop * (1 - rise) + tail * fall + (outburst ? .16 * Math.sin(Math.PI * u) : 0);
+            const growl = Math.sin(tau * (outburst ? 43 - 21 * u : 26) * t);
+            phase += tau * pitch * (bend + .04 * growl) / sampleRate;
+            const envelope = Math.min(1, t / .012, (1 - u) * 3.2) * (1 + .22 * growl);
+            const open = rise * (1 - fall);
+            const color = vowel === 'ee' ? .65 * Math.sin(phase * 2) + .38 * Math.sin(phase * 10)
+                : vowel === 'oo' ? .52 * Math.sin(phase * 2) + .4 * Math.sin(phase * 4)
+                : .76 * Math.sin(phase * 4) + .55 * Math.sin(phase * 6);
+            const tone = Math.sin(phase) + .47 * Math.sin(phase * 3) + .31 * Math.sin(phase * .5)
+                + (.5 + open) * color + (outburst ? .35 * Math.sin(phase * 1.48) : 0);
+            samples[offset + i] = (accent ? .13 : .103) * envelope * tone;
+        }
+    }
+    return samples;
 }
 
 // A single short mono WAV lets a touch gesture start normal media playback.
 // The same cues drive its syllables and the highlights. No text leaves the page.
 export function voiceClip(cues) {
-    const rate = 22050, last = cues.at(-1);
-    const count = Math.ceil((last.start + last.duration + .1) * rate);
+    const samples = voiceSamples(cues);
+    const rate = sampleRate, count = samples.length;
     const buffer = new ArrayBuffer(44 + count * 2);
     const header = new DataView(buffer);
     const label = (offset, text) => {
@@ -60,18 +133,8 @@ export function voiceClip(cues) {
     label(0, 'RIFF'); size(4, buffer.byteLength - 8); label(8, 'WAVEfmt ');
     size(16, 16); word(20, 1); word(22, 1); size(24, rate); size(28, rate * 2);
     word(32, 2); word(34, 16); label(36, 'data'); size(40, count * 2);
-    for (const {start, pitch} of cues) {
-        let phase = 0;
-        const offset = Math.round(start * rate);
-        for (let i = 0; i < .095 * rate; i++) {
-            const t = i / rate;
-            const glide = t < .025 ? .73 + 10.8 * t : 1 - 3 * (t - .025);
-            phase += 2 * Math.PI * pitch * glide / rate;
-            const envelope = Math.min(t / .014, (.095 - t) / .081);
-            const tone = Math.sin(phase) + .42 * Math.sin(phase * 3) + .18 * Math.sin(phase * 5);
-            header.setInt16(44 + (offset + i) * 2, Math.round(9600 * envelope * tone), true);
-        }
-    }
+    for (let i = 0; i < count; i++)
+        header.setInt16(44 + i * 2, Math.round(32767 * samples[i]), true);
     return new Blob([buffer], {type:'audio/wav'});
 }
 
@@ -93,12 +156,15 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     const synth = read && window.speechSynthesis;
     let utterance;
     const switches = document.querySelectorAll('.peanut-voice');
-    let enabled = true, audio, bus, timer, frame, highlighted, session = 0;
+    let enabled = true, audio, source, timer, frame, highlighted, session = 0;
     const player = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches ? new Audio() : null;
     let clip;
     try { enabled = localStorage.getItem('product-voice') !== 'off'; } catch { /* Tab only. */ }
 
     function stopClip() {
+        source?.stop();
+        source?.disconnect();
+        source = null;
         if (!clip) return;
         player.pause();
         player.removeAttribute('src');
@@ -118,10 +184,9 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
         highlighted = null;
         panel.classList.remove('talking', 'accent', 'voicing');
         stopClip();
-        bus?.disconnect();
-        bus = null;
     }
     function updateVoice() {
+        if (read) read.disabled = !enabled;
         for (const button of switches) {
             button.setAttribute('aria-pressed', String(enabled));
             button.textContent = enabled ? 'Voice on' : 'Voice off';
@@ -166,22 +231,39 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
         read.addEventListener('click', () => {
             if (utterance) { stopVoice(); return; }
             const voice = deviceVoice();
-            if (!voice || synth.speaking || synth.pending) return;
+            if (!enabled || !voice || synth.speaking || synth.pending) return;
             stopVoice();
-            const request = new SpeechSynthesisUtterance(message.textContent);
-            request.voice = voice;
-            request.lang = voice.lang;
-            request.onend = request.onerror = () => {
-                if (utterance !== request) return;
-                utterance = null;
-                read.textContent = readLabel;
-                stopVoice();
-            };
-            utterance = request;
+            const parts = speechPhrases(message.textContent);
+            if (!parts.length) return;
             reading = true;
             read.textContent = read.dataset.stopLabel;
             panel.classList.add('talking', 'voicing');
-            synth.speak(request);
+            speakPart(0);
+
+            function speakPart(index) {
+                const part = parts[index];
+                const request = new SpeechSynthesisUtterance(part.text);
+                request.voice = voice;
+                request.lang = voice.lang;
+                request.rate = part.rate;
+                request.pitch = part.pitch;
+                panel.classList.toggle('accent', part.quick);
+                request.onend = () => {
+                    if (utterance !== request) return;
+                    if (index + 1 < parts.length && !synth.pending) speakPart(index + 1);
+                    else finish();
+                };
+                function finish() {
+                    if (utterance !== request) return;
+                    utterance = null;
+                    read.textContent = readLabel;
+                    stopVoice();
+                    expire();
+                }
+                request.onerror = finish;
+                utterance = request;
+                try { synth.speak(request); } catch { finish(); }
+            }
         });
     }
     document.addEventListener('click', event => {
@@ -211,17 +293,18 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
                 else stopClip();
             } else if (await resumeVoice()) {
                 if (session !== id) return;
-                bus = audio.createGain();
-                bus.gain.value = .055;
-                bus.connect(audio.destination);
+                const samples = voiceSamples(cues);
+                const buffer = audio.createBuffer(1, samples.length, sampleRate);
+                buffer.copyToChannel(samples, 0);
+                source = audio.createBufferSource();
+                source.buffer = buffer;
+                source.connect(audio.destination);
                 start = audio.currentTime + .04;
-                for (const cue of cues) vowel(cue.pitch, start + cue.start);
+                source.start(start);
             }
         } catch {
             if (session !== id) return;
             stopClip();
-            bus?.disconnect();
-            bus = null;
             start = undefined;
         }
         if (session !== id) return;
@@ -234,7 +317,6 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
             if (start !== undefined && (player ? player.paused || player.error || now - silentStart > player.currentTime * 1000 + 1200
                 : audio.state !== 'running')) {
                 stopClip();
-                bus?.disconnect();
                 start = undefined;
                 replay.textContent = 'Retry sound';
             }
@@ -252,32 +334,15 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
                     highlighted?.classList.remove('spoken');
                     current?.classList.add('spoken');
                     highlighted = current;
-                    panel.classList.toggle('accent', index % 2 === 0);
+                    panel.classList.toggle('accent', !!current && cue.accent);
                 }
-                panel.classList.toggle('voicing', age < .098);
+                panel.classList.toggle('voicing', age < cue.duration - .035);
             }
             frame = requestAnimationFrame(advance);
         }
         frame = requestAnimationFrame(advance);
     }
 
-    function vowel(pitch, t) {
-        const voice = audio.createOscillator(), envelope = audio.createGain();
-        const filter = audio.createBiquadFilter();
-        voice.type = 'triangle';
-        voice.frequency.setValueAtTime(pitch * .73, t);
-        voice.frequency.linearRampToValueAtTime(pitch, t + .025);
-        voice.frequency.exponentialRampToValueAtTime(pitch * .8, t + .085);
-        filter.type = 'peaking';
-        filter.frequency.value = pitch * 3;
-        filter.gain.value = 12;
-        envelope.gain.setValueAtTime(0, t);
-        envelope.gain.linearRampToValueAtTime(1, t + .014);
-        envelope.gain.linearRampToValueAtTime(0, t + .092);
-        voice.connect(filter).connect(envelope).connect(bus);
-        voice.start(t);
-        voice.stop(t + .095);
-    }
     function hold() {
         clearTimeout(timer);
         panel.classList.remove('fading');

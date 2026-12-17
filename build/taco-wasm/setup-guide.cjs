@@ -110,8 +110,9 @@ module.exports = async function setupGuide(page, fixture) {
         const local = {localService:true, lang};
         window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
         speechSynthesis.getVoices = () => [remote];
+        window.spokenParts = [];
         speechSynthesis.speak = request => {
-            window.readOnlyReply = request.voice === local && request.text === document.getElementById('peanut-tip').textContent;
+            window.spokenParts.push({request, local:request.voice === local});
         };
         speechSynthesis.cancel = () => { window.stoppedReading = true; };
         window.offerDeviceVoice = () => {
@@ -124,10 +125,34 @@ module.exports = async function setupGuide(page, fixture) {
     await page.evaluate(() => window.offerDeviceVoice());
     await page.setViewportSize({width:390, height:844});
     await read.click();
-    assert.ok(await page.evaluate(() => window.readOnlyReply));
+    assert.ok(await page.evaluate(() => {
+        const parts = window.spokenParts;
+        const reply = document.getElementById('peanut-tip').textContent;
+        let spoken = '';
+        for (let i = 0; i < parts.length && i < 300; i++) {
+            const {request, local} = parts[i];
+            if (!local || request.rate < .8 || request.rate > 1.2 || request.pitch < .8 || request.pitch > 1.2) return false;
+            spoken += request.text;
+            if (spoken === reply) return true;
+            request.onend();
+        }
+        return false;
+    }));
     assert.ok(await bubble.evaluate(el => el.scrollWidth <= el.clientWidth + 2), 'Narrow follow-up controls overflow');
     await read.filter({hasText:'Stop reading'}).click();
     assert.ok(await page.evaluate(() => window.stoppedReading));
+    const voice = bubble.locator('.peanut-voice');
+    await page.evaluate(() => { window.stoppedReading = false; });
+    await read.click();
+    await voice.click();
+    assert.ok(await read.isDisabled() && await page.evaluate(() => window.stoppedReading));
+    assert.ok(await page.evaluate(() => {
+        const before = window.spokenParts.length;
+        window.spokenParts.at(-1).request.onend();
+        return window.spokenParts.length === before;
+    }), 'Late voice completion restarted muted speech');
+    await voice.click();
+    assert.ok(await read.isEnabled());
     await page.setViewportSize({width:1280, height:800});
     await dialog.locator('[data-taco-reset]').click();
     await question.waitFor({state:'hidden'});

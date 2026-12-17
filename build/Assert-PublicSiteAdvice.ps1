@@ -67,13 +67,32 @@ assert.equal(grade([10,0,0,10],10)[2], "No cases could be graded");
 assert.equal(grade([10,0,0,1],10)[2], "Includes ungraded cases");
 assert.equal(grade([10,0,0,0],10)[0], "\u00d7");
 const source = readFileSync("peanut.js").toString("base64");
-const {advice, suggestedField, wordCues} = await import("data:text/javascript;base64," + source);
+const {advice, suggestedField, wordCues, voiceClip, speechPhrases} = await import("data:text/javascript;base64," + source);
 const cues = wordCues("Try qwen2.5:7b, then 10/10. Ready?");
 assert.deepEqual(cues.map(c => c.word), ["Try", "qwen2.5:7b,", "then", "10/10.", "Ready?"]);
 assert.equal(cues[0].start, 0);
 assert.deepEqual(wordCues("  "), []);
 assert.ok(cues.every((c, i) => c.pitch > 0 && c.duration > .1 && (!i || c.start >= cues[i-1].start + cues[i-1].duration)));
 assert.ok(cues[4].start - cues[3].start > cues[2].start - cues[1].start);
+assert.ok(cues[0].accent && cues[1].start >= .33 && cues[4].question);
+const line = "One more thing to check before you go.\nWait!  Ready?";
+const comic = wordCues(line);
+assert.ok(comic[0].duration > comic[3].duration * 1.8);
+assert.ok(comic[4].outburst && comic[4].pitch > comic[3].pitch && comic[5].pitch < comic[4].pitch);
+const phrases = speechPhrases(line);
+assert.equal(phrases.map(p => p.text).join(""), line);
+assert.ok(phrases[0].rate < 1 && phrases[1].rate > 1 && phrases[1].pitch > phrases[2].pitch);
+const clip = new DataView(await voiceClip(comic).arrayBuffer());
+const rate = clip.getUint32(24, true);
+assert.equal(clip.getUint32(40, true), clip.byteLength - 44);
+assert.ok((clip.byteLength - 44) / (rate * 2) >= comic.at(-1).start + comic.at(-1).duration);
+for (const cue of comic) {
+    let peak = 0;
+    for (let i = Math.ceil(rate * cue.start); i < rate * (cue.start + cue.duration); i++)
+        peak = Math.max(peak, Math.abs(clip.getInt16(44 + 2 * i, true)));
+    assert.ok(peak > 1000 && peak < 32000);
+    assert.equal(clip.getInt16(44 + 2 * Math.floor(rate * (cue.start + cue.duration)), true), 0);
+}
 const {models, roles} = JSON.parse(readFileSync("../../../public-results/council-results.json", "utf8"));
 const fields = roles.map((role, index) => ({...role, index}));
 const row = {model:"example", platform:"Mac", scores:[null,[10,10,9,0],[10,0,0,2],[10,4,4,0]]};
