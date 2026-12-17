@@ -223,11 +223,12 @@ internal sealed class PairedReleaseCheck
             Console.WriteLine($"Passed {product} with {downloads.GetArrayLength()} downloads and {pages.Length} DocFX pages.");
         }
         foreach (var (asset, type) in new[] { ("site.css", "text/css"), ("icon.png", "image/png"),
-            ("_framework/blazor.web.js", "text/javascript"), ("sky.css", "text/css"), ("paw-cursor.svg", "image/svg+xml"), ("site.js", "text/javascript"), ("docfx-sky.js", "text/javascript"),
+            ("_framework/blazor.web.js", "text/javascript"), ("sky.css", "text/css"), ("docfx-stars.css", "text/css"), ("paw-cursor.svg", "image/svg+xml"), ("site.js", "text/javascript"), ("docfx-sky.js", "text/javascript"),
             ("results.js", "text/javascript"), ("peanut.js", "text/javascript"), ("council-results.json", "application/json"),
             ("clips/lesson-cover.jpg", "image/jpeg"),
             ("examples/photo-blog.html", "text/html"), ("examples/business-presentation.html", "text/html") })
         {
+            if (asset == "docfx-stars.css" && version < new Version(1, 6, 4)) continue;
             var bytes = await File.ReadAllBytesAsync(Path.Combine(release, "wwwroot", asset));
             if (!(await Read("/" + asset, type)).SequenceEqual(bytes)) throw new InvalidDataException($"Wrong {asset}.");
         }

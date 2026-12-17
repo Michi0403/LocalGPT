@@ -1,29 +1,6 @@
 body{isolation:isolate}
-.localgpt-kawaii-sky,.paw-overlay{position:fixed;inset:0;overflow:hidden;contain:strict;pointer-events:none;user-select:none;z-index:-1}
+.paw-overlay{position:fixed;inset:0;overflow:hidden;contain:strict;pointer-events:none;user-select:none;z-index:-1}
 .localgpt-kawaii-sky{background:radial-gradient(ellipse at 68% 7%,var(--aura),transparent 50%),radial-gradient(ellipse at 93% 37%,var(--glow),transparent 40%),radial-gradient(ellipse at 7% 99%,var(--aura),transparent 45%)}
-.localgpt-kawaii-sky span{position:absolute;display:block}
-.localgpt-kawaii-star{
-  top:var(--localgpt-star-top);left:var(--localgpt-star-left);width:var(--localgpt-star-size);aspect-ratio:1;border-radius:100%;
-  color:var(--ink);background:currentColor;box-shadow:0 0 .45rem currentColor;opacity:var(--localgpt-star-max-opacity);
-  animation:twinkle var(--localgpt-star-twinkle-duration) ease-in-out var(--localgpt-star-delay) infinite alternate,drift var(--localgpt-star-drift-duration) ease-in-out var(--localgpt-star-delay) infinite alternate
-}
-.localgpt-kawaii-star-blue{color:var(--blue)}
-.localgpt-kawaii-star-lavender{color:var(--lilac)}
-.localgpt-kawaii-star-pink{color:var(--pink)}
-.localgpt-kawaii-star-warm{color:var(--gold)}
-.localgpt-kawaii-star-sparkle:before,.localgpt-kawaii-star-sparkle:after{content:"";position:absolute;background:currentColor;inset:-85% 32%;border-radius:100%}
-.localgpt-kawaii-star-sparkle:after{transform:rotate(90deg)}
-.localgpt-kawaii-planet{left:var(--localgpt-planet-left);top:var(--localgpt-planet-top);width:2.5rem;aspect-ratio:1;background:linear-gradient(125deg,#ffc6e7,#b49cec 52%,#483f98);border-radius:100%;opacity:.47}
-.localgpt-kawaii-planet:after{content:"";position:absolute;inset:35% -37%;border:2px solid #ffdcaa;border-top-color:transparent;border-radius:100%;transform:rotate(-30deg)}
-.localgpt-kawaii-satellite{top:var(--localgpt-satellite-top);left:var(--localgpt-satellite-left);width:2.6rem;height:1rem;opacity:.5;animation:orbit var(--localgpt-satellite-duration) ease-in-out var(--localgpt-satellite-delay) infinite alternate}
-.localgpt-kawaii-satellite-panel{background:repeating-linear-gradient(90deg,#84baff 0 3px,#7054bc 3px 4px);top:25%;width:40%;height:50%}
-.localgpt-kawaii-satellite-panel-right{right:0}
-.localgpt-kawaii-satellite-body{left:40%;width:20%;height:100%;background:#ffdeaa;border-radius:25%}
-.localgpt-kawaii-shooting-star{top:var(--localgpt-meteor-top);left:var(--localgpt-meteor-left);height:var(--localgpt-meteor-thickness);width:var(--localgpt-meteor-length);background:linear-gradient(90deg,transparent,#9be3ff,#fff);border-radius:100%;opacity:0;animation:meteor var(--localgpt-meteor-duration) ease-out var(--localgpt-meteor-delay)}
-@keyframes meteor{0%{transform:rotate(var(--localgpt-meteor-rotate))}35%{opacity:var(--localgpt-meteor-peak-opacity)}100%{transform:translate(var(--localgpt-meteor-dx),var(--localgpt-meteor-dy)) rotate(var(--localgpt-meteor-rotate))}}
-@keyframes twinkle{from{opacity:var(--localgpt-star-min-opacity)}to{opacity:var(--localgpt-star-max-opacity)}}
-@keyframes drift{to{transform:translate(var(--localgpt-star-dx),var(--localgpt-star-dy))}}
-@keyframes orbit{to{transform:translate(var(--localgpt-satellite-dx),var(--localgpt-satellite-dy)) rotate(var(--localgpt-satellite-rotate))}}
 .paw-overlay{z-index:10000}
 .localgpt-cursor-paw,.localgpt-paw-trail{position:absolute;pointer-events:none;user-select:none;top:0;left:0}
 .localgpt-cursor-paw{z-index:2}
@@ -145,7 +122,7 @@ html[data-cursor=on]:is([data-paw=mouse],[data-paw=pen]):not(:has(dialog[open]))
 [data-theme=day] .scratch .localgpt-tear-fiber{stroke:#9a83aa}
 .scratch.finished{animation:fade 5s both}
 @keyframes fade{0%,68%{opacity:.96}to{opacity:0}}
-[data-theme=day] .localgpt-kawaii-sky span{filter:opacity(.44)}
+[data-theme=day] .localgpt-kawaii-sky span{opacity:.78}
 [data-effects=off] .localgpt-kawaii-sky span{animation-play-state:paused}
 [data-effects=off] :is(.localgpt-paw-trail,.localgpt-kawaii-shooting-star){display:none}
-@media(prefers-reduced-motion:reduce){.localgpt-kawaii-sky span,.scratch.finished{animation:none}.localgpt-paw-trail,.localgpt-kawaii-shooting-star{display:none}}
+@media(prefers-reduced-motion:reduce){.scratch.finished{animation:none}.localgpt-paw-trail,.localgpt-kawaii-shooting-star{display:none}}

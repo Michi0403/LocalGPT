@@ -54,27 +54,26 @@ html[data-bs-theme="dark"] {
     --localgpt-sky-tint: var(--localgpt-sky-accent, var(--localgpt-shell-accent, var(--localgpt-primary)));
     --localgpt-sky-light: color-mix(in srgb, var(--localgpt-sky-tint) 48%, var(--localgpt-shell-foreground, var(--localgpt-body-color)));
     --localgpt-sky-glow: color-mix(in srgb, var(--localgpt-sky-tint) 7%, transparent);
-    --localgpt-sky-star: color-mix(in srgb, var(--localgpt-sky-light) 78%, transparent);
-    --localgpt-sky-dust: color-mix(in srgb, var(--localgpt-sky-light) 41%, transparent);
     --localgpt-sky-field:
-        radial-gradient(ellipse 6px 1.4px at 67% 12%, var(--localgpt-sky-star), transparent) 0 0 / 421px 283px,
-        radial-gradient(ellipse 1.4px 6px at 67% 12%, var(--localgpt-sky-star), transparent) 0 0 / 421px 283px,
-        radial-gradient(circle at 67% 12%, var(--localgpt-sky-star) .8px, var(--localgpt-sky-glow) 2px, transparent 8px) 0 0 / 421px 283px,
-        radial-gradient(circle at 81% 39%, var(--localgpt-sky-star) 1px, transparent 1.85px) 0 0 / 233px 153px,
-        radial-gradient(circle at 17% 9%, var(--localgpt-sky-star) .8px, transparent 1.6px) 0 0 / 349px 211px,
-        radial-gradient(circle at 42% 77%, var(--localgpt-sky-dust) .7px, transparent 1.35px) 0 0 / 151px 109px,
-        radial-gradient(circle at 15% 28%, var(--localgpt-sky-dust) .55px, transparent 1.25px) 0 0 / 127px 83px,
-        radial-gradient(circle at 66% 38%, var(--localgpt-sky-dust) .5px, transparent 1.2px) 0 0 / 191px 113px,
         radial-gradient(ellipse 55% 22rem at 12% 0%, var(--localgpt-sky-glow), transparent),
         radial-gradient(ellipse 44% 34rem at 98% 20%, var(--localgpt-sky-glow), transparent);
     --localgpt-ink-accent: color-mix(in srgb, var(--localgpt-shell-accent, var(--localgpt-primary)) 42%, var(--localgpt-shell-foreground, var(--localgpt-body-color)));
 }
 html[data-bs-theme="dark"] {
-    --localgpt-sky-star: color-mix(in srgb, var(--localgpt-sky-light) 68%, transparent);
-    --localgpt-sky-dust: color-mix(in srgb, var(--localgpt-sky-light) 36%, transparent);
     --localgpt-sky-glow: color-mix(in srgb, var(--localgpt-sky-tint) 16%, transparent);
 }
 html[data-localgpt-sky="off"] { --localgpt-sky-field: none; }
+/* Keep the documentation sky behind the controls and independent of the paw setting. */
+.page[data-testid="main-layout"] { isolation: isolate; }
+.localgpt-kawaii-sky {
+    --ink: var(--localgpt-sky-light);
+    --blue: color-mix(in srgb, var(--ink) 57%, #45a5ee);
+    --lilac: color-mix(in srgb, var(--ink) 57%, #b682ff);
+    --pink: color-mix(in srgb, var(--ink) 57%, #e8508b);
+    --gold: color-mix(in srgb, var(--ink) 57%, #df9221);
+}
+html[data-localgpt-sky="off"] .localgpt-kawaii-sky { display: none; }
+html[data-localgpt-sky="off"] .localgpt-kawaii-sky span { animation-play-state: paused; }
 /* Glass strength controls panel paint only. Keep an opaque base for readable text,
    including when the shell and component palettes have opposite brightness. */
 :root {

@@ -368,3 +368,19 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
 @media(max-width:570px){.training-tutorial .chapters{grid-template-columns:minmax(0,1fr)}}
 .practice-path summary{cursor:pointer;color:var(--mint);font-weight:650}
 .practice-path li{margin:.65rem 0}
+
+.evidence{margin-block:var(--gap);overflow-wrap:anywhere}
+.evidence h3{margin:1.55rem 0 .4rem;color:var(--lilac)}
+.evidence-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,36rem),1fr));gap:.8rem;margin-block:.8rem 1.25rem}
+.evidence-list article{background:var(--soft);border:1px solid var(--line);border-radius:1rem;padding:clamp(.85rem,1.3vw,1.35rem);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.9rem;align-content:start}
+.evidence-list article>div:last-child{grid-column:1/-1}
+.evidence-list h4{margin:.25rem 0;font-size:1.1rem}
+.evidence-list p{margin:.24rem 0 0;color:var(--muted);line-height:1.5}
+.evidence-list dl{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin:0}
+.evidence-list dl div{border-inline-start:2px solid var(--line);padding-inline-start:.6rem}
+.evidence-list dt{font-size:.84em;color:var(--muted)}
+.evidence-list dd{margin:.25rem 0 0;font-weight:720;font-variant-numeric:tabular-nums}
+.evidence .watch{color:var(--gold)}
+.evidence .verified{color:var(--mint)}
+.evidence .observed{color:var(--blue)}
+@media(max-width:620px){.evidence-list article{grid-template-columns:minmax(0,1fr)}}

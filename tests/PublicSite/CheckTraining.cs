@@ -13,6 +13,11 @@ internal static class CheckTraining
             !html.Contains("SmolLM2-135M-Instruct-Q4_K_M.gguf") ||
             !html.Contains("/training/taco-help/1.0.0/examples.jsonl"))
             throw new InvalidDataException("Missing Taco models, practice pack or external sharing tools.");
+        if (localFixture && (!html.Contains("id=\"media-results\"") || !html.Contains("id=\"learning-results\"") ||
+            !html.Contains("id=\"host-results\"") || html.Split("data-evidence=").Length != 20 ||
+            !html.Contains("Whisper Tiny") || !html.Contains("InstructPix2Pix") || !html.Contains("CogVideoX") ||
+            !html.Contains("58 / 65") || !html.Contains("15,751 cases open") || !html.Contains("VALIDATION-20261217-RX-ACORN.md")))
+            throw new InvalidDataException("Missing linked media, training or hardware test records.");
         using var expected = typeof(CheckTraining).Assembly.GetManifestResourceStream("training-index")!;
         var index = await client.GetByteArrayAsync("/training/catalog.json");
         if (index.Length != expected.Length || !SHA256.HashData(index).SequenceEqual(SHA256.HashData(expected)))

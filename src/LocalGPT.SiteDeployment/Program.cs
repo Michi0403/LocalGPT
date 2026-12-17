@@ -50,7 +50,14 @@ static async Task PackAsync(DirectoryInfo source, DirectoryInfo destination)
     {
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
             foreach (var file in files)
-                zip.CreateEntryFromFile(file.FullName, Path.GetRelativePath(source.FullName, file.FullName).Replace('\\', '/'));
+            {
+                var path = Path.GetRelativePath(source.FullName, file.FullName).Replace('\\', '/');
+                var entry = zip.CreateEntryFromFile(file.FullName, path);
+                // Plesk serves public assets through a separate web server account. A private
+                // build umask must not make images, modules or compressed variants unreadable.
+                if (path.StartsWith("wwwroot/", StringComparison.Ordinal))
+                    entry.ExternalAttributes = (0x81A4 << 16); // regular file, 0644
+            }
         Check(stream.Length <= 536870912);
         stream.Position = 0;
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))

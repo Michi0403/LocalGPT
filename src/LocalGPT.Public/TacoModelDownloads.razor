@@ -51,6 +51,7 @@
     </details>
     <details>
         <summary>Desktop GGUF downloads and Council setup</summary>
+        <p>In LocalGPT 9.0.0, entries marked Desktop can also be saved in the browser and exported with <strong>Save GGUF to disk</strong>. Run them in a desktop runtime. Taco's WebAssembly helper accepts models up to 384 MiB.</p>
         @foreach (var model in BrowserHelperModelCatalog.Models.Where(model => !model.BrowserCandidate))
         {
             <p><a href="@model.DownloadUrl">Download @model.Label</a> · @model.License · @model.Use · <a href="@model.SourceUrl">Upstream files ↗</a></p>

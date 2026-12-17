@@ -1,0 +1,107 @@
+@namespace LocalGPT.PublicSite
+
+<section id="training-results" class="surface evidence" aria-labelledby="evidence-title">
+    <span class="kicker">Test records · 17 December 2026</span>
+    <div class="section-title">
+        <h2 id="evidence-title">Media AI and training results</h2>
+        <div class="actions">
+            <a class="jump" href="#media-results">Media AI ↓</a>
+            <a class="jump" href="#learning-results">Training ↓</a>
+            <a class="jump" href="#host-results">Hardware ↓</a>
+            <a class="jump" href="/#models">Council grid →</a>
+        </div>
+    </div>
+    <p>A model can produce a playable video and still miss the requested movement. Read the quality score alongside the delivery test. Each linked report describes the test data and how to repeat the check.</p>
+    @foreach (var group in Groups)
+    {
+        <section id="@group.Id" aria-labelledby="@(group.Id + "-title")">
+            <h3 id="@(group.Id + "-title")">@group.Title</h3>
+            <p>@group.Note</p>
+            <div class="evidence-list">
+                @foreach (var test in group.Tests)
+                {
+                    <article data-evidence="@test.Report">
+                        <div>
+                            <span class="kicker">@test.Task</span>
+                            <h4><a href="@($"{Source}{test.Report}.md")">@test.Model ↗</a></h4>
+                        </div>
+                        <dl>
+                            <div><dt>@test.FirstLabel</dt><dd>@test.First</dd></div>
+                            <div><dt>@test.SecondLabel</dt><dd>@test.Second</dd></div>
+                        </dl>
+                        <div>
+                            <strong class="@test.Tone">@test.Verdict</strong>
+                            <p>@test.Explanation</p>
+                        </div>
+                    </article>
+                }
+            </div>
+        </section>
+    }
+    <div class="actions">
+        <a class="jump" href="/features#training-studio">Repeat the guided practice →</a>
+        <a class="jump" href="/#workbook-example">See the workbook example →</a>
+        <a class="jump" href="#training-results">Back to results ↑</a>
+    </div>
+</section>
+
+@code {
+    private const string Source = "https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/";
+    private sealed record Group(string Id, string Title, string Note, Test[] Tests);
+    private sealed record Test(string Task, string Model, string FirstLabel, string First, string SecondLabel,
+        string Second, string Verdict, string Explanation, string Report, string Tone = "observed");
+
+    private static readonly Group[] Groups =
+    [
+        new("media-results", "Media AI · GRAFT",
+            "The Mac tests use small checkpoints to verify training, replay and rollback. Windows generation samples are listed separately. A file check alone cannot measure quality.",
+            [
+                new("Speech recognition", "Whisper Tiny", "Base", "5 errors", "Adapter", "5 errors",
+                    "Same transcript accuracy", "Three held-out clips contained 26 reference words. Both versions made 2, 1 and 2 errors. The next test needs fewer mistakes on unfamiliar speakers.", "VALIDATION-20261213-GRAFT-WHISPER-RELOAD", "watch"),
+                new("Image editing", "InstructPix2Pix", "Base", "1 / 289", "Adapter", "2 / 289",
+                    "Color target missed", "The goal was to turn at least 90% of a red square blue while preserving its surroundings. These counts are blue pixels. A second seed produced zero for both.", "VALIDATION-20261213-GRAFT-EDIT-TASK", "watch"),
+                new("Text to video", "CogVideoX · text", "Base frames", "0 / 9", "Adapter frames", "0 / 9",
+                    "Motion target missed", "Both clips decoded. No frame placed the blue disk correctly against the dark background. The reference moves left at every step.", "VALIDATION-20261213-GRAFT-MOTION", "watch"),
+                new("Image to video", "CogVideoX · image", "Base frames", "0 / 9", "Adapter frames", "0 / 9",
+                    "Motion target missed", "This run supplied a starting image and a caption. The verifier checked the disk’s color and position in each frame. The reference passed.", "VALIDATION-20261213-GRAFT-MOTION", "watch"),
+                new("Image adapters", "Stable Diffusion", "Loaded", "2 adapters", "Removed", "2 adapters",
+                    "Rollback verified", "Removing the second adapter recovered the first image. Removing both restored the original bytes. This checks adapter switching with a seeded model.", "VALIDATION-20261213-LEARNING-EXCHANGE", "verified"),
+                new("PublisherStudio · video", "Signed MP4 delivery", "Before restart", "18 pairs", "After restart", "18 pairs",
+                    "Transfer verified", "Two archived adapted videos went through the signed request and reply workflow with synthetic Council registrations. The sender and receiver verified the files again after restart.", "VALIDATION-20261213-GRAFT-VIDEO-HANDOFF", "verified"),
+                new("PublisherStudio · speech", "Transcript to Story", "Native Story", "1 document", "Status checks", "2 sessions",
+                    "Readback verified", "Two fresh process pairs reopened the same Story and checked the transcript in its embedded DOCX. The transcription errors above still matter.", "VALIDATION-20261213-GRAFT-STORY-STATUS", "verified"),
+                new("Windows · generation", "SD-Turbo and tiny Wan", "Still image", "256 × 256", "Video", "9 frames",
+                    "Output samples only", "The earlier Windows checks produced a PNG and a decodable MP4. They establish that generation ran. A before-and-after quality score is still open.", "GRAFT-MODEL-COMPATIBILITY"),
+                new("Windows · speech", "MMS-TTS English", "Synthesis", "WAV created", "Training score", "Pending",
+                    "Synthesis only", "The Windows VITS bridge generated audio. Music generation, voice quality and speech recognition need different tests. No MusicGen training score is available here.", "GRAFT-MODEL-COMPATIBILITY")
+            ]),
+        new("learning-results", "What did the model learn?",
+            "Reading a prepared answer one token at a time is easier than generating it from scratch. A workbook correction checks an additional step after the model responds.",
+            [
+                new("GRAFT · identity", "Qwen2.5 0.5B Instruct", "Base tokens", "20 / 81", "Adapter tokens", "43 / 81",
+                    "More correct tokens", "With the correct prefix supplied, the adapter predicted 23 more tokens. In free generation, both versions matched 0 of 4 complete answers.", "VALIDATION-20261213-GRAFT-QWEN-MLX"),
+                new("GRAFT · knowledge", "Qwen2.5 0.5B Instruct", "Base tokens", "3 / 10", "Adapter tokens", "7 / 10",
+                    "Fewer edits needed", "Across two reviewed examples, generated answers needed 52 token edits before training and 3 afterwards. Neither version reproduced either answer exactly.", "VALIDATION-20261213-GRAFT-QWEN-MLX"),
+                new("GRAFT · composition", "MLX and PEFT", "Adapters", "2 per pair", "Comparisons", "4 per prompt",
+                    "Reload verified", "The base, each adapter alone and the combined pair were tested. Three prompts per backend reproduced the individual answers in separate processes.", "VALIDATION-20261215-TEXT-ADAPTER-ANSWERS", "verified"),
+                new("ACORN · stock checks", "Balance review", "Original", "43 / 65", "Reviewed", "58 / 65",
+                    "15 balances corrected", "Of 320 workbook cases, 65 proposals could be checked. The verifier corrected 15 supplier receipts and refused 7 changes. This measures review on copies, with the original model weights unchanged.", "VALIDATION-20261214-ACORN-BALANCE-REPLAY", "verified"),
+                new("ZERG · workbook", "Saved observations", "Memory on", "4 profiles", "Memory off", "4 profiles",
+                    "Consent verified", "Four opted-in profiles returned evidence. The other four retained no observations. The revised stock example corrected three cells. No neural update ran.", "VALIDATION-20261214-WORKBOOK-EVIDENCE", "verified"),
+                new("RX · planning", "Qwen2.5 Coder 0.5B / 1.5B", "Valid JSON", "13 / 16", "First plan accepted", "3 / 16",
+                    "Format alone was insufficient", "Four first planning verdicts were missing. The plan also needs usable paths and dependencies. These exploratory cases stay separate from the direct NUTS grid.", "VALIDATION-20261217-RX-ACORN", "watch"),
+                new("RX · ACORN and ZERG", "Guest runs G01–G03", "Correct output", "9 / 28", "Ungraded", "15 / 28",
+                    "Training on hold", "Of the 13 graded programs, 9 matched and 4 were wrong. All 12 development cases for the smaller model lack execution labels. The reserved diagnostic results remain outside training.", "VALIDATION-20261217-RX-ACORN", "watch")
+            ]),
+        new("host-results", "NUTS · coverage by computer",
+            "At this checkpoint, 64,618 of 80,369 defined cases had a final record. This includes 64,254 direct positions, 320 workbook cases and 44 RX Council submissions. A final record can include an ungraded attempt.",
+            [
+                new("Mac · M1 Max", "Apple Silicon", "Direct finals", "35,145", "Workbooks", "198",
+                    "Complete", "18,943 of 34,871 graded direct answers were correct. Another 274 were ungraded.", "VALIDATION-20261216-MAC-RTX-FINAL", "verified"),
+                new("Windows · NVIDIA", "RTX 3060", "Direct finals", "21,655", "Workbooks", "122",
+                    "Complete", "9,506 of 20,525 graded direct answers were correct. Another 1,130 were ungraded.", "VALIDATION-20261216-MAC-RTX-FINAL", "verified"),
+                new("Windows · AMD", "RX 7900 XTX", "Direct finals", "7,454", "Workbooks", "0 / 130",
+                    "15,751 cases open", "7,100 positions came from uninterrupted routes and 354 from interrupted work. One uncertain delivery remains excluded. The remaining work covers 15,621 direct positions and 130 workbook cases.", "VALIDATION-20261217-RX-NUTS-CALIBRATION", "watch")
+            ])
+    ];
+}

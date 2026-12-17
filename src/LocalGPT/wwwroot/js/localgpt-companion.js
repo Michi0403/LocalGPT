@@ -391,6 +391,17 @@ function installScratch(show, load) {
     // during a mouse stroke, so a scroll event is not a reason to release its click guard.
 }
 
+// Render the same non-interactive sky as DocFX and the public site, even when scratching is off.
+const shell = document.querySelector('.page[data-testid="main-layout"]');
+if (shell && source?.dataset.effects) {
+    import(new URL(source.dataset.effects, document.baseURI).href).then(({createKawaiiSky}) => {
+        if (!shell.isConnected || shell.querySelector('.localgpt-kawaii-sky')) return;
+        createKawaiiSky();
+        const sky = document.body.querySelector(':scope > .localgpt-kawaii-sky');
+        if (sky) shell.prepend(sky);
+    }).catch(error => globalThis.localGptJavaScriptDiagnostics?.report('Documentation sky', error));
+}
+
 try {
     const {createPeanut} = await import(new URL(source.dataset.voice, document.baseURI).href);
     install(createPeanut, seededProvider(source));
