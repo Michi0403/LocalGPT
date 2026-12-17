@@ -1,5 +1,7 @@
 
 .page {
+    /* The fixed decoration stays above the shell paint and behind all controls. */
+    isolation: isolate;
     height: 100%;
     font-family: var(--bs-font-sans-serif);
     background: var(--localgpt-sky-field, none), var(--localgpt-shell-background, var(--localgpt-body-bg));

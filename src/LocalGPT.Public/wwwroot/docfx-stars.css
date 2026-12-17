@@ -1,28 +1,239 @@
-/* Shared with LocalGPT. The DocFX sky module assigns a unique position, color and timing per star. */
-.localgpt-kawaii-sky{position:fixed;inset:0;overflow:hidden;contain:strict;pointer-events:none;user-select:none;isolation:isolate;z-index:-1}
-.localgpt-kawaii-sky span{position:absolute;display:block}
-.localgpt-kawaii-star{
-  top:var(--localgpt-star-top);left:var(--localgpt-star-left);width:var(--localgpt-star-size);aspect-ratio:1;border-radius:100%;
-  color:var(--ink);background:currentColor;box-shadow:0 0 .45rem currentColor;opacity:var(--localgpt-star-max-opacity);
-  animation:localgpt-kawaii-star-pulse var(--localgpt-star-twinkle-duration) ease-in-out var(--localgpt-star-delay) infinite,localgpt-kawaii-star-glide var(--localgpt-star-drift-duration) ease-in-out var(--localgpt-star-delay) infinite alternate
+/* LocalGPT and the download site share the DocFX illustration and keyframes.
+   The associated host establishes an isolated background stack. */
+.localgpt-kawaii-sky {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  isolation: isolate;
+  contain: strict;
+  z-index: -1;
 }
-.localgpt-kawaii-star-blue{color:var(--blue)}
-.localgpt-kawaii-star-lavender{color:var(--lilac)}
-.localgpt-kawaii-star-pink{color:var(--pink)}
-.localgpt-kawaii-star-warm{color:var(--gold)}
-.localgpt-kawaii-star-sparkle:before,.localgpt-kawaii-star-sparkle:after{content:"";position:absolute;background:currentColor;inset:-85% 32%;border-radius:100%}
-.localgpt-kawaii-star-sparkle:after{transform:rotate(90deg)}
-.localgpt-kawaii-planet{left:var(--localgpt-planet-left);top:var(--localgpt-planet-top);width:2.5rem;aspect-ratio:1;background:linear-gradient(125deg,#ffc6e7,#b49cec 52%,#483f98);border-radius:100%;opacity:.47}
-.localgpt-kawaii-planet:after{content:"";position:absolute;inset:35% -37%;border:2px solid #ffdcaa;border-top-color:transparent;border-radius:100%;transform:rotate(-30deg)}
-.localgpt-kawaii-satellite{top:var(--localgpt-satellite-top);left:var(--localgpt-satellite-left);width:2.6rem;height:1rem;opacity:.5;animation:localgpt-kawaii-satellite-orbit var(--localgpt-satellite-duration) ease-in-out var(--localgpt-satellite-delay) infinite alternate}
-.localgpt-kawaii-satellite-panel{background:repeating-linear-gradient(90deg,#84baff 0 3px,#7054bc 3px 4px);top:25%;width:40%;height:50%}
-.localgpt-kawaii-satellite-panel-right{right:0}
-.localgpt-kawaii-satellite-body{left:40%;width:20%;height:100%;background:#ffdeaa;border-radius:25%}
-.localgpt-kawaii-shooting-star{top:var(--localgpt-meteor-top);left:var(--localgpt-meteor-left);height:var(--localgpt-meteor-thickness);width:var(--localgpt-meteor-length);background:linear-gradient(90deg,transparent,#9be3ff,#fff);border-radius:100%;opacity:0;animation:localgpt-kawaii-meteor var(--localgpt-meteor-duration) ease-out var(--localgpt-meteor-delay)}
-@keyframes localgpt-kawaii-meteor{0%{transform:rotate(var(--localgpt-meteor-rotate))}35%{opacity:var(--localgpt-meteor-peak-opacity)}100%{transform:translate(var(--localgpt-meteor-dx),var(--localgpt-meteor-dy)) rotate(var(--localgpt-meteor-rotate))}}
+
+@media screen {
+  .localgpt-kawaii-star {
+    animation:
+      localgpt-kawaii-star-glide var(--localgpt-star-drift-duration, 38s) ease-in-out var(--localgpt-star-delay, 0s) infinite alternate,
+      localgpt-kawaii-star-pulse var(--localgpt-star-twinkle-duration, 6s) ease-in-out var(--localgpt-star-delay, 0s) infinite;
+    background: currentColor;
+    border-radius: 999px;
+    box-shadow: 0 0 .42rem currentColor;
+    color: rgba(255,255,255,.96);
+    height: var(--localgpt-star-size, .14rem);
+    left: var(--localgpt-star-left, 50%);
+    opacity: var(--localgpt-star-min-opacity, .16);
+    pointer-events: none;
+    position: absolute;
+    top: var(--localgpt-star-top, 50%);
+    transform: translate3d(0,0,0);
+    width: var(--localgpt-star-size, .14rem);
+    will-change: transform, opacity, filter;
+  }
+
+  .localgpt-kawaii-star-white { color: rgba(255,255,255,.98); }
+  .localgpt-kawaii-star-lavender { color: rgba(223,201,255,.96); }
+  .localgpt-kawaii-star-pink { color: rgba(255,175,220,.96); }
+  .localgpt-kawaii-star-blue { color: rgba(164,216,255,.96); }
+  .localgpt-kawaii-star-warm { color: rgba(255,224,146,.98); }
+
+  .localgpt-kawaii-star-sparkle {
+    border-radius: 35%;
+  }
+
+  .localgpt-kawaii-star-sparkle::before,
+  .localgpt-kawaii-star-sparkle::after {
+    background: currentColor;
+    border-radius: 999px;
+    box-shadow: 0 0 .34rem currentColor;
+    content: "";
+    left: 50%;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .localgpt-kawaii-star-sparkle::before {
+    height: 320%;
+    width: 32%;
+  }
+
+  .localgpt-kawaii-star-sparkle::after {
+    height: 32%;
+    width: 320%;
+  }
+
+  .localgpt-kawaii-planet {
+    animation: localgpt-kawaii-planet-float var(--localgpt-planet-duration, 58s) ease-in-out var(--localgpt-planet-delay, 0s) infinite alternate;
+    background: radial-gradient(circle at 35% 28%, #ffd3ec 0 18%, #b86de0 45%, #6d3ba8 100%);
+    border: 1px solid rgba(255,255,255,.34);
+    border-radius: 50%;
+    box-shadow: inset -.18rem -.16rem .25rem rgba(68,29,105,.24), 0 0 .65rem rgba(225,161,255,.34);
+    height: 1.08rem;
+    left: var(--localgpt-planet-left, 12%);
+    opacity: .48;
+    pointer-events: none;
+    position: absolute;
+    top: var(--localgpt-planet-top, 22%);
+    transform: rotate(-13deg);
+    width: 1.08rem;
+  }
+
+  .localgpt-kawaii-planet::after {
+    border: .14rem solid rgba(245,177,239,.72);
+    border-left-color: rgba(255,214,245,.9);
+    border-radius: 50%;
+    content: "";
+    height: .38rem;
+    left: 50%;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%) rotate(-12deg);
+    width: 1.55rem;
+  }
+
+  .localgpt-kawaii-satellite {
+    align-items: center;
+    animation: localgpt-kawaii-satellite-orbit var(--localgpt-satellite-duration, 52s) ease-in-out var(--localgpt-satellite-delay, 0s) infinite alternate;
+    display: inline-flex;
+    filter: drop-shadow(0 0 .45rem rgba(255,190,235,.34));
+    gap: .08rem;
+    left: var(--localgpt-satellite-left, 72%);
+    opacity: .56;
+    pointer-events: none;
+    position: absolute;
+    top: var(--localgpt-satellite-top, 25%);
+    transform: rotate(var(--localgpt-satellite-rotate, 0deg)) scale(var(--localgpt-satellite-scale, .9));
+    transform-origin: center;
+    will-change: transform, opacity;
+  }
+
+  .localgpt-kawaii-satellite-body {
+    background: linear-gradient(145deg, #fff8fd 0 38%, #f5b8dc 39% 100%);
+    border: 1px solid rgba(116,66,139,.38);
+    border-radius: .28rem;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.78);
+    display: block;
+    height: .86rem;
+    position: relative;
+    width: .68rem;
+  }
+
+.localgpt-kawaii-shooting-star {
+  animation: localgpt-kawaii-shooting-star var(--localgpt-meteor-duration, 1.25s) cubic-bezier(.16, .84, .33, 1) var(--localgpt-meteor-delay, 0s) forwards;
+  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(201,223,255,.22) 24%, rgba(255,255,255,.96) 72%, rgba(255,244,210,1) 100%);
+  border-radius: 999px;
+  box-shadow: 0 0 .45rem rgba(255,255,255,.45), 0 0 .9rem rgba(181,219,255,.34);
+  height: var(--localgpt-meteor-thickness, .14rem);
+  left: var(--localgpt-meteor-left, -8%);
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  top: var(--localgpt-meteor-top, 18%);
+  transform: translate3d(0,0,0) rotate(var(--localgpt-meteor-rotate, 28deg)) scale(var(--localgpt-meteor-scale, 1));
+  transform-origin: left center;
+  width: var(--localgpt-meteor-length, 6rem);
+  will-change: transform, opacity, filter;
+  z-index: 2;
+}
+
+.localgpt-kawaii-shooting-star::before,
+.localgpt-kawaii-shooting-star::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+}
+
+.localgpt-kawaii-shooting-star::before {
+  background: radial-gradient(circle, rgba(255,255,255,.98) 0%, rgba(255,243,196,.94) 46%, rgba(255,255,255,0) 78%);
+  border-radius: 50%;
+  height: .58rem;
+  right: -.1rem;
+  top: 50%;
+  transform: translate(30%, -50%);
+  width: .58rem;
+}
+
+.localgpt-kawaii-shooting-star::after {
+  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.55) 100%);
+  border-radius: 999px;
+  height: calc(var(--localgpt-meteor-thickness, .14rem) * 1.35);
+  left: 8%;
+  opacity: .72;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40%;
+}
+
+  .localgpt-kawaii-satellite-body::before {
+    border-left: 1px solid rgba(225,180,231,.72);
+    content: "";
+    height: .48rem;
+    left: 50%;
+    position: absolute;
+    top: -.48rem;
+    transform: rotate(18deg);
+    transform-origin: bottom;
+  }
+
+  .localgpt-kawaii-satellite-body::after {
+    color: #ec4899;
+    content: "♥";
+    font-family: "Segoe UI Symbol", sans-serif;
+    font-size: .38rem;
+    left: 50%;
+    line-height: 1;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .localgpt-kawaii-satellite-panel {
+    background:
+      linear-gradient(90deg, transparent 47%, rgba(255,255,255,.20) 48% 52%, transparent 53%),
+      linear-gradient(0deg, transparent 47%, rgba(255,255,255,.18) 48% 52%, transparent 53%),
+      linear-gradient(145deg, #8b5cf6, #4f46e5);
+    border: 1px solid rgba(255,255,255,.28);
+    border-radius: .12rem;
+    display: block;
+    height: .56rem;
+    width: .82rem;
+  }
+}
+
 @keyframes localgpt-kawaii-star-glide {
   0% { transform: translate3d(0, 0, 0) scale(.92); }
   100% { transform: translate3d(var(--localgpt-star-dx, 0), var(--localgpt-star-dy, -10px), 0) scale(1.05); }
+}
+@keyframes localgpt-kawaii-shooting-star {
+  0% {
+    opacity: 0;
+    filter: brightness(.85);
+    transform: translate3d(0,0,0) rotate(var(--localgpt-meteor-rotate, 28deg)) scale(var(--localgpt-meteor-scale, 1));
+  }
+  10% {
+    opacity: var(--localgpt-meteor-peak-opacity, .9);
+  }
+  72% {
+    opacity: calc(var(--localgpt-meteor-peak-opacity, .9) * .9);
+  }
+  100% {
+    opacity: 0;
+    filter: brightness(1.08);
+    transform: translate3d(var(--localgpt-meteor-dx, 320px), var(--localgpt-meteor-dy, 210px), 0) rotate(var(--localgpt-meteor-rotate, 28deg)) scale(var(--localgpt-meteor-scale, 1));
+  }
+}
+
+@keyframes localgpt-kawaii-planet-float {
+  0% { opacity: .34; transform: translate3d(-8px, 6px, 0) rotate(-15deg) scale(.94); }
+  52% { opacity: .58; }
+  100% { opacity: .42; transform: translate3d(22px, -18px, 0) rotate(-8deg) scale(1.04); }
+}
+.localgpt-kawaii-star { filter: none !important; }
+.localgpt-kawaii-satellite {
+  filter: none !important;
+  opacity: .78;
+  will-change: transform, opacity;
 }
 @keyframes localgpt-kawaii-star-pulse {
   0%, 100% { opacity: var(--localgpt-star-min-opacity, .18); }
@@ -34,5 +245,38 @@
   46% { opacity: .94; }
   100% { opacity: .72; transform: translate3d(var(--localgpt-satellite-dx, 150px), var(--localgpt-satellite-dy, -50px), 0) rotate(calc(var(--localgpt-satellite-rotate, 0deg) + 10deg)) scale(var(--localgpt-satellite-scale, 1)); }
 }
-@media(prefers-reduced-motion:reduce){.localgpt-kawaii-sky span{animation:none}.localgpt-kawaii-shooting-star{display:none}}
-@media(forced-colors:active){.localgpt-kawaii-sky{display:none}}
+
+
+/* Light backgrounds need a contrasting companion to the pastel palette. */
+:is(html[data-bs-theme="light"], html[data-theme="day"]) .localgpt-kawaii-star {
+  color: color-mix(in srgb, var(--localgpt-sky-tint, #613294) 42%, #453164);
+}
+:is(html[data-bs-theme="light"], html[data-theme="day"]) .localgpt-kawaii-star-lavender { color: #8251c8; }
+:is(html[data-bs-theme="light"], html[data-theme="day"]) .localgpt-kawaii-star-pink { color: #be427a; }
+:is(html[data-bs-theme="light"], html[data-theme="day"]) .localgpt-kawaii-star-blue { color: #256cbb; }
+:is(html[data-bs-theme="light"], html[data-theme="day"]) .localgpt-kawaii-star-warm { color: #ae6318; }
+
+/* Full-width chat messages and result cards cover the wide margins used by DocFX.
+   Keep one orbit in available space above the cards. The other follows the original path. */
+.localgpt-kawaii-sky > .localgpt-kawaii-satellite:not(.localgpt-kawaii-satellite ~ .localgpt-kawaii-satellite) {
+  left: var(--sky-orbit-left, 37%);
+  top: var(--sky-orbit-top, 1.8rem);
+  --localgpt-satellite-dy: .65rem !important;
+}
+@media (max-width: 767.98px) {
+  .page > .localgpt-kawaii-sky {
+    /* Leave room for the menu and Back to Home buttons in the compact shell. */
+    --sky-orbit-left: max(37%, 14rem);
+    --sky-orbit-distance: clamp(1.5rem, 100vw - 18rem, 34vw);
+  }
+  .localgpt-kawaii-sky > .localgpt-kawaii-satellite {
+    --localgpt-satellite-dx: var(--sky-orbit-distance, 34vw) !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .localgpt-kawaii-sky span { animation: none !important; }
+  .localgpt-kawaii-shooting-star { display: none; }
+}
+@media (forced-colors: active), print {
+  .localgpt-kawaii-sky { display: none !important; }
+}

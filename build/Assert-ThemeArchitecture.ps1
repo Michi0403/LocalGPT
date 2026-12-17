@@ -36,7 +36,8 @@ foreach ($token in @(
     'public Theme ActiveComponentTheme => activeComponentTheme;',
     'ShellThemeCookieName',
     'ComponentThemeCookieName',
-    'properties.AddFilePaths(LocalThemeContractPath);',
+    'files.AddFileVersionToPath("/", LocalThemeContractPath)',
+    'properties.AddFilePaths(versionedThemeContractPath);',
     'CreateClassic("blazing-berry"')) {
     if (-not (Test-ContainsOrdinal $themeService $token)) {
         $errors.Add("ThemeService must retain '$token'.")
@@ -201,7 +202,7 @@ if (-not (Test-ContainsOrdinal $themeLoadNotifier 'namespace LocalGPT.Interfaces
 }
 
 $themeSwitcherContainer = Read-RequiredText 'src/LocalGPT/Components/Layout/ThemeSwitcherContainer.razor'
-foreach ($token in @('<DxPopup Visible="@Shown"', 'VisibleChanged="ToggleThemeSwitcherPanel"', 'Width="min(1360px, 96vw)"', 'await InvokeAsync(async () =>', 'await ShownChanged.InvokeAsync(shown)', 'await ShellThemeNameChanged.InvokeAsync(theme.Name)', 'await ComponentThemeNameChanged.InvokeAsync(theme.Name)', 'ThemeApplicationTarget.Shell', 'ThemeApplicationTarget.Components')) {
+foreach ($token in @('<DxPopup Visible="@Shown"', 'VisibleChanged="ToggleThemeSwitcherPanel"', 'Width="90vw"', 'Height="90dvh"', 'MaxHeight="94dvh"', 'await InvokeAsync(async () =>', 'await ShownChanged.InvokeAsync(shown)', 'await ShellThemeNameChanged.InvokeAsync(theme.Name)', 'await ComponentThemeNameChanged.InvokeAsync(theme.Name)', 'ThemeApplicationTarget.Shell', 'ThemeApplicationTarget.Components')) {
     if (-not (Test-ContainsOrdinal $themeSwitcherContainer $token)) {
         $errors.Add("ThemeSwitcherContainer must retain dispatcher-safe token '$token'.")
     }

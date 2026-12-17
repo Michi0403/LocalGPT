@@ -1,4 +1,5 @@
 using DevExpress.Blazor;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using DxThemes = DevExpress.Blazor.Themes;
@@ -35,6 +36,7 @@ public sealed class ThemeService
     /// Defines the local theme contract path constant used by <see cref="ThemeService"/> so callers and internal logic share the same stable value.
     /// </summary>
     public const string LocalThemeContractPath = "css/localgpt-theme-contract.css";
+    private readonly string versionedThemeContractPath;
 
     /// <summary>
     /// Stores the logger used by <see cref="ThemeService"/> to record operational diagnostics without coupling callers to logging details.
@@ -81,11 +83,16 @@ public sealed class ThemeService
     /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
     /// <param name="serviceActivity">Service activity service dependency used by the theme workflow to provide the corresponding application capability.</param>
     /// <param name="runtimePolicy">Database-backed operator runtime policy.</param>
+    /// <param name="files">Versions the shell stylesheet when its content changes.</param>
     public ThemeService(
         ILogger<ThemeService> logger,
         IServiceActivityService serviceActivity,
-        ILocalGptRuntimePolicyDataService runtimePolicy)
+        ILocalGptRuntimePolicyDataService runtimePolicy,
+        IFileVersionProvider files)
     {
+        ArgumentNullException.ThrowIfNull(files);
+        // DevExpress registers this stylesheet separately from App.razor's versioned assets.
+        versionedThemeContractPath = files.AddFileVersionToPath("/", LocalThemeContractPath);
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.serviceActivity = serviceActivity ?? throw new ArgumentNullException(nameof(serviceActivity));
         this.runtimePolicy = runtimePolicy ?? throw new ArgumentNullException(nameof(runtimePolicy));
@@ -792,7 +799,7 @@ public sealed class ThemeService
             var devExpressTheme = sourceTheme.Clone(properties =>
             {
                 properties.Name = $"LocalGPT-{name}";
-                properties.AddFilePaths(LocalThemeContractPath);
+                properties.AddFilePaths(versionedThemeContractPath);
             });
             return new Theme(name, devExpressTheme, false, title, bootstrapMode);
     
@@ -824,7 +831,7 @@ public sealed class ThemeService
                 properties.Mode = mode;
                 properties.ApplyToPageElements = false;
                 properties.UseBootstrapStyles = true;
-                properties.AddFilePaths(LocalThemeContractPath);
+                properties.AddFilePaths(versionedThemeContractPath);
             });
             return new Theme(name, devExpressTheme, false, title, mode == ThemeMode.Dark ? "dark" : "light");
     
@@ -861,7 +868,7 @@ public sealed class ThemeService
             {
                 properties.Name = $"LocalGPT-bootstrap-{name}";
                 properties.AddFilePaths(bootstrapPath);
-                properties.AddFilePaths(LocalThemeContractPath);
+                properties.AddFilePaths(versionedThemeContractPath);
             });
             return new Theme(name, devExpressTheme, true, title, bootstrapMode, resolvedThemePath);
     

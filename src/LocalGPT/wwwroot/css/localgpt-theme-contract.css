@@ -52,7 +52,6 @@ html[data-bs-theme="dark"] {
    of the optional tint. The gradients paint behind content without adding a hit layer. */
 :root {
     --localgpt-sky-tint: var(--localgpt-sky-accent, var(--localgpt-shell-accent, var(--localgpt-primary)));
-    --localgpt-sky-light: color-mix(in srgb, var(--localgpt-sky-tint) 48%, var(--localgpt-shell-foreground, var(--localgpt-body-color)));
     --localgpt-sky-glow: color-mix(in srgb, var(--localgpt-sky-tint) 7%, transparent);
     --localgpt-sky-field:
         radial-gradient(ellipse 55% 22rem at 12% 0%, var(--localgpt-sky-glow), transparent),
@@ -63,15 +62,6 @@ html[data-bs-theme="dark"] {
     --localgpt-sky-glow: color-mix(in srgb, var(--localgpt-sky-tint) 16%, transparent);
 }
 html[data-localgpt-sky="off"] { --localgpt-sky-field: none; }
-/* Keep the documentation sky behind the controls and independent of the paw setting. */
-.page[data-testid="main-layout"] { isolation: isolate; }
-.localgpt-kawaii-sky {
-    --ink: var(--localgpt-sky-light);
-    --blue: color-mix(in srgb, var(--ink) 57%, #45a5ee);
-    --lilac: color-mix(in srgb, var(--ink) 57%, #b682ff);
-    --pink: color-mix(in srgb, var(--ink) 57%, #e8508b);
-    --gold: color-mix(in srgb, var(--ink) 57%, #df9221);
-}
 html[data-localgpt-sky="off"] .localgpt-kawaii-sky { display: none; }
 html[data-localgpt-sky="off"] .localgpt-kawaii-sky span { animation-play-state: paused; }
 /* Glass strength controls panel paint only. Keep an opaque base for readable text,

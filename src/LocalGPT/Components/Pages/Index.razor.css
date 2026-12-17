@@ -153,7 +153,7 @@
 /* v2.4.2: first-run guidance follows the active shell theme instead of forcing a dark island. */
 .first-run-onboarding {
     color: var(--bs-body-color);
-    background: var(--localgpt-sky-field, none), var(--localgpt-shell-background, var(--bs-body-bg));
+    background: color-mix(in srgb, var(--localgpt-shell-background, var(--bs-body-bg)) 54%, transparent);
     border-color: color-mix(in srgb, var(--bs-primary) 35%, var(--bs-border-color));
     box-shadow: 0 .65rem 2rem color-mix(in srgb, var(--bs-body-color) 12%, transparent);
 }
