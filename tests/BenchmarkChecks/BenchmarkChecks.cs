@@ -18,9 +18,10 @@ internal sealed class BenchmarkChecks
             await new Workspace.WorkspaceChecks().RunAsync(workspaceOptions);
             return;
         }
-        if (args is ["--verify-import", var database, var selection, var document, var count, var tag])
+        if (args is ["--verify-import", var database, var selection, var document, var count, var tag] &&
+            int.TryParse(count, out var passageCount) && passageCount > 0)
         {
-            await new SchedulerChecks().VerifyImportAsync(database, selection, document, int.Parse(count), tag);
+            await new SchedulerChecks().VerifyImportAsync(database, selection, document, passageCount, tag);
             return;
         }
         if (args is ["--scheduler"])
@@ -81,7 +82,11 @@ internal sealed class BenchmarkChecks
         if (args is ["--check-stock-revision", ..])
         {
             if (args.Length != 4)
-                throw new ArgumentException("Supply --check-stock-revision ORIGINAL_SCENARIO REVISED_SCENARIO LEDGER_FILE.");
+            {
+                Console.Error.WriteLine("Supply --check-stock-revision ORIGINAL_SCENARIO REVISED_SCENARIO LEDGER_FILE.");
+                Environment.ExitCode = 2;
+                return;
+            }
             new DirectEvidenceReplay(Console.Out).CheckStockRevision(args[1], args[2], args[3]);
             return;
         }
@@ -111,7 +116,11 @@ internal sealed class BenchmarkChecks
         if (args is ["--replay-direct", ..])
         {
             if (args.Length != 3 && args is not [_, _, _, "--plan-sha256", _] and not [_, _, _, "--plan-sha256", _, "--stock-ledger", _])
-                throw new ArgumentException("Supply --replay-direct RUN_DIRECTORY SCENARIO_FILE [--plan-sha256 DIGEST [--stock-ledger LEDGER_FILE]].");
+            {
+                Console.Error.WriteLine("Supply --replay-direct RUN_DIRECTORY SCENARIO_FILE [--plan-sha256 DIGEST [--stock-ledger LEDGER_FILE]].");
+                Environment.ExitCode = 2;
+                return;
+            }
             new DirectEvidenceReplay(Console.Out).Verify(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]),
                 args.Length >= 5 ? args[4] : null, args.Length == 7 ? Path.GetFullPath(args[6]) : null);
             return;
@@ -134,6 +143,14 @@ internal sealed class BenchmarkChecks
         if (args is ["--interrupt-fixture", var root, var run])
         {
             await new BenchmarkFaultQualification(root).RunCaseAsync("interrupt", Guid.Parse(run));
+            return;
+        }
+
+        // Only these guest checks share the default accounting controls. A typo must never look like a passing suite.
+        if (args is not [] and not ["--guest-fixtures" or "--guest-outcomes" or "--guest-repair", _])
+        {
+            Console.Error.WriteLine("Unknown or incomplete benchmark check. See docs/engineering/build-validation.md.");
+            Environment.ExitCode = 2;
             return;
         }
 

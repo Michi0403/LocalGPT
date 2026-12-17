@@ -18,9 +18,19 @@ internal sealed class NeuralChecks
     internal async Task RunAsync(string[] args)
     {
         // Test-only event fixtures exercise the application service/EF journal. They measure no Council or guest capability.
-        var plannerComparison = args.Contains("--planner-comparison", StringComparer.Ordinal);
+        var plannerComparison = args is ["--planner-comparison"];
         var nativeGuest = args is ["--native-guest-proof"];
         var mixedRuntime = args is ["--mixed-runtime"];
+        var strategyMode = args.Length is 1 or 2 && args[0] is "--guest-strategies" or "--native-guest-strategies" or
+            "--native-guest-strategies-v2" or "--strategy-stops" or "--strategy-limits" or
+            "--native-guest-strategies-v3" or "--strategy-drafts";
+        if (args.Length != 0 && !plannerComparison && !nativeGuest && !mixedRuntime && !strategyMode ||
+            args.Length == 2 && (string.IsNullOrWhiteSpace(args[1]) || args[1].StartsWith("--", StringComparison.Ordinal)))
+        {
+            Console.Error.WriteLine("Choose one neural check. Only strategy checks accept an optional export directory.");
+            Environment.ExitCode = 2;
+            return;
+        }
         var path = Path.Combine(Path.GetTempPath(), $"codex-testing-nuts-{Guid.NewGuid():N}.sqlite");
         var keyDirectory = Directory.CreateTempSubdirectory("nuts-issuer-");
         try
@@ -217,9 +227,7 @@ internal sealed class NeuralChecks
                 nativeGuest ? "hyperlight-python" : "fixture-language", nativeGuest ? "python" : "fixture-runtime", families)
                 { Comparison = plannerComparison ? "source-planning-input-v1" : null };
             var trialId = Guid.NewGuid();
-            if (args.Length is 1 or 2 && args[0] is "--guest-strategies" or "--native-guest-strategies" or
-                "--native-guest-strategies-v2" or "--strategy-stops" or "--strategy-limits" or
-                "--native-guest-strategies-v3" or "--strategy-drafts")
+            if (strategyMode)
             {
                 var native = args[0] is "--native-guest-strategies" or "--native-guest-strategies-v2" or "--native-guest-strategies-v3";
                 var stops = args[0] is "--strategy-stops" or "--strategy-drafts";

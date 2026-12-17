@@ -24,7 +24,15 @@ internal sealed class WorkspaceChecks
 {
     internal async Task RunAsync(string[] args)
     {
-        var portableScenario = args.Length >= 2 && args[1] == "--portable-scenario";
+        bool IsPath(string value) => !string.IsNullOrWhiteSpace(value) && !value.StartsWith("--", StringComparison.Ordinal);
+        if (args.Length > 3 || args.Length > 0 && !IsPath(args[0]) ||
+            args.Length >= 2 && args[1] != "--portable-scenario" || args.Length == 3 && !IsPath(args[2]))
+        {
+            Console.Error.WriteLine("Supply --workspace [SCRATCH [--portable-scenario [PUBLISHER_DLL]]].");
+            Environment.ExitCode = 2;
+            return;
+        }
+        var portableScenario = args.Length >= 2;
         var prefix = portableScenario ? "LocalGPT-F00-" : "LocalGPT-F07-";
         var stage = args.Length == 0 ? Directory.CreateTempSubdirectory(prefix).FullName
             : Directory.CreateDirectory(Path.Combine(Path.GetFullPath(args[0]), prefix + Guid.NewGuid().ToString("N"))).FullName;
