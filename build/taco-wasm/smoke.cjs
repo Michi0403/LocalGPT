@@ -1,11 +1,46 @@
-// Run against a disposable LocalGPT profile. No remote requests or model downloads.
+// Run against a disposable LocalGPT profile or the packaged assets in isolation.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { once } = require('node:events');
 const { createHash } = require('node:crypto');
 const { chromium } = require('playwright-core');
 
-async function smoke() {
-    const [, , origin, fixture] = process.argv;
+async function main() {
+    const [, , target, fixture] = process.argv;
+    if (target !== '--assets') return smoke(target, fixture, false);
+
+    // Keep CI independent of application credentials, setup, and installed models.
+    const assets = new Map([
+        ['/taco-model/model-worker.mjs', 'text/javascript'],
+        ['/taco-model/meowreal-llama.mjs', 'text/javascript'],
+        ['/taco-model/meowreal-llama.wasm', 'application/wasm']
+    ]);
+    const server = http.createServer((request, response) => {
+        response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        response.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+        if (request.url === '/') {
+            response.writeHead(200, { 'Content-Type': 'text/html' });
+            return response.end('<!DOCTYPE html><input type="file">');
+        }
+        const type = assets.get(request.url);
+        if (!type) return response.writeHead(404).end();
+        const file = path.join(__dirname, '../../src/LocalGPT/wwwroot', request.url);
+        response.setHeader('Content-Type', type);
+        fs.createReadStream(file).on('error', () => response.destroy()).pipe(response);
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+        await smoke('http://127.0.0.1:' + server.address().port, fixture, true);
+    } finally {
+        server.close();
+        server.closeAllConnections();
+    }
+}
+
+async function smoke(origin, fixture, assetsOnly) {
     assert.match(origin ?? '', /^http:\/\/127\.0\.0\.1:\d{1,5}$/);
     assert.equal(fs.statSync(fixture).size, 105454144);
     assert.equal(createHash('sha256').update(fs.readFileSync(fixture)).digest('hex'),
@@ -19,22 +54,44 @@ async function smoke() {
         const context = await browser.newContext({ serviceWorkers: 'block' });
         await context.route('**/*', route =>
             new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+        const fixtureBytes = Buffer.from('GGUF0123456789AB');
+        const entry = {
+            file: 'integrity.gguf', bytes: fixtureBytes.length,
+            sha256: createHash('sha256').update(fixtureBytes).digest('hex'),
+            url: 'https://huggingface.co/example/fixture/resolve/' + '1'.repeat(40) + '/integrity.gguf'
+        };
+        const headers = { 'access-control-allow-origin': '*' };
+        await context.route(entry.url, route => route.fulfill({ body: fixtureBytes, headers }));
+        await context.route('https://localgptbymichi0403.legendarymichi.eu/models/' + entry.sha256 + '/' + entry.file,
+            route => route.fulfill({ body: Buffer.from('GGUF0123456789AA'), headers }));
         const page = await context.newPage();
-        await page.goto(origin + '/install?modelCatalog=true#model-catalog', { waitUntil: 'domcontentloaded' });
-        await page.locator('#model-catalog [data-taco-download]').waitFor();
+        await page.goto(origin + (assetsOnly ? '/' : '/install?modelCatalog=true#model-catalog'), { waitUntil: 'domcontentloaded' });
+        if (!assetsOnly) await page.locator('#model-catalog [data-taco-download]').waitFor();
         assert(await page.evaluate(() => crossOriginIsolated), 'Expected an isolated setup page');
-        await page.locator('#peanut [data-taco-weights]').setInputFiles(fixture);
-        await page.locator('#peanut [data-taco-weights]').evaluate(async input => {
+        const picker = page.locator(assetsOnly ? 'input[type=file]' : '#peanut [data-taco-weights]');
+        await picker.setInputFiles(fixture);
+        await picker.evaluate(async (input, entry) => {
             const worker = new Worker('/taco-model/model-worker.mjs', { type: 'module' });
             function run(data) {
                 return new Promise((resolve, reject) => {
                     const timer = setTimeout(() => reject(new Error('Worker timeout')), 90000);
                     worker.onerror = () => { clearTimeout(timer); reject(new Error('Worker failed')); };
-                    worker.onmessage = event => { clearTimeout(timer); resolve(event.data); };
+                    worker.onmessage = event => {
+                        if (event.data.progress) return;
+                        clearTimeout(timer);
+                        resolve(event.data);
+                    };
                     worker.postMessage(data);
                 });
             }
             try {
+                const download = await run({ action: 'download', ...entry });
+                if (!download.status.startsWith('Saved ')) throw new Error(download.status);
+                const corrupt = await run({ action: 'download', ...entry, mirror: true });
+                if (!corrupt.status.includes('SHA-256 verification failed')) throw new Error('Bad mirror accepted');
+                const exported = await run({ action: 'export', ...entry });
+                if (await exported.exportFile?.text() !== 'GGUF0123456789AB') throw new Error('Saved bytes changed');
+                await run({ action: 'remove-catalog', ...entry });
                 const loaded = await run({ action: 'local', file: input.files[0], remember: true });
                 if (!loaded.loaded) throw new Error(loaded.status);
                 const reply = await run({ action: 'ask', context: 'Open Setup and choose Languages to edit a language catalog.' });
@@ -49,14 +106,15 @@ async function smoke() {
             } finally {
                 worker.terminate();
             }
-        });
-        console.log('Passed isolated model picker, GGUF load, CPU generation, browser storage, reload and removal.');
+        }, entry);
+        console.log(assetsOnly ? 'Isolated worker assets passed.' : 'LocalGPT Install model picker passed.');
+        console.log('Verified corrupt mirror rejection, export, GGUF load, CPU generation, browser storage, reload and removal.');
     } finally {
         await browser.close();
     }
 }
 
-smoke().catch(error => {
+main().catch(error => {
     console.error(error.message.slice(0, 400));
     process.exitCode = 1;
 });

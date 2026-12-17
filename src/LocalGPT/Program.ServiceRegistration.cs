@@ -160,6 +160,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton<McpSpecialistRuntime>();
                 builder.Services.AddScoped<McpClientService>();
                 builder.Services.AddScoped<McpAccessService>();
+                builder.Services.AddScoped<LocalAdvisorPreset>();
                 builder.Services.AddScoped<ICompanionService, CompanionService>();
                 builder.Services.AddScoped<ICompanionNotifier, CompanionNotifier>();
                 builder.Services.AddScoped<MlxExchangeTrial>();

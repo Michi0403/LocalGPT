@@ -1,5 +1,6 @@
 @namespace LocalGPT.PublicSite
 @using LocalGPT.Learning
+@inject ReleaseMirror Mirror
 
 <section id="taco-models" class="surface model-library" aria-labelledby="taco-models-heading">
     <span class="kicker">Weaponized Taco · Optional local AI</span>
@@ -12,6 +13,9 @@
     </div>
     <p>Built-in Taco help works without a model. For optional AI help, pick a browser-sized GGUF, import your own, or browse the <a href="https://ollama.com/library">Ollama model library</a> for desktop and server use.</p>
     <p>Try SmolLM2 135M on a phone or a low-memory laptop. Larger files need more storage and working memory. Taco runs browser models using CPU WebAssembly. Device and browser support vary.</p>
+    <p>LocalGPT downloads are byte-for-byte copies verified against the pinned Hugging Face files.
+        Read the <a href="/models/Apache-2.0.txt">Apache 2.0 license</a> and <a href="/models/NOTICE.txt">model credits</a>.
+        These GGUFs are inference weights. The Taco practice pack contains examples for training.</p>
     <p>To install directly in LocalGPT, choose <strong>Install → Model catalogs → Browser helper → Download to this browser</strong>. To install from here, download a file below and open it with <strong>Taco → Optional local AI helper → Choose file → Load file</strong>.</p>
     <div class="model-families">
         @foreach (var family in BrowserHelperModelCatalog.Models.Where(model => model.BrowserCandidate).GroupBy(model => model.Name))
@@ -21,13 +25,20 @@
                 <h3>@family.Key</h3>
                 <p>@family.First().License · @family.Count() variants</p>
                 <div class="actions">
-                    <a class="primary" href="@(family.First().DownloadUrl + "?download=true")" aria-label="@($"Download {family.First().Label}")">↓ @family.First().Quantization · @family.First().Size</a>
+                    <a class="primary" href="@(Mirror.ModelUrl(family.First()) ?? (family.First().DownloadUrl + "?download=true"))" aria-label="@($"Download {family.First().Label}")">↓ @family.First().Quantization · @family.First().Size · @(Mirror.ModelUrl(family.First()) is null ? "Hugging Face" : "LocalGPT")</a>
                 </div>
                 @foreach (var model in family)
                 {
                     <details>
                         <summary>@model.Quantization · @model.Size</summary>
-                        <p><a href="@(model.DownloadUrl + "?download=true")" aria-label="@($"Download {model.Label} GGUF")">Download GGUF</a> · <a href="@model.SourceUrl">Upstream files ↗</a></p>
+                        <div class="actions">
+                            @if (Mirror.ModelUrl(model) is { } path)
+                            {
+                                <a href="@path" aria-label="@($"Download {model.Label} from LocalGPT")">↓ LocalGPT</a>
+                            }
+                            <a href="@(model.DownloadUrl + "?download=true")" aria-label="@($"Download {model.Label} GGUF from Hugging Face")">↓ Hugging Face</a>
+                            <a href="@model.SourceUrl">Upstream files ↗</a>
+                        </div>
                         <p>Upstream SHA-256 <code>@model.Sha256</code></p>
                     </details>
                 }

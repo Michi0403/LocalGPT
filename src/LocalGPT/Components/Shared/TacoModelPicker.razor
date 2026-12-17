@@ -20,20 +20,27 @@
     </DxFormLayoutItem>
     <DxFormLayoutItem ColSpanXs="12">
         <Template Context="actionsContext">
-            <div data-taco-catalog data-download="@Selected.DownloadUrl" data-file="@Selected.FileName" data-bytes="@Selected.Bytes">
+            <div data-taco-catalog data-download="@Selected.DownloadUrl" data-file="@Selected.FileName"
+                 data-bytes="@Selected.Bytes" data-sha256="@Selected.Sha256" data-mirror="@Selected.MirrorPath">
                 <p class="model-picker-details">
                     <span>@Selected.Use · @Selected.License</span>
                     <a href="@Selected.SourceUrl" target="_blank" rel="noopener noreferrer">@Label("CatalogFiles", "Upstream files") ↗</a>
                 </p>
                 <div class="model-picker-actions">
                     <DxButton Text="@Label("Download", "Download to this browser")" data-taco-download="" />
+                    @if (Selected.MirrorPath is not null)
+                    {
+                        <DxButton Text="@Label("Mirror", "Download from LocalGPT")" data-taco-mirror="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    }
                     <DxButton Text="@Label("CancelDownload", "Cancel download")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-cancel-download="" disabled="disabled" />
                     @if (!StorageOnly)
                     {
                         <DxButton Text="@Label("CatalogLoad", "Load selected model")" RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-load-catalog="" />
                     }
                     <DxButton Text="@Label("CatalogRemove", "Remove selected download")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-remove-catalog="" />
+                    <DxButton Text="@Label("Export", "Save GGUF to disk")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-export="" />
                 </div>
+                <small>@Label("Integrity", "The default download uses Hugging Face. Both sources are verified against the same SHA-256. Save a browser download to disk to use it in another runtime.")</small>
             </div>
             @if (StorageOnly)
             {

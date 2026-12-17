@@ -86,7 +86,8 @@ function topic(target) {
     return path.replace(/^\/+|\/+$/g, '').toLowerCase() || 'home';
 }
 
-const helpElements = '[data-companion], [data-companion-symbol], label, button, summary, a[href], ' +
+const helpElements = '.chat-quick-team, .chat-quick-models, .chat-quick-performance, .chat-quick-voice, ' +
+    '[data-companion], [data-companion-symbol], label, button, summary, a[href], ' +
     'input, textarea, select, [role=button], [role=combobox], [role=tab], [role=checkbox], ' +
     '[role=switch], [role=slider], [role=spinbutton], [data-workbench-section]';
 const editorElements = 'input, textarea, select, [role=combobox], [role=checkbox], [role=switch], [role=slider], [role=spinbutton]';
@@ -101,13 +102,14 @@ function hitElement(target) {
 function elementHelp(element, explain) {
     const key = element.dataset.companion;
     const inferred = topic(element);
-    const seeded = key ? explain(key) : inferred.startsWith('chat-') ? explain(inferred) : undefined;
+    const seeded = key ? explain(key) : /^(chat|setup)-/.test(inferred) && !element.dataset.companionSymbol
+        ? explain(inferred) : undefined;
     const name = element.getAttribute('aria-label') || element.querySelector(':scope > span:not([role])')?.textContent ||
         (element.matches('button, summary, [role=tab], [role=button]') ? element.textContent : '') || element.getAttribute('title');
     const title = name?.replace(/\s+/g, ' ').trim().slice(0, 140);
     const symbol = element.dataset.companionSymbol;
     const kind = element.dataset.companionKind ?? 'property';
-    if (seeded) return {...seeded, symbol};
+    if (seeded) return symbol ? {...seeded, symbol} : seeded;
 
     const editor = element.matches(editorElements) ? element : element.querySelector(editorElements);
     let message = '';
@@ -124,7 +126,7 @@ function elementHelp(element, explain) {
     if (editor?.matches(':disabled, [aria-disabled=true]') || element.matches(':disabled, [aria-disabled=true]'))
         message += ' This control is currently unavailable.';
     if (element.dataset.companionHelp) message = element.dataset.companionHelp;
-    if (message && (title || symbol)) return {title: title || symbol, message: message.trim(), symbol};
+    if (message && (title || symbol)) return {title: title || symbol, message: message.trim(), symbol, displayOnly: true};
     return key || element.dataset.workbenchSection ? explain(topic(element)) : undefined;
 }
 function read(key) {
@@ -202,8 +204,10 @@ function install(createPeanut, explain) {
             }
         }
         const title = answer.symbol && answer.symbol !== answer.title ? `${answer.title} · ${answer.symbol}` : answer.title;
-        modelContext = (answers.length ? answers : [answer])
-            .map(entry => `${entry.title}\n${entry.message}`).join('\n\n');
+        // Dynamic button labels, symbols and editor hints may contain user data.
+        const references = (answers.length ? answers : [answer]).filter(entry => !entry.displayOnly);
+        if (!references.length) references.push(explain(key) ?? explain('help'));
+        modelContext = references.filter(Boolean).map(entry => `${entry.title}\n${entry.message}`).join('\n\n');
         updateModelContext?.();
         voice.show({model:'Weaponized Taco'}, {description:title}, answer.message, y, speak);
     }
@@ -270,7 +274,8 @@ function install(createPeanut, explain) {
     }
     updatePaw();
     installScratch((elements, key, y) => {
-        const answers = [...elements].map(element => elementHelp(element, explain)).filter(Boolean);
+        // A single stroke can cross several nested DOM elements for the same topic.
+        const answers = [...new Set([...elements].map(element => elementHelp(element, explain)).filter(Boolean))];
         show(key, y, true, 'help', answers);
         defend?.(true, 'Automatic');
     }, () => effects);

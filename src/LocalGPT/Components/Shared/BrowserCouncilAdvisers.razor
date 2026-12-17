@@ -1,0 +1,101 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Learning
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider Versions
+@inject ILogger<BrowserCouncilAdvisers> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<details class="browser-advisers" data-companion="chat-contribution" @ref="panel">
+    <summary>Ask browser advisers</summary>
+    <p>Choose downloaded models or open small GGUFs from disk. Advisers work one at a time on this device.
+        They see only the note below and have no tools, chat history or permissions.</p>
+    <fieldset data-adviser-inputs>
+        <legend>Browser downloads</legend>
+        @foreach (var entry in BrowserHelperModelCatalog.Models.Where(m => m.BrowserCandidate))
+        {
+            <div hidden data-choice data-file="@entry.FileName" data-sha256="@entry.Sha256" data-bytes="@entry.Bytes">
+                <DxButton Text="@entry.Label" RenderStyleMode="ButtonRenderStyleMode.Outline" aria-pressed="false" />
+            </div>
+        }
+        <div data-choice hidden><DxButton Text="Saved Taco model" RenderStyleMode="ButtonRenderStyleMode.Outline" aria-pressed="false" /></div>
+        <p data-adviser-empty>Save a model in Taco or on Install, or choose a file here.</p>
+        <div>
+            <DxButton Text="Choose GGUFs from disk" RenderStyleMode="ButtonRenderStyleMode.Outline" data-browse="" />
+            <DxButton Text="Clear selection" RenderStyleMode="ButtonRenderStyleMode.Text" data-clear="" />
+            <small data-files>Up to 384 MiB each</small>
+        </div>
+        <label data-adviser-task="@task">Task
+            <DxComboBox Data="@Tasks" @bind-Value="task" ValueFieldName="Value" TextFieldName="Label" />
+        </label>
+        <label>Note for advisers <DxMemo Rows="3" MaxLength="1800" @bind-Text="note" /></label>
+    </fieldset>
+    <DxButton Text="Ask selected advisers" data-consult="" />
+    <DxButton Text="Stop" data-cancel="" RenderStyleMode="ButtonRenderStyleMode.Outline" disabled="disabled" />
+    <p role="status" data-adviser-status>@status</p>
+    <ol data-adviser-results></ol>
+    <p>Check suggestions before sharing. Enable human participation in a running Council to add reviewed text to your draft.</p>
+    <DxButton Text="Append checked suggestions to draft" Enabled="@CanDraft" Click="AppendAsync" />
+</details>
+
+@code {
+    [Parameter] public bool CanDraft { get; set; }
+    [Parameter] public EventCallback<string> OnDraft { get; set; }
+    private ElementReference panel;
+    private string note = string.Empty;
+    private string task = "install";
+    private readonly LocalGptSelectionOption<string>[] Tasks =
+    [
+        new("install", "Explain an installation step"),
+        new("check", "Check a proposed step for missing information"),
+        new("summary", "Summarize a note for the Council")
+    ];
+    private IJSObjectReference? controls;
+    private string status = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import",
+                Versions.AddFileVersionToPath("", "/taco-model/advisers.mjs"));
+            controls = await module.InvokeAsync<IJSObjectReference>("attach", panel);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException)
+        {
+            Logger.LogWarning("Browser advice controls unavailable.");
+            status = "Browser advisers are unavailable. Council sessions can still run.";
+            StateHasChanged();
+        }
+    }
+
+    private async Task AppendAsync()
+    {
+        if (!CanDraft || controls is null) return;
+        try
+        {
+            var text = await controls.InvokeAsync<string>("reviewed");
+            if (CanDraft && controls is not null && !string.IsNullOrWhiteSpace(text))
+                await OnDraft.InvokeAsync(text);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { status = "Unable to read suggestions. Your draft is unchanged."; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var binding = controls;
+        controls = null;
+        if (binding is null) return;
+        try
+        {
+            await binding.InvokeVoidAsync("dispose");
+            await binding.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { Logger.LogDebug("The adviser panel has already closed."); }
+    }
+}

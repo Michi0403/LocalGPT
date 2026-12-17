@@ -114,6 +114,8 @@ public partial class ChatGameConsole
     /// <value>The close requested value exposed by <see cref="ChatGameConsole"/>.</value>
     [Parameter] public EventCallback CloseRequested { get; set; }
     /// <summary>Uses the shared terminal in operator mode on pages without a chat context.</summary>
+    [Parameter] public bool OperatorOnly { get; set; }
+    /// <summary>Offers games and page displays outside Chat. OperatorOnly takes precedence.</summary>
     [Parameter] public bool Standalone { get; set; }
 
     private readonly Guid operatorSandboxSessionId = Guid.NewGuid();
@@ -486,10 +488,11 @@ public partial class ChatGameConsole
         availableShells = Operator.GetAvailableShells();
         if (availableShells.Count > 0 && !availableShells.Any(item => item.Shell == operatorShell))
             operatorShell = availableShells[0].Shell;
-        if (Standalone)
+        if (OperatorOnly || Standalone)
         {
             operatorMode = true;
             conversationMode = false;
+            if (OperatorOnly) return;
         }
         Games.Changed += OnGameChanged;
         HumanCollaboration.Changed += OnHumanCollaborationChanged;
@@ -520,6 +523,7 @@ public partial class ChatGameConsole
     {
         try
         {
+        if (OperatorOnly) return;
         if (snapshot is null || !MatchesCurrentGameContext(snapshot))
         {
             snapshot = await ResolveActiveGameAsync().ConfigureAwait(true);
@@ -848,6 +852,9 @@ public partial class ChatGameConsole
 
             if (result.ApplicationAction == LocalConsoleOperatorApplicationAction.OpenRuntimeWorkbench)
                 operatorWorkbenchVisible = true;
+            else if (OperatorOnly && result.ApplicationAction is not
+                     (LocalConsoleOperatorApplicationAction.None or LocalConsoleOperatorApplicationAction.Fullscreen))
+                result.Message = "Open Chat to use Chat, Council, session, and game commands.";
             else if (Standalone && result.ApplicationAction is
                 LocalConsoleOperatorApplicationAction.ChatPrompt or
                 LocalConsoleOperatorApplicationAction.CouncilPrompt or

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using LocalGPT.Learning;
 
 internal static class CheckTraining
 {
@@ -40,6 +41,16 @@ internal static class CheckTraining
                 throw new InvalidDataException("Training range failed.");
         }
         if (!localFixture) return;
+        var first = BrowserHelperModelCatalog.Models.First();
+        if (first.MirrorPath is null || (first with { License = "unknown" }).MirrorPath is not null ||
+            (first with { Revision = new string('0', 40) }).MirrorPath is not null ||
+            BrowserHelperModelCatalog.Models.Any(m => !m.BrowserCandidate && m.MirrorPath is not null) ||
+            html.Contains(first.MirrorPath) || !html.Contains(first.DownloadUrl) ||
+            (await client.GetAsync(first.MirrorPath)).StatusCode != HttpStatusCode.NotFound ||
+            (await client.PostAsync(first.MirrorPath, null)).StatusCode != HttpStatusCode.MethodNotAllowed ||
+            !(await client.GetStringAsync("/models/NOTICE.txt")).Contains(first.Revision) ||
+            !(await client.GetStringAsync("/models/Apache-2.0.txt")).Contains("Apache License"))
+            throw new InvalidDataException("Browser model mirror policy or attribution failed.");
         if ((await client.GetAsync("/training/incoming/examples.jsonl")).StatusCode != HttpStatusCode.NotFound ||
             (await client.PostAsync("/training/catalog.json", null)).StatusCode != HttpStatusCode.MethodNotAllowed)
             throw new InvalidDataException("Unexpected training endpoint access.");

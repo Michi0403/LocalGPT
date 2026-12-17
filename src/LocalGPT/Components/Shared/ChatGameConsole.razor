@@ -42,8 +42,8 @@
          aria-label="Persistent LocalGPT ASCII chat, game and operator console">
     <header class="chat-game-console-header">
         <div>
-            <strong>@(operatorWorkbenchVisible ? "Runtime workbench" : pageDisplaysMode ? "ASCII on this page" : AsciiSurfaceTitle)</strong>
-            @if (!Standalone && !pageDisplaysMode && !operatorWorkbenchVisible)
+            <strong>@(operatorWorkbenchVisible ? "Runtime workbench" : OperatorOnly ? "Operator" : pageDisplaysMode ? "ASCII on this page" : AsciiSurfaceTitle)</strong>
+            @if (!OperatorOnly && !Standalone && !pageDisplaysMode && !operatorWorkbenchVisible)
             {
                 <small>@AsciiSurfaceSubtitle</small>
             }
@@ -54,7 +54,7 @@
                       RenderStyle="ButtonRenderStyle.Primary"
                       aria-expanded="@(operatorWorkbenchVisible ? "true" : "false")"
                       Click="@(() => operatorWorkbenchVisible = !operatorWorkbenchVisible)" />
-            @if (!operatorWorkbenchVisible)
+            @if (!OperatorOnly && !operatorWorkbenchVisible)
             {
             <DxButton Text="Page displays"
                       CssClass="@("ascii-console-button ascii-operator-toggle" + (pageDisplaysMode ? " is-active" : string.Empty))"

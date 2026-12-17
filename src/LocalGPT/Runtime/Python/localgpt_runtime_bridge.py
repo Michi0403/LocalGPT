@@ -426,6 +426,47 @@ def _model_load_probe(parameters: dict, cancel_path: str) -> dict:
         "model_loaded": "true"}}
 
 
+def _hf_weight_file(parameters: dict, cancel_path: str) -> dict:
+    """One exact file in the private transfer directory. Never upload an entire folder."""
+    import re
+    from huggingface_hub import HfApi, hf_hub_download
+
+    _require_not_cancelled(cancel_path)
+    repo = parameters["model_id"]
+    revision = parameters["revision"]
+    name = parameters["file"]
+    directory = Path(parameters["local_dir"])
+    if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._-]*", repo)
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*\.(gguf|safetensors)", name)
+            or ".." in repo or ".." in name or not directory.is_absolute()
+            or not re.fullmatch(r"\.transfer-[0-9a-f]{32}", directory.name)
+            or directory.is_symlink() or directory.parent.is_symlink()):
+        raise ValueError("Invalid weight transfer.")
+    target = directory / name
+    endpoint = "https://huggingface.co"
+    token = os.environ.get(parameters.get("token_environment_variable") or "") or False
+    if parameters.get("upload") is True:
+        if not token or revision != "main" or target.is_symlink() or not target.is_file():
+            raise ValueError("Missing credentials or reviewed model.")
+        api = HfApi(endpoint=endpoint, token=token)
+        info = api.model_info(repo_id=repo, revision=revision)
+        if (not info.sha or info.siblings is None or any(s.rfilename == name for s in info.siblings)):
+            raise ValueError("Confirm a new file name in an existing repository.")
+        _require_not_cancelled(cancel_path)
+        result = api.upload_file(path_or_fileobj=target, path_in_repo=name, repo_id=repo,
+                                 revision=revision, parent_commit=info.sha,
+                                 commit_message="Add reviewed model weights")
+        return {"metadata": {"commit": result.oid}}
+    if not re.fullmatch("[0-9a-f]{40}", revision) or target.is_symlink() or target.exists():
+        raise ValueError("An exact source revision and new destination are required.")
+    path = hf_hub_download(repo_id=repo, filename=name, revision=revision, local_dir=directory,
+                           token=token, endpoint=endpoint)
+    _require_not_cancelled(cancel_path)
+    if target.is_symlink() or not target.is_file() or Path(path).resolve() != target.resolve():
+        raise ValueError("Unexpected weight location.")
+    return {"metadata": {"commit": revision}}
+
+
 def _hf_snapshot_download(parameters: dict, cancel_path: str) -> dict:
     _require_not_cancelled(cancel_path)
     from huggingface_hub import snapshot_download
@@ -1137,6 +1178,7 @@ _OPERATIONS = {
     "web_extract": _web_extract,
     "runtime_probe": _runtime_probe,
     "hf_snapshot_download": _hf_snapshot_download,
+    "hf_weight_file": _hf_weight_file,
     "model_load_probe": _model_load_probe,
     "openai_whisper_download": _openai_whisper_download,
     "image_generate": _image_generate,
@@ -1158,6 +1200,8 @@ def run_job(request_path: str, result_path: str, cancel_path: str, *, isolated: 
         parameters = job.get("parameters") or {}
         if operation not in _OPERATIONS:
             raise ValueError(f"Unsupported LocalGPT Python operation: {operation}")
+        if operation == "hf_weight_file" and not isolated:
+            raise ValueError("Weight transfers require the isolated transfer process.")
         if not isinstance(parameters, dict):
             raise ValueError("LocalGPT runtime parameters must be a JSON object.")
         if isolated and operation in ("audio_generate", "model_load_probe"):
@@ -1174,7 +1218,8 @@ def run_job(request_path: str, result_path: str, cancel_path: str, *, isolated: 
         _write_json(result_path, {
             "succeeded": False,
             "status": "Cancelled" if cancelled else "Failed",
-            "message": "The LocalGPT Python job was cancelled." if cancelled else str(exc),
+            "message": "The LocalGPT Python job was cancelled." if cancelled else (
+                "Weight transfer failed." if locals().get("operation") == "hf_weight_file" else str(exc)),
             "error_type": type(exc).__name__,
         })
         return 3 if cancelled else 1

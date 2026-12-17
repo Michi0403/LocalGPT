@@ -44,7 +44,7 @@ function bindModelControls(panel, getContext) {
             ask.disabled = pending || !ready || !getContext();
             stop.disabled = !worker;
         }
-        panel.querySelectorAll('[data-taco-download], [data-taco-load-catalog], [data-taco-remove-catalog]')
+        panel.querySelectorAll('[data-taco-download], [data-taco-mirror], [data-taco-load-catalog], [data-taco-remove-catalog], [data-taco-export]')
             .forEach(button => { button.disabled = pending; });
         const cancel = panel.querySelector('[data-taco-cancel-download]');
         if (cancel) cancel.disabled = !downloading;
@@ -69,6 +69,13 @@ function bindModelControls(panel, getContext) {
                     pending = downloading = false;
                     ready = data.loaded;
                     status.textContent = data.status;
+                    if (data.exportFile instanceof File) {
+                        const link = document.createElement('a');
+                        link.href = URL.createObjectURL(data.exportFile);
+                        link.download = data.exportFile.name;
+                        link.click();
+                        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+                    }
                     if (answer && data.response && questionContext === getContext()) answer.textContent = data.response;
                     render();
                 });
@@ -103,10 +110,13 @@ function bindModelControls(panel, getContext) {
         const button = event.target.closest('button');
         const model = button?.closest('[data-taco-catalog]')?.dataset;
         if (!model) return;
-        if (button.hasAttribute('data-taco-download'))
-            send({ action: 'download', file: model.file, url: model.download, bytes: Number(model.bytes) }, 'Downloading to this browser…');
+        const entry = { file: model.file, sha256: model.sha256, bytes: Number(model.bytes) };
+        if (button.matches('[data-taco-download], [data-taco-mirror]'))
+            send({ action: 'download', ...entry, url: model.download, mirror: button.hasAttribute('data-taco-mirror') }, 'Downloading to this browser…');
+        if (button.hasAttribute('data-taco-export'))
+            send({ action: 'export', ...entry }, 'Verifying the selected download…');
         if (button.hasAttribute('data-taco-load-catalog'))
-            send({ action: 'load-catalog', file: model.file }, 'Loading the selected download…');
+            send({ action: 'load-catalog', ...entry }, 'Loading the selected download…');
         if (button.hasAttribute('data-taco-remove-catalog'))
             send({ action: 'remove-catalog', file: model.file }, 'Removing the selected download…');
         if (button.hasAttribute('data-taco-cancel-download') && downloading)

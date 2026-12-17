@@ -3,6 +3,7 @@
 @attribute [LocalGptUiLayoutSurface("page", "Council Teams", "/council-teams", CanHide = false)]
 @attribute [LocalGptUiLayoutSurface("editor", "Council Teams · editor", "/council-teams")]
 @inject ICouncilTeamConfigurationService TeamConfigurations
+@inject LocalAdvisorPreset Adviser
 @inject IMultiModelCouncilService CouncilService
 @inject ICouncilRuntimeClassService RuntimeClasses
 @inject IDxAiFunctionCatalogService FunctionCatalog
@@ -306,6 +307,26 @@
                     </div>
                     <DxButton CssClass="btn btn-outline-primary btn-sm" Click="AddRole">Add role</DxButton>
                 </header>
+                <details class="mb-2" data-companion="council-team-binding-model">
+                    <summary>Add a local GGUF adviser</summary>
+                    <p>Serve the GGUF with llama.cpp or LM Studio and connect it as a local OpenAI-compatible provider on
+                        <a href="/install">Install</a>. Each adviser gets one setup step before the final answer, with native tools and MCP disabled.
+                        Review the new role and step before saving. For browser-only models use Chat → Session tools.</p>
+                    @if (_editor.WorkflowSteps.Any(step => step.IsEnabled && step.UseBuiltInBehavior))
+                    {
+                        <p>Choose an editable custom workflow to keep the built-in pipeline intact.</p>
+                    }
+                    else
+                    {
+                        <label>Local provider model
+                            <DxComboBox Data="@_providerModels.Where(Adviser.Eligible).ToList()"
+                                        @bind-Value="_localAdvisorKey" ValueFieldName="SelectionKey"
+                                        TextFieldName="DisplayName" NullText="Choose a connected local model" />
+                        </label>
+                        <DxButton Text="Refresh provider models" Click="RefreshProviderModelsAsync" Enabled="@(!_providerModelsRefreshing)" />
+                        <DxButton Text="Add adviser to draft" Click="AddLocalAdvisor" Enabled="@(SelectedLocalAdvisor is not null)" />
+                    }
+                </details>
                 @if (_editor.Roles.Count == 0)
                 {
                     <div class="council-empty-structure">No roles are defined. The workflow can still run, but named roles make the structure easier to understand.</div>

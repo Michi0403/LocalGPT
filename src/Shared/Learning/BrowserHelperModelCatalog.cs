@@ -7,6 +7,7 @@ internal sealed record BrowserHelperModel(string Name, string Use, string Reposi
     public string FileName => UpstreamFileName ?? $"{Name.Replace(' ', '-')}-{Quantization}.gguf";
     public string SourceUrl => $"https://huggingface.co/{Repository}/tree/{Revision}";
     public string DownloadUrl => $"https://huggingface.co/{Repository}/resolve/{Revision}/{FileName}";
+    public string? MirrorPath => BrowserHelperModelCatalog.MayMirror(this) ? $"/models/{Sha256}/{FileName}" : null;
     public string Size => Bytes >= 1073741824
         ? FormattableString.Invariant($"{Bytes / 1073741824d:0.00} GiB")
         : FormattableString.Invariant($"{Bytes / 1048576d:0.#} MiB");
@@ -31,6 +32,18 @@ internal static class BrowserHelperModelCatalog
     private const string Phone = "Lightweight general help";
     private const string General = "General help";
     private const string Code = "Coding help";
+
+    // Redistribution is a separate review from eligibility for local inference.
+    // Keep these revisions independent of the catalog constants so an upgrade fails closed.
+    public static bool MayMirror(BrowserHelperModel model) =>
+        model.BrowserCandidate && model.License == "Apache-2.0" &&
+        model.Bytes is > 16 and <= 384 * 1024 * 1024 && Models.Contains(model) &&
+        (model.Repository, model.Revision) is
+            ("lmstudio-community/SmolLM2-135M-Instruct-GGUF", "04f7f8a05a8e4bc208e88d11e8c9122be36c2f9b") or
+            ("bartowski/SmolLM2-135M-Instruct-GGUF", "09816acd5d99df7be770d85ea30822623dab342c") or
+            ("bartowski/SmolLM2-360M-Instruct-GGUF", "7be6f65f1db715fe5dc5a4634c0d459b4eed42ec") or
+            ("bartowski/Qwen2.5-0.5B-Instruct-GGUF", "41ba88dbac95fed2528c92514c131d73eb5a174b") or
+            ("bartowski/Qwen2.5-Coder-0.5B-Instruct-GGUF", "69a2c192eed24297fb09a34d8ba948b8624cc3e2");
 
     public static IReadOnlyList<BrowserHelperModel> Models { get; } =
     [

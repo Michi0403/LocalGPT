@@ -1,0 +1,134 @@
+// Each panel owns its workers. A slow or unavailable adviser never blocks a Council heartbeat.
+export function attach(panel) {
+    const find = selector => panel.querySelector(selector);
+    const inputs = find('[data-adviser-inputs]');
+    const ask = find('[data-consult]');
+    const cancel = find('[data-cancel]');
+    const status = find('[data-adviser-status]');
+    const results = find('[data-adviser-results]');
+    const listeners = new AbortController();
+    const options = {signal: listeners.signal};
+    // Keep multi-hundred-MiB files out of the InteractiveServer circuit.
+    const disk = document.createElement('input');
+    disk.type = 'file';
+    disk.accept = '.gguf';
+    disk.multiple = true;
+    disk.addEventListener('change', () => {
+        find('[data-files]').textContent = Array.from(disk.files, file => file.name).join(' · ');
+    }, options);
+    find('[data-browse]').addEventListener('click', () => disk.click(), options);
+    find('[data-clear]').addEventListener('click', () => {
+        disk.value = '';
+        find('[data-files]').textContent = '';
+        for (const button of inputs.querySelectorAll('[data-choice] button')) button.setAttribute('aria-pressed','false');
+    }, options);
+    inputs.addEventListener('click', event => {
+        const button = event.target.closest('[data-choice] button');
+        if (button) button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+    }, options);
+    let active;
+
+    async function refresh() {
+        if (!panel.open || active) return;
+        const files = new Set();
+        try {
+            const root = await navigator.storage.getDirectory();
+            const store = await root.getDirectoryHandle('localgpt-taco');
+            for await (const name of store.keys()) if (name === 'helper.gguf') files.add(name);
+            const directory = await store.getDirectoryHandle('catalog');
+            for await (const name of directory.keys()) files.add(name);
+        } catch { /* No stored models. Disk files still work. */ }
+        let visible = 0;
+        for (const row of panel.querySelectorAll('[data-choice]')) {
+            row.hidden = !files.has(row.dataset.file ?? 'helper.gguf');
+            if (row.hidden) row.querySelector('button').setAttribute('aria-pressed','false');
+            else visible++;
+        }
+        find('[data-adviser-empty]').hidden = visible > 0;
+    }
+
+    function consult(entry, context, task, signal) {
+        return new Promise((resolve, reject) => {
+            const worker = new Worker(new URL('./model-worker.mjs', import.meta.url), {type:'module'});
+            const stop = () => {
+                worker.terminate();
+                signal.removeEventListener('abort', stop);
+                reject(new Error('Adviser stopped.'));
+            };
+            signal.addEventListener('abort', stop, {once:true});
+            worker.onerror = stop;
+            let asked = false;
+            worker.onmessage = ({data}) => {
+                if (!asked && data.loaded) {
+                    asked = true;
+                    worker.postMessage({action:'ask', context, task});
+                    return;
+                }
+                worker.terminate();
+                signal.removeEventListener('abort', stop);
+                if (asked && data.response) resolve(data.response);
+                else reject(new Error('Adviser unavailable.'));
+            };
+            worker.postMessage(entry);
+        });
+    }
+
+    async function run() {
+        if (active) return;
+        const entries = Array.from(inputs.querySelectorAll('[data-choice]:not([hidden]) button[aria-pressed=true]'), button => {
+            const {file, bytes, sha256} = button.closest('[data-choice]').dataset;
+            return file ? {name:file, action:'load-catalog', file, bytes:Number(bytes), sha256}
+                        : {name:'Saved Taco model', action:'saved'};
+        });
+        for (const file of disk.files)
+            entries.push({name:file.name, action:'local', file, remember:false});
+        const context = find('textarea').value.trim();
+        const task = find('[data-adviser-task]').dataset.adviserTask;
+        if (!context || !entries.length) {
+            status.textContent = 'Choose a model and enter a note first.';
+            return;
+        }
+        active = new AbortController();
+        const {signal} = active;
+        inputs.disabled = ask.disabled = true;
+        cancel.disabled = false;
+        results.replaceChildren();
+        try {
+            for (const entry of entries) {
+                status.textContent = 'Asking ' + entry.name + '…';
+                const row = document.createElement('li');
+                try {
+                    const answer = await consult(entry, context, task, signal);
+                    if (signal.aborted) break;
+                    const label = document.createElement('label');
+                    const check = document.createElement('input');
+                    check.type = 'checkbox';
+                    label.append(check, document.createTextNode(' ' + entry.name + ' · ' + answer));
+                    row.append(label);
+                } catch {
+                    if (signal.aborted) break;
+                    row.textContent = entry.name + ' · unavailable. Check this GGUF in Taco.';
+                }
+                results.append(row);
+            }
+        } finally {
+            status.textContent = signal.aborted ? 'Stopped.' : 'Review each suggestion before using it.';
+            inputs.disabled = ask.disabled = false;
+            cancel.disabled = true;
+            active = undefined;
+        }
+    }
+    panel.addEventListener('toggle', refresh, options);
+    ask.addEventListener('click', run, options);
+    cancel.addEventListener('click', () => active?.abort(), options);
+    refresh();
+    return {
+        reviewed() {
+            const lines = Array.from(results.querySelectorAll('input:checked'), check =>
+                'Browser model suggestion for review · ' + check.parentElement.textContent.trim());
+            if (!lines.length) status.textContent = 'Check at least one reviewed suggestion first.';
+            return lines.join('\n');
+        },
+        dispose() { listeners.abort(); active?.abort(); }
+    };
+}

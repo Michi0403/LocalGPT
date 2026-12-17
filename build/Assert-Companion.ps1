@@ -245,10 +245,14 @@ async function check(port, dir) {
         if(section==='guide'){
           const install=active.locator('[data-companion="setup-pull"]').first();
           await install.scrollIntoViewIfNeeded();
-          const pointer={pointerType:'touch',pointerId:45,isPrimary:true,button:0,clientX:440,clientY:100};
+          // Keep the entire stroke on the real button. Crossing other controls requests multi-topic help.
+          const box=await install.boundingBox();
+          assert(box && box.width>38 && box.height>0);
+          const midpoint=box.x+box.width/2;
+          const pointer={pointerType:'touch',pointerId:45,isPrimary:true,button:0,clientX:midpoint-16,clientY:box.y+box.height/2};
           await install.dispatchEvent('pointerdown',pointer);
-          await install.dispatchEvent('pointermove',{...pointer,clientX:520});
-          await install.dispatchEvent('pointerup',{...pointer,clientX:520});
+          await install.dispatchEvent('pointermove',{...pointer,clientX:midpoint+16});
+          await install.dispatchEvent('pointerup',{...pointer,clientX:midpoint+16});
           await verify('setup-pull');
           if(dir) await page.screenshot({path:dir+'/install-help.png'});
           await close();

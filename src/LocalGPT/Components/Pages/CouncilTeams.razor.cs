@@ -342,6 +342,15 @@ namespace LocalGPT.Components.Pages
     /// Stores the internal editor state used by <see cref="CouncilTeams"/> while executing its surrounding workflow.
     /// </summary>
     private OrganicCouncilTeamDefinition _editor = new();
+    private string _localAdvisorKey = string.Empty;
+    private MultiModelCouncilModelCandidate? SelectedLocalAdvisor => _providerModels.FirstOrDefault(
+        candidate => Adviser.Eligible(candidate) && candidate.SelectionKey == _localAdvisorKey);
+
+    private void AddLocalAdvisor()
+    {
+        if (Adviser.TryAdd(_editor, SelectedLocalAdvisor))
+            _localAdvisorKey = string.Empty;
+    }
 
     private string? _mcpModel;
     private string[] McpModelKeys => _providerModels.Select(m => m.SelectionKey)
