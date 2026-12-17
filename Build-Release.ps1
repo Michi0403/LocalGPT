@@ -825,6 +825,7 @@ function Publish-UnixRuntime {
             '-p:RequireLocalGptDocumentationPdf=false'
         ) -FailureMessage "LocalGPT application publish failed for $Rid $mode."
         $appExecutable = 'LocalGPT'
+        & (Join-Path $root 'build/Assert-LocalGptReleaseRuntime.ps1') -PublishDirectory $publishFolder
         if (-not (Test-Path -LiteralPath (Join-Path $publishFolder $appExecutable) -PathType Leaf)) { throw "Published LocalGPT apphost is missing for $Rid $mode." }
         $publishedAssemblyPath = Join-Path $publishFolder 'LocalGPT.dll'
         if (-not (Test-Path -LiteralPath $publishedAssemblyPath -PathType Leaf)) { throw "Published LocalGPT managed assembly is missing for $Rid $mode." }
@@ -922,6 +923,7 @@ function Publish-Runtime {
         "-p:RequireLocalGptDocumentationPdf=$requireDocumentationPdf"
     ) -FailureMessage "LocalGPT application publish failed for $Rid."
 
+    & (Join-Path $root 'build/Assert-LocalGptReleaseRuntime.ps1') -PublishDirectory $appFolder
     $setupPublishProperties = @(
         "-p:Configuration=$Configuration",
         "-p:Version=$setupVersion",
@@ -1217,6 +1219,10 @@ if (-not $SkipReleaseBundle) {
     }
 }
 if (-not $ForceRebuildArtifacts -and -not $SkipReleaseBundle -and (Test-ExistingReleaseBundleComplete -Version $appVersion -RequiredArtifacts $requiredReleaseArtifacts -RequiredSupportArtifacts $hyperlightSupportNames)) {
+    foreach ($rid in @($runtimes) + @($wslLinuxRuntimes)) {
+        $archiveName = (Resolve-ReleaseProfile -Rid $rid).AppAsset
+        & (Join-Path $root 'build/Assert-LocalGptReleaseRuntime.ps1') -Archive (Join-Path (Join-Path $artifacts $appVersion) $archiveName)
+    }
     Write-Host "Release $appVersion already contains all requested packages, and its SHA-256 checksums match: $(Join-Path $artifacts $appVersion)" -ForegroundColor Green
     return
 }
@@ -1317,6 +1323,12 @@ try {
         foreach ($artifact in $wslArtifacts) { if (-not [string]::IsNullOrWhiteSpace([string]$artifact)) { $script:releaseZipPaths.Add([string]$artifact) } }
     }
 
+    foreach ($rid in @($runtimes) + @($wslLinuxRuntimes)) {
+        $archiveName = (Resolve-ReleaseProfile -Rid $rid).AppAsset
+        $candidate = @($script:releaseZipPaths | Where-Object { [IO.Path]::GetFileName($_) -ceq $archiveName })
+        if ($candidate.Count -ne 1) { throw "Expected one release archive named $archiveName." }
+        & (Join-Path $root 'build/Assert-LocalGptReleaseRuntime.ps1') -Archive $candidate[0]
+    }
     $documentationPdf = Join-Path $documentationCacheRoot "LocalGPT-$appVersion.pdf"
     # Publish-Runtime overrides the old .pubxml PublishDir with a release-scoped staging
     # directory. The standalone installer must be copied from that SAME published
