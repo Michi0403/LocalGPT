@@ -84,6 +84,10 @@ Run these checks in each shell with `$python` pointing to a Python interpreter w
 .\build\Assert-PowerShellCompatibility.ps1
 ```
 
+## LearnBase consent on Windows
+
+The RX merge `1c4f0a84` includes the [Mac consent and restart checks](ACORN-ZERG-CHECKPOINT.md) from `afbc63c6`. In a clean Windows checkout with a disposable profile, the Release build of `tests/NativeCouncilContext/NativeCouncilContext.csproj` completed with zero warnings and errors. Running `NativeCouncilContext.dll` passed all 70 context checks, including nine simulated loopback HTTP requests. Separate processes reopened the approved and revoked reviews against read-only SQLite. The independent recovery fixture reported zero repeated sends. A combined interruption and revocation test is still outstanding. These offline checks add no model scores.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
