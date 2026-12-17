@@ -10,6 +10,18 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 internal static class NativeAssessmentRecovery
 {
+    internal static async Task RunChildAsync(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+        start.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Cannot reopen Council fixture.");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try { await child.WaitForExitAsync(deadline.Token); }
+        finally { if (!child.HasExited) child.Kill(entireProcessTree: true); }
+        Check(child.ExitCode == 0, $"Council fixture failed to reopen ({arguments[0]}).");
+    }
+
     internal static async Task RunAsync()
     {
         await FamilyAdmissionControls.RunAsync();
@@ -199,16 +211,7 @@ internal static class NativeAssessmentRecovery
                 "only observed role answers receive measurement, missing reviewers remain visible");
             var transcript = (CouncilSpoolerSnapshot?)await Invoke(Method("LoadTranscriptAsync"), Service(emptySpooler), plan[0], CancellationToken.None);
             Check(transcript?.RunId == plan[0] && transcript.ChatRunId == plan[0], "restart rejoins the persisted native Chat transcript");
-            var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-            foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--reopen-native-fixture", assessmentId.ToString("N"), planDigest })
-                start.ArgumentList.Add(argument);
-            using (var child = Process.Start(start) ?? throw new InvalidOperationException("Cannot reopen native test plan."))
-            using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
-            {
-                try { await child.WaitForExitAsync(deadline.Token); }
-                finally { if (!child.HasExited) child.Kill(entireProcessTree: true); }
-                Check(child.ExitCode == 0, "native test plan failed to reopen");
-            }
+            await RunChildAsync("--reopen-native-fixture", assessmentId.ToString("N"), planDigest);
             async Task RejectPlan(JsonNode changed)
             {
                 File.WriteAllText(manifestFile, changed.ToJsonString());
