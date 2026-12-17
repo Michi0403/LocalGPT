@@ -25,6 +25,7 @@
               aria-label="@Label("React", "Play the pool noodle trick")"
               title="@Label("Tug", "Pull my pool noodle or tap me!")">
         <TacoPortrait />
+        <span class="gent-hat" aria-hidden="true"></span>
     </DxButton>
     <div class="peanut-bubble">
         <div class="peanut-bar">
@@ -43,6 +44,7 @@
             <a href="/help" target="_blank" rel="noopener noreferrer">@Label("HelpCenter", "Help") ↗</a>
             <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" Text="PublisherStudio" />
         </div>
+        <TacoGent />
         <details class="peanut-model" data-taco-plan>
             <summary>@Label("Plan.Title", "Set up LocalGPT without a model")</summary>
             <TacoSetupGuide LocalConnection="@IsLocalConnection" />
@@ -96,7 +98,10 @@
                             <DxButton Text="@Label("Model.Stop", "Stop and unload")" RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-stop="" disabled="disabled" />
                         </div>
                         <p role="status" data-taco-model-status></p>
-                        <p aria-live="polite" data-taco-model-answer></p>
+                        <details data-taco-last-answer hidden>
+                            <summary>Last setup reply</summary>
+                            <p data-taco-model-answer></p>
+                        </details>
                     </Template>
                 </DxFormLayoutItem>
             </DxFormLayout>

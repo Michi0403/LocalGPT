@@ -158,9 +158,10 @@ async function load(file, remember) {
     }
 }
 
-function generate(context, task) {
+function generate(context, task, tokens) {
     if (!loaded) throw new Error('Load a helper model first.');
-    const instruction = task === 'summary' ? 'Summarize the note for review in one sentence.' :
+    const instruction = task === 'chat' ? 'You are Taco Gent. Answer the last question in the language of the user. Be friendly and concise. You can only give advice.' :
+        task === 'summary' ? 'Summarize the note for review in one sentence.' :
         task === 'check' ? 'Identify one piece of missing information in this proposal.' :
         task === 'install' ? 'Explain one installation step from the supplied note.' :
         'Give one short next step from the supplied help.';
@@ -172,7 +173,7 @@ function generate(context, task) {
     const decoder = new TextDecoder();
     let response = '';
     try {
-        for (let count = 0; count < 96; count++) {
+        for (let count = 0; count < (Number.isInteger(tokens) && tokens > 0 && tokens <= 256 ? tokens : 96); count++) {
             const length = engine._meowreal_llama_step(pointer, 2048);
             if (length === 0) break;
             if (length < 0 || length >= 2048) throw new Error('The model could not finish this response.');
@@ -219,7 +220,7 @@ self.onmessage = async ({ data }) => {
             await (await catalogStorage()).removeEntry(catalogFile(data.file));
             postMessage({ status: `Removed ${data.file} from this browser.`, loaded });
         } else if (data.action === 'ask') {
-            const response = generate(data.context, data.task);
+            const response = generate(data.context, data.task, data.tokens);
             postMessage({ status: 'Model ready · CPU WebAssembly.', response: response || 'The model returned an empty answer.', loaded });
         }
     } catch (error) {

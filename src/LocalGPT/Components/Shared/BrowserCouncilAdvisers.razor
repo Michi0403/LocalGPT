@@ -13,6 +13,7 @@
         They see only the note below and have no tools, chat history or permissions.</p>
     <fieldset data-adviser-inputs>
         <legend>Browser downloads</legend>
+        <div hidden data-choice data-active-gent><DxButton Text="Taco Gent · loaded in this tab" RenderStyleMode="ButtonRenderStyleMode.Outline" aria-pressed="false" /></div>
         @foreach (var entry in BrowserHelperModelCatalog.Models.Where(m => m.BrowserCandidate))
         {
             <div hidden data-choice data-file="@entry.FileName" data-sha256="@entry.Sha256" data-bytes="@entry.Bytes">

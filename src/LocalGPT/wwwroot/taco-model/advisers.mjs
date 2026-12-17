@@ -1,3 +1,4 @@
+import {chat,model,models,subscribe} from './provider.mjs';
 import { readLibrary } from './library.mjs';
 
 // Each panel owns its workers. A slow or unavailable adviser never blocks a Council heartbeat.
@@ -54,7 +55,7 @@ export function attach(panel) {
         }
         let visible = 0;
         for (const row of panel.querySelectorAll('[data-choice]')) {
-            row.hidden = row.dataset.file ? catalog.get(row.dataset.file) !== Number(row.dataset.bytes)
+            row.hidden = row.hasAttribute('data-active-gent') ? models().length === 0 : row.dataset.file ? catalog.get(row.dataset.file) !== Number(row.dataset.bytes)
                 : !imports.has(row.dataset.key ?? 'helper.gguf');
             if (row.hidden) row.querySelector('button').setAttribute('aria-pressed','false');
             else visible++;
@@ -63,6 +64,11 @@ export function attach(panel) {
     }
 
     function consult(entry, context, task, signal) {
+        if (entry.action === 'gent') {
+            const instruction = {summary:'Summarize this note.',check:'What information is missing?',install:'Suggest one installation step.'}[task] || 'Give one next step.';
+            return chat({model, messages:[{role:'user',content:instruction + '\n' + context}]},'ollama',signal)
+                .then(reply=>reply.message.content);
+        }
         return new Promise((resolve, reject) => {
             const worker = new Worker(new URL('./model-worker.mjs', import.meta.url), {type:'module'});
             const stop = () => {
@@ -92,6 +98,7 @@ export function attach(panel) {
         if (active) return;
         const entries = Array.from(inputs.querySelectorAll('[data-choice]:not([hidden]) button[aria-pressed=true]'), button => {
             const {file, bytes, sha256, key} = button.closest('[data-choice]').dataset;
+            if (button.closest('[data-active-gent]')) return {name:'Taco Gent',action:'gent'};
             return file ? {name:file, action:'load-catalog', file, bytes:Number(bytes), sha256}
                         : {name:button.textContent.trim(), action:'saved', key:key ?? 'helper.gguf'};
         });
@@ -131,6 +138,7 @@ export function attach(panel) {
             inputs.disabled = ask.disabled = false;
             cancel.disabled = true;
             active = undefined;
+            void refresh();
         }
     }
     panel.addEventListener('toggle', refresh, options);
@@ -138,7 +146,7 @@ export function attach(panel) {
     window.addEventListener('focus', refresh, options);
     ask.addEventListener('click', run, options);
     cancel.addEventListener('click', () => active?.abort(), options);
-    refresh();
+    subscribe(refresh,listeners.signal);
     return {
         reviewed() {
             const lines = Array.from(results.querySelectorAll('input:checked'), check =>

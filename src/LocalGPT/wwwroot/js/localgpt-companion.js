@@ -153,7 +153,7 @@ function install(createPeanut, explain) {
     const hits = panel.querySelector('.peanut-hits');
     const modelHelper = panel.querySelector('[data-taco-model]');
     const planner = panel.querySelector('[data-taco-plan]');
-    let updateModelContext;
+    let updateModelContext, agentSpeaking = false;
     let modelContext = '';
     // Only the authored instructions belong in the worker. Never collect storage, pairing or editor values.
     const helperContext = () => planner?.open
@@ -170,7 +170,23 @@ function install(createPeanut, explain) {
         if (!modelHelper.open || updateModelContext || !source.dataset.modelHelper) return;
         try {
             const helper = await import(new URL(source.dataset.modelHelper, document.baseURI).href);
-            updateModelContext ??= helper.attachModelHelper(modelHelper, helperContext);
+            updateModelContext ??= helper.attachModelHelper(modelHelper, helperContext, text => {
+                if (!panel.isConnected) return;
+                if (text == null) {
+                    if (agentSpeaking) {
+                        agentSpeaking = false;
+                        const hidden = panel.hidden;
+                        show('help', 0, false);
+                        if (hidden) voice.dismiss();
+                    }
+                    return;
+                }
+                if (panel.hidden) return;
+                agentSpeaking = true;
+                if (hits) hits.hidden = true;
+                voice.show({model:'Taco Gent'}, {description:'Browser model · advice'}, text,
+                    panel.classList.contains('above') ? innerHeight : 0, true);
+            });
         } catch (error) {
             modelHelper.querySelector('[data-taco-model-status]').textContent = 'Local model controls are unavailable. Built-in help is available.';
             globalThis.localGptJavaScriptDiagnostics?.report('Taco local helper', error);
@@ -221,6 +237,7 @@ function install(createPeanut, explain) {
         if (!references.length) references.push(explain(key) ?? explain('help'));
         modelContext = references.filter(Boolean).map(entry => `${entry.title}\n${entry.message}`).join('\n\n');
         updateModelContext?.();
+        agentSpeaking = false;
         voice.show({model:'Weaponized Taco'}, {description:title}, answer.message, y, speak);
     }
     publisher.addEventListener('click', () => show('publisher', 0));
@@ -244,6 +261,15 @@ function install(createPeanut, explain) {
     }
     window.localGptCompanion = Object.freeze({notify: (cue, anger) => notify(cue, undefined, 0, anger)});
     document.addEventListener('click', event => {
+        if (event.target.closest('[data-taco-chat]') && modelHelper) {
+            show('help', 0, false);
+            const agent = panel.querySelector('[data-taco-agent]');
+            if (agent && !agent.hidden) agent.querySelector('[data-agent-question] input')?.focus();
+            else {
+                modelHelper.open = true;
+                modelHelper.scrollIntoView({block:'nearest'});
+            }
+        }
         if (event.target.closest('.companion-logo')) show(topic(document.body), 0);
     });
     document.addEventListener('keydown', event => {

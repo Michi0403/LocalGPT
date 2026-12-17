@@ -119,7 +119,7 @@ internal static class CompanionFixture
         await notifier.ShowAsync(CompanionEvent.Scratch, CompanionAnger.Furious);
         if (!browser.Cues.SequenceEqual(["Greeting/Automatic", "ProviderConnected/Automatic", "Scratch/Automatic",
             "OllamaReady/Automatic", "ModelInstalled/Automatic", "BenchmarkTeamReady/Automatic",
-            "BenchmarkCompleted/Automatic", "Scratch/Furious"]))
+            "BenchmarkCompleted/Automatic", "MeetingCompleted/Automatic", "MeetingAttention/Automatic", "Scratch/Furious"]))
             throw new InvalidDataException("Unexpected companion cues.");
         browser.Closed = true;
         await notifier.ShowAsync(CompanionEvent.ProviderConnected);

@@ -71,7 +71,10 @@ module.exports = async function setupGuide(page, fixture) {
     await model.locator('[data-taco-load]').click();
     await model.locator('[data-taco-ask]').click({ timeout: 90000 });
     const answer = model.locator('[data-taco-model-answer]');
-    await answer.filter({ hasText: /\S/ }).waitFor({ timeout: 90000 });
+    await answer.filter({ hasText: /\S/ }).waitFor({ state: 'attached', timeout: 90000 });
+    assert.match(await page.locator('#peanut-task').innerText(), /Taco Gent/);
+    await page.locator('#peanut .gent-hat:visible').waitFor();
+    assert.ok(await page.locator('#peanut-tip span').count());
     assert.ok(await page.evaluate(() => window.guideOnly));
     await choose('Teams', 'Editor prompt');
     await answer.filter({ hasText: /^$/ }).waitFor({ state: 'attached' });

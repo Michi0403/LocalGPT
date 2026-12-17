@@ -1,0 +1,33 @@
+@namespace LocalGPT.Components.Shared
+@inject ILogger<TacoGent> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div data-taco-agent hidden>
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner TacoGent">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="chat">
+                <strong>Taco Gent</strong>
+                <span data-agent-badge></span>
+                <p>Short answers in this tab. Use Taco tools in Chat to review MCP requests. Saved conversations stay private.</p>
+                <div data-agent-question>
+                    <DxTextBox NullText="Ask Taco Gent…" MaxLength="560" />
+                </div>
+                <div class="peanut-model-actions">
+                    <DxButton Text="Send" data-agent-send="" />
+                    <DxButton Text="Short replies" data-agent-short="" aria-pressed="false" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Text="Include last turn" data-agent-memory="" aria-pressed="false" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Text="New chat" data-agent-clear="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                    <DxButton Text="Unload" data-agent-stop="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                </div>
+                <details data-agent-history>
+                    <summary>Transcript</summary>
+                    <ol></ol>
+                </details>
+                <span role="status" data-agent-status></span>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+</div>

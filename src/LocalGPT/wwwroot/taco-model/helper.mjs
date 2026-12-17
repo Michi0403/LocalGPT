@@ -1,3 +1,4 @@
+import { bindGent } from './gent.mjs';
 import { readLibrary } from './library.mjs';
 
 const pickers = new WeakMap();
@@ -68,11 +69,11 @@ function formatSize(bytes) {
     return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GiB' : (bytes / 1048576).toFixed(1) + ' MiB';
 }
 
-export function attachModelHelper(panel, getContext) {
-    return bindModelControls(panel, getContext).updateContext;
+export function attachModelHelper(panel, getContext, speak) {
+    return bindModelControls(panel, getContext, speak).updateContext;
 }
 
-function bindModelControls(panel, getContext) {
+function bindModelControls(panel, getContext, speak) {
     const file = panel.querySelector('[data-taco-weights]');
     const browse = panel.querySelector('[data-taco-browse]');
     const filename = panel.querySelector('[data-taco-filename]');
@@ -93,6 +94,7 @@ function bindModelControls(panel, getContext) {
     let questionContext = '';
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
+    const gent = bindGent(panel, send, () => release('Taco Gent unloaded. Built-in help is available.'), speak, listeners.signal);
     let lastProgress = -1;
     let transfer;
     let generation = 0;
@@ -132,6 +134,9 @@ function bindModelControls(panel, getContext) {
     }
 
     function render() {
+        panel.setAttribute('aria-busy',String(pending));
+        gent.state?.(ready, pending);
+        if (answer?.parentElement?.hasAttribute('data-taco-last-answer')) answer.parentElement.hidden = !answer.textContent;
         if (file) {
             browse.disabled = remember.disabled = pending;
             filename.textContent = file.files[0]?.name ?? emptyFilename;
@@ -148,6 +153,7 @@ function bindModelControls(panel, getContext) {
     }
 
     function release(message) {
+        gent.release?.();
         worker?.terminate();
         worker = undefined;
         ready = pending = downloading = false;
@@ -163,7 +169,8 @@ function bindModelControls(panel, getContext) {
         try {
             if (!worker) {
                 worker = new Worker(new URL('./model-worker.mjs', import.meta.url), { type: 'module' });
-                worker.addEventListener('message', ({ data }) => {
+                worker.addEventListener('message', ({ data, currentTarget }) => {
+                    if (currentTarget !== worker) return;
                     if (downloading && typeof data?.progress === 'string') {
                         if (Number.isFinite(data.received)) progress(data.received);
                         else status.textContent = data.progress;
@@ -183,14 +190,18 @@ function bindModelControls(panel, getContext) {
                         link.click();
                         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
                     }
-                    if (answer && data.response && questionContext === getContext()) answer.textContent = data.response;
+                    const fromChat = gent.accept?.(data);
+                    if (!fromChat && answer && data.loaded && data.response && questionContext === getContext()) {
+                        answer.textContent = data.response;
+                        speak?.(data.response);
+                    }
                     if (!data.response) {
                         window.dispatchEvent(new Event(changed));
                         void refreshImports(data.savedKey);
                     }
                     render();
                 });
-                worker.addEventListener('error', () => release('The browser helper stopped. Built-in help is available.'));
+                worker.addEventListener('error', event => event.currentTarget === worker && release('The browser helper stopped. Built-in help is available.'));
             }
             pending = true;
             downloading = data.action === 'download';
@@ -201,7 +212,7 @@ function bindModelControls(panel, getContext) {
             } else {
                 panel.querySelector('[data-taco-transfer]')?.setAttribute('hidden', '');
             }
-            if (answer && ['local','saved','load-catalog'].includes(data.action)) answer.textContent = '';
+            if (answer && ['local','saved','load-catalog'].includes(data.action)) { gent.release?.(); ready = false; answer.textContent = ''; }
             status.textContent = message;
             worker.postMessage(data);
             render();
