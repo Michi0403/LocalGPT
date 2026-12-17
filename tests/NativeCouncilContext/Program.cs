@@ -193,7 +193,7 @@ await NativeDatabaseContext.RunAsync(async (persisted, authorized) =>
     Check(stockRequests.Count < 3 && authorized == (stockRequests.Count == 1) &&
         persisted.Receipt.OllamaResponses.Count == 0, "fresh baseline, intervention and revocation only");
     var prepared = NativeDatabaseContext.Prepared(persisted);
-    var sent = await Send("stock-fixture", false, stockQuestion, 4096, persisted, stockAuthorized: authorized);
+    var sent = await Send("stock-fixture", false, stockQuestion, NativeDatabaseContext.StockContextTokens, persisted, stockAuthorized: authorized);
     Check(sent.IncludedKnowledgeIds.Length == (authorized ? 1 : 0) && sent.IncludedKnowledgeIds.SequenceEqual(prepared.Keys),
         "only the current database-authorized reference reached the provider");
     Check(sent.InputConditionsSha256?.Length == 64, "stock request identity");

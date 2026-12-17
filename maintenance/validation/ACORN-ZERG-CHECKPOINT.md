@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Rechecking consent between LearnBase requests
+
+The [SQLite comparison](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) saves the reviewed decision before the baseline and reads current consent before each request. Preparation and transmission now use the same 4,096-token setting. A second authorized passage added between requests stopped the comparison. Removing it restored the reviewed input and allowed one assisted request. A replaced grant, missing review hash or revoked consent blocked reuse. The separate revocation control sent only the question.
+
+The [loopback checks](../../tests/NativeCouncilContext/Program.cs) verified the received messages and score against the frozen key. Only the fresh assisted delivery had a successful receipt for the reviewed passage. All 70 context checks, nine synthetic requests and native recovery fixtures passed. This exercise reopens a serialized review within the test process. No live model or training job ran.
+
+Next combine the source review with the frozen task, scoring key, participant revision, settings and attempt budget in an offline comparison plan. Reopen it across processes and check that an interrupted request cannot silently receive a second attempt.
+
 ## December 17 · Identifying the approved source behind an excerpt
 
 [Council context decisions](../../src/LocalGPT/BusinessObjects/CouncilContextConsent.cs) now include a review hash when a passage fits the budget and passes the existing permission checks. The hash covers the project, topic, knowledge ID, link time and validated consent, which already includes the reviewed source fingerprint, role and revision scope. Exclusions and older receipts omit it. The model input stays unchanged.
