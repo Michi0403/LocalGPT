@@ -73,6 +73,17 @@ node build/taco-wasm/smoke.cjs --assets $fixture
 node build/taco-wasm/smoke.cjs "http://127.0.0.1:$port" $fixture
 ```
 
+## Whisper split fixture on Windows
+
+At `fedd35ac`, PowerShell 7 passed all 16 speech tests. Windows PowerShell 5.1 sent 15 question marks to Python in place of five fullwidth letters, breaking the transcript overlap check. Writing the same five letters with Python Unicode escapes preserved the intended input in both shells. Both then passed 16/16 and the PowerShell compatibility gate. The scoring rules are unchanged.
+
+Run these checks in each shell with `$python` pointing to a Python interpreter with NumPy installed.
+
+```powershell
+.\tests\Test-LocalGptRuntimeAsr.ps1 -PythonExecutable $python
+.\build\Assert-PowerShellCompatibility.ps1
+```
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.

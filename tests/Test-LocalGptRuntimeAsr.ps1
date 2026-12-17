@@ -70,7 +70,8 @@ class DeviceCleanupTests(unittest.TestCase):
 
 class WhisperSplitTests(unittest.TestCase):
     def test_scored_transcript_overlap_rejected_before_training(self):
-        for other in ("Hello, world!", "HELLO  WORLD", "Ｈｅｌｌｏ World", "hello-world"):
+        # Windows PowerShell 5.1 pipes ASCII by default. Let Python decode fullwidth Hello.
+        for other in ("Hello, world!", "HELLO  WORLD", "\uff28\uff45\uff4c\uff4c\uff4f World", "hello-world"):
             with self.subTest(other=other), self.assertRaisesRegex(whisper.WhisperLoraError, "normalization"):
                 whisper._validate_transcript_split([{"transcript": "Hello world"}], [{"transcript": other}])
 
