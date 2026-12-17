@@ -6,6 +6,74 @@ const gameConsole = (() => {
     };
     const states = new Map();
 
+    function syncPageDisplays(state) {
+        const output = state.element.querySelector('[data-localgpt-page-displays]');
+        if (state.pageDisplayOutput === output) return;
+        state.stopPageDisplays?.();
+        state.stopPageDisplays = null;
+        state.pageDisplayOutput = output;
+        const route = document.getElementById('current-main-window');
+        if (!output || !route) return;
+
+        const selectors = [
+            'pre[data-localgpt-ascii-display]',
+            'pre.localgpt-ascii-frame',
+            'pre:has(> code.language-ascii)'
+        ];
+        let frame = 0;
+        let previous = '';
+        const refresh = () => {
+            frame = 0;
+            try {
+                const displays = Array.from(route.querySelectorAll(selectors.join(',')))
+                    .filter(element => element.getClientRects().length && getComputedStyle(element).visibility === 'visible')
+                    .map(element => ({
+                        title: element.dataset.localgptAsciiDisplay || element.getAttribute('aria-label') || 'ASCII frame',
+                        text: element.textContent
+                    }))
+                    .filter(display => display.text.trim());
+                const signature = JSON.stringify(displays);
+                if (previous === signature) return;
+                previous = signature;
+                if (!displays.length) {
+                    const empty = document.createElement('p');
+                    empty.textContent = 'No visible ASCII displays on this page.';
+                    output.replaceChildren(empty);
+                    return;
+                }
+
+                const content = document.createDocumentFragment();
+                for (const display of displays) {
+                    const section = document.createElement('section');
+                    const title = document.createElement('h3');
+                    const pre = document.createElement('pre');
+                    title.textContent = display.title;
+                    pre.textContent = display.text;
+                    section.append(title, pre);
+                    content.append(section);
+                }
+                output.replaceChildren(content);
+            } catch (error) {
+                diagnostics.report('localgpt-game-console.pageDisplays', error);
+            }
+        };
+        const schedule = () => {
+            if (!frame) frame = requestAnimationFrame(refresh);
+        };
+        const observer = new MutationObserver(schedule);
+        observer.observe(route, {
+            subtree: true, childList: true, characterData: true, attributes: true,
+            attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-label', 'data-localgpt-ascii-display']
+        });
+        window.addEventListener('resize', schedule);
+        state.stopPageDisplays = () => {
+            observer.disconnect();
+            window.removeEventListener('resize', schedule);
+            if (frame) cancelAnimationFrame(frame);
+        };
+        refresh();
+    }
+
     const ansi16Palette = [
         '#000000', '#800000', '#008000', '#808000', '#000080', '#800080', '#008080', '#c0c0c0',
         '#808080', '#ff0000', '#00ff00', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#ffffff'
@@ -843,6 +911,7 @@ const gameConsole = (() => {
                 const state = states.get(id);
                 if (!state) return;
                 state.abort.abort();
+                state.stopPageDisplays?.();
                 for (const entry of state.followTailRegions?.values() || []) entry.observer?.disconnect();
                 state.followTailRegions?.clear();
                 state.resizeObserver?.disconnect();
@@ -860,6 +929,7 @@ const gameConsole = (() => {
             try {
                 const state = states.get(id);
                 if (!state) return;
+                syncPageDisplays(state);
                 attachFollowTail(state);
                 requestScale(state);
             } catch (error) { diagnostics.report('localgpt-game-console.refreshLayout', error); }

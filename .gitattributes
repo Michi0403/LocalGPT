@@ -12,3 +12,6 @@
 *.ico binary
 *.db binary
 *.zip binary
+# Preserve the imported Emscripten runtime bytes verified in NOTICE.txt.
+src/LocalGPT/wwwroot/taco-model/meowreal-llama.mjs binary
+src/LocalGPT/wwwroot/taco-model/meowreal-llama.wasm binary

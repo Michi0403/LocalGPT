@@ -114,7 +114,7 @@ public partial class ChatGameConsole
     /// <value>The close requested value exposed by <see cref="ChatGameConsole"/>.</value>
     [Parameter] public EventCallback CloseRequested { get; set; }
     /// <summary>Uses the shared terminal in operator mode on pages without a chat context.</summary>
-    [Parameter] public bool OperatorOnly { get; set; }
+    [Parameter] public bool Standalone { get; set; }
 
     private readonly Guid operatorSandboxSessionId = Guid.NewGuid();
     private bool operatorWorkbenchVisible;
@@ -251,6 +251,7 @@ public partial class ChatGameConsole
     private bool operatorReturnsToGame;
     /// <summary>Stores whether the LocalGPT meta/operator layer currently owns the shared ASCII surface.</summary>
     private bool operatorMode;
+    private bool pageDisplaysMode;
     /// <summary>Stores whether the shared ASCII surface is rendering the canonical chat transcript instead of a game frame.</summary>
     private bool conversationMode = true;
     /// <summary>Stores the complete plain-text rendering of the canonical /chat history as ordered blocks; unchanged blocks keep their string identity so only changed blocks are sent to the browser.</summary>
@@ -485,10 +486,10 @@ public partial class ChatGameConsole
         availableShells = Operator.GetAvailableShells();
         if (availableShells.Count > 0 && !availableShells.Any(item => item.Shell == operatorShell))
             operatorShell = availableShells[0].Shell;
-        if (OperatorOnly)
+        if (Standalone)
         {
             operatorMode = true;
-            return;
+            conversationMode = false;
         }
         Games.Changed += OnGameChanged;
         HumanCollaboration.Changed += OnHumanCollaborationChanged;
@@ -519,8 +520,6 @@ public partial class ChatGameConsole
     {
         try
         {
-        if (OperatorOnly)
-            return;
         if (snapshot is null || !MatchesCurrentGameContext(snapshot))
         {
             snapshot = await ResolveActiveGameAsync().ConfigureAwait(true);
@@ -584,7 +583,7 @@ public partial class ChatGameConsole
                 attached = true;
             }
 
-            var inputEnabled = CanSubmitHumanControl && !operatorMode && !conversationMode;
+            var inputEnabled = CanSubmitHumanControl && !operatorWorkbenchVisible && !pageDisplaysMode && !operatorMode && !conversationMode;
             if (lastJsInputEnabled != inputEnabled)
             {
                 await _gameConsoleModule!.InvokeVoidAsync("setEnabled", elementId, inputEnabled).ConfigureAwait(true) /* renderer-affine lifecycle continuation */;
@@ -611,7 +610,7 @@ public partial class ChatGameConsole
                 lastJsInputMapSignature = inputMapSignature;
             }
 
-            if (!operatorMode && !conversationMode && snapshot is not null)
+            if (!operatorWorkbenchVisible && !pageDisplaysMode && !operatorMode && !conversationMode && snapshot is not null)
             {
                 var authoredSceneSignature = snapshot.Scene is null || snapshot.SceneClock is null
                     ? string.Empty : $"{snapshot.Id:N}:{snapshot.SourceRevisionId:N}:{snapshot.SceneClock.Tick}";
@@ -640,11 +639,11 @@ public partial class ChatGameConsole
                 lastJsAuthoredSceneSignature = string.Empty;
             }
 
-            IReadOnlyList<string> activeSequenceFrames = !operatorMode && conversationMode
+            IReadOnlyList<string> activeSequenceFrames = operatorWorkbenchVisible || pageDisplaysMode || operatorMode
+                ? Array.Empty<string>()
+                : conversationMode
                 ? asciiSequenceFrames
-                : !operatorMode && !conversationMode && snapshot is not null
-                    ? snapshot.AnimationFrames
-                    : Array.Empty<string>();
+                : snapshot?.AnimationFrames ?? Array.Empty<string>();
             var sequenceTarget = conversationMode ? "conversation" : "game";
             var sequenceDelay = !conversationMode && snapshot is not null ? snapshot.AnimationDelayMilliseconds : 650;
             var sequenceSubtitle = !conversationMode && snapshot is not null ? snapshot.AnimationSubtitle : string.Empty;
@@ -673,7 +672,7 @@ public partial class ChatGameConsole
             // conversation growth is followed by the browser tail observer instead of a full layout refresh. Keep that behavior.
             var conversationSignature = string.Empty;
             var layoutSignature = AsciiText.BuildConsoleLayoutSignature(
-                operatorMode ? "operator" : conversationMode ? "conversation" : "game",
+                operatorWorkbenchVisible ? "workbench" : pageDisplaysMode ? "page" : operatorMode ? "operator" : conversationMode ? "conversation" : "game",
                 $"{fullscreenScaleMode}:{gameDisplayMode}",
                 lastJsFramePresentationSignature,
                 lastJsSequenceSignature,
@@ -684,7 +683,7 @@ public partial class ChatGameConsole
             if (firstRender || !string.Equals(lastJsLayoutSignature, layoutSignature, StringComparison.Ordinal))
             {
                 await _gameConsoleModule!.InvokeVoidAsync("refreshLayout", elementId).ConfigureAwait(true) /* renderer-affine lifecycle continuation */;
-                if (operatorMode || conversationMode)
+                if (!operatorWorkbenchVisible && !pageDisplaysMode && (operatorMode || conversationMode))
                     await _gameConsoleModule!.InvokeVoidAsync("followTail", elementId).ConfigureAwait(true) /* renderer-affine lifecycle continuation */;
                 lastJsLayoutSignature = layoutSignature;
             }
@@ -739,6 +738,7 @@ public partial class ChatGameConsole
     {
         try
         {
+        pageDisplaysMode = false;
         operatorMode = false;
         operatorReturnsToGame = false;
         conversationMode = true;
@@ -760,6 +760,7 @@ public partial class ChatGameConsole
     {
         try
         {
+        pageDisplaysMode = false;
         operatorMode = false;
         operatorReturnsToGame = false;
         conversationMode = false;
@@ -779,7 +780,8 @@ public partial class ChatGameConsole
     {
         try
         {
-            var enablingOperator = !operatorMode;
+            var enablingOperator = pageDisplaysMode || Standalone || !operatorMode;
+            pageDisplaysMode = false;
             if (enablingOperator)
                 operatorReturnsToGame = !conversationMode && snapshot is not null;
             operatorMode = enablingOperator;
@@ -846,9 +848,17 @@ public partial class ChatGameConsole
 
             if (result.ApplicationAction == LocalConsoleOperatorApplicationAction.OpenRuntimeWorkbench)
                 operatorWorkbenchVisible = true;
-            else if (OperatorOnly && result.ApplicationAction != LocalConsoleOperatorApplicationAction.None &&
-                     result.ApplicationAction != LocalConsoleOperatorApplicationAction.Fullscreen)
-                result.Message = "Open Chat to use Chat, Council, session, and game commands.";
+            else if (Standalone && result.ApplicationAction is
+                LocalConsoleOperatorApplicationAction.ChatPrompt or
+                LocalConsoleOperatorApplicationAction.CouncilPrompt or
+                LocalConsoleOperatorApplicationAction.CouncilStatus or
+                LocalConsoleOperatorApplicationAction.CouncilStop or
+                LocalConsoleOperatorApplicationAction.CouncilSkip or
+                LocalConsoleOperatorApplicationAction.SessionList or
+                LocalConsoleOperatorApplicationAction.SessionNew or
+                LocalConsoleOperatorApplicationAction.SessionOpen or
+                LocalConsoleOperatorApplicationAction.ModeChat)
+                result.Message = "Open Chat to use Chat, Council, and conversation session commands.";
             else if (result.ApplicationAction != LocalConsoleOperatorApplicationAction.None)
                 await DispatchApplicationOperatorActionAsync(result).ConfigureAwait(true);
 

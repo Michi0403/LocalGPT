@@ -970,9 +970,29 @@ dxbl-popup-root > dxbl-popup-cell > dxbl-modal .dxbl-modal-body :is(
     max-height: 100% !important;
 }
 
-/* This override follows the shared scrolling policy by design: only the ASCII
-   console popup owns its scrollback internally, so its modal body may not impose
-   the generic document/editor scroll container or its stable side gutters. */
+/* Let the ASCII surface use the popup body after the header is laid out. */
+dxbl-popup-root:not(:fullscreen) > dxbl-popup-cell > dxbl-modal dxbl-modal-dialog.dxbl-popup:has(.chat-game-console-standalone) > .dxbl-modal-content {
+    height: 100% !important;
+}
+
+dxbl-popup-root:not(:fullscreen) > dxbl-popup-cell > dxbl-modal dxbl-modal-dialog.dxbl-popup:has(.chat-game-console-standalone) .dxbl-modal-body {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    padding: clamp(.25rem, 1vw, 1rem);
+    scrollbar-gutter: auto;
+}
+
+/* Terminal controls set the minimum operator height. At extreme zoom or short
+   viewport heights, the console can scroll to those controls. */
+dxbl-popup-root:not(:fullscreen) dxbl-modal-dialog.dxbl-popup :is(.chat-game-popup-body, .chat-game-console-standalone):has(.ascii-operator-stage) .ascii-operator-stage {
+    min-height: min-content;
+}
+
+dxbl-popup-root:not(:fullscreen) dxbl-modal-dialog.dxbl-popup .chat-game-popup-body .chat-game-console-operator {
+    overflow: auto;
+}
+
+/* Chat's ASCII console owns its scrollback internally. */
 dxbl-popup-root:not(:fullscreen) > dxbl-popup-cell > dxbl-modal dxbl-modal-dialog.dxbl-popup:has(.chat-game-popup-body) .dxbl-modal-body {
     height: 100% !important;
     max-height: none !important;

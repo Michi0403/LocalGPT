@@ -95,6 +95,9 @@ public interface ILocalGptLocalizationService
     /// <param name="cancellationToken">Cancels the asynchronous file write.</param>
     /// <returns>A task that completes with the durable import result.</returns>
     Task<LocalizationCatalogImportResult> ImportCatalogAsync(string culture, string json, bool overwrite, CancellationToken cancellationToken = default);
+
+    /// <summary>Saves one translation to the user catalog if its previous value still matches.</summary>
+    Task<LocalizationCatalogImportResult> SaveCatalogStringAsync(string culture, string key, string expectedText, string text, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -112,6 +115,7 @@ public sealed class LocalGptLocalizationService(
 
     /// <summary>Caches effective merged catalogs by normalized culture name.</summary>
     private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim catalogWriteLock = new(1, 1);
 
     /// <summary>
     /// Gets the built in localization path used by this LocalGPT localization instance to locate the associated file-system resource.
@@ -482,6 +486,48 @@ public sealed class LocalGptLocalizationService(
     /// </summary>
     /// <inheritdoc />
     public async Task<LocalizationCatalogImportResult> ImportCatalogAsync(string culture, string json, bool overwrite, CancellationToken cancellationToken = default)
+    {
+        await catalogWriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await WriteCatalogAsync(culture, json, overwrite, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            catalogWriteLock.Release();
+        }
+    }
+
+    public async Task<LocalizationCatalogImportResult> SaveCatalogStringAsync(string culture, string key, string expectedText, string text, CancellationToken cancellationToken = default)
+    {
+        await catalogWriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var normalizedCulture = NormalizeRequiredCulture(culture);
+            if (!GetStrings(normalizedCulture).TryGetValue(key, out var currentText) || currentText != expectedText)
+                throw new InvalidOperationException("This translation changed since it was opened. Close and reopen the editor to see the latest value.");
+
+            var path = GetUserCatalogPath(normalizedCulture);
+            var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(path))
+            {
+                var existing = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+                var existingEntries = JsonSerializer.Deserialize<Dictionary<string, string>>(existing)
+                    ?? throw new InvalidDataException("The existing user catalog has no entries.");
+                foreach (var entry in existingEntries)
+                    overrides.Add(entry.Key, entry.Value);
+            }
+
+            overrides[key] = text;
+            return await WriteCatalogAsync(normalizedCulture, JsonSerializer.Serialize(overrides), true, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            catalogWriteLock.Release();
+        }
+    }
+
+    private async Task<LocalizationCatalogImportResult> WriteCatalogAsync(string culture, string json, bool overwrite, CancellationToken cancellationToken)
     {
     try
     {

@@ -89,12 +89,21 @@ public partial class Install
     [SupplyParameterFromQuery(Name = "pluginStarter")]
     private string? RuntimePluginStarter { get; set; }
     private string? appliedRuntimePluginStarter;
+    [SupplyParameterFromQuery(Name = "modelCatalog")]
+    private bool OpenModelCatalog { get; set; }
+    private bool appliedModelCatalog;
 
     /// <summary>Opens the requested runtime plugin starter when navigating from a workbench.</summary>
     protected override void OnParametersSet()
     {
         try
         {
+            if (OpenModelCatalog && !appliedModelCatalog)
+            {
+                ActiveInstallSection = "model-catalog";
+                InstallSectionUserSelected = true;
+            }
+            appliedModelCatalog = OpenModelCatalog;
             if (string.Equals(RuntimePluginStarter, appliedRuntimePluginStarter, StringComparison.Ordinal))
                 return;
             appliedRuntimePluginStarter = RuntimePluginStarter;
