@@ -1,17 +1,17 @@
 # Radeon RX 7900 XTX direct NUTS calibration
 
-Interim review through 04:44 UTC on December 17, 2026. The RX has completed **15 of 65 installed routes** without interruption. Each route covers the same 71 calibration tasks at five requested token settings. For uninterrupted calibration across all three hosts, **62,125 positions are final** and **60,719 are graded**.
+Interim review through 07:21 UTC on December 17, 2026. The RX has completed **16 of 65 installed routes** without interruption. Each route covers the same 71 calibration tasks at five requested token settings. For uninterrupted calibration across all three hosts, **62,480 positions are final** and **61,074 are graded**.
 
 | Host | Final positions |
 | --- | ---: |
 | Mac · Apple M1 Max · 32 GB unified memory | 35,145 |
 | Windows · GeForce RTX 3060 · 12 GB VRAM · 16 GB DDR5 RAM | 21,655 |
-| Windows · Radeon RX 7900 XTX · 24 GB VRAM · 64 GB RAM | 5,325 |
-| **Total** | **62,125** |
+| Windows · Radeon RX 7900 XTX · 24 GB VRAM · 64 GB RAM | 5,680 |
+| **Total** | **62,480** |
 
 The closed Mac and RTX run accounts for 56,800 positions, including 1,404 ungraded. The RX series adds 2 ungraded positions. The totals exclude the stock workbook, disposable probe, harder tasks, held-out tests and training. [Mac and RTX final validation](VALIDATION-20261216-MAC-RTX-FINAL.md)
 
-**Coverage including interrupted routes** reaches 5,679 final RX positions out of 23,075 planned. Across all three systems, 62,479 positions are final and 61,073 are graded. Both counts exclude 1 uncertain delivery. The [interrupted routes](#interrupted-routes) contribute 354 final positions to coverage only.
+**Coverage including interrupted routes** reaches 6,034 final RX positions out of 23,075 planned. Across all three systems, 62,834 positions are final and 61,428 are graded. Both counts exclude 1 uncertain delivery. The [interrupted routes](#interrupted-routes) contribute 354 final positions to coverage only.
 
 ## RX results by model
 
@@ -20,6 +20,7 @@ The **All five** column counts distinct tasks passed on the first attempt at eve
 | Model | First try / 355 | All five / 71 | Retry passes | Retry calls | Format failures | Wrong answers | Ungraded | Median / P95 (s) | Observed allocation |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | `qwen3:30b` | 330 | 66 | 0 | 0 | 6 | 19 | 0 | 4.108 / 13.708 | All VRAM, all five settings sampled |
+| `qwen3:32b` | 326 | 61 | 0 | 0 | 1 | 28 | 0 | 20.892 / 55.400 | All VRAM, sampled contexts 2048, 9728 · partial VRAM, sampled contexts 17408, 25088, 32768 |
 | `qwen3-coder:30b` | 310 | 62 | 0 | 0 | 0 | 45 | 0 | 0.171 / 0.576 | All VRAM, all five settings sampled |
 | `qwen3:4b` | 307 | 59 | 0 | 0 | 7 | 41 | 0 | 4.870 / 17.052 | All VRAM, all five settings sampled |
 | `qwen3:8b` | 285 | 57 | 0 | 0 | 5 | 65 | 0 | 5.215 / 10.986 | All VRAM, all five settings sampled |
@@ -34,7 +35,7 @@ The **All five** column counts distinct tasks passed on the first attempt at eve
 | `deepscaler:1.5b` | 48 | 8 | 0 | 3 | 155 | 150 | 2 | 2.426 / 14.285 | All VRAM, all five settings sampled |
 | `gemma3:1b` | 25 | 5 | 0 | 0 | 71 | 259 | 0 | 0.151 / 0.259 | All VRAM, all five settings sampled |
 | `codegemma:2b` | 2 | 0 | 0 | 0 | 345 | 8 | 0 | 2.381 / 4.424 | All VRAM, context capped at 8192 |
-| **Total** | **2,655** |  | **0** | **3** | **674** | **1,994** | **2** | | |
+| **Total** | **2,981** |  | **0** | **3** | **675** | **2,022** | **2** | | |
 
 ## Task results
 
@@ -220,6 +221,23 @@ The lists below group tasks by first-try success. A task in **Some settings** pa
 </details>
 
 <details>
+<summary>qwen3:32b · 61 of 71 tasks passed at all five settings</summary>
+
+**All five settings (61)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `configuration-steward 1`, `configuration-steward 2`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `embedded-firmware-wiring 1`, `embedded-firmware-wiring 2`, `game-director-runtime 1`, `game-director-runtime 2`, `game-engine-extension-development 2`, `game-project-development 1`, `game-project-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 1`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 1`, `general-project 2`, `initial-setup-assistant 2`, `java-hosted-development 1`, `java-hosted-development 2`, `kernel-creature-tournament 1`, `knowledge-assisted-coding-subagents 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `learning-round 2`, `minecraft-development 1`, `minecraft-development 2`, `neural-training 2`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 1`, `program-compiler-team 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `publisher-audio 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 1`, `publisher-panel 2`, `publisher-video 1`, `publisher-video 2`, `spreadsheet-team 1`, `spreadsheet-team 2`, `whisper-assistant 1`, `whisper-assistant 2`, `C# checked overflow`, `Layout reading order`, `Independent label`, `Publisher catalog before edits`.
+
+**Some settings (6)**
+
+`dynamic-web-research 2` (2/5), `game-engine-extension-development 1` (3/5), `green-dragon-runtime-story 1` (4/5), `green-dragon-runtime-story 2` (4/5), `kernel-creature-tournament 2` (4/5), `C# remainder` (4/5).
+
+**No first-try passes (4)**
+
+`initial-setup-assistant 1`, `neural-training 1`, `powershell-build-development 2`, `project-release-orchestration 2`.
+
+</details>
+
+<details>
 <summary>qwen3:4b · 59 of 71 tasks passed at all five settings</summary>
 
 **All five settings (59)**
@@ -342,7 +360,7 @@ Each string follows the five settings in order. The digits 0 through 4 use the t
 ## Method and coverage
 
 - The saved scenario matches the original 71-task file byte for byte. Its SHA-256 is `617640070647c09e8569eab2d1723697662e53533290f17d9aaa9c8f91c4cd19`. The requests use context/output token pairs 2048/128, 9728/352, 17408/576, 25088/800 and 32768/1024, temperature zero, zero reviewers and a 180-second call timeout. The application allows up to three subject sends per position. The grader accepts a JSON object with an optional single code fence, rejects duplicate keys and compares each expected property with exact JSON equality. Receipt latency includes the position's application-level attempts. [NUTS limits](VALIDATION-20261215-NUTS-LIMITS.md)
-- The uninterrupted calibration set contains 5,325 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. The table shows sampled runner memory placement. GPU utilization between samples is unknown.
+- The uninterrupted calibration set contains 5,680 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. The table shows sampled runner memory placement. GPU utilization between samples is unknown.
 - The effective historical thinking settings and model revision digests remain unverified. Local manifest digests were recorded. The direct scenario has no explicit per-profile thinking setting. The requested output tokens can differ from the native budget where Ollama reserves thinking tokens. [Chat routes](VALIDATION-20261215-CHAT-ROUTES.md)
 - The RX inventory contains 65 locally verified installed names, of which 59 occur in the historical roster and six are RX-only. A further 61 historical names were unavailable on the RX at inventory time. A shared tag establishes name overlap only. CPU offload, missing revisions and RX-only routes require their own qualifications in hardware comparisons.
 - The private ledger and receipts remain on the RX machine. Continue through the normal LocalGPT flow, one eligible model at a time, and reconcile before refreshing this aggregate. AMD ACORN/ZERG training and held-out evaluation remain pending and require separate evidence. [ACORN and ZERG checkpoint](ACORN-ZERG-CHECKPOINT.md)
