@@ -15,3 +15,23 @@
     margin: .55rem 0 0;
     overflow-wrap: anywhere;
 }
+
+.model-library, .model-transfer {
+    margin: .55rem 0;
+    border-radius: .8rem;
+    border: 1px solid var(--localgpt-border-color, var(--bs-border-color));
+    background: color-mix(in srgb, var(--bs-primary) 7%, transparent);
+    padding: .6rem .8rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.model-library summary { cursor: pointer; }
+.model-library strong, [data-taco-stored-badge] { color: var(--bs-success-text-emphasis, inherit); }
+.model-shelf { max-height: min(13rem, 30dvh); overflow: auto; margin-block-start: .45rem; }
+.model-shelf ::deep button { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; }
+.model-shelf ::deep button[aria-pressed=true] { color: var(--bs-white); background: var(--bs-primary); }
+.model-shelf > div + div { margin-block-start: .25rem; }
+.transfer-header { display: flex; gap: .75rem; justify-content: space-between; margin-block-end: .4rem; }
+.transfer-header span { font-weight: 700; white-space: nowrap; }
+.model-transfer small { display: block; margin-block-start: .3rem; }

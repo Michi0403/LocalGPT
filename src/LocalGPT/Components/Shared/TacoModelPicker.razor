@@ -9,7 +9,19 @@
 @inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersions
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 
-<div @ref="pickerRoot">
+<div @ref="pickerRoot" data-taco-picker>
+<details class="model-library" data-taco-library hidden>
+    <summary>@Label("SavedHere", "Saved in this browser") <strong data-taco-count></strong></summary>
+    <div class="model-shelf">
+        @foreach (var entry in Models)
+        {
+            <div data-taco-stored="@entry.FileName" data-size="@entry.Bytes" hidden @key="entry.FileName">
+                <DxButton Text="@entry.DownloadLabel" Click="@(() => selectedFile = entry.FileName)"
+                          aria-pressed="@(entry == Selected ? "true" : "false")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+            </div>
+        }
+    </div>
+</details>
 <DxFormLayout CssClass="peanut-model-form">
     <DxFormLayoutItem Caption="@Label("CatalogChoice", "Browser model")" ColSpanXs="12">
         <Template Context="modelContext">
@@ -23,6 +35,7 @@
             <div data-taco-catalog data-download="@Selected.DownloadUrl" data-file="@Selected.FileName"
                  data-bytes="@Selected.Bytes" data-sha256="@Selected.Sha256" data-mirror="@Selected.MirrorPath">
                 <p class="model-picker-details">
+                    <strong data-taco-stored-badge hidden>@Label("Stored", "✓ Saved here")</strong>
                     <span>@Selected.Use · @Selected.License</span>
                     <a href="@Selected.SourceUrl" target="_blank" rel="noopener noreferrer">@Label("CatalogFiles", "Upstream files") ↗</a>
                 </p>
@@ -44,6 +57,15 @@
                     <DxButton Text="@Label("CatalogRemove", "Remove selected download")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-remove-catalog="" />
                     <DxButton Text="@Label("Export", "Save GGUF to disk")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-export="" />
                 </div>
+                <div class="model-transfer" data-taco-transfer hidden>
+                    <div class="transfer-header">
+                        <strong data-taco-transfer-name></strong>
+                        <span data-taco-percent></span>
+                    </div>
+                    <DxProgressBar MinValue="0" MaxValue="100" Value="@percent" ShowLabel="false"
+                                   SetSuccessStatusOnComplete="true" aria-label="@Label("Transfer", "Model download")" />
+                    <small data-taco-transfer-size></small>
+                </div>
                 <small>@Label("Integrity", "Downloads are verified against the catalog SHA-256. LocalGPT mirrors are available for reviewed browser models.")</small>
             </div>
             @if (StorageOnly)
@@ -63,19 +85,22 @@
 
     private ElementReference pickerRoot;
     private IJSObjectReference? module;
+    private DotNetObjectReference<TacoModelPicker>? observer;
+    private int percent;
     private string selectedFile = Models[0].FileName;
     private BrowserHelperModel Selected => Models.FirstOrDefault(model => model.FileName == selectedFile) ?? Models[0];
     private string Label(string key, string fallback) => Localization.Get($"Companion.Model.{key}", fallback: fallback);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!StorageOnly || !firstRender)
+        if (!firstRender)
             return;
 
         try
         {
             module = await JS.InvokeAsync<IJSObjectReference>("import", FileVersions.AddFileVersionToPath("", "/taco-model/helper.mjs"));
-            await module.InvokeVoidAsync("attachStorageCatalog", pickerRoot);
+            observer = DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("attachPicker", pickerRoot, observer, StorageOnly);
         }
         catch (JSDisconnectedException)
         {
@@ -86,6 +111,14 @@
         }
     }
 
+    // Only the percentage crosses the circuit. Model files and the saved inventory stay in this browser.
+    [JSInvokable]
+    public Task UpdateDownloadProgress(int value)
+    {
+        percent = Math.Clamp(value, 0, 100);
+        return InvokeAsync(StateHasChanged);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (module is null)
@@ -93,11 +126,15 @@
 
         try
         {
-            await module.InvokeVoidAsync("detachStorageCatalog", pickerRoot);
+            await module.InvokeVoidAsync("detachPicker", pickerRoot);
             await module.DisposeAsync();
         }
         catch (JSDisconnectedException)
         {
+        }
+        finally
+        {
+            observer?.Dispose();
         }
     }
 }

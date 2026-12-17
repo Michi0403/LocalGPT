@@ -73,11 +73,18 @@
                 <DxFormLayoutGroup Caption="@Label("Model.ImportStorage", "Imported file storage")" ColSpanXs="12">
                     <DxFormLayoutItem ColSpanXs="12">
                         <Template Context="modelStorageContext">
+                            <div data-taco-imports hidden>
+                                <p data-taco-import-name role="status"></p>
+                                <div class="peanut-model-actions" data-taco-import-nav>
+                                    <DxButton Text="@Label("Model.Previous", "Previous model")" data-taco-previous="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                                    <DxButton Text="@Label("Model.Next", "Next model")" data-taco-next="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                                </div>
+                            </div>
                             <div class="peanut-model-actions">
                                 <DxButton Text="@Label("Model.Remember", "Keep a copy in this browser")"
                                           RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-remember="" aria-pressed="false" />
                                 <DxButton Text="@Label("Model.LoadSaved", "Load saved")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-reload="" />
-                                <DxButton Text="@Label("Model.Forget", "Remove saved copy")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-forget="" />
+                                <DxButton Text="@Label("Model.RemoveImport", "Remove selected copy")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-forget="" />
                             </div>
                         </Template>
                     </DxFormLayoutItem>

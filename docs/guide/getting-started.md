@@ -37,6 +37,16 @@ On the [Chat page](chat-controls.md), scratch a button or a setting label for a 
 
 The companion reads short explanations from the local database. No model download is needed. It looks up component names without reading your messages, selected text or form fields. In **SQLite Database** you can edit the title and message of a row in `CompanionExplanations` and reload the page. Keep the component and reaction keys intact. Startup fills missing defaults and preserves customized greetings.
 
+## Switch browser models
+
+Open **Install → Model catalogs** or Taco’s **Optional local AI helper**. Select a model, then choose a download source. The progress bar reaches 100% after the catalog size and hash pass verification and the browser has saved the file.
+
+Open **Saved in this browser** to switch between downloads. In Taco, select a small model and choose **Load selected model**. Loading replaces the running helper while keeping your other downloads. Select **Stop and unload** to release memory or **Remove selected download** to delete that file. Desktop entries are available for export.
+
+For your own GGUF, choose **Keep a copy in this browser** before loading the file. Use **Previous model** and **Next model** under **Imported file storage** to choose a copy, then **Load saved**. Two imports with the same filename can be distinguished by their size and short hash. An older copy appears as **Saved Taco model · legacy**.
+
+Reopen the same browser profile at the same protocol, hostname and port. A different port, another browser or a private window has separate storage. Clearing site data or running short of browser storage can remove copies. Keep your originals on disk.
+
 ## Personalize the sky and cards
 
 Open **Themes** and find **Starry sky** in **Fusion Route**. Choose **Pick color** or enter a six-digit hex value and select **Apply color**. **Use base color** follows the current base theme again. Change **Glass effect** to adjust landing cards and panels. Zero gives solid surfaces. System settings for reduced transparency and forced colors take priority.
