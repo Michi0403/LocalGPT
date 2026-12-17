@@ -8,7 +8,7 @@ namespace LocalGPT.Services;
 
 /// <summary>Windows-specific read-only GPU inventory fallback.</summary>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
-public sealed class WindowsHardwarePlatformProbeService(ILogger<WindowsHardwarePlatformProbeService> logger) : IHardwarePlatformProbeService
+public sealed partial class WindowsHardwarePlatformProbeService(ILogger<WindowsHardwarePlatformProbeService> logger) : IHardwarePlatformProbeService
 {
     /// <summary>
     /// Performs probe platform gpus as part of the windows hardware platform probe service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -16,6 +16,21 @@ public sealed class WindowsHardwarePlatformProbeService(ILogger<WindowsHardwareP
     /// <inheritdoc />
     public async Task<IReadOnlyList<OneWireHardwareDescriptor>> ProbePlatformGpusAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var adapters = ReadNativeGpus(cancellationToken);
+                if (adapters.Count > 0)
+                    return adapters;
+            }
+            catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or COMException)
+            {
+                logger.LogDebug(exception, "DXGI adapter discovery was unavailable.");
+            }
+        }
+
         try
         {
             const string script = "$i=0; Get-CimInstance Win32_VideoController | ForEach-Object { '{0}|{1}' -f $i,$_.Name; $i++ }";
@@ -81,6 +96,10 @@ public sealed class WindowsHardwarePlatformProbeService(ILogger<WindowsHardwareP
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (OperatingSystem.IsWindows() && ReadNativePhysicalMemory() is { } bytes)
+                return bytes;
+
             const string script = "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory";
             var lines = await RunProbeAsync("powershell", $"-NoProfile -NonInteractive -Command \"{script}\"", cancellationToken).ConfigureAwait(false);
             return lines.Select(line => long.TryParse(line.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0 ? (long?)value : null)
@@ -101,6 +120,21 @@ public sealed class WindowsHardwarePlatformProbeService(ILogger<WindowsHardwareP
     /// <inheritdoc />
     public async Task<string> ProbeCpuNameAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var cpu = ReadNativeCpuName();
+                if (cpu.Length > 0)
+                    return cpu;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                logger.LogDebug(exception, "Windows registry CPU discovery was unavailable.");
+            }
+        }
+
         try
         {
             const string script = "Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name";
