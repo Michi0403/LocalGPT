@@ -192,3 +192,20 @@
 .council-provider-model-list { margin-top: .55rem; max-width: 100%; min-width: 0; }
 ::deep .council-provider-model-list .dxbl-list-box { max-width: 100%; }
 .council-role-all-subjects { align-self: center; margin: 0; }
+.council-workflow-card {
+    min-width: 0;
+}
+
+.council-workflow-card ::deep .council-round-layout label {
+    display: grid;
+    gap: .3rem;
+    min-width: 0;
+    width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.council-workflow-card ::deep .council-round-layout label.localgpt-check-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: .45rem;
+}

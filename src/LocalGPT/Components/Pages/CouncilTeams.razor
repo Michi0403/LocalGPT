@@ -170,7 +170,7 @@
                         </label>
                     }
                 </fieldset>
-                <label>
+                <label data-companion="council-team-binding-model">
                     <span>Reachable provider model for team binding</span>
                     <DxComboBox Data="@PublisherOrganicLiveModelOptions"
                                 @bind-Value="_publisherSingleModelKey"
@@ -180,7 +180,7 @@
                 </label>
                 <DxButton Text="Refresh provider models" Click="RefreshProviderModelsAsync" Enabled="@(!_providerModelsRefreshing)" />
                 <span class="hint">@_providerModels.Count detected models · @PublisherOrganicLiveModelOptions.Count reachable</span>
-                <DxButton Text="Bind this live model to all AI roles" Click="BindPublisherOrganicSingleModel" Enabled="@(!string.IsNullOrWhiteSpace(_publisherSingleModelKey))" />
+                <DxButton data-companion="council-team-binding-apply" Text="Bind this live model to all AI roles" Click="BindPublisherOrganicSingleModel" Enabled="@(!string.IsNullOrWhiteSpace(_publisherSingleModelKey))" />
                 <DxButton Text="Remove unavailable saved role-model bindings" Click="RemoveUnavailablePublisherModels" />
                 <p class="hint">Offline or merely configured machines are not offered by this quick binder. Previously saved unavailable model bindings remain visible in individual role settings until replaced. Binding this model changes the unsaved editor; review and save with confirmation.</p>
             </details>
@@ -491,7 +491,7 @@
                             @foreach (var runtimeClass in RuntimeClassesFor(role))
                             {
                                 <article class="council-runtime-class-preview">
-                                    <header><strong>@runtimeClass.DisplayName</strong><small>@runtimeClass.Key</small></header>
+                                    <header data-companion="council-runtime-class" data-companion-symbol="@runtimeClass.Key" data-companion-kind="class"><strong>@runtimeClass.DisplayName</strong><small>@runtimeClass.Key</small></header>
                                     <p>@runtimeClass.Description</p>
                                     <div class="council-runtime-field-list">
                                         @foreach (var field in runtimeClass.Fields)
@@ -499,7 +499,7 @@
                                             <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext005">
-        <div class="council-runtime-field-card">
+        <div class="council-runtime-field-card" data-companion="council-runtime-property" data-companion-symbol="@($"{runtimeClass.Key}.{field.Name}")" data-companion-kind="property">
                                                 <header>
                                                     <strong>@field.DisplayName</strong>
                                                     <small>@field.Name</small>
@@ -564,61 +564,101 @@
                                 <DxButton CssClass="btn btn-outline-danger btn-sm" Click="() => RemoveWorkflowStep(stepIndex)">Remove</DxButton>
                             </div>
                         </header>
-                        <div class="council-workflow-fields">
-                            <label><span>Key</span><DxTextBox @bind-Text="step.Key" CssClass="localgpt-editor" /></label>
-                            <label><span>Display name</span><DxTextBox @bind-Text="step.DisplayName" CssClass="localgpt-editor" /></label>
-                            <label><span>Phase</span><DxTextBox @bind-Text="step.Phase" CssClass="localgpt-editor" /></label>
-                            <label><span>Role for this round</span><DxTextBox @bind-Text="step.Role" CssClass="localgpt-editor" /></label>
-                            <label>
-                                <span>Execution</span>
-                                <DxComboBox Data="@ExecutionModes"
-                                            @bind-Value="step.ExecutionMode"
-                                            ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
-                                            TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
-                                            CssClass="localgpt-dx-combo" />
-                            </label>
-                            <label>
-                                <span>Exact provider model</span>
-                                <DxComboBox Data="@WorkflowAssignedModelOptions(step)"
-                                            @bind-Value="step.AssignedModelName"
-                                            ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
-                                            TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
-                                            CssClass="localgpt-dx-combo"
-                                            Enabled="@(step.ExecutionMode == "AssignedModelSingle")" />
-                            </label>
-                            <label><span>Logical Council round (0 = automatic)</span><DxSpinEdit @bind-Value="step.LogicalRoundNumber" CssClass="localgpt-editor" MinValue="0" MaxValue="1000" /></label>
-                            <label>
-                                <span>Prior transcript visibility</span>
-                                <DxComboBox Data="@TranscriptVisibilityModes"
-                                            @bind-Value="step.TranscriptVisibility"
-                                            ValueFieldName="@nameof(LocalGptSelectionOption<CouncilTranscriptVisibilityMode>.Value)"
-                                            TextFieldName="@nameof(LocalGptSelectionOption<CouncilTranscriptVisibilityMode>.Label)"
-                                            CssClass="localgpt-dx-combo"
-                                            Enabled="@step.IncludePriorTranscript" />
-                            </label>
-                            <label><span>Repeat count inside this step</span><DxSpinEdit @bind-Value="step.RepeatCount" CssClass="localgpt-editor" MinValue="1" MaxValue="100" /></label>
-                            <label><span>Sort order</span><DxSpinEdit @bind-Value="step.SortOrder" CssClass="localgpt-editor" /></label>
-                            <label>
-                                <span>Loop group (optional)</span>
-                                <DxTextBox @bind-Text="step.LoopGroup" CssClass="localgpt-editor" NullText="Same key on consecutive steps" />
-                            </label>
-                            <label>
-                                <span>Maximum loop iterations</span>
-                                <DxSpinEdit @bind-Value="step.MaximumLoopIterations" CssClass="localgpt-editor" MinValue="1" MaxValue="100" Enabled="@(!(string.IsNullOrWhiteSpace(step.LoopGroup)))" />
-                            </label>
-                            <label class="wide">
-                                <span>Loop completion marker (optional)</span>
-                                <DxTextBox @bind-Text="step.LoopCompletionMarker" CssClass="localgpt-editor" NullText="Example: [[GAME_COMPLETE]]" Enabled="@(!(string.IsNullOrWhiteSpace(step.LoopGroup)))" />
-                            </label>
-                            @if (step.ProducesAsciiFrame)
-                            {
-                                <label><span>ASCII frame width</span><DxSpinEdit @bind-Value="step.AsciiFrameWidth" CssClass="localgpt-editor" MinValue="20" MaxValue="240" /></label>
-                                <label><span>ASCII frame height</span><DxSpinEdit @bind-Value="step.AsciiFrameHeight" CssClass="localgpt-editor" MinValue="8" MaxValue="120" /></label>
-                                <label><span>World step scale</span><DxSpinEdit @bind-Value="step.WorldStepScale" CssClass="localgpt-editor" MinValue="1" MaxValue="1000" /></label>
-                                <div class="wide alert alert-info mb-0">Exactly one AI must own the complete frame. Use LeaderSingle, RoundRobinSingle or AssignedModelSingle and emit <code>[[ASCII_FRAME]]...[[/ASCII_FRAME]]</code>.</div>
-                            }
-                            <label class="wide"><span>Round prompt</span><DxMemo @bind-Text="step.PromptTemplate" CssClass="localgpt-editor council-script" Rows="7" /></label>
-                        </div>
+                        <DxFormLayout CssClass="council-round-layout">
+                            <DxFormLayoutGroup Caption="Round setup">
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="DisplayName"><span>Display name</span><DxTextBox @bind-Text="step.DisplayName" CssClass="localgpt-editor" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="Key"><span>Key</span><DxTextBox @bind-Text="step.Key" CssClass="localgpt-editor" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="Phase"><span>Phase</span><DxTextBox @bind-Text="step.Phase" CssClass="localgpt-editor" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="Role"><span>Role for this round</span><DxTextBox @bind-Text="step.Role" CssClass="localgpt-editor" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="ExecutionMode">
+                                            <span>Execution</span>
+                                            <DxComboBox Data="@ExecutionModes"
+                                                        @bind-Value="step.ExecutionMode"
+                                                        ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
+                                                        TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
+                                                        CssClass="localgpt-dx-combo" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="AssignedModelName">
+                                            <span>Exact provider model</span>
+                                            <DxComboBox Data="@WorkflowAssignedModelOptions(step)"
+                                                        @bind-Value="step.AssignedModelName"
+                                                        ValueFieldName="@nameof(LocalGptSelectionOption<string>.Value)"
+                                                        TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
+                                                        CssClass="localgpt-dx-combo"
+                                                        Enabled="@(step.ExecutionMode == "AssignedModelSingle")" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="LogicalRoundNumber"><span>Logical Council round (0 = automatic)</span><DxSpinEdit @bind-Value="step.LogicalRoundNumber" CssClass="localgpt-editor" MinValue="0" MaxValue="1000" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="SortOrder"><span>Sort order</span><DxSpinEdit @bind-Value="step.SortOrder" CssClass="localgpt-editor" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                            </DxFormLayoutGroup>
+                            <DxFormLayoutGroup Caption="Repetition and loops">
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="RepeatCount"><span>Repeat count inside this step</span><DxSpinEdit @bind-Value="step.RepeatCount" CssClass="localgpt-editor" MinValue="1" MaxValue="100" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="LoopGroup">
+                                            <span>Loop group (optional)</span>
+                                            <DxTextBox @bind-Text="step.LoopGroup" CssClass="localgpt-editor" NullText="Same key on consecutive steps" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="MaximumLoopIterations">
+                                            <span>Maximum loop iterations</span>
+                                            <DxSpinEdit @bind-Value="step.MaximumLoopIterations" CssClass="localgpt-editor" MinValue="1" MaxValue="100" Enabled="@(!(string.IsNullOrWhiteSpace(step.LoopGroup)))" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="LoopCompletionMarker" class="wide">
+                                            <span>Loop completion marker (optional)</span>
+                                            <DxTextBox @bind-Text="step.LoopCompletionMarker" CssClass="localgpt-editor" NullText="Example: [[GAME_COMPLETE]]" Enabled="@(!(string.IsNullOrWhiteSpace(step.LoopGroup)))" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                            </DxFormLayoutGroup>
+                            <DxFormLayoutItem ColSpanXs="12">
+                                <Template Context="roundField">
+                                    <label data-companion-symbol="PromptTemplate" class="wide"><span>Round prompt</span><DxMemo @bind-Text="step.PromptTemplate" CssClass="localgpt-editor council-script" Rows="7" /></label>
+                                </Template>
+                            </DxFormLayoutItem>
+                        </DxFormLayout>
                         <details class="council-advanced-section" open="@(step.EnableRolePeerReview || step.SummarizeRoleResults)">
                             <summary>Role-member coordination @(step.EnableRolePeerReview || step.SummarizeRoleResults ? "· enabled" : "· disabled")</summary>
                             <p class="hint">Optional and off by default. Primary role members still execute exactly as configured above. Peer review adds a small role-local usefulness/vote pass without DX side effects. Role synthesis can then ask one assigned role member to merge the primary answers into one authoritative result for this role before the next workflow step.</p>
@@ -661,54 +701,175 @@
                                 </label>
                             }
                         </details>
-                        <div class="council-step-options">
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.IsEnabled" CssClass="localgpt-check" /><span>Enabled</span></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.IncludePriorTranscript" CssClass="localgpt-check" /><span>Include prior transcript according to visibility policy</span></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.ProducesFinalAnswer" CssClass="localgpt-check" /><span>Can become final answer</span></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RequiresHumanCheckpoint" CssClass="localgpt-check" /><span>Respect human gate before round</span></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RequiresCompleteUploadWorkspaceCuration" CssClass="localgpt-check" /><span>Require complete upload-workspace curation before round</span></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RequiresVerifiedWorkspaceFileRead" CssClass="localgpt-check" /><span>Require evidence that this AI actually read an uploaded file (not just a hash inventory)</span></label>
-                            <label><span>Minimum distinct fully read workspace files (0 = one)</span><DxSpinEdit @bind-Value="step.RequiredCompletedWorkspaceFiles" CssClass="localgpt-editor" MinValue="0" MaxValue="100000" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RequireEachWorkspaceArchiveRead" CssClass="localgpt-check" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /><span>Require at least one complete read from each extracted archive root</span></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.ContinueWorkspaceReviewOnlyOnProgress" CssClass="localgpt-check" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /><span>Continue source review while new source pages or complete files are read; stop if a retry makes no progress</span></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RetryMissingWorkspaceFileReadOnce" CssClass="localgpt-check" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /><span>Legacy single source-read retry (used only when the advanced attempt count is zero)</span></label>
-                            <label><span>Verified workspace-read recovery attempts</span><DxSpinEdit @bind-Value="step.MissingWorkspaceFileReadRecoveryAttempts" CssClass="localgpt-editor" MinValue="0" MaxValue="100" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.IncludeWorkspaceSourceExcerptsOnRecovery" CssClass="localgpt-check" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /><span>Supply bounded source excerpts for corrective retry (not a verified model read)</span></label>
-                            <label class="wide"><span>Workspace-read retry instruction</span><DxMemo @bind-Text="step.WorkspaceFileReadRecoveryPromptTemplate" CssClass="localgpt-editor council-script" Rows="3" /></label>
-                            <label class="wide"><span>Source excerpt filename priorities (one term per line, optional)</span>
-                                <DxMemo Text="@CouncilText.FormatMultilineNameList(step.WorkspaceSourcePriorityTerms)"
-                                        TextChanged="@((string value) => SetWorkspaceSourcePriorityTerms(step, value))"
-                                        CssClass="localgpt-editor" Rows="3" />
-                            </label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.IncludeLocalResearchEvidence" CssClass="localgpt-check" /><span>Preload local Knowledge/regex inventory for this step</span></label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.WaitForDeferredApprovalsBeforeNextStep" CssClass="localgpt-check" /><span>Wait for approval-gated DXFunctions before next round</span></label>
-                            <label>
-                                <span>Automatic/native function policy</span>
-                                <DxComboBox Data="@AutomaticFunctionPolicyModes"
-                                            Value="@step.AutomaticFunctionPolicyMode"
-                                            ValueFieldName="@nameof(LocalGptSelectionOption<CouncilAutomaticFunctionPolicyMode>.Value)"
-                                            TextFieldName="@nameof(LocalGptSelectionOption<CouncilAutomaticFunctionPolicyMode>.Label)"
-                                            ValueChanged="@((CouncilAutomaticFunctionPolicyMode value) => SetAutomaticFunctionPolicy(step, new ChangeEventArgs { Value = value.ToString() }))"
-                                            CssClass="localgpt-dx-combo" />
-                            </label>
-                            <label>
-                                <span>Function-result processing</span>
-                                <DxComboBox Data="@ToolResultContinuationModes"
-                                            @bind-Value="step.ToolResultContinuationMode"
-                                            ValueFieldName="@nameof(LocalGptSelectionOption<CouncilToolResultContinuationMode>.Value)"
-                                            TextFieldName="@nameof(LocalGptSelectionOption<CouncilToolResultContinuationMode>.Label)"
-                                            CssClass="localgpt-dx-combo" />
-                            </label>
-                            <label>
-                                <span>Function-result continuation rounds</span>
-                                <DxSpinEdit @bind-Value="step.ToolResultContinuationRounds"
-                                            CssClass="localgpt-editor"
-                                            MinValue="1"
-                                            MaxValue="6"
-                                            Enabled="@(step.ToolResultContinuationMode != CouncilToolResultContinuationMode.Disabled)" />
-                            </label>
-                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.ProducesAsciiFrame" CssClass="localgpt-check" /><span>Produces one AI-owned ASCII frame</span></label>
-                        </div>
+                        <DxFormLayout CssClass="council-round-layout">
+                            <DxFormLayoutGroup Caption="Participation and output">
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="IsEnabled" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.IsEnabled" CssClass="localgpt-check" /><span>Enabled</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="ProducesFinalAnswer" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.ProducesFinalAnswer" CssClass="localgpt-check" /><span>Can become final answer</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="IncludePriorTranscript" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.IncludePriorTranscript" CssClass="localgpt-check" /><span>Include prior transcript according to visibility policy</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="TranscriptVisibility">
+                                            <span>Prior transcript visibility</span>
+                                            <DxComboBox Data="@TranscriptVisibilityModes"
+                                                        @bind-Value="step.TranscriptVisibility"
+                                                        ValueFieldName="@nameof(LocalGptSelectionOption<CouncilTranscriptVisibilityMode>.Value)"
+                                                        TextFieldName="@nameof(LocalGptSelectionOption<CouncilTranscriptVisibilityMode>.Label)"
+                                                        CssClass="localgpt-dx-combo"
+                                                        Enabled="@step.IncludePriorTranscript" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="RequiresHumanCheckpoint" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RequiresHumanCheckpoint" CssClass="localgpt-check" /><span>Respect human gate before round</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                            </DxFormLayoutGroup>
+                            <DxFormLayoutGroup Caption="Workspace evidence">
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="RequiresCompleteUploadWorkspaceCuration" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RequiresCompleteUploadWorkspaceCuration" CssClass="localgpt-check" /><span>Require complete upload-workspace curation before round</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="RequiresVerifiedWorkspaceFileRead" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RequiresVerifiedWorkspaceFileRead" CssClass="localgpt-check" /><span>Require evidence that this AI actually read an uploaded file (not just a hash inventory)</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="RequiredCompletedWorkspaceFiles"><span>Minimum distinct fully read workspace files (0 = one)</span><DxSpinEdit @bind-Value="step.RequiredCompletedWorkspaceFiles" CssClass="localgpt-editor" MinValue="0" MaxValue="100000" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="RequireEachWorkspaceArchiveRead" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RequireEachWorkspaceArchiveRead" CssClass="localgpt-check" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /><span>Require at least one complete read from each extracted archive root</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="ContinueWorkspaceReviewOnlyOnProgress" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.ContinueWorkspaceReviewOnlyOnProgress" CssClass="localgpt-check" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /><span>Continue source review while new source pages or complete files are read; stop if a retry makes no progress</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                            </DxFormLayoutGroup>
+                            <DxFormLayoutGroup Caption="Workspace recovery">
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="MissingWorkspaceFileReadRecoveryAttempts"><span>Verified workspace-read recovery attempts</span><DxSpinEdit @bind-Value="step.MissingWorkspaceFileReadRecoveryAttempts" CssClass="localgpt-editor" MinValue="0" MaxValue="100" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="RetryMissingWorkspaceFileReadOnce" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.RetryMissingWorkspaceFileReadOnce" CssClass="localgpt-check" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /><span>Legacy single source-read retry (used only when the advanced attempt count is zero)</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="IncludeWorkspaceSourceExcerptsOnRecovery" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.IncludeWorkspaceSourceExcerptsOnRecovery" CssClass="localgpt-check" Enabled="@step.RequiresVerifiedWorkspaceFileRead" /><span>Supply bounded source excerpts for corrective retry (not a verified model read)</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="WorkspaceFileReadRecoveryPromptTemplate" class="wide"><span>Workspace-read retry instruction</span><DxMemo @bind-Text="step.WorkspaceFileReadRecoveryPromptTemplate" CssClass="localgpt-editor council-script" Rows="3" /></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="WorkspaceSourcePriorityTerms" class="wide"><span>Source excerpt filename priorities (one term per line, optional)</span>
+                                            <DxMemo Text="@CouncilText.FormatMultilineNameList(step.WorkspaceSourcePriorityTerms)"
+                                                    TextChanged="@((string value) => SetWorkspaceSourcePriorityTerms(step, value))"
+                                                    CssClass="localgpt-editor" Rows="3" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                            </DxFormLayoutGroup>
+                            <DxFormLayoutGroup Caption="Tools and approvals">
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="IncludeLocalResearchEvidence" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.IncludeLocalResearchEvidence" CssClass="localgpt-check" /><span>Preload local Knowledge/regex inventory for this step</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="WaitForDeferredApprovalsBeforeNextStep" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.WaitForDeferredApprovalsBeforeNextStep" CssClass="localgpt-check" /><span>Wait for approval-gated DXFunctions before next round</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="AutomaticFunctionPolicyMode">
+                                            <span>Automatic/native function policy</span>
+                                            <DxComboBox Data="@AutomaticFunctionPolicyModes"
+                                                        Value="@step.AutomaticFunctionPolicyMode"
+                                                        ValueFieldName="@nameof(LocalGptSelectionOption<CouncilAutomaticFunctionPolicyMode>.Value)"
+                                                        TextFieldName="@nameof(LocalGptSelectionOption<CouncilAutomaticFunctionPolicyMode>.Label)"
+                                                        ValueChanged="@((CouncilAutomaticFunctionPolicyMode value) => SetAutomaticFunctionPolicy(step, new ChangeEventArgs { Value = value.ToString() }))"
+                                                        CssClass="localgpt-dx-combo" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="ToolResultContinuationMode">
+                                            <span>Function-result processing</span>
+                                            <DxComboBox Data="@ToolResultContinuationModes"
+                                                        @bind-Value="step.ToolResultContinuationMode"
+                                                        ValueFieldName="@nameof(LocalGptSelectionOption<CouncilToolResultContinuationMode>.Value)"
+                                                        TextFieldName="@nameof(LocalGptSelectionOption<CouncilToolResultContinuationMode>.Label)"
+                                                        CssClass="localgpt-dx-combo" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="6">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="ToolResultContinuationRounds">
+                                            <span>Function-result continuation rounds</span>
+                                            <DxSpinEdit @bind-Value="step.ToolResultContinuationRounds"
+                                                        CssClass="localgpt-editor"
+                                                        MinValue="1"
+                                                        MaxValue="6"
+                                                        Enabled="@(step.ToolResultContinuationMode != CouncilToolResultContinuationMode.Disabled)" />
+                                        </label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                            </DxFormLayoutGroup>
+                            <DxFormLayoutGroup Caption="ASCII output">
+                                <DxFormLayoutItem ColSpanXs="12">
+                                    <Template Context="roundField">
+                                        <label data-companion-symbol="ProducesAsciiFrame" class="localgpt-check-row"><DxCheckBox @bind-Checked="step.ProducesAsciiFrame" CssClass="localgpt-check" /><span>Produces one AI-owned ASCII frame</span></label>
+                                    </Template>
+                                </DxFormLayoutItem>
+                                @if (step.ProducesAsciiFrame)
+                                {
+                                    <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                        <Template Context="roundField">
+                                            <label data-companion-symbol="AsciiFrameWidth"><span>ASCII frame width</span><DxSpinEdit @bind-Value="step.AsciiFrameWidth" CssClass="localgpt-editor" MinValue="20" MaxValue="240" /></label>
+                                        </Template>
+                                    </DxFormLayoutItem>
+                                    <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                        <Template Context="roundField">
+                                            <label data-companion-symbol="AsciiFrameHeight"><span>ASCII frame height</span><DxSpinEdit @bind-Value="step.AsciiFrameHeight" CssClass="localgpt-editor" MinValue="8" MaxValue="120" /></label>
+                                        </Template>
+                                    </DxFormLayoutItem>
+                                    <DxFormLayoutItem ColSpanXs="12" ColSpanMd="6" ColSpanXl="4">
+                                        <Template Context="roundField">
+                                            <label data-companion-symbol="WorldStepScale"><span>World step scale</span><DxSpinEdit @bind-Value="step.WorldStepScale" CssClass="localgpt-editor" MinValue="1" MaxValue="1000" /></label>
+                                        </Template>
+                                    </DxFormLayoutItem>
+                                }
+                            </DxFormLayoutGroup>
+                        </DxFormLayout>
                         <p class="hint">Function results are intermediate evidence. Bounded continuation sends text-gateway results back to the same assigned model so it can analyze web, compiler, formula, file, or other function evidence instead of presenting the raw payload as the task result.</p>
                         <p class="hint">Normal workflows can discover, preview and invoke any policy-approved function. Lists prioritize native callable tools but do not restrict the catalog; choose a strict mode only for an intentional isolation boundary. Strict selection applies only to the current workflow step and never changes any function or skill permission. No team category or runtime class automatically enables strict mode. Function-specific permission and human approval requirements always apply.</p>
                         @if (step.AutomaticFunctionPolicyMode is CouncilAutomaticFunctionPolicyMode.TeamAllowList or CouncilAutomaticFunctionPolicyMode.StrictTeamAllowList)
