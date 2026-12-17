@@ -71,7 +71,19 @@ Replace the example port with your disposable profile's loopback port.
 fixture=SmolLM2-135M-Instruct-Q4_K_M.gguf
 curl -fL --proto '=https' --proto-redir '=https' -o "$out/$fixture" \
   "https://huggingface.co/lmstudio-community/SmolLM2-135M-Instruct-GGUF/resolve/04f7f8a05a8e4bc208e88d11e8c9122be36c2f9b/$fixture"
-npm install --prefix "$out/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.66.0
+npm install --prefix "$out/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
 NODE_PATH="$out/tools/node_modules" node build/taco-wasm/smoke.cjs \
   http://127.0.0.1:5028 "$out/$fixture"
 ```
+
+For just the browser runtime, replace the loopback URL with `--assets`. The
+Linux workflow uses that mode to serve the three shipped worker and engine
+files on an ephemeral loopback port. It tests a real generation, reload and
+removal, and simulates a corrupt mirror to check the previously saved file
+survives. Use the full application mode to verify the Install controls too.
+
+Remove the temporary checkout, build output, fixture and test tools after
+verification. Keep any necessary diagnostics outside the source tree. Before
+switching branches, check for active builds and remove completed disposable
+profiles and documentation payload caches. Keep installed models, assessment
+checkpoints, tracked documentation and signed release files intact.
