@@ -68,7 +68,7 @@ internal static class NativeDatabaseContext
         return review;
     }
 
-    internal static async Task VerifyReopenAsync(Guid id, string digest, bool revoked)
+    internal static async Task VerifyReopenAsync(Guid id, string digest, string phase)
     {
         var review = await ReadReviewAsync(id, digest, Stock);
         var (_, knowledge) = Services(new TestFactory(DatabasePath(id), readOnly: true));
@@ -76,14 +76,24 @@ internal static class NativeDatabaseContext
         Check(current.Receipt.OllamaResponses.Count == 0, "reopening a review cannot dispatch a request");
         Check(current.Receipt.Decisions is [var decision] && decision.KnowledgeId == review.Decision.KnowledgeId &&
             decision.TopicId == review.Decision.TopicId, "restart selected a different knowledge link");
-        if (revoked) Excluded(current, "No valid Council consent");
+        if (phase == "revoked") Excluded(current, "No valid Council consent");
         else Check(Matches(current, review.Decision), "reviewed grant did not survive restart");
+
+        // Only the first process may pass the reviewed synthetic excerpt to the native exercise.
+        NutsScenarioAttachment? initial = null;
+        if (phase == "interrupt")
+        {
+            using var excerpt = JsonDocument.Parse(Prepared(current)[review.Decision.KnowledgeId].Split('\n', 2)[1]);
+            initial = new("references/stock.txt", review.Decision.ContentSha256!, excerpt.RootElement.GetProperty("Content").GetString());
+        }
+        await NativeAssessmentRecovery.VerifyReviewedCaseAsync(id, DatabasePath(id) + ".native", initial);
     }
 
     internal static async Task RunAsync(Func<CouncilContextDelivery, bool, Task> checkStockQuestion)
     {
         var id = Guid.NewGuid();
         var path = DatabasePath(id);
+        var native = Directory.CreateDirectory(path + ".native");
         try
         {
             var factory = new TestFactory(path);
@@ -171,7 +181,8 @@ internal static class NativeDatabaseContext
             var baseline = await PrepareArm(secondGrant, false) ?? throw new InvalidOperationException("Missing reviewed baseline.");
             await checkStockQuestion(baseline, false);
 
-            // Interruption between arms. Another authorized reference changes the experiment.
+            // A separate native exercise stops after the simulated Council receives its input.
+            await NativeAssessmentRecovery.RunChildAsync("--reopen-learnbase-fixture", id.ToString("N"), digest, "interrupt");
             await NativeAssessmentRecovery.RunChildAsync("--reopen-learnbase-fixture", id.ToString("N"), digest, "approved");
             foreach (var changed in new[] { Stock with { Route = Stock.Route with { ModelRevision = "loopback-r2" } },
                          Stock with { Attempts = 2 }, Stock with { ContextTokens = 1024 }, Stock with { Role = "Writer" },
@@ -198,6 +209,7 @@ internal static class NativeDatabaseContext
                 "redacted consent and delivery evidence survive serialization");
             await projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true, AllowCouncilContext = false });
             await NativeAssessmentRecovery.RunChildAsync("--reopen-learnbase-fixture", id.ToString("N"), digest, "revoked");
+            Console.WriteLine("Passed interrupted native LearnBase dispatch with zero repeat calls before and after revocation.");
             Check(await PrepareArm(resumed, false) == null && await PrepareArm(resumed, true) == null,
                 "revocation blocks both arms even with the saved review");
             // The independent revocation control sends only the question.
@@ -210,6 +222,7 @@ internal static class NativeDatabaseContext
         {
             File.Delete(path + ".review");
             File.Delete(path);
+            native.Delete(recursive: true);
         }
     }
 

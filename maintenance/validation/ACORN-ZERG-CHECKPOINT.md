@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Interrupting a native Council case with an approved LearnBase passage
+
+The [SQLite fixture](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) and [native recovery fixture](../../tests/NativeCouncilContext/NativeAssessmentRecovery.cs) now exercise one interrupted case together. A disposable process reopened the approved stock passage and supplied it as the sole attachment to a separate native assessment. The simulated Council checked the passage, question, role, model revision, context budget and dispatch marker. The process then exited before an evaluation could be saved.
+
+Two fresh processes resumed the same assessment on the M1 Max. The first found the grant still valid. The second found it revoked and prepared no passage. Neither sent another request. The dispatch marker stayed unchanged and the export retained one unmeasured case. The separate nine loopback requests and all 70 context checks passed. No live model or training job ran.
+
+This tests recovery after delivery. Next check a different boundary where approval changes before the first dispatch. Keep this synthetic exercise separate from model scores and the historical assessment.
+
 ## December 17 · Partial restores and stale Council status
 
 The [native recovery fixture](../../tests/NativeCouncilContext/NativeAssessmentRecovery.cs) reproduced an extra simulated send when a restored evaluation still said `Planned` and its dispatch marker was missing. A second check lost the live spooler record between two resumes. The first fix stopped the immediate repeat but the second resume sent the case again.
