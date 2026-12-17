@@ -11,6 +11,9 @@ namespace LocalGPT.Services.Persistence;
 /// </summary>
 public sealed partial class DatabaseInitializationService
 {
+    /// <summary>Exact retired default, retained only to distinguish an untouched installation from a customized planning policy.</summary>
+    internal const string LegacyFileWorkPlanPacket = "RequiredDotNetTargets and ExcludeDevExpress are extracted from the original Goal, not from prior model proposals. A single required target must be used exactly; do not offer a fallback. For a new project include its actual project file and all required source files, with file paths as keys and work descriptions as values. For example, the JSON shape of draftManifest is {\"src/App.csproj\":\"Author the project file using the requested framework\",\"src/Program.cs\":\"Author the entry point\"}; draftDependencies is {\"src/Program.cs\":[\"src/App.csproj\"]}. This is a shape example only, not a required project name or language. Output entries describe deliverables, not one output object per source file; only registered output kinds are valid. PreviousValidationError is a diagnostic, not an instruction to adopt the invalid framework or paths. If PreviousCandidate is empty, produce an independent plan from Goal rather than copying a status object, previous reviewer conclusion or invalid manifest. Existing project and attachment identities are evidence handles, not permission or proof that they are relevant. Return a single JSON object with no additional status, poll, prose or JSON object.";
+
     /// <summary>
     /// Performs seed regex as part of the database initialization service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
@@ -155,6 +158,15 @@ public sealed partial class DatabaseInitializationService
                         "Repaired legacy runtime-policy collection {RuntimePolicyCollectionName} with its canonical JSON seed value.",
                         item.Name);
                     continue;
+                }
+
+                if (item.Name.Equals("CouncilFileWorkPlanPacketInstruction", StringComparison.OrdinalIgnoreCase)
+                    && row.DataType == item.DataType
+                    && string.Equals(row.ValueString, LegacyFileWorkPlanPacket, StringComparison.Ordinal)
+                    && row.ValueString != item.Value)
+                {
+                    row.ValueString = item.Value;
+                    row.LastUpdated = DateTime.UtcNow;
                 }
 
                 // Do not infer that an existing Council token budget equals a retired

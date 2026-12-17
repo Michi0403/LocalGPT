@@ -87,6 +87,8 @@ internal sealed class WorkspaceChecks
             db.SystemVariables.AddRange(seed.SystemVariables.Select(v => new SystemVariable { Name = v.Name, ValueString = v.Value, DataType = v.DataType }));
             db.RegexPatterns.AddRange(seed.RegexPatterns.Select(v => new RegexPattern { Name = v.Name, Pattern = v.Pattern, Flags = v.Flags }));
             await db.SaveChangesAsync();
+            if (!portableScenario)
+                await VerifyPlanSeedAsync(db, services.GetRequiredService<ILocalGptRuntimePolicySeedDataService>());
         }
         var policy = services.GetRequiredService<ILocalGptRuntimePolicyDataService>();
         policy.Reload();
@@ -178,15 +180,48 @@ internal sealed class WorkspaceChecks
             if (!condition) throw new InvalidOperationException(message);
         }
     }
+
+    private static async Task VerifyPlanSeedAsync(LocalGptMemoryDbContext db, ILocalGptRuntimePolicySeedDataService seeds)
+    {
+        const string key = "CouncilFileWorkPlanPacketInstruction";
+        const string legacy = DatabaseInitializationService.LegacyFileWorkPlanPacket;
+        var current = seeds.GetSeed().SystemVariables.Single(v => v.Name == key);
+        if (current.Value.Contains(".cs", StringComparison.OrdinalIgnoreCase) ||
+            !new[] { "RequiredDotNetTargets", "ExcludeDevExpress", "one standalone file", "draftDependencies", "project file" }
+                .All(token => current.Value.Contains(token, StringComparison.Ordinal)))
+            throw new InvalidOperationException("The default must cover standalone files and project targets without supplying C# paths.");
+
+        var catalog = DispatchProxy.Create<IInitialDataCatalog, FixturePorts>();
+        ((FixturePorts)(object)catalog).Variables = [new InitialVariable(key, current.Value, current.DataType)];
+        var initializer = new DatabaseInitializationService(null!, null!, null!, catalog, seeds, null!, null!, null!,
+            NullLogger<DatabaseInitializationService>.Instance);
+        var seedVariables = typeof(DatabaseInitializationService).GetMethod("SeedVariablesAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<LocalGptMemoryDbContext, CancellationToken, Task>>(initializer);
+        var row = await db.SystemVariables.SingleAsync(v => v.Name == key);
+        foreach (var value in new[] { legacy + " ", legacy + " Custom policy.", legacy, current.Value })
+        {
+            row.ValueString = value;
+            await db.SaveChangesAsync();
+            var before = row.LastUpdated;
+            await seedVariables(db, CancellationToken.None);
+            await db.SaveChangesAsync();
+            await db.Entry(row).ReloadAsync();
+            if (row.ValueString != (value == legacy ? current.Value : value) || (value != legacy && before != row.LastUpdated))
+                throw new InvalidOperationException("The planning seed must upgrade only the exact old default, once.");
+        }
+        Console.WriteLine("PASS file planning defaults, exact upgrade, custom instructions and repeat initialization.");
+    }
 }
 
 public class FixturePorts : DispatchProxy
 {
+    public IReadOnlyList<InitialVariable>? Variables { get; set; }
     public string? ExportRoot { get; set; }
     public ProjectCompilerInstallation? Sdk { get; set; }
     protected override object? Invoke(MethodInfo? method, object?[]? args) => method?.Name switch
     {
         "get_ArtifactRoot" => ExportRoot!,
+        "get_Variables" => Variables!,
         "GetCompilerInstallationsAsync" => Task.FromResult<IReadOnlyList<ProjectCompilerInstallation>>([Sdk!]),
         "GetWorkspaceRootsAsync" => Task.FromResult<IReadOnlyList<ProjectWorkspaceRoot>>([]),
         _ => throw new NotSupportedException(method?.Name)

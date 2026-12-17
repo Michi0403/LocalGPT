@@ -43,6 +43,14 @@ Windows PowerShell 5.1 and PowerShell 7 each ran `tests/Test-BenchmarkCheckArgum
 
 With checks disabled, `dotnet LocalGPT.dll --verify-benchmark --scheduler` returned 2, wrote the developer build instruction to stderr and produced no stdout. The scratch directory contained only the two redirected streams. No installed copy or existing user profile was used for this test.
 
+## Standalone file planning
+
+Eight development replies from Qwen2.5-Coder 0.5B repeated both C# example paths from the default Council instruction during Python tasks. The revised instruction asks for the requested standalone file or the actual project and source files. It retains explicit .NET target and DevExpress constraints. Only an exact match for the previous shipped text and type gets upgraded on startup. A fresh assessment is needed to tell whether model behavior changes.
+
+On Windows, both isolated Release builds passed with zero warnings and errors. The test build took 79 seconds and the ordinary build took 100 seconds. Both PowerShell argument suites and all nine benchmark verification modes passed. The ordinary build still rejected the developer command with exit 2.
+
+For macOS, build with `-p:LocalGptBenchmarkChecks=true` and run `dotnet LocalGPT.dll --verify-benchmark --workspace <scratch>` with a fresh scratch directory. The disposable SQLite fixture verifies the exact legacy upgrade, two custom values including a whitespace-only edit, and stable timestamps on repeat initialization. The workspace test also builds a valid .NET project and checks that an intentionally missing reference fails.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
