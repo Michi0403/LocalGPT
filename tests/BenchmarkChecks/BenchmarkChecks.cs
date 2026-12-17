@@ -18,6 +18,11 @@ internal sealed class BenchmarkChecks
             await new Workspace.WorkspaceChecks().RunAsync(workspaceOptions);
             return;
         }
+        if (args is ["--verify-import", var database, var selection, var document, var count, var tag])
+        {
+            await new SchedulerChecks().VerifyImportAsync(database, selection, document, int.Parse(count), tag);
+            return;
+        }
         if (args is ["--scheduler"])
         {
             await new SchedulerChecks().RunAsync();

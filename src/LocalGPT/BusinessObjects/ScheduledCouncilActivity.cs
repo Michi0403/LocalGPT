@@ -91,7 +91,7 @@ public sealed record CouncilActivityPlan
 public sealed record ScheduledFile(string Name, string Url, string? Digest = null);
 public sealed record ScheduledOutcome(string Summary, Guid? Conversation = null,
     Guid? Run = null, List<ScheduledFile>? Files = null, bool NeedsReview = false, bool Failed = false,
-    string? ReviewHash = null, string? Revision = null, List<Guid>? Operations = null, string? Warning = null);
+    string? ReviewHash = null, string? Revision = null, List<Guid>? Operations = null, string? Warning = null, string? ApprovalNote = null);
 public sealed record ActivityEntry(ScheduledCouncilActivity Item, CouncilActivityPlan Plan, ScheduledOutcome? Result)
 {
     public bool Error => Item.Phase is ActivityPhase.Interrupted or ActivityPhase.Missed or ActivityPhase.Failed;

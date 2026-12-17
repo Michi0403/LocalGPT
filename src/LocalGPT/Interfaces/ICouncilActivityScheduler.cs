@@ -9,7 +9,7 @@ public interface ICouncilActivityScheduler
     Task<IReadOnlyList<ActivityEntry>> ListAsync(bool unreadOnly, CancellationToken token);
     Task<Guid> ScheduleAsync(CouncilActivityPlan plan, Guid? replacing, Guid? expectedVersion, CancellationToken token);
     Task CancelAsync(Guid id, Guid version, CancellationToken token);
-    Task ApproveImportAsync(Guid id, Guid version, string selectionHash, CancellationToken token);
+    Task ApproveImportAsync(Guid id, Guid version, string selectionHash, string? approvalNote, CancellationToken token);
     Task MarkReadAsync(Guid id, CancellationToken token);
 }
 

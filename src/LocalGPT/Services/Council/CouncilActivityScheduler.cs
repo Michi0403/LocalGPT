@@ -223,8 +223,10 @@ public sealed class CouncilActivityScheduler(
         foreach (var row in rows.Where(x => !recovered || uncertain.ContainsKey(x.Id)))
         {
             changed = true;
+            var prior = row.ResultJson.Length == 0 ? null : JsonSerializer.Deserialize<ScheduledOutcome>(row.ResultJson, json);
             Finish(row, ActivityPhase.Interrupted, new(
-                "Outcome unknown. LocalGPT stopped or could not verify storage. Check existing outputs before starting another run.", Run: row.Id));
+                "Outcome unknown. LocalGPT stopped or could not verify storage. Check existing outputs before starting another run.",
+                Run: row.Id, ReviewHash: prior?.ReviewHash, ApprovalNote: prior?.ApprovalNote));
         }
         await db.SaveChangesAsync(token);
         uncertain.Clear();
@@ -232,11 +234,11 @@ public sealed class CouncilActivityScheduler(
         if (changed) Publish();
     }
 
-    public async Task ApproveImportAsync(Guid id, Guid version, string selectionHash, CancellationToken token)
+    public async Task ApproveImportAsync(Guid id, Guid version, string selectionHash, string? approvalNote, CancellationToken token)
     {
         if (StorageUnavailable) throw new InvalidOperationException("Storage is unavailable.");
         if (!await dispatch.WaitAsync(0, token)) throw new InvalidOperationException("A scheduled job is running. Please review again when it finishes.");
-        try { await DispatchAsync(id, version, selectionHash, token); }
+        try { await DispatchAsync(id, version, selectionHash, token, approvalNote?.Trim()); }
         finally { dispatch.Release(); }
     }
 
@@ -262,12 +264,12 @@ public sealed class CouncilActivityScheduler(
         await using var witness = await database.CreateDbContextAsync(token);
         var claim = await witness.ScheduledCouncilActivities.AsNoTracking().SingleAsync(x => x.Id == row.Id, token);
         if (claim.Version != row.Version || claim.Phase != ActivityPhase.Running || claim.DueUtc != row.DueUtc ||
-            claim.PlanJson != row.PlanJson || claim.StartedUtc != row.StartedUtc || claim.SeriesId != row.SeriesId)
+            claim.PlanJson != row.PlanJson || claim.ResultJson != row.ResultJson || claim.StartedUtc != row.StartedUtc || claim.SeriesId != row.SeriesId)
             throw new InvalidOperationException("The schedule claim could not be verified.");
         Publish();
     }
 
-    private async Task DispatchAsync(Guid? approvalId, Guid? version, string? hash, CancellationToken token)
+    private async Task DispatchAsync(Guid? approvalId, Guid? version, string? hash, CancellationToken token, string? approvalNote = null)
     {
         await using var db = await database.CreateDbContextAsync(token);
         var now = DateTime.UtcNow;
@@ -289,6 +291,11 @@ public sealed class CouncilActivityScheduler(
         if (approvalId != null && (row.Version != version || row.Phase != ActivityPhase.Review || plan.Kind != ScheduledActivityKind.KnowledgeSync
             || string.IsNullOrEmpty(hash) || entry.Result?.ReviewHash != hash))
             throw new InvalidOperationException("This review is no longer current. Reopen the event.");
+        if (approvalId != null)
+        {
+            // The note is audit data only. The version and exact reviewed digest above authorize this action.
+            row.ResultJson = JsonSerializer.Serialize(entry.Result! with { ApprovalNote = approvalNote }, json);
+        }
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
         lock (sync) { executing = row.Id; active = cancel; }
         try
@@ -331,6 +338,7 @@ public sealed class CouncilActivityScheduler(
                     "The activity could not finish. Check the source, provider and permissions before retrying.", Run: row.Id, Failed: true);
             }
 
+            if (approvalId != null) result = result with { ApprovalNote = approvalNote, ReviewHash = hash };
             await StoreAsync(db, row, plan, end, result);
             uncertain.TryRemove(row.Id, out _);
             Publish();

@@ -69,6 +69,31 @@ internal sealed class SchedulerChecks
         if (!success) throw new InvalidOperationException(reason);
     }
 
+    // Independent readback for a reviewed, single-document scheduler fixture. Never initialize or migrate this database.
+    internal async Task VerifyImportAsync(string file, string selection, string document, int count, string tag)
+    {
+        Check(count > 0 && selection.Length == 64 && selection.All(Uri.IsHexDigit), "Invalid review arguments.");
+        var storage = new Storage(file) { Current = Fault.ReadOnly };
+        await using var db = storage.CreateDbContext();
+        var activity = await db.ScheduledCouncilActivities.AsNoTracking()
+            .SingleAsync(row => row.Phase == ActivityPhase.Completed && row.ResultJson.Contains(selection));
+        var receipt = System.Text.Json.JsonSerializer.Deserialize<ScheduledOutcome>(activity.ResultJson);
+        Check(receipt?.ReviewHash == selection && !string.IsNullOrWhiteSpace(receipt.ApprovalNote) &&
+            !receipt.Failed && !receipt.NeedsReview, "The approved import receipt was incomplete.");
+        var bytes = await File.ReadAllBytesAsync(document);
+        var sourceHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        var passages = await db.CouncilKnowledgeEntries.AsNoTracking()
+            .Where(x => x.Scope == CouncilKnowledgeEntry.PassageScope && x.SourceHash == sourceHash)
+            .Select(x => new { x.Id, x.Tags, x.VerificationStatus, x.ReviewStatus, x.IsUserApproved, x.Content })
+            .ToListAsync();
+        Check(passages.Count == count && passages.Select(x => x.Id).Distinct().Count() == count, "Unexpected passage count.");
+        var source = System.Text.Encoding.UTF8.GetString(bytes);
+        Check(passages.All(x => x.Tags.Split(';', StringSplitOptions.TrimEntries).Contains(tag) &&
+            !x.IsUserApproved && x.VerificationStatus == "SourceBacked" && x.ReviewStatus == "NeedsUserReview" &&
+            x.Content.Length > 0 && source.Contains(x.Content, StringComparison.Ordinal)), "Passage, label or review state mismatch.");
+        Console.WriteLine($"PASS approved import receipt and {count} distinct, labeled, source-backed passages pending editorial review.");
+    }
+
     internal async Task RunAsync()
     {
         var temp = Directory.CreateTempSubdirectory("LocalGPT-calendar-");

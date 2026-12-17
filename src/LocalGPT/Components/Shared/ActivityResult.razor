@@ -50,11 +50,18 @@
                                 }
                             }
                         }
+                        @if (!string.IsNullOrWhiteSpace(result.ApprovalNote))
+                        {
+                            <p><strong>Approval note</strong> @result.ApprovalNote</p>
+                        }
+                        @if (result.ReviewHash != null) { <code>@result.ReviewHash</code> }
                         @if (Entry.Item.Phase == ActivityPhase.Review && result.ReviewHash != null)
                         {
                             <p>Source <strong>@Entry.Plan.Repository</strong> · @Entry.Plan.Branch</p>
-                            <code>@result.ReviewHash</code>
-                            <DxButton Text="Approve and import these passages" Click="@(() => PerformAsync(t => Schedule.ApproveImportAsync(Entry.Item.Id, Entry.Item.Version, result.ReviewHash, t)))" Enabled="@(!busy)" />
+                            <label>Approval note (optional)
+                                <DxMemo @bind-Text="approvalNote" BindValueMode="BindValueMode.OnInput" Rows="2" />
+                            </label>
+                            <DxButton Text="Approve and import these passages" Click="@(() => PerformAsync(t => Schedule.ApproveImportAsync(Entry.Item.Id, Entry.Item.Version, result.ReviewHash, approvalNote, t)))" Enabled="@(!busy)" />
                         }
                     }
                     @if (Entry.Plan.Kind is ScheduledActivityKind.PublisherReport or ScheduledActivityKind.Organic or ScheduledActivityKind.Api)
@@ -92,6 +99,7 @@
     [Parameter] public EventCallback OnRefresh { get; set; }
     private bool busy;
     private string status = "";
+    private string approvalNote = "";
     private readonly Dictionary<string,string> downloads = [];
     private readonly CancellationTokenSource lifetime = new();
 
