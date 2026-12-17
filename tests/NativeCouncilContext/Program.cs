@@ -13,6 +13,11 @@ if (args is ["--reopen-native-fixture", var run, var digest])
     await NativeAssessmentRecovery.VerifyRecoveryAsync(Guid.ParseExact(run, "N"), digest);
     return;
 }
+if (args is ["--reopen-learnbase-fixture", var reviewId, var reviewDigest, "approved" or "revoked"])
+{
+    await NativeDatabaseContext.VerifyReopenAsync(Guid.ParseExact(reviewId, "N"), reviewDigest, args[3] == "revoked");
+    return;
+}
 
 var now = new DateTime(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
 var scope = new CouncilExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid())
@@ -88,11 +93,10 @@ using var listener = new TcpListener(IPAddress.Loopback, 0);
 listener.Start();
 var endpoint = (IPEndPoint)listener.LocalEndpoint;
 using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
-using var time = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
-const string stockQuestion = "Return the sum of the stock quantities as JSON. Use null for the sum when the reference is missing.";
+const string stockQuestion = NativeDatabaseContext.StockQuestion;
 // Freeze one client-side answer key for both arms. Withholding the reference must not change the key.
-var stockKey = new Dictionary<string, JsonElement> { ["sum"] = JsonSerializer.SerializeToElement(15) };
+var stockKey = NativeDatabaseContext.StockKey;
 var assessment = new NutsBenchmarkAssessment(null!, null!, NullLogger<NutsBenchmarkAssessment>.Instance);
 var scoreStock = typeof(NutsBenchmarkAssessment).GetMethod("AssessAnswer", methods)!
     .CreateDelegate<Func<string, IReadOnlyDictionary<string, JsonElement>, (bool FormatValid, bool Correct)>>(assessment);
@@ -120,27 +124,27 @@ static byte[] SimulateStockReply(JsonElement request)
     return JsonSerializer.SerializeToUtf8Bytes(new { message = new { role = "assistant", content = answer }, done = true });
 }
 
-async Task<byte[]> Receive(int status)
+async Task<byte[]> Receive(int status, CancellationToken token)
 {
-    using var peer = await listener.AcceptTcpClientAsync(time.Token);
+    using var peer = await listener.AcceptTcpClientAsync(token);
     await using var stream = peer.GetStream();
     using var header = new MemoryStream();
     var one = new byte[1];
     while (header.Length < 8192)
     {
-        await stream.ReadExactlyAsync(one, time.Token);
+        await stream.ReadExactlyAsync(one, token);
         header.WriteByte(one[0]);
         if (header.Length >= 4 && header.GetBuffer().AsSpan((int)header.Length - 4, 4).SequenceEqual("\r\n\r\n"u8)) break;
     }
     var length = Encoding.ASCII.GetString(header.ToArray()).Split("\r\n")
         .Single(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
     var bytes = new byte[int.Parse(length.Split(':')[1])];
-    await stream.ReadExactlyAsync(bytes, time.Token);
+    await stream.ReadExactlyAsync(bytes, token);
     using var request = JsonDocument.Parse(bytes);
     var reply = request.RootElement.GetProperty("model").GetString() == "stock-fixture"
         ? SimulateStockReply(request.RootElement) : "{}"u8.ToArray();
-    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Fixture\r\nContent-Length: {reply.Length}\r\nConnection: close\r\n\r\n"), time.Token);
-    await stream.WriteAsync(reply, time.Token);
+    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Fixture\r\nContent-Length: {reply.Length}\r\nConnection: close\r\n\r\n"), token);
+    await stream.WriteAsync(reply, token);
     return bytes;
 }
 
@@ -149,7 +153,8 @@ async Task<CouncilContextTransmission> Send(string model, bool stream, string co
 {
     source ??= transport;
     IEnumerable<string> messages = model == "stock-fixture" ? NativeDatabaseContext.Prepared(source).Values.Append(content) : [content];
-    var received = Receive(status);
+    using var time = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    var received = Receive(status, time.Token);
     using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{endpoint.Port}/api/chat")
     {
         Content = new StringContent(JsonSerializer.Serialize(new { model, stream, messages = messages.Select(text => new { role = "user", content = text }),
@@ -199,11 +204,12 @@ await NativeDatabaseContext.RunAsync(async (persisted, authorized) =>
     Check(stockRequests.Count < 3 && authorized == (stockRequests.Count == 1) &&
         persisted.Receipt.OllamaResponses.Count == 0, "fresh baseline, intervention and revocation only");
     var prepared = NativeDatabaseContext.Prepared(persisted);
-    var sent = await Send("stock-fixture", false, stockQuestion, NativeDatabaseContext.StockContextTokens, persisted, stockAuthorized: authorized);
+    var conditions = NativeDatabaseContext.Stock;
+    var sent = await Send(conditions.Route.RouteKey, conditions.Stream, stockQuestion, conditions.ContextTokens, persisted, stockAuthorized: authorized);
     Check(sent.IncludedKnowledgeIds.Length == (authorized ? 1 : 0) && sent.IncludedKnowledgeIds.SequenceEqual(prepared.Keys),
         "only the current database-authorized reference reached the provider");
     Check(sent.InputConditionsSha256?.Length == 64, "stock request identity");
-    Check(persisted.Receipt.OllamaResponses.Count == 1, "one request per stock condition");
+    Check(persisted.Receipt.OllamaResponses.Count == conditions.Attempts && conditions.Attempts == 1, "one request per stock condition");
     stockRequests.Add(sent);
 });
 Check(stockRequests is [var baseline, var assisted, var revoked] &&

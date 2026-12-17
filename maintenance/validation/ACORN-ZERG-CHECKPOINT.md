@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Reopening the LearnBase review in fresh processes
+
+The [offline comparison](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) saved a redacted review before the baseline. Its exercise checksum covers the question, withheld scoring key, simulated participant and revision, role, context size, streaming mode and attempt budget. Changing the revision, role, context size, streaming mode or attempt budget blocked reuse.
+
+After the baseline, a fresh process opened the disposable SQLite database read-only and recovered the exact approved passage. A second process opened the same review after revocation and prepared no passage. Neither process sent a request. The parent checked consent again before the assisted request. All 70 Council context checks and nine simulated HTTP requests passed on the M1 Max. These tests produced no live benchmark or training results.
+
+Next combine this consent check with the native assessment dispatch history. Verify that an interruption after dispatch prevents a second send even if the passage remains approved. The two recovery tests still exercise these conditions separately.
+
 ## December 17 · Preventing repeat sends after a native assessment restore
 
 The [native recovery fixture](../../tests/NativeCouncilContext/NativeAssessmentRecovery.cs) replaced the ID of an interrupted exercise in a disposable manifest. The question, reference and answer key still matched. Before the fix, the simulated Council received a third request because the replacement ID hid the original dispatch record.
