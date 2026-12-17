@@ -8,6 +8,8 @@ Open **Council calendar** and choose **New activity**. Use **Edit details** to s
 
 A yellow warning flags possible refusals and pending reviews. A red exclamation mark identifies missed starts, failures and uncertain outcomes. LocalGPT verifies a database write before dispatch and leaves missed or uncertain work for you to review.
 
+Select an appointment and choose **Open saved conversation** to read its messages. The chat stays open while LocalGPT discovers providers and when you toggle the sidebar. If a Council action fails after a review, the appointment shows the failure. Opening the result never reruns the action.
+
 ## Build on Linux and macOS
 
 Both PowerShell builds now explain how to register a missing DevExpress key without prompting. Run `pwsh ./Setup-DevExpressLicense.ps1` for guided user or protected build-host setup.
@@ -21,6 +23,16 @@ For a real model comparison, open the EF Core draft, review the questions and ch
 ## Give the Weaponized Taco a local model
 
 Turn on the paw beside the theme brush and scratch a control for contextual help. You can now download a verified GGUF for the browser, manage files on the host and invite a local model to advise the Council. Advisers have no tool authority. Sending files to Hugging Face requires a separate review.
+
+Open **Install → Model catalogs → Browser helper**. The catalog offers 15 browser candidates and 11 files marked **Desktop**. For a desktop file, choose **Download to this browser**, then **Save GGUF to disk** and open the file in a compatible desktop runtime. Taco's browser runtime accepts files up to 384 MiB. Check the [model downloads](https://localgptbymichi0403.legendarymichi.eu/training#taco-models) for sizes and checksums.
+
+## Choose the sky behind your chat
+
+Open **Themes → Starry sky** to change the tint or switch off the sky. Stars now drift independently, and a satellite passes above the chat controls. A normal reload picks up the new theme stylesheet even if your browser cached the old repeating pattern. The sky respects reduced motion and works with the scratch paw turned off.
+
+## Read media and training results
+
+Open [Image, video & audio](https://localgptbymichi0403.legendarymichi.eu/?coverage=media#models) and select a score to see the evidence for that model and system. A video can play correctly and still miss the requested motion. The [training results](https://localgptbymichi0403.legendarymichi.eu/training#training-results) show how the adapters performed on those tasks. These scores stay separate from the NUTS results.
 
 ## Pick up a review after an interruption
 

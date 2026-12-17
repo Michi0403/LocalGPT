@@ -20,7 +20,15 @@ The Mac Edge test loaded the pinned SmolLM2 135M Q4_K_M file, generated an offli
 
 The [media filter](https://localgptbymichi0403.legendarymichi.eu/?coverage=media#models) displayed 14 rows and 10 columns. They supplement the 225 benchmark configurations without changing their scores or timestamp. The Windows evidence records 16 decoded files in 22 attempts. File delivery, semantic quality and GPU use are different questions. See the [Windows media report](VALIDATION-20261217-RX-MEDIA.md) and [linked training results](https://localgptbymichi0403.legendarymichi.eu/training#training-results).
 
-The public snapshot matched GitHub and both live JSON endpoints byte for byte. The paired checks covered 20 catalog entries, standalone Windows console ranges, seven documentation pages and the gallery. The 15 mirrored browser files returned the expected GGUF header, range and digest identifier. Edge touch tests covered filtering, result details, scratches, audio, speech and scrolling. The application and website both showed the animated documentation sky.
+The public snapshot matched GitHub and both live JSON endpoints byte for byte. The paired checks covered 20 catalog entries, standalone Windows console ranges, seven documentation pages and the gallery. The 15 mirrored browser files returned the expected GGUF header, range and digest identifier. Edge touch tests covered filtering, result details, scratches, audio, speech and scrolling. The initial sky check measured changing transforms. That check missed a cached repeating background in the app and simplified satellite artwork on the website.
+
+## Follow-up on the 9.0.0 candidate and website 1.6.6
+
+A normal reload of an existing chat replaced the 421 × 283 pixel background tile with a versioned theme stylesheet. All 22 assistant messages stayed visible. The app and website use the DocFX generator and the same drawing rules for stars and satellites. One orbit runs above the panels. The light theme uses higher contrast colors.
+
+Run `node build/Assert-DocfxSky.cjs app <port>` for a disposable LocalGPT profile or `node build/Assert-DocfxSky.cjs site <port>` for the staged site with Edge and playwright-core. An optional final argument names a private capture directory. The test records the unmodified header first, then compares a satellite crop with the same area while the satellite is temporarily hidden. An animation behind an opaque panel fails this check.
+
+Edge passed at 1,440, 390 and 320 CSS pixels, including reduced motion. In nine seconds at desktop width the first satellite moved about 65 pixels in chat and 69 pixels on the staged site. Positions vary on each load. The site passed in both day and night modes. The independent theme, glass, color and approval panel checks also passed.
 
 ## Developer build and documentation
 
