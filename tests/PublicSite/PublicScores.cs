@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LocalGPT.PublicSite;
 using System.Text.RegularExpressions;
+using System.Security.Cryptography;
 
 internal static class PublicScores
 {
@@ -20,6 +21,66 @@ internal static class PublicScores
         var original = File.ReadAllBytes(file);
         var prior = CouncilSnapshot.Read(original);
         var next = CouncilSnapshot.Read(File.ReadAllBytes(projection));
+        Save(file, original, prior, next);
+    }
+
+    // Import only the reviewed, prompt-free task projection. Route and role identities come from the grid.
+    internal static void ImportCalibration(string file, string platform, string input)
+    {
+        var original = File.ReadAllBytes(file);
+        var prior = CouncilSnapshot.Read(original);
+        var data = CouncilSnapshot.Read(original);
+        using var document = JsonDocument.Parse(File.ReadAllBytes(input), new JsonDocumentOptions { AllowDuplicateProperties = false });
+        var feed = document.RootElement;
+        var tasks = feed.GetProperty("tasks").EnumerateArray().ToArray();
+        var pairs = feed.GetProperty("tokenPairs").EnumerateArray()
+            .Select(pair => new CouncilSetting(pair[0].GetInt32(), pair[1].GetInt32()));
+        if (feed.GetProperty("schema").GetInt32() != 1 || data.Settings is null || !pairs.SequenceEqual(data.Settings) ||
+            data.Tasks is null || tasks.Length != data.Tasks.Length ||
+            !feed.GetProperty("outcomes").EnumerateArray().Select(x => x.GetString())
+                .SequenceEqual(["firstTryPasses", "retryPasses", "formatFailures", "wrongAnswers", "ungraded"]))
+            throw new InvalidDataException("Review the task or setting definition.");
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            var task = data.Tasks[i];
+            var role = data.Roles[task.Role].Key.Split('/', 3)[2];
+            if (tasks[i].GetProperty("name").GetString() != task.Name || tasks[i].GetProperty("role").GetString() != role)
+                throw new InvalidDataException("Review task identity or order.");
+        }
+        var seen = new HashSet<int>();
+        foreach (var item in feed.GetProperty("models").EnumerateArray())
+        {
+            var name = item.GetProperty("name").GetString();
+            int index = Array.FindIndex(data.Models, row => row.Model == name && row.Platform == platform);
+            if (index < 0 || !seen.Add(index)) throw new InvalidDataException("Unknown or duplicate public route.");
+            var row = data.Models[index];
+            var metrics = new CouncilCalibration(item.GetProperty("retryCalls").GetInt32(),
+                item.GetProperty("medianSeconds").GetDouble(), item.GetProperty("p95Seconds").GetDouble(),
+                item.GetProperty("sampledAllocation").GetString()!,
+                item.GetProperty("taskOutcomes").EnumerateArray().Select(code => code.GetString()!).ToArray());
+            if (!Regex.IsMatch(metrics.SampledAllocation,
+                @"\A(?:unmeasured|(?:all VRAM|partial VRAM|CPU)(?: / (?:all VRAM|partial VRAM|CPU))*; sampled contexts [0-9]+(?:, [0-9]+)*)\z"))
+                throw new InvalidDataException("Unexpected allocation evidence.");
+            var scores = metrics.Totals(data);
+            var codes = string.Concat(metrics.TaskOutcomes);
+            int category = 0;
+            foreach (var key in feed.GetProperty("outcomes").EnumerateArray())
+            {
+                if (codes.Count(c => c == '0' + category) != item.GetProperty(key.GetString()!).GetInt32())
+                    throw new InvalidDataException("Aggregate and task outcomes disagree.");
+                category++;
+            }
+            for (int i = 0; i < scores.Length; i++) scores[i] ??= row.Scores[i];
+            data.Models[index] = row with { Scores = scores, Calibration = metrics };
+        }
+        if (seen.Count == 0) throw new InvalidDataException("No completed routes.");
+        var next = data with { Through = feed.GetProperty("throughUtc").GetDateTimeOffset() };
+        Save(file, original, prior, CouncilSnapshot.Read(next.Json()));
+    }
+
+    private static void Save(string file, byte[] original, CouncilSnapshot prior, CouncilSnapshot next)
+    {
+        Check(next);
         var bytes = next.Json();
         if (bytes.SequenceEqual(prior.Json()))
         {
@@ -67,6 +128,46 @@ internal static class PublicScores
         copy = CouncilSnapshot.Read(next.Json());
         copy.Models[0].Scores[^1]![2] ^= 1;
         Reject(copy);
+        if (start.Hardware is not null)
+        {
+            copy = CouncilSnapshot.Read(next.Json());
+            copy.Hardware![0] = copy.Hardware[0] with { Memory = "different" };
+            Reject(copy);
+            copy = CouncilSnapshot.Read(next.Json());
+            copy.Tasks![0] = copy.Tasks[0] with { Name = "other" };
+            Reject(copy);
+            copy = CouncilSnapshot.Read(next.Json());
+            copy.Settings![0] = copy.Settings[0] with { Output = 99 };
+            Reject(copy);
+            int measured = Array.FindIndex(next.Models, row => row.Calibration is not null);
+            var completed = next.Models[measured];
+            var metrics = completed.Calibration!;
+            var earlier = CouncilSnapshot.Read(next.Json()) with { Through = start.Through };
+            var pending = completed.Scores.Select((score, i) =>
+                earlier.Roles[i].Key.StartsWith("council/", StringComparison.Ordinal) ? null : score).ToArray();
+            earlier.Models[measured] = completed with { Calibration = null, Scores = pending };
+            if (!next.Advances(earlier)) throw new InvalidDataException("A completed route did not advance the grid.");
+            copy = CouncilSnapshot.Read(next.Json());
+            copy.Models[measured] = completed with { Calibration = null };
+            if (copy.Advances(earlier)) throw new InvalidDataException("Missing task evidence was accepted.");
+            copy.Models[measured] = completed with { Calibration = metrics with { RetryCalls = metrics.RetryCalls + 1 } };
+            Reject(copy);
+            void ExpectInvalid(CouncilSnapshot invalid)
+            {
+                try { CouncilSnapshot.Read(invalid.Json()); }
+                catch (InvalidDataException) { return; }
+                throw new InvalidDataException("An inconsistent task projection was accepted.");
+            }
+            copy = CouncilSnapshot.Read(next.Json());
+            copy.Models[measured].Scores[0] = null;
+            ExpectInvalid(copy);
+            copy = CouncilSnapshot.Read(next.Json());
+            copy.Models[measured].Calibration!.TaskOutcomes[0] = "00005";
+            ExpectInvalid(copy);
+            copy = CouncilSnapshot.Read(next.Json());
+            copy.Models[1] = copy.Models[0];
+            ExpectInvalid(copy);
+        }
         foreach (var invalid in new[] { new byte[CouncilSnapshot.Limit + 1], "{\"extra\":1,"u8.ToArray().Concat(bytes.Skip(1)).ToArray(),
             "{\"schema\":1,"u8.ToArray().Concat(bytes.Skip(1)).ToArray() })
         {
@@ -74,7 +175,7 @@ internal static class PublicScores
             catch (Exception ex) when (ex is JsonException or InvalidDataException) { continue; }
             throw new InvalidDataException("Invalid payload was accepted.");
         }
-        Console.WriteLine("Passed Council identity, outcome, workbook, size, duplicate and extra field checks.");
+        Console.WriteLine("Passed hardware, task, Council identity, outcome, workbook, size, duplicate and extra field checks.");
     }
 
     internal static void CheckExamples(string page)
@@ -89,27 +190,28 @@ internal static class PublicScores
             throw new InvalidDataException("Missing training results or stock workbook comparison.");
     }
 
-    internal static void Check(string file)
+    internal static void Check(string file) => Check(CouncilSnapshot.Read(File.ReadAllBytes(file)));
+
+    private static void Check(CouncilSnapshot data)
     {
-        var data = CouncilSnapshot.Read(File.ReadAllBytes(file));
         var roles = data.Roles;
         var models = data.Models;
-        if (data.Schema != 1 || data.Through == default || roles.Length != 35 ||
-            roles.DistinctBy(x => x.Key).Count() != 35 || !roles[^1].Key.StartsWith("workbook/", StringComparison.Ordinal) ||
-            roles[^1].Planned != 2 || roles[..^1].Sum(x => x.Planned) * models.Length != 56800 ||
-            models.Length != 160 || models.DistinctBy(x => x.Model).Count() != 120 ||
-            models.DistinctBy(x => (x.Model, x.Platform)).Count() != models.Length)
-            throw new InvalidDataException("Unexpected public result set.");
+        // Pin every closed Mac/RTX score and both workbook controls, independently of new hardware.
+        if (roles.Length < 35 || models.Length < 160) throw new InvalidDataException("Missing historical results.");
+        var baseline = new CouncilSnapshot(1, DateTimeOffset.Parse("2026-12-16T14:03:59.380432+00:00"),
+            roles[..35], models[..160].Select(row => new CouncilRow(row.Model, row.Platform, row.Scores[..35])).ToArray());
+        if (Convert.ToHexStringLower(SHA256.HashData(baseline.Json())) != "af8fe46c6565d247b249509c817f7f9e6beb61265644a44e9cd53cb49d66145a")
+            throw new InvalidDataException("The closed Mac and RTX results changed.");
         foreach (var row in models)
         {
-            if (!Regex.IsMatch(row.Model, @"\A[a-zA-Z0-9._:/-]+\z") || row.Platform is not ("Mac" or "RTX") ||
-                row.Scores.Length != roles.Length || row.Scores[^1] is not [2, _, _, _])
+            if (!Regex.IsMatch(row.Model, @"\A[a-zA-Z0-9._:/-]+\z") ||
+                !Regex.IsMatch(row.Platform, @"\A[a-zA-Z0-9._-]+\z"))
                 throw new InvalidDataException("Unexpected public model.");
         }
         // Keep the published first-try comparison tied to the same workbook data as the grid.
-        if (models.Single(row => row.Platform == "Mac" && row.Model == "qwen2.5-coder:7b").Scores[^1] is not [2, 1, 1, 0] ||
-            models.Single(row => row.Platform == "Mac" && row.Model == "qwen2.5-coder:14b").Scores[^1] is not [2, 2, 2, 0])
+        if (models.Single(row => row.Platform == "Mac" && row.Model == "qwen2.5-coder:7b").Scores[34] is not [2, 1, 1, 0] ||
+            models.Single(row => row.Platform == "Mac" && row.Model == "qwen2.5-coder:14b").Scores[34] is not [2, 2, 2, 0])
             throw new InvalidDataException("Review the stock example against the public results.");
-        Console.WriteLine("Passed typed checks for the 160 public configurations and 35 roles.");
+        Console.WriteLine($"Verified {models.Length} public configurations, {roles.Length} roles and the closed Mac/RTX scores.");
     }
 }

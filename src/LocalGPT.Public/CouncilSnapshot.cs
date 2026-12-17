@@ -3,14 +3,15 @@ using System.Text.Json.Serialization;
 
 namespace LocalGPT.PublicSite;
 
-internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, CouncilRole[] Roles, CouncilRow[] Models)
+internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, CouncilRole[] Roles, CouncilRow[] Models,
+    CouncilHardware[]? Hardware = null, CouncilTask[]? Tasks = null, CouncilSetting[]? Settings = null)
 {
-    internal const int Limit = 192 * 1024;
+    internal const int Limit = 512 * 1024;
     private static readonly JsonSerializerOptions Format = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true, MaxDepth = 8
+        RespectRequiredConstructorParameters = true, MaxDepth = 8, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
     internal byte[] Json() => JsonSerializer.SerializeToUtf8Bytes(this, Format);
@@ -19,12 +20,23 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
     {
         if (bytes.Length > Limit) throw new InvalidDataException("Council snapshot too large.");
         var data = JsonSerializer.Deserialize<CouncilSnapshot>(bytes, Format);
-        if (data is not { Schema: 1, Roles.Length: 35, Models.Length: 160 } || data.Through == default ||
+        if (data is not { Schema: 1, Roles.Length: > 0, Models.Length: > 0 } || data.Through == default ||
             data.Through.Offset != TimeSpan.Zero || data.Through > DateTimeOffset.UtcNow.AddMinutes(5) ||
             data.Roles.Any(role => role is null || role.Planned is < 1 or > 355) ||
-            data.Models.Any(row => row is null || row.Scores.Length != data.Roles.Length))
+            data.Roles.DistinctBy(role => role.Key).Count() != data.Roles.Length ||
+            data.Models.Any(row => row is null || row.Scores.Length != data.Roles.Length) ||
+            data.Models.DistinctBy(row => (row.Model, row.Platform)).Count() != data.Models.Length)
             throw new InvalidDataException("Unexpected Council snapshot.");
+        data.CheckCatalog();
         foreach (var row in data.Models)
+        {
+            if (row.Calibration is { } calibration)
+            {
+                var totals = calibration.Totals(data);
+                for (int i = 0; i < totals.Length; i++)
+                    if (totals[i] is { } expected && (row.Scores[i] is not { } actual || !actual.SequenceEqual(expected)))
+                        throw new InvalidDataException("Task outcomes disagree with the Council score.");
+            }
             for (int i = 0; i < row.Scores.Length; i++)
             {
                 if (row.Scores[i] is not { } score) continue;
@@ -33,25 +45,57 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
                     unknown < 0 || unknown > done - passed)
                     throw new InvalidDataException("Invalid Council count.");
             }
+        }
         return data;
     }
 
-    // Only new final outcomes are appendable. The reviewed workbook, roles and route identities stay fixed.
+    private void CheckCatalog()
+    {
+        // Legacy projections have no per-task evidence. Never infer their individual task outcomes.
+        if (Hardware is null && Tasks is null && Settings is null &&
+            Models.Length == 160 && Roles.Length == 35 && Models.All(r => r.Calibration is null)) return;
+        if (Hardware is not { Length: > 0 } || Hardware.Any(h => h is null || string.IsNullOrWhiteSpace(h.Platform) ||
+                string.IsNullOrWhiteSpace(h.Device) || string.IsNullOrWhiteSpace(h.Memory)) ||
+            Hardware.DistinctBy(h => h.Platform).Count() != Hardware.Length ||
+            Models.Any(row => !Hardware.Any(h => h.Platform == row.Platform)) ||
+            Settings is not { Length: > 0 } || Settings.Any(s => s is null || s.Context <= 0 || s.Output <= 0) ||
+            Settings.Distinct().Count() != Settings.Length ||
+            Tasks is not { Length: > 0 } || Tasks.Any(t => t is null || string.IsNullOrWhiteSpace(t.Name) ||
+                t.Role < 0 || t.Role >= Roles.Length ||
+                !Roles[t.Role].Key.StartsWith("council/", StringComparison.Ordinal)) ||
+            Tasks.DistinctBy(t => t.Name).Count() != Tasks.Length)
+            throw new InvalidDataException("Invalid hardware or calibration catalog.");
+        var counts = new int[Roles.Length];
+        foreach (var task in Tasks) counts[task.Role] += Settings.Length;
+        for (int i = 0; i < Roles.Length; i++)
+            if (Roles[i].Key.StartsWith("council/", StringComparison.Ordinal) && counts[i] != Roles[i].Planned)
+                throw new InvalidDataException("Calibration plan disagrees with role counts.");
+    }
+
+    // Roster changes ship with a reviewed site build. A feed refresh can only add verified outcomes.
     internal bool Advances(CouncilSnapshot previous)
     {
-        if (Through <= previous.Through || !Roles.SequenceEqual(previous.Roles)) return false;
+        if (Through <= previous.Through || Models.Length != previous.Models.Length ||
+            !Roles.SequenceEqual(previous.Roles) || !(Hardware ?? []).SequenceEqual(previous.Hardware ?? []) ||
+            !(Tasks ?? []).SequenceEqual(previous.Tasks ?? []) || !(Settings ?? []).SequenceEqual(previous.Settings ?? []))
+            return false;
         bool grew = false;
         foreach (var (row, old) in Models.Zip(previous.Models))
         {
             if (row.Model != old.Model || row.Platform != old.Platform ||
-                row.Scores[^1] is not { } workbook || old.Scores[^1] is not { } prior ||
-                !workbook.SequenceEqual(prior)) return false;
-            for (int i = 0; i < Roles.Length - 1; i++)
+                (old.Calibration is { } saved && !saved.Matches(row.Calibration))) return false;
+            for (int i = 0; i < Roles.Length; i++)
             {
                 var before = old.Scores[i];
                 var after = row.Scores[i];
+                if (!Roles[i].Key.StartsWith("council/", StringComparison.Ordinal))
+                {
+                    if (!(before ?? []).SequenceEqual(after ?? [])) return false;
+                    continue;
+                }
                 if (before is null)
                 {
+                    if (after is not null && Tasks is not null && row.Calibration is null) return false;
                     grew |= after is not null;
                     continue;
                 }
@@ -67,4 +111,45 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
 }
 
 internal sealed record CouncilRole(string Key, int Planned);
-internal sealed record CouncilRow(string Model, string Platform, int[]?[] Scores);
+internal sealed record CouncilHardware(string Platform, string Device, string Memory);
+internal sealed record CouncilTask(string Name, int Role);
+internal sealed record CouncilSetting(int Context, int Output);
+internal sealed record CouncilRow(string Model, string Platform, int[]?[] Scores, CouncilCalibration? Calibration = null);
+
+internal sealed record CouncilCalibration(int RetryCalls, double MedianSeconds, double P95Seconds,
+    string SampledAllocation, string[] TaskOutcomes)
+{
+    internal bool Matches(CouncilCalibration? next) => next is not null &&
+        RetryCalls == next.RetryCalls && MedianSeconds == next.MedianSeconds && P95Seconds == next.P95Seconds &&
+        SampledAllocation == next.SampledAllocation && TaskOutcomes.SequenceEqual(next.TaskOutcomes);
+
+    internal int[]?[] Totals(CouncilSnapshot data)
+    {
+        if (data.Tasks is not { } tasks || data.Settings is not { } settings || TaskOutcomes.Length != tasks.Length ||
+            RetryCalls < 0 || MedianSeconds < 0 || P95Seconds < MedianSeconds || !double.IsFinite(P95Seconds) ||
+            SampledAllocation.Length is 0 or > 200 || SampledAllocation.Any(char.IsControl))
+            throw new InvalidDataException("Invalid calibration metrics.");
+        var totals = new int[]?[data.Roles.Length];
+        int recovered = 0;
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            if (TaskOutcomes[i] is not { } outcomes || outcomes.Length != settings.Length)
+                throw new InvalidDataException("Incomplete calibration task.");
+            var score = totals[tasks[i].Role] ??= new int[4];
+            foreach (char outcome in outcomes)
+            {
+                score[0]++;
+                switch (outcome)
+                {
+                    case '0': score[1]++; score[2]++; break;
+                    case '1': score[1]++; recovered++; break;
+                    case '2' or '3': break; // Format failure or incorrect answer.
+                    case '4': score[3]++; break;
+                    default: throw new InvalidDataException("Unknown task outcome.");
+                }
+            }
+        }
+        if (RetryCalls < recovered) throw new InvalidDataException("Missing calibration retries.");
+        return totals;
+    }
+}

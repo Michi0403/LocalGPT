@@ -4,9 +4,9 @@ Interim review through 01:28 UTC on December 17, 2026. The RX has completed **11
 
 | Host | Final positions |
 | --- | ---: |
-| Mac M1 Max | 35,145 |
-| Windows RTX 3060 | 21,655 |
-| Windows Radeon RX 7900 XTX | 3,905 |
+| Mac · Apple M1 Max · 32 GB unified memory | 35,145 |
+| Windows · GeForce RTX 3060 · 12 GB VRAM · 16 GB DDR5 RAM | 21,655 |
+| Windows · Radeon RX 7900 XTX · 24 GB VRAM · 64 GB RAM | 3,905 |
 | **Total** | **60,705** |
 
 The closed Mac and RTX run accounts for 56,800 positions, including 1,404 ungraded. The RX series adds 2 ungraded positions. The totals exclude the stock workbook, disposable probe, harder tasks, held-out tests and training. [Mac and RTX final validation](VALIDATION-20261216-MAC-RTX-FINAL.md)
@@ -32,7 +32,7 @@ The **All five** column counts distinct tasks passed on the first attempt at eve
 
 ## Task results
 
-The website scoreboard lets readers search by task or Council role and inspect individual settings. The [downloadable results](../../src/LocalGPT.Public/wwwroot/rx-nuts-calibration.json) use a five-digit string per task. Each character indexes the `outcomes` array in `tokenPairs` order.
+The [shared scoreboard data](../../public-results/council-results.json) covers all three systems in one grid. Search by model, task or role, then select a score for details. Historical scores have role totals only. When present, each `calibration.taskOutcomes` string represents one task in `settings` order. The digits 0 through 4 mean first-try pass, retry pass, format failure, wrong answer and ungraded, respectively.
 
 The lists below group tasks by first-try success. A task in **Some settings** passed at least once on the first attempt. The **No first-try passes** group includes wrong answers, format failures, ungraded positions and any task that passed only after a retry. The website distinguishes those outcomes for every position.
 
