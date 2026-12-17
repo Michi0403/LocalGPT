@@ -13,6 +13,21 @@ The closed Mac and RTX run accounts for 56,800 positions, including 1,404 ungrad
 
 **Coverage including interrupted routes** reaches 7,454 final RX positions out of 23,075 planned. Across all three systems, 64,254 positions are final and 62,848 are graded. Both counts exclude 1 uncertain delivery. The [interrupted routes](#interrupted-routes) contribute 354 final positions to coverage only.
 
+## Combined coverage through G03
+
+The [shared grid](../../public-results/council-results.json) covers 225 model and host combinations. Each has 355 direct positions and two separate [stock workbook cases](VALIDATION-20261213-ACORN-STOCK-REPLAY.md). The RX workbook count below assumes the same two cases for each installed route. The grid has no results for those 130 cases yet.
+
+| Scope | Final | Outstanding |
+| --- | ---: | ---: |
+| M1 Max · 35,145 direct and 198 workbook | 35,343 | 0 |
+| RTX 3060 · 21,655 direct and 122 workbook | 21,777 | 0 |
+| RX 7900 XTX · direct including partial coverage | 7,454 | 15,621 |
+| RX 7900 XTX · workbook | 0 | 130 |
+| RX development and diagnostics · 16 initial and 28 in G01–G03 | 44 | 0 |
+| **Defined cases** | **64,618** | **15,751** |
+
+The 80,369 cases measure coverage only. Finals include ungraded outcomes. The 15,621 unresolved direct positions comprise 44 untouched routes and one uncertain delivery that must stay on hold. The 354 final positions on the interrupted route are counted once here, outside the uninterrupted grid scores. The [44 RX Council submissions](VALIDATION-20261217-RX-ACORN.md) are separate from the grid. Probes, child runs, retries, offline replays and fitting operations do not add cases. Further development and independent held-out work have no fixed total yet.
+
 ## RX results by model
 
 The **All five** column counts distinct tasks passed on the first attempt at every setting. A single task can contribute up to five first-try passes. Retry calls are additional attempts on existing positions.
@@ -423,4 +438,4 @@ Each string follows the five settings in order. The digits 0 through 4 use the t
 - The uninterrupted calibration set contains 7,100 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. The table shows sampled runner memory placement. GPU utilization between samples is unknown.
 - The effective historical thinking settings and model revision digests remain unverified. Local manifest digests were recorded. The direct scenario has no explicit per-profile thinking setting. The requested output tokens can differ from the native budget where Ollama reserves thinking tokens. [Chat routes](VALIDATION-20261215-CHAT-ROUTES.md)
 - The RX inventory contains 65 locally verified installed names, of which 59 occur in the historical roster and six are RX-only. A further 61 historical names were unavailable on the RX at inventory time. A shared tag establishes name overlap only. CPU offload, missing revisions and RX-only routes require their own qualifications in hardware comparisons.
-- The private ledger and receipts remain on the RX machine. Continue through the normal LocalGPT flow, one eligible model at a time, and reconcile before refreshing this aggregate. AMD ACORN/ZERG training and held-out evaluation remain pending and require separate evidence. [ACORN and ZERG checkpoint](ACORN-ZERG-CHECKPOINT.md)
+- The private ledger and receipts remain on the RX machine. Continue through the normal LocalGPT flow, one eligible model at a time, and reconcile before refreshing this aggregate. Initial [RX policy fits](VALIDATION-20261217-RX-ACORN.md) are recorded separately. Guest training and independent held-out qualification remain open. [ACORN and ZERG checkpoint](ACORN-ZERG-CHECKPOINT.md)
