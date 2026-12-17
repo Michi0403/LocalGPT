@@ -10,7 +10,8 @@ $ErrorActionPreference = 'Stop'
 # package or a patched host does not service an older self-contained ASP.NET Core app.
 if ($PSCmdlet.ParameterSetName -eq 'Archive') {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
+    # Resolve relative paths in the caller's PowerShell location before using .NET I/O.
+    $zip = [IO.Compression.ZipFile]::OpenRead((Get-Item -LiteralPath $Archive -Force).FullName)
     try {
         $matchesFound = @($zip.Entries | Where-Object { $_.FullName -cmatch '^(?:[^/]+/)?LocalGPT\.runtimeconfig\.json$' })
         if ($matchesFound.Count -ne 1 -or $matchesFound[0].Length -gt 1MB) { throw 'Expected one LocalGPT runtime configuration in the application archive.' }
@@ -20,7 +21,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Archive') {
     finally { $zip.Dispose() }
 }
 else {
-    $json = [IO.File]::ReadAllText((Join-Path $PublishDirectory 'LocalGPT.runtimeconfig.json'))
+    $configPath = Join-Path $PublishDirectory 'LocalGPT.runtimeconfig.json'
+    $json = [IO.File]::ReadAllText((Get-Item -LiteralPath $configPath -Force).FullName)
 }
 $config = ConvertFrom-Json -InputObject $json
 foreach ($component in @('Microsoft.NETCore.App', 'Microsoft.AspNetCore.App')) {
