@@ -7,6 +7,10 @@
 }
 
 .model-storage bdi { font-weight: 600; }
+.model-running { display: grid; padding: .55rem .7rem; border-inline-start: .2rem solid var(--bs-primary); overflow-wrap: anywhere; }
+.model-shelf > div:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.model-shelf ::deep [data-taco-choose] { flex: 1 1 13rem; min-width: 0; overflow-wrap: anywhere; }
+.model-shelf ::deep button[data-taco-switch] { flex: 0 0 auto; width: auto; }
 div ::deep .taco-model-choices {
     width: 100%;
     min-width: 0;

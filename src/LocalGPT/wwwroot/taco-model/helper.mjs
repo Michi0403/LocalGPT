@@ -89,6 +89,7 @@ function bindModelControls(panel, getContext, speak) {
     const stop = panel.querySelector('[data-taco-stop]');
     let worker;
     let ready = false;
+    let activeName = '';
     let pending = false;
     let downloading = false;
     let questionContext = '';
@@ -136,6 +137,12 @@ function bindModelControls(panel, getContext, speak) {
     function render() {
         panel.setAttribute('aria-busy',String(pending));
         gent.state?.(ready, pending);
+        const running = panel.querySelector('[data-taco-running]');
+        if (running) {
+            running.textContent = ready ? activeName : '';
+            running.hidden = !ready;
+            panel.querySelector('[data-taco-idle]').hidden = ready;
+        }
         if (answer?.parentElement?.hasAttribute('data-taco-last-answer')) answer.parentElement.hidden = !answer.textContent;
         if (file) {
             browse.disabled = remember.disabled = pending;
@@ -146,17 +153,19 @@ function bindModelControls(panel, getContext, speak) {
             ask.disabled = pending || !ready || !getContext();
             stop.disabled = !worker;
         }
-        panel.querySelectorAll('[data-taco-download], [data-taco-mirror], [data-taco-load-catalog], [data-taco-remove-catalog], [data-taco-export]')
+        panel.querySelectorAll('[data-taco-download], [data-taco-mirror], [data-taco-switch], [data-taco-load-catalog], [data-taco-remove-catalog], [data-taco-export]')
             .forEach(button => { button.disabled = pending; });
         const cancel = panel.querySelector('[data-taco-cancel-download]');
         if (cancel) cancel.disabled = !downloading;
     }
 
     function release(message) {
+        ready = false;
         gent.release?.();
         worker?.terminate();
         worker = undefined;
-        ready = pending = downloading = false;
+        pending = downloading = false;
+        activeName = '';
         if (answer) answer.textContent = '';
         const chart = panel.querySelector('[data-taco-transfer]');
         if (chart) chart.hidden = true;
@@ -190,7 +199,18 @@ function bindModelControls(panel, getContext, speak) {
                         link.click();
                         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
                     }
-                    if (data.modelName) gent.name?.(data.modelName);
+                    // Validation can fail before the worker replaces the previous model.
+                    // Keep its name and conversation until a replacement is actually loaded.
+                    if (data.loaded && data.modelName) {
+                        // Dismissing a spoken reply refreshes the help context synchronously.
+                        // That nested render must not register the next model during teardown.
+                        ready = false;
+                        gent.release?.();
+                        ready = true;
+                        activeName = data.modelName;
+                        if (answer) answer.textContent = '';
+                        gent.name?.(activeName);
+                    } else if (!data.loaded) activeName = '';
                     const fromChat = gent.accept?.(data);
                     if (!fromChat && answer && data.loaded && data.response && questionContext === getContext()) {
                         answer.textContent = data.response;
@@ -214,7 +234,6 @@ function bindModelControls(panel, getContext, speak) {
             } else {
                 panel.querySelector('[data-taco-transfer]')?.setAttribute('hidden', '');
             }
-            if (answer && ['local','saved','load-catalog'].includes(data.action)) { gent.release?.(); ready = false; answer.textContent = ''; }
             status.textContent = message;
             worker.postMessage(data);
             render();
@@ -242,6 +261,12 @@ function bindModelControls(panel, getContext, speak) {
 
     panel.addEventListener('click', event => {
         const button = event.target.closest('button');
+        const saved = button?.closest('[data-taco-stored]');
+        if (saved && button.hasAttribute('data-taco-switch') && !saved.hidden && !pending) {
+            const { tacoStored: file, digest: sha256, size } = saved.dataset;
+            send({ action: 'load-catalog', file, sha256, bytes: Number(size) }, 'Switching Taco to the saved model…');
+            return;
+        }
         const model = button?.closest('[data-taco-catalog]')?.dataset;
         if (!model) return;
         const entry = { file: model.file, sha256: model.sha256, bytes: Number(model.bytes) };

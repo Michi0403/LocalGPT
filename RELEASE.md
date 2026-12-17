@@ -6,6 +6,12 @@
 
 Load a browser model, then choose **Taco chat**. Taco speaks the reply in the bubble. Select **Include last turn** for a follow-up or invite the model as a Council adviser. **Taco tools** shows available tools and lets you review arguments before submitting a request. Sensitive calls still need approval.
 
+Select a saved file to inspect it. Choose **Use in Taco** to switch browser models. Check the name above the question box before you start. Switching starts a fresh conversation and keeps your downloaded files. Larger files marked for native apps need a compatible runtime.
+
+## Read Chat and the calendar against the night sky
+
+The sky adds a subtle glow to text that follows the theme. Chat suggestions have a stronger background. The calendar leaves room for the side controls on a desktop and stacks its panels on narrow screens. Release builds now check that the styles for buttons, side controls and the calendar are present in each package.
+
 ## Check the model on your hardware
 
 In **Install → Local AI runtimes**, probe the device before starting. If the embedded runtime cannot see the managed environment, choose **Run each media job in a separate process**, save and probe again. Open the installed model’s benchmark panel to try your own sample. In **Training studio**, compare recent measured results with opt-in hardware estimates and check imported knowledge separately.

@@ -64,6 +64,30 @@ html[data-bs-theme="dark"] {
 html[data-localgpt-sky="off"] { --localgpt-sky-field: none; }
 html[data-localgpt-sky="off"] .localgpt-kawaii-sky { display: none; }
 html[data-localgpt-sky="off"] .localgpt-kawaii-sky span { animation-play-state: paused; }
+
+/* Preserve the theme's foreground. The inner edge carries contrast, the wider halo carries the sky tint. */
+@media screen and (forced-colors: none) and (prefers-contrast: no-preference) {
+    html[data-localgpt-sky="on"] {
+        --localgpt-halo-ink: var(--localgpt-body-color);
+        --localgpt-halo-color: color-mix(in srgb, var(--localgpt-sky-tint) 58%, var(--localgpt-halo-ink));
+        --localgpt-text-glow: 0 0 .11em color-mix(in srgb, var(--localgpt-halo-ink) 13%, transparent),
+                              0 0 .52em color-mix(in srgb, var(--localgpt-halo-color) 27%, transparent);
+    }
+
+    @supports (color: oklch(from white calc(1 - l) 0 0)) {
+        html[data-localgpt-sky="on"] {
+            --localgpt-halo-ink: oklch(from var(--localgpt-body-bg) calc(1 - l) 0 0);
+        }
+    }
+
+    html[data-localgpt-sky="on"] :where(body, button, input, textarea, select, .dxbl-btn, .dxbl-popup, .dxbl-dropdown) {
+        text-shadow: var(--localgpt-text-glow);
+    }
+
+    html[data-localgpt-sky="on"] :where(pre, code, kbd, samp, .xterm, .monaco-editor, [class*="ascii-terminal"], .icon, [class*="dxbl-icon"]) {
+        text-shadow: none;
+    }
+}
 /* Glass strength controls panel paint only. Keep an opaque base for readable text,
    including when the shell and component palettes have opposite brightness. */
 :root {
@@ -222,6 +246,27 @@ main,.main-container,[data-testid="chat-page"]{min-width:0;max-width:100%}
     width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
+}
+
+/* The DevExpress component root has no parent Razor scope attribute. Anchor the
+   suggestion palette on our host so mixed Bootstrap and component themes agree. */
+#localgpt-chat-host :is(.dxbl-chatui-prompt-suggestion, .localgpt-prompt-suggestion) {
+    color: var(--localgpt-body-color) !important;
+    background: color-mix(in srgb, var(--localgpt-body-bg) 96%, var(--localgpt-sky-tint)) !important;
+    border-radius: var(--localgpt-action-radius);
+    text-shadow: var(--localgpt-text-glow, none) !important;
+}
+
+#localgpt-chat-host :is(.dxbl-chatui-prompt-suggestion, .localgpt-prompt-suggestion) :is(.dxbl-chatui-prompt-suggestion-title, .dxbl-chatui-prompt-suggestion-subtitle) {
+    color: inherit !important;
+    -webkit-text-fill-color: currentColor;
+    opacity: 1;
+    text-shadow: inherit;
+}
+
+#localgpt-chat-host .dxbl-chatui-prompt-suggestion:is(:focus-visible, :hover) {
+    border-color: var(--localgpt-primary);
+    background: color-mix(in srgb, var(--localgpt-body-bg) 90%, var(--localgpt-primary)) !important;
 }
 [data-testid="dxaichat-host"] :is([class*="prompt-suggestions"], [class*="prompt-input"], [class*="input-container"], .localgpt-chat-composer) {
     width: 100% !important;

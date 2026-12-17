@@ -232,6 +232,22 @@
     pointer-events: auto;
 }
 
+/* Keep the calendar header and the agenda's first result out from under the launchers. */
+@media (min-width: 781px) {
+    .page:has(.activity-page) {
+        --calendar-tools-width: 15rem;
+    }
+
+    .page:has(.activity-page) #current-main-window {
+        padding-inline-end: calc(var(--calendar-tools-width) + max(.95rem, env(safe-area-inset-right))) !important;
+    }
+
+    .page:has(.activity-page) .localgpt-assistant-rail ::deep :is(.human-inbox-launcher, .council-spooler-launcher, .council-source-progress-launcher, .global-ascii-terminal-launcher, .scheduled-activities-launcher) {
+        max-width: var(--calendar-tools-width);
+        white-space: normal;
+    }
+}
+
 @media (max-width: 780px) {
     .localgpt-assistant-rail {
         top: auto;
@@ -260,6 +276,28 @@
 
     #current-main-window {
         padding-bottom: 6.5rem !important;
+    }
+
+    .page:has(.activity-page) {
+        display: grid;
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+        height: 100dvh;
+    }
+
+    .page:has(.activity-page) > ::deep .razor-component-boundary {
+        min-height: 0;
+        overflow: auto;
+    }
+
+    .page:has(.activity-page) ::deep .navigation-drawer > .dxbl-drawer-content {
+        max-height: 100% !important;
+        height: 100% !important;
+    }
+
+    .page:has(.activity-page) .localgpt-assistant-rail {
+        position: relative;
+        inset: auto;
+        padding: .5rem .65rem max(.5rem, env(safe-area-inset-bottom));
     }
 }
 

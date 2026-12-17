@@ -110,6 +110,11 @@ async function checkPicker(page, origin, extra) {
         await selected(second).locator('[data-taco-load-catalog]').click();
         await status.filter({hasText:second + ' ready'}).waitFor({ timeout: 90000 });
         await active.filter({hasText:second}).waitFor();
+        // A spoken turn makes changing models refresh the bubble during teardown.
+        await page.locator('#peanut [data-taco-prompt]').fill('Hello. Can you help me get started?');
+        await page.locator('#peanut [data-agent-send]').click();
+        await page.locator('#peanut [data-agent-history] li').nth(1).waitFor({state:'attached', timeout:90000});
+        assert.match(await page.locator('#peanut-task').innerText(), /Taco Gent/);
         await openSettings();
     } else {
         await status.filter({ hasText: /size|length|incomplete|catalog|digest/i }).waitFor();
@@ -120,11 +125,15 @@ async function checkPicker(page, origin, extra) {
     await page.setViewportSize({ width: 390, height: 844 });
     await taco.locator('[data-taco-refresh]').click();
     await taco.locator('[data-taco-library] summary').click();
-    await saved(taco, first).getByRole('button').click();
+    await saved(taco, first).locator('[data-taco-choose]').click();
     await selected(first).locator('[data-taco-stored-badge]').waitFor();
-    await selected(first).locator('[data-taco-load-catalog]').click();
+    if (extra) await taco.locator('[data-taco-running]').filter({hasText:second}).waitFor();
+    await saved(taco, first).locator('[data-taco-switch]').click();
     await status.filter({hasText:first + ' ready'}).waitFor({ timeout: 90000 });
     await active.filter({hasText:first}).waitFor();
+    assert.ok(await page.locator('#peanut [data-taco-prompt]').isVisible());
+    assert.equal(await page.locator('#peanut [data-agent-history] li').count(), 0);
+    await taco.locator('[data-taco-running]').filter({hasText:first}).waitFor({state:'attached'});
     assert.ok(await page.locator('#peanut .peanut-bubble').evaluate(el => el.scrollWidth <= el.clientWidth + 2),
         'Narrow Taco conversation overflows');
     await openSettings();
