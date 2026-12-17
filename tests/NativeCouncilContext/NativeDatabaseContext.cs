@@ -1,3 +1,4 @@
+using System.ClientModel.Primitives;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -56,6 +57,82 @@ internal static class NativeDatabaseContext
         var decision = delivery.Receipt.Decisions.Single();
         Check(decision.Reason == reason && decision.ContentSha256 == null && decision.ConsentSha256 == null &&
             Prepared(delivery).Count == 0 && delivery.Receipt.OllamaResponses.Count == 0, reason);
+    }
+
+    private sealed class DispatchProbe(Func<Task>? revokeOnFirstSend = null) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            if (Calls == 1 && revokeOnFirstSend != null)
+            {
+                await revokeOnFirstSend();
+                return new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
+            }
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+        }
+    }
+
+    private static async Task AssertSdkConsentBlockedAsync(CouncilContextDelivery delivery, Func<Task>? revoke = null)
+    {
+        var handler = new DispatchProbe(revoke);
+        using var client = new HttpClient(handler);
+        var options = new ClientPipelineOptions
+        {
+            Transport = new HttpClientPipelineTransport(client),
+            RetryPolicy = new ClientRetryPolicy(1)
+        };
+        var type = typeof(ProviderModelRuntimeService).GetNestedType("CouncilConsentPolicy", BindingFlags.NonPublic)!;
+        options.AddPolicy((PipelinePolicy)Activator.CreateInstance(type, delivery)!, PipelinePosition.BeforeTransport);
+        var pipeline = ClientPipeline.Create(options);
+        using var message = pipeline.CreateMessage(new Uri("http://127.0.0.1/v1/chat/completions"), "POST", PipelineMessageClassifier.Default);
+        try
+        {
+            await pipeline.SendAsync(message);
+        }
+        catch (InvalidOperationException ex) when (ex.GetType().Name == "CouncilContextConsentException")
+        {
+            Check(handler.Calls == (revoke == null ? 0 : 1), "SDK must check consent before the first send and each retry");
+            return;
+        }
+        throw new InvalidOperationException($"Obsolete grant passed the SDK policy ({handler.Calls} calls).");
+    }
+
+    private static async Task AssertConsentBlockedAsync(CouncilContextDelivery delivery,
+        Exception? databaseFailure = null, CancellationToken token = default)
+    {
+        const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
+        var send = typeof(CouncilContextDelivery).GetMethod("SendOllamaAsync", methods)!;
+        var failure = typeof(CouncilContextDelivery).GetMethod("TransportFailure", methods)!;
+        var before = JsonSerializer.Serialize(delivery.Receipt);
+        var priorAttempt = failure.Invoke(delivery, [Stock.Route, false]);
+        var handler = new DispatchProbe();
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1/api/chat")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new
+            {
+                model = Stock.Route.RouteKey, stream = Stock.Stream,
+                messages = Prepared(delivery).Values.Select(content => new { role = "user", content })
+            })
+        };
+        try
+        {
+            using var response = await (Task<HttpResponseMessage>)send.Invoke(delivery,
+                [client, request, HttpCompletionOption.ResponseHeadersRead, token])!;
+            throw new InvalidOperationException($"Obsolete grant reached the simulated provider. Calls received: {handler.Calls}.");
+        }
+        catch (InvalidOperationException ex) when (ex.GetType().Name == "CouncilContextConsentException")
+        {
+            Check(!token.IsCancellationRequested && ReferenceEquals(ex.InnerException, databaseFailure),
+                "distinguish a changed grant from unavailable storage and cancellation");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        Check(handler.Calls == 0 && JsonSerializer.Serialize(delivery.Receipt) == before &&
+            Equals(priorAttempt, failure.Invoke(delivery, [Stock.Route, false])),
+            "consent rejection must preserve real delivery evidence without recording an attempt");
     }
 
     private static async Task<Review> ReadReviewAsync(Guid id, string digest, Conditions conditions)
@@ -206,6 +283,14 @@ internal static class NativeDatabaseContext
             Check(secondGrant.ConsentSha256 is { Length: 64 } && secondGrant.ConsentSha256 != firstGrant.ConsentSha256 &&
                 secondGrant.ContentSha256 == firstGrant.ContentSha256 &&
                 Prepared(renewed)[allowed.Id] == Prepared(granted)[allowed.Id], "new consent for identical provider input");
+            await AssertConsentBlockedAsync(granted);
+            var unavailable = new IOException("Synthetic unavailable consent store");
+            factory.OnOpen = () => throw unavailable;
+            await AssertConsentBlockedAsync(renewed, unavailable);
+            using var cancel = new CancellationTokenSource();
+            factory.OnOpen = cancel.Cancel;
+            await AssertConsentBlockedAsync(renewed, token: cancel.Token);
+            factory.OnOpen = null;
             Check(await PrepareArm(firstGrant, false) == null && await PrepareArm(firstGrant, true) == null,
                 "reapproval of identical text cannot resume the previous comparison");
             Check(await PrepareArm(secondGrant with { ConsentSha256 = null }, true) == null,
@@ -242,11 +327,20 @@ internal static class NativeDatabaseContext
                 sent.IncludedKnowledgeIds.SequenceEqual([secondGrant.KnowledgeId]) &&
                 !saved.Contains(allowed.Source) && !saved.Contains(allowed.Content) && !saved.Contains(allowed.Topic),
                 "redacted consent and delivery evidence survive serialization");
-            await projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true, AllowCouncilContext = false });
+            await AssertSdkConsentBlockedAsync(renewed, () => projects.LinkKnowledgeAsync(topic.Id,
+                new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true, AllowCouncilContext = false }));
+            await AssertSdkConsentBlockedAsync(renewed);
             await NativeAssessmentRecovery.RunChildAsync("--reopen-learnbase-fixture", id.ToString("N"), digest, "revoked");
             Console.WriteLine("Passed interrupted native LearnBase dispatch with zero repeat calls before and after revocation.");
             Check(await PrepareArm(resumed, false) == null && await PrepareArm(resumed, true) == null,
                 "revocation blocks both arms even with the saved review");
+            await AssertConsentBlockedAsync(renewed);
+            await AssertConsentBlockedAsync(assisted);
+            var blockedStep = new MultiModelCouncilStep { Error = "CouncilProjectConsentBlocked; Project review required." };
+            Check(JsonSerializer.Deserialize<MultiModelCouncilStep>(JsonSerializer.Serialize(blockedStep))!.IsInfrastructureFailure &&
+                !new MultiModelCouncilStep { Error = "Invalid model answer." }.IsInfrastructureFailure,
+                "reopened consent blocks stay outside model competence scores");
+            Console.WriteLine("Passed LearnBase grant replacement, revocation before first dispatch and revocation before retry.");
             // The independent revocation control sends only the question.
             var revoked = await Fetch(scope);
             Excluded(revoked, "No valid Council consent");
@@ -268,11 +362,16 @@ internal static class NativeDatabaseContext
 
     private sealed class TestFactory(string path, bool readOnly = false) : IDbContextFactory<LocalGptMemoryDbContext>
     {
-        public LocalGptMemoryDbContext CreateDbContext() => new(new DbContextOptionsBuilder<LocalGptMemoryDbContext>()
-            .UseSqlite(new SqliteConnectionStringBuilder
+        public Action? OnOpen { get; set; }
+
+        public LocalGptMemoryDbContext CreateDbContext()
+        {
+            OnOpen?.Invoke();
+            return new(new DbContextOptionsBuilder<LocalGptMemoryDbContext>().UseSqlite(new SqliteConnectionStringBuilder
             {
                 DataSource = path, Pooling = false,
                 Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate
             }.ToString()).Options);
+        }
     }
 }

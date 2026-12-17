@@ -157,6 +157,11 @@ namespace LocalGPT.Services
                     var failedModel = failedSlots[slotIndex];
                     var failedStep = primarySteps.LastOrDefault(step =>
                         string.Equals(step.ModelName, failedModel, StringComparison.OrdinalIgnoreCase));
+                    if (failedStep?.IsConsentBlocked == true)
+                    {
+                        result.Warnings.Add($"Review project knowledge approval before retrying '{definition.DisplayName}' for {failedModel}.");
+                        continue;
+                    }
                     // A context-management failure requires changed work packets, not another
                     // inference attempt with the same payload or a negative model-health decision.
                     if (failedStep?.IsContextBudgetFailure == true)
@@ -339,6 +344,12 @@ namespace LocalGPT.Services
                         recoveryStep.WorkflowRevision = Math.Max(1, workflowRevision);
                         recoveryStep.XRoundCause = xRoundCause ?? string.Empty;
                         recoverySteps.Add(recoveryStep);
+                        if (recoveryStep.IsConsentBlocked)
+                        {
+                            result.Warnings.Add($"Project knowledge approval could not be confirmed for {recoveryModel}. Automatic recovery stopped for {failedModel}.");
+                            leftEmptyByDecision = true;
+                            break;
+                        }
                         if (recoveryStep.IsChatUnsupported || recoveryStep.IsContextBudgetFailure)
                             rejectedRoutes.Add(recoveryModel);
 

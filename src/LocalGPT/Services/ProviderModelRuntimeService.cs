@@ -600,10 +600,7 @@ public sealed class ProviderModelRuntimeService(
                 var client = new AzureOpenAIClient(
                         new Uri(new ProviderModelIdentity().NormalizeEndpoint(azure.Endpoint), UriKind.Absolute),
                         new AzureKeyCredential(azure.Key),
-                        new AzureOpenAIClientOptions
-                        {
-                            ClientLoggingOptions = CreateLoggingOptions()
-                        })
+                        ConfigureClient(new AzureOpenAIClientOptions(), contextDelivery))
                     .GetChatClient(model.ModelName)
                     .AsIChatClient();
                 return new LoggingChatClient(client, loggerFactory.CreateLogger($"AI.AzureOpenAI.{model.StableId}"));
@@ -646,11 +643,10 @@ public sealed class ProviderModelRuntimeService(
 
             var openAiClient = new global::OpenAI.OpenAIClient(
                 new ApiKeyCredential(apiKey),
-                new OpenAIClientOptions
+                ConfigureClient(new OpenAIClientOptions
                 {
-                    Endpoint = new Uri(endpoint, UriKind.Absolute),
-                    ClientLoggingOptions = CreateLoggingOptions()
-                });
+                    Endpoint = new Uri(endpoint, UriKind.Absolute)
+                }, contextDelivery));
             var chat = openAiClient.GetChatClient(model.ModelName).AsIChatClient();
             return new LoggingChatClient(chat, loggerFactory.CreateLogger($"AI.OpenAICompatible.{model.StableId}"));
     
@@ -721,6 +717,30 @@ public sealed class ProviderModelRuntimeService(
         throw;
     }
 }
+
+    private T ConfigureClient<T>(T options, CouncilContextDelivery? delivery) where T : ClientPipelineOptions
+    {
+        options.ClientLoggingOptions = CreateLoggingOptions();
+        // The SDK can retry inside a single streaming call. Recheck each transport attempt.
+        if (delivery?.RecheckConsentAsync != null)
+            options.AddPolicy(new CouncilConsentPolicy(delivery), PipelinePosition.BeforeTransport);
+        return options;
+    }
+
+    private sealed class CouncilConsentPolicy(CouncilContextDelivery delivery) : PipelinePolicy
+    {
+        public override void Process(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex)
+        {
+            delivery.EnsureConsentAsync(message.CancellationToken).GetAwaiter().GetResult();
+            ProcessNext(message, pipeline, currentIndex);
+        }
+
+        public override async ValueTask ProcessAsync(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex)
+        {
+            await delivery.EnsureConsentAsync(message.CancellationToken).ConfigureAwait(false);
+            await ProcessNextAsync(message, pipeline, currentIndex).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// Creates logging options as part of the provider model runtime service workflow, applying the service's runtime policy, state management, and diagnostics as required.

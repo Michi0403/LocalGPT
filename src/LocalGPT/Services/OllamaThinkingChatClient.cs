@@ -364,7 +364,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                 var request = preparedRequest.Request!;
 
                 var waitingUpdate = councilRuntime.OllamaThinkingChatClientCreateStreamingStatusUpdate(
-                    $"LocalGPT sent the request to Ollama model {model}. Waiting for the local runtime to accept the stream...",
+                    $"LocalGPT is preparing the request for Ollama model {model}. Waiting for the local runtime to accept the stream...",
                     logger);
                 if (waitingUpdate is not null)
                     yield return waitingUpdate;

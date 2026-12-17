@@ -2,13 +2,21 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Project approval at dispatch
+
+The [SQLite control](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) reproduced a stale send on Mac at `05ca239b`. The source changed after preparation and the user approved its replacement. The quotation and grant timestamp were identical. The old delivery reached the simulated provider once.
+
+LocalGPT now rereads the selected links and checks the original grant, role, bound revision, current approval and exact quotation at each Ollama send and before transport in the OpenAI and Azure SDK pipeline. A changed grant or unreadable store stops the participant without counting a model error. This check cannot retract data already sent.
+
+On the M1 Max, a replacement grant, a revoked grant, a simulated storage failure and cancellation each left the in-memory Ollama handler untouched. Revoking after a previous success preserved that response. The SDK control revoked during a simulated 503 and observed exactly one call across the original request and automatic retry. A new request after revocation made zero calls. The 70 existing checks, nine loopback requests and interrupted assessment controls also passed. No provider credentials, live models, training jobs or public scores were involved.
+
 ## December 17 · Interrupting a native Council case with an approved LearnBase passage
 
 The [SQLite fixture](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) and [native recovery fixture](../../tests/NativeCouncilContext/NativeAssessmentRecovery.cs) now exercise one interrupted case together. A disposable process reopened the approved stock passage and supplied it as the sole attachment to a separate native assessment. The simulated Council checked the passage, question, role, model revision, context budget and dispatch marker. The process then exited before an evaluation could be saved.
 
 Two fresh processes resumed the same assessment on the M1 Max. The first found the grant still valid. The second found it revoked and prepared no passage. Neither sent another request. The dispatch marker stayed unchanged and the export retained one unmeasured case. The separate nine loopback requests and all 70 context checks passed. No live model or training job ran.
 
-This tests recovery after delivery. Next check a different boundary where approval changes before the first dispatch. Keep this synthetic exercise separate from model scores and the historical assessment.
+This tests recovery after delivery. The dispatch checks above cover changes before a first send and between retries. Both exercises remain separate from model scores and the historical assessment.
 
 ## December 17 · Partial restores and stale Council status
 
