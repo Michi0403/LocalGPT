@@ -7,6 +7,7 @@ name: Verify LocalGPT release packages
     paths:
       - ".github/workflows/verify-release-packages.yml"
       - "Build-Release.ps1"
+      - "global.json"
       - "build/**"
       - "src/**"
       - "tests/LearningExchange/**"
@@ -16,6 +17,10 @@ name: Verify LocalGPT release packages
 
 permissions:
   contents: read
+
+env:
+  # The release runtime guard checks both bundled frameworks for .NET 10.0.16 or later.
+  LOCALGPT_RELEASE_SDK: "10.0.405"
 
 jobs:
   release-docs:
@@ -30,7 +35,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
         with:
-          global-json-file: global.json
+          dotnet-version: ${{ env.LOCALGPT_RELEASE_SDK }}
       - name: Verify learning package locks and example versions
         run: dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Resolve the release version
@@ -115,7 +120,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
         with:
-          global-json-file: global.json
+          dotnet-version: ${{ env.LOCALGPT_RELEASE_SDK }}
       - uses: actions/download-artifact@v8
         with:
           name: verified-release-documentation
@@ -160,7 +165,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
         with:
-          global-json-file: global.json
+          dotnet-version: ${{ env.LOCALGPT_RELEASE_SDK }}
       - uses: actions/download-artifact@v8
         with:
           name: verified-release-documentation
