@@ -155,3 +155,13 @@ The next registration reserved eight development families and four diagnostic fa
 The isolated app was rebuilt to keep unrelated help replies out of Council briefings. This changed the assembly identity used in the conditions fingerprint. The second submission selected Qwen2.5 3B but did not bind to the original registration. Four JSON checks passed, no source was admitted and no guest ran. Both routes were resident in GPU memory at 32,768 context. One Windows engine sample reached 99%. The submission is excluded from training and will never be repeated. The ten unsent cases are held. A new registration needs fresh families and the current build identity.
 
 This leaves one verified guest pass under the new pairing. No held-out evaluation, policy activation or model-weight training is implied.
+
+## G05 · Fresh cases on the rebuilt Windows host
+
+The new registration covers eight development and four diagnostic families. The first selection matched the registered build, conditions, prompt hash and route revisions. The previous registration stays closed to new submissions on this build.
+
+| Case | Split | Selected model | First JSON check | Further checks | Format failures | Council seconds | Guest result |
+| --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| Divisors | Development | Qwen2.5 3B | Pass | 3 | 0 | 844.604 | Ungraded, no admitted program |
+
+The Council recorded 17 steps and one error. No draft or guest execution followed the four valid JSON replies. There were no guest retries, verified passes or verified wrong answers. All provider steps recorded 32,768 context and 4,096 maximum output tokens. None returned separate thinking content. Ollama reported the full allocation of both Qwen2.5 3B and Qwen2.5 Coder 1.5B in VRAM at the sampled times. These samples measure residency only. The elapsed time covers the whole Council run. The eleven unsent cases remain separate from any future independent held-out evaluation.
