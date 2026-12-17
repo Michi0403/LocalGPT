@@ -277,6 +277,18 @@ def _configure_svd_image_encoder(pipe, torch) -> None:
     encoder.register_forward_pre_hook(resize_clip_input)
 
 
+def _prepare_video_device(pipe, torch, device: str) -> None:
+    if device != "mps" or type(pipe).__name__ not in {"CogVideoXPipeline", "CogVideoXImageToVideoPipeline"}:
+        return
+    # Diffusers builds a non-learned sinusoidal table on the CPU in float64.
+    # Metal cannot transfer it. Leave learned positions and model weights alone.
+    patch = getattr(getattr(pipe, "transformer", None), "patch_embed", None)
+    position = getattr(patch, "pos_embedding", None)
+    if (getattr(position, "dtype", None) == torch.float64 and
+            getattr(patch, "use_learned_positional_embeddings", True) is False):
+        patch.pos_embedding = position.float()
+
+
 def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, device: str, cache_models: bool,
                           memory_strategy: str = "native", graft_image_lora: dict | None = None,
                           graft_whisper_lora_test: dict | None = None, graft_image_edit_test: dict | None = None,
@@ -357,6 +369,8 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
             if graft_video_lora is not None:
                 _load_graft_video_lora(pipe, graft_video_lora)
             if memory_strategy == "native":
+                if kind in ("video", "image-to-video"):
+                    _prepare_video_device(pipe, torch, device)
                 pipe = pipe.to(device)
             else:
                 if not device.startswith("cuda"):

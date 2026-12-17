@@ -1,0 +1,23 @@
+.meeting-preview {
+    position: fixed;
+    inset: auto max(.9rem, env(safe-area-inset-right)) max(5.5rem, env(safe-area-inset-bottom)) auto;
+    pointer-events: auto;
+    width: min(25rem, calc(100vw - 2rem));
+    max-height: 60dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .8rem 1rem;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg, Canvas);
+    border: 1px solid var(--bs-border-color, currentColor);
+    border-radius: 1.15rem;
+    box-shadow: 0 .75rem 2.5rem #0003;
+    overflow-wrap: anywhere;
+}
+.summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+summary { cursor: pointer; font-weight: 600; }
+details { margin-block: .4rem; }
+h3 { font-size: 1rem; margin-block: .7rem .2rem; }
+p { white-space: pre-line; margin: .55rem 0; }
+a { display: block; margin-top: .55rem; }
+@media (max-width: 720px) { .meeting-preview { inset: max(.6rem, env(safe-area-inset-top)) 1rem auto; max-height: 48dvh; } }

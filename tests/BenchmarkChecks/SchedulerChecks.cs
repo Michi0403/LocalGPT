@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace LocalGPT.Validation;
 
 /// <summary>Drive the production dispatch loop one tick at a time against disposable on-disk SQLite files.</summary>
-internal sealed class SchedulerChecks
+internal sealed partial class SchedulerChecks
 {
     private sealed class Initialization : IDatabaseInitializationService
     {
@@ -138,6 +138,7 @@ internal sealed class SchedulerChecks
             var token = CancellationToken.None;
             var db = new Storage(Path.Combine(temp.FullName, "calendar.db"));
             await using (var context = db.CreateDbContext()) await context.Database.EnsureCreatedAsync(token);
+            await CheckMediaHistoryAsync(db, temp.FullName, token);
             var calls = new Probe();
             await using var container = new ServiceCollection().AddSingleton<IScheduledActivityRunner>(calls)
                 .AddSingleton<ILocalGptVocabularyService, Vocabulary>().BuildServiceProvider();

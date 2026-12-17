@@ -1,0 +1,12 @@
+.run { display: grid; gap: .55rem; margin-block: .35rem 1rem; overflow-wrap: anywhere; scroll-margin-top: 1rem; }
+.run > div { min-width: 0; padding: 1rem 1.15rem; border: 1px solid var(--bs-border-color, currentColor); }
+.request { margin-inline-start: 14%; border-radius: 1.25rem 1.25rem .25rem 1.25rem; background: color-mix(in srgb, var(--bs-primary, #3673ab) 10%, transparent); }
+.response { margin-inline-end: 8%; border-radius: .25rem 1.25rem 1.25rem; }
+.run:target .response { outline: 2px solid var(--bs-primary, currentColor); }
+h3 { font-weight: 720; font-size: 1.12rem; margin-block: .35rem; }
+p { margin: .25rem 0; }
+small { opacity: .8; font-variant-numeric: tabular-nums; }
+a, summary { display: block; margin-top: .55rem; }
+summary { display: list-item; cursor: pointer; }
+.response ::deep :is(audio, video, img) { display: block; max-width: 100%; max-height: 46dvh !important; border-radius: .7rem; margin: .5rem 0; }
+@media (max-width: 620px) { .run > div { margin-inline: 0; padding: .7rem; } }

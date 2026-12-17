@@ -1,0 +1,107 @@
+@using LocalGPT.Services.Benchmarking
+@inject MediaRunService Runs
+@inject ILogger<MediaRuns> Logger
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@implements IDisposable
+
+<DxButton data-companion="media-runs" Text="Media runs" IconCssClass="oi oi-media-play"
+          RenderStyleMode="ButtonRenderStyleMode.Outline" CssClass="localgpt-rounded-action" Click="OpenAsync" />
+@if (visible)
+{
+    <DxPopup @bind-Visible="visible" HeaderText="Media runs" Width="min(94vw, 72rem)" MaxHeight="90dvh" Scrollable="true">
+        <BodyContentTemplate Context="window">
+            <div class="razor-component-boundary">
+                <DxFormLayout CssClass="razor-component-layout-owner MediaRuns">
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <Template Context="timeline">
+                            <div class="controls">
+                                @if (ConversationId.HasValue)
+                                { <DxButton Text="This chat" Enabled="@(!busy)" RenderStyleMode="@Mode(View.Chat)" Click="@(() => SelectAsync(View.Chat))" /> }
+                                <DxButton Text="All media requests" Enabled="@(!busy)" RenderStyleMode="@Mode(View.All)" Click="@(() => SelectAsync(View.All))" />
+                                <DxButton Text="Engine benchmarks" Enabled="@(!busy)" RenderStyleMode="@Mode(View.Benchmarks)" Click="@(() => SelectAsync(View.Benchmarks))" />
+                                <DxButton Text="Refresh" Enabled="@(!busy)" IconCssClass="oi oi-reload" RenderStyleMode="ButtonRenderStyleMode.Text" Click="RefreshAsync" />
+                            </div>
+                            @if (view == View.Benchmarks)
+                            {
+                                <p>These are local engine measurements, separate from chat requests and approvals. A matching file hash verifies the output bytes only.</p>
+                            }
+                            else
+                            {
+                                <MediaRequest ConversationId="@ConversationId" Requested="RequestedAsync" />
+                            }
+                            <div role="status">@notice</div>
+                            @if (!busy && rows.Count == 0 && notice.Length == 0)
+                            {
+                                <p>@(view == View.Benchmarks ? "No engine receipts in this profile." : "No media requests here yet. Try another view or start a request.")</p>
+                            }
+                            @foreach (var entry in rows.Take(20))
+                            {
+                                <MediaRunCard @key="entry.Id" Entry="@entry" />
+                            }
+                            <div class="controls">
+                                @if (offset > 0) { <DxButton Text="Newer" Enabled="@(!busy)" Click="@(() => PageAsync(-20))" /> }
+                                @if (rows.Count > 20) { <DxButton Text="Older" Enabled="@(!busy)" Click="@(() => PageAsync(20))" /> }
+                            </div>
+                        </Template>
+                    </DxFormLayoutItem>
+                </DxFormLayout>
+            </div>
+        </BodyContentTemplate>
+    </DxPopup>
+}
+
+@code {
+    [Parameter] public Guid? ConversationId { get; set; }
+    private enum View { Chat, All, Benchmarks }
+    private View view;
+    private readonly CancellationTokenSource lifetime = new();
+    private bool visible, busy;
+    private int offset;
+    private string notice = "";
+    private IReadOnlyList<MediaRun> rows = [];
+
+    private ButtonRenderStyleMode Mode(View item) => item == view ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline;
+    private async Task OpenAsync()
+    {
+        visible = true;
+        await SelectAsync(ConversationId.HasValue ? View.Chat : View.All);
+    }
+    private async Task SelectAsync(View choice)
+    {
+        if (busy) return;
+        view = choice;
+        offset = 0;
+        rows = [];
+        await RefreshAsync();
+    }
+    private async Task PageAsync(int delta)
+    {
+        if (busy) return;
+        offset = Math.Max(0, offset + delta);
+        await RefreshAsync();
+    }
+    private Task RequestedAsync() => SelectAsync(ConversationId.HasValue ? View.Chat : View.All);
+    private async Task RefreshAsync()
+    {
+        if (busy) return;
+        busy = true;
+        notice = "Reading media history…";
+        try
+        {
+            rows = view == View.Benchmarks
+                ? await Runs.BenchmarksAsync(lifetime.Token, offset)
+                : await Runs.HistoryAsync(view == View.Chat ? ConversationId : null, offset, lifetime.Token);
+            notice = "";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            rows = [];
+            Logger.LogWarning("Media history unavailable ({Reason}).", ex.GetType().Name);
+            notice = "History unavailable. Check storage and refresh before repeating work.";
+        }
+        finally { busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

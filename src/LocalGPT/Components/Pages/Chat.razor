@@ -76,6 +76,7 @@
                       IconCssClass="oi oi-plus"
                       Enabled="@chatRuntimeStarted"
                       Click="ClearHistoryAsync" />
+            <MediaRuns @key="ActiveConversationId" ConversationId="@ActiveConversationId" />
             <DxButton data-companion="chat-ascii" Text="@AsciiTerminalButtonText"
                       CssClass="@AsciiTerminalButtonCssClass"
                       RenderStyle="@AsciiTerminalButtonRenderStyle"

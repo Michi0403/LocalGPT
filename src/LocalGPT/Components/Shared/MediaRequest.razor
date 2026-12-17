@@ -1,0 +1,140 @@
+@using LocalGPT.Services.Benchmarking
+@inject MediaRunService Runs
+@inject ILogger<MediaRequest> Logger
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@implements IDisposable
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner MediaRequest">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="form">
+                <details>
+                    <summary>New media request</summary>
+                    <div class="fields">
+                        <label>Operation
+                            <DxComboBox Data="@Runs.Kinds" ValidationEnabled="false" TextFieldName="Name" Value="@kind"
+                                        ValueChanged="@((MediaRunService.TaskKind choice) => Select(choice))" Enabled="@(!busy)" />
+                        </label>
+                        <label>Installed model
+                            <DxComboBox Data="@models" TextFieldName="Name" ValueFieldName="Id" @bind-Value="draft.Installation"
+                                        NullText="Choose a compatible model" Enabled="@(!busy)" />
+                        </label>
+                        @if (kind.Input)
+                        {
+                            <label>Chat upload workspace
+                                <DxComboBox Data="@spaces" ValidationEnabled="false" Value="@draft.Workspace" Enabled="@(!busy)"
+                                            ValueChanged="@((string value) => SelectWorkspace(value))" />
+                            </label>
+                            <label>@(kind.Audio ? "WAV recording" : "Starting image")
+                                <DxComboBox Data="@files" ValidationEnabled="false" @bind-Value="draft.File" Enabled="@(!busy)" />
+                            </label>
+                        }
+                        @if (!kind.Audio)
+                        {
+                            <label>Width <DxSpinEdit @bind-Value="draft.Width" MinValue="256" MaxValue="@(kind.Video ? 1920 : 4096)" Increment="16" Enabled="@(!busy)" /></label>
+                            <label>Height <DxSpinEdit @bind-Value="draft.Height" MinValue="256" MaxValue="@(kind.Video ? 1920 : 4096)" Increment="16" Enabled="@(!busy)" /></label>
+                            <label>Steps <DxSpinEdit @bind-Value="draft.Steps" MinValue="1" MaxValue="200" Enabled="@(!busy)" /></label>
+                            <label>Guidance <DxSpinEdit @bind-Value="draft.Guidance" MinValue="0d" MaxValue="30d" Increment="0.5d" Enabled="@(!busy)" /></label>
+                            <label>Seed (optional) <DxSpinEdit @bind-Value="draft.Seed" Enabled="@(!busy)" /></label>
+                            @if (kind.Video)
+                            {
+                                <label>Frames <DxSpinEdit @bind-Value="draft.Frames" MinValue="8" MaxValue="241" Enabled="@(!busy)" /></label>
+                                <label>Frames per second <DxSpinEdit @bind-Value="draft.Fps" MinValue="1" MaxValue="60" Enabled="@(!busy)" /></label>
+                            }
+                        }
+                    </div>
+                    @if (models.Length == 0)
+                    {
+                        <p>No compatible installation. Choose a checkpoint in <a href="/install">Install</a> under Local AI runtimes.</p>
+                    }
+                    @if (kind.Input && files.Length == 0)
+                    { <p>Upload an input in Chat, then choose its workspace.</p> }
+                    @if (kind.Capability != LocalAiCapability.SpeechRecognition)
+                    {
+                        <label class="prompt">@(kind.Audio ? "Words to speak" : "Prompt")
+                            <DxMemo @bind-Text="draft.Prompt" BindValueMode="BindValueMode.OnInput" Rows="3"
+                                    MaxLength="@(kind.Audio ? 2000 : 16000)" ReadOnly="@busy" />
+                        </label>
+                    }
+                    @if (kind.Video)
+                    { <p>Check your model’s supported resolution and frame count. Image-only pipelines may ignore the prompt and guidance.</p> }
+                    <p>Uses your Local AI device and memory settings. Review the exact request in Approvals &amp; team before it runs.</p>
+                    <DxButton Text="Request approval" Enabled="@CanRequest" Click="RequestAsync" />
+                    <DxButton Text="Reload models and inputs" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!busy)" Click="@(() => Select(kind))" />
+                </details>
+                <p role="status">@status</p>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public Guid? ConversationId { get; set; }
+    [Parameter] public EventCallback Requested { get; set; }
+    private sealed record Choice(string Id, string Name);
+    private readonly CancellationTokenSource lifetime = new();
+    private MediaRunService.TaskKind kind = default!;
+    private MediaRunService.Draft draft = new();
+    private Choice[] models = [];
+    private string[] spaces = [], files = [];
+    private bool busy;
+    private string status = "";
+    private bool CanRequest => !busy && models.Any(m => m.Id == draft.Installation) &&
+        (!kind.Input || files.Contains(draft.File)) &&
+        (kind.Capability == LocalAiCapability.SpeechRecognition || !string.IsNullOrWhiteSpace(draft.Prompt));
+
+    protected override void OnInitialized() => Select(Runs.Kinds[0]);
+
+    private void Select(MediaRunService.TaskKind choice)
+    {
+        if (busy || choice == null) return;
+        if (choice != kind) draft = new();
+        kind = choice;
+        models = [];
+        spaces = files = [];
+        status = "";
+        try
+        {
+            models = Runs.Models(kind).Select(m => new Choice(m.InstallationId, $"{m.ModelId} · {m.Revision}")).ToArray();
+            if (kind.Input) spaces = Runs.Workspaces();
+            SelectWorkspace(draft.Workspace);
+        }
+        catch (Exception ex) { Unavailable(ex); }
+    }
+
+    private void SelectWorkspace(string workspace)
+    {
+        draft.Workspace = spaces.Contains(workspace) ? workspace : "";
+        draft.File = "";
+        files = [];
+        try { files = Runs.Inputs(kind, draft.Workspace); }
+        catch (Exception ex) { Unavailable(ex); }
+    }
+
+    private void Unavailable(Exception ex)
+    {
+        Logger.LogWarning("Media options unavailable ({Reason}).", ex.GetType().Name);
+        status = "Check your installation or upload workspace and reload the options.";
+    }
+
+    private async Task RequestAsync()
+    {
+        if (!CanRequest) return;
+        busy = true;
+        try
+        {
+            status = await Runs.RequestAsync(kind, draft, ConversationId, lifetime.Token);
+            await Requested.InvokeAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Media submission unconfirmed ({Reason}).", ex.GetType().Name);
+            status = "Request unconfirmed. Check Approvals & team and refresh before retrying.";
+        }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}
