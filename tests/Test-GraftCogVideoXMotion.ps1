@@ -3,11 +3,17 @@ param(
     [Parameter(Mandatory, ParameterSetName='Archive')][string]$Archive,
     [Parameter(Mandatory, ParameterSetName='Archive')][string]$Ffmpeg,
     [Parameter(Mandatory, ParameterSetName='Controls')][switch]$ControlsOnly,
+    [Parameter(Mandatory, ParameterSetName='Fixture')][string]$FixtureDirectory,
+    [Parameter(Mandatory, ParameterSetName='Fixture')][string]$VerificationLog,
     [string]$Python = 'python3'
 )
 $ErrorActionPreference = 'Stop'
+$inputsForCheck = switch ($PSCmdlet.ParameterSetName) {
+    'Fixture' { $FixtureDirectory; $VerificationLog }
+    'Archive' { $Archive; $Ffmpeg }
+}
 @'
-"""Read-only diagnostic of the two archived December 13 CogVideoX fixtures. No training or serving."""
+"""Read-only motion diagnostic for the pinned archive or a fresh local CPU fixture."""
 from pathlib import Path
 from collections import Counter
 import hashlib, json, re, subprocess, sys
@@ -62,19 +68,16 @@ def controls():
     print("PASS one positive and eight negative motion controls")
 
 controls()
-if sys.argv[1] == "controls":
+if sys.argv[1] == "Controls":
     sys.exit(0)
 
-archive = Path(sys.argv[2])
-ffmpeg = Path(sys.argv[3]).resolve(strict=True)
-verified(ffmpeg, "6d175a4743ca50256e89a8cdd731100f9cee33bd79aeea46894d209410dc6617")
-workspace = archive / "graft.UwxAlyLY" / "work"
-home = archive / "video-run.EMevX7cc" / "db3c5e1dbfb242f7aa20131f7c4edcdc"
-
 def decode(raw, expected_rgb=None):
-    # Feed only pinned MP4 bytes. No external file references, resampling or padding.
+    # No external file references, resampling or padding.
+    # Windows FFmpeg 7.1 allocates a 64-pixel stride for the 16-pixel H.264 frame.
+    # Keep the encoded dimensions, frame count and RGB byte checks exact below.
+    limit = "1024" if sys.platform == "win32" and sys.argv[1] == "Fixture" else "256"
     proc = subprocess.run([str(ffmpeg), "-nostdin", "-hide_banner", "-protocol_whitelist", "pipe",
-                           "-threads", "1", "-max_pixels", "256", "-f", "mp4", "-i", "pipe:0",
+                           "-threads", "1", "-max_pixels", limit, "-f", "mp4", "-i", "pipe:0",
                            "-map", "0:v:0", "-fps_mode", "passthrough", "-frames:v", "10",
                            "-threads", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
                           input=raw, capture_output=True, timeout=15)
@@ -93,6 +96,42 @@ def decode(raw, expected_rgb=None):
         result.append((sky, dark))
     return result
 
+if sys.argv[1] == "Fixture":
+    import imageio_ffmpeg
+    ffmpeg = Path(imageio_ffmpeg.get_ffmpeg_exe()).resolve(strict=True)
+    root = Path(sys.argv[2]).resolve(strict=True)
+    def read_local(path):
+        require(path.resolve(strict=True).is_relative_to(root) and path.is_file() and
+                not path.is_symlink() and path.stat().st_size <= 1024 * 1024, "Invalid local fixture")
+        return path.read_bytes()
+    log = Path(sys.argv[3])
+    require(log.is_file() and log.stat().st_size <= 8 * 1024 * 1024, "Invalid verification log")
+    receipts = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines()
+                if line.startswith("{") and "media_adapter_render_verified" in line]
+    require(len(receipts) == 2, "Expected two independent verification receipts")
+    reference = decode(read_local(root / "clip-2.mp4"))
+    require(measure(reference, reference)["passed"], "Motion reference failed")
+    for mode in ("text-to-video", "image-to-video"):
+        receipt, = [r for r in receipts if r["mode"] == mode]
+        comparison, = receipt["comparisons"]
+        output = root / (mode + "-output")
+        require(receipt["status"] == "media_adapter_render_verified" and receipt["runtime"]["device"] == "cpu"
+                and comparison["seed"] == 1234 and sha(read_local(output / "pytorch_lora_weights.safetensors"))
+                == receipt["adapter_sha256"], "Unexpected fixture adapter, device or seed")
+        for arm in ("base", "adapted"):
+            item = comparison[arm]
+            require(item["video"] == arm + "-1.mp4" and item["frame_count"] == 9, "Unexpected render")
+            masks = decode(read_local(output / item["video"]), item["decoded_sha256"])
+            print(mode, arm, json.dumps(measure(masks, reference), sort_keys=True))
+    print("PASS fresh fixture measurement only. Read passed for the task outcome.")
+    sys.exit(0)
+
+require(sys.argv[1] == "Archive", "Unknown input")
+archive = Path(sys.argv[2])
+ffmpeg = Path(sys.argv[3]).resolve(strict=True)
+verified(ffmpeg, "6d175a4743ca50256e89a8cdd731100f9cee33bd79aeea46894d209410dc6617")
+workspace = archive / "graft.UwxAlyLY" / "work"
+home = archive / "video-run.EMevX7cc" / "db3c5e1dbfb242f7aa20131f7c4edcdc"
 reference = decode(verified(workspace / "clip-2.mp4", "910021937dc73555e342e2628101122b7f37ae583d83924270ddb709dbdc8f19"))
 require(measure(reference, reference)["passed"], "The archived reference failed the motion contract")
 print("PASS reference color, background, direction and distance")
@@ -151,5 +190,5 @@ audit("image-to-video", "ea302174d6ed4216ac07896fdce4c91f",
       "add1668efd3653c8119bd7065640c4b302d3520587b7053606c3ae20a91d5927",
       "a881352041dca01b52002868a15bda908145f0d81833f5262b485533a050a225")
 print("PASS archive integrity and motion measurement. Read each passed field for the actual task outcome.")
-'@ | & $Python -I -B - $(if ($ControlsOnly) { 'controls' } else { 'archive' }) $Archive $Ffmpeg
+'@ | & $Python -I -B - $PSCmdlet.ParameterSetName @inputsForCheck
 if ($LASTEXITCODE -ne 0) { throw 'CogVideoX measurement failed.' }

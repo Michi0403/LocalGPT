@@ -19,6 +19,10 @@ The evaluation family contains a sky-blue disk moving left against a dark backgr
 
 The same counts held for both independent reloads and normal serving. Mean foreground overlap was zero throughout. The original reference passed. The one positive and eight negative verifier controls passed. Nine separate mutations of a disposable copy were rejected, covering the reference MP4, conditioning image, text encoder, adapter, provenance, deployment, independent render and both served modes. Restoring those files reproduced the original scores exactly.
 
+## Windows replay · December 17
+
+The [fresh CPU fixture](VALIDATION-20261217-RX-MEDIA.md#video-motion) reproduced the reload outcome for both modes. Each base and adapted clip scored zero of nine matching frames and zero of eight leftward steps. The archived Mac service check remains separate.
+
 ## Reproduction
 
 The controls require PowerShell and Python 3. Full replay also requires the retained test directory and the pinned Apple silicon FFmpeg 7.1 executable. No active model, network connection or application profile is needed.

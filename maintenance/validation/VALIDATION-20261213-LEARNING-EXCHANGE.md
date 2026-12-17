@@ -8,11 +8,12 @@ The original bridge attempted all accelerator cleanup paths. Python exception ha
 
 ## Exchange
 
-Build LocalGPT and NutsCaseAccounting in Release first. Use a disposable environment with PyTorch, Diffusers, Transformers, PEFT, NumPy and Pillow. No model download or private material is required.
+For the current checkout, build the benchmark checks into LocalGPT in Release. Use a disposable Python environment with PyTorch, Diffusers, Transformers, PEFT, NumPy and Pillow. Set `$python` to its interpreter path. No model download or private material is required.
 
-```sh
-pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeAsr.ps1 -PythonExecutable <python>
-pwsh -NoLogo -NoProfile -File tests/Test-LearningExchange.ps1 -PythonExecutable <python>
+```powershell
+dotnet build src/LocalGPT/LocalGPT.csproj -c Release -p:LocalGptBenchmarkChecks=true -p:BuildLocalGptDocumentation=false -p:EnableLocalGptHyperlightGuestProvisioning=false -p:EnableLocalGptBrowserCompilerProvisioning=false -p:GenerateGitHubPagesSnapshotOnBuild=false -o artifacts/benchmark-checks
+pwsh -NoLogo -NoProfile -File tests/Test-LocalGptRuntimeAsr.ps1 -PythonExecutable $python
+pwsh -NoLogo -NoProfile -File tests/Test-LearningExchange.ps1 -PythonExecutable $python -LocalGptBin artifacts/benchmark-checks
 ```
 
 The exercise used a small seeded Stable Diffusion checkpoint and two different random adapters. The .NET service admitted a checked folder into an isolated profile, exported it and imported it into another profile with the same package identity. The test rejected traversal, links, extra members, malformed weights, duplicate publication, stale previews, changed checkpoint contents, wrong revision and architecture, remote code, duplicate layers, cancellation and missing example consent. Selected packages passed into the real Python bridge. Decoded RGB hashes for the five renders were as follows.
@@ -24,6 +25,10 @@ The exercise used a small seeded Stable Diffusion checkpoint and two different r
 | Both adapters | `e77357faac251c4b1ecabf78cb7634aaca1d05bb8daa64819a35901a30b5b955` |
 
 This establishes repeatable loading and unloading on the tested stack. It says nothing about quality or whether an untrusted author is safe. Other package formats remain storage and exchange only. The new panel compiled and passed Razor contract checks. Browser-driven operation against an installed model remains to be verified.
+
+### Windows replay · December 17
+
+The [RX host replay](VALIDATION-20261217-RX-MEDIA.md#stable-diffusion-exchange) passed all 16 runtime tests. Each of the five CPU renders reproduced the corresponding Mac RGB digest above, including both rollback steps. The [installed model evidence](VALIDATION-20261217-RX-MEDIA.md#installed-models-on-the-windows-host) covers a separate set of historical requests. Neither result establishes GPU use on the Radeon.
 
 ### 8.6.7 private text dataset preparation
 
@@ -79,7 +84,7 @@ The library now reads bounded manifests and hashes the selected checkpoint once 
 
 The local Release build passed with four existing nullable warnings. The isolated test restored the library in a new service, checked stable order and parentage, changed model, revision and checkpoint files, and verified cancellation. A malformed manifest and a swapped manifest were each skipped with a count while another package remained available. A payload altered after listing was refused for preview and rendering. Five CPU renders reproduced all three hashes above. All 16 Python checks passed. The installed application was left running its original version.
 
-In a separate disposable Blazor host the compiled 8.6.3 panel showed three matching packages. The two UNet entries included the declared parent relationship. Selecting the child opened the full package, checkpoint, parent and payload hashes. No export or inference occurred. The browser check ended before switching models. The independent [component test](../../tests/NutsCaseAccounting/LearningExchangeQualification.cs) invoked the same compiled selection handlers in process with two synthetic installations. It selected both layers in order, left an examples review pending, switched revisions and verified that the list, pending review, package, prompt, parent and layers cleared. Returning to the original revision restored the three entries without reselecting any. The runtime stub allowed only model enumeration. Rendering was tested separately in Python.
+In a separate disposable Blazor host the compiled 8.6.3 panel showed three matching packages. The two UNet entries included the declared parent relationship. Selecting the child opened the full package, checkpoint, parent and payload hashes. No export or inference occurred. The browser check ended before switching models. The independent [component test](../../tests/BenchmarkChecks/LearningExchangeQualification.cs) invoked the same compiled selection handlers in process with two synthetic installations. It selected both layers in order, left an examples review pending, switched revisions and verified that the list, pending review, package, prompt, parent and layers cleared. Returning to the original revision restored the three entries without reselecting any. The runtime stub allowed only model enumeration. Rendering was tested separately in Python.
 
 ## Deployment and recovery
 
