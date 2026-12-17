@@ -2,9 +2,17 @@
 
 [View the Council grid](https://localgptbymichi0403.legendarymichi.eu/#models) or [download the public aggregate](council-results.json). Every system uses the same capability columns. Each row represents a model and a platform. Select a hardware label to filter the rows, or search for a model across systems. Matching model names alone cannot confirm matching revisions or thinking settings.
 
-The UTC timestamp comes from the newest included receipt. Each nonempty cell lists completed cases, passes, first-attempt passes and ungraded outcomes, in that order. Subtract ungraded outcomes from completed cases to get the graded denominator. A null NUTS cell is pending. A null workbook cell means the separate control was not tested and contributes nothing to the row denominator.
+The UTC timestamp `through` comes from the newest included NUTS receipt. Each nonempty NUTS or workbook cell lists completed cases, passes, first-attempt passes and ungraded outcomes, in that order. Subtract ungraded outcomes from completed cases to get the graded denominator. A null NUTS cell is pending. A null workbook cell means the separate control was not tested and contributes nothing to the row denominator.
 
 The closed Mac and RTX comparison contains 56,800 NUTS positions with role totals. New calibration rows include 71 tasks at five requested settings. A task's `role` is a zero-based index into `roles`. Each string in `calibration.taskOutcomes` corresponds to one task in catalog order. Read its characters in `settings` order, with 0 for first-try pass, 1 for retry pass, 2 for format failure, 3 for wrong answer and 4 for ungraded. Retry calls are counted separately. Sampled allocation records observed contexts, which may be capped below the requested values.
+
+## Media in the same grid
+
+Choose [Image, video & audio](https://localgptbymichi0403.legendarymichi.eu/?coverage=media#models) to filter the same table. The optional `media` entries identify a model, host platform and operation (`kind`). For installed models, `files` counts decoded outputs from `requests` and `verified` counts matches to available saved hashes. Zero requests means no matching receipt. For the CPU exchange check, all five decoded RGB hashes matched the [Mac reference](../maintenance/validation/VALIDATION-20261213-LEARNING-EXCHANGE.md#exchange). See [Windows evidence and dates](../maintenance/validation/VALIDATION-20261217-RX-MEDIA.md) for what was measured.
+
+CPU quality diagnostics use `change` instead of file counts. Read `before` and `after` against the same `total` for blue pixels at the first seed, matching frames per video or word errors across three clips. Lower is better for word errors. Select a cell to see the scoring context and source report.
+
+Media results stay outside NUTS totals and rankings. Platform indicates the host, without implying GPU execution. Ship the updated viewer and snapshot together. Subsequent NUTS updates must preserve reviewed media evidence.
 
 ## Updating the grid
 

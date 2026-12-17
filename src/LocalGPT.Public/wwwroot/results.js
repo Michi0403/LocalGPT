@@ -76,6 +76,41 @@ export function recoveryRole(recovery, field) {
     return {symbol, style, text:parts.join(' '), graded};
 }
 
+const mediaTypes = {
+    exchange:'Adapter rollback', image:'Text to image', edit:'Image editing',
+    video:'Text to video', animate:'Image to video', audio:'Text to speech', speech:'Speech recognition',
+    blue:'Blue pixels', motion:'Matching video frames', errors:'Word errors'
+};
+
+const reports = {
+    exchange:'LEARNING-EXCHANGE.md#exchange', blue:'GRAFT-EDIT-TASK.md',
+    motion:'GRAFT-MOTION.md', errors:'GRAFT-WHISPER-RELOAD.md'
+};
+function mediaTerms(kind) {
+    return ['audio','speech','errors'].includes(kind) ? 'audio speech' : 'diffusion diffusers';
+}
+
+// A decodable file says nothing about the answer quality or accelerator used.
+export function mediaResult({kind, requests, files, verified, change}) {
+    if (change) {
+        const {before, after, total} = change;
+        const context = {
+            blue:'blue square pixels at seed 981753. Both scored zero at seed 981852. Neither preserved the line or background.',
+            motion:'matching frames per clip for both video modes. No leftward steps out of eight.',
+            errors:'word errors across three clips. Lower is better. The transcripts were unchanged.'
+        };
+        return [before + '→' + after, 'miss',
+            'CPU diagnostic. Base ' + before + ', adapter ' + after + ' of ' + total + ' ' + context[kind]];
+    }
+    if (kind === 'exchange') return ['5/5', 'mixed',
+        'CPU test model. All five renders matched the reference RGB hashes. Removing the adapters restored the original pixels.'];
+    if (!requests) return ['·', 'pending', 'Installed. No matching execution receipt was found.'];
+    return [files + '/' + requests, files ? 'mixed' : 'miss',
+        files + (files === 1 ? ' decoded file' : ' decoded files') + ' from ' + requests + ' requests. ' +
+        (requests - files) + ' failed. ' + verified + (verified === 1 ? ' file matched its saved hash.' :
+        ' files matched saved hashes.') + ' Historical runs, quality and GPU use unverified.'];
+}
+
 export async function showResults() {
     const latest = async () => {
         const response = await fetch('/results/latest', {cache:'no-cache'});
@@ -157,15 +192,25 @@ export async function showResults() {
                     format(counts.original) + ' before interruption · ' + format(counts.recovery) +
                     ' on recovery · ' + format(counts.uncertain) + ' uncertain' : '');
         }
-        get('snapshot').textContent = new Set(models.map(row => row.model)).size + ' models · ' + models.length +
+        get('snapshot').textContent = new Set(models.map(row => row.model)).size + ' NUTS models · ' + models.length +
             ' configurations · ' + format(done + separate) + ' NUTS cases finished · ' +
             (separate || uncertain ? format(separate) + ' from interrupted runs count toward coverage only · ' +
                 format(uncertain) + ' uncertain and excluded · ' : '') +
             format(passed) + ' passed of ' + format(done - unknown) + ' graded · ' + format(unknown) + ' ungraded · ' +
-            'Stock workbook ' + workbookPassed + ' passed of ' + workbookDone + ' finished · Snapshot ' +
+            'Stock workbook ' + workbookPassed + ' passed of ' + workbookDone + ' finished · NUTS snapshot ' +
             new Date(through).toISOString().slice(0,16).replace('T',' ') + ' UTC';
     }
     summarize();
+    const media = snapshot.media ?? [];
+    const mediaFields = Object.entries(mediaTypes).filter(([kind]) => media.some(m => m.kind === kind))
+        .map(([kind, role], i) => {
+            const index = fields.length + i;
+            const label = reports[kind] ? 'CPU test' : 'Media';
+            const description = label + ' · ' + role;
+            capability.add(new Option(description, index));
+            const terms = (description + ' ' + mediaTerms(kind)).toLowerCase();
+            return {index, kind, suite:'media', label, role, description, terms, cases:[]};
+        });
 
     const table = get('scores');
     const info = get('cell-info');
@@ -180,6 +225,15 @@ export async function showResults() {
         const field = columns[cell.cellIndex - 1];
         const {calibration, recovery} = row;
         detail.replaceChildren();
+        if (row.media && field.kind === row.media.kind) {
+            const mac = reports[field.kind] && row.platform === 'Mac';
+            const source = tag('a', mac ? 'Mac test and evidence ↗' : 'Windows media evidence ↗');
+            source.href = 'https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/' +
+                (mac ? 'VALIDATION-20261213-' + reports[field.kind] : 'VALIDATION-20261217-RX-MEDIA.md');
+            detail.append(source);
+            detail.hidden = false;
+            return;
+        }
         detail.hidden = !(calibration || recovery) || !field.cases.length;
         if (detail.hidden) return;
         const measurements = recovery ? [['Original', recovery.original], ['Recovery', recovery.continuation]] :
@@ -250,7 +304,8 @@ export async function showResults() {
         detail.replaceChildren();
         const query = search.value.trim().toLowerCase();
         const term = taskSearch.value.trim().toLowerCase();
-        columns = fields.filter(f => (!capability.value || f.index === Number(capability.value)) && f.terms.includes(term));
+        const matches = f => (!capability.value || f.index === Number(capability.value)) && f.terms.includes(term);
+        columns = coverage.value === 'media' ? [] : fields.filter(matches);
         const rows = [];
         for (const {model, platform:host, scores, calibration, recovery} of models) {
             if (!columns.length) break;
@@ -279,24 +334,38 @@ export async function showResults() {
             rows.push({model, host, scores, passed, graded, finished, applicable, label, pair, calibration, recovery, separate});
         }
         rows.sort((a,b) => b.passed - a.passed || b.graded - a.graded || a.model.localeCompare(b.model));
+        if (!coverage.value || coverage.value === 'media') {
+            const visible = mediaFields.filter(matches);
+            const entries = media.filter(m => (!platform.value || platform.value === m.platform) &&
+                (m.model.toLowerCase().includes(query) || mediaTerms(m.kind).split(' ').includes(query)) &&
+                visible.some(f => f.kind === m.kind));
+            if (!rows.length) columns = [];
+            columns.push(...visible.filter(f => entries.some(m => m.kind === f.kind)));
+            for (const entry of entries) {
+                rows.push({model:entry.model, host:entry.platform, label:entry.model, media:entry,
+                    scores:[], separate:new Map()});
+            }
+        }
         const pairShown = rows[0]?.pair;
         describePair(pairShown && rows.every(row => row.pair === pairShown) ? pairShown : null);
         const header = tag('thead'), body = tag('tbody');
         const head = header.insertRow();
-        for (const field of [{label:'Model', role:'Platform · roles passed'}, ...columns]) {
+        for (const field of [{label:'Model', role:'Platform · results'}, ...columns]) {
             const th = tag('th', field.label);
             th.scope = 'col';
             th.append(tag('small', field.role));
             head.append(th);
         }
-        for (const {model, host, scores, passed, graded, finished, applicable, label, pair, calibration, recovery, separate} of rows) {
+        for (const {model, host, scores, passed, graded, finished, applicable, label, pair, calibration, recovery, separate, media} of rows) {
             const row = body.insertRow();
-            sources.set(row, {model, platform:host, scores, label, pair, calibration, recovery});
+            sources.set(row, {model, platform:host, scores, label, pair, calibration, recovery, media});
             const name = tag('th', label);
             name.scope = 'row';
             if (pair) name.append(tag('small', model));
             const ungraded = finished > 0 && !graded;
-            const status = !applicable ? 'Not tested' : separate.size ? 'Original and recovery shown separately' : !finished ? 'Pending' :
+            const status = media ? mediaTypes[media.kind] + ' · ' + (reports[media.kind] ? 'CPU' :
+                media.requests ? media.files + '/' + media.requests + ' files' : 'Installed only') :
+                !applicable ? 'Not tested' : separate.size ? 'Original and recovery shown separately' : !finished ? 'Pending' :
                 ungraded ? (pair === archive ? 'Server error · ungraded' : 'Ungraded') : passed + '/' + applicable;
             const system = hardware.get(host);
             name.append(tag('small', host + ' · ' + system.device + ' · ' + status, ungraded ? 'unknown' : ''));
@@ -304,18 +373,18 @@ export async function showResults() {
             if (pair && (rows.length === 1 || note.hidden))
                 name.append(compareButton(pair, pair === archive ? 'Explain all57' : 'Compare pair'));
             row.append(name);
-            for (const {index, planned, description, suite} of columns) {
-                const untested = suite === 'workbook' && !scores[index];
+            for (const {index, planned, description, suite, kind} of columns) {
+                const untested = (media || kind) ? media?.kind !== kind : suite === 'workbook' && !scores[index];
                 const split = separate.get(index);
                 const [symbol, style, text] = split ? [split.symbol, split.style, split.text] :
-                    untested ? ['·', 'pending', 'Not tested'] : grade(scores[index], planned);
+                    untested ? ['·', 'pending', 'Not tested'] : media ? mediaResult(media) : grade(scores[index], planned);
                 const [done, correct, first, unknown] = scores[index] || [0,0,0,0];
                 const control = tag('button', symbol, style);
                 control.type = 'button';
                 const reason = pair === archive && unknown && unknown === done ?
                     'Ollama returned a server error. No answer to grade' : text;
                 control.title = label + ' (' + host + ' · ' + system.device + ' · ' + system.memory + ') · ' +
-                    description + ' · ' + reason + (split ? '' : '.') + (untested || split ? '' :
+                    description + ' · ' + reason + (split || (media && !untested) ? '' : '.') + (untested || split || media ? '' :
                     ' ' + done + '/' + planned + ' finished, ' + first + ' first try, ' + (correct - first) +
                     ' after retry, ' + (done - correct - unknown) + ' failed, ' + unknown + ' ungraded.');
                 control.setAttribute('aria-label', control.title);
@@ -338,9 +407,19 @@ export async function showResults() {
         render();
     });
     filters.forEach(input => input.addEventListener('input', render));
-    const requested = new URLSearchParams(location.search).get('pair');
+    const params = new URLSearchParams(location.search);
+    const requested = params.get('pair');
     const initial = [archive, router].find(pair => pair.query === requested);
     if (initial) search.value = initial.query;
+    else if (params.get('coverage') === 'media') coverage.value = 'media';
+    get('show-media').addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        filters.forEach(input => input.value = '');
+        coverage.value = 'media';
+        render();
+        coverage.focus();
+    });
     render();
     get('matrix').hidden = false;
     showWorkbookComparison(models, fields.find(field => field.suite === 'workbook'));
@@ -375,12 +454,15 @@ export async function showResults() {
         function explain(cell, y, speak) {
             const row = sources.get(cell?.parentElement);
             if (!row || !columns.length) return;
-            const field = cell.cellIndex ? columns[cell.cellIndex - 1] : suggestedField(row, columns);
+            const field = cell.cellIndex ? columns[cell.cellIndex - 1] : row.media ?
+                columns.find(f => f.kind === row.media.kind) : suggestedField(row, columns.filter(f => !f.kind));
             const button = cell.parentElement.cells[columns.indexOf(field) + 1].querySelector('button');
             showCases(button);
             const score = row.scores[field.index];
             const unavailable = row.pair === archive && score?.[3] && score[3] === score[0];
-            const message = field.suite === 'workbook' && !score ?
+            const message = row.media || field.kind ? (row.media?.kind === field.kind ?
+                mediaResult(row.media)[2] : 'No result for this model and capability.') :
+                field.suite === 'workbook' && !score ?
                 'This configuration has no stock workbook result. Its NUTS scores are separate.' : row.recovery && field.cases.length ?
                 'An interruption split this run. ' + recoveryRole(row.recovery, field).text : unavailable ?
                 'The all57 test model and its merged LoRA both hit a server error. No answer could be graded. Compare the Qwen2.5 pair to see a working example.' :

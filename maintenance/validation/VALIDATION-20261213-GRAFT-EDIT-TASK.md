@@ -21,6 +21,10 @@ The checkpoint inventory digest was `41bf71a709f739821daaa6ecf0fe7dcd323be86362c
 
 Two fresh training and verification cycles produced byte-identical aggregate JSON lines, SHA-256 `75eda8fbbc630229fa43a2b70a1e64c9637d8e6f2ce1b4ba1e365f70b25e896d`.
 
+## Windows replay · December 17
+
+The [fresh CPU fixture](VALIDATION-20261217-RX-MEDIA.md#image-editing) scored zero of 289 blue pixels at both seeds before and after reload. Both systems failed the held-out square, with different first-seed pixel counts.
+
 ## Reproduction
 
 The disposable environment had Python 3.12, torch 2.8.0, diffusers 0.35.2, transformers 4.56.2, PEFT 0.17.1, Pillow 11.3.0 and safetensors 0.8.0. From the repository root, use the same local test environment and a private scratch home.

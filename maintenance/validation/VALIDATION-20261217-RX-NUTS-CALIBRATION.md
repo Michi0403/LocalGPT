@@ -15,6 +15,8 @@ The closed Mac and RTX run accounts for 56,800 positions, including 1,404 ungrad
 
 ## Combined coverage through G03
 
+The Publisher image and video tasks grade written answers. See [Windows media evidence and the Mac exchange replay](VALIDATION-20261217-RX-MEDIA.md) for diffusion, video and speech checks in the same grid. Those checks have separate denominators and do not increase the position totals below.
+
 The [shared grid](../../public-results/council-results.json) covers 225 model and host combinations. Each has 355 direct positions and two separate [stock workbook cases](VALIDATION-20261213-ACORN-STOCK-REPLAY.md). The RX workbook count below assumes the same two cases for each installed route. The grid has no results for those 130 cases yet.
 
 | Scope | Final | Outstanding |

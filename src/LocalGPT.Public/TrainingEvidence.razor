@@ -8,6 +8,7 @@
             <a class="jump" href="#media-results">Media AI ↓</a>
             <a class="jump" href="#learning-results">Training ↓</a>
             <a class="jump" href="#host-results">Hardware ↓</a>
+            <a class="jump" href="/?coverage=media#models">Media by model →</a>
             <a class="jump" href="/#models">Council grid →</a>
         </div>
     </div>
@@ -54,7 +55,7 @@
     private static readonly Group[] Groups =
     [
         new("media-results", "Media AI · GRAFT",
-            "The Mac tests use small checkpoints to verify training, replay and rollback. Windows generation samples are listed separately. A file check alone cannot measure quality.",
+            "All five CPU renders matched across Mac and Windows in the adapter exchange test. The Windows installation history also records 16 decodable files from 22 requests. Six of those files had saved hashes, and all six matched. See Media by model for each result.",
             [
                 new("Speech recognition", "Whisper Tiny", "Base", "5 errors", "Adapter", "5 errors",
                     "Same transcript accuracy", "Three held-out clips contained 26 reference words. Both versions made 2, 1 and 2 errors. The next test needs fewer mistakes on unfamiliar speakers.", "VALIDATION-20261213-GRAFT-WHISPER-RELOAD", "watch"),

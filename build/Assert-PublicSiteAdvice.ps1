@@ -24,7 +24,25 @@ for (const layer of ["bloom", "void", "rim"]) {
 assert.doesNotMatch(marks, /NaN|undefined/);
 assert.match(readFileSync("site.js", "utf8"), /kawaiiTearMarks\(claws\)/);
 const grid = readFileSync("results.js").toString("base64");
-const {configuration, grade, recoveryRole} = await import("data:text/javascript;base64," + grid);
+const {configuration, grade, recoveryRole, mediaResult} = await import("data:text/javascript;base64," + grid);
+const {media} = JSON.parse(readFileSync("../../../public-results/council-results.json", "utf8"));
+const outcomes = media.filter(row => row.kind !== "exchange" && !row.change);
+assert.deepEqual(["requests", "files", "verified"].map(key =>
+    outcomes.reduce((sum, item) => sum + item[key], 0)), [22, 16, 6]);
+for (const item of media) {
+    const [symbol, style, text] = mediaResult(item);
+    if (item.change) {
+        assert.equal(symbol, item.change.before + "\u2192" + item.change.after);
+        assert.match(text, /CPU diagnostic/);
+        assert.equal(style, "miss");
+        continue;
+    }
+    assert.equal(symbol, item.requests ? item.files + "/" + item.requests : "·");
+    assert.ok(!["direct", "trained", "retry"].includes(style));
+    if (item.kind === "exchange") assert.match(text, /CPU.*RGB/);
+    else if (!item.requests) assert.match(text, /No matching execution receipt/);
+    else assert.ok(text.includes((item.requests - item.files) + " failed."));
+}
 const interrupted = {
     original:{taskOutcomes:["0?---","0----","-----"]},
     continuation:{taskOutcomes:["--030","-0000","00000"]}

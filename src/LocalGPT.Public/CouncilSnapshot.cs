@@ -4,7 +4,8 @@ using System.Text.Json.Serialization;
 namespace LocalGPT.PublicSite;
 
 internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, CouncilRole[] Roles, CouncilRow[] Models,
-    CouncilHardware[]? Hardware = null, CouncilTask[]? Tasks = null, CouncilSetting[]? Settings = null)
+    CouncilHardware[]? Hardware = null, CouncilTask[]? Tasks = null, CouncilSetting[]? Settings = null,
+    CouncilMedia[]? Media = null)
 {
     internal const int Limit = 512 * 1024;
     private static readonly JsonSerializerOptions Format = new()
@@ -59,7 +60,7 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
     private void CheckCatalog()
     {
         // Legacy projections have no per-task evidence. Never infer their individual task outcomes.
-        if (Hardware is null && Tasks is null && Settings is null &&
+        if (Hardware is null && Tasks is null && Settings is null && Media is null &&
             Models.Length == 160 && Roles.Length == 35 && Models.All(r => r.Calibration is null && r.Recovery is null)) return;
         if (Hardware is not { Length: > 0 } || Hardware.Any(h => h is null || string.IsNullOrWhiteSpace(h.Platform) ||
                 string.IsNullOrWhiteSpace(h.Device) || string.IsNullOrWhiteSpace(h.Memory)) ||
@@ -72,6 +73,12 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
                 !Roles[t.Role].Key.StartsWith("council/", StringComparison.Ordinal)) ||
             Tasks.DistinctBy(t => t.Name).Count() != Tasks.Length)
             throw new InvalidDataException("Invalid hardware or calibration catalog.");
+        if (Media is { } media && (media.Any(m => m is null || !Hardware.Any(h => h.Platform == m.Platform) ||
+                m.Model.Length is 0 or > 120 || string.IsNullOrWhiteSpace(m.Model) || m.Model.Any(char.IsControl) ||
+                !m.IsValid() ||
+                Models.Any(row => row.Model == m.Model && row.Platform == m.Platform)) ||
+                media.DistinctBy(m => (m.Model, m.Platform)).Count() != media.Length))
+            throw new InvalidDataException("Invalid media evidence.");
         var counts = new int[Roles.Length];
         foreach (var task in Tasks) counts[task.Role] += Settings.Length;
         for (int i = 0; i < Roles.Length; i++)
@@ -83,6 +90,7 @@ internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, Counc
     internal bool Advances(CouncilSnapshot previous)
     {
         if (Through <= previous.Through || Models.Length != previous.Models.Length ||
+            !(Media ?? []).SequenceEqual(previous.Media ?? []) ||
             !Roles.SequenceEqual(previous.Roles) || !(Hardware ?? []).SequenceEqual(previous.Hardware ?? []) ||
             !(Tasks ?? []).SequenceEqual(previous.Tasks ?? []) || !(Settings ?? []).SequenceEqual(previous.Settings ?? []))
             return false;
@@ -123,6 +131,23 @@ internal sealed record CouncilRole(string Key, int Planned);
 internal sealed record CouncilHardware(string Platform, string Device, string Memory);
 internal sealed record CouncilTask(string Name, int Role);
 internal sealed record CouncilSetting(int Context, int Output);
+internal sealed record CouncilMedia(string Model, string Platform, string Kind, int? Requests = null,
+    int? Files = null, int? Verified = null, CouncilMediaChange? Change = null)
+{
+    internal bool IsValid()
+    {
+        if (Change is { } result)
+            return Requests is null && Files is null && Verified is null &&
+                result.Before >= 0 && result.After >= 0 &&
+                result.Before <= result.Total && result.After <= result.Total &&
+                (Kind, result.Total) is ("blue", 289) or ("motion", 9) or ("errors", 26);
+        return Requests is >= 0 && Files is >= 0 && Verified is >= 0 && Verified <= Files && Files <= Requests &&
+            (Kind is "image" or "edit" or "video" or "animate" or "audio" or "speech" ||
+             (Kind == "exchange" && Requests == 5 && Verified == 5));
+    }
+}
+
+internal sealed record CouncilMediaChange(int Before, int After, int Total);
 internal sealed record CouncilRow(string Model, string Platform, int[]?[] Scores,
     CouncilCalibration? Calibration = null, CouncilRecovery? Recovery = null);
 
