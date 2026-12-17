@@ -13,9 +13,9 @@ if (args is ["--reopen-native-fixture", var run, var digest])
     await NativeAssessmentRecovery.VerifyRecoveryAsync(Guid.ParseExact(run, "N"), digest);
     return;
 }
-if (args is ["--reopen-learnbase-fixture", var reviewId, var reviewDigest, "approved" or "revoked"])
+if (args is ["--reopen-learnbase-fixture", var reviewId, var reviewDigest, "interrupt" or "approved" or "revoked"])
 {
-    await NativeDatabaseContext.VerifyReopenAsync(Guid.ParseExact(reviewId, "N"), reviewDigest, args[3] == "revoked");
+    await NativeDatabaseContext.VerifyReopenAsync(Guid.ParseExact(reviewId, "N"), reviewDigest, args[3]);
     return;
 }
 

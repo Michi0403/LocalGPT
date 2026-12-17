@@ -10,6 +10,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 internal static class NativeAssessmentRecovery
 {
+    private const int InterruptedAfterDelivery = 73;
+
     internal static async Task RunChildAsync(params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
@@ -19,7 +21,83 @@ internal static class NativeAssessmentRecovery
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try { await child.WaitForExitAsync(deadline.Token); }
         finally { if (!child.HasExited) child.Kill(entireProcessTree: true); }
-        Check(child.ExitCode == 0, $"Council fixture failed to reopen ({arguments[0]}).");
+        var expected = arguments is ["--reopen-learnbase-fixture", _, _, "interrupt"] ? InterruptedAfterDelivery : 0;
+        Check(child.ExitCode == expected, $"Unexpected Council fixture exit ({arguments[0]}, {child.ExitCode}).");
+    }
+
+    private static ICouncilTeamConfigurationService Teams(OrganicCouncilTeamDefinition team) =>
+        FixtureProxy.Create<ICouncilTeamConfigurationService>((name, _) => name switch
+        {
+            "GetTeamsAsync" => Task.FromResult<IReadOnlyList<OrganicCouncilTeamDefinition>>([team]),
+            "FindTeamAsync" => Task.FromResult(team),
+            _ => throw new UnexpectedMethodException(name)
+        });
+
+    private static Delegate StartCallback()
+    {
+        var callbackType = Method("RunAsync").GetParameters()[10].ParameterType;
+        return Expression.Lambda(callbackType, Expression.Constant(Task.CompletedTask, typeof(Task)),
+            Expression.Parameter(callbackType.GenericTypeArguments[0])).Compile();
+    }
+
+    internal static async Task VerifyReviewedCaseAsync(Guid id, string root, NutsScenarioAttachment? initial)
+    {
+        var stock = NativeDatabaseContext.Stock;
+        var team = new OrganicCouncilTeamDefinition { Key = "stock-review", Roles = [new() { Role = stock.Role }] };
+        var teams = Teams(team);
+        var route = new MultiModelCouncilModelCandidate(stock.Route.RouteKey, "Ollama", "http://127.0.0.1:31001", true, true, true, null)
+            { RevisionDigest = stock.Route.ModelRevision };
+        var providers = FixtureProxy.Create<IProviderModelRuntimeService>((name, _) => name == "GetCandidatesAsync"
+            ? Task.FromResult<IReadOnlyList<MultiModelCouncilModelCandidate>>([route]) : throw new UnexpectedMethodException(name));
+        var spooler = FixtureProxy.Create<ICouncilSpoolerService>((name, _) => name == "GetSnapshot" ? null : throw new UnexpectedMethodException(name));
+        var folder = Path.Combine(root, id.ToString("N"));
+        var councils = FixtureProxy.Create<IMultiModelCouncilService>((name, args) =>
+        {
+            if (name != "RunAsync" || initial == null) throw new InvalidOperationException("Unexpected repeat Council delivery.");
+            var request = (MultiModelCouncilRequest)args![0]!;
+            Check(request.ChatRunId == request.RunId && request.CouncilTeamKey == team.Key &&
+                request.ModelSelections is [var subject] && subject.SelectionKey == route.SelectionKey &&
+                subject.RevisionDigest == route.RevisionDigest && request.MaxContextTokens == stock.ContextTokens &&
+                !request.IncludeMemory && !request.SaveToMemory && request.Prompt.StartsWith(NativeDatabaseContext.StockQuestion, StringComparison.Ordinal) &&
+                !request.Prompt.Contains("15") && File.Exists(Path.Combine(folder, $"{request.RunId:N}-dispatch.json")),
+                "reviewed native request must have a durable dispatch, frozen route and withheld key");
+            var start = request.Prompt.IndexOf("\n[", StringComparison.Ordinal) + 1;
+            var end = request.Prompt.IndexOf("\n\nThe " + stock.Role, start, StringComparison.Ordinal);
+            using var references = JsonDocument.Parse(request.Prompt[start..end]);
+            Check(references.RootElement.GetArrayLength() == 1 && references.RootElement[0].GetProperty("path").GetString() == initial.Path &&
+                references.RootElement[0].GetProperty("text").GetString() == initial.Text, "exact reviewed SQLite passage reached the simulated Council");
+            // Exit this disposable child before the service's finally block can persist an evaluation.
+            Environment.Exit(InterruptedAfterDelivery);
+            return null;
+        });
+        var service = new NativeNutsAssessmentService(councils, teams,
+            new NutsBenchmarkAssessment(teams, providers, NullLogger<NutsBenchmarkAssessment>.Instance), null!, providers, spooler, root);
+        var callback = StartCallback();
+        if (initial != null)
+        {
+            var scenario = new NutsBenchmarkScenario
+            {
+                Name = "Codex testing interrupted stock review", ScenarioId = id, Revision = 1, HeldOut = true,
+                Attachments = [initial],
+                Cases = [new() { Name = "stock", TeamKey = team.Key, Role = stock.Role, Prompt = NativeDatabaseContext.StockQuestion,
+                    Expected = new(NativeDatabaseContext.StockKey) }]
+            };
+            await Invoke(Method("RunAsync"), service, id, scenario, new[] { route.ToReference() }, Array.Empty<ProviderModelReference>(),
+                null, 0, 1, stock.ContextTokens, 512, 30, callback, CancellationToken.None);
+            throw new InvalidOperationException("Expected interruption after the first native delivery.");
+        }
+
+        var marker = Directory.GetFiles(folder, "*-dispatch.json").Single();
+        var original = File.ReadAllBytes(marker);
+        await Invoke(Method("ResumeAsync"), service, id, callback, CancellationToken.None);
+        using var export = (Stream)(await Invoke(Method("OpenSummaryExportAsync"), service, id, CancellationToken.None))!;
+        using var summary = await JsonDocument.ParseAsync(export);
+        var saved = summary.RootElement;
+        Check(saved.GetProperty("Cases")[0].GetProperty("Status").GetString() == "Dispatch recorded; evaluation pending" &&
+            saved.GetProperty("RouteRevisions").GetProperty(route.SelectionKey).GetString() == route.RevisionDigest &&
+            saved.GetProperty("MeasuredSubjectCases").GetInt64() == 0 && saved.GetProperty("UnmeasuredSubjectCases").GetInt64() == 1 &&
+            original.SequenceEqual(File.ReadAllBytes(marker)) && !Directory.EnumerateFiles(folder, "*-evaluation.json").Any(),
+            "an interrupted delivery must stay ungraded and unrepeated regardless of current consent");
     }
 
     internal static async Task RunAsync()
@@ -44,12 +122,7 @@ internal static class NativeAssessmentRecovery
         var received = new List<Guid>();
         var archive = new Dictionary<Guid, CouncilSpoolerSnapshot>();
         var team = new OrganicCouncilTeamDefinition { Key = "fixture", Roles = [new() { Role = "author" }] };
-        var teams = FixtureProxy.Create<ICouncilTeamConfigurationService>((name, _) => name switch
-        {
-            "GetTeamsAsync" => Task.FromResult<IReadOnlyList<OrganicCouncilTeamDefinition>>([team]),
-            "FindTeamAsync" => Task.FromResult(team),
-            _ => throw new UnexpectedMethodException(name)
-        });
+        var teams = Teams(team);
         var routes = new[] { "http://127.0.0.1:31001", "http://127.0.0.1:31002" }
             .Select(endpoint => new MultiModelCouncilModelCandidate("fixture", "Ollama", endpoint, true, true, true, null)
                 { RevisionDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(endpoint))) }).ToList();
@@ -104,9 +177,7 @@ internal static class NativeAssessmentRecovery
             }).ToList()
         };
         var run = Method("RunAsync");
-        var callbackType = run.GetParameters()[10].ParameterType;
-        var callback = Expression.Lambda(callbackType, Expression.Constant(Task.CompletedTask, typeof(Task)),
-            Expression.Parameter(callbackType.GenericTypeArguments[0])).Compile();
+        var callback = StartCallback();
         if (expectedPlan != null)
         {
             var service = Service(emptySpooler);
