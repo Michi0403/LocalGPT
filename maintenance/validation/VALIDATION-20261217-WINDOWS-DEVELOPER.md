@@ -12,7 +12,12 @@ The same build also rewrote four tracked LF files on Windows with mixed line end
 
 * Pin Microsoft.Extensions.Validation 10.0.16 in the wrapper. Repeat its restore and Debug x64 build with the same project graph and properties as the last stage of Build-LocalDevelopment.ps1. Restore and compilation passed, with zero warnings and errors. The wrapper's deps.json resolves 10.0.16. `dotnet list src/LocalGPTWebviewWrapper/LocalGPTWebviewWrapper.csproj package --include-transitive --vulnerable --no-restore` reported no affected packages. Auditing remains enabled.
 * Normalize the four documentation writes to LF. Run `pwsh -NoProfile -File ./build/Assert-DocumentationSourceWrites.ps1` on both platforms. Also run with Windows PowerShell 5.1 on Windows. The fixture failed with the original writer and passed with the fix in both shells, including unchanged timestamps, actual version changes and copies of all four tracked files. The PowerShell compatibility suite also passed in both shells.
-* This records a clean build through the failing stage and a targeted rerun of that stage. A complete new checkout run and Mac verification are separate checks.
+
+## Full Windows rerun
+
+A second clean checkout at `63e08fb6` passed the same command end to end in 1,802 seconds, exit 0. Protocol, application, installer, documentation and WinUI all completed. The final wrapper build reported zero warnings and zero errors. The fresh wrapper dependency file resolved Microsoft.Extensions.Validation 10.0.16 and the transitive vulnerability check reported no affected packages.
+
+The PDF check confirmed 5,575 pages from 2,148 source HTML pages. All four documentation sources retained LF in both the working tree and the index. The only tracked difference after the build was the generated Pages ZIP. These checks cover Windows developer builds. They do not establish release readiness or macOS behavior.
 
 ## Mac handoff
 
