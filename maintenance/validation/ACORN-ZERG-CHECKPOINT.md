@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Scoring the LearnBase control with NUTS
+
+The [SQLite fixture](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) now compares two requests under the same current grant. The first disables project knowledge and the second includes the approved passage. A third request follows revocation. The [loopback test](../../tests/NativeCouncilContext/Program.cs) checks one send per condition, the same question and context budget, and identical request hashes before inclusion and after revocation.
+
+The simulated provider returned a null sum, 15, then a null sum. The client used the same independently specified answer key for all three replies. NUTS credited only 15. Separate checks rejected an incorrect total, duplicate keys and a refusal. All 68 context checks passed across nine loopback requests, along with the native recovery fixtures.
+
+This establishes scoring and delivery behavior on synthetic data. Before a live comparison, bind the reviewed task and answer key to the source revision, exact model, settings and attempt budget. Record refusals separately from incorrect totals. Keep the two-call documentation example closed.
+
 ## December 16 · Replaying the original Council choice
 
 The [SQLite role test](../../tests/NutsNeural/Program.cs) reproduced a replay with a changed selected revision even though the request digest was unchanged. The [paired workbook test](../../tests/OneWireInteraction/WorkbookQualification.cs) also reproduced a worksheet match when the same author route had two conflicting eligible revisions.

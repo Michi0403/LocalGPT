@@ -86,6 +86,8 @@ internal static class NativeDatabaseContext
             var renewed = await Fetch(scope);
             Check(renewed.Receipt.Decisions.Single().ContentSha256 == Digest(allowed.Content) &&
                 Prepared(renewed).Keys.SequenceEqual([allowed.Id]), "reviewed excerpt identity and digest");
+            // Compare with and without context under the same grant, then check revocation separately.
+            await checkStockQuestion(await Fetch(scope with { AllowProjectKnowledge = false }), false);
             await checkStockQuestion(renewed, true);
             await projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true, AllowCouncilContext = false });
             var revoked = await Fetch(scope);
