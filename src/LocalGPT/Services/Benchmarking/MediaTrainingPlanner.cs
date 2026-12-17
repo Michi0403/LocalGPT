@@ -4,6 +4,8 @@ using LocalGPT.Interfaces;
 
 namespace LocalGPT.Services.Benchmarking;
 
+internal sealed class MediaPlanException(string message) : Exception(message);
+
 /// <summary>Bind the visible training split to exact workspace bytes before asking for human review.</summary>
 internal sealed class MediaTrainingPlanner(ILocalAiRuntimeService runtime, IChatUploadWorkspaceService uploads,
     GraftImageLoraDeploymentStore files, IDxAiFunctionRegistry functions)
@@ -44,14 +46,14 @@ internal sealed class MediaTrainingPlanner(ILocalAiRuntimeService runtime, IChat
         token.ThrowIfCancellationRequested();
         var rows = samples.ToArray();
         if (rows.Count(s => !s.HoldOut) < 2 || !rows.Any(s => s.HoldOut))
-            throw new ArgumentException("Select at least two training examples and one held-out example.");
+            throw new MediaPlanException("Select at least two training examples and one held-out example.");
         if (rows.Any(s => string.IsNullOrWhiteSpace(s.Text) || string.IsNullOrWhiteSpace(s.Family)) ||
             rows.GroupBy(s => new NutsTaskText(s.Family).Normalized).Any(g => g.Select(x => x.HoldOut).Distinct().Count() > 1) ||
             rows.GroupBy(s => new NutsTaskText(s.Text).Normalized).Any(g => g.Select(x => x.HoldOut).Distinct().Count() > 1))
-            throw new ArgumentException("Keep each family and each caption or transcript on one side of the split.");
+            throw new MediaPlanException("Keep each family and each caption or transcript on one side of the split.");
         var model = Checkpoints(recipe).SingleOrDefault(m => m.InstallationId == installation)
-            ?? throw new ArgumentException("Choose a compatible checkpoint with a pinned revision.");
-        var root = uploads.ResolveWorkspacePath(workspace) ?? throw new ArgumentException("Choose an existing upload workspace.");
+            ?? throw new MediaPlanException("Choose a compatible checkpoint with a pinned revision.");
+        var root = uploads.ResolveWorkspacePath(workspace) ?? throw new MediaPlanException("Choose an existing upload workspace.");
         var inputs = Inputs(workspace, recipe).ToHashSet(StringComparer.Ordinal);
         var pairs = recipe.Pair == null ? [] : Inputs(workspace, recipe, true).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<string>();
@@ -59,11 +61,11 @@ internal sealed class MediaTrainingPlanner(ILocalAiRuntimeService runtime, IChat
         {
             if (string.IsNullOrWhiteSpace(name) || !allowed.Contains(name) || Path.IsPathRooted(name) ||
                 name.Contains('\\') || name.Split('/').Any(piece => piece is "" or "." or ".."))
-                throw new ArgumentException("Choose the required files from the same workspace.");
+                throw new MediaPlanException("Choose the required files from the same workspace.");
             var path = Path.GetFullPath(Path.Combine(root, name));
             files.EnsureRegular(root, path, false);
             var digest = await files.HashAsync(path, token);
-            if (!seen.Add(digest)) throw new ArgumentException("Choose distinct media for every sample and pair.");
+            if (!seen.Add(digest)) throw new MediaPlanException("Choose distinct media for every sample and pair.");
             return digest;
         }
         var media = new List<(Sample Item, string Hash, string? PairHash)>();
@@ -100,7 +102,7 @@ internal sealed class MediaTrainingPlanner(ILocalAiRuntimeService runtime, IChat
                 Samples = media.Select(x => new GraftVideoLoraSample(x.Item.Path, x.Hash, x.Item.Text, x.Item.Family,
                     x.Item.HoldOut, x.Item.Pair, x.PairHash)).ToArray()
             }),
-            _ => throw new ArgumentException("Provide the transcription language.")
+            _ => throw new MediaPlanException("Provide the transcription language.")
         };
     }
 

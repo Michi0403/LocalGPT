@@ -437,6 +437,19 @@ Check `AdapterVerification` in the attempt’s `provenance.json` for the example
 
 Training progress can show a different value because the last validation may precede the final update. Older attempts retain their original readings. To judge improvement, run the base and adapter on independent tasks and check their actual answers. Training completion grants no permission to activate the adapter.
 
+## Choose a training task
+
+Open **Install → Training studio** or follow the shortcut from Chat. Start with one question and a way to check the answer independently. Use a disposable project for actions that change files.
+
+1. In **NUTS · Benchmark**, select **Find benchmark models**, choose the provider and model, and expand **NUTS role assessment**. Review the scenario and budgets before running. Keep the run ID, original plan digest and scenario together.
+2. Open **ACORN workbook exercises and NUTS result checks**. Load the original stock exercise or revision 2 for the corresponding run. **Check saved answers** reads local evidence without calling a model. The optional SHA-256 pins the original plan. A correction on a copy leaves the score and original workbook intact. Save the recovery index and review missing cases separately from uncertain deliveries.
+3. In **ACORN & ZERG · Verify**, load a mismatch. Review the code and expected output before running in isolation. Compare the receipt with the contract. Inspect a proposed revision before testing again. A suggestion alone earns no credit.
+4. Under **Which model?**, compare one reviewed passage with a question alone. Check the actual model revision, delivered context and answer budget. Use a narrow regex for predictable file names. Verify the content independently.
+5. In **LoRA · Learn and share**, check the exact base, inspect learning candidates and keep a fresh family aside for comparison. Test a compatible adapter against the unchanged base on those unseen tasks.
+6. In **GRAFT · Media**, choose a recipe, registered checkpoint and upload workspace. Select at least two training examples and one held-out example from a separate family. Include the matching after image for edits or the starting frame for image-to-video. Verify captions or transcripts before requesting human approval. Track work under **Runtime and job monitor**. Approval, evaluation and activation are separate decisions.
+
+Watch the [illustrated .NET example and Training studio walkthrough](https://localgptbymichi0403.legendarymichi.eu/features#training-studio). The first example asks whether a model can name an API. The second asks whether the proposed operation produces a verifiable result.
+
 ## Unlock a harder NUTS exercise
 
 Open **Benchmark Council → NUTS role assessment → Next difficulty** after a direct or native Council assessment. Each row represents one exercise. At four distinct first-pass successes LocalGPT prepares the next level. A role with several exercises can have different levels for each one.

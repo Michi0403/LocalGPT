@@ -47,9 +47,9 @@ internal sealed class DirectCalibrationReview(NutsBenchmarkAssessment assessment
         var terminalFile = Path.Combine(directory, "report.json");
         var archive = File.Exists(terminalFile) ? Read<ProviderModelBenchmarkEvidenceArchive>(terminalFile) : null;
         var terminal = archive?.Report;
-        if (reviewBalances && terminal?.Disposition != ProviderBenchmarkRunDisposition.Completed)
+        if (reviewBalances && requireOllama && terminal?.Disposition != ProviderBenchmarkRunDisposition.Completed)
             throw new InvalidDataException("Balance review requires a completed calibration report.");
-        var balances = !reviewBalances ? null : new StockBalanceReplay(ledger!, policy);
+        var balances = !reviewBalances || terminal?.Disposition != ProviderBenchmarkRunDisposition.Completed ? null : new StockBalanceReplay(ledger!, policy);
         if (archive is not null && (archive.SchemaVersion != plan.SchemaVersion || terminal is null ||
             terminal.Disposition is not (ProviderBenchmarkRunDisposition.Completed or ProviderBenchmarkRunDisposition.Cancelled
                 or ProviderBenchmarkRunDisposition.Failed) ||

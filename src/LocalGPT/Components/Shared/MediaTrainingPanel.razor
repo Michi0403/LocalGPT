@@ -164,7 +164,7 @@
             review = await Planner.PrepareAsync(recipe, installation, workspace, language, samples, lifetime.Token);
             status = "Review the selection before requesting approval.";
         }
-        catch (ArgumentException ex) when (ex.GetType() == typeof(ArgumentException)) { status = ex.Message; }
+        catch (MediaPlanException ex) { status = ex.Message; }
         catch (OperationCanceledException) { status = "Review canceled."; }
         catch (Exception ex) { Fail(ex); }
         finally { busy = false; }
