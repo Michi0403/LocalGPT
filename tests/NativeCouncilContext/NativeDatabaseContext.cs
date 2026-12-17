@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Interfaces;
@@ -64,10 +65,13 @@ internal static class NativeDatabaseContext
             var granted = await Fetch(scope);
             Check(granted.Receipt.Decisions.Count == 1 && granted.Receipt.Decisions.Single().KnowledgeId == allowed.Id
                 && granted.Receipt.Decisions.Single().Reason == "Prepared for participant", "SQL project and topic isolation");
+            var firstGrant = granted.Receipt.Decisions.Single();
+            Check(firstGrant.ConsentSha256 is { Length: 64 } &&
+                (await Fetch(scope)).Receipt.Decisions.Single() == firstGrant, "stable consent across fresh database reads");
             static void Excluded(CouncilContextDelivery delivery, string reason)
             {
                 var decision = delivery.Receipt.Decisions.Single();
-                Check(decision.Reason == reason && decision.ContentSha256 == null &&
+                Check(decision.Reason == reason && decision.ContentSha256 == null && decision.ConsentSha256 == null &&
                     Prepared(delivery).Count == 0 && delivery.Receipt.OllamaResponses.Count == 0, reason);
             }
             Excluded(await Fetch(scope, "Writer"), "Different role");
@@ -75,20 +79,40 @@ internal static class NativeDatabaseContext
             Check((await Fetch(scope with { AllowProjectKnowledge = false })).Receipt.Decisions.Count == 0, "disabled context lookup");
             Check((await knowledge.GetGlobalReferenceEntriesAsync()).Select(entry => entry.Id).SequenceEqual([unlinked.Id]), "global lookup excludes both projects");
             // Same excerpt in a different source revision still needs its own review.
+            DateTime originalGrantTime;
             await using (var update = factory.CreateDbContext())
             {
+                originalGrantTime = await update.LocalGptProjectTopicKnowledgeLinks.Where(x => x.ProjectTopicId == topic.Id)
+                    .Select(x => x.LinkedAtUtc).SingleAsync();
                 var passage = await update.CouncilKnowledgeEntries.SingleAsync(x => x.Id == allowed.Id);
                 passage.SourceHash = Digest("Second edition\n" + passage.Content);
                 await update.SaveChangesAsync();
             }
             Excluded(await Fetch(scope), "Knowledge changed since consent");
             await Grant();
+            // Hold the timestamp constant to isolate the source change from the grant renewal.
+            await using (var update = factory.CreateDbContext())
+            {
+                var link = await update.LocalGptProjectTopicKnowledgeLinks.SingleAsync(x => x.ProjectTopicId == topic.Id);
+                link.LinkedAtUtc = originalGrantTime;
+                await update.SaveChangesAsync();
+            }
             var renewed = await Fetch(scope);
             Check(renewed.Receipt.Decisions.Single().ContentSha256 == Digest(allowed.Content) &&
                 Prepared(renewed).Keys.SequenceEqual([allowed.Id]), "reviewed excerpt identity and digest");
+            var secondGrant = renewed.Receipt.Decisions.Single();
+            Check(secondGrant.ConsentSha256 is { Length: 64 } && secondGrant.ConsentSha256 != firstGrant.ConsentSha256 &&
+                secondGrant.ContentSha256 == firstGrant.ContentSha256 &&
+                Prepared(renewed)[allowed.Id] == Prepared(granted)[allowed.Id], "new consent for identical provider input");
             // Compare with and without context under the same grant, then check revocation separately.
             await checkStockQuestion(await Fetch(scope with { AllowProjectKnowledge = false }), false);
             await checkStockQuestion(renewed, true);
+            var saved = JsonSerializer.Serialize(renewed.Receipt);
+            var reopened = JsonSerializer.Deserialize<CouncilContextReceipt>(saved)!;
+            Check(reopened.Decisions.Single() == secondGrant &&
+                reopened.OllamaResponses.Single().IncludedKnowledgeIds.SequenceEqual([secondGrant.KnowledgeId]) &&
+                !saved.Contains(allowed.Source) && !saved.Contains(allowed.Content) && !saved.Contains(allowed.Topic),
+                "redacted consent and delivery evidence survive serialization");
             await projects.LinkKnowledgeAsync(topic.Id, new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true, AllowCouncilContext = false });
             var revoked = await Fetch(scope);
             Excluded(revoked, "No valid Council consent");

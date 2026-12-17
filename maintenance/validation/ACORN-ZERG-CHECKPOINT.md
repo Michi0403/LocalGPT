@@ -2,6 +2,14 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Identifying the approved source behind an excerpt
+
+[Council context decisions](../../src/LocalGPT/BusinessObjects/CouncilContextConsent.cs) now include a review hash when a passage fits the budget and passes the existing permission checks. The hash covers the project, topic, knowledge ID, link time and validated consent, which already includes the reviewed source fingerprint, role and revision scope. Exclusions and older receipts omit it. The model input stays unchanged.
+
+The [SQLite control](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) held the excerpt and link timestamp fixed while the file hash changed. The previous grant was rejected. After renewed approval, the provider input and text hash stayed equal but the review hash changed. The receipt survived serialization without including the passage, title or source URL. The native context suite passed 70 checks including nine loopback requests. The Council learning and workbook fixtures also passed.
+
+This identifies a preparation decision. Check delivery separately using the knowledge ID on the successful transmission. For a future paired trial, pin the approved review hash before either arm runs, recheck it on resumption and preserve a separate record of each actual attempt.
+
 ## December 17 · Reopening a reviewed passage exercise
 
 The [direct NUTS continuation fixture](../../tests/NutsCaseAccounting/ContinuationQualification.cs) checked the original plan hash, route revision, four pending cases and two sends per case. Changing the scoring key, installed revision, timeout, output allowance or attempt limit blocked the old approval before dispatch. The original plan still resumed. A fresh process rejected a changed key or passage and retained the exhausted allowance.

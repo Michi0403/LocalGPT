@@ -49,6 +49,11 @@ void Excluded(string label, Action<LocalGptProjectTopicKnowledgeLink> mutate, st
 var positive = Candidate("approved local fixture");
 Consider(positive);
 Check(references.Count == 1 && references.ContainsKey(positive.KnowledgeEntryId), "positive consent");
+var current = transport.Receipt.Decisions.Single();
+var legacyJson = JsonSerializer.Serialize(new { current.TopicId, current.KnowledgeId, current.ContentSha256, current.Reason });
+var legacy = JsonSerializer.Deserialize<CouncilContextDecision>(legacyJson);
+Check(current.ConsentSha256 is { Length: 64 } && legacy == (current with { ConsentSha256 = null }) &&
+    JsonSerializer.Serialize(legacy) == legacyJson, "legacy receipt keeps its shape without inventing consent");
 Excluded("missing", link => link.CouncilContextConsentJson = null, "No valid Council consent");
 Excluded("invalid JSON", link => link.CouncilContextConsentJson = "{", "No valid Council consent");
 Excluded("automated link", link => link.LinkedByHuman = false, "No valid Council consent");
@@ -66,6 +71,7 @@ Consider(sample, role: "Writer");
 Check(transport.Receipt.Decisions.Last().Reason == "Different role", "role scope");
 Consider(sample, budget: 4);
 Check(transport.Receipt.Decisions.Last().Reason == "Reference budget exceeded", "budget control");
+Check(transport.Receipt.Decisions.Skip(1).All(item => item.ConsentSha256 is null), "excluded references retain no grant hash");
 var decisions = transport.Receipt.Decisions.Count;
 Consider(sample, scope with { ProjectId = Guid.NewGuid() });
 Consider(sample, scope with { ProjectTopicId = Guid.NewGuid() });

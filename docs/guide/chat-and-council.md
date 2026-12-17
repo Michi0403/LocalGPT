@@ -78,6 +78,10 @@ The default import creates a compact reference. Repeat the inspection and import
 
 In DX Functions, `localgpt.knowledge.remote.inspect` accepts `importPassages`, a configured `learnBasePreset` label and the usual source filters. Pass its `selectionSha256` back as `reviewedSelectionSha256` with the same options to `localgpt.knowledge.remote.import`. Saving needs a fresh human decision. An imported file does not change model weights.
 
+When you inspect a saved Council step, check the project context receipt. Two editions can contain the same paragraph. In that case the text hash (`ContentSha256`) stays the same, while the review hash (`ConsentSha256`) changes when you approve the new edition. A fresh grant can change the review hash too. Older receipts and excluded passages have no review hash.
+
+The review hash identifies the permission used during preparation. Check the knowledge ID in a successful provider response to confirm delivery. For a new run, LocalGPT checks the current project permission again.
+
 ### Reuse a passage for recognition and training
 
 Search `localgpt.knowledge.passages` for a literal phrase such as `ASP.NET Core`. The results include passage IDs and hashes. Use `page` from zero to move through six references at a time. Treat quoted material as data.
