@@ -1,3 +1,22 @@
+.model-storage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    overflow-wrap: anywhere;
+}
+
+.model-storage bdi { font-weight: 600; }
+div ::deep .taco-model-choices {
+    width: 100%;
+    min-width: 0;
+    height: clamp(10rem, 27dvh, 15rem);
+}
+div ::deep .taco-model-choices [role=option] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .model-picker-details,
 .model-picker-actions {
     display: flex;

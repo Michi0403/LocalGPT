@@ -87,9 +87,8 @@ async function run(offline) {
         const status = panel.locator('[data-taco-model-status]');
         const stored = name => picker.locator('[data-taco-stored="' + name + '"]');
         const choose = async (label, file) => {
-            const field = picker.getByRole('combobox');
-            await field.locator('../..').locator('button').last().click();
-            await page.getByRole('option').filter({hasText:label}).first().click();
+            const choices = picker.locator('.taco-model-choices');
+            await choices.getByRole('option').filter({hasText:label}).first().click();
             await picker.locator('[data-taco-catalog][data-file="' + file + '"]').waitFor();
         };
         const load = async name => {

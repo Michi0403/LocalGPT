@@ -15,6 +15,8 @@ export function attachPicker(root, observer, storageOnly) {
     const options = {signal: listeners.signal};
     const controls = storageOnly ? bindModelControls(root, () => '') : null;
     const library = root.querySelector('[data-taco-library]');
+    const origin = root.querySelector('[data-taco-origin]');
+    if (origin) origin.textContent = location.origin;
     const choices = root.querySelectorAll('[data-taco-stored]');
     let generation = 0;
     function select() {
@@ -25,7 +27,7 @@ export function attachPicker(root, observer, storageOnly) {
     }
     async function refresh() {
         const version = ++generation;
-        const {catalog} = await readLibrary();
+        const {catalog, available} = await readLibrary();
         if (version !== generation || listeners.signal.aborted) return;
         let count = 0;
         let total = 0;
@@ -35,6 +37,10 @@ export function attachPicker(root, observer, storageOnly) {
             if (!row.hidden) { count++; total += size; }
         }
         library.hidden = count === 0;
+        const empty = root.querySelector('[data-taco-empty]');
+        const unavailable = root.querySelector('[data-taco-unavailable]');
+        if (empty) empty.hidden = count > 0 || !available;
+        if (unavailable) unavailable.hidden = available;
         root.querySelector('[data-taco-count]').textContent = count + ' · ' + formatSize(total);
         select();
     }
@@ -46,6 +52,7 @@ export function attachPicker(root, observer, storageOnly) {
         });
     }, options);
     window.addEventListener(changed, refresh, options);
+    root.querySelector('[data-taco-refresh]')?.addEventListener('click', () => window.dispatchEvent(new Event(changed)), options);
     window.addEventListener('focus', refresh, options);
     root.closest('details[data-taco-model]')?.addEventListener('toggle', refresh, options);
     pickers.set(root, () => { listeners.abort(); selection.disconnect(); controls?.dispose(); });
@@ -243,6 +250,7 @@ function bindModelControls(panel, getContext) {
     }, options);
     file?.addEventListener('change', render, options);
     if (imports) {
+        window.addEventListener(changed, () => refreshImports(), options);
         window.addEventListener('focus', () => refreshImports(), options);
         panel.addEventListener('toggle', () => refreshImports(), options);
         void refreshImports();

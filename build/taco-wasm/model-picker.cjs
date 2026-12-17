@@ -1,0 +1,102 @@
+// Use the companion opened by setup-guide. Keep all model requests within the test fixture.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const { once } = require('node:events');
+
+module.exports = async function modelPicker(page, fixture) {
+    // Stream from loopback. Embedding a 100 MiB GGUF as base64 can disconnect Chromium.
+    const extra = process.env.TACO_SECOND_GGUF;
+    const server = http.createServer((request, response) => {
+        const path = request.url === '/first' ? fixture : request.url === '/second' ? extra : undefined;
+        if (!path) {
+            response.writeHead(404);
+            return response.end();
+        }
+        response.writeHead(200, {
+            'access-control-allow-origin': '*',
+            'cross-origin-resource-policy': 'cross-origin',
+            'content-type': 'application/octet-stream',
+            'content-length': fs.statSync(path).size
+        });
+        fs.createReadStream(path).pipe(response);
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    try {
+        await page.context().route(origin + '/*', route => route.continue());
+        await checkPicker(page, origin, extra);
+    } finally {
+        server.close();
+        server.closeAllConnections();
+    }
+};
+
+async function checkPicker(page, origin, extra) {
+    const taco = page.locator('#peanut [data-taco-model]');
+    const install = page.locator('#model-catalog');
+    const first = 'SmolLM2-135M-Instruct-Q4_K_M.gguf';
+    const second = 'SmolLM2-135M-Instruct-Q2_K.gguf';
+    const status = taco.locator('[data-taco-model-status]');
+    const selected = file => taco.locator('[data-taco-catalog][data-file="' + file + '"]');
+    const saved = (panel, file) => panel.locator('[data-taco-stored="' + file + '"]:not([hidden])');
+    const headers = { 'access-control-allow-origin': '*' };
+    const delivered = [];
+    await page.context().route('https://localgptbymichi0403.legendarymichi.eu/models/*/' + first, route => {
+        delivered.push(first);
+        return route.fulfill({ status: 302, headers: { ...headers, location: origin + '/first' } });
+    });
+    await page.context().route('https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/*/' + second, route => {
+        delivered.push(second);
+        return extra ? route.fulfill({ status: 302, headers: { ...headers, location: origin + '/second' } })
+            : route.fulfill({ body: 'GGUF truncated', headers });
+    });
+    console.log('Checking the first catalog download and both saved lists');
+    await taco.locator('[data-taco-empty]').waitFor();
+    assert.equal(await taco.locator('[data-taco-origin]').textContent(), new URL(page.url()).origin);
+    await selected(first).locator('[data-taco-mirror]').click();
+    await status.filter({ hasText: 'Saved ' + first }).waitFor({ timeout: 90000 });
+    for (const panel of [taco, install]) await saved(panel, first).waitFor({ state: 'attached' });
+    await selected(first).locator('[data-taco-stored-badge]').waitFor();
+    await taco.locator('[data-taco-percent]').filter({hasText:'100%'}).waitFor();
+
+    console.log('Checking pointer selection over the open companion');
+    const choices = taco.locator('.taco-model-choices');
+    const search = choices.locator('input:not([type=hidden])');
+    await search.fill('Q2_K');
+    await choices.getByText(/SmolLM2 135M Instruct · Q4_K_M/).waitFor({ state: 'hidden' });
+    // Exercise pointer hit testing instead of forcing a click through the companion.
+    await choices.getByRole('option', { name: /SmolLM2 135M Instruct.*Q2_K/ }).click({ timeout: 10000 });
+    await selected(second).waitFor();
+    await selected(second).locator('[data-taco-stored-badge]').waitFor({ state: 'hidden' });
+    await selected(second).locator('[data-taco-download]').click();
+    await taco.locator('[data-taco-download]:enabled').waitFor({ timeout: 90000 });
+    if (extra) {
+        await status.filter({ hasText: 'Saved ' + second }).waitFor({ timeout: 90000 });
+        for (const panel of [taco, install]) await saved(panel, second).waitFor({ state: 'attached' });
+        await selected(second).locator('[data-taco-load-catalog]').click();
+        await status.filter({hasText:second + ' ready'}).waitFor({ timeout: 90000 });
+    } else {
+        await status.filter({ hasText: /size|length|incomplete|catalog|digest/i }).waitFor();
+        assert.equal(await saved(taco, second).count(), 0);
+    }
+
+    assert.deepEqual(delivered, [first, second]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await taco.locator('[data-taco-refresh]').click();
+    await taco.locator('[data-taco-library] summary').click();
+    await saved(taco, first).getByRole('button').click();
+    await selected(first).locator('[data-taco-stored-badge]').waitFor();
+    await selected(first).locator('[data-taco-load-catalog]').click();
+    await status.filter({hasText:first + ' ready'}).waitFor({ timeout: 90000 });
+    assert.equal(await search.inputValue(), '');
+    assert.ok(await page.locator('#peanut .peanut-bubble').evaluate(el => el.scrollWidth <= el.clientWidth + 2),
+        'Narrow model library overflows');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload({ waitUntil: 'load' });
+    await saved(install, first).waitFor({ state: 'attached' });
+    if (extra) await saved(install, second).waitFor({ state: 'attached' });
+    assert.deepEqual(delivered, [first, second]);
+    console.log('Taco model picker passed: pointer selection, two attempts, narrow re-selection and saved files after reload.');
+}

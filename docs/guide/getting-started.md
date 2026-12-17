@@ -39,13 +39,13 @@ The companion reads short explanations from the local database. No model downloa
 
 ## Switch browser models
 
-Open **Install → Model catalogs** or Taco’s **Optional local AI helper**. Select a model, then choose a download source. The progress bar reaches 100% after the catalog size and hash pass verification and the browser has saved the file.
+Open **Install → Model catalogs** or Taco’s **Optional local AI helper**. Search by model or quantization, select a row and check the model name above the download buttons. Choose a download source. The progress bar reaches 100% after the catalog size and hash pass verification and the browser has saved the file.
 
 Open **Saved in this browser** to switch between downloads. In Taco, select a small model and choose **Load selected model**. Loading replaces the running helper while keeping your other downloads. Select **Stop and unload** to release memory or **Remove selected download** to delete that file. Desktop entries are available for export.
 
 For your own GGUF, choose **Keep a copy in this browser** before loading the file. Use **Previous model** and **Next model** under **Imported file storage** to choose a copy, then **Load saved**. Two imports with the same filename can be distinguished by their size and short hash. An older copy appears as **Saved Taco model · legacy**.
 
-Reopen the same browser profile at the same protocol, hostname and port. A different port, another browser or a private window has separate storage. Clearing site data or running short of browser storage can remove copies. Keep your originals on disk.
+If a model seems to be missing, check the address next to **Browser storage for**. Reopen the original browser profile at the same protocol, hostname and port, then choose **Refresh**. A different port, another browser or a private window has separate storage. To move a catalog model, choose **Save GGUF to disk** at the original address and import it at the new one. Clearing site data or running short of browser storage can remove copies. Keep your originals on disk.
 
 ## Personalize the sky and cards
 

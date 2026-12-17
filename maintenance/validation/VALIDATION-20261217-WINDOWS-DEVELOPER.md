@@ -81,6 +81,14 @@ The test opened F1, switched between Ollama, LM Studio and llama.cpp instruction
 
 CPU generation used the displayed storage instructions only. The test checked the worker input without recording it and verified that switching to Teams cleared the answer. Corrupt mirror rejection, export, saved model reload and removal also passed. This checks onboarding and local inference. No provider installation, external MCP call, weight training or model publication was part of this test.
 
+## Switching browser models on Windows
+
+The fixed Taco panel intercepted clicks on the catalog popup. Scrolling could also leave the popup with no usable height. After integrating the Mac browser library (`96c64454`) at `f5d18e46`, we switched both Install and Taco to a searchable inline DevExpress list. The library shows the browser origin and offers a refresh action. An isolated Windows Release build finished in 53.47 seconds with zero warnings and errors, with documentation generation and provisioning disabled. `build/Assert-TacoBrowserStorage.ps1` passed.
+
+Run the [browser smoke test](../../build/taco-wasm/README.md) with and without `TACO_SECOND_GGUF`. Both runs passed in headless Edge. The test intercepted mirror and Hugging Face requests and served real SmolLM2 135M Instruct files from loopback (Q4_K_M, 105,454,144 bytes and Q2_K, 88,202,080 bytes). It searched and clicked the second model, loaded both models, checked both panels, refreshed and selected the first saved copy at 390 pixels, then verified retention after reload. A truncated second download in a separate run left the first file usable and added no entry. Corrupt mirror rejection, export, reload, removal and CPU generation passed. An interactive check also loaded a previously saved Q4_K_M in CPU WebAssembly and unloaded it without removing the download. These tests do not measure live host availability or contribute to assessment totals.
+
+We repeated the two-file test on Windows x64 after merging the Mac platform service change (`a88d06e9`). A fresh local clone at `3924d604` built in Release in 64.87 seconds with the same profile isolation and build options, zero warnings and zero errors. Edge passed the drive estimate, USB guidance, offline topics, two-model switching, reload, CPU generation, export and removal checks. The served sky stylesheet also matched the documentation asset byte for byte.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
