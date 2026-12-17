@@ -88,21 +88,41 @@ class VideoEncoderTests(unittest.TestCase):
             bridge._configure_svd_image_encoder(SimpleNamespace(image_encoder=encoder), torch)
             register.assert_not_called()
 
-    def test_tiny_video_keeps_requested_frame_size(self):
+    def render_tiny_video(self, directory):
         pipe = self.make_pipeline(32, 1)
-        with tempfile.TemporaryDirectory() as directory, torch.no_grad(), \
-                patch("diffusers.utils.export_to_video") as export:
+        target = Path(directory) / "result.mp4"
+        with torch.no_grad():
             pipe.save_pretrained(directory, safe_serialization=True)
             source = Path(directory) / "input.png"
             Image.new("RGB", (320, 256), (29, 153, 217)).save(source)
             result = bridge._image_to_video({
                 "model_path": directory, "input_path": str(source), "device": "cpu",
-                "output_path": str(Path(directory) / "result.mp4"), "cache_models": False,
-                "width": 64, "height": 32, "frames": 2, "steps": 1, "seed": 127,
+                "output_path": str(target), "cache_models": False,
+                "width": 64, "height": 32, "frames": 2, "fps": 8, "steps": 1, "seed": 127,
             }, "")
             self.assertEqual(result["status"], "Completed")
+        return target
+
+    def test_tiny_video_keeps_requested_frame_size(self):
+        with tempfile.TemporaryDirectory() as directory, patch("diffusers.utils.export_to_video") as export:
+            self.render_tiny_video(directory)
             export.assert_called_once()
             self.assertEqual([frame.size for frame in export.call_args.args[0]], [(64, 32), (64, 32)])
+
+    @unittest.skipUnless(importlib.util.find_spec("imageio") and importlib.util.find_spec("imageio_ffmpeg"),
+                         "The MP4 round trip requires imageio and imageio-ffmpeg")
+    def test_tiny_video_mp4_round_trip(self):
+        import imageio_ffmpeg
+        with tempfile.TemporaryDirectory() as directory:
+            target = self.render_tiny_video(directory)
+            frames = imageio_ffmpeg.read_frames(str(target), pix_fmt="rgb24")
+            try:
+                metadata = next(frames)
+                self.assertEqual(metadata["size"], (64, 32))
+                self.assertEqual(metadata["fps"], 8)
+                self.assertEqual([len(frame) for frame in frames], [64 * 32 * 3] * 2)
+            finally:
+                frames.close()
 
 
 if __name__ == "__main__":
