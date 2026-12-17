@@ -50,6 +50,8 @@
     transition: opacity .38s;
     pointer-events: none;
 }
+/* The DevExpress list is portaled to the body at 22040. Let it receive pointer input while open. */
+#peanut:has([data-taco-model] [role=combobox][aria-expanded=true]) { z-index: 22039; }
 #peanut[hidden], #peanut [hidden] { display: none; }
 #peanut.above { top: max(1rem, env(safe-area-inset-top)); bottom: auto; }
 #peanut.fading, .companion-marks.fading { opacity: 0; }

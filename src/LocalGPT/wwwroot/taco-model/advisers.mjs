@@ -1,3 +1,5 @@
+import { readLibrary } from './library.mjs';
+
 // Each panel owns its workers. A slow or unavailable adviser never blocks a Council heartbeat.
 export function attach(panel) {
     const find = selector => panel.querySelector(selector);
@@ -30,17 +32,30 @@ export function attach(panel) {
 
     async function refresh() {
         if (!panel.open || active) return;
-        const files = new Set();
-        try {
-            const root = await navigator.storage.getDirectory();
-            const store = await root.getDirectoryHandle('localgpt-taco');
-            for await (const name of store.keys()) if (name === 'helper.gguf') files.add(name);
-            const directory = await store.getDirectoryHandle('catalog');
-            for await (const name of directory.keys()) files.add(name);
-        } catch { /* No stored models. Disk files still work. */ }
+        const {catalog, imports} = await readLibrary();
+        if (active || listeners.signal.aborted) return;
+        const imported = find('[data-import-choices]');
+        if (imported) {
+            const selected = new Set(Array.from(imported.querySelectorAll('button[aria-pressed=true]'), b => b.parentElement.dataset.key));
+            imported.replaceChildren();
+            for (const [key, label] of imports) {
+                if (key === 'helper.gguf') continue;
+                const row = document.createElement('div');
+                row.dataset.choice = '';
+                row.dataset.key = key;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-outline-primary btn-sm';
+                button.textContent = label;
+                button.setAttribute('aria-pressed', String(selected.has(key)));
+                row.append(button);
+                imported.append(row);
+            }
+        }
         let visible = 0;
         for (const row of panel.querySelectorAll('[data-choice]')) {
-            row.hidden = !files.has(row.dataset.file ?? 'helper.gguf');
+            row.hidden = row.dataset.file ? catalog.get(row.dataset.file) !== Number(row.dataset.bytes)
+                : !imports.has(row.dataset.key ?? 'helper.gguf');
             if (row.hidden) row.querySelector('button').setAttribute('aria-pressed','false');
             else visible++;
         }
@@ -76,9 +91,9 @@ export function attach(panel) {
     async function run() {
         if (active) return;
         const entries = Array.from(inputs.querySelectorAll('[data-choice]:not([hidden]) button[aria-pressed=true]'), button => {
-            const {file, bytes, sha256} = button.closest('[data-choice]').dataset;
+            const {file, bytes, sha256, key} = button.closest('[data-choice]').dataset;
             return file ? {name:file, action:'load-catalog', file, bytes:Number(bytes), sha256}
-                        : {name:'Saved Taco model', action:'saved'};
+                        : {name:button.textContent.trim(), action:'saved', key:key ?? 'helper.gguf'};
         });
         for (const file of disk.files)
             entries.push({name:file.name, action:'local', file, remember:false});
@@ -119,6 +134,8 @@ export function attach(panel) {
         }
     }
     panel.addEventListener('toggle', refresh, options);
+    window.addEventListener('localgpt-browser-library', refresh, options);
+    window.addEventListener('focus', refresh, options);
     ask.addEventListener('click', run, options);
     cancel.addEventListener('click', () => active?.abort(), options);
     refresh();

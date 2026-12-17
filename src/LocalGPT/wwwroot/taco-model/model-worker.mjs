@@ -10,6 +10,7 @@ let engine;
 let loaded = false;
 let busy = false;
 let download;
+let savedKey = slot;
 
 async function storage() {
     const root = await navigator.storage.getDirectory();
@@ -80,7 +81,7 @@ async function downloadModel({ file, url, bytes, sha256, mirror }) {
                 received += chunk.byteLength;
                 if (received - reported >= 4 * 1048576) {
                     reported = received;
-                    postMessage({ progress: `Downloading ${name} · ${(received / 1048576).toFixed(1)} / ${(bytes / 1048576).toFixed(1)} MiB` });
+                    postMessage({ received, bytes, progress: `Downloading ${name} · ${(received / 1048576).toFixed(1)} / ${(bytes / 1048576).toFixed(1)} MiB` });
                 }
                 controller.enqueue(chunk);
             },
@@ -108,6 +109,16 @@ async function check(file) {
     if (await file.slice(0, 4).text() !== 'GGUF') throw new Error('This file does not have a GGUF header.');
 }
 
+// Keep the original single-file slot readable. New imports are content-addressed, including
+// files that share a name but contain different quantizations or revisions.
+async function importedCopy(key) {
+    const root = await storage();
+    if (key === slot) return { directory: root, key };
+    if (typeof key !== 'string' || !/^[0-9a-f]{64}--[a-zA-Z0-9._-]{1,96}\.gguf$/.test(key))
+        throw new Error('Choose a saved imported model.');
+    return { directory: await root.getDirectoryHandle('imports'), key };
+}
+
 async function load(file, remember) {
     await check(file);
     engine ??= await createEngine({
@@ -131,13 +142,19 @@ async function load(file, remember) {
     } finally {
         if (!loaded) engine.FS.unmount(modelPath);
     }
-    if (!remember) return '';
+    if (!remember) return {};
     try {
-        const handle = await (await storage()).getFileHandle(slot, { create: true });
+        const digest = createDigest.create();
+        await file.stream().pipeTo(new WritableStream({ write(chunk) { digest.update(chunk); } }));
+        const label = file.name.slice(0, -5).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 96) || 'model';
+        const key = `${bytesToHex(digest.digest())}--${label}.gguf`;
+        const imports = await (await storage()).getDirectoryHandle('imports', { create: true });
+        const handle = await imports.getFileHandle(key, { create: true });
         await file.stream().pipeTo(await handle.createWritable());
-        return ' Saved in this browser.';
+        savedKey = key;
+        return {key, message: ' Saved in this browser.'};
     } catch {
-        return ' Browser storage was unavailable. The model is loaded for this session.';
+        return {message: ' Browser storage was unavailable. The model is loaded for this session.'};
     }
 }
 
@@ -177,17 +194,20 @@ self.onmessage = async ({ data }) => {
     try {
         if (data.action === 'local') {
             const saved = await load(data.file, data.remember);
-            postMessage({ status: `Model ready · CPU WebAssembly.${saved}`, loaded });
+            postMessage({ status: `Model ready · CPU WebAssembly.${saved.message ?? ''}`, loaded, savedKey: saved.key });
         } else if (data.action === 'saved') {
-            const handle = await (await storage()).getFileHandle(slot);
-            await load(await handle.getFile(), false);
+            const { directory, key } = await importedCopy(data.key ?? savedKey);
+            const file = await (await directory.getFileHandle(key)).getFile();
+            if (key !== slot) await verify(file, file.size, key.slice(0, 64));
+            await load(file, false);
             postMessage({ status: 'Saved model ready · CPU WebAssembly.', loaded });
         } else if (data.action === 'forget') {
-            await (await storage()).removeEntry(slot);
+            const { directory, key } = await importedCopy(data.key ?? savedKey);
+            await directory.removeEntry(key);
             postMessage({ status: 'Saved copy removed from this browser.', loaded });
         } else if (data.action === 'download') {
             const status = await downloadModel(data);
-            postMessage({ status, loaded });
+            postMessage({ status, loaded, verified: true });
         } else if (data.action === 'load-catalog') {
             if (data.bytes > maxBytes) throw new Error('This GGUF is for desktop use. Choose Save GGUF to disk.');
             await load(await savedCatalogFile(data), false);

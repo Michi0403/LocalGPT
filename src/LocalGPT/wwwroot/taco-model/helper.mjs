@@ -1,13 +1,64 @@
-const storageCatalogs = new WeakMap();
+import { readLibrary } from './library.mjs';
 
-export function attachStorageCatalog(panel) {
-    if (!storageCatalogs.has(panel))
-        storageCatalogs.set(panel, bindModelControls(panel, () => '').dispose);
+const pickers = new WeakMap();
+const changed = 'localgpt-browser-library';
+
+// A running server can still have the previous Blazor component while static assets refresh.
+export function attachStorageCatalog(root) {
+    if (!pickers.has(root)) pickers.set(root, bindModelControls(root, () => '').dispose);
+}
+export { detachPicker as detachStorageCatalog };
+
+export function attachPicker(root, observer, storageOnly) {
+    detachPicker(root);
+    const listeners = new AbortController();
+    const options = {signal: listeners.signal};
+    const controls = storageOnly ? bindModelControls(root, () => '') : null;
+    const library = root.querySelector('[data-taco-library]');
+    const choices = root.querySelectorAll('[data-taco-stored]');
+    let generation = 0;
+    function select() {
+        const selected = root.querySelector('[data-taco-catalog]');
+        const stored = Array.from(choices).some(row => !row.hidden && row.dataset.tacoStored === selected?.dataset.file);
+        const badge = root.querySelector('[data-taco-stored-badge]');
+        if (badge) badge.hidden = !stored;
+    }
+    async function refresh() {
+        const version = ++generation;
+        const {catalog} = await readLibrary();
+        if (version !== generation || listeners.signal.aborted) return;
+        let count = 0;
+        let total = 0;
+        for (const row of choices) {
+            const size = Number(row.dataset.size);
+            row.hidden = catalog.get(row.dataset.tacoStored) !== size;
+            if (!row.hidden) { count++; total += size; }
+        }
+        library.hidden = count === 0;
+        root.querySelector('[data-taco-count]').textContent = count + ' · ' + formatSize(total);
+        select();
+    }
+    const selection = new MutationObserver(select);
+    selection.observe(root, {attributes:true, attributeFilter:['data-file'], subtree:true});
+    root.addEventListener('taco-progress', event => {
+        observer.invokeMethodAsync('UpdateDownloadProgress', event.detail).catch(() => {
+            // Text and storage controls still work during a circuit reconnect.
+        });
+    }, options);
+    window.addEventListener(changed, refresh, options);
+    window.addEventListener('focus', refresh, options);
+    root.closest('details[data-taco-model]')?.addEventListener('toggle', refresh, options);
+    pickers.set(root, () => { listeners.abort(); selection.disconnect(); controls?.dispose(); });
+    void refresh();
 }
 
-export function detachStorageCatalog(panel) {
-    storageCatalogs.get(panel)?.();
-    storageCatalogs.delete(panel);
+export function detachPicker(root) {
+    pickers.get(root)?.();
+    pickers.delete(root);
+}
+
+function formatSize(bytes) {
+    return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GiB' : (bytes / 1048576).toFixed(1) + ' MiB';
 }
 
 export function attachModelHelper(panel, getContext) {
@@ -25,6 +76,7 @@ function bindModelControls(panel, getContext) {
     const load = panel.querySelector('[data-taco-load]');
     const reload = panel.querySelector('[data-taco-reload]');
     const forget = panel.querySelector('[data-taco-forget]');
+    const imports = panel.querySelector('[data-taco-imports]');
     const ask = panel.querySelector('[data-taco-ask]');
     const stop = panel.querySelector('[data-taco-stop]');
     let worker;
@@ -34,13 +86,51 @@ function bindModelControls(panel, getContext) {
     let questionContext = '';
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
+    let lastProgress = -1;
+    let transfer;
+    let generation = 0;
+    let imported = [];
+    let currentImport = 0;
+
+    function selectImport(index) {
+        currentImport = imported.length ? (index + imported.length) % imported.length : 0;
+        const label = imported[currentImport]?.[1];
+        imports.hidden = !label;
+        imports.querySelector('[data-taco-import-nav]').hidden = imported.length < 2;
+        imports.querySelector('[data-taco-import-name]').textContent = label ? `${currentImport + 1} / ${imported.length} · ${label}` : '';
+    }
+
+    async function refreshImports(preferred) {
+        if (!imports) return;
+        const version = ++generation;
+        const {imports: saved} = await readLibrary();
+        if (version !== generation || listeners.signal.aborted) return;
+        const key = preferred ?? imported[currentImport]?.[0];
+        imported = Array.from(saved);
+        selectImport(Math.max(0, imported.findIndex(([id]) => id === key)));
+        render();
+    }
+
+    function progress(received, complete = false) {
+        const chart = panel.querySelector('[data-taco-transfer]');
+        if (!chart || !transfer) return;
+        chart.hidden = false;
+        const percent = complete ? 100 : Math.min(99, Math.floor(100 * received / transfer.bytes));
+        if (percent === lastProgress) return;
+        lastProgress = percent;
+        chart.querySelector('[data-taco-transfer-name]').textContent = transfer.file;
+        chart.querySelector('[data-taco-percent]').textContent = percent + '%';
+        chart.querySelector('[data-taco-transfer-size]').textContent = formatSize(received) + ' / ' + formatSize(transfer.bytes);
+        chart.closest('[data-taco-picker]').dispatchEvent(new CustomEvent('taco-progress', {detail:percent}));
+    }
 
     function render() {
         if (file) {
             browse.disabled = remember.disabled = pending;
             filename.textContent = file.files[0]?.name ?? emptyFilename;
             load.disabled = pending || !file.files.length;
-            reload.disabled = forget.disabled = pending;
+            reload.disabled = forget.disabled = pending || (!!imports && !imported.length);
+            imports?.querySelectorAll('button').forEach(button => { button.disabled = pending; });
             ask.disabled = pending || !ready || !getContext();
             stop.disabled = !worker;
         }
@@ -54,6 +144,9 @@ function bindModelControls(panel, getContext) {
         worker?.terminate();
         worker = undefined;
         ready = pending = downloading = false;
+        if (answer) answer.textContent = '';
+        const chart = panel.querySelector('[data-taco-transfer]');
+        if (chart) chart.hidden = true;
         status.textContent = message;
         render();
     }
@@ -64,8 +157,15 @@ function bindModelControls(panel, getContext) {
             if (!worker) {
                 worker = new Worker(new URL('./model-worker.mjs', import.meta.url), { type: 'module' });
                 worker.addEventListener('message', ({ data }) => {
-                    if (downloading && typeof data?.progress === 'string') status.textContent = data.progress;
+                    if (downloading && typeof data?.progress === 'string') {
+                        if (Number.isFinite(data.received)) progress(data.received);
+                        else status.textContent = data.progress;
+                    }
                     if (typeof data?.loaded !== 'boolean' || typeof data?.status !== 'string') return;
+                    if (downloading) {
+                        if (data.verified) progress(transfer.bytes, true);
+                        else panel.querySelector('[data-taco-transfer]')?.setAttribute('hidden', '');
+                    }
                     pending = downloading = false;
                     ready = data.loaded;
                     status.textContent = data.status;
@@ -77,12 +177,24 @@ function bindModelControls(panel, getContext) {
                         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
                     }
                     if (answer && data.response && questionContext === getContext()) answer.textContent = data.response;
+                    if (!data.response) {
+                        window.dispatchEvent(new Event(changed));
+                        void refreshImports(data.savedKey);
+                    }
                     render();
                 });
                 worker.addEventListener('error', () => release('The browser helper stopped. Built-in help is available.'));
             }
             pending = true;
             downloading = data.action === 'download';
+            lastProgress = -1;
+            if (downloading) {
+                transfer = data;
+                progress(0);
+            } else {
+                panel.querySelector('[data-taco-transfer]')?.setAttribute('hidden', '');
+            }
+            if (answer && ['local','saved','load-catalog'].includes(data.action)) answer.textContent = '';
             status.textContent = message;
             worker.postMessage(data);
             render();
@@ -94,8 +206,10 @@ function bindModelControls(panel, getContext) {
     browse?.addEventListener('click', () => file.click(), options);
     remember?.addEventListener('click', () => remember.setAttribute('aria-pressed', remember.getAttribute('aria-pressed') !== 'true'), options);
     load?.addEventListener('click', () => send({ action: 'local', file: file.files[0], remember: remember.getAttribute('aria-pressed') === 'true' }, 'Loading the model on this device…'), options);
-    reload?.addEventListener('click', () => send({ action: 'saved' }, 'Opening the saved model…'), options);
-    forget?.addEventListener('click', () => send({ action: 'forget' }, 'Removing the saved copy…'), options);
+    panel.querySelector('[data-taco-previous]')?.addEventListener('click', () => selectImport(currentImport - 1), options);
+    panel.querySelector('[data-taco-next]')?.addEventListener('click', () => selectImport(currentImport + 1), options);
+    reload?.addEventListener('click', () => send({ action: 'saved', key: imported[currentImport]?.[0] }, 'Opening the saved model…'), options);
+    forget?.addEventListener('click', () => send({ action: 'forget', key: imported[currentImport]?.[0] }, 'Removing the saved copy…'), options);
     ask?.addEventListener('click', () => {
         answer.textContent = '';
         questionContext = getContext();
@@ -128,6 +242,11 @@ function bindModelControls(panel, getContext) {
         else release('Helper stopped. You can load a model again.');
     }, options);
     file?.addEventListener('change', render, options);
+    if (imports) {
+        window.addEventListener('focus', () => refreshImports(), options);
+        panel.addEventListener('toggle', () => refreshImports(), options);
+        void refreshImports();
+    }
     render();
     return {
         updateContext() { if (answer) answer.textContent = ''; render(); },
