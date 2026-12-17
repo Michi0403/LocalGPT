@@ -274,7 +274,7 @@ public sealed partial class ProviderModelBenchmarkService
                 var settings = new BenchmarkProfile(profile.ProfileName, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu)
                     { IsContinuation = true };
                 await RunProfileAsync(child.RunId, subject, settings, row, missing.Select(i => tasks[i - 1]).ToList(),
-                    timeout, 0, 1, _ => { }, _ => { }, null, token).ConfigureAwait(false);
+                    timeout, 0, 1, _ => { }, _ => { }, null, null, token).ConfigureAwait(false);
                 child.Disposition = row.Tasks.Count == missing.Length && row.Tasks.All(t => !string.IsNullOrEmpty(t.EvidenceArtifactId))
                     ? ProviderBenchmarkRunDisposition.Completed : ProviderBenchmarkRunDisposition.Failed;
                 if (child.Disposition == ProviderBenchmarkRunDisposition.Failed || row.Tasks.Any(t => IsOperationalFailure(t.Failure)))

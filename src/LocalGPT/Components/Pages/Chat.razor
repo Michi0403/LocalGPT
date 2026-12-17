@@ -586,7 +586,9 @@
                      HeaderText="LocalGPT ASCII console"
                      Width="@AsciiPopupWidth"
                      Height="@AsciiPopupHeight"
+                     MaxWidth="100vw"
                      MaxHeight="100dvh"
+                     Scrollable="true"
                      CloseOnOutsideClick="false">
                 <BodyContentTemplate>
                     <LocalGptFormLayoutSurface OwnerType="@typeof(Chat)" SectionName="ascii-console-body" CanHide="false" CssClass="chat-ascii-layout-surface">

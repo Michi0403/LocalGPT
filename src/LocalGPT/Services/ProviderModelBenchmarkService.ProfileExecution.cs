@@ -27,6 +27,7 @@ namespace LocalGPT.Services
     /// <param name="maximumAttempts">Absolute subject-send budget shared by corrective and repetition retries.</param>
     /// <param name="publish">User-visible benchmark progress callback.</param>
     /// <param name="providerStream">Raw provider-stream callback used to preserve token boundaries and provider-visible trace evidence.</param>
+    /// <param name="showCasePrompt">Displays the original assignment in the standalone NUTS chat transcript.</param>
     /// <param name="sealLiveSegment">Closes the completed case in a standalone live transcript.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     private async Task RunProfileAsync(
@@ -40,6 +41,7 @@ namespace LocalGPT.Services
         int maximumAttempts,
         Action<string> publish,
         Action<string> providerStream,
+        Action<string>? showCasePrompt,
         Action? sealLiveSegment,
         CancellationToken cancellationToken)
     {
@@ -66,6 +68,12 @@ namespace LocalGPT.Services
             taskResult.TaskPrompt = LimitBenchmarkEvidence(task.Prompt, BenchmarkParameters.MaximumTaskPromptEvidenceCharacters, out var promptTruncated);
             taskResult.TaskPromptTruncated = promptTruncated;
             result.Tasks.Add(taskResult);
+            if (showCasePrompt is not null)
+            {
+                var prompt = WebUtility.HtmlEncode(taskResult.TaskPrompt).ReplaceLineEndings("&#10;");
+                var note = promptTruncated ? "\n\nThe full prompt is in the task evidence." : string.Empty;
+                showCasePrompt($"\n\n**Original prompt**\n\n<pre>{prompt}</pre>{note}\n\n");
+            }
             var providerTrace = new StringBuilder();
             var latestAttemptTranscript = new StringBuilder();
             var stopwatch = Stopwatch.StartNew();

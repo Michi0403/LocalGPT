@@ -40,6 +40,28 @@
 
             <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
+        <Template Context="formItemContext004">
+        <div>
+                <strong>Measured final task result</strong>
+                @if (string.IsNullOrWhiteSpace(Task.ResponseText))
+                {
+                    <p class="benchmark-evidence-empty">No visible final answer was available to score. Any captured provider stream is shown below.</p>
+                }
+                else
+                {
+                    <div class="benchmark-evidence-rendered benchmark-final-answer">@((MarkupString)ChatContentRenderer.Render(Task.ResponseText))</div>
+                    @if (Task.ResponseTextTruncated)
+                    {
+                        <small>The in-memory final-answer display is a bounded head/tail projection. The complete scored answer can be loaded from the durable task archive below.</small>
+                    }
+                }
+            </div>
+    </Template>
+    </DxFormLayoutItem>
+</DxFormLayout>
+
+            <DxFormLayout CssClass="razor-section-layout-owner">
+    <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext003">
         <div>
                 <strong>Actual provider stream / exposed model thinking</strong>
@@ -53,28 +75,6 @@
                     @if (Task.ProviderTraceTruncated)
                     {
                         <small>The in-memory display is a bounded head/tail projection so long runs cannot flood the Blazor render tree. The complete captured stream is stored separately when the durable artifact is available.</small>
-                    }
-                }
-            </div>
-    </Template>
-    </DxFormLayoutItem>
-</DxFormLayout>
-
-            <DxFormLayout CssClass="razor-section-layout-owner">
-    <DxFormLayoutItem ColSpanMd="12">
-        <Template Context="formItemContext004">
-        <div>
-                <strong>Measured final task result</strong>
-                @if (string.IsNullOrWhiteSpace(Task.ResponseText))
-                {
-                    <p class="benchmark-evidence-empty">No visible final answer was available to score. Any captured provider stream remains above.</p>
-                }
-                else
-                {
-                    <div class="benchmark-evidence-rendered benchmark-final-answer">@((MarkupString)ChatContentRenderer.Render(Task.ResponseText))</div>
-                    @if (Task.ResponseTextTruncated)
-                    {
-                        <small>The in-memory final-answer display is a bounded head/tail projection. The complete scored answer can be loaded from the durable task archive below.</small>
                     }
                 }
             </div>
