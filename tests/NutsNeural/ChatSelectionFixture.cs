@@ -10,7 +10,13 @@ namespace LocalGPT.Validation.Neural;
 
 internal static class ChatSelectionFixture
 {
-    internal static void Verify(TestFactory factory,
+    private sealed class Bootstrap : LocalGPT.Interfaces.IAiContextBootstrapService
+    {
+        public Task<string> BuildBootstrapPromptAsync(CancellationToken cancellationToken = default,
+            int? contextTokens = null, bool includeReferenceContext = true) => Task.FromResult("Local guidance");
+    }
+
+    internal static async Task VerifyAsync(TestFactory factory,
         NutsNeuralPolicyService policies, List<ProviderModelReference> models, string[] routes,
         MethodInfo select, Func<string, string> digest)
     {
@@ -51,6 +57,32 @@ internal static class ChatSelectionFixture
                 throw new InvalidDataException("Chat framing changed the frozen task digest.");
         }
 
+        var composite = new CompositeChatClient(NullLogger.Instance, null, new Bootstrap(), null, null, null, null,
+            new SystemVariableDefinitionService(NullLogger<SystemVariableDefinitionService>.Instance), renderer, text,
+            new ChatAsciiExperienceState(NullLogger<ChatAsciiExperienceState>.Instance),
+            new ChatSessionContext(null!, NullLogger<ChatSessionContext>.Instance));
+        var prepare = typeof(CompositeChatClient).GetMethod("AddBootstrapContextOffDispatcherAsync",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Task<IReadOnlyList<ChatMessage>> Prepare(params ChatMessage[] messages) =>
+            (Task<IReadOnlyList<ChatMessage>>)prepare.Invoke(composite, [messages, CancellationToken.None])!;
+        MultiModelCouncilRequest Prepared(IReadOnlyList<ChatMessage> messages) =>
+            (MultiModelCouncilRequest)create.Invoke(chat, [messages])!;
+        var enriched = await Prepare(User());
+        if (enriched.Count < 2 || enriched[0].Role != ChatRole.System)
+            throw new InvalidDataException("The composite path did not inject its local guidance.");
+        Check(Prepared(enriched), "composite chat with local guidance", true);
+        // Stop at unavailable-route preflight. This exercises the streaming entry without a provider call.
+        var intercepted = NewRequest();
+        intercepted.UnavailableModelSelections.Add("offline-fixture");
+        var streaming = new CouncilChatClient(null!, () => intercepted, NullLogger.Instance, renderer, text, catalog, null!, null!);
+        await foreach (var _ in streaming.GetStreamingResponseAsync(enriched)) { }
+        Check(intercepted, "streaming composite chat", true);
+        Check(Prepared(enriched.ToArray()), "copied guidance without provenance");
+        Check(Prepared(await Prepare(new(ChatRole.System, "Local guidance"), User())), "caller-supplied guidance");
+        Check(Prepared(await Prepare(User(), User())), "composite duplicate turns");
+        composite.ForcedMaxPromptCharacters = 512;
+        Check(Prepared(await Prepare(new ChatMessage(ChatRole.User, new string('x', 2048)))), "composite truncation");
+        Check(Prepared(await Prepare(new(ChatRole.Assistant, new string('x', 2048)), User())), "budgeted prior turn");
         var single = Render(User());
         Check(single, "single text turn", true);
         var serialized = JsonSerializer.SerializeToElement(single, JsonSerializerOptions.Web);

@@ -57,3 +57,13 @@ The isolated RX profile needed an additional coordinated file-work route for the
 On the Windows Release build with the editor fix, saving an untouched record showed “No changes to save.” Editing the multiline JSON and saving once retained the original three routes and added only the reviewed fourth route. The entire value matched after reopening the page. A separate read-only SQLite check verified the route list before and after restarting the idle test app. The supplied team and its permissions stayed unchanged.
 
 For Mac regression testing, use a disposable profile. Select an existing multiline value, save without edits, then paste a changed value and save. Reopen the record in a fresh session and compare the full text. Confirm protected fields still require review after each change. These editor checks do not qualify a policy or contribute assessment cases.
+
+## Live chat and the composite client
+
+At 12:35 UTC a fresh RX task entered the coordinated source workflow and finished in 40.399 seconds. Both Qwen revisions were fully resident in VRAM at 32,768 context tokens. The selected architect was the 1.5B route. Its first manifest passed JSON parsing but failed admission. No guest ran. The Council reported a prompt and goal mismatch and recorded no neural selection. This exploratory submission stays outside the training and evaluation sets and must never be resubmitted.
+
+The original test started at the Council client. The interactive path also uses the composite client, which adds local system instructions before the Council renders the user's goal. A fresh request could fail the single-message check even when its rendered text matched the goal exactly. The RX fix records the original turn shape before enrichment and checks the full user text after budgeting. Caller-supplied system messages, uploads, edited goals and previous turns still disqualify the request.
+
+For Mac review, include the composite and streaming cases in the offline neural checks. The streaming fixture stops at unavailable-route preflight. It needs no model, live approval or guest. A synthetic pass does not establish a live baseline. RX must obtain a selection receipt under the exact training conditions before registering guest families.
+
+On Windows, the isolated Release builds with and without the benchmark fixtures passed on the first revision of the fix over `585b4ca3`. All eight offline modes passed, including the composite and streaming checks, mixed-runtime rejection, strategy drafts, transfer arithmetic and the two workspace scenarios. These checks contribute zero live assessment positions.

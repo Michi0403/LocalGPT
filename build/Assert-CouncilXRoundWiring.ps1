@@ -474,7 +474,7 @@ if ($clientSource -match 'liveSessions\s*\.\s*(?:Begin|Append|SetStatus|Touch|Co
 }
 # 6.8.7: a disposed Chat circuit must not turn a request-factory cancellation
 # into ArgumentNullException or launch a second backend Council run.
-$clientRequestStart = $clientSource.IndexOf('var requestMessages = messages.ToList();', [StringComparison]::Ordinal)
+$clientRequestStart = if ($streamStart -ge 0) { $clientSource.IndexOf('var request = CreateRequest(messages);', $streamStart, [StringComparison]::Ordinal) } else { -1 }
 $clientRequestGuard = if ($clientRequestStart -ge 0) { $clientSource.IndexOf('if (request is null)', $clientRequestStart, [StringComparison]::Ordinal) } else { -1 }
 $clientPlanStart = if ($clientRequestStart -ge 0) { $clientSource.IndexOf('if (request.ModelNames.Count == 0', $clientRequestStart, [StringComparison]::Ordinal) } else { -1 }
 if ($clientRequestStart -lt 0 -or $clientRequestGuard -lt 0 -or $clientPlanStart -lt 0 -or $clientRequestGuard -ge $clientPlanStart) {

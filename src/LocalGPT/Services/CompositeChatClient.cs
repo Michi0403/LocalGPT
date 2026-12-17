@@ -706,6 +706,19 @@ public class CompositeChatClient : IChatClient
         }
     }
 
+    /// <summary>Retains the original turn shape across local guidance injection and prompt budgeting, in memory only.</summary>
+    /// <param name="messages">Bounded messages delivered to the selected client.</param>
+    /// <param name="singleUserText">Original text only for one plain user turn without attachments.</param>
+    internal sealed class PreparedHistory(IReadOnlyList<ChatMessage> messages, string? singleUserText)
+        : System.Collections.ObjectModel.ReadOnlyCollection<ChatMessage>(messages.ToArray())
+    {
+        /// <summary>Checks that budgeting preserved the complete turn and only local system guidance precedes it.</summary>
+        internal bool HasIntactUserTurn =>
+            singleUserText is not null && Count > 0 &&
+            this[^1] is { Role: var role, Contents: [TextContent text] } && role == ChatRole.User &&
+            text.Text == singleUserText && this.Take(Count - 1).All(message => message.Role == ChatRole.System);
+    }
+
     /// <summary>
     /// Adds bootstrap context for <see cref="CompositeChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding composite chat workflow.
     /// </summary>
@@ -719,6 +732,10 @@ public class CompositeChatClient : IChatClient
         try
         {
             var messageList = messages.ToList();
+            // After budgeting, a longer conversation can look identical to a fresh user turn.
+            var originalText = outgoingUploads.Count == 0 &&
+                messageList is [{ Role: var role, Contents: [TextContent text] }] && role == ChatRole.User
+                ? text.Text : null;
             var uploadWorkspacePrompt = await SaveUploadedMessageContentAsync(messageList, conversationId, outgoingUploads, cancellationToken).ConfigureAwait(false);
             var runtimeDecisionPolicy = _promptConfigService is null
                 ? string.Empty
@@ -742,22 +759,16 @@ public class CompositeChatClient : IChatClient
             _councilText.AddOptionalSystemMessage(systemMessages, codeGenerationPolicy, _logger);
             _councilText.AddOptionalSystemMessage(systemMessages, learningRoundPolicy, _logger);
             _councilText.AddOptionalSystemMessage(systemMessages, codeGenerationRoutingPolicy, _logger);
-            if (SuppressBootstrapContext || _bootstrapService is null)
+            if (!SuppressBootstrapContext && _bootstrapService is not null)
             {
-                _councilText.AddOptionalSystemMessage(systemMessages, uploadWorkspacePrompt, _logger);
-                return _councilRuntime.LimitPromptSize([.. systemMessages, .. messageList], _logger, ForcedMaxPromptCharacters );
+                var bootstrapPrompt = await _bootstrapService.BuildBootstrapPromptAsync(cancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(bootstrapPrompt))
+                    systemMessages.Add(new ChatMessage(ChatRole.System, bootstrapPrompt));
             }
 
-            var bootstrapPrompt = await _bootstrapService.BuildBootstrapPromptAsync(cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(bootstrapPrompt))
-            {
-                _councilText.AddOptionalSystemMessage(systemMessages, uploadWorkspacePrompt, _logger);
-                return _councilRuntime.LimitPromptSize([.. systemMessages, .. messageList] ,_logger, ForcedMaxPromptCharacters);
-            }
-
-            systemMessages.Add(new ChatMessage(ChatRole.System, bootstrapPrompt));
             _councilText.AddOptionalSystemMessage(systemMessages, uploadWorkspacePrompt, _logger);
-            return _councilRuntime.LimitPromptSize([.. systemMessages, .. messageList], _logger, ForcedMaxPromptCharacters);
+            var bounded = _councilRuntime.LimitPromptSize([.. systemMessages, .. messageList], _logger, ForcedMaxPromptCharacters);
+            return new PreparedHistory(bounded, string.IsNullOrWhiteSpace(uploadWorkspacePrompt) ? originalText : null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -766,7 +777,7 @@ public class CompositeChatClient : IChatClient
         catch (Exception ex)
         {
             _logger.LogError(ex, "Could not add bootstrap context to the chat request.");
-            return messages.ToList();
+            return new PreparedHistory(messages.ToList(), null);
         }
        
     }
