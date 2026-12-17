@@ -1,37 +1,196 @@
 # Radeon RX 7900 XTX direct NUTS calibration
 
-Interim review through 01:14 UTC on December 17, 2026. Ten RX routes have finalized all 355 positions each. The 71 distinct calibration tasks run at five requested token settings per model. The closed Mac and RTX run contributes 56,800 positions, and the separate RX series brings the combined total to **60,350 final positions**, of which **58,944 are graded**.
+Interim review through 01:28 UTC on December 17, 2026. The RX has completed **11 of 65 installed routes**. Each route covers the same 71 calibration tasks at five requested token settings. Across all three hosts, **60,705 positions are final** and **59,299 are graded**.
 
 | Host | Final positions |
 | --- | ---: |
 | Mac M1 Max | 35,145 |
 | Windows RTX 3060 | 21,655 |
-| Windows Radeon RX 7900 XTX | 3,550 |
-| **Total** | **60,350** |
+| Windows Radeon RX 7900 XTX | 3,905 |
+| **Total** | **60,705** |
 
-The original run has 1,404 ungraded positions. The RX series adds two. The combined count covers direct NUTS calibration and excludes the separate stock workbook, disposable probe, harder tasks, held-out tests and training. [Mac and RTX final validation](VALIDATION-20261216-MAC-RTX-FINAL.md)
+The closed Mac and RTX run accounts for 56,800 positions, including 1,404 ungraded. The RX series adds 2 ungraded positions. The totals exclude the stock workbook, disposable probe, harder tasks, held-out tests and training. [Mac and RTX final validation](VALIDATION-20261216-MAC-RTX-FINAL.md)
 
 ## RX results by model
 
-| Model | First try / 355 | Retry passes | Retry calls | Format failures | Wrong answers | Ungraded | Median / P95 (s) | Observed allocation |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `qwen2.5-coder:14b` | 275 | 0 | 0 | 5 | 75 | 0 | 0.377 / 1.134 | All VRAM, all five settings sampled |
-| `codegemma:7b` | 190 | 0 | 0 | 20 | 145 | 0 | 0.192 / 0.312 | All VRAM, context capped at 8192 |
-| `qwen2.5-coder:1.5b` | 185 | 0 | 0 | 15 | 155 | 0 | 0.109 / 0.149 | All VRAM, all five settings sampled |
-| `qwen2.5:1.5b` | 180 | 0 | 0 | 5 | 170 | 0 | 0.112 / 0.182 | All VRAM, all five settings sampled |
-| `deepseek-coder:6.7b` | 135 | 0 | 0 | 20 | 200 | 0 | 0.166 / 0.383 | All VRAM, context capped at 16384 |
-| `qwen2.5-coder:0.5b` | 105 | 0 | 0 | 5 | 245 | 0 | 0.064 / 0.106 | All VRAM at the two sampled settings |
-| `qwen3:0.6b` | 93 | 0 | 0 | 15 | 247 | 0 | 0.799 / 1.933 | All VRAM, all five settings sampled |
-| `deepscaler:1.5b` | 48 | 0 | 3 | 155 | 150 | 2 | 2.426 / 14.285 | All VRAM, all five settings sampled |
-| `gemma3:1b` | 25 | 0 | 0 | 71 | 259 | 0 | 0.151 / 0.259 | All VRAM, all five settings sampled |
-| `codegemma:2b` | 2 | 0 | 0 | 345 | 8 | 0 | 2.381 / 4.424 | All VRAM, context capped at 8192 |
-| **Total** | **1,238** | **0** | **3** | **656** | **1,654** | **2** | | |
+The **All five** column counts distinct tasks passed on the first attempt at every setting. A single task can contribute up to five first-try passes. Retry calls are additional attempts on existing positions.
 
-`qwen2.5-coder:14b` passed both Adaptive Model Benchmark Coverage Auditor tasks on the first attempt at all five settings. The scoreboard lets readers select any completed model, search by task or Council role and inspect each token setting. The JSON uses one five-digit outcome string per task. Each character indexes the `outcomes` array, in `tokenPairs` order. [Task-by-task outcomes](../../src/LocalGPT.Public/wwwroot/rx-nuts-calibration.json)
+| Model | First try / 355 | All five / 71 | Retry passes | Retry calls | Format failures | Wrong answers | Ungraded | Median / P95 (s) | Observed allocation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `qwen2.5-coder:14b` | 275 | 55 | 0 | 0 | 5 | 75 | 0 | 0.377 / 1.134 | All VRAM, all five settings sampled |
+| `codegemma:7b` | 190 | 38 | 0 | 0 | 20 | 145 | 0 | 0.192 / 0.312 | All VRAM, context capped at 8192 |
+| `qwen2.5-coder:1.5b` | 185 | 37 | 0 | 0 | 15 | 155 | 0 | 0.109 / 0.149 | All VRAM, all five settings sampled |
+| `qwen3:1.7b` | 185 | 37 | 0 | 0 | 0 | 170 | 0 | 0.982 / 3.765 | All VRAM, all five settings sampled |
+| `qwen2.5:1.5b` | 180 | 36 | 0 | 0 | 5 | 170 | 0 | 0.112 / 0.182 | All VRAM, all five settings sampled |
+| `deepseek-coder:6.7b` | 135 | 27 | 0 | 0 | 20 | 200 | 0 | 0.166 / 0.383 | All VRAM, context capped at 16384 |
+| `qwen2.5-coder:0.5b` | 105 | 21 | 0 | 0 | 5 | 245 | 0 | 0.064 / 0.106 | All VRAM, sampled contexts 25088, 32768 |
+| `qwen3:0.6b` | 93 | 17 | 0 | 0 | 15 | 247 | 0 | 0.799 / 1.933 | All VRAM, all five settings sampled |
+| `deepscaler:1.5b` | 48 | 8 | 0 | 3 | 155 | 150 | 2 | 2.426 / 14.285 | All VRAM, all five settings sampled |
+| `gemma3:1b` | 25 | 5 | 0 | 0 | 71 | 259 | 0 | 0.151 / 0.259 | All VRAM, all five settings sampled |
+| `codegemma:2b` | 2 | 0 | 0 | 0 | 345 | 8 | 0 | 2.381 / 4.424 | All VRAM, context capped at 8192 |
+| **Total** | **1,423** |  | **0** | **3** | **656** | **1,824** | **2** | | |
+
+## Task results
+
+The website scoreboard lets readers search by task or Council role and inspect individual settings. The [downloadable results](../../src/LocalGPT.Public/wwwroot/rx-nuts-calibration.json) use a five-digit string per task. Each character indexes the `outcomes` array in `tokenPairs` order.
+
+The lists below group tasks by first-try success. A task in **Some settings** passed at least once on the first attempt. The **No first-try passes** group includes wrong answers, format failures, ungraded positions and any task that passed only after a retry. The website distinguishes those outcomes for every position.
+
+<details>
+<summary>codegemma:2b · 0 of 71 tasks passed at all five settings</summary>
+
+**Some settings (1)**
+
+`C# remainder` (2/5).
+
+**No first-try passes (70)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `configuration-steward 1`, `configuration-steward 2`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `dynamic-web-research 2`, `embedded-firmware-wiring 1`, `embedded-firmware-wiring 2`, `game-director-runtime 1`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `game-project-development 1`, `game-project-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 1`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 1`, `general-project 2`, `green-dragon-runtime-story 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 1`, `initial-setup-assistant 2`, `java-hosted-development 1`, `java-hosted-development 2`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `learning-round 2`, `minecraft-development 1`, `minecraft-development 2`, `neural-training 1`, `neural-training 2`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 1`, `powershell-build-development 2`, `program-compiler-team 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 1`, `publisher-panel 2`, `publisher-video 1`, `publisher-video 2`, `spreadsheet-team 1`, `spreadsheet-team 2`, `whisper-assistant 1`, `whisper-assistant 2`, `C# checked overflow`, `Layout reading order`, `Independent label`, `Publisher catalog before edits`.
+
+</details>
+
+<details>
+<summary>codegemma:7b · 38 of 71 tasks passed at all five settings</summary>
+
+**All five settings (38)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `configuration-steward 2`, `dynamic-web-research 1`, `embedded-firmware-wiring 1`, `game-director-runtime 1`, `game-engine-extension-development 2`, `game-project-development 1`, `game-project-discovery 2`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 1`, `green-dragon-runtime-story 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 2`, `java-hosted-development 1`, `java-hosted-development 2`, `knowledge-assisted-coding-subagents 1`, `learning-round 1`, `learning-round 2`, `neural-training 2`, `openscad-team 1`, `openscad-team 2`, `program-compiler-team 2`, `project-release-orchestration 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 1`, `publisher-panel 2`, `publisher-video 1`, `spreadsheet-team 1`, `whisper-assistant 1`, `whisper-assistant 2`, `C# checked overflow`, `Independent label`, `Publisher catalog before edits`.
+
+**No first-try passes (33)**
+
+`ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `configuration-steward 1`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 2`, `embedded-firmware-wiring 2`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-project-development 2`, `game-project-discovery 1`, `game-project-playtest 1`, `game-project-playtest 2`, `game-scene-art-curation 1`, `general-project 2`, `initial-setup-assistant 1`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 2`, `minecraft-development 1`, `minecraft-development 2`, `neural-training 1`, `powershell-build-development 1`, `powershell-build-development 2`, `program-compiler-team 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-video 2`, `spreadsheet-team 2`, `C# remainder`, `Layout reading order`.
+
+</details>
+
+<details>
+<summary>deepscaler:1.5b · 8 of 71 tasks passed at all five settings</summary>
+
+**All five settings (8)**
+
+`adaptive-model-benchmark 1`, `embedded-firmware-wiring 2`, `game-engine-extension-development 2`, `game-project-development 1`, `kernel-creature-tournament 1`, `learning-round 2`, `powershell-build-development 1`, `Independent label`.
+
+**Some settings (2)**
+
+`spreadsheet-team 2` (4/5), `whisper-assistant 1` (4/5).
+
+**No first-try passes (61)**
+
+`adaptive-model-benchmark 2`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `configuration-steward 1`, `configuration-steward 2`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `dynamic-web-research 2`, `embedded-firmware-wiring 1`, `game-director-runtime 1`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-project-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 1`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 1`, `general-project 2`, `green-dragon-runtime-story 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 1`, `initial-setup-assistant 2`, `java-hosted-development 1`, `java-hosted-development 2`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `minecraft-development 1`, `minecraft-development 2`, `neural-training 1`, `neural-training 2`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 2`, `program-compiler-team 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 1`, `publisher-panel 2`, `publisher-video 1`, `publisher-video 2`, `spreadsheet-team 1`, `whisper-assistant 2`, `C# remainder`, `C# checked overflow`, `Layout reading order`, `Publisher catalog before edits`.
+
+</details>
+
+<details>
+<summary>deepseek-coder:6.7b · 27 of 71 tasks passed at all five settings</summary>
+
+**All five settings (27)**
+
+`adaptive-model-benchmark 2`, `ascii-hot-seat-showcase 1`, `configuration-steward 1`, `configuration-steward 2`, `csharp-modern-host-development 2`, `game-director-runtime 1`, `game-project-playtest 1`, `general 1`, `general-project 2`, `java-hosted-development 1`, `java-hosted-development 2`, `learning-round 1`, `minecraft-development 2`, `neural-training 2`, `powershell-build-development 1`, `program-compiler-team 2`, `publisher-audio 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 2`, `spreadsheet-team 1`, `spreadsheet-team 2`, `whisper-assistant 1`, `C# checked overflow`, `Independent label`, `Publisher catalog before edits`.
+
+**No first-try passes (44)**
+
+`adaptive-model-benchmark 1`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 2`, `csharp-modern-host-development 1`, `dynamic-web-research 1`, `dynamic-web-research 2`, `embedded-firmware-wiring 1`, `embedded-firmware-wiring 2`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `game-project-development 1`, `game-project-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 2`, `general-project 1`, `green-dragon-runtime-story 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 1`, `initial-setup-assistant 2`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 2`, `minecraft-development 1`, `neural-training 1`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 2`, `program-compiler-team 1`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-panel 1`, `publisher-video 1`, `publisher-video 2`, `whisper-assistant 2`, `C# remainder`, `Layout reading order`.
+
+</details>
+
+<details>
+<summary>gemma3:1b · 5 of 71 tasks passed at all five settings</summary>
+
+**All five settings (5)**
+
+`game-director-runtime 1`, `java-hosted-development 1`, `publisher-panel 2`, `C# remainder`, `Independent label`.
+
+**No first-try passes (66)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `configuration-steward 1`, `configuration-steward 2`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `dynamic-web-research 2`, `embedded-firmware-wiring 1`, `embedded-firmware-wiring 2`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `game-project-development 1`, `game-project-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 1`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 1`, `general-project 2`, `green-dragon-runtime-story 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 1`, `initial-setup-assistant 2`, `java-hosted-development 2`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `learning-round 2`, `minecraft-development 1`, `minecraft-development 2`, `neural-training 1`, `neural-training 2`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 1`, `powershell-build-development 2`, `program-compiler-team 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 1`, `publisher-video 1`, `publisher-video 2`, `spreadsheet-team 1`, `spreadsheet-team 2`, `whisper-assistant 1`, `whisper-assistant 2`, `C# checked overflow`, `Layout reading order`, `Publisher catalog before edits`.
+
+</details>
+
+<details>
+<summary>qwen2.5-coder:0.5b · 21 of 71 tasks passed at all five settings</summary>
+
+**All five settings (21)**
+
+`ascii-doom-council-adventure 1`, `configuration-steward 2`, `embedded-firmware-wiring 1`, `game-project-playtest 2`, `general-project 1`, `green-dragon-runtime-story 2`, `java-hosted-development 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `minecraft-development 2`, `neural-training 2`, `powershell-build-development 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-panel 1`, `publisher-panel 2`, `spreadsheet-team 1`, `whisper-assistant 1`, `C# remainder`, `Independent label`, `Publisher catalog before edits`.
+
+**No first-try passes (50)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `configuration-steward 1`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `dynamic-web-research 2`, `embedded-firmware-wiring 2`, `game-director-runtime 1`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `game-project-development 1`, `game-project-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 1`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 2`, `green-dragon-runtime-story 1`, `initial-setup-assistant 1`, `initial-setup-assistant 2`, `java-hosted-development 2`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `learning-round 2`, `minecraft-development 1`, `neural-training 1`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 2`, `program-compiler-team 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-image 2`, `publisher-video 1`, `publisher-video 2`, `spreadsheet-team 2`, `whisper-assistant 2`, `C# checked overflow`, `Layout reading order`.
+
+</details>
+
+<details>
+<summary>qwen2.5-coder:1.5b · 37 of 71 tasks passed at all five settings</summary>
+
+**All five settings (37)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `ascii-hot-seat-showcase 1`, `configuration-steward 2`, `csharp-modern-host-development 2`, `embedded-firmware-wiring 1`, `game-director-runtime 1`, `game-engine-extension-development 2`, `game-project-development 2`, `general 1`, `general 2`, `general-project 1`, `green-dragon-runtime-story 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 2`, `java-hosted-development 1`, `java-hosted-development 2`, `kernel-creature-tournament 1`, `knowledge-assisted-coding-subagents 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `neural-training 2`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `publisher-audio 2`, `publisher-image 2`, `publisher-panel 2`, `publisher-video 2`, `spreadsheet-team 1`, `spreadsheet-team 2`, `whisper-assistant 1`, `whisper-assistant 2`, `C# checked overflow`, `Publisher catalog before edits`.
+
+**No first-try passes (34)**
+
+`ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 2`, `configuration-steward 1`, `csharp-modern-host-development 1`, `dynamic-web-research 1`, `dynamic-web-research 2`, `embedded-firmware-wiring 2`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-project-development 1`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 1`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general-project 2`, `initial-setup-assistant 1`, `kernel-creature-tournament 2`, `learning-round 2`, `minecraft-development 1`, `minecraft-development 2`, `neural-training 1`, `powershell-build-development 2`, `program-compiler-team 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-image 1`, `publisher-panel 1`, `publisher-video 1`, `C# remainder`, `Layout reading order`, `Independent label`.
+
+</details>
+
+<details>
+<summary>qwen2.5-coder:14b · 55 of 71 tasks passed at all five settings</summary>
+
+**All five settings (55)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `configuration-steward 1`, `configuration-steward 2`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `embedded-firmware-wiring 1`, `embedded-firmware-wiring 2`, `game-director-runtime 1`, `game-director-runtime 2`, `game-project-development 1`, `game-project-development 2`, `game-project-playtest 1`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 1`, `general-project 2`, `green-dragon-runtime-story 2`, `initial-setup-assistant 1`, `initial-setup-assistant 2`, `java-hosted-development 1`, `java-hosted-development 2`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `neural-training 1`, `neural-training 2`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 1`, `powershell-build-development 2`, `program-compiler-team 1`, `program-compiler-team 2`, `publisher-audio 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 1`, `publisher-panel 2`, `publisher-video 1`, `publisher-video 2`, `spreadsheet-team 1`, `spreadsheet-team 2`, `whisper-assistant 1`, `C# remainder`, `C# checked overflow`, `Independent label`, `Publisher catalog before edits`.
+
+**No first-try passes (16)**
+
+`ascii-hot-seat-showcase 2`, `csharp-modern-host-development 1`, `dynamic-web-research 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `green-dragon-runtime-story 1`, `knowledge-assisted-coding-subagents 1`, `learning-round 2`, `minecraft-development 1`, `minecraft-development 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `whisper-assistant 2`, `Layout reading order`.
+
+</details>
+
+<details>
+<summary>qwen2.5:1.5b · 36 of 71 tasks passed at all five settings</summary>
+
+**All five settings (36)**
+
+`adaptive-model-benchmark 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `configuration-steward 2`, `dynamic-web-research 2`, `embedded-firmware-wiring 1`, `game-director-runtime 1`, `game-engine-extension-development 2`, `game-project-development 1`, `game-project-development 2`, `game-project-playtest 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 1`, `general-project 2`, `green-dragon-runtime-story 1`, `initial-setup-assistant 2`, `java-hosted-development 1`, `java-hosted-development 2`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `learning-round 2`, `neural-training 1`, `neural-training 2`, `openscad-team 2`, `publisher-audio 2`, `publisher-image 2`, `publisher-panel 2`, `publisher-video 2`, `spreadsheet-team 1`, `whisper-assistant 1`, `C# remainder`, `C# checked overflow`, `Independent label`, `Publisher catalog before edits`.
+
+**No first-try passes (35)**
+
+`adaptive-model-benchmark 1`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `configuration-steward 1`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `embedded-firmware-wiring 2`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 2`, `game-scene-art-curation 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 1`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `minecraft-development 1`, `minecraft-development 2`, `openscad-team 1`, `powershell-build-development 1`, `powershell-build-development 2`, `program-compiler-team 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-image 1`, `publisher-panel 1`, `publisher-video 1`, `spreadsheet-team 2`, `whisper-assistant 2`, `Layout reading order`.
+
+</details>
+
+<details>
+<summary>qwen3:0.6b · 17 of 71 tasks passed at all five settings</summary>
+
+**All five settings (17)**
+
+`adaptive-model-benchmark 2`, `configuration-steward 1`, `configuration-steward 2`, `embedded-firmware-wiring 1`, `game-director-runtime 1`, `game-project-playtest 1`, `general-project 1`, `initial-setup-assistant 2`, `java-hosted-development 1`, `java-hosted-development 2`, `minecraft-development 2`, `neural-training 2`, `publisher-image 1`, `publisher-video 1`, `spreadsheet-team 2`, `C# checked overflow`, `Publisher catalog before edits`.
+
+**Some settings (2)**
+
+`powershell-build-development 1` (4/5), `publisher-panel 1` (4/5).
+
+**No first-try passes (52)**
+
+`adaptive-model-benchmark 1`, `ascii-doom-council-adventure 1`, `ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `dynamic-web-research 2`, `embedded-firmware-wiring 2`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `game-project-development 1`, `game-project-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general 1`, `general 2`, `general-project 2`, `green-dragon-runtime-story 1`, `green-dragon-runtime-story 2`, `initial-setup-assistant 1`, `kernel-creature-tournament 1`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `learning-round 2`, `minecraft-development 1`, `neural-training 1`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 2`, `program-compiler-team 1`, `program-compiler-team 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-audio 1`, `publisher-audio 2`, `publisher-image 2`, `publisher-panel 2`, `publisher-video 2`, `spreadsheet-team 1`, `whisper-assistant 1`, `whisper-assistant 2`, `C# remainder`, `Layout reading order`, `Independent label`.
+
+</details>
+
+<details>
+<summary>qwen3:1.7b · 37 of 71 tasks passed at all five settings</summary>
+
+**All five settings (37)**
+
+`adaptive-model-benchmark 1`, `adaptive-model-benchmark 2`, `ascii-doom-council-adventure 1`, `configuration-steward 1`, `configuration-steward 2`, `embedded-firmware-wiring 1`, `embedded-firmware-wiring 2`, `game-director-runtime 1`, `game-project-development 1`, `game-project-playtest 1`, `general 1`, `general 2`, `green-dragon-runtime-story 2`, `java-hosted-development 1`, `java-hosted-development 2`, `kernel-creature-tournament 1`, `knowledge-assisted-coding-subagents 2`, `learning-round 1`, `learning-round 2`, `neural-training 2`, `openscad-team 1`, `openscad-team 2`, `powershell-build-development 1`, `program-compiler-team 1`, `program-compiler-team 2`, `publisher-audio 1`, `publisher-audio 2`, `publisher-image 1`, `publisher-image 2`, `publisher-panel 1`, `publisher-video 1`, `spreadsheet-team 1`, `spreadsheet-team 2`, `whisper-assistant 1`, `C# remainder`, `Independent label`, `Publisher catalog before edits`.
+
+**No first-try passes (34)**
+
+`ascii-doom-council-adventure 2`, `ascii-hot-seat-showcase 1`, `ascii-hot-seat-showcase 2`, `csharp-modern-host-development 1`, `csharp-modern-host-development 2`, `dynamic-web-research 1`, `dynamic-web-research 2`, `game-director-runtime 2`, `game-engine-extension-development 1`, `game-engine-extension-development 2`, `game-project-development 2`, `game-project-discovery 1`, `game-project-discovery 2`, `game-project-playtest 2`, `game-scene-art-curation 1`, `game-scene-art-curation 2`, `general-project 1`, `general-project 2`, `green-dragon-runtime-story 1`, `initial-setup-assistant 1`, `initial-setup-assistant 2`, `kernel-creature-tournament 2`, `knowledge-assisted-coding-subagents 1`, `minecraft-development 1`, `minecraft-development 2`, `neural-training 1`, `powershell-build-development 2`, `project-release-orchestration 1`, `project-release-orchestration 2`, `publisher-panel 2`, `publisher-video 2`, `whisper-assistant 2`, `C# checked overflow`, `Layout reading order`.
+
+</details>
 
 ## Method and coverage
 
-- The saved scenario matches the original 71-task file byte for byte. Its SHA-256 is `617640070647c09e8569eab2d1723697662e53533290f17d9aaa9c8f91c4cd19`. The requests use context/output token pairs 2048/128, 9728/352, 17408/576, 25088/800 and 32768/1024, temperature zero, zero reviewers and a 180-second call timeout. The application allows up to three subject sends per position. The grader accepts a JSON object with optional single code fence, rejects duplicate keys and compares each expected property with exact JSON equality. Receipt latency includes the position's application-level attempts. [NUTS limits](VALIDATION-20261215-NUTS-LIMITS.md)
-- The reviewed set contains 3,550 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. Runtime samples for the ten routes reported all VRAM, with coverage and caps shown above. The effective historical thinking settings and model revision digests remain unverified. Local manifest digests were recorded. The direct scenario has no explicit per-profile thinking setting, and the requested output tokens can differ from the native budget where Ollama reserves thinking tokens. [Chat routes](VALIDATION-20261215-CHAT-ROUTES.md)
-- The RX inventory contains 65 locally verified installed names, of which 59 occur in the historical roster and six are RX-only. A further 61 historical names were unavailable on the RX at inventory time. This snapshot records ten complete routes. A shared tag establishes historical name overlap. Any future CPU offload, missing revision or RX-only route must retain its own qualification in comparison reports.
+- The saved scenario matches the original 71-task file byte for byte. Its SHA-256 is `617640070647c09e8569eab2d1723697662e53533290f17d9aaa9c8f91c4cd19`. The requests use context/output token pairs 2048/128, 9728/352, 17408/576, 25088/800 and 32768/1024, temperature zero, zero reviewers and a 180-second call timeout. The application allows up to three subject sends per position. The grader accepts a JSON object with an optional single code fence, rejects duplicate keys and compares each expected property with exact JSON equality. Receipt latency includes the position's application-level attempts. [NUTS limits](VALIDATION-20261215-NUTS-LIMITS.md)
+- The reviewed set contains 3,905 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. The table shows sampled runner memory placement. GPU utilization between samples is unknown.
+- The effective historical thinking settings and model revision digests remain unverified. Local manifest digests were recorded. The direct scenario has no explicit per-profile thinking setting. The requested output tokens can differ from the native budget where Ollama reserves thinking tokens. [Chat routes](VALIDATION-20261215-CHAT-ROUTES.md)
+- The RX inventory contains 65 locally verified installed names, of which 59 occur in the historical roster and six are RX-only. A further 61 historical names were unavailable on the RX at inventory time. A shared tag establishes name overlap only. CPU offload, missing revisions and RX-only routes require their own qualifications in hardware comparisons.
 - The private ledger and receipts remain on the RX machine. Continue through the normal LocalGPT flow, one eligible model at a time, and reconcile before refreshing this aggregate. AMD ACORN/ZERG training and held-out evaluation remain pending and require separate evidence. [ACORN and ZERG checkpoint](ACORN-ZERG-CHECKPOINT.md)
