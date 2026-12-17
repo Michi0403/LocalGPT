@@ -20,6 +20,12 @@ internal sealed class CompanionDefaults
     [
         .. new ChatCompanionCatalog().Entries,
         .. new SetupCompanionCatalog().Entries,
+        new() { Component = "media-runs", Title = "How did this render turn out?", Guide = "chat-and-council",
+            Message = "Pick a model, check its settings and request approval. Follow the run from the request to its result. Open Engine benchmarks for local test outputs and timings." },
+        new() { Component = "meeting-ready", Title = "A calendar result is ready", Guide = "chat-and-council",
+            Message = "The meeting wrapped up! Open the preview to see what the team made, or find it later in Scheduled activities." },
+        new() { Component = "meeting-attention", Title = "Check your calendar", Guide = "chat-and-council",
+            Message = "I’ve flagged a calendar entry for you. Check the outcome before you decide what to do next." },
         new() { Component = "home", Reaction = "welcome", Title = "Welcome to LocalGPT", Guide = "getting-started",
             Message = Greeting },
         new() { Component = "home", Title = "Where should I start?", Guide = "getting-started",

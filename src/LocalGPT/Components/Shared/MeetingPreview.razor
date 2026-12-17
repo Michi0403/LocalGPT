@@ -1,0 +1,48 @@
+@inject LocalGPT.Services.Council.ScheduledReports Reports
+@inject ILogger<MeetingPreview> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <aside class="meeting-preview" data-companion="@(Attention ? "meeting-attention" : "meeting-ready")"
+           aria-label="Calendar notification">
+        <DxFormLayout CssClass="razor-component-layout-owner MeetingPreview">
+            <DxFormLayoutItem ColSpanMd="12">
+                <Template Context="previewContext">
+                    <div class="summary">
+                        <span role="status"><strong>@(Attention ? "!" : "✓") @Entry.PhaseLabel</strong> · @Entry.Plan.Kind</span>
+                        <DxButton Text="@(Count > 1 ? $"Next ({Count - 1})" : "Close")" Click="@(() => OnDismiss.InvokeAsync())"
+                                  RenderStyleMode="ButtonRenderStyleMode.Text" title="Hide this preview and keep it in Scheduled activities" />
+                    </div>
+                    <details>
+                        <summary>Preview meeting result</summary>
+                        <h3>@Entry.Item.Title</h3>
+                        <small>@Entry.Item.DueUtc.ToLocalTime().ToString("f")</small>
+                        @if (Entry.Result is { } result)
+                        {
+                            @if (result.Warning != null) { <p>@result.Warning</p> }
+                            <p>@Excerpt(result.Summary)</p>
+                            <ChatArtifactPreview Content="@Reports.MediaLinks(result)" ExpandMedia="true" />
+                            @if (result.Files?.Count > 0) { <p>@result.Files.Count @(result.Files.Count == 1 ? "file" : "files") listed in the calendar</p> }
+                            @if (result.Conversation != null)
+                            { <a href="@($"/chat?rejoinConversationId={result.Conversation}")">Open saved conversation</a> }
+                            else if (result.Run != null && Entry.Plan.Kind == ScheduledActivityKind.Council)
+                            { <a href="@($"/chat?rejoinCouncilRunId={result.Run}")">Open Council session</a> }
+                        }
+                        @if (Entry.Item.Phase is ActivityPhase.Interrupted or ActivityPhase.Missed)
+                        { <p>Check what happened before starting another run. Nothing will replay automatically.</p> }
+                    </details>
+                    <a href="@($"/schedule?eventId={Entry.Item.Id}")">View calendar entry</a>
+                </Template>
+            </DxFormLayoutItem>
+        </DxFormLayout>
+    </aside>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ActivityEntry Entry { get; set; } = default!;
+    [Parameter] public int Count { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    private bool Attention => Entry.Error || Entry.Caution;
+    private string Excerpt(string? text) => text is { Length: > 420 } ? text[..420] + "…" : text ?? "";
+}

@@ -1,6 +1,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @implements IDisposable
 @inject ICouncilActivityScheduler Schedule
+@inject ICompanionNotifier Companion
 @inject ISupervisedTaskRunner Tasks
 @inject ILogger<ScheduledActivitiesPanel> Logger
 @inject INotificationService Notifier
@@ -17,6 +18,10 @@
                     @if (entries.Any(x => x.Caution))
                     { <b class="schedule-alert caution" aria-label="Review needed">!</b> }
                 </DxButton>
+                @if (previews.TryPeek(out var id) && entries.FirstOrDefault(e => e.Item.Id == id) is { } result)
+                {
+                    <MeetingPreview @key="id" Entry="@result" Count="@previews.Count" OnDismiss="DismissPreview" />
+                }
                 @if (open)
                 {
                     <DxPopup @bind-Visible="open" HeaderText="Scheduled Council activities" Width="min(94vw, 42rem)" MaxHeight="90dvh" Scrollable="true">
@@ -39,6 +44,31 @@
     private readonly CancellationTokenSource lifetime = new();
     private string notice = "";
     private int refreshVersion;
+    private readonly Queue<Guid> previews = new();
+    private bool initialized;
+
+    private void DismissPreview() => previews.TryDequeue(out _);
+
+    private CompanionEvent? Observe(IReadOnlyList<ActivityEntry> next)
+    {
+        // The first successful snapshot is the inbox, not a series of fresh completion events.
+        if (!initialized) { initialized = true; return null; }
+        var previous = entries.ToDictionary(e => e.Item.Id, e => e.Item.Phase);
+        var available = next.Where(e => e.Item.ReadUtc == null &&
+            (e.Item.Phase == ActivityPhase.Completed || e.Error || e.Caution)).ToArray();
+        var current = available.Select(e => e.Item.Id).ToHashSet();
+        for (var i = previews.Count; i > 0; --i)
+        {
+            var id = previews.Dequeue();
+            if (current.Contains(id)) previews.Enqueue(id);
+        }
+        var changed = available.Where(e => !previous.TryGetValue(e.Item.Id, out var phase) || phase != e.Item.Phase).ToArray();
+        if (changed.Length == 0) return null;
+        var pending = previews.ToHashSet();
+        foreach (var entry in changed)
+            if (pending.Add(entry.Item.Id)) previews.Enqueue(entry.Item.Id);
+        return changed.Any(e => e.Error || e.Caution) ? CompanionEvent.MeetingAttention : CompanionEvent.MeetingCompleted;
+    }
     protected override async Task OnInitializedAsync()
     {
         Schedule.Changed += OnChange;
@@ -58,9 +88,11 @@
         {
             var next = await Schedule.ListAsync(true, lifetime.Token);
             if (revision != refreshVersion || lifetime.IsCancellationRequested) return;
+            var cue = Observe(next);
             entries = next;
-
+            notice = "";
             StateHasChanged();
+            if (cue != null) await Companion.ShowAsync(cue.Value, cancellationToken: lifetime.Token);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex)

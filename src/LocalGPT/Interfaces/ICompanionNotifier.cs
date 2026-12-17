@@ -9,7 +9,9 @@ public enum CompanionEvent
     OllamaReady,
     ModelInstalled,
     BenchmarkTeamReady,
-    BenchmarkCompleted
+    BenchmarkCompleted,
+    MeetingCompleted,
+    MeetingAttention
 }
 
 /// <summary>Controls the scratch reaction. Automatic chooses a short variation locally.</summary>

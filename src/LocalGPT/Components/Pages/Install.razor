@@ -1595,6 +1595,7 @@
                 </div>
                 <div class="top-container">
                     <DxButton data-companion="setup-local-ai" Text="Refresh" Enabled="@(!LocalAiBusy)" Click="RefreshLocalAiRuntimeAsync" />
+                    <MediaRuns />
                     <DxButton data-companion="setup-toolchains" Text="Probe Python runtime" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="ProbeLocalAiRuntimeAsync" />
                     <DxButton data-companion="setup-unload" Text="Unload cached models" Enabled="@(!LocalAiBusy)" Click="ClearLocalAiModelCacheAsync" />
                 </div>

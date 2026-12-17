@@ -1,0 +1,86 @@
+@inject ILogger<MediaRunCard> Logger
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@inject LocalGPT.Services.Benchmarking.MediaRunService Runs
+@implements IDisposable
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner MediaRunCard">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="card">
+                <article class="run" id="@($"media-{Entry.Id}")">
+                    <div class="request">
+                        <small>@(Entry.Benchmark ? "Engine benchmark" : "Request") · @Utc(Entry.CreatedUtc)</small>
+                        <h3>@Entry.Kind</h3>
+                        <strong>@Entry.Model</strong>
+                        @if (Entry.Settings.Length > 0) { <p>@(Entry.Benchmark ? "Test settings" : "Requested") · @Entry.Settings</p> }
+                        @if (Entry.InputRunId.HasValue)
+                        {
+                            <DxButton Text="@(input == null ? "View input run" : "Hide input run")" Enabled="@(!loading)"
+                                      Click="ToggleInputAsync" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                            @if (input != null)
+                            {
+                                <p>@input.Model · @Utc(input.CreatedUtc)</p>
+                                <p>@input.Settings · @input.Outcome</p>
+                                @if (input.Preview != null) { <ChatArtifactPreview Content="@input.Preview" ExpandMedia="true" /> }
+                            }
+                            @if (missing) { <p role="status">Input run unavailable.</p> }
+                        }
+                    </div>
+                    <div class="response">
+                        <small>@Entry.State @if (Entry.Device.Length > 0) { <span> · @Entry.Device</span> }</small>
+                        @if (Entry.StartedUtc is DateTime start)
+                        {
+                            <p>Started @Utc(start)
+                                @if (Entry.FinishedUtc is DateTime end)
+                                { <strong> · @((end - start).TotalSeconds.ToString("0.###")) s</strong> }
+                            </p>
+                        }
+                        @if (Entry.FinishedUtc is DateTime finished) { <small>Ended @Utc(finished)</small> }
+                        @if (Entry.Outcome.Length > 0) { <p><strong>@Entry.Outcome</strong></p> }
+                        @if (Entry.Preview != null) { <ChatArtifactPreview Content="@Entry.Preview" ExpandMedia="true" /> }
+                        <details>
+                            <summary>Inspect run</summary>
+                            <p>Record · @Entry.Id</p>
+                            @if (Entry.InputRunId != null) { <p>Input · @Entry.InputRunId</p> }
+                            @if (Entry.Approval != null) { <p>Approval · @Entry.Approval</p> }
+                            @if (!Entry.Benchmark) { <p>Execution attempts · @Entry.Attempts</p> }
+                            @if (Entry.Sha256 != null) { <p>SHA-256 · <code>@Entry.Sha256</code></p> }
+                            @if (Entry.Conversation != null)
+                            { <a href="@($"/chat?rejoinConversationId={Entry.Conversation}")">Open conversation</a> }
+                            @if (Entry.Council != null)
+                            { <a href="@($"/chat?rejoinCouncilRunId={Entry.Council}")">Open Council run</a> }
+                        </details>
+                    </div>
+                </article>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MediaRun Entry { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private MediaRun? input;
+    private bool loading, missing;
+    private async Task ToggleInputAsync()
+    {
+        if (input != null) { input = null; return; }
+        if (loading || !Entry.Benchmark || Entry.InputRunId == null) return;
+        loading = true;
+        try
+        {
+            input = (await Runs.BenchmarksAsync(lifetime.Token, source: Entry.InputRunId)).SingleOrDefault();
+            missing = input == null;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Media input unavailable ({Reason}).", ex.GetType().Name);
+            missing = true;
+        }
+        finally { loading = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    private string Utc(DateTime time) => DateTime.SpecifyKind(time, DateTimeKind.Utc).ToLocalTime().ToString("G");
+}

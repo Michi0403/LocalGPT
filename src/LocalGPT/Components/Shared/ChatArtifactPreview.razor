@@ -12,7 +12,8 @@
         <a data-companion="chat-download" @key="item.ArtifactId" href="@item.DownloadUrl" download="@item.FileName">Download @item.FileName</a>
         continue;
     }
-    <details data-companion="chat-download" class="localgpt-artifact-preview" @key="item.ArtifactId">
+    <details data-companion="chat-download" class="localgpt-artifact-preview" @key="item.ArtifactId"
+             open="@(ExpandMedia && (item.SupportsImagePreview || item.SupportsVideoPreview || item.SupportsAudioPreview))">
         <summary>Preview @item.FileName</summary>
         @if (item.SupportsImagePreview)
         {
@@ -20,11 +21,11 @@
         }
         else if (item.SupportsVideoPreview)
         {
-            <video src="@item.DownloadUrl" controls preload="none" style="max-width: 100%; max-height: 70vh;"></video>
+            <video src="@item.DownloadUrl" controls playsinline preload="@(ExpandMedia ? "metadata" : "none")" style="max-width: 100%; max-height: 70vh;"></video>
         }
         else if (item.SupportsAudioPreview)
         {
-            <audio src="@item.DownloadUrl" controls preload="none"></audio>
+            <audio src="@item.DownloadUrl" controls preload="@(ExpandMedia ? "metadata" : "none")"></audio>
         }
         else
         {
@@ -38,6 +39,9 @@
     /// <summary>Message or tool result containing LocalGPT artifact links.</summary>
     [Parameter]
     public string? Content { get; set; }
+
+    /// <summary>Show local media directly in an explicitly opened result view.</summary>
+    [Parameter] public bool ExpandMedia { get; set; }
 
     private IReadOnlyList<LocalAiArtifactDescriptor> previews = [];
     private string? previousContent;

@@ -234,6 +234,8 @@ function install(createPeanut, explain) {
             case 'ModelInstalled': show('setup-ready', 0, false); break;
             case 'BenchmarkTeamReady': show('setup-team-ready', 0, false); break;
             case 'BenchmarkCompleted': show('setup-bench-ready', 0, false); break;
+            case 'MeetingCompleted': show('meeting-ready', 0, false); break;
+            case 'MeetingAttention': show('meeting-attention', 0, false); break;
             case 'Scratch':
                 show(target ?? topic(document.body), y, target !== undefined);
                 defend?.(target !== undefined, anger);
