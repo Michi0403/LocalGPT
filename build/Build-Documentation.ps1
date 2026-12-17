@@ -27,10 +27,11 @@ function Set-Utf8TextFileIdempotent {
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Content
     )
 
-    $normalized = $Content.TrimEnd("`r", "`n") + [Environment]::NewLine
+    # These are tracked docs with eol=lf, including on Windows.
+    $normalized = $Content.Replace("`r`n", "`n").Replace("`r", "`n").TrimEnd("`n") + "`n"
     if (Test-Path -LiteralPath $Path) {
         $existing = [IO.File]::ReadAllText($Path)
-        if ($existing -ceq $normalized) { return }
+        if ([string]::Equals($existing, $normalized, [StringComparison]::Ordinal)) { return }
     }
 
     [IO.File]::WriteAllText($Path, $normalized, [Text.UTF8Encoding]::new($false))

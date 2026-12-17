@@ -1,0 +1,19 @@
+# Windows developer checkout, 17 December 2026
+
+A clean, detached checkout at `8876332e` included Mac main `9fc819cb`. This was a developer build on the RX PC with .NET SDK 10.0.404, Windows PowerShell 5.1 and the local DevExpress license. The running isolated assessment used a different binary directory. No installed application was replaced.
+
+## Reproduction
+
+Run `.\Build-LocalDevelopment.cmd -Configuration Debug -Platform x64` from the checkout root. The source protocol graph, application, eight Hyperlight guests, installer and documentation built. The PDF had 5,575 pages and the HTML output included 2,148 pages. The script generated the expected Pages ZIP. After 1,491 seconds the final WinUI restore stopped at NU1903. The restore graph brought in Microsoft.Extensions.Validation 10.0.15 through Components.Forms.
+
+The same build also rewrote four tracked LF files on Windows with mixed line endings. Check `git ls-files --eol docs/docfx.json docs/index.md docs/pdf-cover.html docs/pdf/toc.yml`. The generated Pages ZIP is a separate, intentional build output. It is excluded from this change.
+
+## Targeted verification
+
+* Pin Microsoft.Extensions.Validation 10.0.16 in the wrapper. Repeat its restore and Debug x64 build with the same project graph and properties as the last stage of Build-LocalDevelopment.ps1. Restore and compilation passed, with zero warnings and errors. The wrapper's deps.json resolves 10.0.16. `dotnet list src/LocalGPTWebviewWrapper/LocalGPTWebviewWrapper.csproj package --include-transitive --vulnerable --no-restore` reported no affected packages. Auditing remains enabled.
+* Normalize the four documentation writes to LF. Run `pwsh -NoProfile -File ./build/Assert-DocumentationSourceWrites.ps1` on both platforms. Also run with Windows PowerShell 5.1 on Windows. The fixture failed with the original writer and passed with the fix in both shells, including unchanged timestamps, actual version changes and copies of all four tracked files. The PowerShell compatibility suite also passed in both shells.
+* This records a clean build through the failing stage and a targeted rerun of that stage. A complete new checkout run and Mac verification are separate checks.
+
+## Mac handoff
+
+Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
