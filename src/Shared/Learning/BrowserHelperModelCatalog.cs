@@ -11,6 +11,7 @@ internal sealed record BrowserHelperModel(string Name, string Use, string Reposi
     public string Size => Bytes >= 1073741824
         ? FormattableString.Invariant($"{Bytes / 1073741824d:0.00} GiB")
         : FormattableString.Invariant($"{Bytes / 1048576d:0.#} MiB");
+    public string DownloadLabel => BrowserCandidate ? Label : $"{Label} · Desktop";
     public string Label => $"{Name} · {Quantization} · {Size}";
 }
 

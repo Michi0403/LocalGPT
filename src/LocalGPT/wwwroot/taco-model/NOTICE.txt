@@ -18,3 +18,10 @@ listed SmolLM2 Instruct models. It accepts a user-selected GGUF of up to
 384 MiB and can stream a copy into origin-private browser storage. The
 weights are distributed separately. Inference uses only built-in help
 descriptions passed from the Taco interface on request.
+
+Streaming SHA-256 for GGUF storage and export uses @noble/hashes 2.5.0 (MIT).
+Upstream: https://www.npmjs.com/package/@noble/hashes/v/2.5.0
+The sha2.js, _md.js, _u64.js and utils.js modules and LICENSE.txt are bundled
+in js/vendor/noble-hashes. Only trailing spaces in utils.js were removed.
+Upstream package integrity:
+sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==

@@ -1,8 +1,11 @@
 import createEngine from './meowreal-llama.mjs';
+import { sha256 as createDigest } from '../js/vendor/noble-hashes/sha2.js';
+import { bytesToHex } from '../js/vendor/noble-hashes/utils.js';
 
 const slot = 'helper.gguf';
 const modelPath = '/taco-weights';
-const maxBytes = 384 * 1024 * 1024;
+const maxBytes = 384 * 1024 * 1024; // Inference limit for the WebAssembly bridge.
+const maxStorageBytes = 6 * 1024 ** 3; // Covers the largest reviewed desktop GGUF without allocating it in RAM.
 let engine;
 let loaded = false;
 let busy = false;
@@ -23,12 +26,17 @@ function catalogFile(name) {
     return name;
 }
 
-async function verify(blob, bytes, sha256) {
-    if (blob.size !== bytes || bytes > maxBytes || !/^[0-9a-f]{64}$/.test(sha256))
-        throw new Error('The saved model size or catalog digest is invalid.');
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
-    if (Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') !== sha256)
+function checkDigest(hash, expected) {
+    if (bytesToHex(hash.digest()) !== expected)
         throw new Error('SHA-256 verification failed. Choose a trusted source and download the model again.');
+}
+
+async function verify(blob, bytes, sha256) {
+    if (blob.size !== bytes || bytes < 16 || bytes > maxStorageBytes || !/^[0-9a-f]{64}$/.test(sha256))
+        throw new Error('The saved model size or catalog digest is invalid.');
+    const hash = createDigest.create();
+    await blob.stream().pipeTo(new WritableStream({ write(chunk) { hash.update(chunk); } }));
+    checkDigest(hash, sha256);
 }
 
 async function savedCatalogFile({ file, bytes, sha256 }) {
@@ -43,7 +51,8 @@ async function downloadModel({ file, url, bytes, sha256, mirror }) {
     const source = new URL(url);
     if (source.origin !== 'https://huggingface.co' || source.search || source.hash || source.username || source.password ||
         !/^[0-9a-f]{64}$/.test(sha256) || !/^\/[\w.-]+\/[\w.-]+\/resolve\/[a-f0-9]{40}\/[^/]+$/.test(source.pathname) ||
-        !source.pathname.endsWith('/' + name) || !Number.isInteger(bytes) || bytes < 16 || bytes > maxBytes)
+        !source.pathname.endsWith('/' + name) || !Number.isSafeInteger(bytes) || bytes < 16 ||
+        bytes > (mirror ? maxBytes : maxStorageBytes))
         throw new Error('The model catalog entry is invalid.');
 
     download = new AbortController();
@@ -54,6 +63,7 @@ async function downloadModel({ file, url, bytes, sha256, mirror }) {
         const response = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer', signal });
         if (!response.ok || !response.body) throw new Error('Download unavailable. Open the upstream files and import the GGUF manually.');
 
+        const hash = createDigest.create();
         const header = new Uint8Array(4);
         let received = 0;
         let reported = 0;
@@ -66,6 +76,7 @@ async function downloadModel({ file, url, bytes, sha256, mirror }) {
                     if (received + chunk.byteLength >= header.length && new TextDecoder().decode(header) !== 'GGUF')
                         throw new Error('The download does not have a GGUF header.');
                 }
+                hash.update(chunk);
                 received += chunk.byteLength;
                 if (received - reported >= 4 * 1048576) {
                     reported = received;
@@ -75,15 +86,17 @@ async function downloadModel({ file, url, bytes, sha256, mirror }) {
             },
             flush() {
                 if (received !== bytes) throw new Error('The download did not match the catalog file size.');
+                checkDigest(hash, sha256);
             }
         }), { signal });
-        // Verify before opening the destination so a bad transfer preserves the last good copy.
-        const blob = await new Response(bounded).blob();
-        await verify(blob, bytes, sha256);
+        // OPFS writes into a swap file. Only a verified stream closes and commits the
+        // destination. Cancellation, truncation or a digest mismatch aborts the write.
         signal.throwIfAborted();
         const handle = await directory.getFileHandle(name, { create: true });
-        await blob.stream().pipeTo(await handle.createWritable(), { signal });
-        return `Saved ${name}. Open Taco and select Load selected model to use it.`;
+        await bounded.pipeTo(await handle.createWritable(), { signal });
+        return bytes > maxBytes
+            ? `Saved and verified ${name}. Use Save GGUF to disk for your desktop runtime.`
+            : `Saved ${name}. Open Taco and select Load selected model to use it.`;
     } finally {
         download = undefined;
     }
@@ -176,6 +189,7 @@ self.onmessage = async ({ data }) => {
             const status = await downloadModel(data);
             postMessage({ status, loaded });
         } else if (data.action === 'load-catalog') {
+            if (data.bytes > maxBytes) throw new Error('This GGUF is for desktop use. Choose Save GGUF to disk.');
             await load(await savedCatalogFile(data), false);
             postMessage({ status: `${data.file} ready · CPU WebAssembly.`, loaded });
         } else if (data.action === 'export') {
@@ -190,6 +204,7 @@ self.onmessage = async ({ data }) => {
         }
     } catch (error) {
         let status = error?.message || 'The browser helper could not complete this action.';
+        if (error?.name === 'QuotaExceededError') status = 'Insufficient browser storage. Remove unused downloads or use the desktop download.';
         if (error?.name === 'AbortError') status = 'Download canceled.';
         if (error?.name === 'NotFoundError') status = 'This model has no saved copy in this browser.';
         if (data.action === 'download' && error instanceof TypeError)

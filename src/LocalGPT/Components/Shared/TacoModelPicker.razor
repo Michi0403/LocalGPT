@@ -13,7 +13,7 @@
 <DxFormLayout CssClass="peanut-model-form">
     <DxFormLayoutItem Caption="@Label("CatalogChoice", "Browser model")" ColSpanXs="12">
         <Template Context="modelContext">
-            <DxComboBox Data="@Models" TextFieldName="@nameof(BrowserHelperModel.Label)"
+            <DxComboBox Data="@Models" TextFieldName="@nameof(BrowserHelperModel.DownloadLabel)"
                         ValueFieldName="@nameof(BrowserHelperModel.FileName)" @bind-Value="selectedFile"
                         SearchMode="ListSearchMode.AutoSearch" />
         </Template>
@@ -26,6 +26,10 @@
                     <span>@Selected.Use · @Selected.License</span>
                     <a href="@Selected.SourceUrl" target="_blank" rel="noopener noreferrer">@Label("CatalogFiles", "Upstream files") ↗</a>
                 </p>
+                @if (!Selected.BrowserCandidate)
+                {
+                    <p class="catalog-note">@Label("DesktopStorage", "Desktop model. Store it in this browser, then save the GGUF to disk for llama.cpp or LM Studio. Taco cannot run this size in WebAssembly.")</p>
+                }
                 <div class="model-picker-actions">
                     <DxButton Text="@Label("Download", "Download to this browser")" data-taco-download="" />
                     @if (Selected.MirrorPath is not null)
@@ -33,14 +37,14 @@
                         <DxButton Text="@Label("Mirror", "Download from LocalGPT")" data-taco-mirror="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                     }
                     <DxButton Text="@Label("CancelDownload", "Cancel download")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-cancel-download="" disabled="disabled" />
-                    @if (!StorageOnly)
+                    @if (!StorageOnly && Selected.BrowserCandidate)
                     {
                         <DxButton Text="@Label("CatalogLoad", "Load selected model")" RenderStyleMode="ButtonRenderStyleMode.Outline" data-taco-load-catalog="" />
                     }
                     <DxButton Text="@Label("CatalogRemove", "Remove selected download")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-remove-catalog="" />
                     <DxButton Text="@Label("Export", "Save GGUF to disk")" RenderStyleMode="ButtonRenderStyleMode.Text" data-taco-export="" />
                 </div>
-                <small>@Label("Integrity", "The default download uses Hugging Face. Both sources are verified against the same SHA-256. Save a browser download to disk to use it in another runtime.")</small>
+                <small>@Label("Integrity", "Downloads are verified against the catalog SHA-256. LocalGPT mirrors are available for reviewed browser models.")</small>
             </div>
             @if (StorageOnly)
             {
@@ -55,7 +59,7 @@
     [Parameter] public bool StorageOnly { get; set; }
 
     private static readonly BrowserHelperModel[] Models =
-        BrowserHelperModelCatalog.Models.Where(model => model.BrowserCandidate).ToArray();
+        BrowserHelperModelCatalog.Models.ToArray();
 
     private ElementReference pickerRoot;
     private IJSObjectReference? module;
