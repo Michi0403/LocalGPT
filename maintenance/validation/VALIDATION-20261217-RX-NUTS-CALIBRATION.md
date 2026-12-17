@@ -1,6 +1,6 @@
 # Radeon RX 7900 XTX direct NUTS calibration
 
-Interim review through 03:02 UTC on December 17, 2026. The RX has completed **13 of 65 installed routes**. Each route covers the same 71 calibration tasks at five requested token settings. Across all three hosts, **61,415 positions are final** and **60,009 are graded**.
+Interim review through 03:56 UTC on December 17, 2026. The RX has completed **13 of 65 installed routes** without interruption. Each route covers the same 71 calibration tasks at five requested token settings. For uninterrupted calibration across all three hosts, **61,415 positions are final** and **60,009 are graded**.
 
 | Host | Final positions |
 | --- | ---: |
@@ -10,6 +10,8 @@ Interim review through 03:02 UTC on December 17, 2026. The RX has completed **13
 | **Total** | **61,415** |
 
 The closed Mac and RTX run accounts for 56,800 positions, including 1,404 ungraded. The RX series adds 2 ungraded positions. The totals exclude the stock workbook, disposable probe, harder tasks, held-out tests and training. [Mac and RTX final validation](VALIDATION-20261216-MAC-RTX-FINAL.md)
+
+**Coverage including interrupted routes** reaches 4,969 final RX positions out of 23,075 planned. Across all three systems, 61,769 positions are final and 60,363 are graded. Both counts exclude 1 uncertain delivery. The [interrupted routes](#interrupted-routes) contribute 354 final positions to coverage only.
 
 ## RX results by model
 
@@ -219,10 +221,100 @@ The lists below group tasks by first-try success. A task in **Some settings** pa
 
 </details>
 
+## Interrupted routes
+
+The shared grid keeps each interrupted model in its original row. Only previously unsent positions were eligible for recovery, with one call each. Neither measurement contributes to the calibration ranking or training. An uncertain delivery stays excluded and is never replayed.
+
+| Model | Measurement | Final | First try | Retry passes | Retry calls | Format failures | Wrong answers | Ungraded | Uncertain | Median / P95 (s) | Observed allocation |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `qwen3:14b` | Original | 32 | 29 | 0 | 0 | 0 | 3 | 0 | 1 | 5.942 / 16.307 | All VRAM, sampled contexts 2048 |
+| `qwen3:14b` | Recovery | 322 | 277 | 0 | 0 | 0 | 45 | 0 | 0 | 5.976 / 14.685 | All VRAM, all five settings sampled |
+
+<details>
+<summary>qwen3:14b · 71 tasks across the original and recovery runs</summary>
+
+Each string follows the five settings in order. The digits 0 through 4 use the task key above. A dash means the case belongs to the other measurement. A question mark means delivery is uncertain.
+
+| Task | Original | Recovery |
+| --- | --- | --- |
+| `adaptive-model-benchmark 1` | `0----` | `-0000` |
+| `adaptive-model-benchmark 2` | `0----` | `-0000` |
+| `ascii-doom-council-adventure 1` | `0----` | `-0000` |
+| `ascii-doom-council-adventure 2` | `0----` | `-0000` |
+| `ascii-hot-seat-showcase 1` | `0----` | `-0000` |
+| `ascii-hot-seat-showcase 2` | `0----` | `-0000` |
+| `configuration-steward 1` | `0----` | `-0000` |
+| `configuration-steward 2` | `0----` | `-0000` |
+| `csharp-modern-host-development 1` | `0----` | `-0000` |
+| `csharp-modern-host-development 2` | `0----` | `-0000` |
+| `dynamic-web-research 1` | `0----` | `-0000` |
+| `dynamic-web-research 2` | `3----` | `-3333` |
+| `embedded-firmware-wiring 1` | `0----` | `-0000` |
+| `embedded-firmware-wiring 2` | `0----` | `-0000` |
+| `game-director-runtime 1` | `0----` | `-0000` |
+| `game-director-runtime 2` | `0----` | `-0000` |
+| `game-engine-extension-development 1` | `3----` | `-3333` |
+| `game-engine-extension-development 2` | `0----` | `-0000` |
+| `game-project-development 1` | `0----` | `-0000` |
+| `game-project-development 2` | `0----` | `-0000` |
+| `game-project-discovery 1` | `0----` | `-0000` |
+| `game-project-discovery 2` | `0----` | `-0000` |
+| `game-project-playtest 1` | `0----` | `-0000` |
+| `game-project-playtest 2` | `0----` | `-0000` |
+| `game-scene-art-curation 1` | `0----` | `-0000` |
+| `game-scene-art-curation 2` | `3----` | `-3333` |
+| `general 1` | `0----` | `-0000` |
+| `general 2` | `0----` | `-0000` |
+| `general-project 1` | `0----` | `-0000` |
+| `general-project 2` | `0----` | `-0000` |
+| `green-dragon-runtime-story 1` | `0----` | `-0000` |
+| `green-dragon-runtime-story 2` | `0----` | `-0000` |
+| `initial-setup-assistant 1` | `?----` | `-3333` |
+| `initial-setup-assistant 2` | `-----` | `33333` |
+| `java-hosted-development 1` | `-----` | `00000` |
+| `java-hosted-development 2` | `-----` | `00000` |
+| `kernel-creature-tournament 1` | `-----` | `00000` |
+| `kernel-creature-tournament 2` | `-----` | `00000` |
+| `knowledge-assisted-coding-subagents 1` | `-----` | `00000` |
+| `knowledge-assisted-coding-subagents 2` | `-----` | `00000` |
+| `learning-round 1` | `-----` | `00000` |
+| `learning-round 2` | `-----` | `33333` |
+| `minecraft-development 1` | `-----` | `00000` |
+| `minecraft-development 2` | `-----` | `00000` |
+| `neural-training 1` | `-----` | `33333` |
+| `neural-training 2` | `-----` | `00000` |
+| `openscad-team 1` | `-----` | `00000` |
+| `openscad-team 2` | `-----` | `00000` |
+| `powershell-build-development 1` | `-----` | `00000` |
+| `powershell-build-development 2` | `-----` | `33333` |
+| `program-compiler-team 1` | `-----` | `00000` |
+| `program-compiler-team 2` | `-----` | `00000` |
+| `project-release-orchestration 1` | `-----` | `00000` |
+| `project-release-orchestration 2` | `-----` | `33333` |
+| `publisher-audio 1` | `-----` | `00000` |
+| `publisher-audio 2` | `-----` | `00000` |
+| `publisher-image 1` | `-----` | `00000` |
+| `publisher-image 2` | `-----` | `00000` |
+| `publisher-panel 1` | `-----` | `03333` |
+| `publisher-panel 2` | `-----` | `00000` |
+| `publisher-video 1` | `-----` | `00000` |
+| `publisher-video 2` | `-----` | `00000` |
+| `spreadsheet-team 1` | `-----` | `00000` |
+| `spreadsheet-team 2` | `-----` | `00000` |
+| `whisper-assistant 1` | `-----` | `00000` |
+| `whisper-assistant 2` | `-----` | `00000` |
+| `C# remainder` | `-----` | `00000` |
+| `C# checked overflow` | `-----` | `00000` |
+| `Layout reading order` | `-----` | `00000` |
+| `Independent label` | `-----` | `00000` |
+| `Publisher catalog before edits` | `-----` | `00000` |
+
+</details>
+
 ## Method and coverage
 
 - The saved scenario matches the original 71-task file byte for byte. Its SHA-256 is `617640070647c09e8569eab2d1723697662e53533290f17d9aaa9c8f91c4cd19`. The requests use context/output token pairs 2048/128, 9728/352, 17408/576, 25088/800 and 32768/1024, temperature zero, zero reviewers and a 180-second call timeout. The application allows up to three subject sends per position. The grader accepts a JSON object with an optional single code fence, rejects duplicate keys and compares each expected property with exact JSON equality. Receipt latency includes the position's application-level attempts. [NUTS limits](VALIDATION-20261215-NUTS-LIMITS.md)
-- The reviewed set contains 4,615 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. The table shows sampled runner memory placement. GPU utilization between samples is unknown.
+- The uninterrupted calibration set contains 4,615 unique final position receipts and zero uncertain deliveries. The approved disposable probe on Ollama 0.33.3 confirmed a successful native request and ROCm placement of 25 out of 25 GPU layers. The table shows sampled runner memory placement. GPU utilization between samples is unknown.
 - The effective historical thinking settings and model revision digests remain unverified. Local manifest digests were recorded. The direct scenario has no explicit per-profile thinking setting. The requested output tokens can differ from the native budget where Ollama reserves thinking tokens. [Chat routes](VALIDATION-20261215-CHAT-ROUTES.md)
 - The RX inventory contains 65 locally verified installed names, of which 59 occur in the historical roster and six are RX-only. A further 61 historical names were unavailable on the RX at inventory time. A shared tag establishes name overlap only. CPU offload, missing revisions and RX-only routes require their own qualifications in hardware comparisons.
 - The private ledger and receipts remain on the RX machine. Continue through the normal LocalGPT flow, one eligible model at a time, and reconcile before refreshing this aggregate. AMD ACORN/ZERG training and held-out evaluation remain pending and require separate evidence. [ACORN and ZERG checkpoint](ACORN-ZERG-CHECKPOINT.md)
