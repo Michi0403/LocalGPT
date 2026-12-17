@@ -69,7 +69,12 @@ async function smoke(origin, fixture, assetsOnly) {
         await page.goto(origin + (assetsOnly ? '/' : '/install?modelCatalog=true#model-catalog'), { waitUntil: 'domcontentloaded' });
         if (!assetsOnly) await page.locator('#model-catalog [data-taco-download]').waitFor();
         assert(await page.evaluate(() => crossOriginIsolated), 'Expected an isolated setup page');
-        if (!assetsOnly) await require('./setup-guide.cjs')(page, fixture);
+        if (!assetsOnly) {
+            // The server-rendered buttons can be visible before Blazor attaches their handlers.
+            await page.locator('#peanut [data-taco-origin]').filter({ hasText: origin }).waitFor({ state: 'attached' });
+            await require('./setup-guide.cjs')(page, fixture);
+            await require('./model-picker.cjs')(page, fixture);
+        }
         const picker = page.locator(assetsOnly ? 'input[type=file]' : '#peanut [data-taco-weights]');
         await picker.setInputFiles(fixture);
         await picker.evaluate(async (input, entry) => {

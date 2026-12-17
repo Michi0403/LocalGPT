@@ -82,6 +82,14 @@ files on an ephemeral loopback port. It tests a real generation, reload and
 removal, and simulates a corrupt mirror to check the previously saved file
 survives. Use the full application mode to verify the Install controls too.
 
+The full application test streams the first catalog download from a loopback
+fixture and selects a second quantization with a pointer. By default, the
+second response is deliberately truncated to exercise recovery. To check two
+successful downloads and loads, set `TACO_SECOND_GGUF` to the catalog's
+`SmolLM2-135M-Instruct-Q2_K.gguf` file (88,202,080 bytes) and run the test
+again. Both runs use a fresh browser context, switch back to the first model
+at 390 pixels and verify the saved library after reloading the page.
+
 Remove the temporary checkout, build output, fixture and test tools after
 verification. Keep any necessary diagnostics outside the source tree. Before
 switching branches, check for active builds and remove completed disposable

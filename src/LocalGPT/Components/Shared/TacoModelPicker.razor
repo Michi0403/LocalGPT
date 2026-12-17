@@ -10,24 +10,32 @@
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 
 <div @ref="pickerRoot" data-taco-picker>
+<div class="model-storage">
+    <small>@Label("Origin", "Browser storage for") <bdi data-taco-origin></bdi></small>
+    <DxButton Text="@Label("RefreshLibrary", "Refresh")" data-taco-refresh="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+</div>
+<small data-taco-empty hidden>@Label("LibraryEmpty", "No catalog downloads here. Check the browser profile and port you used before.")</small>
+<small data-taco-unavailable hidden>@Label("LibraryUnavailable", "Browser storage could not be read. You can still load a file in Taco.")</small>
 <details class="model-library" data-taco-library hidden>
     <summary>@Label("SavedHere", "Saved in this browser") <strong data-taco-count></strong></summary>
     <div class="model-shelf">
         @foreach (var entry in Models)
         {
             <div data-taco-stored="@entry.FileName" data-size="@entry.Bytes" hidden @key="entry.FileName">
-                <DxButton Text="@entry.DownloadLabel" Click="@(() => selectedFile = entry.FileName)"
+                <DxButton Text="@entry.DownloadLabel" Click="@(() => SelectSaved(entry))"
                           aria-pressed="@(entry == Selected ? "true" : "false")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
             </div>
         }
     </div>
 </details>
-<DxFormLayout CssClass="peanut-model-form">
+<DxFormLayout CssClass="peanut-model-form" CaptionPosition="CaptionPosition.Vertical">
     <DxFormLayoutItem Caption="@Label("CatalogChoice", "Browser model")" ColSpanXs="12">
         <Template Context="modelContext">
-            <DxComboBox Data="@Models" TextFieldName="@nameof(BrowserHelperModel.DownloadLabel)"
-                        ValueFieldName="@nameof(BrowserHelperModel.FileName)" @bind-Value="selectedFile"
-                        SearchMode="ListSearchMode.AutoSearch" />
+            @* A body-level popup can be covered by the fixed companion or clipped when the panel scrolls. *@
+            <DxListBox Data="@Models" TextFieldName="@nameof(BrowserHelperModel.DownloadLabel)"
+                       ValueFieldName="@nameof(BrowserHelperModel.FileName)" @bind-Value="selectedFile"
+                       ShowSearchBox="true" @bind-SearchText="searchText" CssClass="taco-model-choices"
+                       SearchBoxNullText="@Label("Search", "Find a model or quantization")" />
         </Template>
     </DxFormLayoutItem>
     <DxFormLayoutItem ColSpanXs="12">
@@ -35,6 +43,7 @@
             <div data-taco-catalog data-download="@Selected.DownloadUrl" data-file="@Selected.FileName"
                  data-bytes="@Selected.Bytes" data-sha256="@Selected.Sha256" data-mirror="@Selected.MirrorPath">
                 <p class="model-picker-details">
+                    <strong>@Selected.DownloadLabel</strong>
                     <strong data-taco-stored-badge hidden>@Label("Stored", "✓ Saved here")</strong>
                     <span>@Selected.Use · @Selected.License</span>
                     <a href="@Selected.SourceUrl" target="_blank" rel="noopener noreferrer">@Label("CatalogFiles", "Upstream files") ↗</a>
@@ -87,9 +96,16 @@
     private IJSObjectReference? module;
     private DotNetObjectReference<TacoModelPicker>? observer;
     private int percent;
+    private string searchText = string.Empty;
     private string selectedFile = Models[0].FileName;
     private BrowserHelperModel Selected => Models.FirstOrDefault(model => model.FileName == selectedFile) ?? Models[0];
     private string Label(string key, string fallback) => Localization.Get($"Companion.Model.{key}", fallback: fallback);
+
+    private void SelectSaved(BrowserHelperModel entry)
+    {
+        searchText = string.Empty;
+        selectedFile = entry.FileName;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
