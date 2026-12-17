@@ -30,6 +30,8 @@
                             {
                                 <MediaRequest ConversationId="@ConversationId" Requested="RequestedAsync" />
                             }
+                            <GalleryEditor @ref="gallery" />
+                            <GalleryPlanner ConversationId="@ConversationId" Requested="RequestedAsync" />
                             <div role="status">@notice</div>
                             @if (!busy && rows.Count == 0 && notice.Length == 0)
                             {
@@ -37,7 +39,7 @@
                             }
                             @foreach (var entry in rows.Take(20))
                             {
-                                <MediaRunCard @key="entry.Id" Entry="@entry" />
+                                <MediaRunCard @key="entry.Id" Entry="@entry" OnAdd="AddSlide" />
                             }
                             <div class="controls">
                                 @if (offset > 0) { <DxButton Text="Newer" Enabled="@(!busy)" Click="@(() => PageAsync(-20))" /> }
@@ -60,6 +62,12 @@
     private int offset;
     private string notice = "";
     private IReadOnlyList<MediaRun> rows = [];
+    private GalleryEditor? gallery;
+    private void AddSlide(MediaRun entry)
+    {
+        gallery?.Add(entry);
+        notice = "Selection updated. Edit the PublisherStudio gallery above the results.";
+    }
 
     private ButtonRenderStyleMode Mode(View item) => item == view ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline;
     private async Task OpenAsync()

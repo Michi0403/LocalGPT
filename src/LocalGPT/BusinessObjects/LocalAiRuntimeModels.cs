@@ -157,6 +157,10 @@ public sealed class LocalAiRuntimeStatus
     /// </summary>
     /// <value>The interpreter initialized value exposed by <see cref="LocalAiRuntimeStatus"/>.</value>
     public bool InterpreterInitialized { get; set; }
+
+    /// <summary>True only for a successful, live probe, including an isolated macOS worker.</summary>
+    public bool ProbeSucceeded { get; set; }
+    public bool UseIsolatedWorker { get; set; }
     /// <summary>
     /// Gets or sets a value indicating whether restart required applies to the local AI runtime status state.
     /// </summary>
@@ -436,6 +440,7 @@ internal sealed class LocalAiModelVerificationException(string message) : Invali
 /// </summary>
 public sealed class LocalAiRuntimeJobRequest
 {
+    internal bool IsolatedPython { get; init; }
     internal string? ManagedWorkerExecutable { get; init; }
 
     /// <summary>
@@ -907,6 +912,9 @@ public sealed class LocalAiRuntimeConfiguration
     /// </summary>
     /// <value>The default memory strategy value exposed by <see cref="LocalAiRuntimeConfiguration"/>.</value>
     public string DefaultMemoryStrategy { get; set; } = "native";
+
+    /// <summary>Use the managed Python interpreter per job, independent of the embedded shared library.</summary>
+    public bool UseIsolatedWorker { get; set; }
     /// <summary>
     /// Gets or sets the default whisper model value that forms part of the local AI runtime state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -997,6 +1005,9 @@ public sealed class LocalAiRuntimeConfigurationChangeRequest
     /// </summary>
     /// <value>The default memory strategy value exposed by <see cref="LocalAiRuntimeConfigurationChangeRequest"/>.</value>
     public string DefaultMemoryStrategy { get; set; } = "native";
+
+    /// <summary>Use the managed Python interpreter per job, independent of the embedded shared library.</summary>
+    public bool UseIsolatedWorker { get; set; }
     /// <summary>
     /// Gets or sets the default whisper model value that forms part of the local AI runtime configuration change state consumed or produced by the surrounding workflow.
     /// </summary>

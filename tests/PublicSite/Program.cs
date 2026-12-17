@@ -43,6 +43,18 @@ if (args is ["--check-paired" or "--check-mirrors", var release, var origin])
     return;
 }
 
+// Test a local fixture on Windows without running the Unix deployment suite.
+if (args is ["--check-local-training", var portText] && ushort.TryParse(portText, out var fixturePort) && fixturePort > 0)
+{
+    using var fixture = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+    {
+        BaseAddress = new Uri($"http://127.0.0.1:{fixturePort}")
+    };
+    await CheckTraining.Run(fixture, localFixture: true);
+    Console.WriteLine("Local training downloads and model guidance passed.");
+    return;
+}
+
 if (args.Length != 0 || OperatingSystem.IsWindows()) throw new ArgumentException("Run from the checkout root on Linux or macOS.");
 Require(PairedReleaseCheck.MatchesMediaType("text/javascript", "text/javascript") &&
     PairedReleaseCheck.MatchesMediaType("text/javascript", "application/javascript") &&

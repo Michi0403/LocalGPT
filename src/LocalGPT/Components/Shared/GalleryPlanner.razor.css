@@ -1,0 +1,4 @@
+.gallery-planner{border-inline-start:.22rem solid var(--bs-primary,#268783);padding:.5rem .85rem;margin-bottom:.75rem}
+summary{font-weight:600;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem}
+label{display:grid;gap:.3rem;min-width:0;margin-block:.6rem}p{margin:.5rem 0}li{overflow-wrap:anywhere}a{margin-inline:.5rem}

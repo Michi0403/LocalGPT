@@ -9,15 +9,21 @@
         <DxFormLayoutItem ColSpanMd="12">
             <Template Context="chat">
                 <strong>Taco Gent</strong>
+                <small data-taco-active></small>
                 <span data-agent-badge></span>
                 <p>Short answers in this tab. Use Taco tools in Chat to review MCP requests. Saved conversations stay private.</p>
                 <div data-agent-question>
-                    <DxTextBox NullText="Ask Taco Gent…" MaxLength="560" />
+                    @* The browser-only question must stay outside the InteractiveServer transport. *@
+                    <input data-taco-prompt type="text" autocomplete="off" spellcheck="false" maxlength="560" aria-label="Ask Taco Gent" placeholder="Ask Taco Gent…" />
                 </div>
                 <div class="peanut-model-actions">
                     <DxButton Text="Send" data-agent-send="" />
                     <DxButton Text="Short replies" data-agent-short="" aria-pressed="false" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                     <DxButton Text="Include last turn" data-agent-memory="" aria-pressed="false" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Text="Explain simply" data-agent-simple="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Text="Give an example" data-agent-example="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Text="Continue reply" data-agent-continue="" hidden RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Text="Read aloud" data-taco-read="" data-stop-label="Stop reading" hidden RenderStyleMode="ButtonRenderStyleMode.Outline" />
                     <DxButton Text="New chat" data-agent-clear="" RenderStyleMode="ButtonRenderStyleMode.Text" />
                     <DxButton Text="Unload" data-agent-stop="" RenderStyleMode="ButtonRenderStyleMode.Text" />
                 </div>

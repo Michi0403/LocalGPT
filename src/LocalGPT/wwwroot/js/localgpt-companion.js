@@ -185,7 +185,7 @@ function install(createPeanut, explain) {
                 agentSpeaking = true;
                 if (hits) hits.hidden = true;
                 voice.show({model:'Taco Gent'}, {description:'Browser model · advice'}, text,
-                    panel.classList.contains('above') ? innerHeight : 0, true);
+                    panel.classList.contains('above') ? innerHeight : 0, true, true);
             });
         } catch (error) {
             modelHelper.querySelector('[data-taco-model-status]').textContent = 'Local model controls are unavailable. Built-in help is available.';

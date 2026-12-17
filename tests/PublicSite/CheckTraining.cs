@@ -46,6 +46,18 @@ internal static class CheckTraining
                 throw new InvalidDataException("Training range failed.");
         }
         if (!localFixture) return;
+        var catalogText = WebUtility.HtmlDecode(html);
+        var cards = catalogText.Split("<article>").Skip(1).Select(part => part.Split("</article>", 2)[0]).ToArray();
+        foreach (var model in BrowserHelperModelCatalog.Models)
+        {
+            if (model.BrowserCandidate != (model.Bytes <= 384L * 1024 * 1024) ||
+                !cards.Any(card => card.Contains(model.Name) && card.Contains(model.DownloadUrl) &&
+                    card.Contains(model.DeviceFit) && card.Contains(model.MemoryGuide)))
+                throw new InvalidDataException($"Missing or inconsistent device guidance for {model.Label}.");
+        }
+        if (!catalogText.Contains(BrowserHelperModelCatalog.NativeAcceleration) ||
+            !catalogText.Contains(BrowserHelperModelCatalog.NpuNote))
+            throw new InvalidDataException("Missing model device, memory or accelerator guidance.");
         var first = BrowserHelperModelCatalog.Models.First();
         if (first.MirrorPath is null || (first with { License = "unknown" }).MirrorPath is not null ||
             (first with { Revision = new string('0', 40) }).MirrorPath is not null ||

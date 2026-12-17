@@ -9,9 +9,9 @@ using System.Text.Json.Serialization;
 namespace LocalGPT.Services.Benchmarking;
 
 /// <summary>Reads the existing approval ledger. Media requests follow the same gateway as Council tools.</summary>
-public sealed class MediaRunService(IDbContextFactory<LocalGptMemoryDbContext> database, IDxAiFunctionRegistry functions,
+public sealed partial class MediaRunService(IDbContextFactory<LocalGptMemoryDbContext> database, IDxAiFunctionRegistry functions,
     ILocalAiRuntimeService runtime, ILocalAiArtifactService artifacts, IChatUploadWorkspaceService uploads,
-    ILogger<MediaRunService> logger)
+    ILogger<MediaRunService> logger, GalleryProgress? progress = null)
 {
     internal sealed record TaskKind(string Function, string Name, LocalAiCapability Capability, bool Input = false)
     {
@@ -50,8 +50,7 @@ public sealed class MediaRunService(IDbContextFactory<LocalGptMemoryDbContext> d
     };
 
     internal LocalAiModelInstallation[] Models(TaskKind kind) => runtime.GetInstalledModels().Where(m =>
-        m.Capabilities.Contains(kind.Capability) || kind.Capability == LocalAiCapability.SpeechSynthesis &&
-        m.Capabilities.Contains(LocalAiCapability.AudioGeneration)).OrderBy(m => m.ModelId, StringComparer.Ordinal).ToArray();
+        Compatible(kind, m)).OrderBy(m => m.ModelId, StringComparer.Ordinal).ToArray();
 
     internal string[] Workspaces() => uploads.ListWorkspaces().Select(w => w.WorkspaceName).ToArray();
 
@@ -122,41 +121,55 @@ public sealed class MediaRunService(IDbContextFactory<LocalGptMemoryDbContext> d
     internal async Task<IReadOnlyList<MediaRun>> HistoryAsync(Guid? conversation, int skip, CancellationToken token)
     {
         await using var db = await database.CreateDbContextAsync(token);
-        var names = Kinds.Select(k => k.Function).ToArray();
+        var names = Kinds.Select(k => k.Function).Append(GalleryProductionFunction.Name).ToArray();
         var rows = await db.DeferredDxAiInvocations.AsNoTracking()
             .Where(x => names.Contains(x.FunctionName) && (!conversation.HasValue || x.ConversationId == conversation))
             .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id).Skip(skip).Take(21)
-            .Select(x => new { x.Id, x.FunctionName, x.ApprovalRequestId, x.ConversationId, x.CouncilRunId,
+            .Select(x => new { x.Id, x.OperationId, x.FunctionName, x.ApprovalRequestId, x.ConversationId, x.CouncilRunId,
                 x.Status, x.ResultStatus, x.ResultSummary, x.ParametersJson, x.AttemptCount, x.CreatedAtUtc, x.LastAttemptAtUtc, x.CompletedAtUtc })
             .ToArrayAsync(token);
         var installed = runtime.GetInstalledModels();
         var runs = new List<MediaRun>();
         foreach (var row in rows)
         {
-            var kind = Kinds.Single(k => k.Function == row.FunctionName);
+            var gallery = row.FunctionName == GalleryProductionFunction.Name;
+            var kind = gallery ? new TaskKind(row.FunctionName, "PublisherStudio gallery", LocalAiCapability.Unknown) :
+                Kinds.Single(k => k.Function == row.FunctionName);
             var settings = Read<Settings>(row.ParametersJson);
             var model = installed.FirstOrDefault(m => m.InstallationId == settings?.ModelInstallationId);
             var summary = Read<Published>(row.ResultSummary);
             var job = summary is { Succeeded: true, Value.Succeeded: true } ? summary.Value : null;
-            var artifact = job == null ? null : Resolve(job.ArtifactId, job.ArtifactFileName, kind.Capability);
+            var artifact = job == null || gallery ? null : Resolve(job.ArtifactId, job.ArtifactFileName, kind.Capability);
+            var publication = gallery && job?.ArtifactFileName == "gallery.pubstudio.json" &&
+                Guid.TryParseExact(job.ArtifactId,"N",out _) ? artifacts.Resolve(job.ArtifactId,job.ArtifactFileName)?.DownloadUrl : null;
+            var frames = gallery && progress != null ? await progress.ReadAsync(row.OperationId, token) : null;
             var device = job?.Metadata?.GetValueOrDefault("device");
             var outcome = row.ResultStatus;
-            if (summary is { Succeeded: false }) outcome = "Tool reported failure";
+            if (row.ResultStatus == "DeviceMemoryLimit") outcome = "Device memory exhausted · reduce resolution or frames and review the hardware profile";
+            else if (summary is { Succeeded: false }) outcome = "Tool reported failure";
             else if (row.CompletedAtUtc.HasValue && summary == null) outcome += " · no complete tool receipt";
-            else if (job != null && kind.Capability != LocalAiCapability.SpeechRecognition && artifact == null)
+            else if (job != null && kind.Capability != LocalAiCapability.SpeechRecognition && artifact == null && publication == null)
                 outcome += " · output unavailable";
+            if (gallery) outcome += $" · {frames?.Count ?? 0} / {Read<GalleryBatch>(row.ParametersJson)?.Plan?.Frames?.Length ?? 0} images saved";
             var installation = settings?.ModelInstallationId;
             runs.Add(new(row.Id, kind.Name, model?.ModelId ?? (installation is { Length: >= 8 and <= 64 } &&
                 installation.All(char.IsAsciiHexDigit) ? installation : "Unknown installation"),
                 settings == null ? "Settings unavailable" : Describe(settings), row.CreatedAtUtc, row.LastAttemptAtUtc,
                 row.CompletedAtUtc, row.Status, outcome, Device(device), artifact?.DownloadUrl,
-                Digest(job?.ArtifactSha256), row.ConversationId, row.CouncilRunId, row.ApprovalRequestId, row.AttemptCount));
+                Digest(job?.ArtifactSha256), row.ConversationId, row.CouncilRunId, row.ApprovalRequestId, row.AttemptCount,
+                Frames: frames, Publication: publication));
         }
         return runs;
     }
 
     // Benchmark output is evidence only. A receipt can never schedule work, grant approval or select a filesystem path.
     internal async Task<IReadOnlyList<MediaRun>> BenchmarksAsync(CancellationToken token, int offset = 0, Guid? source = null)
+    {
+        var receipts = await ReadMeasurementsAsync(token);
+        return await VerifiedPageAsync(receipts, token, offset, source);
+    }
+
+    private async Task<MediaBenchmarkReceipt[]> ReadMeasurementsAsync(CancellationToken token)
     {
         var file = new FileInfo(LocalGptApplicationDataPaths.ResolveUserPath("LocalAiRuntime", "MediaBenchmarks.json"));
         if (!file.Exists) return [];
@@ -177,6 +190,11 @@ public sealed class MediaRunService(IDbContextFactory<LocalGptMemoryDbContext> d
                 (item.Completed ? 1 : 0) + (item.MemoryLimit ? 1 : 0) + (item.Cancelled ? 1 : 0) +
                 (item.PrecisionUnsupported ? 1 : 0) > 1) throw new InvalidDataException();
         }
+        return receipts;
+    }
+
+    private async Task<IReadOnlyList<MediaRun>> VerifiedPageAsync(MediaBenchmarkReceipt[] receipts, CancellationToken token, int offset, Guid? source)
+    {
         // Verify bytes only for the visible page. The 21st record is a pagination marker.
         var result = new List<MediaRun>();
         var page = receipts.Where(r => !source.HasValue || source == r.Id)

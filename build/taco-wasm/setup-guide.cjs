@@ -76,6 +76,13 @@ module.exports = async function setupGuide(page, fixture) {
     await page.locator('#peanut .gent-hat:visible').waitFor();
     assert.ok(await page.locator('#peanut-tip span').count());
     assert.ok(await page.evaluate(() => window.guideOnly));
+    const gent = page.locator('#peanut [data-taco-agent]');
+    await gent.locator('[data-agent-simple]').click();
+    await gent.locator('ol li').nth(1).waitFor({ state: 'attached', timeout: 90000 });
+    assert.match(await page.locator('#peanut-task').innerText(), /Taco Gent/);
+    await gent.locator('[data-agent-clear]').click();
+    assert.equal(await gent.locator('ol li').count(), 0);
+    assert.doesNotMatch(await page.locator('#peanut-task').innerText(), /Taco Gent/);
     await choose('Teams', 'Editor prompt');
     await answer.filter({ hasText: /^$/ }).waitFor({ state: 'attached' });
     await model.locator('[data-taco-stop]').click();

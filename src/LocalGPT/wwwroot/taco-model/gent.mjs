@@ -1,7 +1,7 @@
-import {model, register, chat} from './provider.mjs';
+import {register} from './provider.mjs';
 
 // The transcript stays in this tab. The model receives only a submitted question and optional last turn.
-export function bindGent(panel, send, stop, speak, signal) {
+export function bindGent(panel, send, stop, speak, signal, reset) {
     const box = panel.closest('#peanut')?.querySelector('[data-taco-agent]');
     if (!box) return {};
     const get = name => box.querySelector('[data-agent-' + name + ']');
@@ -11,7 +11,15 @@ export function bindGent(panel, send, stop, speak, signal) {
     let unregister, pending, turn, revision = 0;
     for (const name of ['short','memory'])
         get(name).addEventListener('click', () => get(name).setAttribute('aria-pressed',String(!selected(name))), {signal});
+    function remember(text, response) {
+        turn = [{role:'user', content:text}, {role:'assistant',content:response}];
+        get('continue').hidden = true;
+        get('simple').disabled = get('example').disabled = false;
+    }
     function clear() {
+        reset?.();
+        get('continue').hidden = true;
+        get('simple').disabled = get('example').disabled = true;
         revision++;
         history.replaceChildren();
         const last = panel.querySelector('[data-taco-model-answer]');
@@ -30,21 +38,23 @@ export function bindGent(panel, send, stop, speak, signal) {
         pending?.cleanup();
         pending?.reject(Error('Model unloaded.'));
         pending = undefined;
+        box.querySelector('[data-taco-active]').textContent = '';
         unregister?.();
         unregister = undefined;
         clear();
         box.hidden = true;
         panel.closest('#peanut').removeAttribute('data-agent-ready');
     }
-    function client(context, tokens, cancellation) {
+    function client(context, tokens, cancellation, personal = false, intent) {
         return new Promise((resolve,reject) => {
             if (pending || panel.getAttribute('aria-busy') === 'true') return reject(Error('Taco is busy.'));
             const cancel = () => {
                 if (pending?.resolve === resolve) stop();
             };
-            pending = {resolve,reject,cleanup:()=>cancellation?.removeEventListener('abort',cancel)};
+            get('continue').hidden = true;
+            pending = {resolve,reject,personal,cleanup:()=>cancellation?.removeEventListener('abort',cancel)};
             cancellation?.addEventListener('abort',cancel,{once:true});
-            send({action:'ask',task:'chat',context,tokens}, 'Thinking on this device…');
+            send({action:'ask',task:'chat',context,tokens,intent,allowContinuation:personal}, 'Thinking on this device…');
         });
     }
     function state(loaded, busy) {
@@ -57,13 +67,18 @@ export function bindGent(panel, send, stop, speak, signal) {
         get('badge').textContent = busy ? 'Thinking…' : 'On this device';
         get('send').disabled = busy || !loaded;
         get('clear').disabled = busy;
+        get('simple').disabled = get('example').disabled = busy || !turn;
+        get('continue').disabled = busy;
     }
     function accept(data) {
         if (!pending) return false;
         const request = pending;
         pending = undefined;
         request.cleanup();
-        if (data.loaded && data.response) request.resolve(data.response);
+        if (data.loaded && data.response) {
+            if (request.personal) get('continue').hidden = !data.limited;
+            request.resolve(data.response);
+        }
         else request.reject(Error('No answer.'));
         return true;
     }
@@ -72,22 +87,28 @@ export function bindGent(panel, send, stop, speak, signal) {
         row.textContent = role + ' · ' + text;
         history.append(row);
     }
-    async function ask() {
-        const text = question()?.value.trim();
+    async function ask(intent) {
+        const text = intent === 'simple' ? 'Explain that in plain language for a beginner.' :
+            intent === 'example' ? 'Give one short example for that answer.' :
+            intent === 'continue' ? turn?.[0].content : question()?.value.trim();
         if (!text || get('send').disabled) return;
         const current = revision;
         const user = {role:'user', content:text};
-        const messages = selected('memory') && turn ? [...turn,user] : [user];
+        const previous = (intent || selected('memory')) && turn ? turn.map(m =>
+            m.role + ': ' + (m.role === 'user' ? m.content.slice(-320) : m.content.slice(-520))).join('\n') + '\n' : '';
+        const context = intent === 'continue' ? '' : previous + 'user: ' + text;
         get('status').textContent = 'Thinking on this device…';
         try {
-            const reply = await chat({model, messages, max_tokens:selected('short') ? 48 : 128});
+            if (new TextEncoder().encode(context).length > 1800) throw RangeError();
+            const content = await client(context,selected('short') ? 48 : 128,signal,true,intent);
             if (current !== revision) return;
-            const answer = reply.choices[0].message;
+            const answer = {role:'assistant',content};
             turn = [user,answer];
-            append('You',text);
+            if (intent === 'continue') history.lastElementChild?.remove();
+            else append('You',text);
             append('Taco Gent',answer.content);
             const input = question();
-            if (input && input.value.trim() === text) {
+            if (!intent && input && input.value.trim() === text) {
                 input.value = '';
                 input.dispatchEvent(new Event('input',{bubbles:true}));
             }
@@ -100,7 +121,9 @@ export function bindGent(panel, send, stop, speak, signal) {
     }
     get('clear').addEventListener('click',clear,{signal});
     get('stop').addEventListener('click',stop,{signal});
-    get('send').addEventListener('click',ask,{signal});
+    get('send').addEventListener('click',()=>void ask(),{signal});
+    for (const intent of ['simple','example','continue'])
+        get(intent).addEventListener('click',()=>void ask(intent),{signal});
     get('question').addEventListener('keydown',event=>{
         if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
             event.preventDefault();
@@ -109,5 +132,5 @@ export function bindGent(panel, send, stop, speak, signal) {
         }
     },{signal});
     signal.addEventListener('abort',release,{once:true});
-    return {state,accept,release};
+    return {state,accept,release,remember,name:value=>{ box.querySelector('[data-taco-active]').textContent = value; }};
 }

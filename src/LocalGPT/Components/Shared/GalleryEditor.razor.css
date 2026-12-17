@@ -1,0 +1,9 @@
+.gallery-editor { margin-bottom: .75rem; border-inline-start: .22rem solid var(--bs-primary,#268783); padding: .5rem .85rem; }
+summary { font-weight: 600; cursor: pointer; }
+fieldset { border: 0; padding: 0; display: grid; gap: .6rem; }
+label { display: grid; gap: .2rem; min-width: 0; }
+label ::deep .dxbl-text-edit { width:100%; min-width:0; }
+.slide { display:grid; grid-template-columns:6rem minmax(7rem,1fr) minmax(11rem,2fr) auto auto; gap:.6rem; align-items:center; }
+img,video { object-fit:contain; height:4rem; width:6rem; border-radius:.4rem; }
+p { margin-block:.6rem; }
+@media(max-width:760px){.slide{grid-template-columns:1fr 1fr}.slide label:last-of-type{grid-column:span 2}}

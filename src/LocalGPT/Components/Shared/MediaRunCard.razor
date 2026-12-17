@@ -39,6 +39,13 @@
                         @if (Entry.FinishedUtc is DateTime finished) { <small>Ended @Utc(finished)</small> }
                         @if (Entry.Outcome.Length > 0) { <p><strong>@Entry.Outcome</strong></p> }
                         @if (Entry.Preview != null) { <ChatArtifactPreview Content="@Entry.Preview" ExpandMedia="true" /> }
+                        @if (Entry.Publication != null)
+                        { <a href="@Entry.Publication" download="gallery.pubstudio.json">Download editable gallery</a> }
+                        @foreach (var frame in Entry.Frames ?? [])
+                        { <ChatArtifactPreview Content="@frame" ExpandMedia="true" /> }
+                        @if (Entry.Preview != null && Entry.Sha256 != null &&
+                            System.IO.Path.GetExtension(Entry.Preview).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".mp4")
+                        { <DxButton Text="Add to gallery" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="@(() => OnAdd.InvokeAsync(Entry))" /> }
                         <details>
                             <summary>Inspect run</summary>
                             <p>Record · @Entry.Id</p>
@@ -60,6 +67,7 @@
 
 @code {
     [Parameter, EditorRequired] public MediaRun Entry { get; set; } = default!;
+    [Parameter] public EventCallback<MediaRun> OnAdd { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private MediaRun? input;
     private bool loading, missing;

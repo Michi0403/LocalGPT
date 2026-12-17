@@ -40,6 +40,7 @@
                 }
             </div>
         }
+        <ModelReadiness @key="routes" Models="@routes" Recommendations="@Recommendations" />
         <ProviderModelBenchmarkCouncilPanel Models="@routes" />
     </div>
     @if (opened.Contains(1))
@@ -69,6 +70,7 @@
     }
 </div>
 @code {
+    [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
     [Parameter] public EventCallback<string> OpenSection { get; set; }
     private readonly (string Name, string Hint)[] tracks =
     [

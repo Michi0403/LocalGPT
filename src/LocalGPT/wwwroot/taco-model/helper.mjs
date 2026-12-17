@@ -94,7 +94,7 @@ function bindModelControls(panel, getContext, speak) {
     let questionContext = '';
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
-    const gent = bindGent(panel, send, () => release('Taco Gent unloaded. Built-in help is available.'), speak, listeners.signal);
+    const gent = bindGent(panel, send, () => release('Taco Gent unloaded. Built-in help is available.'), speak, listeners.signal, () => worker?.postMessage({action:'reset-reply'}));
     let lastProgress = -1;
     let transfer;
     let generation = 0;
@@ -190,9 +190,11 @@ function bindModelControls(panel, getContext, speak) {
                         link.click();
                         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
                     }
+                    if (data.modelName) gent.name?.(data.modelName);
                     const fromChat = gent.accept?.(data);
                     if (!fromChat && answer && data.loaded && data.response && questionContext === getContext()) {
                         answer.textContent = data.response;
+                        gent.remember?.(questionContext,data.response);
                         speak?.(data.response);
                     }
                     if (!data.response) {

@@ -1,6 +1,18 @@
-# LocalGPT 9.0.0 · Wobbly Wombat
+# LocalGPT 9.0.2 · Wobbly Wombat
 
 *The Undersuperiority Series*
+
+## Ask Taco Gent for help
+
+Load a browser model, then choose **Taco chat**. Taco speaks the reply in the bubble. Select **Include last turn** for a follow-up or invite the model as a Council adviser. **Taco tools** shows available tools and lets you review arguments before submitting a request. Sensitive calls still need approval.
+
+## Check the model on your hardware
+
+In **Install → Local AI runtimes**, probe the device before starting. If the embedded runtime cannot see the managed environment, choose **Run each media job in a separate process**, save and probe again. Open the installed model’s benchmark panel to try your own sample. In **Training studio**, compare recent measured results with opt-in hardware estimates and check imported knowledge separately.
+
+## Make an editable gallery
+
+Choose **Media runs → Ask the Council to build a gallery**. Pick local chat and image models. Review the proposed images, style and rendering settings. One approved batch saves each image as it finishes and builds a PublisherStudio publication. Preview the pages and menu locally before sharing.
 
 ## Plan a Council session
 
@@ -42,6 +54,6 @@ NUTS keeps the original scores and checks for prior dispatches before repeating 
 
 Data Management opens JSON fields in a multiline editor. Saving an untouched record reports that nothing changed. Reopen an edited record to check the complete value. Protected fields require another review whenever you change them.
 
-[Calendar verification](maintenance/validation/VALIDATION-20261217-MAC-CALENDAR.md) · [Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v9.0.0.md) · [Guided checks](maintenance/validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser model checks](maintenance/validation/VALIDATION-20261217-MAC-MEOWREAL.md)
+[Calendar verification](maintenance/validation/VALIDATION-20261217-MAC-CALENDAR.md) · [Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v9.0.2.md) · [Guided checks](maintenance/validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser model checks](maintenance/validation/VALIDATION-20261217-MAC-MEOWREAL.md)
 
 Michi0403 pioneered LocalGPT and its integration with PublisherStudio. This release text was written and contributed by Codex.

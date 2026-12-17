@@ -89,6 +89,22 @@ Run the [browser smoke test](../../build/taco-wasm/README.md) with and without `
 
 We repeated the two-file test on Windows x64 after merging the Mac platform service change (`a88d06e9`). A fresh local clone at `3924d604` built in Release in 64.87 seconds with the same profile isolation and build options, zero warnings and zero errors. Edge passed the drive estimate, USB guidance, offline topics, two-model switching, reload, CPU generation, export and removal checks. The served sky stylesheet also matched the documentation asset byte for byte.
 
+## Model choices on mobile and desktop
+
+The device guidance changes on top of `4ac92086` built in an isolated Windows x64 Release checkout in 129 seconds with zero warnings and errors. The 26 file identities and download pins stayed unchanged. Fifteen files fit Taco's 384 MiB file limit. Eleven require a compatible native runtime. Free RAM figures are planning estimates for short CPU text sessions. No NPU, GPU, physical phone or native model performance was measured by these UI tests.
+
+Headless Edge passed the [picker smoke test](../../build/taco-wasm/README.md) with two real loopback GGUF files and again with a truncated second file. The test waits for filtering to finish before clicking. It checked the CPU-only browser guidance, Qwen3 0.6B, 4B and 8B memory and device guidance, optional accelerators, unavailable in-browser load controls for larger files, saved selections and the 390-pixel layout. The browser storage checks and the documentation sky asset comparison passed.
+
+For the site, run the built public host with default local fixture settings on an unused loopback port. Run `dotnet run --project tests/PublicSite -- --check-local-training <port>` from the checkout root. The fixture check verified the rendered guidance and source link for every file. The public host's `--verify` check passed as well. This was a local test only.
+
+## Taco replies in the companion bubble
+
+The Windows x64 Release build with the conversation changes over `10ef781d` passed in an isolated checkout with zero warnings and errors in 57 seconds. It used the disposable profile and developer build options above. Browser storage and public site advice checks passed. Both Edge smoke runs passed, including a truncated second file, at 390 pixels. The tests used real CPU WebAssembly inference for the question, highlighted reply, Replay, contextual follow-ups, Enter, reset, topic change and unload. They checked local voice selection and cancellation with simulated speech voices, including a remote-only configuration.
+
+In the Windows preview, open chat, focus the composer, press F1 and load a saved model under **Optional local AI helper**. The settings collapse and the model name appears beside the conversation. Ask a question. Check that the question stays above Taco’s answer and select **Explain simply** or **Give an example**. If an answer pauses after 96 tokens, **Continue reply** extends the same generation up to 288 tokens. **New question** restores the original help and clears the pause notice. The preview retained both browser downloads. System audio confirmed the usual Taco sound on an automatic reply and on Replay. SmolLM2 135M sometimes repeated or contradicted itself. These are interaction checks, separate from model scoring.
+
+On macOS and iOS, please check Safari playback, mute, Replay and touch layout. Check **Read aloud** with a matching local device voice and verify that changing topics stops reading. The Windows preview did not expose a matching device voice, so spoken words on real hardware remain unverified.
+
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.

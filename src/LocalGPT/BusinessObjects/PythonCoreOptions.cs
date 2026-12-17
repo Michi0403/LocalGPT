@@ -47,6 +47,9 @@ namespace LocalGPT.BusinessObjects
         /// </summary>
         /// <value>The default device value exposed by <see cref="PythonCoreOptions"/>.</value>
         public string DefaultDevice { get; set; } = "auto";
+
+        /// <summary>Use the managed interpreter per media job to release device allocations on process exit.</summary>
+        public bool UseIsolatedWorker { get; set; }
         /// <summary>
         /// Gets or sets the default memory strategy value that forms part of the python core state consumed or produced by the surrounding workflow.
         /// </summary>

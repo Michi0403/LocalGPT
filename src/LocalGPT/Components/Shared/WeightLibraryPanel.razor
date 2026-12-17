@@ -36,7 +36,7 @@
         <fieldset disabled="@busy">
             <legend>Hugging Face</legend>
             <label>Fill download details from catalog
-                <DxComboBox Data="@BrowserHelperModelCatalog.Models" TextFieldName="Label" ValueFieldName="FileName"
+                <DxComboBox Data="@BrowserHelperModelCatalog.Models" TextFieldName="DownloadLabel" ValueFieldName="FileName"
                             Value="@catalogFile" ValueChanged="@((string value) => SelectCatalog(value))" />
             </label>
             <div class="weight-fields">

@@ -1,0 +1,72 @@
+@using LocalGPT.Services.Benchmarking
+@inject MediaRunService Media
+@inject ModelReadinessService Readiness
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@inject ILogger<ModelHardwareEvidence> Logger
+@implements IDisposable
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ModelHardwareEvidence">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="card">
+                <details class="evidence">
+                    <summary>Hardware fit and benchmark</summary>
+                    <p>@Readiness.Fit(Recommendations, Model.ModelId, null)</p>
+                    <a href="/install#guide">Compare hardware in Setup guide</a>
+                    <p>Measurements use this profile’s recent approved jobs. Imported measurements are separate. A completed run does not prove quality or training.</p>
+                    <DxButton Text="Check results" Click="LoadAsync" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <p role="status">@status</p>
+                    @if (rows.Length > 0)
+                    {
+                        @foreach (var row in rows.Take(8))
+                        {
+                            <div class="observation" data-limit="@(row.MemoryLimit ? "true" : "false")">
+                                <strong>@row.Operation · @(row.MemoryLimit ? "Memory limit" : row.Completed ? "Completed" : "Incomplete")</strong>
+                                <span>@(row.Imported ? "Imported" : "Local job") · @row.Device · @row.Seconds.ToString("0.0") s · @row.At.ToLocalTime().ToString("g")</span>
+                                <span>@row.Settings</span>
+                            </div>
+                        }
+                    }
+                    @if (open)
+                    {
+                        <p>Use your own sample and a repeatable seed. Run again with one setting changed, then check results. Elapsed time includes setup and output handling.</p>
+                        <MediaRequest BenchmarkModel="@Model" />
+                    }
+                    else if (Media.Kinds.Any(k => Media.Compatible(k, Model)))
+                    { <DxButton Text="Set up benchmark" Click="@(() => open = true)" /> }
+                    else
+                    { <p>No benchmark adapter for this installation.</p> }
+                </details>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LocalAiModelInstallation Model { get; set; } = default!;
+    [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private MediaRunService.Measurement[] rows = [];
+    private string status = "";
+    private bool open, busy;
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            rows = await Media.MeasurementsAsync(Model, lifetime.Token);
+            status = Readiness.Summarize(rows);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Benchmark history unavailable ({Type}).", ex.GetType().Name);
+            rows = [];
+            status = "Check access to the local history and try again.";
+        }
+        finally { busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

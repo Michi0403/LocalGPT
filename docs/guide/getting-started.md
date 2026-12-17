@@ -25,7 +25,11 @@ Open **Set up LocalGPT without a model** in Taco. The steps work before a provid
 * **Models & storage** lets you enter free space or check a drive on the local host. Adjust the 10 GiB reserve for updates and temporary files. The list fits the smallest catalog file for each model into the remaining space, smallest first. The separate file-size estimate uses the entire remaining budget. Neither estimate predicts which models will fit in memory. An internal SSD is preferable to a USB stick for frequent use. You still choose where to download.
 * **MCP** counts saved pairings and tools on request without contacting a server. Select access in the team and chat settings and review proposed calls. **Training** explains the difference between adding knowledge and training weights.
 
-For AI advice, load a compatible GGUF in **Optional local AI helper** and choose **Ask for a next step**. With the setup guide open, Taco uses just its written instructions. Drive readings, saved pairing details and editor values stay out of the model input. Close the guide to use the current help tip again.
+For AI advice, load a compatible GGUF in **Optional local AI helper**. In **Taco chat**, type a question and choose **Send**. The reply appears in the speech bubble. **Replay** repeats the mascot sound and highlighting. **Read aloud** uses a local speech voice when the browser offers one for the page language.
+
+Choose **Explain simply** or **Give an example** to use the previous answer. **Include last turn** includes a short excerpt on the next typed question. **Continue reply** can extend a paused answer for up to three sections. Choose **New chat** or unload the model to clear the transcript. The browser model receives only the help text or input you send. It has no direct access to other editors or your main chat.
+
+In **Taco tools**, select a permitted MCP tool. You can ask the browser model to draft the arguments from a short note and the selected schema. Check the JSON before submitting. Review consequential operations in **Approvals & team**. Neither a model reply nor an imported schema grants permission.
 
 Click Weaponized Taco in the navigation drawer for a hint about the current page. Focus a landing card and press **F1** for its explanation. The first welcome is quiet. Choose **Replay** to hear the same voice as the release site, or switch the voice off and read the text. **Escape** dismisses the bubble. **Open guide** opens the relevant page on the public documentation site.
 
@@ -41,7 +45,15 @@ The companion reads short explanations from the local database. No model downloa
 
 Open **Install → Model catalogs** or Taco’s **Optional local AI helper**. Search by model or quantization, select a row and check the model name above the download buttons. Choose a download source. The progress bar reaches 100% after the catalog size and hash pass verification and the browser has saved the file.
 
-Open **Saved in this browser** to switch between downloads. In Taco, select a small model and choose **Load selected model**. Loading replaces the running helper while keeping your other downloads. Select **Stop and unload** to release memory or **Remove selected download** to delete that file. Desktop entries are available for export.
+Open **Saved in this browser** to switch between downloads. In Taco, select a small model and choose **Load selected model**. Loading replaces the running helper while keeping your other downloads. Select **Stop and unload** to release memory or **Remove selected download** to delete that file.
+
+### Choose for the device running the model
+
+On a phone, start with **SmolLM2 135M**. **Taco CPU** uses WebAssembly and accepts files up to 384 MiB. It uses neither GPU nor NPU acceleration. For a larger **Native app** entry, choose **Save GGUF to disk** and open the file in a compatible mobile or desktop app.
+
+**4B** and **8B** describe parameter counts. The file size tells you how much to download. The free RAM estimate for short text on CPU rounds the file size up to whole GiB and adds 1 GiB for Taco or 2 GiB for a native app. For example, plan for about 5 GiB free for Qwen3 4B Q4_K_M or 7 GiB for Qwen3 8B Q4_K_M. Allow extra room for longer contexts. Mobile apps and browsers can have lower limits than the device. On unified memory systems, CPU and GPU share one pool.
+
+A compatible native CPU build can run without a GPU. Check the [llama.cpp build guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md) for optional NVIDIA CUDA, Apple Metal, AMD HIP (ROCm) and Vulkan support. Before relying on a small NPU, check your exact device, app, model and quantization. These GGUFs have no verified NPU path.
 
 For your own GGUF, choose **Keep a copy in this browser** before loading the file. Use **Previous model** and **Next model** under **Imported file storage** to choose a copy, then **Load saved**. Two imports with the same filename can be distinguished by their size and short hash. An older copy appears as **Saved Taco model · legacy**.
 

@@ -830,6 +830,15 @@ def _image_to_video(parameters: dict, cancel_path: str) -> dict:
         "height": int(parameters.get("height", 480)),
         "num_frames": int(parameters.get("frames", 49)),
     }
+    fps = int(parameters.get("fps", 16))
+    if type(pipe).__name__ == "StableVideoDiffusionPipeline":
+        # SVD conditions on playback speed and ramps guidance across frames.
+        # Diffusers subtracts one from fps internally.
+        kwargs["fps"] = fps
+        scale = kwargs.pop("guidance_scale")
+        if "guidance_scale" in parameters:
+            kwargs["min_guidance_scale"] = min(1.0, scale)
+            kwargs["max_guidance_scale"] = scale
     _apply_cogvideox_prompt_limit(pipe, prompt, graft, kwargs)
     seed = parameters.get("seed")
     if seed is not None:
@@ -854,7 +863,7 @@ def _image_to_video(parameters: dict, cancel_path: str) -> dict:
         frame_list = frames[0]
     else:
         frame_list = frames
-    export_to_video(frame_list, str(target), fps=int(parameters.get("fps", 16)))
+    export_to_video(frame_list, str(target), fps=fps)
     if not cache_models:
         del pipe
         _release_device_cache(torch, device)

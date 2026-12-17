@@ -1,0 +1,82 @@
+@using LocalGPT.Services.Benchmarking
+@inject GalleryPublicationService Publications
+@inject ILogger<GalleryEditor> Logger
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@implements IDisposable
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner GalleryEditor">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="editor">
+                <details class="gallery-editor" open="@(Items.Count > 0)">
+                    <summary>PublisherStudio gallery · @Items.Count selected</summary>
+                    <p>Use “Add to gallery” on image and video previews. The first item in each section will open that gallery. Matching section names share a page and a menu link.</p>
+                    <fieldset disabled="@busy">
+                        <label>Site title <DxTextBox MaxLength="48" @bind-Text="Title" BindValueMode="BindValueMode.OnInput" ReadOnly="@busy" /></label>
+                        <label>Introduction <DxTextBox MaxLength="220" @bind-Text="Introduction" BindValueMode="BindValueMode.OnInput" ReadOnly="@busy" /></label>
+                        @foreach (var item in Items)
+                        {
+                            <div class="slide" @key="item.Run.Id">
+                                @if (item.IsVideo)
+                                { <video src="@item.Run.Preview" muted preload="metadata" aria-label="Video preview"></video> }
+                                else { <img src="@item.Run.Preview" alt="Selected image" loading="lazy" /> }
+                                <label>Section <DxTextBox MaxLength="26" @bind-Text="item.Section" BindValueMode="BindValueMode.OnInput" ReadOnly="@busy" /></label>
+                                <label>Caption and alt text <DxTextBox MaxLength="100" @bind-Text="item.Caption" BindValueMode="BindValueMode.OnInput" ReadOnly="@busy" /></label>
+                                <DxButton Enabled="@(!busy && item != Items[0])" Text="Earlier" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="@(() => Publications.MoveEarlier(Items, item))" />
+                                <DxButton Enabled="@(!busy)" Text="Remove" RenderStyleMode="ButtonRenderStyleMode.Text" Click="@(() => Remove(item))" />
+                            </div>
+                        }
+                    </fieldset>
+                    <p>Embeds local media in an editable .pubstudio.json file. Review captions and permissions before sharing. Your current PublisherStudio project stays untouched.</p>
+                    <DxButton Text="Create publication" Enabled="@Ready" Click="CreateAsync" />
+                    <span role="status">@status</span>
+                    @if (download != null)
+                    { <p><a download="@download.FileName" href="@download.DownloadUrl">Download last publication</a> · Open it in PublisherStudio, preview the menus and export as an interactive website.</p> }
+                </details>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private List<GalleryPublicationService.Item> Items { get; } = [];
+    private string Title = "";
+    private string Introduction = "";
+    private bool busy;
+    private string status = "";
+    private LocalAiArtifactDescriptor? download;
+    private bool Ready => !busy && Items.Count > 0 && !string.IsNullOrWhiteSpace(Title) &&
+        !string.IsNullOrWhiteSpace(Introduction) && Items.All(i => !string.IsNullOrWhiteSpace(i.Section) && !string.IsNullOrWhiteSpace(i.Caption));
+    internal void Add(MediaRun run)
+    {
+        if (busy) return;
+        if (!Items.Any(i => i.Run.Preview == run.Preview)) Items.Add(new(run));
+        status = $"Selected {Items.Count} outputs.";
+        StateHasChanged();
+    }
+    private void Remove(GalleryPublicationService.Item item) { Items.Remove(item); status = ""; }
+    private async Task CreateAsync()
+    {
+        if (!Ready) return;
+        busy = true;
+        status = "Verifying media and preparing pages…";
+        download = null;
+        try
+        {
+            var slides = Items.Select(i => new GalleryPublicationService.Slide(i.Run.Preview!, i.Run.Sha256, i.Section, i.Caption)).ToArray();
+            download = await Publications.CreateAsync(Title, Introduction, slides, lifetime.Token);
+            status = "Ready to open.";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (InvalidDataException) { status = "Verify hashes, titles, up to 6 sections, 48 distinct items and 32 MiB of media."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Publication creation failed ({Type}).", ex.GetType().Name);
+            status = "Could not create this publication. Check local storage and refresh the results.";
+        }
+        finally { busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

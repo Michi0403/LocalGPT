@@ -10,21 +10,30 @@
         <DxFormLayoutGroup Caption="Browser helper" ColSpanXs="12" ColSpanXl="6">
             <DxFormLayoutItem ColSpanXs="12">
                 <Template Context="browserModelContext">
-                    <p class="catalog-description">Add optional AI help to Taco on this device. Store any listed GGUF in this browser. Small models run in Taco on CPU WebAssembly. Desktop entries are for export.</p>
+                    <p class="catalog-description">Try SmolLM2 135M on a phone. Choose Taco CPU to run in the browser or Native app to save a larger GGUF for another runtime. File size is storage. The RAM estimate is for running one model.</p>
                     <TacoModelPicker StorageOnly="true" />
                     <p class="catalog-note">For a small model, open Taco, choose the same model, and select <strong>Load selected model</strong>. To use a GGUF you already have, choose <strong>Load file</strong> in Taco.</p>
                 </Template>
             </DxFormLayoutItem>
         </DxFormLayoutGroup>
-        <DxFormLayoutGroup Caption="Desktop GGUF" ColSpanXs="12" ColSpanXl="6">
+        <DxFormLayoutGroup Caption="Native GGUF · Mobile and desktop" ColSpanXs="12" ColSpanXl="6">
             <DxFormLayoutItem ColSpanXs="12">
                 <Template Context="desktopModelContext">
-                    <p class="catalog-description">Download weights for a compatible desktop build of llama.cpp or LM Studio. The listed sizes are for the weights alone.</p>
+                    <p class="catalog-description">Choose a compatible runtime such as llama.cpp or LM Studio. @BrowserHelperModelCatalog.NativeAcceleration</p>
+                    <details class="catalog-description">
+                        <summary>Memory estimates and NPU compatibility</summary>
+                        <p>@BrowserHelperModelCatalog.MemoryNote</p>
+                        <p>@BrowserHelperModelCatalog.NpuNote <a href="@BrowserHelperModelCatalog.BackendGuide" target="_blank" rel="noopener noreferrer">llama.cpp hardware guide ↗</a></p>
+                    </details>
                     <ul class="catalog-models">
                         @foreach (var model in BrowserHelperModelCatalog.Models.Where(model => !model.BrowserCandidate))
                         {
                             <li>
-                                <span><strong>@model.Name</strong><small>@model.Quantization · @model.Size · @model.License</small><small>@model.Use</small></span>
+                                <span>
+                                    <strong>@model.Name</strong> · @model.Quantization · @model.Size
+                                    <small>@model.DeviceFit · @model.MemoryGuide</small>
+                                    <small>@model.Use · @model.License</small>
+                                </span>
                                 <span class="catalog-links">
                                     <a href="@(model.DownloadUrl + "?download=true")" aria-label="@($"Download {model.Name} GGUF")">Download</a>
                                     <a href="@model.SourceUrl" target="_blank" rel="noopener noreferrer" aria-label="@($"View {model.Name} upstream files")">Files ↗</a>

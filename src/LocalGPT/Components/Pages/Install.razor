@@ -1566,7 +1566,7 @@
 
         <ConfigurationWorkbenchPanel SectionKey="training" ActiveKey="@ActiveInstallSection" AriaLabel="Training studio">
             <div id="training" class="installer-workbench-card install-workbench-region">
-                <TrainingWorkspace OpenSection="OnInstallSectionChanged" />
+                <TrainingWorkspace Recommendations="@CanIRunRecommendationCache" OpenSection="OnInstallSectionChanged" />
             </div>
         </ConfigurationWorkbenchPanel>
         <ConfigurationWorkbenchPanel SectionKey="model-catalog" ActiveKey="@ActiveInstallSection" AriaLabel="Model catalogs">
@@ -1574,7 +1574,7 @@
                 <header class="installer-card-heading">
                     <div>
                         <h3 id="model-catalog-heading">@T("Install.Models.Title", "Find a model for your device")</h3>
-                        <p>@T("Install.Models.Description", "Choose a browser helper, download a desktop GGUF, or browse a provider catalog.")</p>
+                        <p>@T("Install.Models.Description", "Choose a browser helper, download a mobile or desktop GGUF, or browse a provider catalog.")</p>
                     </div>
                 </header>
                 <InstallModelCatalog OpenSection="OnInstallSectionChanged" />
@@ -1673,6 +1673,10 @@
                         <label>Diffusers memory strategy
                             <DxComboBox Data="@PythonMemoryStrategyOptions" @bind-Value="LocalAiRuntimePolicy.DefaultMemoryStrategy" />
                         </label>
+                        <div>
+                            <DxCheckBox @bind-Checked="LocalAiRuntimePolicy.UseIsolatedWorker">Run each media job in a separate process</DxCheckBox>
+                            <p class="field-help">Uses the managed environment on Windows, Linux or macOS. Save and probe again if embedded Python cannot load a library or see installed packages. Each job reloads its model and releases memory on exit. A large job can still exceed device memory.</p>
+                        </div>
                         <label>Concurrent isolated Python processes (live policy)
                             <DxSpinEdit @bind-Value="LocalAiRuntimePolicy.MaxParallelProcessJobs" Min="1" Max="16" />
                         </label>
@@ -1701,7 +1705,7 @@
                             <DxMemo @bind-Text="LocalAiRuntimePolicy.DefaultSpeechInitialPrompt" Rows="3" NullText="Optional transcription vocabulary/context hint" />
                         </label>
                         <label class="local-ai-trust-toggle"><DxCheckBox @bind-Checked="LocalAiRuntimePolicy.CacheModels" /> Cache loaded specialized models between jobs</label>
-                        <DxButton Text="Save speech-to-text policy" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="SaveLocalAiRuntimePolicyAsync" />
+                        <DxButton Text="Save media and speech settings" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!LocalAiBusy)" Click="SaveLocalAiRuntimePolicyAsync" />
                     </div>
                     @if (LocalAiRuntimePolicy.RestartRequired)
                     {
@@ -1887,6 +1891,7 @@
                                 {
                                     <small>Source: @model.SourceProvider@(string.IsNullOrWhiteSpace(model.RuntimeModelName) ? string.Empty : $" · {model.RuntimeModelName}")</small>
                                 }
+                                <ModelHardwareEvidence @key="(model.InstallationId, model.InstalledAtUtc)" Model="@model" Recommendations="@CanIRunRecommendationCache" />
                                 <small>Custom code: @(model.TrustRemoteCode ? "explicitly enabled" : "disabled")</small>
                                 <small>Installed @(model.InstalledAtUtc.ToLocalTime().ToString("g"))</small>
                                 <DxButton data-companion="setup-delete" Text="Remove model" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!LocalAiBusy)" Click="@(() => RemoveLocalAiModelAsync(model.InstallationId))" />
@@ -2057,4 +2062,3 @@
         }
     </div>;
 }
-

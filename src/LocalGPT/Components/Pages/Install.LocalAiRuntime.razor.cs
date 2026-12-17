@@ -178,6 +178,7 @@ namespace LocalGPT.Components.Pages
                 LocalAiStatusText = "Saving managed Python/Whisper execution policy...";
                 LocalAiRuntimePolicy = await LocalAiRuntime.UpdateRuntimeConfigurationAsync(new LocalAiRuntimeConfigurationChangeRequest
                 {
+                    UseIsolatedWorker = LocalAiRuntimePolicy.UseIsolatedWorker,
                     DefaultDevice = LocalAiRuntimePolicy.DefaultDevice,
                     DefaultMemoryStrategy = LocalAiRuntimePolicy.DefaultMemoryStrategy,
                     MaxParallelProcessJobs = LocalAiRuntimePolicy.MaxParallelProcessJobs,

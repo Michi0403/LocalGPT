@@ -1,0 +1,5 @@
+.evidence { overflow-wrap:anywhere; padding-block:.4rem; }
+.evidence summary { cursor:pointer; font-weight:650; }
+.observation { display:grid; gap:.3rem; padding:.6rem; border-inline-start:.2rem solid currentColor; margin-block:.55rem; background:color-mix(in srgb,currentColor 5%,transparent); }
+.observation[data-limit="true" i] { border-color:#e09832; }
+.observation span { font-size:.88rem; }

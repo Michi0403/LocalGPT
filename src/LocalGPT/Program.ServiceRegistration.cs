@@ -471,6 +471,10 @@ namespace LocalGPT
                 builder.Services.AddScoped<Services.Benchmarking.EfCoreFilterExercise>();
                 builder.Services.AddScoped<Services.Benchmarking.MediaTrainingPlanner>();
                 builder.Services.AddScoped<Services.Benchmarking.MediaRunService>();
+                builder.Services.AddScoped<Services.Benchmarking.GalleryPublicationService>();
+                builder.Services.AddScoped<Services.Benchmarking.GalleryProgress>();
+                builder.Services.AddScoped<Services.Benchmarking.GalleryCouncil>();
+                builder.Services.AddScoped<Services.Benchmarking.ModelReadinessService>();
                 builder.Services.AddScoped<TacoToolService>();
                 builder.Services.AddScoped<NativeNutsAssessmentService>();
                 builder.Services.AddScoped<ModelAdapterRevisionService>();

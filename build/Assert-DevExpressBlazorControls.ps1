@@ -11,6 +11,7 @@ if (-not (Test-Path -LiteralPath $componentsRoot)) {
 
 # Reconnect controls must work while the InteractiveServer circuit is disconnected.
 # Taco's DxButton opens a local file picker without transferring the weights to the server.
+# Its worker-only prompt must also work offline without sending the question to InteractiveServer.
 $allowed = @{
     'src/LocalGPT/Components/App.razor' = @(
         'data-localgpt-reconnect',
@@ -18,6 +19,9 @@ $allowed = @{
     )
     'src/LocalGPT/Components/Shared/TacoCompanion.razor' = @(
         'data-taco-weights'
+    )
+    'src/LocalGPT/Components/Shared/TacoGent.razor' = @(
+        'data-taco-prompt'
     )
 }
 

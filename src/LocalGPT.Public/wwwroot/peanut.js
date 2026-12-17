@@ -89,6 +89,9 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     }
     const task = document.getElementById('peanut-task');
     const message = document.getElementById('peanut-tip');
+    const read = panel.querySelector('[data-taco-read]');
+    const synth = read && window.speechSynthesis;
+    let utterance;
     const switches = document.querySelectorAll('.peanut-voice');
     let enabled = true, audio, bus, timer, frame, highlighted, session = 0;
     const player = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches ? new Audio() : null;
@@ -104,6 +107,11 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     }
     function stopVoice() {
         reading = false;
+        if (utterance) {
+            utterance = null;
+            synth.cancel();
+            read.textContent = readLabel;
+        }
         ++session;
         cancelAnimationFrame(frame);
         highlighted?.classList.remove('spoken');
@@ -145,6 +153,37 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
         try { localStorage.setItem('product-voice', enabled ? 'on' : 'off'); } catch { /* Tab only. */ }
     });
     replay.addEventListener('click', play);
+    // The usual Taco sound stays local. A separate gesture can request words from a device voice.
+    const readLabel = read?.textContent;
+    if (read) {
+        const deviceVoice = () => {
+            const language = (document.documentElement.lang || navigator.language).split('-')[0];
+            return synth?.getVoices().find(voice => voice.localService && voice.lang.split('-')[0] === language);
+        };
+        const checkVoice = () => { read.hidden = !deviceVoice(); };
+        checkVoice();
+        synth?.addEventListener('voiceschanged', checkVoice);
+        read.addEventListener('click', () => {
+            if (utterance) { stopVoice(); return; }
+            const voice = deviceVoice();
+            if (!voice || synth.speaking || synth.pending) return;
+            stopVoice();
+            const request = new SpeechSynthesisUtterance(message.textContent);
+            request.voice = voice;
+            request.lang = voice.lang;
+            request.onend = request.onerror = () => {
+                if (utterance !== request) return;
+                utterance = null;
+                read.textContent = readLabel;
+                stopVoice();
+            };
+            utterance = request;
+            reading = true;
+            read.textContent = read.dataset.stopLabel;
+            panel.classList.add('talking', 'voicing');
+            synth.speak(request);
+        });
+    }
     document.addEventListener('click', event => {
         // Check the switch after its own handler has run, regardless of module load order.
         if (event.target.id === 'touch-scratch' && event.target.getAttribute('aria-pressed') === 'true')
@@ -274,7 +313,7 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     });
     function expire() {
         hold();
-        if (panel.hidden || reading || hovering || panel.hasAttribute('data-trick') || panel.querySelector(':focus-visible')) return;
+        if (panel.hidden || reading || hovering || panel.hasAttribute('data-trick') || panel.querySelector(':focus-visible, [data-taco-dialog]:not([hidden]), [data-taco-model][open]')) return;
         timer = setTimeout(() => {
             panel.classList.add('fading');
             timer = setTimeout(dismiss, 420);
@@ -288,7 +327,7 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     panel.addEventListener('focusout', () => queueMicrotask(expire));
     panel.addEventListener('taco-start', hold);
     panel.addEventListener('taco-end', expire);
-    function show(row, field, text, y, speak) {
+    function show(row, field, text, y, speak, keepLines = false) {
         hold();
         stopVoice();
         replay.textContent = 'Replay';
@@ -296,8 +335,9 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
         currentCues = wordCues(text);
         // Keep the entire sentence available to assistive technology even before playback.
         const words = document.createDocumentFragment();
-        for (const cue of currentCues) {
-            if (words.childNodes.length) words.append(' ');
+        const separators = keepLines ? text.trim().split(/\S+/gu) : null;
+        for (const [index, cue] of currentCues.entries()) {
+            if (index) words.append(separators?.[index] ?? ' ');
             const span = document.createElement('span');
             span.textContent = cue.word;
             words.append(span);

@@ -185,6 +185,7 @@ public sealed partial class LocalAiRuntimeService(
                 PythonExecutableExists = !string.IsNullOrWhiteSpace(config.PythonExecutable) && File.Exists(config.PythonExecutable),
                 PythonRuntimeLibraryExists = !string.IsNullOrWhiteSpace(config.PythonRuntime) && File.Exists(config.PythonRuntime),
                 VirtualEnvironmentExists = File.Exists(ResolveEnvironmentPython(environmentPath)),
+                UseIsolatedWorker = config.UseIsolatedWorker,
                 PythonNetAvailable = true,
                 InterpreterInitialized = python.IsInitialized,
                 RestartRequired = python.RestartRequired || runtimePolicyRestartRequired,
@@ -219,13 +220,20 @@ public sealed partial class LocalAiRuntimeService(
     try
     {
             var status = await GetStatusAsync(cancellationToken).ConfigureAwait(false);
-            if (!status.PythonExecutableExists || !status.PythonRuntimeLibraryExists || !status.VirtualEnvironmentExists || !status.PythonNetAvailable || status.RestartRequired)
+            if (!status.VirtualEnvironmentExists || status.RestartRequired ||
+                (!status.UseIsolatedWorker && (!status.PythonExecutableExists || !status.PythonRuntimeLibraryExists || !status.PythonNetAvailable)))
+            {
+                status.Message = "Probe unavailable. " + status.SetupGuidance;
                 return status;
+            }
             var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
             {
+                IsolatedPython = CurrentConfig().UseIsolatedWorker,
+                ManagedWorkerExecutable = CurrentConfig().UseIsolatedWorker ? GetManagedPythonExecutable() : null,
                 Operation = "runtime_probe",
                 Parameters = new Dictionary<string, object?> { ["device"] = CurrentConfig().DefaultDevice }
             }, cancellationToken).ConfigureAwait(false);
+            status.ProbeSucceeded = result.Succeeded;
             status.InterpreterInitialized = python.IsInitialized;
             status.RestartRequired = python.RestartRequired || runtimePolicyRestartRequired;
             status.QueueLength = python.QueueLength;
@@ -238,10 +246,12 @@ public sealed partial class LocalAiRuntimeService(
             status.Message = result.Message;
             if (result.Succeeded)
                 status.Message = result.Metadata.GetValueOrDefault("executionMode") == "managed-python-process"
-                    ? "Managed Python worker probe completed. macOS requires this interpreter to run in its own process."
+                    ? "Managed Python worker probe completed. This interpreter runs in its own process."
                     : "Embedded Python.NET runtime probe completed.";
             status.SetupGuidance = status.RestartRequired
                 ? GetRuntimeSetupGuidance(status)
+                : !result.Succeeded && !status.UseIsolatedWorker && status.VirtualEnvironmentExists
+                    ? "Check the selected device and PyTorch installation. If the packages are already present, select Run each media job in a separate process, save the settings and probe again."
                 : result.Succeeded && !string.Equals(device, "cpu", StringComparison.OrdinalIgnoreCase)
                     ? "Install the package profile for your task, then select a compatible model under Local AI runtimes."
                     : "In /install → Local AI runtimes, check the Python task monitor and choose the supported PyTorch profile that matches your hardware and driver. Use NVIDIA CUDA, AMD ROCm, Intel XPU, Apple Metal (MPS), or CPU as applicable, then probe again. CPU can take considerably longer for video.";
@@ -321,6 +331,7 @@ public sealed partial class LocalAiRuntimeService(
             await EnsureRuntimePolicyLoadedAsync(cancellationToken).ConfigureAwait(false);
             var previous = CurrentConfig();
             var updated = ClonePythonCore(previous);
+            updated.UseIsolatedWorker = request.UseIsolatedWorker;
             updated.DefaultDevice = device;
             updated.DefaultMemoryStrategy = memoryStrategy;
             updated.MaxParallelProcessJobs = request.MaxParallelProcessJobs;
@@ -340,6 +351,7 @@ public sealed partial class LocalAiRuntimeService(
 
             var persistedPolicy = new LocalAiRuntimeConfigurationChangeRequest
             {
+                UseIsolatedWorker = updated.UseIsolatedWorker,
                 DefaultDevice = updated.DefaultDevice,
                 DefaultMemoryStrategy = updated.DefaultMemoryStrategy,
                 MaxParallelProcessJobs = updated.MaxParallelProcessJobs,
@@ -556,6 +568,12 @@ public sealed partial class LocalAiRuntimeService(
     /// <summary>Identifies the next setup step from the current runtime status.</summary>
     private string GetRuntimeSetupGuidance(LocalAiRuntimeStatus status)
     {
+        if (status.UseIsolatedWorker)
+            return status.RestartRequired ? "Finish active jobs and restart LocalGPT before probing again." :
+                status.VirtualEnvironmentExists ? "Use Probe Python runtime to check the selected device and managed packages." :
+                "Create the managed Python environment in Install → Local AI runtimes, install PyTorch for this device and probe again.";
+        if ((!status.PythonExecutableExists || !status.PythonRuntimeLibraryExists) && status.VirtualEnvironmentExists)
+            return "For an existing environment, enable Run each media job in a separate process, save the policy and probe again. Otherwise configure the Python shared library.";
         if (!status.PythonExecutableExists || !status.PythonRuntimeLibraryExists)
             return "Open /install → Local AI runtimes and detect and configure a compatible Python installation. The executable and shared runtime library must both be available.";
         if (!status.VirtualEnvironmentExists)
@@ -1043,6 +1061,8 @@ public sealed partial class LocalAiRuntimeService(
 
             var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
             {
+                IsolatedPython = CurrentConfig().UseIsolatedWorker,
+                ManagedWorkerExecutable = CurrentConfig().UseIsolatedWorker ? GetManagedPythonExecutable() : null,
                 Operation = "image_generate",
                 ModelInstallationId = model.InstallationId,
                 Parameters = parameters
@@ -1089,6 +1109,7 @@ public sealed partial class LocalAiRuntimeService(
         var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
         {
             Operation = "audio_generate",
+            IsolatedPython = CurrentConfig().UseIsolatedWorker,
             ModelInstallationId = model.InstallationId,
             ManagedWorkerExecutable = GetManagedPythonExecutable(),
             Parameters = new Dictionary<string, object?>
@@ -1180,6 +1201,8 @@ public sealed partial class LocalAiRuntimeService(
                 }
                 var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
                 {
+                    IsolatedPython = CurrentConfig().UseIsolatedWorker,
+                    ManagedWorkerExecutable = CurrentConfig().UseIsolatedWorker ? GetManagedPythonExecutable() : null,
                     Operation = "image_edit", ModelInstallationId = model.InstallationId, Parameters = parameters
                 }, cancellationToken).ConfigureAwait(false);
                 if (editTest is not null && result.Succeeded)
@@ -1239,6 +1262,8 @@ public sealed partial class LocalAiRuntimeService(
             var result = await RunVideoGenerationAsync(model, GraftVideoLoraDeploymentStore.Text,
                 request.GraftVideoLoraDeploymentId, new LocalAiRuntimeJobRequest
             {
+                IsolatedPython = CurrentConfig().UseIsolatedWorker,
+                ManagedWorkerExecutable = CurrentConfig().UseIsolatedWorker ? GetManagedPythonExecutable() : null,
                 Operation = "video_generate",
                 ModelInstallationId = model.InstallationId,
                 Parameters = new Dictionary<string, object?>
@@ -1299,6 +1324,8 @@ public sealed partial class LocalAiRuntimeService(
                 var result = await RunVideoGenerationAsync(model, GraftVideoLoraDeploymentStore.Image,
                 request.GraftVideoLoraDeploymentId, new LocalAiRuntimeJobRequest
                 {
+                    IsolatedPython = CurrentConfig().UseIsolatedWorker,
+                    ManagedWorkerExecutable = CurrentConfig().UseIsolatedWorker ? GetManagedPythonExecutable() : null,
                     Operation = "image_to_video",
                     ModelInstallationId = model.InstallationId,
                     Parameters = new Dictionary<string, object?>
@@ -1421,6 +1448,8 @@ public sealed partial class LocalAiRuntimeService(
                 }
                 var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
                 {
+                    IsolatedPython = CurrentConfig().UseIsolatedWorker,
+                    ManagedWorkerExecutable = CurrentConfig().UseIsolatedWorker ? GetManagedPythonExecutable() : null,
                     Operation = "speech_recognize", ModelInstallationId = model.InstallationId, Parameters = parameters
                 }, cancellationToken).ConfigureAwait(false);
                 if (speechTest is not null && result.Status == "Completed")
@@ -2039,6 +2068,7 @@ public sealed partial class LocalAiRuntimeService(
         {
             return new LocalAiRuntimeConfiguration
             {
+                UseIsolatedWorker = config.UseIsolatedWorker,
                 DefaultDevice = NormalizeRuntimeDevice(config.DefaultDevice),
                 DefaultMemoryStrategy = NormalizeMemoryStrategy(config.DefaultMemoryStrategy),
                 MaxParallelProcessJobs = Math.Clamp(config.MaxParallelProcessJobs, 1, 16),
@@ -2179,6 +2209,7 @@ public sealed partial class LocalAiRuntimeService(
                 if (persisted is not null)
                 {
                     var config = ClonePythonCore(configuredOverride ?? options.CurrentValue.PythonCore ?? new PythonCoreOptions());
+                    config.UseIsolatedWorker = persisted.UseIsolatedWorker;
                     config.DefaultDevice = NormalizeRuntimeDevice(persisted.DefaultDevice);
                     config.DefaultMemoryStrategy = NormalizeMemoryStrategy(persisted.DefaultMemoryStrategy);
                     config.MaxParallelProcessJobs = Math.Clamp(persisted.MaxParallelProcessJobs, 1, 16);

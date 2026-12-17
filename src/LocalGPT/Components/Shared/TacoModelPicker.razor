@@ -29,13 +29,13 @@
     </div>
 </details>
 <DxFormLayout CssClass="peanut-model-form" CaptionPosition="CaptionPosition.Vertical">
-    <DxFormLayoutItem Caption="@Label("CatalogChoice", "Browser model")" ColSpanXs="12">
+    <DxFormLayoutItem Caption="@Label("DeviceChoice", "Find a model for your device")" ColSpanXs="12">
         <Template Context="modelContext">
             @* A body-level popup can be covered by the fixed companion or clipped when the panel scrolls. *@
             <DxListBox Data="@Models" TextFieldName="@nameof(BrowserHelperModel.DownloadLabel)"
                        ValueFieldName="@nameof(BrowserHelperModel.FileName)" @bind-Value="selectedFile"
                        ShowSearchBox="true" @bind-SearchText="searchText" CssClass="taco-model-choices"
-                       SearchBoxNullText="@Label("Search", "Find a model or quantization")" />
+                       SearchBoxNullText="@Label("FitSearch", "Search mobile, 4B, 8B, Taco CPU or a quantization")" />
         </Template>
     </DxFormLayoutItem>
     <DxFormLayoutItem ColSpanXs="12">
@@ -43,15 +43,37 @@
             <div data-taco-catalog data-download="@Selected.DownloadUrl" data-file="@Selected.FileName"
                  data-bytes="@Selected.Bytes" data-sha256="@Selected.Sha256" data-mirror="@Selected.MirrorPath">
                 <p class="model-picker-details">
-                    <strong>@Selected.DownloadLabel</strong>
+                    <strong>@Selected.Label</strong>
                     <strong data-taco-stored-badge hidden>@Label("Stored", "✓ Saved here")</strong>
                     <span>@Selected.Use · @Selected.License</span>
                     <a href="@Selected.SourceUrl" target="_blank" rel="noopener noreferrer">@Label("CatalogFiles", "Upstream files") ↗</a>
                 </p>
-                @if (!Selected.BrowserCandidate)
-                {
-                    <p class="catalog-note">@Label("DesktopStorage", "Desktop model. Store it in this browser, then save the GGUF to disk for llama.cpp or LM Studio. Taco cannot run this size in WebAssembly.")</p>
-                }
+                <div class="model-fit" data-taco-fit aria-live="polite">
+                    <div class="model-fit-heading">
+                        <strong>@Selected.DeviceFit</strong>
+                        <span>@Selected.MemoryGuide</span>
+                    </div>
+                    @if (Selected.BrowserCandidate)
+                    {
+                        <span>@Label("BrowserCpu", "Taco uses CPU WebAssembly only. It does not use a GPU or NPU. Mobile browser memory limits vary.")</span>
+                    }
+                    else
+                    {
+                        <span>@Label("NativeStorage", "Above Taco’s 384 MiB limit. Choose Save GGUF to disk and open it in a compatible app such as llama.cpp.")</span>
+                        <span>@Label("NativeBackends", BrowserHelperModelCatalog.NativeAcceleration)</span>
+                    }
+                    <details>
+                        <summary>@Label("FitDetails", "How much memory do I need? Can I use an NPU?")</summary>
+                        <p>@Label("ParameterCount", "4B and 8B mean four and eight billion parameters. The file size is the download. Free RAM is the estimate for running one model.")</p>
+                        <p>@Label("MemoryGuide", BrowserHelperModelCatalog.MemoryNote)</p>
+                        @if (Selected.BrowserCandidate)
+                        {
+                            <p>@Label("OutsideTaco", "In a native app") · @Label("NativeBackends", BrowserHelperModelCatalog.NativeAcceleration)</p>
+                        }
+                        <p>@Label("NpuSupport", BrowserHelperModelCatalog.NpuNote)</p>
+                        <a href="@BrowserHelperModelCatalog.BackendGuide" target="_blank" rel="noopener noreferrer">@Label("BackendGuide", "llama.cpp hardware guide") ↗</a>
+                    </details>
+                </div>
                 <div class="model-picker-actions">
                     <DxButton Text="@Label("Download", "Download to this browser")" data-taco-download="" />
                     @if (Selected.MirrorPath is not null)

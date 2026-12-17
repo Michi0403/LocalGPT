@@ -297,6 +297,8 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
             try
             {
                 var executable = request.ManagedWorkerExecutable;
+                if (request.IsolatedPython && executable == null)
+                    throw new InvalidOperationException("The selected isolated worker needs a managed Python environment.");
                 if (executable is null && !useMacManagedWorker)
                     EnsureInitialized();
 
@@ -311,14 +313,14 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
                         {
                             JobId = jobId,
                             Status = "RuntimeUnavailable",
-                            Message = "macOS blocked embedded Python. Create a compatible managed Python environment in Install → Toolchains and probe the runtime again."
+                            Message = "The isolated Python worker is unavailable. Create a compatible managed Python environment in Install → Toolchains and probe the runtime again."
                         };
                     executable = candidate;
                 }
 
                 if (executable is not null)
                 {
-                    var exitCode = await RunManagedWorkerAsync(executable, requestPath, resultPath, cancelPath, cancellationToken, macManagedWorker).ConfigureAwait(false);
+                    var exitCode = await RunManagedWorkerAsync(executable, requestPath, resultPath, cancelPath, cancellationToken, macManagedWorker || request.IsolatedPython).ConfigureAwait(false);
                     if (!File.Exists(resultPath))
                     {
                         logger.LogWarning("Managed Python inference worker exited with code {ExitCode} without a result.", exitCode);
@@ -337,8 +339,15 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 var result = ReadResult(jobId, resultPath);
-                if (macManagedWorker)
+                if (macManagedWorker || request.IsolatedPython)
                     result.Metadata["executionMode"] = "managed-python-process";
+                if (!result.Succeeded && result.Message is { } message &&
+                    (message.Contains("out of memory", StringComparison.OrdinalIgnoreCase) ||
+                     message.Contains("CUDA_ERROR_OUT_OF_MEMORY", StringComparison.OrdinalIgnoreCase)))
+                {
+                    result.Status = "DeviceMemoryLimit";
+                    result.Message = "Device memory exhausted. Reduce the image size or video frame count, close other models, then review the device and memory strategy in Install → Local AI runtimes.";
+                }
                 if (result.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
                     throw new OperationCanceledException("The Python job was cancelled.", cancellationToken);
 

@@ -1,0 +1,161 @@
+@using LocalGPT.Services.Benchmarking
+@inject GalleryCouncil Council
+@inject MediaRunService Media
+@inject ILogger<GalleryPlanner> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner GalleryPlanner">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="planner">
+                <details class="gallery-planner">
+                    <summary>Ask the Council to build a gallery</summary>
+                    <p>Describe the audience and galleries. The Council plans the design, menu, animation and image prompts. Review the plan before approving a single local batch.</p>
+                    <DxButton Text="Find local models" Enabled="@(!busy)" Click="FindAsync" />
+                    @if (authors.Length > 0)
+                    {
+                        <div class="grid">
+                            <label>Art direction
+                                <DxComboBox Data="@authors" TextFieldName="DisplayName" @bind-Value="author" Enabled="@Editable" />
+                            </label>
+                            <label>Second Council member (optional)
+                                <DxComboBox Data="@authors" TextFieldName="DisplayName" @bind-Value="reviewer" Enabled="@Editable"
+                                    ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                            </label>
+                            <label>Image model
+                                <DxComboBox Data="@images" TextFieldName="ModelId" ValueFieldName="InstallationId" @bind-Value="batch.ModelInstallationId" Enabled="@Editable" />
+                            </label>
+                            <label>Image count <DxSpinEdit @bind-Value="count" MinValue="1" MaxValue="12" Enabled="@Editable" /></label>
+                        </div>
+                        <label>Website brief <DxMemo @bind-Text="brief" Rows="4" MaxLength="2500" BindValueMode="BindValueMode.OnInput" ReadOnly="@(!Editable)" /></label>
+                        <DxButton Text="Plan with Council" Enabled="@(Editable && author != null && !string.IsNullOrWhiteSpace(brief))" Click="PlanAsync" />
+                        @if (Editable)
+                        {
+                            <details>
+                                <summary>Reuse a Council proposal</summary>
+                                <label>Paste the final JSON from a saved Council session. Match the image count above.
+                                    <DxMemo @bind-Text="saved" Rows="4" MaxLength="32768" BindValueMode="BindValueMode.OnInput" />
+                                </label>
+                                <DxButton Text="Review saved proposal" Click="ReviewSaved" Enabled="@(!string.IsNullOrWhiteSpace(saved))" />
+                            </details>
+                        }
+                        @if (busy) { <DxButton Text="Cancel" Click="@(() => operation?.Cancel())" RenderStyleMode="ButtonRenderStyleMode.Outline" /> }
+                        @if (run != Guid.Empty)
+                        { <a href="@($"/chat?rejoinCouncilRunId={run}")" target="_blank" rel="noopener">Inspect Council session</a> }
+                    }
+                    @if (batch.Plan is { } design)
+                    {
+                        <h3>@design.Title</h3>
+                        <p>@design.Introduction</p>
+                        <p>@design.Layout · @design.Navigation · @design.Entrance · @design.Background / @design.Text / @foreach (var color in design.SectionAccents ?? [design.Accent]) { <span>@color </span> }</p>
+                        <ol>
+                        @foreach (var frame in design.Frames)
+                        {
+                            <li><strong>@frame.Section · @frame.Caption</strong> · seed @frame.Seed<p>@frame.Prompt</p></li>
+                        }
+                        </ol>
+                        <div class="grid">
+                            <label>Width <DxSpinEdit @bind-Value="batch.Width" MinValue="256" MaxValue="4096" Enabled="@(!busy)" /></label>
+                            <label>Height <DxSpinEdit @bind-Value="batch.Height" MinValue="256" MaxValue="4096" Enabled="@(!busy)" /></label>
+                            <label>Steps <DxSpinEdit @bind-Value="batch.Steps" MinValue="1" MaxValue="200" Enabled="@(!busy)" /></label>
+                            <label>Guidance <DxSpinEdit @bind-Value="batch.GuidanceScale" MinValue="0d" MaxValue="30d" Enabled="@(!busy)" /></label>
+                            <label>Active GRAFT image deployment ID (optional)
+                                <DxTextBox @bind-Text="adapter" MaxLength="36" ReadOnly="@busy" />
+                            </label>
+                        </div>
+                        <DxButton Text="Request batch approval" Click="QueueAsync" Enabled="@(!busy && !submitted && !string.IsNullOrWhiteSpace(batch.ModelInstallationId))" />
+                        <DxButton Text="Revise brief" Enabled="@(!busy)" Click="Reset" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    }
+                    <p role="status">@status</p>
+                </details>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public Guid? ConversationId { get; set; }
+    [Parameter] public EventCallback Requested { get; set; }
+    private CancellationTokenSource? operation;
+    private MultiModelCouncilModelCandidate[] authors = [];
+    private MultiModelCouncilModelCandidate? author, reviewer;
+    private LocalAiModelInstallation[] images = [];
+    private GalleryBatch batch = new();
+    private Guid run;
+    private string saved = "", brief = "", status = "", adapter = "";
+    private int count = 4;
+    private bool submitted, busy;
+    private bool Editable => !busy && batch.Plan == null;
+    private void Reset() { run = Guid.Empty; submitted = false; batch.Plan = null; status = ""; }
+
+    private void ReviewSaved()
+    {
+        if (!Editable) return;
+        Reset();
+        batch.Plan = Council.ReadProposal(saved, count);
+        status = batch.Plan == null ? "Check the proposal, color palette and image count." :
+            "Review the proposed prompts, style and settings. No images have been generated.";
+        if (batch.Plan != null) saved = "";
+    }
+
+    private Task FindAsync() => ExecuteAsync(async token =>
+    {
+        Reset();
+        author = reviewer = null;
+        authors = await Council.ModelsAsync(token);
+        images = Media.Models(Media.Kinds.Single(k => k.Capability == LocalAiCapability.ImageGeneration));
+        batch = new();
+        status = authors.Length == 0 ? "No local chat models available." :
+            images.Length == 0 ? "No installed image generator. You can still plan." : "Choose the Council and generator.";
+    });
+
+    private Task PlanAsync() => ExecuteAsync(async token =>
+    {
+        if (author == null) return;
+        status = "Council is planning the website. View Session progress for active steps.";
+        (run,batch.Plan) = await Council.PlanAsync(brief, author, reviewer, count, token);
+        status = batch.Plan == null ? "The Council’s plan needs revision. Inspect the session. No image generation was requested."
+            : "Review the proposed prompts, style and settings. No images have been generated.";
+    });
+
+    private Task QueueAsync() => ExecuteAsync(async token =>
+    {
+        if (submitted) return;
+        batch.GraftImageLoraDeploymentId = null;
+        if (!string.IsNullOrWhiteSpace(adapter))
+        {
+            if (!Guid.TryParse(adapter, out var id)) { status = "Use an active deployment ID."; return; }
+            batch.GraftImageLoraDeploymentId = id;
+        }
+        status = "Checking the Python runtime before requesting approval…";
+        submitted = true;
+        var state = await Council.QueueAsync(batch, ConversationId, token);
+        if (state == "RuntimeUnavailable")
+        {
+            submitted = false;
+            status = "No request submitted. Open Install → Local AI runtimes and check Probe Python runtime.";
+            return;
+        }
+        status = state == "HumanApprovalPending" ? "Review the batch in Approvals & team. Refresh Media runs for saved frames."
+            : $"Request status · {state}. Check the inbox before retrying.";
+        await Requested.InvokeAsync();
+    });
+
+    private async Task ExecuteAsync(Func<CancellationToken,Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        operation = new();
+        try { await action(operation.Token); }
+        catch (OperationCanceledException) { status = "Stopped. Check history before retrying."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Gallery request interrupted ({Type}).", ex.GetType().Name);
+            status = "The request could not finish. Check models, session progress and approvals.";
+        }
+        finally { operation.Dispose(); operation = null; busy = false; }
+    }
+    public void Dispose() => operation?.Cancel();
+}

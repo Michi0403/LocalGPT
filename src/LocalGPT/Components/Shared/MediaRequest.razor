@@ -1,5 +1,6 @@
 @using LocalGPT.Services.Benchmarking
 @inject MediaRunService Runs
+@inject ILocalAiRuntimeService Runtime
 @inject ILogger<MediaRequest> Logger
 @inject IComponentActivityService ComponentActivity
 @inject INotificationService Notifier
@@ -9,11 +10,11 @@
     <DxFormLayout CssClass="razor-component-layout-owner MediaRequest">
         <DxFormLayoutItem ColSpanMd="12">
             <Template Context="form">
-                <details>
-                    <summary>New media request</summary>
+                <details open="@(BenchmarkModel != null)">
+                    <summary>@(BenchmarkModel == null ? "New media request" : "Benchmark this installation")</summary>
                     <div class="fields">
                         <label>Operation
-                            <DxComboBox Data="@Runs.Kinds" ValidationEnabled="false" TextFieldName="Name" Value="@kind"
+                            <DxComboBox Data="@Operations" ValidationEnabled="false" TextFieldName="Name" Value="@kind"
                                         ValueChanged="@((MediaRunService.TaskKind choice) => Select(choice))" Enabled="@(!busy)" />
                         </label>
                         <label>Installed model
@@ -70,6 +71,8 @@
 </div>
 
 @code {
+    [Parameter] public LocalAiModelInstallation? BenchmarkModel { get; set; }
+    private MediaRunService.TaskKind[] Operations => Runs.Kinds.Where(k => BenchmarkModel == null || Runs.Compatible(k, BenchmarkModel)).ToArray();
     [Parameter] public Guid? ConversationId { get; set; }
     [Parameter] public EventCallback Requested { get; set; }
     private sealed record Choice(string Id, string Name);
@@ -84,7 +87,7 @@
         (!kind.Input || files.Contains(draft.File)) &&
         (kind.Capability == LocalAiCapability.SpeechRecognition || !string.IsNullOrWhiteSpace(draft.Prompt));
 
-    protected override void OnInitialized() => Select(Runs.Kinds[0]);
+    protected override void OnInitialized() => Select(Operations.FirstOrDefault() ?? Runs.Kinds[0]);
 
     private void Select(MediaRunService.TaskKind choice)
     {
@@ -96,7 +99,8 @@
         status = "";
         try
         {
-            models = Runs.Models(kind).Select(m => new Choice(m.InstallationId, $"{m.ModelId} · {m.Revision}")).ToArray();
+            if (BenchmarkModel != null) draft.Installation = BenchmarkModel.InstallationId;
+            models = Runs.Models(kind).Where(m => BenchmarkModel == null || m.InstallationId == BenchmarkModel.InstallationId).Select(m => new Choice(m.InstallationId, $"{m.ModelId} · {m.Revision}")).ToArray();
             if (kind.Input) spaces = Runs.Workspaces();
             SelectWorkspace(draft.Workspace);
         }
@@ -124,6 +128,13 @@
         busy = true;
         try
         {
+            status = "Checking the Python runtime…";
+            var probe = await Runtime.ProbeAsync(lifetime.Token);
+            if (!probe.ProbeSucceeded || probe.RestartRequired)
+            {
+                status = $"No request submitted. {probe.SetupGuidance}";
+                return;
+            }
             status = await Runs.RequestAsync(kind, draft, ConversationId, lifetime.Token);
             await Requested.InvokeAsync();
         }

@@ -1,0 +1,65 @@
+@using LocalGPT.Services.Benchmarking
+@inject ModelReadinessService Readiness
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+@inject ILogger<ModelReadiness> Logger
+@implements IDisposable
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner ModelReadiness">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="review">
+                <details>
+                    <summary>Hardware, training and knowledge evidence</summary>
+                    <p>Select models above. The last 20 saved reports are checked for matching host, model and revision. Scores show NUTS exercises by calibrated role or family. Live tool calls, training and retrieval need separate verification.</p>
+                    <label>GitHub repository in the knowledge database
+                        <DxTextBox @bind-Text="repository" MaxLength="201" BindValueMode="BindValueMode.OnInput" />
+                    </label>
+                    <DxButton Text="Review local evidence" Click="ReviewAsync" Enabled="@(!busy && Models.Length > 0)" />
+                    <p role="status">@status</p>
+                    @if (rows.Count > 0)
+                    {
+                        <DxGrid Data="@rows" PageSize="10" TextWrapEnabled="true">
+                            <Columns>
+                                <DxGridDataColumn FieldName="Model" />
+                                <DxGridDataColumn FieldName="Area" />
+                                <DxGridDataColumn FieldName="Observation" />
+                                <DxGridDataColumn FieldName="Next" Caption="Next check" />
+                            </Columns>
+                        </DxGrid>
+                    }
+                </details>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    [Parameter] public ProviderModelReference[] Models { get; set; } = [];
+    [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private List<ModelReadinessService.Row> rows = [];
+    private string repository = "dotnet/docs", status = "";
+    private bool busy;
+    private async Task ReviewAsync()
+    {
+        if (busy) return;
+        busy = true;
+        rows = [];
+        status = "Reading this profile’s saved evidence…";
+        try
+        {
+            rows = await Readiness.ReviewAsync(Models, Recommendations, repository, lifetime.Token);
+            status = "Local snapshot. Review again after a benchmark or import.";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (ArgumentException) { status = "Enter a repository such as dotnet/docs."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Could not read the evidence history ({Reason}).", ex.GetType().Name);
+            status = "The history is unavailable. Check access to the database and saved reports.";
+        }
+        finally { busy = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

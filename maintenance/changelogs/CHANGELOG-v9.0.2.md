@@ -1,5 +1,7 @@
-# LocalGPT 9.0.0 · Wobbly Wombat
+# LocalGPT 9.0.2 · Wobbly Wombat
 
+- **Taco Gent** speaks local replies, joins advisory reviews and drafts tool arguments subject to MCP policy and explicit review.
+- **Media runs** connects a reviewed Council plan to a local image batch and editable PublisherStudio galleries. Hardware checks keep device measurements, training evidence and imported knowledge distinct.
 - **Council calendar** plans individual model and team sessions, reports, benchmarks, training and 1-Wire requests. Start fresh or continue a conversation. A committed database claim precedes execution. Missed and uncertain work requires a decision. The calendar keeps links, verified files and approval notes with the result.
 - **Developer builds** offer optional DevExpress license setup on macOS and Linux. Release packaging checks the actual .NET and ASP.NET Core versions inside each portable application archive.
 - **Help requests** keep standalone replies with the task that asked for guidance. In Chat and the inbox, you can reveal the original Council request before you answer or review an approval.

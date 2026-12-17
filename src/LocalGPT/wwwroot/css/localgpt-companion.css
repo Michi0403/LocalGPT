@@ -260,3 +260,8 @@ html[data-bs-theme="light"] .companion-marks .localgpt-tear-void{
     #peanut.voicing.accent .gent-hat { translate:0 -19%; }
 }
 @keyframes gent-loading { to { transform:rotate(1turn); } }
+
+#peanut [data-taco-active] { display:block; overflow-wrap:anywhere; opacity:.78; }
+#peanut [data-taco-prompt] { width:100%; min-width:0; color:inherit; background:color-mix(in srgb,currentColor 6%,transparent); border:1px solid currentColor; padding:.52rem .7rem; border-radius:.6rem; }
+#peanut [data-agent-history], #peanut-tip { white-space:pre-wrap; overflow-wrap:anywhere; }
+#peanut [data-taco-agent] [hidden] { display:none !important; }
