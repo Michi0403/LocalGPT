@@ -8,6 +8,12 @@ internal sealed class BenchmarkChecks
 {
     internal async Task RunAsync(string[] args)
     {
+        if (args is ["--neural", .. var options])
+        {
+            await new Neural.NeuralChecks().RunAsync(options);
+            return;
+        }
+
         if (args is ["--prepare-stock-families", ..])
         {
             if (args is [_, var privateFile, "--sha256", var expectedHash, "--output", var newFile])

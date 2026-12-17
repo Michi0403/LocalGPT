@@ -4,6 +4,8 @@ using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
 using Microsoft.EntityFrameworkCore;
 
+namespace LocalGPT.Validation.Neural;
+
 internal sealed class DraftStopFixture(TestFactory factory)
 {
     private const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic;

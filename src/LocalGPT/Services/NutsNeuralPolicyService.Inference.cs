@@ -24,7 +24,7 @@ public sealed partial class NutsNeuralPolicyService
         var routes = pool.Order(StringComparer.Ordinal).Select(x => new NutsRouteRevision(x, catalog[x].RevisionDigest)).ToArray();
         var singleTurnChat = request.SingleTurnChat.HasValue;
         if (request.SingleTurnChat is { } original && (original.Goal != request.GoalText ||
-            original.Prompt != request.Prompt || request.AttachedWorkspaceNames.Count != 0))
+            original.Prompt != request.Prompt || request.AttachedWorkspaceNames is not { Count: 0 }))
             return (baseline, $"NUTS {role}: the original single-turn chat request changed.");
         var conditions = ranker.Hash(new
         {

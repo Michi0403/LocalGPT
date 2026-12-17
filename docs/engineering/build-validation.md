@@ -146,12 +146,16 @@ Use a disposable profile for the checks. The default build omits the fault simul
 ```powershell
 dotnet build src/LocalGPT/LocalGPT.csproj -c Release -o artifacts/benchmark-checks -p:LocalGptBenchmarkChecks=true -p:BuildLocalGptDocumentation=false
 dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark
+dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark --neural
 pwsh -NoProfile -File tests/Test-StockFamilyPreparation.ps1
 ```
 
 For earlier validation records, replace the former test executable with
 `dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark` and retain the original
-arguments. The stock ledger is now `src/LocalGPT/Resources/Benchmark/StockLedger.json`.
+arguments. For the former NutsNeural project, include `--neural` before the original
+arguments. Its isolated SQLite exercises include `--planner-comparison`, `--mixed-runtime`,
+`--guest-strategies`, `--strategy-limits`, `--strategy-stops` and `--strategy-drafts`.
+The native guest modes still need a working guest installation. The stock ledger is now `src/LocalGPT/Resources/Benchmark/StockLedger.json`.
 Keep the source scenario, ledger and plan digests pinned. The offline review never grants
 permission to dispatch, train, publish, activate or overwrite anything. Clear the isolated
 output folder when the checks finish.

@@ -6,6 +6,8 @@ using LocalGPT.Services.Persistence;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 
+namespace LocalGPT.Validation.Neural;
+
 internal static class ChatSelectionFixture
 {
     internal static void Verify(TestFactory factory,
@@ -60,6 +62,9 @@ internal static class ChatSelectionFixture
         Check(Render(new ChatMessage(ChatRole.User, [new TextContent(goal), new TextContent("")])), "multiple content parts");
         single.AttachedWorkspaceNames.Add("chat-upload-test");
         Check(single, "attachment");
+        var unknownAttachments = Render(User());
+        unknownAttachments.AttachedWorkspaceNames = null!;
+        Check(unknownAttachments, "unknown attachment state");
         var changed = Render(User());
         changed.GoalText = "Other goal";
         Check(changed, "changed goal");

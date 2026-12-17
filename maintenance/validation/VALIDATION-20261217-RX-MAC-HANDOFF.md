@@ -94,9 +94,10 @@ dotnet run --project tests/PublicSite -c Release
   send model requests or run live training.
 
 ```sh
-dotnet run -c Release --project tests/NutsNeural/NutsNeural.csproj
+dotnet build src/LocalGPT/LocalGPT.csproj -c Release -o artifacts/benchmark-checks -p:LocalGptBenchmarkChecks=true -p:BuildLocalGptDocumentation=false
+dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark --neural
 for scenario in --planner-comparison --mixed-runtime --strategy-drafts; do
-  dotnet run --no-build -c Release --project tests/NutsNeural/NutsNeural.csproj -- "$scenario" || exit 1
+  dotnet artifacts/benchmark-checks/LocalGPT.dll --verify-benchmark --neural "$scenario" || exit 1
 done
 ```
 

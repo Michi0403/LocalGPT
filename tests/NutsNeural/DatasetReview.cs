@@ -5,6 +5,8 @@ using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using Microsoft.EntityFrameworkCore;
 
+namespace LocalGPT.Validation.Neural;
+
 internal sealed class DatasetReview(TestFactory factory, IDxAiFunctionJsonService json)
 {
     private readonly JsonSerializerOptions web = new(JsonSerializerDefaults.Web);

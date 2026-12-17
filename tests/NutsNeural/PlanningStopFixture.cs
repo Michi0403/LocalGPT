@@ -6,6 +6,8 @@ using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
 using Microsoft.EntityFrameworkCore;
 
+namespace LocalGPT.Validation.Neural;
+
 internal sealed class PlanningStopFixture(TestFactory factory)
 {
     private readonly LocalGptVocabularySnapshot vocabulary = new()

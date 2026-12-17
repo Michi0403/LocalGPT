@@ -1455,6 +1455,7 @@
     <DefineConstants>$(DefineConstants);LOCALGPT_BENCHMARK_CHECKS</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(LocalGptBenchmarkChecks)' == 'true'">
+    <Compile Include="../../tests/NutsNeural/*.cs" Link="Validation/Neural/%(Filename)%(Extension)" />
     <Compile Include="../../tests/BenchmarkChecks/*.cs" Link="Validation/Benchmark/%(Filename)%(Extension)" />
   </ItemGroup>
   <Target Name="RejectLocalGptBenchmarkChecksPublish" BeforeTargets="PrepareForPublish;Publish" Condition="'$(LocalGptBenchmarkChecks)' == 'true'">

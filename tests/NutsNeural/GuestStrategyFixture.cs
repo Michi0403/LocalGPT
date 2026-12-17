@@ -7,6 +7,8 @@ using LocalGPT.Interfaces;
 using LocalGPT.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 
+namespace LocalGPT.Validation.Neural;
+
 /// <summary>Fixture roles and source commits. Native mode exercises the real issuer on one complete block.</summary>
 internal sealed class GuestStrategyFixture(string storage, Func<NutsNeuralPolicyService> reopen, bool native)
 {
