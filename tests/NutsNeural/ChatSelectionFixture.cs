@@ -35,7 +35,11 @@ internal static class ChatSelectionFixture
         void Check(MultiModelCouncilRequest input, string scenario, bool expected = false)
         {
             var result = new MultiModelCouncilResult { RunId = Guid.NewGuid() };
-            select.Invoke(policies, [input, result, team, "Author", routes, new[] { routes[1] }]);
+            var baseline = new[] { routes[1] };
+            var choice = ((IReadOnlyList<string> Models, string Reason))select.Invoke(
+                policies, [input, result, team, "Author", routes, baseline])!;
+            if (!choice.Models.SequenceEqual(baseline))
+                throw new InvalidDataException($"Chat eligibility changed the original assignee without a policy for {scenario}.");
             using var db = factory.CreateDbContext();
             var prefix = $"selection:{result.RunId}:";
             var record = db.NutsNeuralRecords.SingleOrDefault(x => x.Key.StartsWith(prefix));
@@ -49,6 +53,21 @@ internal static class ChatSelectionFixture
 
         var single = Render(User());
         Check(single, "single text turn", true);
+        var serialized = JsonSerializer.SerializeToElement(single, JsonSerializerOptions.Web);
+        if (serialized.TryGetProperty("singleTurnChat", out _))
+            throw new InvalidDataException("A private chat marker escaped to the wire.");
+        var copy = serialized.Deserialize<MultiModelCouncilRequest>(JsonSerializerOptions.Web)
+            ?? throw new InvalidDataException("The saved request was empty.");
+        Check(copy, "round-tripped request without live provenance");
+        var noMemory = Render(User());
+        noMemory.IncludeMemory = false;
+        Check(noMemory, "memory disabled");
+        var noSaving = Render(User());
+        noSaving.SaveToMemory = false;
+        Check(noSaving, "storage disabled");
+        var recovery = Render(User());
+        recovery.GoalRecoveryCompactContext = true;
+        Check(recovery, "compact goal recovery");
         var imitation = NewRequest();
         imitation.Prompt = single.Prompt;
         imitation.GoalText = goal;
