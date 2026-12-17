@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
@@ -20,9 +21,13 @@ internal static class NativeAssessmentRecovery
         Check(workbookTeam.WorkflowSteps.Where(step => step.IsEnabled).Select(step => step.Role).ToHashSet().SetEquals(workbookRoles) &&
             workbookTeam.WorkflowSteps.Single(step => step.Role == "Formula and data specialist").ExecutionMode == "AllMembersSequentialOnEachAIHostParallel" &&
             workbookTeam.WorkflowSteps.Count(step => step.ProducesFinalAnswer) == 1, "the native spreadsheet assessment has real specialist turns and one final handoff");
+        await VerifyRecoveryAsync(Guid.NewGuid());
+    }
+
+    internal static async Task VerifyRecoveryAsync(Guid assessmentId, string? expectedPlan = null)
+    {
         var temp = Path.GetFullPath(Path.GetTempPath());
-        var root = Path.Combine(temp, $"native-council-{Guid.NewGuid():N}");
-        var assessmentId = Guid.NewGuid();
+        var root = Path.Combine(temp, $"native-council-{assessmentId:N}");
         var folder = Path.Combine(root, assessmentId.ToString("N"));
         var received = new List<Guid>();
         var archive = new Dictionary<Guid, CouncilSpoolerSnapshot>();
@@ -90,6 +95,20 @@ internal static class NativeAssessmentRecovery
         var callbackType = run.GetParameters()[10].ParameterType;
         var callback = Expression.Lambda(callbackType, Expression.Constant(Task.CompletedTask, typeof(Task)),
             Expression.Parameter(callbackType.GenericTypeArguments[0])).Compile();
+        if (expectedPlan != null)
+        {
+            var service = Service(emptySpooler);
+            using var stream = (Stream)(await Invoke(Method("OpenSummaryExportAsync"), service, assessmentId, CancellationToken.None))!;
+            using var summary = await JsonDocument.ParseAsync(stream);
+            var saved = summary.RootElement;
+            Check(saved.GetProperty("PlanSha256").GetString() == expectedPlan &&
+                saved.GetProperty("Cases")[2].GetProperty("Status").GetString() == "Dispatch recorded; evaluation pending",
+                "reopened process preserves the plan and uncertain case");
+            await Invoke(Method("ResumeAsync"), service, assessmentId, callback, CancellationToken.None);
+            Check(received.Count == 0, "fresh process cannot repeat completed or uncertain cases");
+            Console.WriteLine("Passed native plan recovery in a fresh process with zero repeated sends.");
+            return;
+        }
         try
         {
             var unsupportedId = Guid.NewGuid();
@@ -111,13 +130,16 @@ internal static class NativeAssessmentRecovery
             var manifestFile = Path.Combine(folder, "manifest.json");
             var frozenBytes = File.ReadAllBytes(manifestFile);
             using var manifest = JsonDocument.Parse(frozenBytes);
+            var planDigest = manifest.RootElement.GetProperty("PlanSha256").GetString()!;
+            Check(planDigest.Length == 64 && planDigest.All(Uri.IsHexDigit), "native plan checksum");
             var plan = manifest.RootElement.GetProperty("Cases").EnumerateArray().Select(c => c.GetProperty("RunId").GetGuid()).ToArray();
             Check(received.SequenceEqual([plan[0]]), "cancellation leaves undispatched cases untouched");
             using (var stream = (Stream)(await Invoke(Method("OpenSummaryExportAsync"), Service(emptySpooler), assessmentId, CancellationToken.None))!)
             using (var summary = await JsonDocument.ParseAsync(stream))
             {
                 var export = summary.RootElement;
-                Check(export.GetProperty("Execution").GetString() == "NativeCouncil" && export.GetProperty("AssessmentId").GetGuid() == assessmentId &&
+                Check(export.GetProperty("PlanSha256").GetString() == planDigest &&
+                    export.GetProperty("Execution").GetString() == "NativeCouncil" && export.GetProperty("AssessmentId").GetGuid() == assessmentId &&
                     export.GetProperty("PlannedSubjectCases").GetInt64() == 6 && export.GetProperty("MeasuredSubjectCases").GetInt64() == 1 &&
                     export.GetProperty("ExcludedSubjectCases").GetInt64() == 3 && export.GetProperty("ReviewerRoutes").GetArrayLength() == 0 &&
                     export.GetProperty("ExcludedSubjectRoutes").EnumerateArray().Single().GetString() == specialist.SelectionKey &&
@@ -177,6 +199,54 @@ internal static class NativeAssessmentRecovery
                 "only observed role answers receive measurement, missing reviewers remain visible");
             var transcript = (CouncilSpoolerSnapshot?)await Invoke(Method("LoadTranscriptAsync"), Service(emptySpooler), plan[0], CancellationToken.None);
             Check(transcript?.RunId == plan[0] && transcript.ChatRunId == plan[0], "restart rejoins the persisted native Chat transcript");
+            var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+            foreach (var argument in new[] { Assembly.GetExecutingAssembly().Location, "--reopen-native-fixture", assessmentId.ToString("N"), planDigest })
+                start.ArgumentList.Add(argument);
+            using (var child = Process.Start(start) ?? throw new InvalidOperationException("Cannot reopen native test plan."))
+            using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+            {
+                try { await child.WaitForExitAsync(deadline.Token); }
+                finally { if (!child.HasExited) child.Kill(entireProcessTree: true); }
+                Check(child.ExitCode == 0, "native test plan failed to reopen");
+            }
+            async Task RejectPlan(JsonNode changed)
+            {
+                File.WriteAllText(manifestFile, changed.ToJsonString());
+                try
+                {
+                    await Invoke(Method("ResumeAsync"), Service(emptySpooler), assessmentId, callback, CancellationToken.None);
+                    throw new InvalidOperationException("Accepted changed native plan.");
+                }
+                catch (InvalidDataException failure) when (failure.Message.Contains("plan", StringComparison.Ordinal)) { }
+            }
+            // A new ID for the interrupted case would hide its dispatch marker while the scenario still matches.
+            var replacementId = Guid.NewGuid();
+            var changedPlan = JsonNode.Parse(frozenBytes)!;
+            changedPlan["Cases"]![2]!["RunId"] = replacementId;
+            await RejectPlan(changedPlan);
+            foreach (var field in new[] { "OutputTokens", "ContextTokens", "TimeoutSeconds", "RequiredIndependentReviews" })
+            {
+                var modified = JsonNode.Parse(frozenBytes)!;
+                modified[field] = modified[field]!.GetValue<int>() + 1;
+                await RejectPlan(modified);
+            }
+            var missingDigest = JsonNode.Parse(frozenBytes)!.AsObject();
+            missingDigest.Remove("PlanSha256");
+            await RejectPlan(missingDigest);
+            var modifiedRoute = JsonNode.Parse(frozenBytes)!;
+            modifiedRoute["RouteRevisions"]![subjects[0].SelectionKey] = "";
+            await RejectPlan(modifiedRoute);
+            var legacy = JsonNode.Parse(frozenBytes)!.AsObject();
+            legacy["Schema"] = 2;
+            await RejectPlan(legacy);
+            legacy.Remove("PlanSha256");
+            File.WriteAllText(manifestFile, legacy.ToJsonString());
+            await Invoke(Method("ResumeAsync"), Service(emptySpooler), assessmentId, callback, CancellationToken.None);
+            var orphan = legacy.DeepClone();
+            orphan["Cases"]![2]!["RunId"] = replacementId;
+            await RejectPlan(orphan);
+            Check(received.Count == 2 && !File.Exists(Path.Combine(folder, $"{replacementId:N}-dispatch.json")),
+                "replacing a case ID cannot hide an uncertain dispatch");
             var tampered = JsonNode.Parse(frozenBytes)!;
             tampered["Scenario"]!["Attachments"]![0]!["Text"] = "altered order";
             File.WriteAllText(manifestFile, tampered.ToJsonString());
@@ -187,13 +257,13 @@ internal static class NativeAssessmentRecovery
             }
             catch (ArgumentException failure) when (failure.Message.Contains("SHA-256", StringComparison.Ordinal)) { }
             Check(received.Count == 2, "changed attachment fails before another provider dispatch");
-            var legacy = JsonNode.Parse(frozenBytes)!.AsObject();
             legacy["Schema"] = 1;
             legacy.Remove("RouteRevisions");
             File.WriteAllText(manifestFile, legacy.ToJsonString());
             using (var stream = (Stream)(await Invoke(Method("OpenSummaryExportAsync"), resumed, assessmentId, CancellationToken.None))!)
             using (var summary = await JsonDocument.ParseAsync(stream))
-                Check(summary.RootElement.GetProperty("RouteRevisions").ValueKind == JsonValueKind.Null,
+                Check(summary.RootElement.GetProperty("RouteRevisions").ValueKind == JsonValueKind.Null &&
+                    summary.RootElement.GetProperty("PlanSha256").ValueKind == JsonValueKind.Null,
                     "legacy exports preserve unknown model revisions");
             Console.WriteLine("Passed frozen route revision checks, restored exact revision and legacy unknown-revision export.");
             Console.WriteLine("Passed native attachment delivery on initial and resumed Council cases and rejection of changed frozen attachment bytes.");

@@ -2,6 +2,16 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 17 · Preventing repeat sends after a native assessment restore
+
+The [native recovery fixture](../../tests/NativeCouncilContext/NativeAssessmentRecovery.cs) replaced the ID of an interrupted exercise in a disposable manifest. The question, reference and answer key still matched. Before the fix, the simulated Council received a third request because the replacement ID hid the original dispatch record.
+
+[Native assessments](../../src/LocalGPT/Services/NativeNutsAssessmentService.cs) now include a checksum of the ordered plan in schema 3 and the summary export. This covers the case IDs, team definitions, model routes and revisions, references, answer key, token settings, timeout and review requirements. Resume checks the saved dispatch records against the verified plan under the execution lock. Older plans still open with an unknown checksum. The checksum detects inconsistent restores. It cannot authenticate a replacement of both the plan and its checksum.
+
+A fresh process reopened two completed cases and one uncertain dispatch with zero additional sends. Altered settings, removed revision, missing checksum, schema downgrade and a legacy plan with an orphaned dispatch all failed before sending. The native context and default NUTS accounting suites passed, including the direct two-attempt limit and refusal checks.
+
+Next join the separate SQLite review and frozen exercise controls. Verify that a current LearnBase grant is still available before resuming the assisted request. Keep the synthetic Council and direct provider results separate from live hardware measurements.
+
 ## December 17 · Rechecking consent between LearnBase requests
 
 The [SQLite comparison](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) saves the reviewed decision before the baseline and reads current consent before each request. Preparation and transmission now use the same 4,096-token setting. A second authorized passage added between requests stopped the comparison. Removing it restored the reviewed input and allowed one assisted request. A replaced grant, missing review hash or revoked consent blocked reuse. The separate revocation control sent only the question.

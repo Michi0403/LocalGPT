@@ -8,6 +8,12 @@ using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 
+if (args is ["--reopen-native-fixture", var run, var digest])
+{
+    await NativeAssessmentRecovery.VerifyRecoveryAsync(Guid.ParseExact(run, "N"), digest);
+    return;
+}
+
 var now = new DateTime(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
 var scope = new CouncilExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid())
     { AllowProjectKnowledge = true, ProjectTopicId = Guid.NewGuid() };
