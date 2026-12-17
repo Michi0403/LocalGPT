@@ -53,8 +53,7 @@ internal static class PublicScores
                 item.GetProperty("medianSeconds").GetDouble(), item.GetProperty("p95Seconds").GetDouble(),
                 item.GetProperty("sampledAllocation").GetString()!,
                 item.GetProperty("taskOutcomes").EnumerateArray().Select(code => code.GetString()!).ToArray());
-            if (!Regex.IsMatch(metrics.SampledAllocation,
-                @"\A(?:unmeasured|(?:all VRAM|partial VRAM|CPU)(?: / (?:all VRAM|partial VRAM|CPU))*; sampled contexts [0-9]+(?:, [0-9]+)*)\z"))
+            if (!ValidAllocation(metrics.SampledAllocation))
                 throw new InvalidDataException("Unexpected allocation evidence.");
             var codes = string.Concat(metrics.TaskOutcomes);
             int category = 0;
@@ -96,6 +95,12 @@ internal static class PublicScores
         Save(file, original, prior, CouncilSnapshot.Read(next.Json()));
     }
 
+    // A larger context can move some layers to CPU on the same route.
+    private static bool ValidAllocation(string? text) =>
+        text == "unmeasured" || text is { Length: > 0 and <= 200 } &&
+        text.Split(" · ").All(group => Regex.IsMatch(group,
+            @"\A(?:all VRAM|partial VRAM|CPU)(?: / (?:all VRAM|partial VRAM|CPU))*; sampled contexts [0-9]+(?:, [0-9]+)*\z"));
+
     private static void Save(string file, byte[] original, CouncilSnapshot prior, CouncilSnapshot next)
     {
         Check(next);
@@ -119,6 +124,11 @@ internal static class PublicScores
 
     internal static void TestUpdates(string file)
     {
+        const string allocation = "all VRAM; sampled contexts 2048, 9728 · partial VRAM; sampled contexts 17408";
+        if (!ValidAllocation(allocation) || !ValidAllocation("CPU; sampled contexts 2048") ||
+            !ValidAllocation("unmeasured") || ValidAllocation(allocation + " · unmeasured") ||
+            ValidAllocation(allocation + " · CPU") || ValidAllocation(allocation + "\n"))
+            throw new InvalidDataException("Incorrect per-context allocation validation.");
         var bytes = File.ReadAllBytes(file);
         CouncilSnapshot Example() => CouncilSnapshot.Read(bytes);
         var start = Example() with { Through = DateTimeOffset.UtcNow.AddMinutes(-2) };
