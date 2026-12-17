@@ -391,6 +391,10 @@ public sealed partial class CouncilChatClient(
             if (request.AttachedWorkspaceNames.Count > 0)
                 request.Prompt += "\n" + string.Join("\n", uploadContextLines.Where(
                     line => line.StartsWith("Original attachment references: ", StringComparison.Ordinal)));
+            // History cleanup can collapse duplicate turns. Check the original messages as well as the rendered text.
+            request.SingleTurnChat = history is [{ Role: var role, Contents: [TextContent] }] && role == ChatRole.User &&
+                councilRuntime.IsSingleUserPrompt(request.Prompt, request.GoalText)
+                ? (request.GoalText, request.Prompt) : null;
             return request;
         }
         catch (OperationCanceledException ex)

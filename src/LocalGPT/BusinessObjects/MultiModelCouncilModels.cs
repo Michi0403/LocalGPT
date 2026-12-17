@@ -46,6 +46,10 @@ namespace LocalGPT.BusinessObjects
         /// <value>The active user goal; empty for legacy callers that only provide Prompt.</value>
         public string GoalText { get; set; } = string.Empty;
 
+        /// <summary>Original text-only chat input and rendering, retained in memory for the current request only.</summary>
+        [JsonIgnore]
+        internal (string Goal, string Prompt)? SingleTurnChat { get; set; }
+
         /// <summary>In-process preflight goal plan for a streaming run; never transmitted or persisted as user configuration.</summary>
         /// <value>Transient plan validated again against the live execution directory.</value>
         [JsonIgnore]

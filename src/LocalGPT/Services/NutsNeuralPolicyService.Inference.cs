@@ -22,9 +22,13 @@ public sealed partial class NutsNeuralPolicyService
         if (pool.Any(x => !catalog.ContainsKey(x)) || catalog.Count != request.ModelSelections.Count)
             return (baseline, $"NUTS {role}: deterministic selection because a route has no current revision.");
         var routes = pool.Order(StringComparer.Ordinal).Select(x => new NutsRouteRevision(x, catalog[x].RevisionDigest)).ToArray();
+        var singleTurnChat = request.SingleTurnChat.HasValue;
+        if (request.SingleTurnChat is { } original && (original.Goal != request.GoalText ||
+            original.Prompt != request.Prompt || request.AttachedWorkspaceNames.Count != 0))
+            return (baseline, $"NUTS {role}: the original single-turn chat request changed.");
         var conditions = ranker.Hash(new
         {
-            Schema = 1, Application = typeof(NutsNeuralPolicyService).Module.ModuleVersionId, Team = team, Role = role,
+            Schema = 2, Application = typeof(NutsNeuralPolicyService).Module.ModuleVersionId, Team = team, Role = role, singleTurnChat,
             Routes = routes, Participants = request.ModelSelections.Select(x => new NutsRouteRevision(x.SelectionKey, x.RevisionDigest)),
             request.MaxRounds, request.MaxOutputTokens, request.MaxParallelModels, request.MaxContextTokens,
             request.ModelTimeoutSeconds, request.ResourceLoadPercent, request.AllowParallelHardwareRoads,
@@ -36,7 +40,7 @@ public sealed partial class NutsNeuralPolicyService
             request.KeyaccountContinuationLimit, request.KeyaccountExpectedArtifacts, request.GenerateImplementationArtifact
         });
         var prompt = learning.ComputePromptSha256(string.IsNullOrWhiteSpace(request.GoalText) ? request.Prompt : request.GoalText);
-        if (!string.IsNullOrWhiteSpace(request.Prompt) && !EqualDigest(prompt, learning.ComputePromptSha256(request.Prompt)))
+        if (!singleTurnChat && !string.IsNullOrWhiteSpace(request.Prompt) && !EqualDigest(prompt, learning.ComputePromptSha256(request.Prompt)))
             return (baseline, $"NUTS {role}: the prompt and goal name different tasks.");
         var scope = ScopeKey(team.Key, role, request.ProjectId, request.ProjectRevisionId);
         var selectionKey = $"selection:{result.RunId}:{scope}";
