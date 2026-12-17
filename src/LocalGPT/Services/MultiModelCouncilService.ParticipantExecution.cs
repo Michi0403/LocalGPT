@@ -406,7 +406,7 @@ namespace LocalGPT.Services
                                         participantCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1d, modelTimeoutSeconds - stopwatch.Elapsed.TotalSeconds)));
                                     }
                                 }
-                                streamUpdate?.Invoke(update.Text);
+                                streamUpdate?.Invoke(update.Text ?? string.Empty);
                                 if (!isStatusUpdate)
                                 {
                                     attemptBuilder.Append(update.Text);

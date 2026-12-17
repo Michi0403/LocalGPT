@@ -209,3 +209,20 @@
     align-items: start;
     gap: .45rem;
 }
+
+@media (max-width: 900px) {
+    .council-team-page,
+    .council-team-grid,
+    .council-team-list,
+    .council-team-editor,
+    .council-role-card,
+    .council-workflow-fields,
+    .council-team-fields {
+        min-width: 0;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .council-team-header { flex-wrap: wrap; }
+    .council-team-page { overflow-wrap: anywhere; }
+    .council-workflow-fields label { min-width: 0; }
+}

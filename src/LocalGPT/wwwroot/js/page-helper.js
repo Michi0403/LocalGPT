@@ -97,3 +97,18 @@ var DemoPageHelper = (function() { try {
 
 window["_dx_demoPageHelper"] = DemoPageHelper;
 localGptDiagnostics.guardObject("DemoPageHelper", DemoPageHelper);
+
+// A fragment-only navigation can leave the existing InteractiveServer page mounted.
+// Only the Install island receives the short section key, never the URL or query.
+try {
+    window.Blazor.registerCustomEventType("installfragment", {
+        createEventArgs: () => ({ value: window.location.hash.slice(1, 50) })
+    });
+    window.addEventListener("hashchange", localGptDiagnostics.guard("setup fragment", () => {
+        const panel = document.querySelector("[data-install-workbench]");
+        if (panel && /^#[a-z-]{1,48}$/.test(window.location.hash))
+            panel.dispatchEvent(new CustomEvent("installfragment", { bubbles: true }));
+    }));
+} catch (error) {
+    localGptDiagnostics.report("js/page-helper.js:setup fragment", error);
+}

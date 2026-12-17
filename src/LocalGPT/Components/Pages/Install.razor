@@ -110,7 +110,7 @@
             </details>
         }
 
-        <div class="install-workbench-layout">
+        <div class="install-workbench-layout" data-install-workbench @oninstallfragment="OnInstallFragmentChanged">
             <ConfigurationWorkbenchNav Items="@InstallSections"
                                        ActiveKey="@ActiveInstallSection"
                                        ActiveKeyChanged="OnInstallSectionChanged"

@@ -191,12 +191,9 @@
                 <h4>4. Provider models and hardware-fit discoveries</h4>
                 <OperationStatusStrip Busy='@BusyFor("models")' Text='@(BusyFor("models") ? busyText : string.Empty)' Detail='@(BusyFor("models") ? T("Model resolution, pulls, checks, and provider output are visible in the shared operational console below.") : string.Empty)' />
                 <p>Installed models and knowledge-backed provider catalog mappings are always shown. CanIRun.ai adds hardware-fit discoveries when you opt in; it does not gate the provider model list.</p>
-                @if (snapshot is not null)
-                {
-                    <InitialSetupModelRoleGuide InstalledModels="@snapshot.InstalledModels"
-                                                CanPrepareSearch="@(!busy && !string.IsNullOrWhiteSpace(SelectedProvider?.ModelCatalogUrl))"
-                                                PrepareSearch="PrepareModelRoleSearch" />
-                }
+                <InitialSetupModelRoleGuide InstalledModels="@snapshot.InstalledModels"
+                                            CanPrepareSearch="@(!busy && !string.IsNullOrWhiteSpace(SelectedProvider?.ModelCatalogUrl))"
+                                            PrepareSearch="PrepareModelRoleSearch" />
                 @if (SelectedProvider is not null)
                 {
                     <label data-companion="setup-tag">Model ID

@@ -430,7 +430,7 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     /// <value>The preflight mode label value exposed by <see cref="CouncilTeams"/>.</value>
     private string PreflightModeLabel => AllMembersReadinessPreflightModes
-        .FirstOrDefault(item => item.Value == _editor.AllMembersReadinessPreflightMode).Label
+        .FirstOrDefault(item => item.Value == _editor.AllMembersReadinessPreflightMode)?.Label
         ?? _editor.AllMembersReadinessPreflightMode.ToString();
     /// <summary>
     /// Gets the enabled round count that quantifies the associated council teams data.

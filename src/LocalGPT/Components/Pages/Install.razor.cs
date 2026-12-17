@@ -479,29 +479,44 @@ namespace LocalGPT.Components.Pages
     }
 
 
-    /// <summary>
-    /// Applies requested install section for <see cref="Install"/>, keeping the operation consistent with the state and invariants of the surrounding install workflow.
-    /// </summary>
-    private void ApplyRequestedInstallSection()
+    private void OnInstallFragmentChanged(ChangeEventArgs args)
     {
         try
         {
-            var fragment = new Uri(Nav.Uri).Fragment.TrimStart('#');
+            if (installDisposed || args.Value is not string { Length: > 0 and <= 48 } fragment) return;
+            var previous = ActiveInstallSection;
+            ApplyRequestedInstallSection(fragment);
+            if (previous != ActiveInstallSection) InstallSectionUserSelected = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Could not switch the active setup panel.");
+        }
+    }
+
+    /// <summary>
+    /// Applies requested install section for <see cref="Install"/>, keeping the operation consistent with the state and invariants of the surrounding install workflow.
+    /// </summary>
+    private void ApplyRequestedInstallSection(string? requestedFragment = null)
+    {
+        try
+        {
+            var fragment = requestedFragment ?? new Uri(Nav.Uri).Fragment.TrimStart('#');
             ActiveInstallSection = fragment switch
             {
-                "provider-studio" => "providers",
-                "network-endpoint" => "remote",
+                "provider-studio" or "providers" => "providers",
+                "network-endpoint" or "remote" => "remote",
                 "mcp-clients" => "mcp-clients",
                 "mcp" or "mcp-gateway" => "mcp",
-                "tls-certificate" => "tls",
-                "setup-guide" => "guide",
+                "tls-certificate" or "tls" => "tls",
+                "setup-guide" or "guide" => "guide",
                 "toolchains" or "runtime-plugins" => "toolchains",
                 "training" => "training",
                 "model-catalog" => "model-catalog",
                 "local-ai" or "local-ai-runtime" => "local-ai",
-                "localization" => "languages",
+                "localization" or "languages" => "languages",
                 "layout" or "layout-studio" => "layout",
-                "setup-log" => "log",
+                "setup-log" or "log" => "log",
                 _ => ActiveInstallSection
             };
         }
