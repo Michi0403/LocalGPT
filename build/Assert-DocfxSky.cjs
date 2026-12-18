@@ -44,7 +44,9 @@ async function paintedPixels(page, target) {
     assert(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= page.viewportSize().width);
     const clip = { x: Math.floor(bounds.x), y: Math.floor(bounds.y),
         width: Math.ceil(bounds.width), height: Math.ceil(bounds.height) };
-    const capture = async () => (await page.screenshot({clip})).toString('base64');
+    // Capture the composited viewport first. Device clipping on long pages
+    // can rasterize a different tile from the one behind the fixed overlay.
+    const capture = async () => (await page.screenshot()).toString('base64');
     const settle = () => page.evaluate(() => new Promise(resolve =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await settle();
@@ -52,20 +54,20 @@ async function paintedPixels(page, target) {
     const hidden = await page.addStyleTag({content: satellite + ' {visibility:hidden!important}'});
     try {
         await settle();
-        return await page.evaluate(async images => {
+        return await page.evaluate(async ({images, clip}) => {
             const [a, b] = await Promise.all(images.map(async source => {
                 const bytes = Uint8Array.from(atob(source), c => c.charCodeAt(0));
                 const bitmap = await createImageBitmap(new Blob([bytes], {type:'image/png'}));
                 const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
                 ctx.drawImage(bitmap, 0, 0);
-                return ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+                return ctx.getImageData(clip.x, clip.y, clip.width, clip.height).data;
             }));
             let count = 0;
             for (let i = 0; i < a.length; i += 4) {
                 if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 75) count++;
             }
             return count;
-        }, [before, await capture()]);
+        }, {images:[before, await capture()],clip});
     } finally {
         await hidden.evaluate(el => el.remove());
     }
@@ -169,6 +171,13 @@ async function check(browser, width) {
         }
         const painted = await paintedPixels(page, target);
         console.log(surface, width, 'satellite x', start.x.toFixed(1), end.x.toFixed(1), 'painted pixels', painted);
+        if (painted < 30 && !app && endpoint !== 'live') {
+            console.log('Satellite bounds', end, await target.evaluate(el => ({
+                scrollY, scrollX, height:document.body.scrollHeight, opacity:getComputedStyle(el).opacity,
+                foreground: document.elementFromPoint(el.getBoundingClientRect().x,el.getBoundingClientRect().y)?.tagName
+            })));
+            await page.screenshot({path:'sky-visibility.png'});
+        }
         assert(painted >= 30, 'Satellite is obscured');
         if (!app) {
             if (desktop && endpoint !== 'live') await checkResume(page);
