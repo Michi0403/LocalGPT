@@ -82,3 +82,17 @@ Keep the same prompts, model revisions, quantization, allowed capabilities and d
 - **User-defined specialist Council.** Extend the existing Council Teams editor and its persistence and recovery policies. Offer an editable provider-setup example, a deterministic router and an optional model router. Users choose experts by measured capability, route, fallback and permission scope. Preview the route before starting. Include one-at-a-time loading for small devices and show what is resident.
 - **Native mixture of experts.** Start with a compatible pretrained checkpoint and the existing model card. Check actual provider or GGUF metadata and record provenance. Keep total parameters, active parameters, expert counts, runtime support and measured memory distinct. Mark unavailable measurements as unknown. Do not equate active parameters with download size or assume an Ollama candidate will run in browser storage. Test a small checkpoint in the target runtime before offering it. Keep custom training experimental until compatible architecture, tokenizer, routing data and redistribution rights are established.
 - **Hybrid.** Include a native MoE member in the same specialist Council. Run the same tasks against an individual dense model, an individual MoE, the small Council and the hybrid. Use identical input, authority and outcome checks. Report internal routing only when the runtime actually exposes it. Never fabricate per-expert logs from generated answers.
+
+### Test short, evidence-based ZERG steps
+
+Use a configurable starting point for small models. Give one or two short sentences, in up to four explicit lines, asking for one verifiable decision. Request a structured value or one to three sentences. Count tokens and facts as well as lines. Never truncate a safety instruction, approval or essential input to fit a layout.
+
+Example for the public observatory test
+
+1. **Check a fact.** Does the German proposal retain the number 12 and the literal field `{name}`?
+2. **Check an instruction.** Does it still ask the visitor to bring a warm jacket?
+3. **Check meaning.** Does the German noun distinguish sample cards from general cards?
+4. **Repair.** Supply the missing sentence or term. Keep the approved source unchanged.
+5. **Verify the whole.** Compare all obligations with the assembled text. Send a reviewed proposal to the person who requested it. A correct fragment does not authorize applying a change.
+
+Compare direct, coarse and fine-grained runs with the same held-out items. Distinguish missing evidence, unsupported tasks, wrong decisions and invalid output. Try one intervention at a time, such as a relevant source passage, a simpler question, a trained specialist or a neural routing recommendation. Preserve the initial grade and evaluate on unseen cases. Keep parent goals, dependencies, approved facts and actual observations in the orchestrator. Include an unknown or insufficient-evidence outcome. Stop circular decomposition or repeated guesses using configurable review and escalation policies. Measure final task success alongside failed steps, handoffs, cost and uncertainty.
