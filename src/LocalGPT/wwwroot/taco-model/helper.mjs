@@ -25,6 +25,13 @@ export function attachPicker(root, observer, storageOnly) {
         const stored = Array.from(choices).some(row => !row.hidden && row.dataset.tacoStored === selected?.dataset.file);
         const badge = root.querySelector('[data-taco-stored-badge]');
         if (badge) badge.hidden = !stored;
+        if (selected) {
+            selected.toggleAttribute('data-saved', stored);
+            if (!stored || selected.dataset.replace !== selected.dataset.file) {
+                selected.removeAttribute('data-replace');
+                selected.querySelector('[data-taco-replace]')?.setAttribute('aria-expanded','false');
+            }
+        }
     }
     async function refresh() {
         const version = ++generation;
@@ -153,7 +160,7 @@ function bindModelControls(panel, getContext, speak) {
             ask.disabled = pending || !ready || !getContext();
             stop.disabled = !worker;
         }
-        panel.querySelectorAll('[data-taco-download], [data-taco-mirror], [data-taco-switch], [data-taco-load-catalog], [data-taco-remove-catalog], [data-taco-export]')
+        panel.querySelectorAll('[data-taco-download], [data-taco-mirror], [data-taco-switch], [data-taco-verify], [data-taco-replace], [data-taco-load-catalog], [data-taco-remove-catalog], [data-taco-export]')
             .forEach(button => { button.disabled = pending; });
         const cancel = panel.querySelector('[data-taco-cancel-download]');
         if (cancel) cancel.disabled = !downloading;
@@ -270,8 +277,19 @@ function bindModelControls(panel, getContext, speak) {
         const model = button?.closest('[data-taco-catalog]')?.dataset;
         if (!model) return;
         const entry = { file: model.file, sha256: model.sha256, bytes: Number(model.bytes) };
-        if (button.matches('[data-taco-download], [data-taco-mirror]'))
+        if (button.hasAttribute('data-taco-verify'))
+            send({action:'verify-catalog', ...entry}, 'Checking the saved file on this device…');
+        if (button.hasAttribute('data-taco-replace') && !pending) {
+            if (model.replace) delete model.replace;
+            else model.replace = entry.file;
+            button.setAttribute('aria-expanded', String(!!model.replace));
+        }
+        if (button.matches('[data-taco-download], [data-taco-mirror]')) {
+            if (model.saved !== undefined && model.replace !== entry.file) return;
+            delete model.replace;
+            button.closest('[data-taco-catalog]').querySelector('[data-taco-replace]')?.setAttribute('aria-expanded','false');
             send({ action: 'download', ...entry, url: model.download, mirror: button.hasAttribute('data-taco-mirror') }, 'Downloading to this browser…');
+        }
         if (button.hasAttribute('data-taco-export'))
             send({ action: 'export', ...entry }, 'Verifying the selected download…');
         if (button.hasAttribute('data-taco-load-catalog'))

@@ -66,6 +66,16 @@ async function checkPicker(page, origin, extra) {
     await selected(first).locator('[data-taco-stored-badge]').waitFor();
     await taco.locator('[data-taco-percent]').filter({hasText:'100%'}).waitFor();
 
+    const stored = selected(first);
+    await stored.locator('[data-taco-verify]').click();
+    await status.filter({hasText:'Verified ' + first + ' locally'}).waitFor({timeout:90000});
+    assert.ok(await stored.locator('[data-taco-download]').isHidden());
+    await stored.locator('[data-taco-replace]').click();
+    assert.ok(await stored.locator('[data-taco-mirror]').isVisible());
+    await stored.locator('[data-taco-replace]').click();
+    assert.ok(await stored.locator('[data-taco-mirror]').isHidden());
+    assert.deepEqual(delivered, [first]);
+
     console.log('Checking pointer selection over the open companion');
     const choices = taco.locator('.taco-model-choices');
     const search = choices.locator('input:not([type=hidden])');
@@ -103,7 +113,7 @@ async function checkPicker(page, origin, extra) {
     await selected(second).waitFor();
     await selected(second).locator('[data-taco-stored-badge]').waitFor({ state: 'hidden' });
     await selected(second).locator('[data-taco-download]').click();
-    await taco.locator('[data-taco-download]:enabled').waitFor({ timeout: 90000 });
+    await taco.locator('[data-taco-download]:enabled').waitFor({ state:'attached', timeout: 90000 });
     if (extra) {
         await status.filter({ hasText: 'Saved ' + second }).waitFor({ timeout: 90000 });
         for (const panel of [taco, install]) await saved(panel, second).waitFor({ state: 'attached' });

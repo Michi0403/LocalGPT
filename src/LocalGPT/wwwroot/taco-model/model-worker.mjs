@@ -160,7 +160,7 @@ async function load(file, remember) {
 }
 
 function beginReply({context, task, question, previous, intent}) {
-    const instruction = task === 'chat' ? 'Answer in the user’s language. For tools, suggest Taco tools in Chat. Draft parameters only for review.' :
+    const instruction = task === 'chat' ? 'Answer the software question directly in the user’s language. Feedback about your replies is for you. Ask what to improve. Do not assess the person or give personal advice.' :
         task === 'summary' ? 'Summarize the note for review in one sentence.' :
         task === 'check' ? 'Identify one piece of missing information in this proposal.' :
         task === 'install' ? 'Explain one installation step from the supplied note.' :
@@ -168,14 +168,21 @@ function beginReply({context, task, question, previous, intent}) {
     const clean = (text, limit) => text.slice(0, limit).replaceAll('<|', '< |').replaceAll('\0', ' ');
     const turn = (role, text) => `<|im_start|>${role}\n${text}<|im_end|>\n`;
     // Keep only the most recent exchange within the small browser context. Never read page or chat values.
-    const history = previous ? turn('user', clean(previous.question, 320)) +
+    // The shortcut asks about the assistant's answer. Replaying a complaint as an
+    // example subject can turn feedback on the helper into advice about the person.
+    const explainReply = task === 'chat' && previous && (intent === 'simple' || intent === 'example');
+    const history = previous && !explainReply ? turn('user', clean(previous.question, 320)) +
         turn('assistant', clean(previous.reply.slice(-520), 520)) : '';
     // Small models can take "Give an example" out of context. Keep the help next to the request.
     const request = intent === 'next' ? 'What is one concrete thing I should do next in LocalGPT to follow this advice?' :
         intent === 'simple' ? 'Explain your last answer in plain words for a beginner using this feature.' :
         intent === 'example' ? 'Show me one short example of how to apply this advice in LocalGPT.' :
         question ? clean(question, 320) : '';
-    const user = question ? 'LocalGPT help:\n' + clean(context, previous ? 640 : 1200) + '\n\n' + request : clean(context, 1800);
+    const user = explainReply
+        ? (intent === 'example' ? 'Give one short, fictional software example for this answer. Use sample data.' :
+            'Explain this software answer in plain language for a beginner.') +
+            '\nAnswer to explain:\n' + clean(previous.reply.slice(-520), 520)
+        : question ? 'LocalGPT help:\n' + clean(context, previous ? 640 : 1200) + '\n\n' + request : clean(context, 1800);
     const prompt = turn('system', 'You are Taco Gent, a friendly LocalGPT helper. Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
         'Never claim to run actions or grant permission.' + (question ? '' : ' ' + instruction)) +
         history + turn('user', user) + '<|im_start|>assistant\n';
@@ -238,6 +245,9 @@ self.onmessage = async ({ data }) => {
         } else if (data.action === 'download') {
             const status = await downloadModel(data);
             postMessage({ status, loaded, verified: true });
+        } else if (data.action === 'verify-catalog') {
+            await savedCatalogFile(data);
+            postMessage({ status: `Verified ${data.file} locally. No download needed.`, loaded });
         } else if (data.action === 'load-catalog') {
             if (data.bytes > maxBytes) throw new Error('This GGUF exceeds Taco’s browser limit. Choose Save GGUF to disk for a compatible native app.');
             await load(await savedCatalogFile(data), false);

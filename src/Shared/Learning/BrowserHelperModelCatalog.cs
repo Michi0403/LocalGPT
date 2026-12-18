@@ -5,6 +5,7 @@ internal sealed record BrowserHelperModel(string Name, string Use, string Reposi
     string? UpstreamFileName = null, string License = "Apache-2.0")
 {
     public string FileName => UpstreamFileName ?? $"{Name.Replace(' ', '-')}-{Quantization}.gguf";
+    public string SuggestedLocalTag => "localgpt-" + Sha256[..12];
     public string SourceUrl => $"https://huggingface.co/{Repository}/tree/{Revision}";
     public string DownloadUrl => $"https://huggingface.co/{Repository}/resolve/{Revision}/{FileName}";
     public string? MirrorPath => BrowserHelperModelCatalog.MayMirror(this) ? $"/models/{Sha256}/{FileName}" : null;
