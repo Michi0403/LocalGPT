@@ -167,7 +167,7 @@ async function check(browser, width) {
         }
         if (!app && endpoint !== 'live') {
             const header = await page.locator('body > header').boundingBox();
-            assert(end.y >= header.height - 2, 'The satellite overlaps the wrapped navigation');
+            assert(end.y >= header.y + header.height - 2, 'The satellite overlaps the wrapped navigation');
         }
         const painted = await paintedPixels(page, target);
         console.log(surface, width, 'satellite x', start.x.toFixed(1), end.x.toFixed(1), 'painted pixels', painted);

@@ -138,9 +138,15 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
     // Windows fonts and zoom change how many rows the navigation occupies.
     const header = document.querySelector('body > header');
     if (header && typeof ResizeObserver !== 'undefined') {
-        new ResizeObserver(() => {
-            document.body.style.setProperty('--sky-orbit-top', (header.offsetHeight + 9) + 'px');
-        }).observe(header);
+        // A deployment notice can precede the header even when its size is unchanged.
+        const positionOrbit = () => {
+            const bottom = header.getBoundingClientRect().bottom + window.scrollY;
+            document.body.style.setProperty('--sky-orbit-top', (Math.ceil(bottom) + 9) + 'px');
+        };
+        const layout = new ResizeObserver(positionOrbit);
+        layout.observe(header);
+        layout.observe(document.body);
+        window.addEventListener('load', positionOrbit, {once:true});
     }
     const overlay = document.createElement('div');
     overlay.className = 'paw-overlay';
