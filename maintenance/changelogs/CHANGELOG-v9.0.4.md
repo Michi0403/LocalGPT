@@ -1,8 +1,14 @@
-# LocalGPT 9.0.4 · Unreleased
+# LocalGPT 9.0.4 · Clumsy Capybara
+
+## macOS installer correction
+
+We withdrew 9.0.3 because the Mac installer could leave the application readable only by the system administrator. Installation could finish successfully even though the app would not open from Applications. Codex used a restrictive file creation mask during packaging and missed this in verification. This replacement uses the normal release environment and the same release scripts.
+
+If you installed 9.0.3, quit LocalGPT and use the 9.0.4 installer for your Mac. Open LocalGPT from Applications. Keep your existing application data.
 
 ## Browser helper
 
-- Choose a context window and reply length per model. The settings stay in the current tab. The browser uses the Council estimate and output ceiling. Short replies still takes precedence in personal chat.
+- Choose a context window and reply length per model. The settings stay in the current tab. The browser uses the Council estimate and output ceiling. Short replies still take precedence in personal chat.
 - Continue an answer manually without the old three-section cutoff. The helper keeps the same model state until a new request, reset or model change. A larger window takes effect on a new question.
 - See estimated prompt size, generated tokens and why a reply ended. TacoLogs retains these measurements with saved turns. Browser advisers flag partial answers for review.
 - Use the in-tab provider with an Ollama-style context and output size or an OpenAI-style output size. Requests still use the existing permission and review paths.
