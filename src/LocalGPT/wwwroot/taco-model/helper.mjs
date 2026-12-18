@@ -230,7 +230,7 @@ function bindModelControls(panel, getContext, speak) {
                         ready = true;
                         activeName = data.modelName;
                         if (answer) answer.textContent = '';
-                        gent.name?.(activeName);
+                        gent.name?.(activeName, data.profile);
                     } else if (!data.loaded) activeName = '';
                     const fromChat = gent.accept?.(data);
                     if (!fromChat && answer && data.loaded && data.response && questionContext === getContext()) {

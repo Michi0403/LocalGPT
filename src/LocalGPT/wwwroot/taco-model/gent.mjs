@@ -1,3 +1,4 @@
+import {replySettings} from './reply-settings.mjs';
 import {register} from './provider.mjs';
 import {transcript} from './taco-logs.mjs';
 
@@ -10,6 +11,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
     const log = transcript(box, signal);
     const question = () => get('question').querySelector('input');
     const selected = name => get(name).getAttribute('aria-pressed') === 'true';
+    const sizing = replySettings(box, signal, () => selected('short'));
     let unregister, pending, turn, revision = 0;
     for (const name of ['short','memory']) {
         const key = 'localgpt.gent.' + name;
@@ -18,6 +20,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         get(name).addEventListener('click', () => {
             const value = String(!selected(name));
             get(name).setAttribute('aria-pressed', value);
+            if (name === 'short') sizing.refresh();
             try { sessionStorage.setItem(key, value); }
             catch { get('status').textContent = 'This preference will reset when you reload.'; }
         }, {signal});
@@ -67,7 +70,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         box.hidden = true;
         panel.closest('#peanut').removeAttribute('data-agent-ready');
     }
-    function client(context, tokens, cancellation, personal = false, intent, previous) {
+    function client(context, cancellation, personal, intent, previous, settings) {
         return new Promise((resolve,reject) => {
             if (pending || panel.getAttribute('aria-busy') === 'true') return reject(Error('Taco is busy.'));
             const cancel = () => {
@@ -76,13 +79,14 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             get('continue').hidden = true;
             pending = {resolve,reject,personal,cleanup:()=>cancellation?.removeEventListener('abort',cancel)};
             cancellation?.addEventListener('abort',cancel,{once:true});
-            send({action:'ask',task:'chat',context,tokens,intent,previous,allowContinuation:personal}, 'Thinking on this device…');
+            send({action:'ask',task:'chat',context,intent,previous,allowContinuation:personal,...settings}, 'Thinking on this device…');
         });
     }
     function state(loaded, busy) {
         if (!loaded && unregister) release();
         if (loaded && !unregister) {
-            unregister = register(client, log.question);
+            unregister = register((text, count, cancellation, windowSize) =>
+                client(text, cancellation, false, undefined, undefined, sizing.request(false, count, windowSize)), log.question);
             panel.closest('#peanut').setAttribute('data-agent-ready','');
             box.hidden = false;
         }
@@ -91,6 +95,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         get('clear').disabled = busy;
         get('simple').disabled = get('example').disabled = busy || !turn;
         get('continue').disabled = busy;
+        sizing.disable(busy);
     }
     function accept(data) {
         if (!pending) return false;
@@ -99,9 +104,9 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         request.cleanup();
         if (data.loaded && data.response) {
             if (request.personal) get('continue').hidden = !data.limited;
-            request.resolve(data.response);
+            request.resolve(data);
         }
-        else request.reject(Error('No answer.'));
+        else request.reject(Error('No answer.', {cause:data.reason}));
         return true;
     }
     function append(role, text) {
@@ -114,6 +119,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             intent === 'example' ? 'Give one short example for that answer.' :
             intent === 'continue' ? turn?.[0].content : question()?.value.trim();
         if (!text || get('send').disabled) return;
+        const settings = sizing.request();
         const current = revision;
         const user = {role:'user', content:text};
         const previous = intent !== 'continue' && (intent || selected('memory')) && turn
@@ -122,24 +128,30 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         get('status').textContent = 'Thinking on this device…';
         try {
             if (new TextEncoder().encode((previous?.question ?? '') + (previous?.reply ?? '') + context).length > 1800) throw RangeError();
-            const content = await client(context,selected('short') ? 48 : 128,signal,true,intent,previous);
+            const {response:content, usage, status} = await client(context,signal,true,intent,previous,settings);
             if (current !== revision) return;
             const answer = {role:'assistant',content};
             turn = [user,answer];
             if (intent === 'continue') history.lastElementChild?.remove();
             else append('You',text);
             append('Taco Gent',answer.content);
-            log.update(text,answer.content,intent === 'continue');
+            log.update(text,answer.content,intent === 'continue',usage);
             const input = question();
             if (!intent && input && input.value.trim() === text) {
                 input.value = '';
                 input.dispatchEvent(new Event('input',{bubbles:true}));
             }
-            get('status').textContent = 'In memory until you clear, switch models, unload or reload.';
+            get('status').textContent = status + (usage ?
+                ' Prompt ≈' + usage.estimatedPrompt + ' · Generated ' + usage.generated +
+                ' · Context ' + usage.context + ' tokens.' : '') +
+                ' In memory until you clear, switch models, unload or reload.';
             speak?.(answer.content);
         } catch (error) {
             if (current === revision) get('status').textContent = error instanceof RangeError ?
-                'Shorten the question or turn off Include last turn.' : 'No answer. Check the loaded model and try again.';
+                'Shorten the question or turn off Include last turn.' :
+                error.cause === 'context' ? 'The prompt did not fit. Shorten it or increase the context window.' :
+                error.cause === 'allocation' ? 'The model could not use this window. Choose a smaller context and retry.' :
+                'No answer. Check the loaded model and try again.';
         }
     }
     get('clear').addEventListener('click',clear,{signal});
@@ -155,5 +167,5 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         }
     },{signal});
     signal.addEventListener('abort',release,{once:true});
-    return {state,accept,release,remember,name:value=>{ box.querySelector('[data-taco-active]').textContent = value; }};
+    return {state,accept,release,remember,name:(value,id)=>{ sizing.select(id ?? value); box.querySelector('[data-taco-active]').textContent = value; }};
 }

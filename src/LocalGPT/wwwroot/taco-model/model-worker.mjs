@@ -12,6 +12,7 @@ let busy = false;
 let download;
 let continuation;
 let savedKey = slot;
+let activeContext = 1024;
 
 async function storage() {
     const root = await navigator.storage.getDirectory();
@@ -120,6 +121,27 @@ async function importedCopy(key) {
     return { directory: await root.getDirectoryHandle('imports'), key };
 }
 
+function openContext(size) {
+    return engine.ccall('meowreal_llama_load', 'number', ['string', 'number'], [`${modelPath}/${slot}`, size]);
+}
+
+// Keep the same mounted browser File. Only a new prompt may reset the KV cache.
+function resizeContext(size) {
+    if (size === activeContext || ![1024, 2048, 4096, 8192].includes(size)) return;
+    engine._meowreal_llama_unload();
+    loaded = false;
+    try {
+        if (openContext(size) !== 0) {
+            loaded = openContext(activeContext) === 0;
+            throw new Error('Try a smaller context window.', {cause:'allocation'});
+        }
+        activeContext = size;
+        loaded = true;
+    } finally {
+        if (!loaded) engine.FS.unmount(modelPath);
+    }
+}
+
 async function load(file, remember) {
     await check(file);
     engine ??= await createEngine({
@@ -137,7 +159,9 @@ async function load(file, remember) {
     if (!engine.FS.analyzePath(modelPath).exists) engine.FS.mkdir(modelPath);
     engine.FS.mount(engine.FS.filesystems.WORKERFS, { files: [new File([file], slot)] }, modelPath);
     try {
-        const status = engine.ccall('meowreal_llama_load', 'number', ['string', 'number'], [`${modelPath}/${slot}`, 1024]);
+        activeContext = 1024;
+        continuation = undefined;
+        const status = openContext(activeContext);
         if (status !== 0) throw new Error(`llama.cpp could not load this model (code ${status}).`);
         loaded = true;
     } finally {
@@ -159,7 +183,8 @@ async function load(file, remember) {
     }
 }
 
-function beginReply({context, task, question, previous, intent}) {
+function beginReply({context, task, question, previous, intent, contextSize, charactersPerToken}) {
+    resizeContext(contextSize);
     const instruction = task === 'chat' ? 'Answer the software question directly in the user’s language. Feedback about your replies is for you. Ask what to improve. Do not assess the person or give personal advice.' :
         task === 'summary' ? 'Summarize the note for review in one sentence.' :
         task === 'check' ? 'Identify one piece of missing information in this proposal.' :
@@ -186,9 +211,13 @@ function beginReply({context, task, question, previous, intent}) {
     const prompt = turn('system', 'You are Taco Gent, a friendly LocalGPT helper. Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
         'Never claim to run actions or grant permission.' + (question ? '' : ' ' + instruction)) +
         history + turn('user', user) + '<|im_start|>assistant\n';
-    if (engine.ccall('meowreal_llama_prompt', 'number', ['string'], [prompt]) !== 0)
-        throw new Error('The model could not read this help context.');
-    return {decoder:new TextDecoder(), response:'', parts:0};
+    const result = engine.ccall('meowreal_llama_prompt', 'number', ['string'], [prompt]);
+    if (result === -2) throw new Error('This prompt does not fit the active context window.', {cause:'context'});
+    if (result !== 0) throw new Error('The model could not read this help context.');
+    const ratio = charactersPerToken > 0.5 && charactersPerToken < 16 ? charactersPerToken : 3.2;
+    return {decoder:new TextDecoder(), response:'', usage:{
+        estimatedPrompt:Math.ceil(prompt.length / ratio), generated:0, context:activeContext
+    }};
 }
 
 function generate(data) {
@@ -200,18 +229,25 @@ function generate(data) {
     if (!state) throw new Error('This reply has ended. Ask a new question.');
     const pointer = engine._malloc(2048);
     if (!pointer) throw new Error('The browser could not allocate memory for a response.');
-    const {decoder} = state;
+    const {decoder, usage} = state;
     let response = state.response;
+    const finish = (reason, limited = false) => ({
+        response:(response + (limited ? '' : decoder.decode())).trim(), limited, usage:{...usage, reason}
+    });
     try {
-        for (let count = 0; count < (Number.isInteger(data.tokens) && data.tokens >= 1 && data.tokens <= 256 ? data.tokens : 96); count++) {
+        const maximum = 8192;
+        const tokens = Number.isInteger(data.tokens) && data.tokens >= 1 && data.tokens <= maximum ? data.tokens : 96;
+        for (let count = 0; count < tokens; count++) {
             const length = engine._meowreal_llama_step(pointer, 2048);
-            if (length === 0) return {response:(response + decoder.decode()).trim(), limited:false};
+            if (length === 0) return finish('stop');
+            // llama_decode can refuse another step when the window is full. Preserve valid text.
+            if (length === -3 && response.trim()) return finish('decode');
             if (length < 0 || length >= 2048) throw new Error('The model could not finish this response.');
+            usage.generated++;
             response += decoder.decode(engine.HEAPU8.subarray(pointer, pointer + length), { stream: true });
         }
-        const parts = state.parts + 1;
-        if (data.allowContinuation && parts < 3 && response.trim()) continuation = {decoder, response, parts};
-        return {response:response.trim(), limited:!!continuation, capped:parts === 3};
+        if (data.allowContinuation && response.trim()) continuation = {decoder, response, usage};
+        return finish('length', !!continuation);
     } finally {
         engine._free(pointer);
     }
@@ -231,13 +267,13 @@ self.onmessage = async ({ data }) => {
     try {
         if (data.action === 'local') {
             const saved = await load(data.file, data.remember);
-            postMessage({ status: `Model ready · CPU WebAssembly.${saved.message ?? ''}`, loaded, modelName:data.file.name, savedKey: saved.key });
+            postMessage({ status: `Model ready · CPU WebAssembly.${saved.message ?? ''}`, loaded, modelName:data.file.name, savedKey:saved.key, profile:saved.key?.slice(0,64) ?? data.file.name + ':' + data.file.size });
         } else if (data.action === 'saved') {
             const { directory, key } = await importedCopy(data.key ?? savedKey);
             const file = await (await directory.getFileHandle(key)).getFile();
             if (key !== slot) await verify(file, file.size, key.slice(0, 64));
             await load(file, false);
-            postMessage({ status: 'Saved model ready · CPU WebAssembly.', loaded, modelName:key === slot ? 'Saved Taco model' : key.slice(66) });
+            postMessage({ status: 'Saved model ready · CPU WebAssembly.', loaded, profile:key.slice(0,64), modelName:key === slot ? 'Saved Taco model' : key.slice(66) });
         } else if (data.action === 'forget') {
             const { directory, key } = await importedCopy(data.key ?? savedKey);
             await directory.removeEntry(key);
@@ -251,7 +287,7 @@ self.onmessage = async ({ data }) => {
         } else if (data.action === 'load-catalog') {
             if (data.bytes > maxBytes) throw new Error('This GGUF exceeds Taco’s browser limit. Choose Save GGUF to disk for a compatible native app.');
             await load(await savedCatalogFile(data), false);
-            postMessage({ status: `${data.file} ready · CPU WebAssembly.`, loaded, modelName:data.file });
+            postMessage({ status: `${data.file} ready · CPU WebAssembly.`, loaded, modelName:data.file, profile:data.sha256 });
         } else if (data.action === 'export') {
             const exportFile = await savedCatalogFile(data);
             postMessage({ status: 'Verified GGUF ready for download.', loaded, exportFile });
@@ -259,12 +295,13 @@ self.onmessage = async ({ data }) => {
             await (await catalogStorage()).removeEntry(catalogFile(data.file));
             postMessage({ status: `Removed ${data.file} from this browser.`, loaded });
         } else if (data.action === 'ask') {
-            const {response, limited, capped} = generate(data);
+            const {response, limited, usage} = generate(data);
             const status = !response ? 'The model returned an empty answer.' :
-                capped ? 'Reply paused after three sections. Ask a follow-up for more detail.' :
-                limited ? 'Paused at the end of this section. Choose Continue reply for more.' :
-                'Model ready · CPU WebAssembly.';
-            postMessage({status, response, limited, loaded});
+                usage.reason === 'decode' ? 'Generation stopped. The context may be full. Try a larger window or a shorter question.' :
+                limited ? 'Section limit reached. Choose Continue reply for more.' :
+                usage.reason === 'length' ? 'Reply token limit reached.' :
+                'Model finished · CPU WebAssembly.';
+            postMessage({status, response, limited, loaded, usage});
         }
     } catch (error) {
         let status = error?.message || 'The browser helper could not complete this action.';
@@ -273,7 +310,7 @@ self.onmessage = async ({ data }) => {
         if (error?.name === 'NotFoundError') status = 'This model has no saved copy in this browser.';
         if (data.action === 'download' && error instanceof TypeError)
             status = 'Could not download from the model host. Open Upstream files and import the GGUF manually.';
-        postMessage({ status, loaded });
+        postMessage({ status, loaded, reason:error?.cause });
     } finally {
         busy = false;
     }

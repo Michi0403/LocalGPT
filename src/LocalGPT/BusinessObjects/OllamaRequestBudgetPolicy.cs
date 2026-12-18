@@ -10,6 +10,8 @@ public sealed class OllamaRequestBudgetPolicy
     /// <value>Characters per token; values outside 0.5-16 fall back to the built-in estimate.</value>
     public double CharactersPerToken { get; set; } = 3.2;
 
+    internal double EffectiveCharactersPerToken => CharactersPerToken is > 0.5 and < 16 ? CharactersPerToken : 3.2;
+
     /// <summary>Gets or sets the extra output tokens reserved for model thinking when LocalGPT requests explicit thinking.</summary>
     /// <value>Thinking reserve added on top of the caller's visible-answer budget.</value>
     public int ThinkingReserveTokens { get; set; } = 2048;

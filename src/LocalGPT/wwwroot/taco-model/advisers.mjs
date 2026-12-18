@@ -1,4 +1,5 @@
 import {chat,model,models,subscribe} from './provider.mjs';
+import { readProfile } from './reply-settings.mjs';
 import { readLibrary } from './library.mjs';
 import { bindLogReview } from './taco-logs.mjs';
 
@@ -69,7 +70,7 @@ export function attach(panel) {
         if (entry.action === 'gent') {
             const instruction = {summary:'Summarize this note.',check:'What information is missing?',install:'Suggest one installation step.'}[task] || 'Give one next step.';
             return chat({model, messages:[{role:'user',content:instruction + '\n' + context}]},'ollama',signal)
-                .then(reply=>reply.message.content);
+                .then(reply=>({text:reply.message.content, reason:reply.done_reason}));
         }
         return new Promise((resolve, reject) => {
             const worker = new Worker(new URL('./model-worker.mjs', import.meta.url), {type:'module'});
@@ -84,12 +85,14 @@ export function attach(panel) {
             worker.onmessage = ({data}) => {
                 if (!asked && data.loaded) {
                     asked = true;
-                    worker.postMessage({action:'ask', context, task});
+                    const {tokens, contextSize, charactersPerToken} =
+                        readProfile(document.querySelector('#peanut [data-agent-budget]'), data.profile);
+                    worker.postMessage({action:'ask', context, task, tokens, contextSize, charactersPerToken});
                     return;
                 }
                 worker.terminate();
                 signal.removeEventListener('abort', stop);
-                if (asked && data.response) resolve(data.response);
+                if (asked && data.response) resolve({text:data.response, reason:data.usage?.reason});
                 else reject(new Error('Adviser unavailable.'));
             };
             worker.postMessage(entry);
@@ -127,8 +130,14 @@ export function attach(panel) {
                     const label = document.createElement('label');
                     const check = document.createElement('input');
                     check.type = 'checkbox';
-                    label.append(check, document.createTextNode(' ' + entry.name + ' · ' + answer));
+                    label.append(check, document.createTextNode(' ' + entry.name + ' · ' + answer.text));
                     row.append(label);
+                    if (answer.reason !== 'stop') {
+                        const warning = document.createElement('small');
+                        warning.textContent = answer.reason === 'length' ?
+                            ' Reply limit reached. Review this partial answer.' : ' Generation stopped early. Check this answer.';
+                        row.append(warning);
+                    }
                 } catch {
                     if (signal.aborted) break;
                     row.textContent = entry.name + ' · unavailable. Check this GGUF in Taco.';

@@ -104,6 +104,21 @@ async function smoke(origin, fixture, assetsOnly) {
                 const reply = await run({ action: 'ask', context: 'Open Setup and choose Languages to edit a language catalog.' });
                 if (!reply.loaded || !reply.response?.trim() || reply.response === 'The model returned an empty answer.')
                     throw new Error('Empty or missing local model reply');
+                const start = {action:'ask', task:'chat', context:'Write a detailed example of a C# console program.', tokens:2,
+                    contextSize:2048, allowContinuation:true, charactersPerToken:3.2};
+                let section = await run(start);
+                for (let i = 1; i <= 4; i++) {
+                    if (!section.limited || section.usage?.generated !== i * 2 || section.usage?.context !== 2048 ||
+                        section.usage?.reason !== 'length' || !(section.usage?.estimatedPrompt > 0))
+                        throw new Error('Reply stopped early or lost its generation state at section ' + i);
+                    if (i < 4) section = await run({...start, intent:'continue', contextSize:1024});
+                }
+                const direct = await run({...start, tokens:8});
+                if (section.response !== direct.response) throw new Error('Continue changed the reply.');
+                const smaller = await run({...start, contextSize:1024, allowContinuation:false});
+                if (smaller.usage?.context !== 1024 || smaller.limited) throw new Error('Failed to restore smaller window.');
+                const stale = await run({...start, intent:'continue'});
+                if (stale.response || !stale.status.includes('has ended')) throw new Error('Unrelated request retained a reply.');
                 const saved = await run({ action: 'saved' });
                 if (!saved.loaded || !saved.status.startsWith('Saved model ready')) throw new Error(saved.status);
                 const removed = await run({ action: 'forget' });

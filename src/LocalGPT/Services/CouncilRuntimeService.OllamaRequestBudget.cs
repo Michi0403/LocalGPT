@@ -76,7 +76,7 @@ namespace LocalGPT.Services
                 var numPredict = thinkingRequested
                     ? (int)Math.Min(maximumOutput, (long)visibleOutput + Math.Max(0, policy.ThinkingReserveTokens))
                     : visibleOutput;
-                var charactersPerToken = policy.CharactersPerToken is > 0.5 and < 16 ? policy.CharactersPerToken : 3.2;
+                var charactersPerToken = policy.EffectiveCharactersPerToken;
                 var promptTokens = (int)Math.Min(int.MaxValue / 4, Math.Ceiling(Math.Max(0, promptCharacters) / charactersPerToken));
                 var required = (int)Math.Min(int.MaxValue / 2, (long)promptTokens + numPredict + Math.Max(0, policy.ContextSafetyMarginTokens));
                 // The provider's model_info context_length is capability metadata, not a
@@ -166,6 +166,13 @@ namespace LocalGPT.Services
         /// <summary>Reads the database-backed request budget policy, falling back to the documented defaults with a warning.</summary>
         /// <param name="logger">Logger of the calling chat client.</param>
         /// <returns>The current policy.</returns>
+        // Only numeric policy values cross into the tab. Browser prompts stay on the device.
+        internal (double CharactersPerToken, int MaximumOutputTokens) BrowserReplyPolicy(ILogger logger)
+        {
+            var policy = ReadOllamaRequestBudgetPolicy(logger) ?? new OllamaRequestBudgetPolicy();
+            return (policy.EffectiveCharactersPerToken, Math.Max(64, policy.MaximumOutputTokens));
+        }
+
         private OllamaRequestBudgetPolicy ReadOllamaRequestBudgetPolicy(ILogger logger)
         {
             try

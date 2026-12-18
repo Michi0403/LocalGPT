@@ -120,6 +120,12 @@ async function checkPicker(page, origin, extra) {
         await selected(second).locator('[data-taco-load-catalog]').click();
         await status.filter({hasText:second + ' ready'}).waitFor({ timeout: 90000 });
         await active.filter({hasText:second}).waitFor();
+        const budget = page.locator('#peanut [data-agent-budget]');
+        await budget.locator('summary').click();
+        await budget.locator('[data-agent-context="2048"]').click();
+        await budget.locator('[data-agent-tokens="64"]').click();
+        assert.equal(await budget.locator('[data-agent-context="2048"]').getAttribute('aria-pressed'), 'true');
+        assert.ok(await budget.locator('[data-agent-tokens="4096"]').isDisabled());
         // A spoken turn makes changing models refresh the bubble during teardown.
         await page.locator('#peanut [data-taco-prompt]').fill('Hello. Can you help me get started?');
         await page.locator('#peanut [data-agent-send]').click();
@@ -140,6 +146,10 @@ async function checkPicker(page, origin, extra) {
         await history.locator('[data-agent-save]').click();
         await agent.locator('[data-agent-status]').filter({hasText:'Snapshot saved'}).waitFor();
         assert.ok(await history.locator('[data-agent-copy]').isEnabled());
+        const usage = await page.evaluate(() => JSON.parse(sessionStorage.getItem('localgpt.tacologs.v1'))[0].turns[0].usage);
+        assert.equal(usage.context, 2048);
+        assert.ok(usage.generated > 0 && usage.generated <= 64 && usage.estimatedPrompt > 0);
+        assert.ok(['length', 'stop'].includes(usage.reason));
         // Keep the open conversation anchored to the viewport as the window changes size.
         const checkPopup = async (width, height) => {
             await page.setViewportSize({width, height});
@@ -171,6 +181,33 @@ async function checkPicker(page, origin, extra) {
         await checkPopup(668, 360);
         await checkPopup(390, 844);
         await checkPopup(1280, 720);
+        const preferences = await page.evaluate(async () => {
+            const {readProfile} = await import('/taco-model/reply-settings.mjs');
+            const id = 'fixture';
+            const key = 'localgpt.gent.budget.v1.' + id;
+            const policy = {dataset:{maxOutput:'128', charactersPerToken:'invalid'}};
+            try {
+                const defaults = readProfile(policy, id, 256);
+                sessionStorage.setItem(key, '{');
+                const malformed = readProfile(policy, id, 256);
+                sessionStorage.setItem(key, JSON.stringify({contextSize:-1, tokens:8192}));
+                const invalid = readProfile(policy, id, 256);
+                return [defaults.tokens, defaults.charactersPerToken, malformed.stored, invalid.contextSize, invalid.tokens];
+            } finally { sessionStorage.removeItem(key); }
+        });
+        assert.deepEqual(preferences,[128,3.2,false,1024,128]);
+        const checks = await page.evaluate(async () => {
+            const {chat,model} = await import('/taco-model/provider.mjs');
+            const messages = [{role:'user', content:'Write a complete example in C#.'}];
+            const ollama = await chat({model, messages, options:{num_predict:2, num_ctx:1024}}, 'ollama');
+            const openai = await chat({model, messages, max_tokens:2}, 'openai');
+            const invalid = await Promise.all([{num_ctx:10},{num_predict:0},{num_predict:4096,num_ctx:1024}]
+                .map(options => chat({model, messages, options}, 'ollama').then(() => false, err => err instanceof RangeError)));
+            return [ollama.eval_count, ollama.done_reason, openai.usage.completion_tokens,
+                openai.choices[0].finish_reason, ...invalid];
+        });
+        assert.deepEqual(checks,[2,'length',2,'length',true,true,true]);
+        assert.equal(await history.locator('li').count(),2, 'Adviser prompts must stay outside the personal transcript.');
         await openSettings();
     } else {
         await status.filter({ hasText: /size|length|incomplete|catalog|digest/i }).waitFor();
@@ -203,6 +240,15 @@ async function checkPicker(page, origin, extra) {
         assert.equal(await page.locator('#peanut [data-agent-short]').getAttribute('aria-pressed'),'true');
         await saved(taco, second).locator('[data-taco-choose]').click();
         await selected(second).locator('[data-taco-stored-badge]').waitFor();
+        const selectedBudget = async (windowSize, length) => {
+            const budget = page.locator('#peanut [data-agent-budget]');
+            assert.equal(await budget.locator('[data-agent-context="' + windowSize + '"]').getAttribute('aria-pressed'), 'true');
+            assert.equal(await budget.locator('[data-agent-tokens="' + length + '"]').getAttribute('aria-pressed'), 'true');
+        };
+        await selectedBudget(1024, 256);
+        await saved(taco, second).locator('[data-taco-switch]').click();
+        await active.filter({hasText:second}).waitFor({timeout:90000});
+        await selectedBudget(2048, 64);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.reload({ waitUntil: 'load' });

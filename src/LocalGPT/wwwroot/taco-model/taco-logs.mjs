@@ -1,6 +1,13 @@
 // Explicit, tab-local conversation snapshots. No server transport, tool calls or telemetry.
 const key = 'localgpt.tacologs.v1';
 const changed = 'localgpt-tacologs-changed';
+function metrics(usage) {
+    if (!usage) return {};
+    const {estimatedPrompt, generated, context, reason} = usage;
+    if (![estimatedPrompt, generated, context].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        !['stop','length','decode'].includes(reason)) return {};
+    return {usage:{estimatedPrompt, generated, context, reason}};
+}
 function read() {
     const rows = JSON.parse(sessionStorage.getItem(key) ?? '[]');
     if (!Array.isArray(rows) || !rows.every(row =>
@@ -10,7 +17,7 @@ function read() {
         throw Error('Unreadable TacoLogs.');
     // Never re-export arbitrary fields added by a different version or another script.
     return rows.map(({schema,id,model,saved,turns}) => ({schema,id,model,saved,
-        turns:turns.map(({question,answer,at}) => ({question,answer,at}))}));
+        turns:turns.map(({question,answer,at,usage}) => ({question,answer,at,...metrics(usage)}))}));
 }
 function write(rows) {
     if (rows.length) sessionStorage.setItem(key,JSON.stringify(rows));
@@ -66,8 +73,8 @@ export function transcript(box, signal) {
     },{signal});
     render();
     return {
-        update(question,answer,continued) {
-            const turn = {question, answer, at:new Date().toISOString()};
+        update(question,answer,continued,usage) {
+            const turn = {question, answer, at:new Date().toISOString(), ...metrics(usage)};
             if (continued && turns.length) turns[turns.length - 1] = turn;
             else turns.push(turn);
             render();

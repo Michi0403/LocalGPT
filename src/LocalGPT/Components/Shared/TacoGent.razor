@@ -1,5 +1,6 @@
 @namespace LocalGPT.Components.Shared
 @inject ILogger<TacoGent> Logger
+@inject CouncilRuntimeService CouncilRuntime
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
 
@@ -28,6 +29,29 @@
                     <DxButton Text="New chat" data-agent-clear="" RenderStyleMode="ButtonRenderStyleMode.Text" />
                     <DxButton Text="Unload" data-agent-stop="" RenderStyleMode="ButtonRenderStyleMode.Text" />
                 </div>
+                <details data-agent-budget data-characters-per-token="@CharactersPerToken" data-max-output="@MaximumOutput">
+                    <summary>Context and reply length</summary>
+                    <div role="group" aria-label="Context window">
+                        <strong>Context window</strong>
+                        <div class="peanut-model-actions">
+                            @foreach (var size in new[] { 1024, 2048, 4096, 8192 })
+                            {
+                                <DxButton Text="@size.ToString()" data-agent-context="@size" aria-pressed="false" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            }
+                        </div>
+                    </div>
+                    <div role="group" aria-label="Tokens per reply section">
+                        <strong>Tokens per reply section</strong>
+                        <div class="peanut-model-actions">
+                            @foreach (var size in new[] { 64, 128, 256, 512, 1024, 2048, 4096, 8192 }.Where(size => size <= MaximumOutput))
+                            {
+                                <DxButton Text="@size.ToString()" data-agent-tokens="@size" aria-pressed="false" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            }
+                        </div>
+                    </div>
+                    <small>Saved for this model in this tab. The window includes your question, optional last turn and answer. A larger window uses more memory and reloads the model on your next new question. Continue reply keeps the original window.</small>
+                    <small data-agent-sizing role="status"></small>
+                </details>
                 <details data-agent-history>
                     <summary>Transcript</summary>
                     <ol></ol>
@@ -43,3 +67,15 @@
     </DxFormLayout>
 </div>
 </div>
+
+@code {
+    private string CharactersPerToken { get; set; } = "3.2";
+    private int MaximumOutput { get; set; }
+
+    protected override void OnInitialized()
+    {
+        var limits = CouncilRuntime.BrowserReplyPolicy(Logger);
+        CharactersPerToken = limits.CharactersPerToken.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        MaximumOutput = limits.MaximumOutputTokens;
+    }
+}

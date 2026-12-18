@@ -28,19 +28,25 @@ export async function chat(request, dialect = 'openai', signal) {
         !Array.isArray(messages) || !messages.length || messages.length > 9 || messages.at(-1)?.role !== 'user' ||
         messages.some(m => !['user','assistant','system'].includes(m?.role) || typeof m.content !== 'string' || !m.content.trim()))
         throw TypeError('Expected a non-streaming text conversation ending with a question.');
-    const max = options?.num_predict ?? request.max_tokens ?? 96;
-    if (!Number.isInteger(max) || max < 1 || max > 256) throw RangeError('Choose between 1 and 256 reply tokens.');
+    const max = options?.num_predict ?? request.max_completion_tokens ?? request.max_tokens;
+    const size = options?.num_ctx;
+    if (size != null && ![1024, 2048, 4096, 8192].includes(size)) throw RangeError('Unsupported browser context size.');
+    if (max != null && (!Number.isInteger(max) || max < 1 || max > (size ?? 8192)))
+        throw RangeError('Choose a positive reply budget within the context window.');
     const context = messages.map(m => m.role + ': ' + m.content).join('\n');
     if (new TextEncoder().encode(context).length > 1800) throw RangeError('Shorten the question or start a new conversation.');
     signal?.throwIfAborted();
-    const text = await current(context, max, signal);
+    const result = await current(context, max, signal, size);
+    const text = typeof result === 'string' ? result : result.response;
+    const usage = result.usage;
+    const reason = usage?.reason === 'decode' ? 'error' : usage?.reason ?? 'stop';
     signal?.throwIfAborted();
     if (current !== active) throw Error('Model changed during generation.');
     const message = {role:'assistant',content:text};
     return dialect === 'ollama'
-        ? {model, created_at:new Date().toISOString(), message, done:true}
+        ? {model, created_at:new Date().toISOString(), message, done:true, done_reason:reason, eval_count:usage?.generated}
         : {id:'chatcmpl-' + crypto.randomUUID(), object:'chat.completion', model,
-            created:Math.floor(Date.now()/1000), choices:[{index:0,message}]};
+            created:Math.floor(Date.now()/1000), choices:[{index:0,message,finish_reason:reason}], usage:{completion_tokens:usage?.generated}};
 }
 
 export async function suggestArguments(name, schema, note) {

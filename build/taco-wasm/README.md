@@ -12,6 +12,28 @@ enables C++ exception handling so llama.cpp can reject invalid models.
 The guarded q8 rounding correction inherited from MeowReal applies to a build-tree
 copy of ggml's wasm kernels. It leaves the dependency checkout untouched.
 
+## Checking reply length in Taco Gent
+
+Load a browser-compatible model. Under **Context and reply length**, choose
+the context window and tokens per section. The tab remembers the selection
+for that model. **Short replies** overrides personal sections with 48 tokens.
+The new window applies on the next new question. Selecting **Continue reply**
+keeps the previous window and sampler, including partially decoded UTF-8.
+Only continue while the current answer is useful. A larger window costs memory
+and cannot make a model that has emitted its stop token keep talking.
+
+The Council sizing policy supplies the characters-per-token estimate and
+output ceiling. A prompt count prefixed with ≈ is an estimate. Generated
+tokens are counted in the browser. The bridge can report a failed decode
+without a precise cause, so the UI preserves partial text and gives guidance.
+Saved TacoLogs snapshots include these measurements. Model prompts and log
+snapshots stay in the tab unless the user selects material for sharing.
+
+The two-model smoke test checks switching profiles, the smaller policy ceiling,
+invalid storage, adviser isolation and completion reasons. The isolated test
+compares four sections of a greedy response
+with a single uninterrupted generation.
+
 ## macOS or Linux
 
 Use Emscripten 3.1.56, CMake 3.21 or newer, Ninja, Git and a fresh output directory.
