@@ -1,0 +1,158 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.BusinessObjects
+@inject NavigationManager Navigation
+@inject ILogger<TacoProjector> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="projector" id="taco-projector" data-companion="projects">
+    <DxButton Click="Toggle" Enabled="@RendererInfo.IsInteractive" data-projector-toggle=""
+              Text="@(open ? "Close architecture projector" : "Open architecture projector")"
+              aria-expanded="@(open ? "true" : "false")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+    @if (open)
+    {
+        <div class="projection">
+            <h3>Architecture · @Project.Project.Name</h3>
+            <p>These are saved project records. Dashed lines mark missing evidence. Approval here describes a record and grants no permission to run it.</p>
+            @if (revision is null)
+            {
+                <p role="status">No saved revisions or unassigned requirements to show.</p>
+            }
+            else
+            {
+                <div class="sheet-selectors">
+                    <label>Revision
+                        <DxComboBox TData="LocalGptSelectionOption<Guid>" TValue="Guid" Data="@revisions"
+                                    TextFieldName="Label" ValueFieldName="Value" Value="@revision.Record.Id"
+                                    ValueChanged="ChooseRevision" aria-label="Projector revision" />
+                    </label>
+                    @if (requirement is not null)
+                    {
+                        <label>Requirement
+                            <DxComboBox TData="LocalGptSelectionOption<Guid>" TValue="Guid" Data="@requirements"
+                                        TextFieldName="Label" ValueFieldName="Value" Value="@requirement.Record.Id"
+                                        ValueChanged="ChooseRequirement" aria-label="Projector requirement" />
+                        </label>
+                    }
+                </div>
+                <div class="projector-actions">
+                    <DxButton Click="@(() => paused = !paused)" Text="@(paused ? "Resume" : "Pause")"
+                              CssClass="motion-control" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Click="Replay" Text="Replay" CssClass="motion-control" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <DxButton Click="@(() => enlarged = !enlarged)" Text="@(enlarged ? "Fit drawing" : "Enlarge drawing")"
+                              RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    @if (Parent is { } parent)
+                    {
+                        <DxButton Click="@(() => ChooseRevision(parent.Record.Id))" Text="View parent revision" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    }
+                    @if (!revision.Current && Current is { } current)
+                    {
+                        <DxButton Click="@(() => ChooseRevision(current.Record.Id))" Text="View current revision" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    }
+                </div>
+                <div class="@(enlarged ? "viewport enlarged" : "viewport")" tabindex="0" role="region" aria-label="Architecture drawing">
+                    <TacoProjectionDrawing @key="playback" Revision="@revision" Requirement="@requirement" Paused="@paused" />
+                </div>
+                <div aria-live="polite">
+                    @if (revision.Record.Id != Guid.Empty)
+                    {
+                        <a data-enhance-nav="false" href="@($"{PageUrl}#revision-{revision.Record.Id:N}")">@revision.Record.Label</a>
+                        <span> · @Status(revision.Record) · @Count(revision)</span>
+                    }
+                    else { <span>No revision assigned · @Count(revision)</span> }
+                    @if (Parent is { } comparison)
+                    {
+                        <p>Parent · @comparison.Record.Label · @Count(comparison)</p>
+                    }
+                    else if (revision.ParentId.HasValue)
+                    {
+                        <p>Parent revision unavailable in this project.</p>
+                    }
+                    @if (requirement is null)
+                    {
+                        <p>No requirements recorded for this revision.</p>
+                    }
+                    else
+                    {
+                        <p>Requirement · <a data-enhance-nav="false" href="@($"{PageUrl}#requirement-{requirement.Record.Id:N}")">@requirement.Record.Label</a> · @Status(requirement.Record)</p>
+                        <div class="sheet-selectors">
+                            <div>
+                                <strong>Linked capabilities</strong>
+                                @if (requirement.Links.Length == 0) { <p>No capability link recorded.</p> }
+                                else
+                                {
+                                    <ul>
+                                        @foreach (var link in requirement.Links)
+                                        {
+                                            <li>@link.Label · @Status(link)</li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                            <div>
+                                <strong>Linked artifacts</strong>
+                                @if (requirement.Artifacts.Length == 0) { <p>No visible artifact linked in this revision.</p> }
+                                else
+                                {
+                                    <ul>
+                                        @foreach (var file in requirement.Artifacts)
+                                        {
+                                            <li><a data-enhance-nav="false" href="@($"{PageUrl}#artifact-{file.Id:N}")">@file.Label</a> · @Status(file)</li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LocalGptProjectDetails Project { get; set; } = null!;
+    private ArchitectureSheet? sheet;
+    private ArchitectureSheet.Revision? revision;
+    private ArchitectureSheet.Requirement? requirement;
+    private LocalGptSelectionOption<Guid>[] revisions = [], requirements = [];
+    private bool open, paused, enlarged;
+    // The application base is the site root. Keep fragment jumps on this exact document.
+    private string PageUrl => new Uri(Navigation.Uri).GetLeftPart(UriPartial.Query);
+    private int playback;
+    private ArchitectureSheet.Revision? Current => sheet?.Revisions.FirstOrDefault(r => r.Current);
+    private ArchitectureSheet.Revision? Parent => revision?.ParentId is Guid id && id != Guid.Empty && id != revision.Record.Id
+        ? sheet?.Revisions.FirstOrDefault(r => r.Record.Id == id) : null;
+
+    private string Status(ArchitectureSheet.Entry item) => item.Approved ? "Approved" : "Unapproved";
+    private string Count(ArchitectureSheet.Revision row) =>
+        $"{row.Requirements.Length} requirements, {row.Requirements.Sum(r => r.Links.Length)} links, {row.Requirements.Sum(r => r.Artifacts.Length)} visible artifacts";
+
+    private void Toggle()
+    {
+        open = !open;
+        if (!open) return;
+        sheet = new ArchitectureSheet(Project);
+        revisions = sheet.Revisions.Select(r => new LocalGptSelectionOption<Guid>(r.Record.Id, r.Record.Label)).ToArray();
+        ChooseRevision(revisions.FirstOrDefault()?.Value ?? Guid.Empty);
+    }
+
+    private void ChooseRevision(Guid id)
+    {
+        revision = sheet?.Revisions.FirstOrDefault(r => r.Record.Id == id);
+        requirements = revision?.Requirements.Select(r => new LocalGptSelectionOption<Guid>(r.Record.Id, r.Record.Label)).ToArray() ?? [];
+        ChooseRequirement(requirements.FirstOrDefault()?.Value ?? Guid.Empty);
+    }
+
+    private void ChooseRequirement(Guid id)
+    {
+        requirement = revision?.Requirements.FirstOrDefault(r => r.Record.Id == id);
+        Replay();
+    }
+
+    private void Replay()
+    {
+        playback++;
+        paused = false;
+    }
+}

@@ -6,9 +6,17 @@
 
 On the separate 9.0.3 branch, open Taco and choose **Armory**. You can also pull the noodle and release it. Wait for the last tap against the glass. Pick an item, then tap Taco to see its effect. For example, the movie camera leaves a strip of film. Pick **Pool noodle** to restore the original pose and glass crack. Escape closes the picker and returns focus to the Armory button. With reduced motion enabled, use the button to change the resting pose.
 
-The Blazor picker uses the existing companion and its help catalog. Equipping an item changes only the illustration in this page. Reopen Armory and choose **Explain the equipped task** for related guidance. This first version uses the project guide for the overhead pen. Live architecture diagrams, firmware traces and permission-aware tool handoffs remain separate work.
+The Blazor picker uses the existing companion and its help catalog. Equipping an item changes only the illustration in this page. Reopen Armory and choose **Explain the equipped task** for related guidance. This first version uses the project guide for the overhead pen. The architecture drawing below is now available. Firmware traces and permission-aware tool handoffs remain separate work.
 
 The Mac Edge check in [armory.cjs](../../build/taco-wasm/armory.cjs) covered a notification, tap, completed pull, cancellation, all seven alternative props, temporary marks, keyboard control, live resizing, reduced motion and return to the noodle. A separate emulated phone check exercised touch cancellation, dragging, selection and reset. Actual phone hardware remains untested.
+
+### Architecture projector · Mac check on 18 December
+
+In **Armory**, select **Overhead pen** and choose **Open Projects**. You can also start in **Projects**. Choose a saved project, open **Architecture projector** below **Save Project**, then select a revision and a requirement. The acetate and wall use the same SVG drawing. The numbers count recorded links and visible artifacts. The list below gives full names and approval status. Dashed branches indicate missing evidence. Unassigned requirements have their own view. **View parent revision** switches to the saved parent when available.
+
+The projector uses the project details already loaded in the editor. It excludes sensitive artifacts, artifact values, unrelated revisions and unlinked artifacts. It does not interpret source code or infer component dependencies. It sends nothing to a model or tool. Changing projects discards the previous view. Reduced motion shows the finished drawing immediately.
+
+In an isolated Mac profile, the [Edge check](../../build/taco-wasm/architecture-projector.cjs) used two synthetic projects from the existing `--companion` fixture. It followed the revision, requirement and artifact links without leaving the editor, switched to a parent with missing links, excluded a sensitive artifact and a mismatched revision, and opened an empty project. Pause, replay, zoom, reduced motion and a 390 px tab passed. The synchronized drawing was also inspected mid-stroke. Board wiring, narrated tracing and detailed dependency comparisons remain open.
 
 ## Pull the noodle to equip Taco
 

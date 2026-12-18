@@ -197,6 +197,8 @@
 }
 /* Keep the chooser in the bubble's scroll area on narrow and short tabs. */
 #peanut #taco-armory { margin: .4rem 0 .85rem; font-size: .88rem; }
+#peanut .armory-projects { display: none; }
+#peanut[data-equipped=Projector] .armory-projects { display: block; margin-block: .55rem 1rem; }
 #peanut #taco-armory p { margin: .2rem 0 .6rem; }
 #peanut .taco-props {
     display: grid;

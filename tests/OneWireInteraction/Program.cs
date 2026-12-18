@@ -97,6 +97,7 @@ if (companionFixture)
     await scope.ServiceProvider.GetRequiredService<IDatabaseInitializationService>().InitializeAsync();
     await CompanionFixture.CheckAsync(app.Services);
     await MeetingHistoryFixture.CheckAsync(scope.ServiceProvider, root);
+    await ArchitectureProjectionFixture.SeedAsync(scope.ServiceProvider, root);
     await CheckFinalLogAsync(app.Services);
     return 0;
 }

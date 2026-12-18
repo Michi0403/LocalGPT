@@ -1,0 +1,91 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.BusinessObjects
+@inject ILogger<TacoProjectionDrawing> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<svg class="@(Paused ? "paused" : "")" viewBox="0 0 680 430" aria-hidden="true" focusable="false">
+    <defs>
+        <linearGradient id="@(id + "-beam")" x2="0" y2="1">
+            <stop stop-color="#f8edbb" stop-opacity=".04" />
+            <stop offset="1" stop-color="#ffd88b" stop-opacity=".79" />
+        </linearGradient>
+        <pattern id="@(id + "-grid")" width="18" height="18" patternUnits="userSpaceOnUse">
+            <path d="M18 0 H0 V18" fill="none" stroke="#799589" stroke-width=".75" opacity=".29" />
+        </pattern>
+        <g id="@id" font-family="system-ui,sans-serif" text-anchor="middle" fill="#152e48">
+            <rect width="608" height="188" rx="8" fill="@($"url(#{id}-grid)")" />
+            <path class="@Line(Requirement != null && Revision.Record.Id != Guid.Empty)" d="M81 86 H266" pathLength="1" />
+            <path class="@Line(LinkCount > 0)" d="M266 86 C355 86 382 38 498 38" pathLength="1" />
+            <path class="@Line(FileCount > 0)" d="M266 86 C355 86 382 130 498 130" pathLength="1" />
+            <g stroke="#162b47" stroke-width="3">
+                <circle cx="81" cy="86" r="20" fill="#f3bd55" />
+                <circle cx="266" cy="86" r="20" fill="@(Requirement == null ? "#ece9df" : "#6eccc4")" />
+                <circle cx="498" cy="38" r="20" fill="@(LinkCount == 0 ? "#ece9df" : "#ef9694")" />
+                <circle cx="498" cy="130" r="20" fill="@(FileCount == 0 ? "#ece9df" : "#9ba8ef")" />
+            </g>
+            <g font-size="18" font-weight="700">
+                <text x="81" y="52">@(Revision.Record.Id == Guid.Empty ? "Unassigned" : "Revision")</text>
+                <text x="266" y="52">Requirement</text>
+                <text x="498" y="82">Capabilities</text>
+                <text x="498" y="174">Artifacts</text>
+                <text x="81" y="92">@(Revision.Current ? "★" : "·")</text>
+                <text x="266" y="92">@(Requirement == null ? "?" : "1")</text>
+                <text x="498" y="44">@LinkCount</text>
+                <text x="498" y="136">@FileCount</text>
+            </g>
+            <g font-size="14">
+                <text x="81" y="133">@Short(Revision.Record.Label)</text>
+                <text x="266" y="133">@Short(Requirement?.Record.Label)</text>
+            </g>
+        </g>
+    </defs>
+    <rect width="680" height="430" rx="20" fill="#18253b" />
+    <rect x="22" y="14" width="636" height="212" rx="9" fill="#f9f0d7" />
+    <path d="M13 14 H667 M13 226 H667" stroke="#91a9bc" stroke-width="9" stroke-linecap="round" />
+    <g class="wall">
+        <use href="@("#" + id)" x="36" y="25" />
+    </g>
+    <path class="beam" d="M344 270 L24 222 H656 Z" fill="@($"url(#{id}-beam)")" />
+    <path d="M0 365 H680 V410 Q680 430 660 430 H20 Q0 430 0 410Z" fill="#42384a" />
+    <path d="M0 365 H680" stroke="#956c62" stroke-width="5" />
+    <ellipse cx="355" cy="406" rx="189" ry="12" fill="#20192c" opacity=".7" />
+    <path d="M451 346 V263 H340" stroke="#869baa" stroke-linejoin="round" stroke-width="14" fill="none" />
+    <rect x="303" y="247" width="77" height="26" rx="7" fill="#bebaae" />
+    <circle cx="340" cy="260" r="12" fill="#ffdb85" stroke="#67463e" stroke-width="5" />
+    <path class="beam" d="M322 275 H359 L448 324 H232 Z" fill="@($"url(#{id}-beam)")" />
+    <image href="/images/taco-toss.webp" x="48" y="244" width="168" height="168" />
+    <rect x="206" y="332" width="270" height="72" rx="12" fill="#ab9a85" />
+    <path d="M206 339 L230 308 H449 L476 339 V362 H206Z" fill="#c6bcad" />
+    <rect x="222" y="372" width="27" height="19" rx="4" fill="#f29e51" stroke="#4d4749" stroke-width="3" />
+    <path d="M389 378 H458 M389 388 H458" stroke="#504952" stroke-width="5" stroke-dasharray="6 4" />
+    <g class="acetate">
+        <rect x="230" y="298" width="220" height="68" rx="4" fill="#fff6cd" stroke="#abdbd7" stroke-width="3" />
+        <use href="@("#" + id)" transform="translate(234 299) scale(.348)" />
+        @if (Requirement != null && Revision.Record.Id != Guid.Empty)
+        {
+            <g class="marker">
+                <ellipse cx="-18" cy="3" rx="32" ry="7" opacity=".2" />
+                <path d="M0 0 L-11 0 L-54 -23 L-48 -34 L-9 -10Z" fill="#edac46" stroke="#26364a" stroke-width="3" />
+                <path d="M0 0 L-10 0 L-7 -8Z" fill="#26364a" />
+                <ellipse cx="-35" cy="-19" rx="12" ry="9" fill="#e1a95e" stroke="#5d3925" stroke-width="3" />
+            </g>
+        }
+    </g>
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public ArchitectureSheet.Revision Revision { get; set; } = null!;
+    [Parameter] public ArchitectureSheet.Requirement? Requirement { get; set; }
+    [Parameter] public bool Paused { get; set; }
+    private readonly string id = "trace-" + Guid.NewGuid().ToString("N");
+    private int LinkCount => Requirement?.Links.Length ?? 0;
+    private int FileCount => Requirement?.Artifacts.Length ?? 0;
+    private string Line(bool linked) => linked ? "recorded" : "missing";
+    private string Short(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return "—";
+        var text = new System.Globalization.StringInfo(name);
+        return text.LengthInTextElements > 14 ? text.SubstringByTextElements(0, 13) + "…" : name;
+    }
+}

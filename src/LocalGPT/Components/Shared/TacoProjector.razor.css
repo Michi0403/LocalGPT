@@ -1,0 +1,25 @@
+.projector { margin-block: 1rem; min-width: 0; }
+.projection {
+    margin-top: .75rem;
+    padding: clamp(.55rem, 1.6vw, 1.15rem);
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    border-radius: 1rem;
+    overflow-wrap: anywhere;
+}
+.projection h3 { margin-top: 0; }
+.sheet-selectors {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: .75rem;
+}
+.sheet-selectors > * { min-width: 0; }
+.sheet-selectors ul { padding-inline-start: 1.25rem; }
+.projector-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .8rem; }
+.projector ::deep .dxbl-btn { white-space: normal; max-width: 100%; border-radius: var(--localgpt-action-radius, .8rem); }
+.viewport { overflow: auto; margin: .6rem auto 1rem; max-width: 52rem; border-radius: .85rem; }
+.enlarged ::deep svg { width: max(150%, 42rem); }
+.projection a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
+@media (prefers-reduced-motion: reduce) {
+    .projector-actions ::deep .motion-control { display: none; }
+}

@@ -1,0 +1,24 @@
+svg { width: 100%; display: block; }
+.recorded, .missing { fill: none; stroke-width: 5; stroke-linecap: round; }
+.recorded { stroke: #177277; }
+.missing { stroke: #945040; stroke-dasharray: .023 .052; stroke-width: 3; }
+.marker { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+    .beam { animation: warm .65s ease-out both; }
+    .wall { animation: focus-sheet .85s ease-out both; }
+    .acetate { transform-origin: 340px 332px; animation: straighten .85s ease-out both; }
+    .marker { animation: write 1.2s linear .85s both; }
+    .recorded { stroke-dasharray: 1; animation: trace 1.2s linear .85s both; }
+    .recorded:nth-of-type(2) { animation-delay: 2.05s; }
+    .recorded:nth-of-type(3) { animation-delay: 3.25s; }
+    .paused * { animation-play-state: paused; }
+}
+@keyframes warm { from { opacity: .08; } to { opacity: 1; } }
+@keyframes focus-sheet { from { opacity: .25; filter: blur(3px); } to { opacity: 1; filter: none; } }
+@keyframes straighten { from { transform: rotate(-6deg); } to { transform: rotate(0); } }
+@keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes write {
+    0% { transform: translate(262.19px, 328.93px); opacity: 0; }
+    5%, 95% { opacity: 1; }
+    100% { transform: translate(326.57px, 328.93px); opacity: 0; }
+}

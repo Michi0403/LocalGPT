@@ -65,6 +65,7 @@
                 {
                     <DxButton
                             CssClass="@(SelectedProject?.Project.Id == project.Id ? "project-select selected" : "project-select")"
+                            Enabled="@(RendererInfo.IsInteractive && !isBusy)"
                             Click="@(() => SelectProjectAsync(project.Id))">
                         <strong>@project.DisplayName</strong>
                         <span>@project.ProjectType · @project.Status · @project.TopicCount topic(s) · @project.VersionCount version(s)</span>
@@ -144,6 +145,7 @@
 
             @if (SelectedProject is not null)
             {
+                <TacoProjector Project="@SelectedProject" @key="SelectedProject" />
                 @if (SelectedProject.Project.IsGameProject)
                 {
                     <hr />
@@ -425,7 +427,7 @@
                     <ul class="record-list">
                         @foreach (var revision in SelectedProject.Revisions)
                         {
-                            <li>
+                            <li id="@($"revision-{revision.Id:N}")" tabindex="-1">
                                 <strong>@revision.BranchName/@revision.RevisionName</strong>
                                 @if (revision.IsCurrent)
                                 {
@@ -480,7 +482,7 @@
                     <ul class="record-list">
                         @foreach (var requirement in SelectedProject.Requirements)
                         {
-                            <li>
+                            <li id="@($"requirement-{requirement.Id:N}")" tabindex="-1">
                                 <strong>@requirement.Name</strong>
                                 <span>@requirement.Status · @requirement.Priority · rating @requirement.CouncilRating</span>
                                 <p>@requirement.Description</p>
@@ -568,7 +570,7 @@
                     <ul class="record-list">
                         @foreach (var artifact in SelectedProject.Artifacts)
                         {
-                            <li>
+                            <li id="@($"artifact-{artifact.Id:N}")" tabindex="-1">
                                 <strong>@artifact.ArtifactKind:@artifact.Name</strong>
                                 <span>@artifact.DataType · @(artifact.IsSensitive ? "sensitive" : "non-sensitive") · @artifact.CouncilReviewStatus</span>
                                 <p>@artifact.Description</p>

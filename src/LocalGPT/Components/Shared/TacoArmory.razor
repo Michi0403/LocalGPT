@@ -20,6 +20,10 @@
     <DxButton RenderStyleMode="ButtonRenderStyleMode.Outline" data-prop-help="" Text="@Label("Help", "Explain the equipped task")" />
     <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" data-prop-close="" Text="@Label("Done", "Done")" />
 </div>
+<div class="armory-projects">
+    <p>@Label("Projection", "Choose a saved project and open its architecture projector to trace a requirement.")</p>
+    <a href="/projects" target="_blank" rel="noopener noreferrer">@Label("OpenProjects", "Open Projects") ↗</a>
+</div>
 
 @code {
     private enum Prop { Noodle, Pencil, Brush, Palette, Camera, Projector, Ruler, Magnifier }
