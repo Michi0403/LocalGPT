@@ -15,7 +15,7 @@
     <Content Remove="Training/**" />
     <EmbeddedResource Include="Training/catalog.json" LogicalName="training/catalog.json" />
     <EmbeddedResource Include="Training/library-visibility/1.0.0/examples.jsonl;Training/library-paging/1.0.0/examples.jsonl;Training/taco-help/1.0.0/examples.jsonl" LogicalName="%(Identity)" />
-    <PackageReference Include="DevExpress.Blazor" Version="26.1.6" />
+    <PackageReference Include="DevExpress.Blazor" Version="26.2.3" />
     <Content Include="../../.github/pages/localgpt-kawaii-docs.zip" Link="docfx.zip" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../docs/templates/localgpt/public/main.js" Link="wwwroot/docfx-sky.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LocalGPT/wwwroot/apple-touch-icon.png" Link="wwwroot/icon.png" CopyToPublishDirectory="PreserveNewest" />

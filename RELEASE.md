@@ -1,14 +1,18 @@
-# LocalGPT 9.0.4 · Clumsy Capybara
+# LocalGPT 9.0.5 · Dazed Duckling
+
+## .NET 10.0.16 and DevExpress 26.2.3
+
+LocalGPT and its public website use DevExpress Blazor 26.2.3. The app, WebView wrapper and Windows setup use the updated .NET dependencies. The release uses .NET SDK 10.0.405. Version 9.0.4 was skipped.
 
 ## macOS installer correction
 
-We withdrew 9.0.3 because the Mac installer could leave the application readable only by the system administrator. Installation could finish successfully even though the app would not open from Applications. Codex used a restrictive file creation mask during packaging and missed this in verification. This replacement uses the normal release environment and the same release scripts.
+The Mac downloads from 9.0.3 should be avoided because the Mac installer could leave the application readable only by the system administrator. Installation could finish successfully even though the app would not open from Applications. Codex used a restrictive file creation mask during packaging and missed this in verification. This replacement uses the normal release environment and the same release scripts.
 
-If you installed 9.0.3, quit LocalGPT and use the 9.0.4 installer for your Mac. Open LocalGPT from Applications. Keep your existing application data.
+If you installed 9.0.3, quit LocalGPT and use the 9.0.5 installer for your Mac. Open LocalGPT from Applications. Keep your existing application data.
 
 *The Undersuperiority Series*
 
-## Browser helpers in 9.0.4
+## Browser helpers in 9.0.5
 
 Choose a context window and reply length per model. Continue a cut-off reply, then inspect the token counts and the reason it stopped. In **Install → Training studio → Small councils**, assign saved GGUFs to tasks and review suggestions in Chat. Native model coverage estimates show where a specialist passed. They do not predict whether a router will choose the right specialist.
 
@@ -79,6 +83,6 @@ NUTS keeps the original scores and checks for prior dispatches before repeating 
 
 Data Management opens JSON fields in a multiline editor. Saving an untouched record reports that nothing changed. Reopen an edited record to check the complete value. Protected fields require another review whenever you change them.
 
-[Calendar verification](maintenance/validation/VALIDATION-20261217-MAC-CALENDAR.md) · [Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v9.0.4.md) · [Guided checks](maintenance/validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser model checks](maintenance/validation/VALIDATION-20261217-MAC-MEOWREAL.md)
+[Calendar verification](maintenance/validation/VALIDATION-20261217-MAC-CALENDAR.md) · [Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v9.0.5.md) · [Guided checks](maintenance/validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser model checks](maintenance/validation/VALIDATION-20261217-MAC-MEOWREAL.md)
 
 Michi0403 pioneered LocalGPT and its integration with PublisherStudio. This release text was written and contributed by Codex.

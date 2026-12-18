@@ -13,7 +13,7 @@ An open-source, local-first .NET 10 and Blazor platform for AI councils, model o
 
 **[Official LocalGPT website](https://localgptbymichi0403.legendarymichi.eu/)** · [LocalGPT feature gallery](https://localgptbymichi0403.legendarymichi.eu/features) · [Shared website source](src/LocalGPT.Public/)
 
-[Latest download](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.4 · Clumsy Capybara](RELEASE.md) · [Architecture](docs/architecture/system-overview.md) · [Project stance](docs/reference/design-evolution.md) · [Security](SECURITY.md) · [Release process](docs/engineering/release-and-docs.md) · [Release history](maintenance/changelogs/)
+[Latest download](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.5 · Dazed Duckling](RELEASE.md) · [Architecture](docs/architecture/system-overview.md) · [Project stance](docs/reference/design-evolution.md) · [Security](SECURITY.md) · [Release process](docs/engineering/release-and-docs.md) · [Release history](maintenance/changelogs/)
 
 </div>
 
@@ -126,7 +126,7 @@ See [`src/LocalGPTInstallerConsole/README.md`](src/LocalGPTInstallerConsole/READ
 
 ### Build from source
 
-Local development targets the pinned .NET SDK and DevExpress 26.1.x. DevExpress 25.1+ packages are restored from NuGet.org; the personal **DevExpress .NET license key is separate from package restore credentials** and must remain outside the repository.
+Local development targets the pinned .NET SDK and DevExpress 26.2.3. DevExpress 25.1+ packages are restored from NuGet.org; the personal **DevExpress .NET license key is separate from package restore credentials** and must remain outside the repository.
 
 The PowerShell build entry points are intended to run from Windows PowerShell 5.1 or PowerShell 7 (`pwsh`) on Windows, macOS, and Linux. The optional WinUI/WebView2 wrapper remains a Windows application, but its project enables Windows cross-targeting so a non-Windows developer machine can restore/build the Windows target without pretending that the wrapper is runnable on macOS/Linux.
 

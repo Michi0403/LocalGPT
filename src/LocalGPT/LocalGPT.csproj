@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <Version>9.0.4</Version>
+    <Version>9.0.5</Version>
     <Product>LocalGPT</Product>
-    <ReleaseCodename>Clumsy Capybara</ReleaseCodename>
+    <ReleaseCodename>Dazed Duckling</ReleaseCodename>
     <AssemblyTitle>$(Product) $(Version) · $(ReleaseCodename)</AssemblyTitle>
     <ApplicationIcon>wwwroot\favicon.ico</ApplicationIcon>
 	  <TargetFramework>net10.0</TargetFramework>
@@ -17,7 +17,7 @@
 	  <GeneratePackageOnBuild>False</GeneratePackageOnBuild>
 	  <IsPackable>false</IsPackable>
 	  <CopySatelliteAssemblies>true</CopySatelliteAssemblies>
-	  <DevExpressVersion>26.1.6</DevExpressVersion>
+	  <DevExpressVersion>26.2.3</DevExpressVersion>
 	  <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
 	  <PublishTrimmed>false</PublishTrimmed>
 	  <PublishSingleFile>false</PublishSingleFile>
@@ -153,13 +153,13 @@
     <PackageReference Include="DevExpress.Blazor.PdfViewer" Version="$(DevExpressVersion)" />
     <PackageReference Include="Markdig" Version="1.4.0" />
     <PackageReference Include="MessagePack" Version="3.1.12" />
-	  <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
-	  <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.15" />
-	  <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+	  <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
+	  <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.16" />
+	  <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
 	    <PrivateAssets>all</PrivateAssets>
 	    <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 	  </PackageReference>
-	  <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+	  <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
 	  <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.0" />
 	  <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
 	  <PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
@@ -172,18 +172,18 @@
 	  <PackageReference Include="SSH.NET" Version="2026.0.1" />
 	  <PackageReference Include="System.ClientModel" Version="1.16.0" />
 	  <!--<PackageReference Include="SourceGear.sqlite3" Version="3.50.4.5" />-->
-	  <PackageReference Include="System.CodeDom" Version="10.0.15" />
+	  <PackageReference Include="System.CodeDom" Version="10.0.16" />
 	  <PackageReference Include="Azure.AI.OpenAI" Version="2.5.0-beta.1" />
 	  <PackageReference Include="DevExpress.AIIntegration.Blazor.Chat" Version="$(DevExpressVersion)" />
 	  <PackageReference Include="DevExpress.AIIntegration.Blazor.Common" Version="$(DevExpressVersion)" />
 	  <PackageReference Include="DevExpress.AIIntegration.OpenAI" Version="$(DevExpressVersion)" />
-	  <PackageReference Include="System.Composition" Version="10.0.15" />
-	  <PackageReference Include="System.Composition.Convention" Version="10.0.15" />
-	  <PackageReference Include="System.Composition.TypedParts" Version="10.0.15" />
-	  <PackageReference Include="System.Memory.Data" Version="10.0.15" />
-	  <PackageReference Include="System.Numerics.Tensors" Version="10.0.15" />
+	  <PackageReference Include="System.Composition" Version="10.0.16" />
+	  <PackageReference Include="System.Composition.Convention" Version="10.0.16" />
+	  <PackageReference Include="System.Composition.TypedParts" Version="10.0.16" />
+	  <PackageReference Include="System.Memory.Data" Version="10.0.16" />
+	  <PackageReference Include="System.Numerics.Tensors" Version="10.0.16" />
 	  <PackageReference Include="System.Reactive" Version="7.0.0" />
-	  <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+	  <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
 	  <PackageReference Include="System.ServiceModel.Http" Version="10.0.652802" />
 	  <PackageReference Include="System.ServiceModel.NetTcp" Version="10.0.652802" />
 	  <PackageReference Include="System.ServiceModel.Primitives" Version="10.0.652802" />
