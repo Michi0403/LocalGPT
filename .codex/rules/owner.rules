@@ -1,0 +1,54 @@
+# Additional restrictions only. No command gains permission here.
+# Verify with codex execpolicy check --rules .codex/rules/owner.rules -- git worktree add sample
+prefix_rule(
+    pattern = [["git", "git.exe"], "worktree", "add"],
+    decision = "forbidden",
+    justification = "Use the owner's existing checkout. Report a blocked checkout.",
+    match = ["git worktree add sample", "git.exe worktree add --detach sample HEAD"],
+    not_match = ["git worktree list"],
+)
+prefix_rule(
+    pattern = [["git", "git.exe"], "clone"],
+    decision = "forbidden",
+    justification = "Do not duplicate the checkout.",
+    match = ["git clone . sample"],
+)
+prefix_rule(
+    pattern = [["gh", "gh.exe"], "repo", "clone"],
+    decision = "forbidden",
+    justification = "Do not duplicate the checkout.",
+    match = ["gh repo clone example/project"],
+)
+prefix_rule(
+    pattern = [["git", "git.exe"], ["checkout", "switch"], ["-b", "-B", "-c", "-C", "--create", "--force-create", "--orphan", "--detach", "-f", "--force", "--discard-changes"]],
+    decision = "forbidden",
+    justification = "Only switch in place to an existing shared branch after committing work and verifying clean status.",
+    match = ["git checkout -b sample", "git switch -c sample", "git.exe switch --detach HEAD"],
+    not_match = ["git switch main"],
+)
+prefix_rule(
+    pattern = [["git", "git.exe"], "stash", ["push", "save", "create", "store", "drop", "clear"]],
+    decision = "forbidden",
+    justification = "Keep work visible and preserve existing stashes.",
+    match = ["git stash push -u"],
+    not_match = ["git stash list"],
+)
+prefix_rule(
+    pattern = [["git", "git.exe"], "reset", "--hard"],
+    decision = "forbidden",
+    justification = "Preserve the owner's changes.",
+    match = ["git reset --hard HEAD"],
+)
+prefix_rule(
+    pattern = [["git", "git.exe"], "clean"],
+    decision = "forbidden",
+    justification = "Only remove verified disposable outputs belonging to this task. Protect release files.",
+    match = ["git clean -fdx"],
+)
+prefix_rule(
+    pattern = [["git", "git.exe"], "push", ["-f", "--force", "--force-with-lease", "--mirror"]],
+    decision = "forbidden",
+    justification = "Stop and report divergent history.",
+    match = ["git push --force origin main"],
+    not_match = ["git push origin main"],
+)
