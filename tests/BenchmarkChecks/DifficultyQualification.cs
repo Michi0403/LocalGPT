@@ -213,5 +213,14 @@ internal sealed class DifficultyQualification
         var rows = plan.GetProperty("rows");
         Check(rows[0].GetProperty("firstPasses").GetInt32() == 4 && rows[1].GetProperty("firstPasses").GetInt32() == 3,
             "native duplicate or corrected response");
+
+        var changed = JsonSerializer.SerializeToNode(result, resultType)!;
+        var attempts = changed["Cases"]![0]!["Outcomes"]!;
+        attempts[0]!["ProviderAttempts"] = 2;
+        attempts[1]!["PlanningRetried"] = true;
+        var restored = JsonSerializer.Deserialize(changed, resultType)!;
+        var checkedPlan = await Plan("NativeDifficultyAsync", scenario, restored, routes, routes.Keys.ToArray(), root, false, CancellationToken.None);
+        Check(checkedPlan.GetProperty("rows")[0].GetProperty("firstPasses").GetInt32() == 2,
+            "a stale first-attempt flag cannot override recorded provider or planning retries");
     }
 }

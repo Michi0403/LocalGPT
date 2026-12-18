@@ -23,7 +23,7 @@ internal static class NativeDatabaseContext
         (IReadOnlyDictionary<Guid, string>)typeof(CouncilContextDelivery)
             .GetProperty("References", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(delivery)!;
 
-    private sealed record Review(CouncilExecutionIdentity Scope, CouncilContextDecision Decision, string ExerciseSha256);
+    private sealed record Review(CouncilExecutionIdentity Scope, CouncilContextDecision Decision, string ExerciseSha256, Guid Baseline, Guid Assisted);
 
     // Keep the withheld key and question out of the saved review and process arguments.
     private static string ExerciseDigest(Conditions conditions) =>
@@ -156,14 +156,21 @@ internal static class NativeDatabaseContext
         if (phase == "revoked") Excluded(current, "No valid Council consent");
         else Check(Matches(current, review.Decision), "reviewed grant did not survive restart");
 
-        // Only the first process may pass the reviewed synthetic excerpt to the native exercise.
+        var root = DatabasePath(id) + ".native";
         NutsScenarioAttachment? initial = null;
-        if (phase == "interrupt")
+        if (phase is "interrupt" or "assisted")
         {
             using var excerpt = JsonDocument.Parse(Prepared(current)[review.Decision.KnowledgeId].Split('\n', 2)[1]);
             initial = new("references/stock.txt", review.Decision.ContentSha256!, excerpt.RootElement.GetProperty("Content").GetString());
         }
-        await NativeAssessmentRecovery.VerifyReviewedCaseAsync(id, DatabasePath(id) + ".native", initial);
+        if (phase is "baseline" or "revoked")
+            await NativeAssessmentRecovery.VerifyReviewedCaseAsync(review.Baseline, root, null,
+                NativeAssessmentRecovery.Control.Baseline, phase == "baseline");
+        if (phase is "assisted" or "revoked")
+            await NativeAssessmentRecovery.VerifyReviewedCaseAsync(review.Assisted, root, initial,
+                NativeAssessmentRecovery.Control.Assisted, phase == "assisted");
+        if (phase is "interrupt" or "approved" or "revoked")
+            await NativeAssessmentRecovery.VerifyReviewedCaseAsync(id, root, initial, NativeAssessmentRecovery.Control.Interrupted, phase == "interrupt");
     }
 
     private static async Task CheckGuidanceScopeAsync(TestFactory factory)
@@ -295,11 +302,12 @@ internal static class NativeDatabaseContext
                 "reapproval of identical text cannot resume the previous comparison");
             Check(await PrepareArm(secondGrant with { ConsentSha256 = null }, true) == null,
                 "legacy decision cannot identify the reviewed grant");
-            var review = JsonSerializer.SerializeToUtf8Bytes(new Review(scope, secondGrant, ExerciseDigest(Stock)));
+            var review = JsonSerializer.SerializeToUtf8Bytes(new Review(scope, secondGrant, ExerciseDigest(Stock), Guid.NewGuid(), Guid.NewGuid()));
             var digest = Convert.ToHexString(SHA256.HashData(review));
             await File.WriteAllBytesAsync(path + ".review", review);
             var baseline = await PrepareArm(secondGrant, false) ?? throw new InvalidOperationException("Missing reviewed baseline.");
             await checkStockQuestion(baseline, false);
+            await NativeAssessmentRecovery.RunChildAsync("--reopen-learnbase-fixture", id.ToString("N"), digest, "baseline");
 
             // A separate native exercise stops after the simulated Council receives its input.
             await NativeAssessmentRecovery.RunChildAsync("--reopen-learnbase-fixture", id.ToString("N"), digest, "interrupt");
@@ -320,6 +328,7 @@ internal static class NativeDatabaseContext
             await projects.UnlinkKnowledgeAsync(topic.Id, unlinked.Id, userConfirmed: true);
             var assisted = await PrepareArm(resumed, true) ?? throw new InvalidOperationException("Missing reviewed passage.");
             await checkStockQuestion(assisted, true);
+            await NativeAssessmentRecovery.RunChildAsync("--reopen-learnbase-fixture", id.ToString("N"), digest, "assisted");
             Check(renewed.Receipt.OllamaResponses.Count == 0, "preparation stays separate from the actual send");
             var saved = JsonSerializer.Serialize(assisted.Receipt);
             var reopened = JsonSerializer.Deserialize<CouncilContextReceipt>(saved)!;
@@ -331,6 +340,7 @@ internal static class NativeDatabaseContext
                 new() { KnowledgeEntryId = allowed.Id, UserConfirmed = true, AllowCouncilContext = false }));
             await AssertSdkConsentBlockedAsync(renewed);
             await NativeAssessmentRecovery.RunChildAsync("--reopen-learnbase-fixture", id.ToString("N"), digest, "revoked");
+            Console.WriteLine("Passed separate native baseline and approved passage grading, model and attempt evidence after revocation.");
             Console.WriteLine("Passed interrupted native LearnBase dispatch with zero repeat calls before and after revocation.");
             Check(await PrepareArm(resumed, false) == null && await PrepareArm(resumed, true) == null,
                 "revocation blocks both arms even with the saved review");

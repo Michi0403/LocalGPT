@@ -40,9 +40,20 @@ internal static class NativeAssessmentRecovery
             Expression.Parameter(callbackType.GenericTypeArguments[0])).Compile();
     }
 
-    internal static async Task VerifyReviewedCaseAsync(Guid id, string root, NutsScenarioAttachment? initial)
+    internal enum Control { Interrupted, Baseline, Assisted }
+
+    private static void RecordTurn(MultiModelCouncilStep step, NutsRouteRevision route, int attempts)
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(MultiModelCouncilStep).GetProperty("ExecutionRoute", fields)!.SetValue(step, route);
+        typeof(MultiModelCouncilStep).GetProperty("ProviderAttempts", fields)!.SetValue(step, attempts);
+    }
+
+    internal static async Task VerifyReviewedCaseAsync(Guid id, string root, NutsScenarioAttachment? initial, Control control, bool create)
     {
         var stock = NativeDatabaseContext.Stock;
+        Check((initial != null) == (create && control != Control.Baseline), "unexpected stock attachment");
+        var sends = 0;
         var team = new OrganicCouncilTeamDefinition { Key = "stock-review", Roles = [new() { Role = stock.Role }] };
         var teams = Teams(team);
         var route = new MultiModelCouncilModelCandidate(stock.Route.RouteKey, "Ollama", "http://127.0.0.1:31001", true, true, true, null)
@@ -53,7 +64,7 @@ internal static class NativeAssessmentRecovery
         var folder = Path.Combine(root, id.ToString("N"));
         var councils = FixtureProxy.Create<IMultiModelCouncilService>((name, args) =>
         {
-            if (name != "RunAsync" || initial == null) throw new InvalidOperationException("Unexpected repeat Council delivery.");
+            if (name != "RunAsync" || !create || ++sends != 1) throw new InvalidOperationException("Unexpected repeat Council delivery.");
             var request = (MultiModelCouncilRequest)args![0]!;
             Check(request.ChatRunId == request.RunId && request.CouncilTeamKey == team.Key &&
                 request.ModelSelections is [var subject] && subject.SelectionKey == route.SelectionKey &&
@@ -61,30 +72,76 @@ internal static class NativeAssessmentRecovery
                 !request.IncludeMemory && !request.SaveToMemory && request.Prompt.StartsWith(NativeDatabaseContext.StockQuestion, StringComparison.Ordinal) &&
                 !request.Prompt.Contains("15") && File.Exists(Path.Combine(folder, $"{request.RunId:N}-dispatch.json")),
                 "reviewed native request must have a durable dispatch, frozen route and withheld key");
-            var start = request.Prompt.IndexOf("\n[", StringComparison.Ordinal) + 1;
-            var end = request.Prompt.IndexOf("\n\nThe " + stock.Role, start, StringComparison.Ordinal);
-            using var references = JsonDocument.Parse(request.Prompt[start..end]);
-            Check(references.RootElement.GetArrayLength() == 1 && references.RootElement[0].GetProperty("path").GetString() == initial.Path &&
-                references.RootElement[0].GetProperty("text").GetString() == initial.Text, "exact reviewed SQLite passage reached the simulated Council");
-            // Exit this disposable child before the service's finally block can persist an evaluation.
-            Environment.Exit(InterruptedAfterDelivery);
-            return null;
+            int? sum = null;
+            if (initial == null)
+            {
+                Check(request.Prompt.Trim() == NativeDatabaseContext.StockQuestion +
+                    $"\n\nThe {stock.Role} role must return a single JSON object for this exercise.", "baseline has no passage");
+            }
+            else
+            {
+                var start = request.Prompt.IndexOf("\n[", StringComparison.Ordinal) + 1;
+                var end = request.Prompt.IndexOf("\n\nThe " + stock.Role, start, StringComparison.Ordinal);
+                using var references = JsonDocument.Parse(request.Prompt[start..end]);
+                var delivered = references.RootElement[0].GetProperty("text").GetString();
+                Check(references.RootElement.GetArrayLength() == 1 && references.RootElement[0].GetProperty("path").GetString() == initial.Path &&
+                    delivered == initial.Text, "exact reviewed SQLite passage reached the simulated Council");
+                if (control == Control.Interrupted)
+                {
+                    // Exit this disposable child before the service's finally block can persist an evaluation.
+                    Environment.Exit(InterruptedAfterDelivery);
+                    throw new InvalidOperationException();
+                }
+                sum = delivered!.Split(' ').Sum(int.Parse);
+            }
+            // Derive the reply from delivered input only. The client owns the withheld scoring key.
+            var step = new MultiModelCouncilStep
+            {
+                Role = stock.Role, ModelName = route.SelectionKey, ProviderName = "Ollama", ProviderModelName = route.ModelName,
+                VisibleContent = JsonSerializer.Serialize(new { sum }), EffectiveMaxContextTokens = stock.ContextTokens,
+                EffectiveMaxOutputTokens = 512
+            };
+            RecordTurn(step, new(route.SelectionKey, route.RevisionDigest), stock.Attempts);
+            return Task.FromResult(new MultiModelCouncilResult
+            {
+                RunId = request.RunId, CouncilTeamKey = team.Key, ModelSelections = request.ModelSelections, Steps = [step]
+            });
         });
         var service = new NativeNutsAssessmentService(councils, teams,
             new NutsBenchmarkAssessment(teams, providers, NullLogger<NutsBenchmarkAssessment>.Instance), null!, providers, spooler, root);
         var callback = StartCallback();
-        if (initial != null)
+        if (create)
         {
             var scenario = new NutsBenchmarkScenario
             {
-                Name = "Codex testing interrupted stock review", ScenarioId = id, Revision = 1, HeldOut = true,
-                Attachments = [initial],
+                Name = "Codex testing stock review", ScenarioId = id, Revision = 1, HeldOut = true,
+                Attachments = initial == null ? [] : [initial],
                 Cases = [new() { Name = "stock", TeamKey = team.Key, Role = stock.Role, Prompt = NativeDatabaseContext.StockQuestion,
                     Expected = new(NativeDatabaseContext.StockKey) }]
             };
             await Invoke(Method("RunAsync"), service, id, scenario, new[] { route.ToReference() }, Array.Empty<ProviderModelReference>(),
                 null, 0, 1, stock.ContextTokens, 512, 30, callback, CancellationToken.None);
-            throw new InvalidOperationException("Expected interruption after the first native delivery.");
+            Check(control != Control.Interrupted && sends == 1, "one simulated dispatch per completed arm");
+        }
+
+        if (control != Control.Interrupted)
+        {
+            // On reopening after revocation, read saved results only. Never invoke ResumeAsync for a completed arm.
+            using var stream = (Stream)(await Invoke(Method("OpenSummaryExportAsync"), service, id, CancellationToken.None))!;
+            using var document = await JsonDocument.ParseAsync(stream);
+            var report = document.RootElement;
+            var outcome = report.GetProperty("Cases")[0].GetProperty("Outcomes")[0];
+            var expected = control == Control.Baseline ? "Incorrect" : "Correct";
+            var answer = control == Control.Baseline ? """{"sum":null}""" : """{"sum":15}""";
+            var expectedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(answer)));
+            Check(report.GetProperty("MeasuredSubjectCases").GetInt64() == 1 && outcome.GetProperty("Status").GetString() == expected &&
+                outcome.GetProperty("AnswerSha256").GetString() == expectedHash && outcome.GetProperty("FirstAttempt").GetBoolean() &&
+                outcome.GetProperty("Subject").GetString() == route.SelectionKey &&
+                outcome.GetProperty("MeasuredRevision").GetString() == stock.Route.ModelRevision &&
+                outcome.GetProperty("ProviderAttempts").GetInt32() == stock.Attempts &&
+                !outcome.GetProperty("PlanningRetried").GetBoolean() && !report.GetRawText().Contains("7 8") &&
+                !report.GetRawText().Contains(NativeDatabaseContext.StockQuestion), "frozen native stock evidence after independent grading");
+            return;
         }
 
         var marker = Directory.GetFiles(folder, "*-dispatch.json").Single();
@@ -154,14 +211,30 @@ internal static class NativeAssessmentRecovery
             var answer = JsonSerializer.Serialize(new { expected = "secret answer", units = purchase.RootElement.GetProperty("units").GetInt32() });
             received.Add(request.RunId);
             archive.Add(request.RunId, new() { RunId = request.RunId, Status = "Completed", ChatRunId = request.RunId });
-            if (received.Count == 1) cancel.Cancel();
-            return Task.FromResult(new MultiModelCouncilResult
+            var first = received.Count == 1;
+            var step = new MultiModelCouncilStep
             {
-                RunId = request.RunId, CouncilTeamKey = team.Key, ModelSelections = request.ModelSelections,
-                Steps = [new() { Role = "author", ModelName = subjects[0].SelectionKey, ProviderName = "Ollama",
-                    ProviderModelName = "fixture", VisibleContent = answer,
-                    EffectiveMaxContextTokens = 4096, EffectiveMaxOutputTokens = 512 }]
-            });
+                Role = "author", ModelName = subjects[0].SelectionKey, ProviderName = "Ollama",
+                ProviderModelName = "fixture", VisibleContent = first ? answer : "I cannot answer.",
+                EffectiveMaxContextTokens = 4096, EffectiveMaxOutputTokens = 512
+            };
+            RecordTurn(step, new(subjects[0].SelectionKey, subjects[0].RevisionDigest), first ? 1 : 2);
+            var result = new MultiModelCouncilResult
+            {
+                RunId = request.RunId, CouncilTeamKey = team.Key, ModelSelections = request.ModelSelections, Steps = [step]
+            };
+            if (first) cancel.Cancel();
+            else
+            {
+                var swapped = new MultiModelCouncilStep
+                {
+                    SortOrder = 2, Role = "author", ModelName = subjects[1].SelectionKey,
+                    ProviderName = "Ollama", ProviderModelName = "fixture", VisibleContent = answer
+                };
+                RecordTurn(swapped, new(subjects[1].SelectionKey, subjects[0].RevisionDigest), 1);
+                result.Steps.Add(swapped);
+            }
+            return Task.FromResult(result);
         });
         NativeNutsAssessmentService Service(ICouncilSpoolerService live) => new(councils, teams,
             new NutsBenchmarkAssessment(teams, providers, NullLogger<NutsBenchmarkAssessment>.Instance), null!, providers, live, root);
@@ -187,6 +260,15 @@ internal static class NativeAssessmentRecovery
             Check(saved.GetProperty("PlanSha256").GetString() == expectedPlan &&
                 saved.GetProperty("Cases")[2].GetProperty("Status").GetString() == "Dispatch recorded; evaluation pending",
                 "reopened process preserves the plan and uncertain case");
+            var outcomes = saved.GetProperty("Cases")[1].GetProperty("Outcomes");
+            Check(saved.GetProperty("Cases")[0].GetProperty("Status").GetString() == "Cancelled" &&
+                saved.GetProperty("MeasuredSubjectCases").GetInt64() == 2 && saved.GetProperty("UnmeasuredSubjectCases").GetInt64() == 4 &&
+                outcomes[0].GetProperty("Status").GetString() == "Refused" && !outcomes[0].GetProperty("FirstAttempt").GetBoolean() &&
+                outcomes[0].GetProperty("ProviderAttempts").GetInt32() == 2 &&
+                outcomes[1].GetProperty("Status").GetString() == "RevisionMismatch" &&
+                outcomes[1].GetProperty("AnswerSha256").ValueKind == JsonValueKind.Null &&
+                !saved.GetRawText().Contains("I cannot answer.") && !saved.GetRawText().Contains("secret answer"),
+                "preserve cancelled answer, refusal and attempt count without crediting a swapped revision or exporting replies");
             await Invoke(Method("ResumeAsync"), service, assessmentId, callback, CancellationToken.None);
             Check(received.Count == 0, "fresh process cannot repeat completed or uncertain cases");
             Console.WriteLine("Passed native plan recovery in a fresh process with zero repeated sends.");
@@ -278,7 +360,7 @@ internal static class NativeAssessmentRecovery
             Check(result[0].GetProperty("Outcomes")[0].GetProperty("Status").GetString() == "Correct" &&
                 !result[0].GetProperty("Outcomes")[0].GetProperty("ReviewCountMet").GetBoolean() &&
                 result[0].GetProperty("Outcomes")[1].GetProperty("Status").GetString() == "Unmeasured" &&
-                result[1].GetProperty("ProviderTurns").GetArrayLength() == 1 && result[2].GetProperty("Outcomes").GetArrayLength() == 0,
+                result[1].GetProperty("ProviderTurns").GetArrayLength() == 2 && result[2].GetProperty("Outcomes").GetArrayLength() == 0,
                 "only observed role answers receive measurement, missing reviewers remain visible");
             var transcript = (CouncilSpoolerSnapshot?)await Invoke(Method("LoadTranscriptAsync"), Service(emptySpooler), plan[0], CancellationToken.None);
             Check(transcript?.RunId == plan[0] && transcript.ChatRunId == plan[0], "restart rejoins the persisted native Chat transcript");

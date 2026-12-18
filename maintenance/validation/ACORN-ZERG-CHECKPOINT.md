@@ -2,6 +2,16 @@
 
 Scope and acceptance criteria are in the [complete operation specification](../ACORN-ZERG-SPECIFICATION.md). This records the workbook and Hyperlight development milestones separately from installed acceptance and releases.
 
+## December 18 · Independent checks on native LearnBase answers
+
+In the 9.0.3 Council benchmark panel, use **Open native assessment** with a saved assessment ID. Each observed primary turn can show its provider attempt count, planning retry and actual model revision. Older receipts can lack these fields. A changed route, a missing pinned revision or a different pinned revision leaves the answer uncredited. The summary keeps a SHA-256 digest of a graded reply and omits the reply text. A narrow set of standalone English and German refusals has its own status. Other malformed replies remain format failures. This never grants a retry.
+
+All returned primary answers are checked against the frozen key before independent reviewers are called. Cancellation still ends the run. The saved receipt keeps the observed answers’ grades separately from the review count. A stale first-attempt flag cannot promote a case with recorded provider or planning retries.
+
+On the M1 Max, two fresh processes independently reopened the same synthetic SQLite grant. The [native fixture](../../tests/NativeCouncilContext/NativeAssessmentRecovery.cs) observed one dispatch per arm. The baseline had no attachment and returned a null total. The assisted arm received exactly the reviewed quantities and computed 15. The same withheld key credited only the second answer. After revocation, another process read both summaries without resending either case. The separate interrupted exercise stayed unmeasured.
+
+A second control restored an answer received before cancellation, a two-attempt refusal and a correct answer from a substituted revision. The substituted answer received no credit. The default benchmark, neural checks, 17 scheduler checks, 70 context checks and nine simulated HTTP requests passed. These are software controls only. They give no evidence of improvement by a live model and change no public scores.
+
 ## December 17 · Project approval at dispatch
 
 The [SQLite control](../../tests/NativeCouncilContext/NativeDatabaseContext.cs) reproduced a stale send on Mac at `05ca239b`. The source changed after preparation and the user approved its replacement. The quotation and grant timestamp were identical. The old delivery reached the simulated provider once.

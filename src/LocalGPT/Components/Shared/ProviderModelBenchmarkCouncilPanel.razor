@@ -137,7 +137,32 @@
                     <li><a href="@($"/Chat?rejoinCouncilRunId={entry.RunId:D}")" target="_blank" rel="noopener">@entry.Case</a> · @entry.Status
                         @foreach (var outcome in entry.Outcomes)
                         {
-                            <div>@outcome.Subject · @outcome.Status · independent reviews @outcome.Reviews.Count(review => review.SupportsAnswer.HasValue) · required review count met: @outcome.ReviewCountMet</div>
+                            <div>
+                                <strong>@outcome.Subject · @(outcome.Status switch
+                                {
+                                    "RevisionUnverified" => "Missing model revision",
+                                    "RevisionMismatch" => "Model revision changed",
+                                    "RouteMismatch" => "Different model route",
+                                    "Refused" => "Explicit refusal",
+                                    "InvalidFormat" => "Invalid answer format",
+                                    _ => outcome.Status
+                                })</strong>
+                                <div>Provider attempts on this turn · @(outcome.ProviderAttempts?.ToString() ?? "Not recorded")
+                                    @if (outcome.PlanningRetried == true) { <span> · Planning retried</span> }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(outcome.MeasuredRevision))
+                                {
+                                    <div>Observed model revision · <code style="overflow-wrap:anywhere">@outcome.MeasuredRevision</code></div>
+                                }
+                                @if (outcome.AnswerSha256 is null)
+                                {
+                                    <small>No answer credited to this model. Check the original Council turn.</small>
+                                }
+                                else
+                                {
+                                    <small>Independent reviews · @outcome.Reviews.Count(review => review.SupportsAnswer.HasValue) · Required count met · @outcome.ReviewCountMet</small>
+                                }
+                            </div>
                         }
                     </li>
                 }

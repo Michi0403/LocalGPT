@@ -78,6 +78,8 @@ public sealed partial class NutsBenchmarkAssessment
                 var outcomes = receipt.Outcomes.Where(o => o.Subject == subject).ToList();
                 var passed = !turn.Failed && turn.StartedAtUtc != default && turn.CompletedAtUtc >= turn.StartedAtUtc &&
                     outcomes is [{ Status: "Correct", AnswerSha256: { Length: 64 }, FirstAttempt: true } outcome] &&
+                    // Older receipts carry only FirstAttempt. Contradictory turn evidence overrides that flag.
+                    outcome.ProviderAttempts is null or 1 && outcome.PlanningRetried != true &&
                     outcome.Step == turn.Order && Revision(outcome.MeasuredRevision) == digest;
                 runs.Items.Add(new(key, digest, new DateTimeOffset(DateTime.SpecifyKind(turn.StartedAtUtc, DateTimeKind.Utc)), passed));
             }

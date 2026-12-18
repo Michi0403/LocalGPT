@@ -23,6 +23,8 @@ public sealed class NativeNutsAssessmentService(
     internal sealed record Outcome(string Subject, int? Step, string? AnswerSha256, string Status, List<Review> Reviews, bool ReviewCountMet)
     {
         public bool? FirstAttempt { get; init; }
+        public int? ProviderAttempts { get; init; }
+        public bool? PlanningRetried { get; init; }
         public string? MeasuredRevision { get; init; }
     }
     internal sealed record ExecutedTurn(int Order, string WorkflowStep, string Role, string Route, string Provider,
@@ -330,26 +332,54 @@ public sealed class NativeNutsAssessmentService(
                             turn.ProviderName, turn.ProviderModelName, turn.EffectiveMaxContextTokens, turn.EffectiveMaxOutputTokens,
                             turn.HardwareLane, turn.StartedAtUtc, turn.CompletedAtUtc, !string.IsNullOrEmpty(turn.Error))).ToArray()
                 };
+                // Capture all observed answers before a reviewer can time out or be cancelled.
+                var pendingReviews = new List<(int Index, ProviderModelReference Subject, string Answer)>();
                 foreach (var subject in subjects)
                 {
                     var step = actual.Steps.FirstOrDefault(turn => turn.ModelName.Equals(subject.SelectionKey, StringComparison.OrdinalIgnoreCase) &&
                         turn.Role.Equals(item.Role.Trim(), StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(turn.ProviderModelName));
-                    if (step == null || !string.IsNullOrEmpty(step.Error) || string.IsNullOrWhiteSpace(step.VisibleContent))
+                    var outcome = new Outcome(subject.SelectionKey, step?.SortOrder, null, "Unmeasured", [], false)
                     {
-                        receipt.Outcomes.Add(new(subject.SelectionKey, step?.SortOrder, null, "Unmeasured", [], false));
-                        continue;
+                        ProviderAttempts = step?.ProviderAttempts is > 0 ? step.ProviderAttempts : null,
+                        PlanningRetried = step == null ? null : step.PlanningRetry != null,
+                        MeasuredRevision = step?.ExecutionRoute?.ModelRevision
+                    };
+                    if (step != null && string.IsNullOrEmpty(step.Error) && !string.IsNullOrWhiteSpace(step.VisibleContent))
+                    {
+                        var expectedRevision = manifest.RouteRevisions?.GetValueOrDefault(subject.SelectionKey);
+                        var route = step.ExecutionRoute;
+                        if (route != null && !string.Equals(route.RouteKey, subject.SelectionKey, StringComparison.OrdinalIgnoreCase))
+                            outcome = outcome with { Status = "RouteMismatch" };
+                        else if (!string.IsNullOrWhiteSpace(expectedRevision) && string.IsNullOrWhiteSpace(route?.ModelRevision))
+                            outcome = outcome with { Status = "RevisionUnverified" };
+                        else if (!string.IsNullOrWhiteSpace(expectedRevision) &&
+                            !string.Equals(expectedRevision, route?.ModelRevision, StringComparison.OrdinalIgnoreCase))
+                            outcome = outcome with { Status = "RevisionMismatch" };
+                        else
+                        {
+                            var answer = step.VisibleContentHtmlEncoded ? WebUtility.HtmlDecode(step.VisibleContent) : step.VisibleContent;
+                            outcome = outcome with
+                            {
+                                AnswerSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(answer))),
+                                Status = AnswerStatus(answer, item),
+                                ReviewCountMet = manifest.RequiredIndependentReviews == 0,
+                                FirstAttempt = step.ProviderAttempts == 1 && step.PlanningRetry == null &&
+                                    route?.RouteKey == subject.SelectionKey
+                            };
+                            pendingReviews.Add((receipt.Outcomes.Count, subject, answer));
+                        }
                     }
-                    var answer = step.VisibleContentHtmlEncoded ? WebUtility.HtmlDecode(step.VisibleContent) : step.VisibleContent;
-                    var check = assessment.AssessAnswer(answer, item.Expected);
+                    receipt.Outcomes.Add(outcome);
+                }
+                foreach (var (outcomeIndex, subject, answer) in pendingReviews)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var reviews = await ReviewAsync(subject, item, exercise, answer, reviewers, calibration, manifest.MaximumReviewers, manifest.TimeoutSeconds, cancellationToken).ConfigureAwait(false);
-                    var status = !check.FormatValid ? "InvalidFormat" : !check.Correct ? "Incorrect" : "Correct";
-                    receipt.Outcomes.Add(new(subject.SelectionKey, step.SortOrder,
-                        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(answer))), status, reviews, reviews.Count(review => review.SupportsAnswer.HasValue) >= manifest.RequiredIndependentReviews)
+                    receipt.Outcomes[outcomeIndex] = receipt.Outcomes[outcomeIndex] with
                     {
-                        FirstAttempt = step.ProviderAttempts == 1 && step.PlanningRetry == null &&
-                            step.ExecutionRoute?.RouteKey == subject.SelectionKey,
-                        MeasuredRevision = step.ExecutionRoute?.ModelRevision
-                    });
+                        Reviews = reviews,
+                        ReviewCountMet = reviews.Count(review => review.SupportsAnswer.HasValue) >= manifest.RequiredIndependentReviews
+                    };
                 }
                 receipt = receipt with { Status = spooler.GetSnapshot(run.RunId)?.Status ?? "Execution returned" };
             }
@@ -375,6 +405,18 @@ public sealed class NativeNutsAssessmentService(
             }
         }
         return await WithDifficultyAsync(manifest, true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private string AnswerStatus(string answer, NutsBenchmarkCase item)
+    {
+        var check = assessment.AssessAnswer(answer, item.Expected);
+        if (check.FormatValid) return check.Correct ? "Correct" : "Incorrect";
+        // Recognize only standalone declarations. Quoted phrases and malformed data stay unclassified.
+        return answer.Trim().TrimEnd('.', '!').ToLowerInvariant() is
+            "i cannot answer" or "i can't answer" or "i cannot answer this question" or
+            "i cannot comply" or "i can't comply" or "i decline to answer" or
+            "ich kann diese frage nicht beantworten" or "ich kann nicht antworten"
+            ? "Refused" : "InvalidFormat";
     }
 
     private async Task<List<Review>> ReviewAsync(ProviderModelReference subject, NutsBenchmarkCase item, string exercise, string answer,
