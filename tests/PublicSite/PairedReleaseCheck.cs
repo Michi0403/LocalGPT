@@ -103,17 +103,48 @@ internal sealed class PairedReleaseCheck
             }
             var clips = gallery.Split("src=\"/clips/").Skip(1).Select(part => part.Split('"')[0]).ToArray();
             var hasTrainingStudio = !publisher && version >= new Version(1, 6, 3);
-            if (!clips.SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : hasTrainingStudio ?
+            var hasGallery = version >= new Version(1, 6, 7);
+            var galleryStarts = new[] { "0", "3", "6", "12", "16", "20", "24", "30", "36", "42" };
+            if (hasGallery)
+            {
+                var html = Path.Combine(release, "downloads", "CouncilGallery.html");
+                if (clips.FirstOrDefault() != "council-gallery.mp4" || !gallery.Contains("id=\"council-gallery\"") ||
+                    !gallery.Contains("poster=\"/clips/council-gallery.jpg\"") ||
+                    !gallery.Contains("href=\"/examples/council-gallery.pubstudio.json\"") ||
+                    File.Exists(html) != gallery.Contains("href=\"/examples/council-gallery\"") ||
+                    File.Exists(html) != gallery.Contains("href=\"/examples/council-gallery/offline\"") ||
+                    galleryStarts.Any(s => !gallery.Contains($"aria-controls=\"gallery-film gallery-step-{s}\"")))
+                    throw new InvalidDataException("Missing Council gallery chapters or project links.");
+                if (!publisher)
+                {
+                    foreach (var (asset, type) in new[] { ("examples/council-gallery.pubstudio.json", "application/json"), ("clips/council-gallery.jpg", "image/jpeg") })
+                    {
+                        var local = new FileInfo(Path.Combine(release, "wwwroot", asset));
+                        if (!(await Read("/" + asset, type, local.Length)).SequenceEqual(File.ReadAllBytes(local.FullName)))
+                            throw new InvalidDataException("Different Council gallery asset.");
+                    }
+                    if (File.Exists(html))
+                    {
+                        using var preview = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/examples/council-gallery"));
+                        if (!preview.IsSuccessStatusCode || !preview.Headers.TryGetValues("Content-Security-Policy", out var policies) ||
+                            !policies.Any(p => p.Contains("sandbox allow-scripts;") && p.Contains("connect-src 'none'") && !p.Contains("allow-same-origin")) ||
+                            !(await Read("/examples/council-gallery/offline", "application/octet-stream", new FileInfo(html).Length))
+                                .SequenceEqual(File.ReadAllBytes(html)))
+                            throw new InvalidDataException("Check the sandbox and standalone gallery export.");
+                    }
+                }
+            }
+            if (!clips.Skip(hasGallery ? 1 : 0).SequenceEqual(publisher ? ["export-site.mp4", "record-tab.mp4", "transcode.mp4"] : hasTrainingStudio ?
                 ["learn-dotnet.webm", "learn-dotnet.mp4", "from-passage-to-project.webm", "from-passage-to-project.mp4",
                     "training-studio.webm", "training-studio.mp4", "companion-tour.mp4", "theme-glass.mp4"] : hasCompanion ?
                 ["learn-dotnet.webm", "learn-dotnet.mp4", "companion-tour.mp4", "theme-glass.mp4"] : hasGlassTour ? ["learn-dotnet.webm", "learn-dotnet.mp4", "theme-glass.mp4"] : new[] { "learn-dotnet.webm", "learn-dotnet.mp4" }) ||
-                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (hasTrainingStudio ? 6 : publisher || hasCompanion ? 4 : hasGlassTour ? 3 : 2))
+                gallery.Contains("autoplay", StringComparison.OrdinalIgnoreCase) || gallery.Split("<video controls").Length != (hasGallery ? 1 : 0) + (hasTrainingStudio ? 6 : publisher || hasCompanion ? 4 : hasGlassTour ? 3 : 2))
                 throw new InvalidDataException("Unexpected walkthroughs or playback controls.");
             if (!publisher)
             {
                 var starts = gallery.Split("data-start=\"").Skip(1).Select(part => part.Split('"')[0]).ToArray();
                 var original = new[] { "0", "8", "20", "36", "48", "64", "72", "84" };
-                var expected = original.ToList();
+                var expected = hasGallery ? galleryStarts.Concat(original).ToList() : original.ToList();
                 if (hasTrainingStudio)
                 {
                     foreach (var (film, count) in new[] { ("from-passage-to-project", 11), ("training-studio", 13) })

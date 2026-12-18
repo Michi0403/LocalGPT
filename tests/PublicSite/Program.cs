@@ -163,6 +163,16 @@ try
             var paired = await client.GetStringAsync("/publisherstudio");
             var features = await client.GetStringAsync("/features");
             var lesson = WebUtility.HtmlDecode(features);
+            foreach (var featurePage in new[] { features, await client.GetStringAsync("/publisherstudio/features") })
+            {
+                Require(featurePage.Contains("id=\"council-gallery\"") && featurePage.Contains("src=\"/clips/council-gallery.mp4\"") &&
+                    featurePage.Contains("download=\"CouncilGallery.pubstudio.json\"") &&
+                    !featurePage.Contains("href=\"/examples/council-gallery/offline\"") &&
+                    !featurePage.Contains("href=\"/examples/council-gallery\""), "Missing gallery or links to an absent standalone export.");
+            }
+            foreach (var file in new[] { "examples/council-gallery.pubstudio.json", "clips/council-gallery.jpg", "clips/council-gallery.mp4" })
+                Require((await client.GetByteArrayAsync("/" + file)).SequenceEqual(File.ReadAllBytes(Path.Combine(site, "wwwroot", file))),
+                    "Different gallery asset " + file);
             Require(lesson.Contains("src=\"/clips/learn-dotnet.webm\"") && lesson.Contains("src=\"/clips/learn-dotnet.mp4\""),
                 "The walkthrough needs a WebM source and an MP4 fallback.");
             Require(lesson.Contains("LocalGPT 8.9.0") && lesson.Contains("src=\"/clips/companion-tour.mp4\"") &&
@@ -184,7 +194,7 @@ try
                 lesson.Contains("IgnoreQueryFilters([\"SoftDelete\"])") && lesson.Contains("EfCoreFilterExercise.cs") &&
                 lesson.Contains("Check EF Core in memory") && lesson.Contains("Open EF Core comparison") &&
                 lesson.Split("data-start=\"").Skip(1).Select(part => part.Split('"')[0])
-                    .SequenceEqual(new[] { "0", "8", "20", "36", "48", "64", "72", "84" }
+                    .SequenceEqual(new[] { "0", "3", "6", "12", "16", "20", "24", "30", "36", "42", "0", "8", "20", "36", "48", "64", "72", "84" }
                         .Concat(Enumerable.Range(0, 11).Select(i => (i * 10).ToString()))
                         .Concat(Enumerable.Range(0, 13).Select(i => (i * 10).ToString()))),
                 "The walkthrough must connect source review, the two model attempts and the independent EF check.");

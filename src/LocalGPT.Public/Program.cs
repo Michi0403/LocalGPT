@@ -11,6 +11,8 @@ var products = new Products(await ProductSite.ReadAsync(false, builder.Configura
     await ProductSite.ReadAsync(true, builder.Configuration));
 var settings = await SiteSettings.ReadAsync();
 var library = new PublicTraining();
+var gallery = new GalleryExample();
+await gallery.VerifyAsync();
 var council = CouncilSnapshot.Read(await File.ReadAllBytesAsync(
     Path.Combine(AppContext.BaseDirectory, "wwwroot", "council-results.json")));
 if (args is ["--verify"])
@@ -22,6 +24,7 @@ if (args is ["--verify"])
 
 builder.Services.AddSingleton(products);
 builder.Services.AddSingleton(library);
+builder.Services.AddSingleton(gallery);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(council);
 builder.Services.AddSingleton<CouncilFeed>();
@@ -49,6 +52,7 @@ app.Use(async (context, next) =>
 app.UseStaticFiles();
 app.UseAntiforgery();
 library.Map(app);
+gallery.Map(app);
 app.MapMethods("/models/{sha256}/{file}", ["GET", "HEAD"],
     (HttpContext context, ReleaseMirror mirror) => mirror.ServeModel(context));
 app.MapMethods("/results/latest", ["GET", "HEAD"], (CouncilFeed feed, HttpResponse response) => feed.Latest(response));
