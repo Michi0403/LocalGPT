@@ -29,6 +29,10 @@ Tested in a disposable Edge profile on macOS with real SmolLM2 135M Q2_K and Q4_
 
 ## Take users to their meeting results
 
+The Mac branch now shows links for the visible occurrence in both the notification and Taco. Open the calendar result to review its outcome. Chat and Council links appear when saved identities are available. They open in a separate tab to preserve an unfinished conversation. The preview offers local Council downloads through the existing route filter. Reports that need a digest check still open through the calendar. No model-generated URL is passed to the companion.
+
+On 18 December, an isolated Edge session scheduled a single **Benchmark report** through **Run once now** in an empty profile. It produced an attention state as expected. The preview and Taco pointed to the same calendar occurrence. Clicking the Taco link opened its details, and refreshing kept a single entry. The separate SQLite controls exercised missed starts, read-only storage, a lost receipt and refusal without replay. The notification queue checks covered out-of-order completions and a stale dismissal. Synthetic browser cues checked invalid identifiers, a missing calendar entry and the two session links at desktop and phone widths. A live model conversation and end-to-end file retrieval from a completed Council remain separate acceptance checks.
+
 Carry the durable appointment occurrence and session identifiers into the scheduler notification and Taco. Show a short outcome with Open session, Open saved chat, links to the actual downloadable files and media previews, and a review link for pending approvals. Resolve links from authorized session results each time. Model text cannot supply a path or grant access. Check two meetings finishing in reverse order, unread state, session changes, missing or expired files, rejection, a missed start, an offline provider and a database failure. Opening the notification must never execute the appointment again.
 
 ## Practice handling criticism and personal conversations

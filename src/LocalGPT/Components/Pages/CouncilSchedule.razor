@@ -44,6 +44,10 @@
                                     OnEdit="@(() => New(choice, true))" OnFollow="@(() => Follow(choice))"
                                     OnCheck="@(() => CheckBrowser(choice))" OnDismiss="CloseResult" OnRefresh="RefreshAsync" />
                             }
+                            else if (selectedId != null && loaded && !Schedule.StorageUnavailable)
+                            {
+                                <p class="alert alert-warning" role="status">That calendar entry is no longer available. Refresh to check again or select another activity.</p>
+                            }
                             <ActivityCalendarView Entries="@entries" FocusDate="@(Selected?.Item.DueUtc.ToLocalTime() ?? default)" OnSelected="Choose" />
                             <p class="hint">Only the next occurrence is queued. Missed starts are never replayed. Review uncertain outcomes before creating another run.</p>
                         }
@@ -156,6 +160,7 @@
     private IReadOnlyList<ActivityEntry> entries = [];
     private readonly CancellationTokenSource lifetime = new();
     private string notice = "";
+    private bool loaded;
     private int refreshVersion;
     protected override async Task OnInitializedAsync()
     {
@@ -176,6 +181,7 @@
         {
             var next = await Schedule.ListAsync(false, lifetime.Token);
             if (revision != refreshVersion || lifetime.IsCancellationRequested) return;
+            loaded = true;
             entries = next;
 
             StateHasChanged();
@@ -183,6 +189,8 @@
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            if (revision != refreshVersion || lifetime.IsCancellationRequested) return;
+            loaded = false;
             Logger.LogWarning("Calendar unavailable ({Reason}).", ex.GetType().Name);
             notice = "Schedule unavailable. Check storage before changing any plans.";
             StateHasChanged();

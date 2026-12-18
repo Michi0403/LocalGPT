@@ -97,6 +97,10 @@ public sealed record ScheduledOutcome(string Summary, Guid? Conversation = null,
 public sealed record ScheduledBrowserCheck(Guid RequestId, Guid? TabId);
 public sealed record ActivityEntry(ScheduledCouncilActivity Item, CouncilActivityPlan Plan, ScheduledOutcome? Result)
 {
+    // A provider or benchmark run ID is not a Council archive.
+    public Guid? CouncilSessionId => Plan.Kind == ScheduledActivityKind.Council ||
+        (Plan.CouncilReview && Result?.Conversation != null) ? Result?.Run : null;
+
     public bool Error => Item.Phase is ActivityPhase.Interrupted or ActivityPhase.Missed or ActivityPhase.Failed;
     public bool Caution => !Error && (Item.Phase is ActivityPhase.Warning or ActivityPhase.Review || Result?.Warning != null);
     public string PhaseLabel => Item.Phase switch

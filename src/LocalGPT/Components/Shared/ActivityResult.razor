@@ -49,8 +49,8 @@
                             <DxButton Text="Plan result check" Click="@(() => OnCheck.InvokeAsync())" />
                         }
                         @if (result.Conversation != null) { <a href="@($"/chat?rejoinConversationId={result.Conversation}")">Open saved conversation</a> }
-                        @if (result.Run != null && (Entry.Plan.Kind == ScheduledActivityKind.Council || Entry.Plan.CouncilReview && result.Conversation != null))
-                        { <a href="@($"/chat?rejoinCouncilRunId={result.Run}")">Open Council session</a> }
+                        @if (Entry.CouncilSessionId is Guid session)
+                        { <a href="@($"/chat?rejoinCouncilRunId={session}")">Open Council session</a> }
                         @if (Entry.Plan.Kind == ScheduledActivityKind.Benchmark) { <a href="/install?training=true#training">Open Training studio</a> }
                         @if (result.Files != null)
                         {

@@ -115,6 +115,15 @@
     font-size: .85rem;
 }
 #peanut .peanut-bar { margin-bottom: .65rem; }
+#peanut [data-meeting-links][hidden] { display: none; }
+#peanut [data-meeting-links] { padding-block: .4rem; margin-bottom: .5rem; }
+#peanut [data-meeting-links] a {
+    padding: .4rem .65rem;
+    border-radius: var(--localgpt-action-radius, .8rem);
+    background: var(--localgpt-sky-glow);
+    border: 1px solid currentColor;
+    font-weight: 600;
+}
 #peanut .peanut-hits { margin: .55rem 0 .85rem; }
 #peanut .peanut-hits > div + div { border-top: 1px solid var(--localgpt-border-color); padding-top: .55rem; margin-top: .55rem; }
 #peanut .peanut-hits dd { margin: .15rem 0 0; }

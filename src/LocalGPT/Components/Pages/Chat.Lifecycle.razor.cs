@@ -281,7 +281,8 @@ namespace LocalGPT.Components.Pages
                 ChatClientProvider?.SelectedSession?.Name,
                 Catalog.CouncilSessionName,
                 StringComparison.OrdinalIgnoreCase);
-            var linkedLiveCouncil = selectedSessionIsCouncil
+            // An explicit meeting link must win over a different live run in the current transcript.
+            var linkedLiveCouncil = selectedSessionIsCouncil && !explicitRejoinRequested
                 ? initialMessages
                     .Select(message => ResolveLiveCouncilMessage(message.Text))
                     .LastOrDefault(session => session?.IsRunning == true)

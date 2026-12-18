@@ -150,6 +150,24 @@ function install(createPeanut, explain) {
     const guide = panel.querySelector('[data-guide-link]') ?? panel.querySelector('.peanut-links a');
     const details = panel.querySelector('[data-controls-link]');
     const publisher = panel.querySelector('.peanut-links button');
+    const meeting = panel.querySelector('[data-meeting-links]');
+    function meetingLinks(occurrence, chat, session) {
+        if (!meeting) return;
+        // Only local, fixed routes. File links and report checks stay in the scheduled result.
+        const valid = id => typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) &&
+            id !== '00000000-0000-0000-0000-000000000000';
+        meeting.hidden = !valid(occurrence);
+        for (const [name, id, path] of [
+            ['result', occurrence, '/schedule?eventId='],
+            ['chat', chat, '/chat?rejoinConversationId='],
+            ['session', session, '/chat?rejoinCouncilRunId=']
+        ]) {
+            const link = meeting.querySelector('[data-meeting-' + name + ']');
+            link.hidden = meeting.hidden || !valid(id);
+            if (link.hidden) link.removeAttribute('href');
+            else link.href = path + id;
+        }
+    }
     const hits = panel.querySelector('.peanut-hits');
     const modelHelper = panel.querySelector('[data-taco-model]');
     const planner = panel.querySelector('[data-taco-plan]');
@@ -184,6 +202,7 @@ function install(createPeanut, explain) {
                 }
                 if (panel.hidden) return;
                 agentSpeaking = true;
+                meetingLinks();
                 if (hits) hits.hidden = true;
                 voice.show({model:'Taco Gent'}, {description:'Browser model · advice'}, text,
                     panel.classList.contains('above') ? innerHeight : 0, true, true);
@@ -196,6 +215,7 @@ function install(createPeanut, explain) {
     function show(key, y, speak = true, reaction = 'help', answers = []) {
         const answer = answers.length > 1 ? {title: panel.dataset.multipleTitle, message: panel.dataset.multipleMessage} :
             answers[0] ?? explain(key, reaction) ?? explain('help');
+        meetingLinks();
         if (!answer) return;
         const [book, section] = (answer.guide ?? '').split('#');
         const chapter = book === 'chat-controls' ? chapters.get(section) :
@@ -260,12 +280,21 @@ function install(createPeanut, explain) {
                 break;
         }
     }
-    window.localGptCompanion = Object.freeze({notify: (cue, anger) => notify(cue, undefined, 0, anger)});
+    window.localGptCompanion = Object.freeze({
+        notify: (cue, anger) => notify(cue, undefined, 0, anger),
+        meeting(cue, occurrence, chat, session) {
+            if (document.hidden || (!panel.hidden && (!meeting || meeting.hidden))) return;
+            if (cue !== 'MeetingCompleted' && cue !== 'MeetingAttention') return;
+            show(cue === 'MeetingAttention' ? 'meeting-attention' : 'meeting-ready', 0, false);
+            meetingLinks(occurrence, chat, session);
+        }
+    });
     document.addEventListener('click', event => {
         if (event.target.closest('[data-taco-chat]') && modelHelper) {
             const agent = panel.querySelector('[data-taco-agent]');
             if (agent && !agent.hidden && lastAgentReply) {
                 agentSpeaking = true;
+                meetingLinks();
                 if (hits) hits.hidden = true;
                 voice.show({model:'Taco Gent'}, {description:'Browser model · advice'}, lastAgentReply, 0, false, true);
             } else show('help', 0, false);

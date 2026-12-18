@@ -121,8 +121,39 @@ internal sealed partial class SchedulerChecks
         Console.WriteLine($"PASS approved import receipt and {count} distinct, labeled, source-backed passages pending editorial review.");
     }
 
+    private void CheckMeetingQueue()
+    {
+        var queue = new LocalGPT.Components.Layout.MeetingPreviewQueue();
+        ActivityEntry Example(Guid id, ActivityPhase phase, bool pending = false) =>
+            new(new() { Id = id, Phase = phase }, new() { Kind = ScheduledActivityKind.Council },
+                new("fixture", Run: id, Warning: pending ? "Pending" : null));
+        var old = Example(Guid.NewGuid(), ActivityPhase.Completed);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var started = Example(first, ActivityPhase.Running);
+        var ready = Example(second, ActivityPhase.Completed);
+        queue.Observe([old, started]);
+        Check(queue.Count == 0, "Opening the inbox announced historical results.");
+        queue.Observe([old, started, ready]);
+        Check(queue.NextAnnouncement()?.CouncilSessionId == second, "The first completion lost its run.");
+        var waiting = Example(first, ActivityPhase.Running, true);
+        queue.Observe([old, waiting, ready]);
+        Check(queue.Count == 2 && queue.NextAnnouncement() == null && !queue.Dismiss(first),
+            "An approval update overtook a visible result.");
+        Check(queue.Dismiss(second) && !queue.Dismiss(second) && queue.NextAnnouncement()?.Caution == true,
+            "The pending approval was skipped or dismissed by a stale click.");
+        var failed = Example(first, ActivityPhase.Failed);
+        queue.Observe([old, failed, ready]);
+        Check(queue.Count == 1 && queue.NextAnnouncement()?.Error == true && queue.NextAnnouncement() == null,
+            "A status change failed to update the visible occurrence exactly once.");
+        queue.Observe([old, ready]);
+        Check(queue.Current == null && queue.NextAnnouncement() == null, "A removed occurrence left a stale preview.");
+        Console.WriteLine("PASS meeting queue, reverse completion, approval changes, stale clicks and dismissal");
+    }
+
     internal async Task RunAsync()
     {
+        CheckMeetingQueue();
         var urls = new Services.NavigationUrlService(NullLogger<Services.NavigationUrlService>.Instance);
         var conversation = Guid.NewGuid();
         var run = Guid.NewGuid();

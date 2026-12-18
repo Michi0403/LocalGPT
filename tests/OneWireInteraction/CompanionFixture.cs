@@ -121,7 +121,27 @@ internal static class CompanionFixture
             "OllamaReady/Automatic", "ModelInstalled/Automatic", "BenchmarkTeamReady/Automatic",
             "BenchmarkCompleted/Automatic", "MeetingCompleted/Automatic", "MeetingAttention/Automatic", "Scratch/Furious"]))
             throw new InvalidDataException("Unexpected companion cues.");
+        var occurrence = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var chat = Guid.NewGuid();
+        var run = Guid.NewGuid();
+        var entry = new ActivityEntry(new ScheduledCouncilActivity { Id = occurrence },
+            new CouncilActivityPlan { Kind = ScheduledActivityKind.Council }, new ScheduledOutcome("private", chat, run));
+        var report = entry with { Plan = entry.Plan with { Kind = ScheduledActivityKind.Benchmark } };
+        if (entry.CouncilSessionId != run || report.CouncilSessionId != null ||
+            (report with { Plan = report.Plan with { CouncilReview = true } }).CouncilSessionId != run)
+            throw new InvalidDataException("A benchmark and a Council archive were confused.");
+        await notifier.ShowMeetingAsync(other, null, null, true);
+        await notifier.ShowMeetingAsync(occurrence, chat, entry.CouncilSessionId, false);
+        try { await notifier.ShowMeetingAsync(Guid.Empty, chat, run, false); throw new InvalidDataException("Empty event accepted."); }
+        catch (ArgumentException) { }
+        try { await notifier.ShowMeetingAsync(other, null, null, true, canceled.Token); throw new InvalidDataException("Ignored meeting cancellation."); }
+        catch (OperationCanceledException) when (canceled.IsCancellationRequested) { }
+        if (!browser.Meetings.SequenceEqual([("MeetingAttention", other, (Guid?)null, (Guid?)null),
+            ("MeetingCompleted", occurrence, (Guid?)chat, (Guid?)run)]))
+            throw new InvalidDataException("Companion redirected the meeting result.");
         browser.Closed = true;
+        await notifier.ShowMeetingAsync(occurrence, chat, run, false);
         await notifier.ShowAsync(CompanionEvent.ProviderConnected);
         Console.WriteLine("Passed companion seeds, upgrade, custom text, repair, fallback, enum dispatch, disconnect and cancellation.");
     }
@@ -129,6 +149,7 @@ internal static class CompanionFixture
     private sealed class Browser : IJSRuntime
     {
         public List<string> Cues { get; } = [];
+        public List<(string, Guid, Guid?, Guid?)> Meetings { get; } = [];
         public bool Closed { get; set; }
 
         public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) =>
@@ -137,6 +158,12 @@ internal static class CompanionFixture
         public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken token, object?[]? args)
         {
             if (Closed) throw new JSDisconnectedException("Fixture closed");
+            if (identifier == "localGptCompanion.meeting" &&
+                args is [string meeting, Guid occurrence, Guid or null, Guid or null])
+            {
+                Meetings.Add((meeting, occurrence, (Guid?)args[2], (Guid?)args[3]));
+                return ValueTask.FromResult(default(T)!);
+            }
             if (identifier != "localGptCompanion.notify" || args is not [string cue, string anger])
                 throw new InvalidDataException("Companion cue must carry only the two enum names.");
             Cues.Add($"{cue}/{anger}");

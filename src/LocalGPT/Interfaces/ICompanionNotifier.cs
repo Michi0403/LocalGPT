@@ -28,4 +28,8 @@ public interface ICompanionNotifier
 {
     ValueTask ShowAsync(CompanionEvent cue, CompanionAnger anger = CompanionAnger.Automatic,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Point to the queued occurrence without passing file paths, prompts or model text.</summary>
+    ValueTask ShowMeetingAsync(Guid occurrence, Guid? conversation, Guid? councilSession,
+        bool attention, CancellationToken cancellationToken = default);
 }

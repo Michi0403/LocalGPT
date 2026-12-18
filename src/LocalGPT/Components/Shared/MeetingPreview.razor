@@ -23,16 +23,22 @@
                             @if (result.Warning != null) { <p>@result.Warning</p> }
                             <p>@Excerpt(result.Summary)</p>
                             <ChatArtifactPreview Content="@Reports.MediaLinks(result)" ExpandMedia="true" />
-                            @if (result.Files?.Count > 0) { <p>@result.Files.Count @(result.Files.Count == 1 ? "file" : "files") listed in the calendar</p> }
-                            @if (result.Conversation != null)
-                            { <a href="@($"/chat?rejoinConversationId={result.Conversation}")">Open saved conversation</a> }
-                            else if (result.Run != null && Entry.Plan.Kind == ScheduledActivityKind.Council)
-                            { <a href="@($"/chat?rejoinCouncilRunId={result.Run}")">Open Council session</a> }
+                            @foreach (var file in result.Files ?? [])
+                            {
+                                @if (file.Digest == null && Reports.IsCouncilDownload(file.Url))
+                                { <a href="@file.Url" download>Download @file.Name</a> }
+                            }
+                            @if (result.Files?.Any(file => file.Digest != null) == true)
+                            { <p>Open the calendar entry to verify and download saved reports.</p> }
                         }
                         @if (Entry.Item.Phase is ActivityPhase.Interrupted or ActivityPhase.Missed)
                         { <p>Check what happened before starting another run. Nothing will replay automatically.</p> }
                     </details>
-                    <a href="@($"/schedule?eventId={Entry.Item.Id}")">View calendar entry</a>
+                    <a href="@($"/schedule?eventId={Entry.Item.Id}")" target="_blank" rel="noopener noreferrer">@(Entry.Item.Phase == ActivityPhase.Review ? "Review calendar entry" : "View calendar entry")</a>
+                    @if (Entry.Result?.Conversation is Guid chat)
+                    { <a href="@($"/chat?rejoinConversationId={chat}")" target="_blank" rel="noopener noreferrer">Open saved conversation</a> }
+                    @if (Entry.CouncilSessionId is Guid session)
+                    { <a href="@($"/chat?rejoinCouncilRunId={session}")" target="_blank" rel="noopener noreferrer">Open Council session</a> }
                 </Template>
             </DxFormLayoutItem>
         </DxFormLayout>
