@@ -2,6 +2,11 @@
   "schema": 1,
   "news": [
     {
+      "date": "2026-12-18",
+      "title": "PublisherStudio 5.3.7 · Lost Lemur",
+      "text": "Publish offline websites with matching DevExtreme 26.2.3 assets and public runtime licensing. The corrected Mac installers are signed and notarized."
+    },
+    {
       "date": "2026-12-16",
       "title": "PublisherStudio 5.3.5 · Jittery Jackrabbit",
       "text": "Windows setup can now download directly from this site if GitHub is unreachable. The one-click installer continues without an extra prompt."
@@ -18,6 +23,11 @@
     }
   ],
   "changes": [
+    {
+      "version": "5.3.7",
+      "codename": "Lost Lemur",
+      "text": "The editor, Spreadsheet and website exports use DevExpress 26.2.3. Structured exports keep the license, map scripts and tooltip runtime under the correct filenames. Updated to .NET 10.0.16. Mac users should replace 5.3.5 with this release."
+    },
     {
       "version": "5.3.5",
       "codename": "Jittery Jackrabbit",
@@ -45,73 +55,87 @@
   "downloads": [
     {
       "name": "setupwinx64.zip",
-      "label": "Windows setup · x64 · 5.3.5",
-      "bytes": 32692980,
-      "sha256": "95f5363ee3b7476a1795f67a7abf60599cede1acd1f4bb9f6f5485deb95dbb35",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/setupwinx64.zip"
+      "label": "Windows setup · x64 · 5.3.7",
+      "bytes": 32692767,
+      "sha256": "52142621ba620f56acd4e13354f9e4a4991cbde467fa87efd687c2af4944e00d",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/setupwinx64.zip"
     },
     {
       "name": "setupwinarm64.zip",
-      "label": "Windows setup · ARM64 · 5.3.5",
-      "bytes": 31318908,
-      "sha256": "aeecd079250eff185f476b3db879eb1cc98af095d5d6b41d842c4f86fb702d2d",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/setupwinarm64.zip"
+      "label": "Windows setup · ARM64 · 5.3.7",
+      "bytes": 31320449,
+      "sha256": "61f599c0140fd6ff89bf029782c656397b5c34fa6439524be965f2dd09232cd6",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/setupwinarm64.zip"
     },
     {
       "name": "setupwinx86.zip",
-      "label": "Windows setup · x86 · 5.3.5",
-      "bytes": 30486456,
-      "sha256": "17c33d2fd99fa450d3212f52bb46685f671b0b661ad8f3c9e9c1116e316dbf41",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/setupwinx86.zip"
+      "label": "Windows setup · x86 · 5.3.7",
+      "bytes": 30487251,
+      "sha256": "441be2f3a3ba5db0802b92fe5f8a2c329bdd2dedb2f5ac53a123863c9f224ea5",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/setupwinx86.zip"
     },
     {
       "name": "winx64.zip",
-      "label": "Windows app · x64 · 5.3.5",
-      "bytes": 215543791,
-      "sha256": "01f1ed425cbe6eb421d22e1d3a6cc2d2c9184bd2068cf4c038be639353435637",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/winx64.zip"
+      "label": "Windows app · x64 · 5.3.7",
+      "bytes": 250946362,
+      "sha256": "2c94a55e17aab17193bd42c7570008ae420adf145a0b5f2442b16893f3526c37",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/winx64.zip"
     },
     {
       "name": "winarm64.zip",
-      "label": "Windows app · ARM64 · 5.3.5",
-      "bytes": 212637499,
-      "sha256": "4fff81dbc190debf7f19f4ac47b55d62b228d885fb075135a3b2031feabe64f1",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/winarm64.zip"
+      "label": "Windows app · ARM64 · 5.3.7",
+      "bytes": 246581912,
+      "sha256": "98fb07bbb3d247c00ce2a7e942d89e97f17d21e8e819b2c621f8ef8fa58d9dc1",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/winarm64.zip"
     },
     {
       "name": "winx86.zip",
-      "label": "Windows app · x86 · 5.3.5",
-      "bytes": 210936657,
-      "sha256": "bb3638a3639a776d1912132eb6e4a81717b7c98af4e4690701b34fe27d2a4787",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/winx86.zip"
+      "label": "Windows app · x86 · 5.3.7",
+      "bytes": 246549697,
+      "sha256": "820bac9897656803d38b0975e7620b4cfa409c9f647c2ddbcdb1dd2d86a2a487",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/winx86.zip"
     },
     {
-      "name": "PublisherStudio-5.3.5-osx-arm64-full.pkg",
-      "label": "macOS · Apple silicon · 5.3.5",
-      "bytes": 194550725,
-      "sha256": "8a175ecc2f0f94a9b38eb8bfbf9ce9b78be8238f1c0f86042bc60d46828b4d42",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/PublisherStudio-5.3.5-osx-arm64-full.pkg"
+      "name": "PublisherStudio-5.3.7-osx-arm64-full.pkg",
+      "label": "macOS · Apple silicon · 5.3.7",
+      "bytes": 197787216,
+      "sha256": "e26a00a79a4638c6780c0e9709e9a24bc572ab01b8b2d5c29a34e8de64c66f90",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/PublisherStudio-5.3.7-osx-arm64-full.pkg"
     },
     {
-      "name": "PublisherStudio-5.3.5-osx-x64-full.pkg",
-      "label": "macOS · Intel · 5.3.5",
-      "bytes": 197268825,
-      "sha256": "c63bd5637d1fe93c2fbb517f1ec6ae013550d1257fc6f616da695f3010710b74",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/PublisherStudio-5.3.5-osx-x64-full.pkg"
+      "name": "PublisherStudio-5.3.7-osx-x64-full.pkg",
+      "label": "macOS · Intel · 5.3.7",
+      "bytes": 200501639,
+      "sha256": "0f746a9008f47d246e6415e8171edbf32a4d4f44782ff906bd0a0b1188236238",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/PublisherStudio-5.3.7-osx-x64-full.pkg"
     },
     {
-      "name": "PublisherStudio-5.3.5-linux-x64-full.deb",
-      "label": "Ubuntu / Debian · x64 · 5.3.5",
-      "bytes": 208397916,
-      "sha256": "e87e3ea64bab1a674e9218783838ebadd4054866362ed11bd4706578884da339",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/PublisherStudio-5.3.5-linux-x64-full.deb"
+      "name": "PublisherStudio-5.3.7-linux-x64-full.deb",
+      "label": "Ubuntu / Debian · x64 · 5.3.7",
+      "bytes": 212255462,
+      "sha256": "87440c578e3c529110356d2ae19f8623b7293bbc1e27274ec3d94ded31406e9e",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/PublisherStudio-5.3.7-linux-x64-full.deb"
     },
     {
-      "name": "PublisherStudio-5.3.5-linux-arm64-full.deb",
-      "label": "Ubuntu / Debian · ARM64 · 5.3.5",
-      "bytes": 205821874,
-      "sha256": "949eafa2f79a15ad452ef7896a5f4656c539f9b01f6e2c74a12256093e4b4881",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v535/PublisherStudio-5.3.5-linux-arm64-full.deb"
+      "name": "PublisherStudio-5.3.7-linux-arm64-full.deb",
+      "label": "Ubuntu / Debian · ARM64 · 5.3.7",
+      "bytes": 209712220,
+      "sha256": "34bbbada42805371f27bc18cb440c822d9b7ecd8ae4c96b899d9484cdd38cc04",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/PublisherStudio-5.3.7-linux-arm64-full.deb"
+    },
+    {
+      "name": "PublisherStudio-5.3.7-osx-arm64-full.dmg",
+      "label": "macOS DMG · Apple silicon · 5.3.7",
+      "bytes": 220835438,
+      "sha256": "02fd8ab9c88c4a726bc8be09af3771cae91f9ef0813ef0326712f9ab5bde4459",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/PublisherStudio-5.3.7-osx-arm64-full.dmg"
+    },
+    {
+      "name": "PublisherStudio-5.3.7-osx-x64-full.dmg",
+      "label": "macOS DMG · Intel · 5.3.7",
+      "bytes": 223855053,
+      "sha256": "d95a0bbce2b6e8d14f9011531d19b0dc7ef3d6abb17130ac1767fb60bc4bde25",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v537/PublisherStudio-5.3.7-osx-x64-full.dmg"
     }
   ]
 }
