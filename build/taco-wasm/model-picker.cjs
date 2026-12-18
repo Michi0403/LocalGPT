@@ -140,14 +140,37 @@ async function checkPicker(page, origin, extra) {
         await history.locator('[data-agent-save]').click();
         await agent.locator('[data-agent-status]').filter({hasText:'Snapshot saved'}).waitFor();
         assert.ok(await history.locator('[data-agent-copy]').isEnabled());
-        await page.setViewportSize({width:1440,height:940});
-        const wide = await page.locator('#peanut').boundingBox();
-        await page.setViewportSize({width:820,height:960});
-        const tablet = await page.locator('#peanut').boundingBox();
-        assert.ok(wide.width > tablet.width && tablet.width > 600 && tablet.x >= 0);
-        await page.setViewportSize({width:668,height:360});
-        const landscape = await page.locator('#peanut').boundingBox();
-        assert.ok(landscape.x >= 0 && landscape.y >= 0 && landscape.y + landscape.height <= 360);
+        // Keep the open conversation anchored to the viewport as the window changes size.
+        const checkPopup = async (width, height) => {
+            await page.setViewportSize({width, height});
+            const bounds = await page.locator('#peanut').evaluate(panel => {
+                const container = panel.getBoundingClientRect();
+                const bubble = panel.querySelector('.peanut-bubble');
+                const face = panel.querySelector('#taco-poke');
+                const popup = bubble.getBoundingClientRect();
+                const icon = face.getBoundingClientRect();
+                const center = r => r.top + r.height / 2;
+                return {
+                    visible: [container, popup, icon].every(r => r.width > 0 && r.height > 0 &&
+                        r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight),
+                    aligned: icon.right <= popup.left && Math.abs(center(icon) - center(popup)) <= 1,
+                    clickable: face.contains(document.elementFromPoint(icon.left + icon.width / 2, center(icon))),
+                    overflow: bubble.scrollWidth - bubble.clientWidth,
+                    panelWidth: container.width, width: popup.width
+                };
+            });
+            assert.ok(bounds.visible && bounds.aligned && bounds.clickable && bounds.overflow <= 1,
+                `Taco popup at ${width} × ${height}: ${JSON.stringify(bounds)}`);
+            return bounds;
+        };
+        assert.ok((await checkPopup(3840, 2040)).width > 750);
+        const desktop = await checkPopup(1440, 850);
+        const tablet = await checkPopup(820, 960);
+        assert.ok(desktop.width > 700 && tablet.width > 480);
+        assert.ok(desktop.panelWidth > tablet.panelWidth && tablet.panelWidth > 600);
+        await checkPopup(668, 360);
+        await checkPopup(390, 844);
+        await checkPopup(1280, 720);
         await openSettings();
     } else {
         await status.filter({ hasText: /size|length|incomplete|catalog|digest/i }).waitFor();
