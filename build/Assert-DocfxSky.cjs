@@ -194,6 +194,38 @@ async function check(browser, width) {
     }
 }
 
+// A fresh random field after navigation does not prove a long-lived tab is moving.
+async function sustainedMotion(browser) {
+    const page = await browser.newPage({viewport:{width:1440,height:920}, reducedMotion:'no-preference'});
+    try {
+        await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+        await page.goto(origin + '/', {waitUntil:'domcontentloaded'});
+        const target = page.locator(satellite).first();
+        await target.waitFor();
+        const field = await page.locator(sky).elementHandle();
+        const started = performance.now();
+        for (const second of [30, 60, 120, 180, 240, 300]) {
+            await delay(Math.max(0, started + second * 1000 - performance.now()));
+            assert(await field.evaluate(el => el.isConnected), 'Unexpected navigation or replacement');
+            assert.equal(await page.locator('#effects').getAttribute('aria-pressed'), 'true');
+            await movingField(page);
+            const painted = await paintedPixels(page, target);
+            console.log('Edge at', second, 'seconds. Satellite pixels', painted);
+            assert(painted >= 30, 'Satellite disappeared during sustained playback');
+        }
+        const session = await page.context().newCDPSession(page);
+        await session.send('Page.setWebLifecycleState', {state:'frozen'});
+        await delay(5000);
+        await session.send('Page.setWebLifecycleState', {state:'active'});
+        await session.detach();
+        await page.bringToFront();
+        await movingField(page);
+        console.log('Edge resumed after the frozen tab returned');
+    } finally {
+        await page.close();
+    }
+}
+
 (async () => {
     checkArtwork();
     const browser = await chromium.launch({channel:'msedge', headless:true, args:['--disable-background-networking']});
@@ -201,6 +233,7 @@ async function check(browser, width) {
         await check(browser, 1440);
         await check(browser, 390);
         await check(browser, 320);
+        if (surface === 'site' && process.env.CHECK_SUSTAINED_SKY === '1') await sustainedMotion(browser);
     } finally {
         await browser.close();
     }

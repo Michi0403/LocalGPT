@@ -26,7 +26,9 @@ permissions:
 jobs:
   sky:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      CHECK_SUSTAINED_SKY: '1'
     steps:
       - uses: actions/checkout@v6
         with:
