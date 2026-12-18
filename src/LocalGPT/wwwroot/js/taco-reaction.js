@@ -29,7 +29,7 @@ export function installTacoReaction(panel, tossUrl, armoryUrl, explain) {
     }
 
     function drawResting(prop) {
-        if (active) return false;
+        if (active?.pointer != null) return false;
         if (prop === 'Noodle') {
             delete panel.dataset.equipped;
             resting.hidden = true;
@@ -77,8 +77,9 @@ export function installTacoReaction(panel, tossUrl, armoryUrl, explain) {
 
     function finish(completed = false) {
         if (!active) return;
-        const {frame, stage, pointer, pulled} = active;
+        const {frame, stage, pointer, pulled, wheel} = active;
         active = null;
+        wheel?.remove();
         cancelAnimationFrame(frame);
         stage.remove();
         if (pointer != null && button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
@@ -342,6 +343,11 @@ export function installTacoReaction(panel, tossUrl, armoryUrl, explain) {
         const stiffness = 330 / (330*active.scale+length);
         active.x = x*stiffness;
         active.y = y*stiffness;
+        if (armory && !active.wheel && length >= Math.max(18, 320 * active.scale)) {
+            const size = active.scale * 1254;
+            active.wheel = armory.wheel(active.left + size/2, active.top + size/2, size);
+        }
+        active.wheel?.move(event.clientX, event.clientY);
     });
     button.addEventListener('pointerup', event => {
         if (active?.pointer !== event.pointerId) return;
@@ -350,6 +356,12 @@ export function installTacoReaction(panel, tossUrl, armoryUrl, explain) {
             Math.max(18, 320 * active.scale);
         active.count = hitCount('Automatic', Math.min(1,Math.hypot(active.x,active.y)/300));
         active.pointer = null;
+        if (active.wheel) {
+            const choice = active.wheel.move(event.clientX, event.clientY);
+            active.wheel.remove();
+            active.wheel = null;
+            if (choice && armory.equip(choice)) active.pulled = false;
+        }
         active.previous = performance.now();
         active.elapsed = 0;
         panel.dataset.trick = 'toss';
@@ -361,6 +373,13 @@ export function installTacoReaction(panel, tossUrl, armoryUrl, explain) {
         if (active?.pointer === event.pointerId) clear();
     });
     button.addEventListener('click', event => { if (!event.detail) begin(); });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && active?.pointer != null) {
+            event.stopPropagation();
+            event.preventDefault();
+            clear();
+        }
+    }, true);
     for (const type of ['blur','resize','pagehide']) window.addEventListener(type,clear);
     document.addEventListener('visibilitychange',clear);
     reduced.addEventListener('change',clear);

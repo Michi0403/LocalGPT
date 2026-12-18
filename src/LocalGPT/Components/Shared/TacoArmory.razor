@@ -17,6 +17,17 @@
             </DxButton>
         }
     </div>
+    <details class="taco-wheel-options">
+        <summary>@Label("Wheel", "Customize the pull wheel")</summary>
+        <p>@Label("Pull", "Pull Taco’s prop, then release over an icon to equip it. Choose the icons for this browser. Clear them all to use just the buttons.")</p>
+        <div class="taco-props">
+            @foreach (var prop in Props)
+            {
+                <label><input type="checkbox" checked data-wheel-prop="@prop.Kind" />
+                    @Label(prop.Kind.ToString(), prop.Name)</label>
+            }
+        </div>
+    </details>
     <DxButton RenderStyleMode="ButtonRenderStyleMode.Outline" data-prop-help="" Text="@Label("Help", "Explain the equipped task")" />
     <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" data-prop-close="" Text="@Label("Done", "Done")" />
 </div>

@@ -1,5 +1,30 @@
 const assert = require('node:assert/strict');
 
+// node build/taco-wasm/armory.cjs checks the production geometry without an app or browser profile.
+if (require.main === module) {
+    import('../../src/LocalGPT/wwwroot/js/taco-armory.js').then(({wheelLayout}) => {
+        assert.equal(wheelLayout(50,50,390,844,0,66), null);
+        assert.equal(wheelLayout(40,40,120,600,8,66), null);
+        let hits = 0;
+        for (const [w,h,size] of [[320,568,60],[390,844,66],[668,360,80],[1440,940,150],[3840,2160,162]]) {
+            for (const x of [40,w/2,w-40]) for (const y of [40,h/2,h-40]) {
+                for (const count of [1,2,3,7,8,12,16]) {
+                    const ring = wheelLayout(x,y,w,h,count,size);
+                    assert.equal(ring.slots.length, count);
+                    assert.equal(ring.hit(ring.cx,ring.cy), -1);
+                    assert.equal(ring.hit(0,0), -1);
+                    assert.ok(Math.min(ring.cx,w-ring.cx,ring.cy,h-ring.cy) >= ring.radius);
+                    ring.slots.forEach(({x,y}, index) => {
+                        assert.equal(ring.hit(x,y), index);
+                        hits++;
+                    });
+                }
+            }
+        }
+        console.log('Armory wheel geometry passed for', hits, 'slot centers.');
+    });
+}
+
 // Run in the isolated companion profile without invoking a tool or sending model input.
 module.exports = async function checkArmory(page) {
     await page.waitForFunction(() => typeof window.localGptCompanion?.notify === 'function');
@@ -27,26 +52,48 @@ module.exports = async function checkArmory(page) {
     await ready();
     assert.ok(await menu.isHidden(), 'Tap opened Armory');
 
-    const bounds = await face.boundingBox();
-    const x = bounds.x + bounds.width/2, y = bounds.y + bounds.height/2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x+92, y-32, {steps:6});
+    const ring = page.locator('.taco-wheel');
+    const pull = async () => {
+        const bounds = await face.boundingBox();
+        const x = bounds.x + bounds.width/2, y = bounds.y + bounds.height/2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x+60, y-8, {steps:6});
+        await ring.waitFor();
+    };
+    await pull();
+    assert.equal(await ring.locator('[data-slot]').count(), await menu.locator('[data-prop]').count());
+    const brush = ring.locator('[data-slot="Brush"]');
+    const target = await brush.boundingBox();
+    await page.mouse.move(target.x+target.width/2, target.y+target.height/2);
+    await brush.and(page.locator('.aimed')).waitFor();
+    await page.mouse.up();
+    await ready();
+    assert.equal(await panel.getAttribute('data-equipped'), 'Brush');
+    assert.ok(await menu.isHidden() && await ring.isHidden());
+    await toggle.click();
+    await menu.locator('.taco-wheel-options summary').click();
+    const option = menu.locator('[data-wheel-prop="Brush"]');
+    await option.uncheck();
+    await menu.locator('[data-prop-close]').click();
+    await pull();
+    assert.equal(await brush.count(), 0);
+    await page.mouse.move(2, 2);
     assert.equal(await panel.getAttribute('data-trick'), 'tug');
     await page.mouse.up();
     assert.ok(await menu.isHidden(), 'Chooser opened before the reaction finished');
     await visible();
     assert.equal(await panel.getAttribute('data-trick'), null);
+    await option.check();
+    await menu.locator('.taco-wheel-options summary').click();
     await page.keyboard.press('Escape');
     assert.ok(await menu.isHidden() && await panel.isVisible());
     assert.ok(await toggle.evaluate(el => el === document.activeElement));
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x+92, y-32, {steps:5});
+    await pull();
     await page.setViewportSize({width:820,height:930});
     await page.mouse.up();
     await ready();
-    assert.ok(await menu.isHidden(), 'Canceled drag opened Armory');
+    assert.ok(await menu.isHidden() && await ring.isHidden(), 'Canceled drag left Armory open');
 
     for (const key of ['Pencil','Brush','Palette','Camera','Projector','Ruler','Magnifier']) {
         await toggle.press('Enter');

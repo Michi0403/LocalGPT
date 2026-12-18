@@ -1,4 +1,65 @@
 // javascript-diagnostics: guarded
+// Share the ring geometry between the pointer capture target and the visual overlay.
+export function wheelLayout(x, y, width, height, count, portraitSize) {
+    if (!count || Math.min(width, height) < 160) return null;
+    const radius = Math.min(Math.min(width, height) / 2 - 12,
+        Math.max(108, portraitSize / 2 + 72, 32 + count * 10));
+    const clamp = (value, bound) => Math.max(radius + 10, Math.min(value, bound - radius - 10));
+    const cx = clamp(x, width), cy = clamp(y, height);
+    const band = Math.min(64, radius * .52);
+    const orbit = radius - band / 2;
+    const step = 2 * Math.PI / count;
+    const slots = Array.from({length:count}, (_, index) => ({
+        x:cx + orbit * Math.sin(index * step), y:cy - orbit * Math.cos(index * step)
+    }));
+    function hit(px, py) {
+        const distance = Math.hypot(px - cx, py - cy);
+        if (distance < radius - band || distance > radius + 6) return -1;
+        return (Math.round(Math.atan2(px - cx, cy - py) / step) + count) % count;
+    }
+    return {cx, cy, radius, band, slots, hit};
+}
+
+function showWheel(layout, choices, current) {
+    const {cx, cy, radius, band, slots} = layout;
+    const ring = document.createElement('div');
+    ring.className = 'taco-wheel';
+    ring.setAttribute('aria-hidden', 'true');
+    Object.assign(ring.style, {left:cx-radius+'px', top:cy-radius+'px', width:radius*2+'px'});
+    ring.style.setProperty('--band', band+'px');
+    ring.style.setProperty('--step', 360/choices.length+'deg');
+    const caption = document.createElement('span');
+    ring.append(caption);
+    const icons = slots.map(({x,y}, index) => {
+        const icon = document.createElement('span');
+        const choice = choices[index];
+        icon.dataset.slot = choice.dataset.prop;
+        icon.classList.toggle('equipped', choice === current);
+        icon.textContent = choice.querySelector('[data-prop-icon]').textContent;
+        Object.assign(icon.style, {left:x-cx+radius+'px', top:y-cy+radius+'px',
+            fontSize:Math.min(band*.48, radius*2.7/choices.length)+'px'});
+        ring.append(icon);
+        return icon;
+    });
+    document.body.append(ring);
+    let hover = -1;
+    return {
+        move(x,y) {
+            const index = layout.hit(x,y);
+            if (index !== hover) {
+                icons[hover]?.classList.remove('aimed');
+                hover = index;
+                icons[index]?.classList.add('aimed');
+                ring.style.setProperty('--aim', index*360/choices.length+'deg');
+                ring.classList.toggle('aiming', index >= 0);
+                caption.textContent = index < 0 ? '' : choices[index].querySelector('[data-prop-name]').textContent;
+            }
+            return choices[index];
+        },
+        remove:() => ring.remove()
+    };
+}
+
 // Cosmetic, panel-local choices. Only the explicit help button asks for a catalog entry.
 export function installArmory(panel, drawResting, explain) {
     const menu = panel.querySelector('#taco-armory');
@@ -6,6 +67,23 @@ export function installArmory(panel, drawResting, explain) {
     const face = panel.querySelector('#taco-poke');
     if (!menu || !toggle || !globalThis.Path2D?.prototype.roundRect) return;
     const choices = [...menu.querySelectorAll('button[data-prop]')];
+    const options = [...menu.querySelectorAll('[data-wheel-prop]')];
+    const storageKey = 'localgpt.taco.hiddenProps.v1';
+    try {
+        const hidden = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        if (Array.isArray(hidden))
+            for (const option of options) option.checked = !hidden.includes(option.dataset.wheelProp);
+    } catch { /* The full wheel also works without storage. */ }
+    for (const option of options) option.addEventListener('change', () => {
+        const hidden = options.filter(o => !o.checked).map(o => o.dataset.wheelProp);
+        try { localStorage.setItem(storageKey, JSON.stringify(hidden)); }
+        catch { /* Keep this tab's choices in restricted browsers. */ }
+    });
+    function wheel(x,y,size) {
+        const visible = choices.filter(c => !options.some(o => o.dataset.wheelProp === c.dataset.prop && !o.checked));
+        const layout = wheelLayout(x,y,innerWidth,innerHeight,visible.length,size);
+        return layout && showWheel(layout, visible, selected);
+    }
     const label = face.getAttribute('aria-label');
     const title = face.getAttribute('title');
     let selected = choices[0];
@@ -38,14 +116,14 @@ export function installArmory(panel, drawResting, explain) {
     panel.addEventListener('taco-start', () => close(false));
     new MutationObserver(() => { if (panel.hidden) close(false); })
         .observe(panel, {attributes:true, attributeFilter:['hidden']});
-    for (const choice of choices) choice.addEventListener('click', () => {
+    function equip(choice) {
         const prop = choice.dataset.prop;
-        if (menu.hidden || panel.hidden) return;
+        if (panel.hidden || !choices.includes(choice)) return false;
         try {
-            if (!drawResting(prop)) return;
+            if (!drawResting(prop)) return false;
         } catch (error) {
             globalThis.localGptJavaScriptDiagnostics?.report('Taco prop preview', error);
-            return;
+            return false;
         }
         selected.setAttribute('aria-pressed', 'false');
         selected = choice;
@@ -56,9 +134,12 @@ export function installArmory(panel, drawResting, explain) {
         face.setAttribute('aria-label', ordinary ? label : name);
         face.title = ordinary ? title : name;
         toggle.title = name;
-        close();
+        return true;
+    }
+    for (const choice of choices) choice.addEventListener('click', () => {
+        if (!menu.hidden && equip(choice)) close();
     });
-    return {open};
+    return {open, wheel, equip};
 }
 
 // Hand positions are fixed on the original 1254-unit artboard. Each tip ends at x = length/2.

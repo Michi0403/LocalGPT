@@ -200,6 +200,58 @@
 #peanut .armory-projects { display: none; }
 #peanut[data-equipped=Projector] .armory-projects { display: block; margin-block: .55rem 1rem; }
 #peanut #taco-armory p { margin: .2rem 0 .6rem; }
+#peanut .taco-wheel-options { margin-block: .6rem; }
+#peanut .taco-wheel-options label { display: flex; align-items: center; gap: .45rem; cursor: pointer; }
+.taco-wheel {
+    --rim: var(--localgpt-sky-tint, #88ccff);
+    position: fixed;
+    z-index: 2147483502;
+    pointer-events: none;
+    user-select: none;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 2px #fff9, 0 0 20px #11183588;
+    background: radial-gradient(closest-side, transparent calc(100% - var(--band) - 2px),
+        var(--rim) calc(100% - var(--band) - 1px), #171837ef calc(100% - var(--band)), #10112ffa);
+}
+.taco-wheel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    mask-image: radial-gradient(closest-side, transparent calc(100% - var(--band)), black calc(100% - var(--band) + 1px));
+    background: repeating-conic-gradient(from calc(var(--step) / -2), #eef4ff66 0deg 1deg, transparent 1deg var(--step)),
+        conic-gradient(from calc(var(--aim, 0deg) - var(--step) / 2), var(--sector, transparent) var(--step), transparent 0);
+}
+.taco-wheel.aiming { --sector: #007f9e; }
+.taco-wheel > [data-slot] {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    line-height: 1;
+    text-shadow: 0 2px 6px #000;
+    transition: transform .1s ease-out;
+}
+.taco-wheel > .equipped { border-bottom: 3px solid #ffca64; }
+.taco-wheel > .aimed {
+    transform: translate(-50%, -50%) scale(1.24);
+    filter: drop-shadow(0 0 5px #fff);
+}
+.taco-wheel > span:first-child:not(:empty) {
+    position: relative;
+    top: 14%;
+    max-width: 46%;
+    overflow-wrap: anywhere;
+    text-align: center;
+    background: #10112ff5;
+    color: #fff;
+    border: 1px solid #a6eaff;
+    padding: .3em .55em;
+    border-radius: 1rem;
+    font: 600 .85rem/1.2 var(--localgpt-display-font, sans-serif);
+}
+@media print { .taco-wheel { display: none; } }
 #peanut .taco-props {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(9.4rem, 100%), 1fr));
