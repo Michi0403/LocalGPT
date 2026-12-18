@@ -135,6 +135,13 @@ else {
 function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry, kawaiiTearDefinitions, kawaiiTearMarks,
     prepareKawaiiScratchSound, playKawaiiScratchSound}) {
     createKawaiiSky();
+    // Windows fonts and zoom change how many rows the navigation occupies.
+    const header = document.querySelector('body > header');
+    if (header && typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => {
+            document.body.style.setProperty('--sky-orbit-top', (header.offsetHeight + 9) + 'px');
+        }).observe(header);
+    }
     const overlay = document.createElement('div');
     overlay.className = 'paw-overlay';
     overlay.setAttribute('aria-hidden', 'true');

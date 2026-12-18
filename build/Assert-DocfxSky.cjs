@@ -45,9 +45,13 @@ async function paintedPixels(page, target) {
     const clip = { x: Math.floor(bounds.x), y: Math.floor(bounds.y),
         width: Math.ceil(bounds.width), height: Math.ceil(bounds.height) };
     const capture = async () => (await page.screenshot({clip})).toString('base64');
+    const settle = () => page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await settle();
     const before = await capture();
     const hidden = await page.addStyleTag({content: satellite + ' {visibility:hidden!important}'});
     try {
+        await settle();
         return await page.evaluate(async images => {
             const [a, b] = await Promise.all(images.map(async source => {
                 const bytes = Uint8Array.from(atob(source), c => c.charCodeAt(0));
@@ -158,6 +162,10 @@ async function check(browser, width) {
             await page.emulateMedia({reducedMotion:'reduce'});
             await page.waitForFunction(() => getComputedStyle(document.querySelector('.localgpt-kawaii-star')).animationName === 'none');
             return;
+        }
+        if (!app && endpoint !== 'live') {
+            const header = await page.locator('body > header').boundingBox();
+            assert(end.y >= header.height - 2, 'The satellite overlaps the wrapped navigation');
         }
         const painted = await paintedPixels(page, target);
         console.log(surface, width, 'satellite x', start.x.toFixed(1), end.x.toFixed(1), 'painted pixels', painted);
