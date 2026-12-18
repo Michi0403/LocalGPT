@@ -12,6 +12,9 @@ namespace LocalGPT.Interfaces
         /// </summary>
         /// <value>The artifact root value exposed by <see cref="ICouncilArtifactService"/>.</value>
         string ArtifactRoot { get; }
+
+        /// <summary>Checks an individual local download at the time of display or delivery.</summary>
+        bool IsDownloadAvailable(string fileName);
         /// <summary>
         /// Creates implementation artifacts as part of the council artifact service workflow, applying the service's runtime policy, state management, and diagnostics as required.
         /// </summary>

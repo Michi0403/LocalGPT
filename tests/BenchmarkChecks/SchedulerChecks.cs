@@ -279,7 +279,7 @@ internal sealed partial class SchedulerChecks
             var next = calendar.Next(stored.Plan, stored.Item.Position, stored.Item.DueUtc);
             Check(next?.Utc == stored.Item.DueUtc.AddHours(2) && next.Value.Position == upcoming.Item.Position + 1,
                 "Editing the next recurrence skipped a slot or renumbered the series.");
-            var downloads = new ScheduledReports(null!, null!, db);
+            var downloads = new ScheduledReports(null!, null!, db, null!);
             Check(downloads.IsCouncilDownload("/__artifacts/council/my%20report.zip") &&
                 !downloads.IsCouncilDownload("/__artifacts/council/%2e%2e%2freport.zip") &&
                 !downloads.IsCouncilDownload("/__artifacts/council/%255csecret") &&

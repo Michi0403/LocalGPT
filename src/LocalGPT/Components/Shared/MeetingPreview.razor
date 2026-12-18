@@ -26,7 +26,12 @@
                             @foreach (var file in result.Files ?? [])
                             {
                                 @if (file.Digest == null && Reports.IsCouncilDownload(file.Url))
-                                { <a href="@file.Url" download>Download @file.Name</a> }
+                                {
+                                    @if (Reports.CouncilFileAvailable(file))
+                                    { <a href="@file.Url" download>Download @file.Name</a> }
+                                    else
+                                    { <p>File unavailable · @file.Name</p> }
+                                }
                             }
                             @if (result.Files?.Any(file => file.Digest != null) == true)
                             { <p>Open the calendar entry to verify and download saved reports.</p> }

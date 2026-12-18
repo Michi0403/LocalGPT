@@ -443,8 +443,8 @@ namespace LocalGPT.Controller
                     return Results.BadRequest("Invalid artifact file name.");
 
                 var path = Path.Combine(artifacts.ArtifactRoot, safeFileName);
-                if (!System.IO.File.Exists(path))
-                    return Results.NotFound($"Council artifact '{safeFileName}' does not exist. It was never produced (no approved codegen.review.execute / artifact ZIP ran), or the link was written by a model without a real artifact.");
+                if (!artifacts.IsDownloadAvailable(safeFileName))
+                    return Results.NotFound("The Council file is unavailable. Check the original session for its saved results.");
 
                 HttpContext.Response.Headers["Content-Disposition"] = $"attachment; filename=\"{safeFileName}\"";
                 HttpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";

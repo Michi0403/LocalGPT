@@ -13,7 +13,7 @@ namespace LocalGPT.Services.Council;
 
 /// <summary>Local report exchange. The user chooses subfolders, never a path supplied by a model.</summary>
 public sealed class ScheduledReports(ILocalGptApplicationPathService paths, IProviderModelBenchmarkService benchmarks,
-    IDbContextFactory<LocalGptMemoryDbContext> database)
+    IDbContextFactory<LocalGptMemoryDbContext> database, ICouncilArtifactService artifacts)
 {
     public string SourceScope(Guid? conversation, bool council, string team)
     {
@@ -54,6 +54,10 @@ public sealed class ScheduledReports(ILocalGptApplicationPathService paths, IPro
         return decoded is not ("." or "..") && !decoded.Any(char.IsControl) &&
             decoded.IndexOfAny(['/', '\\', '%', '?', '#']) < 0;
     }
+
+    public bool CouncilFileAvailable(ScheduledFile file) =>
+        file.Digest == null && IsCouncilDownload(file.Url) &&
+        artifacts.IsDownloadAvailable(Uri.UnescapeDataString(file.Url["/__artifacts/council/".Length..]));
 
     public bool IsChart(ScheduledFile file) => file.Name.EndsWith(".svg", StringComparison.Ordinal);
     public string Root => Path.Combine(paths.GetLayout().UserDataRoot, "Reports");

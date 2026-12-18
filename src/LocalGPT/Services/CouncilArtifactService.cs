@@ -29,6 +29,25 @@ namespace LocalGPT.Services
         /// <value>The artifact root value exposed by <see cref="CouncilArtifactService"/>.</value>
         public string ArtifactRoot { get; } = LocalGptApplicationDataPaths.ResolveUserPath("CouncilArtifacts");
 
+        /// <inheritdoc />
+        public bool IsDownloadAvailable(string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName) || fileName.IndexOfAny(['/', '\\', ':']) >= 0 ||
+                fileName.Any(char.IsControl) || fileName != Path.GetFileName(fileName)) return false;
+            if (!councilText.EndsWithText(fileName, ".cs") && !councilText.EndsWithText(fileName, ".razor") &&
+                !councilText.EndsWithText(fileName, ".dll") && !councilText.EndsWithText(fileName, ".zip")) return false;
+            try
+            {
+                var file = new FileInfo(Path.Combine(ArtifactRoot, fileName));
+                return file.Exists && !file.Attributes.HasFlag(FileAttributes.ReparsePoint) && file.LinkTarget == null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                logger.LogDebug("Council download unavailable ({Reason}).", ex.GetType().Name);
+                return false;
+            }
+        }
+
         /// <summary>
         /// Creates implementation artifacts as part of the council artifact service workflow, applying the service's runtime policy, state management, and diagnostics as required.
         /// </summary>

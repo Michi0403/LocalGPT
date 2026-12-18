@@ -56,13 +56,21 @@
                         {
                             @foreach (var file in result.Files)
                             {
-                                @if (file.Digest == null && Reports.IsCouncilDownload(file.Url)) { <a href="@file.Url">@file.Name</a> }
-                                else if (downloads.TryGetValue(file.Name, out var url))
+                                @if (file.Digest == null && Reports.IsCouncilDownload(file.Url))
+                                {
+                                    @if (Reports.CouncilFileAvailable(file))
+                                    { <a href="@file.Url" download>Download @file.Name</a> }
+                                    else
+                                    { <p>File unavailable · @file.Name</p> }
+                                }
+                                else if (file.Digest != null && downloads.TryGetValue(file, out var url))
                                 {
                                     <a href="@url" download="@file.Name">Download @file.Name</a>
                                     @if (Reports.IsChart(file))
                                     { <img src="@url" alt="Profile scores by model" /> }
                                 }
+                                else if (file.Digest != null)
+                                { <p>Report unavailable or changed · @file.Name</p> }
                             }
                         }
                         @if (!string.IsNullOrWhiteSpace(result.ApprovalNote))
@@ -118,7 +126,7 @@
     private string? browserPreview;
     private string status = "";
     private string approvalNote = "";
-    private readonly Dictionary<string,string> downloads = [];
+    private readonly Dictionary<ScheduledFile,string> downloads = [];
     private readonly CancellationTokenSource lifetime = new();
 
     protected override async Task OnInitializedAsync()
@@ -130,9 +138,16 @@
             foreach (var file in Entry.Result?.Files ?? [])
             {
                 if (file.Digest == null) continue;
-                var bytes = await Reports.VerifiedAsync(Entry, file, lifetime.Token);
-                var mime = Reports.IsChart(file) ? "image/svg+xml" : "application/octet-stream";
-                downloads[file.Name] = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+                try
+                {
+                    var bytes = await Reports.VerifiedAsync(Entry, file, lifetime.Token);
+                    var mime = Reports.IsChart(file) ? "image/svg+xml" : "application/octet-stream";
+                    downloads[file] = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or LocalGPT.Services.Council.ActivityUnavailableException)
+                {
+                    Logger.LogWarning("Cannot open a scheduled report ({Reason}).", ex.GetType().Name);
+                }
             }
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
