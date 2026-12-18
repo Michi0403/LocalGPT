@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Destination,
-    [string]$PublisherDocumentation
+    [string]$PublisherDocumentation,
+    [string]$GalleryHtml
 )
 
 Set-StrictMode -Version Latest
@@ -38,6 +39,15 @@ if ($PublisherDocumentation) {
         throw 'Review and pin the PublisherStudio Pages snapshot before packaging.'
     }
 }
+if ($GalleryHtml) {
+    $export = Get-Item -LiteralPath $GalleryHtml
+    if ($export.PSIsContainer -or ($export.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $export.Length -ne 42356343) {
+        throw 'Supply the reviewed single-file Council gallery.'
+    }
+    $folder = [IO.Directory]::CreateDirectory((Join-Path $site 'downloads'))
+    [IO.File]::Copy($export.FullName, (Join-Path $folder.FullName 'CouncilGallery.html'), $false)
+}
+# The site checks the digest before the export can enter a package.
 & dotnet (Join-Path $site 'LocalGPT.Public.dll') --verify
 if ($LASTEXITCODE -ne 0) { throw 'Public site verification failed.' }
 & dotnet (Join-Path $tool 'LocalGPT.SiteDeployment.dll') pack $site $packages
@@ -67,6 +77,8 @@ try {
         if ($name -cnotmatch '^[a-zA-Z0-9._/-]+$' -or $name -match '(^|/)\.' -or $name.StartsWith('/')) {
             throw 'Unexpected public site member.'
         }
+        # The offline export is a deployable artifact with a runtime license. Keep it out of Git.
+        if ($name -ceq 'downloads/CouncilGallery.html') { continue }
         $file = Join-Path $site $name
         $data = $entry.Open()
         try { $expected = (Get-FileHash -InputStream $data -Algorithm SHA256).Hash }

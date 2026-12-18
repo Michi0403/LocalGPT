@@ -1,0 +1,57 @@
+@namespace LocalGPT.PublicSite
+@inject GalleryExample Example
+
+<section class="lesson surface" id="council-gallery" aria-labelledby="gallery-title">
+    <video controls muted playsinline preload="metadata" id="gallery-film" poster="/clips/council-gallery.jpg"
+           aria-labelledby="gallery-title" aria-describedby="gallery-summary">
+        <source src="/clips/council-gallery.mp4" type="video/mp4" />
+    </video>
+    <div class="lesson-notes">
+        <span class="kicker">LocalGPT 9.0.2 + PublisherStudio · 48 seconds · Silent</span>
+        <h2 id="gallery-title">From a Council brief to three galleries</h2>
+        <p id="gallery-summary">Two local Qwen models planned the site. SDXL rendered six images on an M1 Max in about 16 minutes. Follow the project into PublisherStudio, then explore the finished galleries.</p>
+        <div class="actions">
+            @if (Example.Available)
+            {
+                <a class="primary" href="/examples/council-gallery" target="_blank" rel="noopener noreferrer">Preview the gallery ↗</a>
+                <a href="/examples/council-gallery/offline" download="CouncilGallery.html">Offline HTML · 40.4 MiB</a>
+            }
+            <a href="/examples/council-gallery.pubstudio.json" download="CouncilGallery.pubstudio.json">Editable project · 8.3 MiB</a>
+        </div>
+        <button type="button" class="guide-mode" aria-controls="gallery-guide" aria-expanded="false" hidden>Read all steps</button>
+        <div class="guide" id="gallery-guide">
+            @foreach (var (index, step) in Steps.Index())
+            {
+                <div class="guide-step" id="gallery-step-@step.Start">
+                    <span class="kicker">@(index + 1) / @Steps.Length · @step.App</span>
+                    <h3>@step.Title</h3>
+                    <p>@step.Action</p>
+                </div>
+            }
+        </div>
+        <ol class="chapters" aria-label="Council gallery chapters">
+            @foreach (var step in Steps)
+            {
+                <li><button type="button" data-start="@step.Start" aria-controls="gallery-film gallery-step-@step.Start" disabled>
+                    <span>@($"0:{step.Start:00}")</span> @step.Title
+                </button></li>
+            }
+        </ol>
+    </div>
+</section>
+
+@code {
+    private static readonly (int Start, string App, string Title, string Action)[] Steps =
+    [
+        (0, "Preview", "See the finished site", "Urban Dreamscape is one of three collections. Download the editable project to follow along without running the models."),
+        (3, "LocalGPT", "Start in Chat", "Open Media runs and choose Ask the Council to build a gallery. The run keeps the plan and the image results together."),
+        (6, "LocalGPT", "Plan the collections", "Choose two local chat models and SDXL. Describe the subjects and navigation you want. Choose Plan to inspect the proposed scenes before rendering."),
+        (12, "LocalGPT", "Review the batch", "Check the six prompts, image sizes and rendering settings. Approve the batch when you are ready. Each completed image appears in Media runs."),
+        (16, "LocalGPT", "Save the project", "After the sixth image, download the PublisherStudio project. This run used 32 steps per image at 1216 × 704 pixels."),
+        (20, "PublisherStudio", "Explore the pages", "Open the project in PublisherStudio. Each page contains a gallery with two images. You can change captions, colors or the menu."),
+        (24, "PublisherStudio", "Export one file", "In File, choose Export single-file website. Review the media quality and select Export HTML. Keep the project for later edits."),
+        (30, "Offline HTML", "Visit the lake", "Open the HTML in a browser. Use the gallery arrows to move between the two nature scenes."),
+        (36, "Offline HTML", "Explore the city", "Choose Urban Dreamscape in the menu. Notice how the active tab changes color as the city gallery opens."),
+        (42, "Offline HTML", "Finish in space", "Choose Cosmic Wonders for the final pair of images. All three collections are embedded in the HTML.")
+    ];
+}

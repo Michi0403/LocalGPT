@@ -449,7 +449,7 @@ export async function showResults() {
     });
     setInterval(checkResults, 5 * 60 * 1000);
     // Keep the filters, case counts and workbook usable if the optional mascot fails to load.
-    import('./peanut.js?v=1.6.1').then(({createPeanut, advice, suggestedField}) => {
+    import('./peanut.js?v=1.6.7').then(({createPeanut, advice, suggestedField}) => {
         peanut = createPeanut();
         function explain(cell, y, speak) {
             const row = sources.get(cell?.parentElement);
