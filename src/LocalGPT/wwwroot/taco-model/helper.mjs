@@ -52,7 +52,17 @@ export function attachPicker(root, observer, storageOnly) {
         root.querySelector('[data-taco-count]').textContent = count + ' · ' + formatSize(total);
         select();
     }
-    const selection = new MutationObserver(select);
+    // The catalog selection is a preference, never permission to start a worker or a transfer.
+    const choiceKey = storageOnly ? 'localgpt.install.selection' : 'localgpt.gent.selection';
+    const known = file => Array.from(choices).some(row => row.dataset.tacoStored === file);
+    const selection = new MutationObserver(() => {
+        select();
+        const file = root.querySelector('[data-taco-catalog]')?.dataset.file;
+        if (file && known(file)) {
+            try { sessionStorage.setItem(choiceKey, file); }
+            catch { /* The picker remains usable when storage is disabled. */ }
+        }
+    });
     selection.observe(root, {attributes:true, attributeFilter:['data-file'], subtree:true});
     root.addEventListener('taco-progress', event => {
         observer.invokeMethodAsync('UpdateDownloadProgress', event.detail).catch(() => {
@@ -65,6 +75,10 @@ export function attachPicker(root, observer, storageOnly) {
     root.closest('details[data-taco-model]')?.addEventListener('toggle', refresh, options);
     pickers.set(root, () => { listeners.abort(); selection.disconnect(); controls?.dispose(); });
     void refresh();
+    try {
+        const previous = sessionStorage.getItem(choiceKey);
+        return previous && known(previous) ? previous : null;
+    } catch { return null; }
 }
 
 export function detachPicker(root) {

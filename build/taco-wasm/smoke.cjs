@@ -114,6 +114,7 @@ async function smoke(origin, fixture, assetsOnly) {
                 worker.terminate();
             }
         }, entry);
+        if (!assetsOnly) await require('./taco-logs.cjs')(page);
         console.log(assetsOnly ? 'Isolated worker assets passed.' : 'LocalGPT Install model picker passed.');
         console.log('Verified corrupt mirror rejection, export, GGUF load, CPU generation, browser storage, reload and removal.');
     } finally {

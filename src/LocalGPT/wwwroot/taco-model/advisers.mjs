@@ -1,5 +1,6 @@
 import {chat,model,models,subscribe} from './provider.mjs';
 import { readLibrary } from './library.mjs';
+import { bindLogReview } from './taco-logs.mjs';
 
 // Each panel owns its workers. A slow or unavailable adviser never blocks a Council heartbeat.
 export function attach(panel) {
@@ -11,6 +12,7 @@ export function attach(panel) {
     const results = find('[data-adviser-results]');
     const listeners = new AbortController();
     const options = {signal: listeners.signal};
+    const logs = bindLogReview(panel, listeners.signal);
     // Keep multi-hundred-MiB files out of the InteractiveServer circuit.
     const disk = document.createElement('input');
     disk.type = 'file';
@@ -148,6 +150,7 @@ export function attach(panel) {
     cancel.addEventListener('click', () => active?.abort(), options);
     subscribe(refresh,listeners.signal);
     return {
+        reviewedLog: logs.reviewed,
         reviewed() {
             const lines = Array.from(results.querySelectorAll('input:checked'), check =>
                 'Browser model suggestion for review · ' + check.parentElement.textContent.trim());

@@ -1,4 +1,5 @@
 import {register} from './provider.mjs';
+import {transcript} from './taco-logs.mjs';
 
 // The transcript stays in this tab. The model receives only a submitted question and optional last turn.
 export function bindGent(panel, send, stop, speak, signal, reset) {
@@ -6,11 +7,31 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
     if (!box) return {};
     const get = name => box.querySelector('[data-agent-' + name + ']');
     const history = get('history').querySelector('ol');
+    const log = transcript(box, signal);
     const question = () => get('question').querySelector('input');
     const selected = name => get(name).getAttribute('aria-pressed') === 'true';
     let unregister, pending, turn, revision = 0;
-    for (const name of ['short','memory'])
-        get(name).addEventListener('click', () => get(name).setAttribute('aria-pressed',String(!selected(name))), {signal});
+    for (const name of ['short','memory']) {
+        const key = 'localgpt.gent.' + name;
+        try { get(name).setAttribute('aria-pressed', String(sessionStorage.getItem(key) === 'true')); }
+        catch { /* Use the initial setting when browser storage is disabled. */ }
+        get(name).addEventListener('click', () => {
+            const value = String(!selected(name));
+            get(name).setAttribute('aria-pressed', value);
+            try { sessionStorage.setItem(key, value); }
+            catch { get('status').textContent = 'This preference will reset when you reload.'; }
+        }, {signal});
+    }
+    get('tools')?.addEventListener('click', () => {
+        const tools = document.querySelector('button[data-taco-tools]');
+        if (!tools || tools.disabled) {
+            get('status').textContent = 'Open Chat to review a tool request.';
+            return;
+        }
+        document.getElementById('peanut-close')?.click();
+        tools.focus();
+        tools.click();
+    }, {signal});
     function remember(text, response) {
         turn = [{role:'user', content:text}, {role:'assistant',content:response}];
         get('continue').hidden = true;
@@ -22,6 +43,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         get('simple').disabled = get('example').disabled = true;
         revision++;
         history.replaceChildren();
+        log.reset();
         const last = panel.querySelector('[data-taco-model-answer]');
         if (last) {
             last.textContent = '';
@@ -60,7 +82,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
     function state(loaded, busy) {
         if (!loaded && unregister) release();
         if (loaded && !unregister) {
-            unregister = register(client);
+            unregister = register(client, log.question);
             panel.closest('#peanut').setAttribute('data-agent-ready','');
             box.hidden = false;
         }
@@ -107,12 +129,13 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             if (intent === 'continue') history.lastElementChild?.remove();
             else append('You',text);
             append('Taco Gent',answer.content);
+            log.update(text,answer.content,intent === 'continue');
             const input = question();
             if (!intent && input && input.value.trim() === text) {
                 input.value = '';
                 input.dispatchEvent(new Event('input',{bubbles:true}));
             }
-            get('status').textContent = 'Saved in this tab until you clear or unload.';
+            get('status').textContent = 'In memory until you clear, switch models, unload or reload.';
             speak?.(answer.content);
         } catch (error) {
             if (current === revision) get('status').textContent = error instanceof RangeError ?

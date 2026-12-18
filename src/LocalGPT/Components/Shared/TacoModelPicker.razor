@@ -170,7 +170,14 @@
         {
             module = await JS.InvokeAsync<IJSObjectReference>("import", FileVersions.AddFileVersionToPath("", "/taco-model/helper.mjs"));
             observer = DotNetObjectReference.Create(this);
-            await module.InvokeVoidAsync("attachPicker", pickerRoot, observer, StorageOnly);
+            var initial = selectedFile;
+            var previous = await module.InvokeAsync<string?>("attachPicker", pickerRoot, observer, StorageOnly);
+            if (previous is not null && initial == selectedFile && previous != selectedFile &&
+                Models.Any(model => model.FileName == previous))
+            {
+                selectedFile = previous;
+                StateHasChanged();
+            }
         }
         catch (JSDisconnectedException)
         {
@@ -181,7 +188,7 @@
         }
     }
 
-    // Only the percentage crosses the circuit. Model files and the saved inventory stay in this browser.
+    // The circuit receives the catalog choice and transfer percentage. Model files and the saved inventory stay in this browser.
     [JSInvokable]
     public Task UpdateDownloadProgress(int value)
     {

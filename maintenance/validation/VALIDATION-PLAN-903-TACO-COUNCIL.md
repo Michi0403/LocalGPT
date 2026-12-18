@@ -2,6 +2,18 @@
 
 This is the next-version backlog. The [Armory plan](VALIDATION-PLAN-903-TACO-ARMORY.md) covers the optional props. The items below need verification before they can be listed as shipped.
 
+## Mac development check · 18 December 2026
+
+This work is on the 9.0.3 branch and is absent from the published 9.0.2 packages. The checklist below still applies to the wider project.
+
+In Chat, open **Taco chat**, load a small browser model and try **Short replies** and **Include last turn**. Ask a question, type another without sending it, close the bubble and reopen it. The model, previous reply, unsent question and both preferences should remain. A full reload restores the preferences and the catalog selection. It does not silently load a worker or download a file. Switching models clears the working chat.
+
+Expand **Transcript** to copy visible turns or explicitly save a snapshot. **Running session tools → Ask browser advisers → TacoLogs** lets you read it, download JSON, remove it or select turns for a draft. Snapshots use session storage in this tab. Export a file before closing the tab if you need to keep one. A draft needs a running Council with human participation. A separate action sends it. The snapshot contains visible questions and answers, the model name, timestamps and a snapshot ID. It excludes unsent text and internal model state.
+
+On **Review a tool request**, choose an allowed tool. Use **Copy last Taco question into this note** to transfer one question into the Chat form. Review the note and arguments before deciding whether to submit. Existing tool permissions and approval checks still apply.
+
+Tested in a disposable Edge profile on macOS with real SmolLM2 135M Q2_K and Q4_K_M files. The helper measured 1,066 px in a 1,440 px tab, 722 px in an 820 px tab, 364 px in a 390 px tab and 616 px in a 668 × 360 landscape tab. No horizontal overflow was measured. These are browser viewport tests. Physical phone keyboards, Safari, a full live Council submission and tool execution remain separate checks. The copy test intercepted the browser's clipboard call so it could compare the visible transcript without changing the system clipboard.
+
 ## Keep the conversation when the view changes
 
 - Closing and reopening Taco should restore the active model, settings, visible conversation and unfinished input. Keep the tab's session through navigation and Blazor re-renders. On reload, restore the choice and show whether the worker actually loaded the file. Explain a missing file, unavailable storage, a changed origin or an out-of-memory failure. Never redownload silently.

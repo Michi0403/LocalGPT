@@ -125,6 +125,29 @@ async function checkPicker(page, origin, extra) {
         await page.locator('#peanut [data-agent-send]').click();
         await page.locator('#peanut [data-agent-history] li').nth(1).waitFor({state:'attached', timeout:90000});
         assert.match(await page.locator('#peanut-task').innerText(), /Taco Gent/);
+        const agent = page.locator('#peanut [data-taco-agent]');
+        const history = agent.locator('[data-agent-history]');
+        await agent.locator('[data-agent-short]').click();
+        await history.locator('summary').click();
+        // Do not touch the user's clipboard. Verify the text handed to the browser.
+        await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+            configurable: true, value: {writeText: async value => { window.fixtureTranscript = value; }}
+        }));
+        await history.locator('[data-agent-copy]').click();
+        assert.ok(await history.locator('li').evaluateAll(lines =>
+            lines.length === 2 && lines.every(line => window.fixtureTranscript.includes(line.textContent))));
+        await page.evaluate(() => { delete navigator.clipboard; delete window.fixtureTranscript; });
+        await history.locator('[data-agent-save]').click();
+        await agent.locator('[data-agent-status]').filter({hasText:'Snapshot saved'}).waitFor();
+        assert.ok(await history.locator('[data-agent-copy]').isEnabled());
+        await page.setViewportSize({width:1440,height:940});
+        const wide = await page.locator('#peanut').boundingBox();
+        await page.setViewportSize({width:820,height:960});
+        const tablet = await page.locator('#peanut').boundingBox();
+        assert.ok(wide.width > tablet.width && tablet.width > 600 && tablet.x >= 0);
+        await page.setViewportSize({width:668,height:360});
+        const landscape = await page.locator('#peanut').boundingBox();
+        assert.ok(landscape.x >= 0 && landscape.y >= 0 && landscape.y + landscape.height <= 360);
         await openSettings();
     } else {
         await status.filter({ hasText: /size|length|incomplete|catalog|digest/i }).waitFor();
@@ -152,10 +175,20 @@ async function checkPicker(page, origin, extra) {
         'Narrow device guidance overflows');
     assert.ok(await page.locator('#peanut .peanut-bubble').evaluate(el => el.scrollWidth <= el.clientWidth + 2),
         'Narrow model library overflows');
+    if (extra) {
+        assert.ok(await page.locator('#peanut [data-agent-copy]').isDisabled());
+        assert.equal(await page.locator('#peanut [data-agent-short]').getAttribute('aria-pressed'),'true');
+        await saved(taco, second).locator('[data-taco-choose]').click();
+        await selected(second).locator('[data-taco-stored-badge]').waitFor();
+    }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.reload({ waitUntil: 'load' });
     await saved(install, first).waitFor({ state: 'attached' });
-    if (extra) await saved(install, second).waitFor({ state: 'attached' });
+    if (extra) {
+        await saved(install, second).waitFor({ state: 'attached' });
+        await selected(second).waitFor({state:'attached'});
+        assert.ok(await page.locator('#peanut [data-taco-agent]').evaluate(el => el.hidden));
+    }
     assert.deepEqual(delivered, [first, second]);
     console.log('Taco model picker passed: pointer selection, two attempts, narrow re-selection and saved files after reload.');
 }

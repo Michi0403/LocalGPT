@@ -9,7 +9,7 @@
 <DxButton Text="Taco tools" data-taco-tools="" CssClass="localgpt-rounded-action" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="OpenAsync" />
 @if (visible)
 {
-    <DxPopup @bind-Visible="visible" HeaderText="Taco Gent · MCP tools" Width="min(94vw,42rem)" MaxHeight="90dvh" Scrollable="true">
+    <DxPopup @bind-Visible="visible" HeaderText="Taco Gent · MCP tools" Width="min(94vw,clamp(42rem,72vw,61rem))" MaxHeight="90dvh" Scrollable="true">
         <BodyContentTemplate Context="window">
             <div class="razor-component-boundary">
                 <DxFormLayout CssClass="razor-component-layout-owner TacoTools">
@@ -25,6 +25,8 @@
                                 <label>What should the tool help with?
                                     <DxMemo @bind-Text="note" MaxLength="560" BindValueMode="BindValueMode.OnInput" Rows="2" ReadOnly="@busy" />
                                 </label>
+                                <DxButton Text="Copy last Taco question into this note" Enabled="@(!busy && string.IsNullOrWhiteSpace(note))"
+                                          RenderStyleMode="ButtonRenderStyleMode.Outline" Click="UseQuestionAsync" />
                                 <DxButton Text="Ask Taco to draft arguments" Enabled="@(!busy && !string.IsNullOrWhiteSpace(note))" Click="SuggestAsync" />
                                 <label>Review JSON arguments
                                     <DxMemo @bind-Text="arguments" MaxLength="8000" BindValueMode="BindValueMode.OnInput" Rows="4" ReadOnly="@busy" />
@@ -80,6 +82,21 @@
         choices = [];
         choices = await Tools.ListAsync(conversation,token);
         status = choices.Length == 0 ? "No tools available. Check MCP permissions and pairings." : $"{choices.Length} tools available.";
+    });
+    private Task UseQuestionAsync() => ExecuteAsync(async token =>
+    {
+        if (selected is null || !string.IsNullOrWhiteSpace(note)) return;
+        var current = conversation;
+        await using var model = await JS.InvokeAsync<IJSObjectReference>("import",token,"./taco-model/provider.mjs");
+        var question = await model.InvokeAsync<string>("lastQuestion", token);
+        if (!visible || current != conversation || selected is null || !string.IsNullOrWhiteSpace(note)) return;
+        if (string.IsNullOrWhiteSpace(question) || question.Length > 560)
+        {
+            status = "Ask Taco a short question in this tab first.";
+            return;
+        }
+        note = question;
+        status = "Question copied to this note. Review it before drafting arguments.";
     });
     private Task SuggestAsync() => ExecuteAsync(async token =>
     {

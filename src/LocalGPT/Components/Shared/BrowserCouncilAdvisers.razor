@@ -11,6 +11,13 @@
     <summary>Ask browser advisers</summary>
     <p>Choose downloaded models or open small GGUFs from disk. Advisers work one at a time on this device.
         They see only the note below and have no tools, chat history or permissions.</p>
+    <details data-tacologs>
+        <summary>TacoLogs · saved in this tab</summary>
+        <p role="status"></p>
+        <ol></ol>
+        <p>Enable human participation in a running Council to add selected turns to your draft. Review the draft before sending it.</p>
+        <DxButton Text="Append selected turns to Council draft" Enabled="@CanDraft" Click="AppendLogAsync" />
+    </details>
     <fieldset data-adviser-inputs>
         <legend>Browser downloads</legend>
         <div hidden data-choice data-active-gent><DxButton Text="Taco Gent · loaded in this tab" RenderStyleMode="ButtonRenderStyleMode.Outline" aria-pressed="false" /></div>
@@ -74,17 +81,20 @@
         }
     }
 
-    private async Task AppendAsync()
+    private Task AppendAsync() => AppendReviewedAsync("reviewed");
+    private Task AppendLogAsync() => AppendReviewedAsync("reviewedLog");
+
+    private async Task AppendReviewedAsync(string method)
     {
         if (!CanDraft || controls is null) return;
         try
         {
-            var text = await controls.InvokeAsync<string>("reviewed");
+            var text = await controls.InvokeAsync<string>(method);
             if (CanDraft && controls is not null && !string.IsNullOrWhiteSpace(text))
                 await OnDraft.InvokeAsync(text);
         }
         catch (JSDisconnectedException) { }
-        catch (JSException) { status = "Unable to read suggestions. Your draft is unchanged."; }
+        catch (JSException) { status = "Unable to read this selection. Your draft is unchanged."; }
     }
 
     public async ValueTask DisposeAsync()

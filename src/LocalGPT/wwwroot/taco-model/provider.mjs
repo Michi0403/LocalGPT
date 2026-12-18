@@ -1,17 +1,19 @@
 // A tab owns its model. Registration never advertises a server or exposes browser storage.
 const changes = new EventTarget();
-let active;
+let active, question;
+export function lastQuestion() { return question?.() ?? ''; }
 export const model = 'taco-gent:browser';
 export function subscribe(refresh, signal) {
     changes.addEventListener('change', refresh, {signal});
     refresh();
 }
-export function register(client) {
+export function register(client, getQuestion) {
     active = client;
+    question = getQuestion;
     changes.dispatchEvent(new Event('change'));
     return () => {
         if (active !== client) return;
-        active = undefined;
+        active = question = undefined;
         changes.dispatchEvent(new Event('change'));
     };
 }

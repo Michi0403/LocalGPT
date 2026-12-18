@@ -153,7 +153,7 @@ function install(createPeanut, explain) {
     const hits = panel.querySelector('.peanut-hits');
     const modelHelper = panel.querySelector('[data-taco-model]');
     const planner = panel.querySelector('[data-taco-plan]');
-    let updateModelContext, agentSpeaking = false;
+    let updateModelContext, agentSpeaking = false, lastAgentReply = '';
     let modelContext = '';
     // Only the authored instructions belong in the worker. Never collect storage, pairing or editor values.
     const helperContext = () => planner?.open
@@ -172,6 +172,7 @@ function install(createPeanut, explain) {
             const helper = await import(new URL(source.dataset.modelHelper, document.baseURI).href);
             updateModelContext ??= helper.attachModelHelper(modelHelper, helperContext, text => {
                 if (!panel.isConnected) return;
+                lastAgentReply = text ?? '';
                 if (text == null) {
                     if (agentSpeaking) {
                         agentSpeaking = false;
@@ -262,8 +263,12 @@ function install(createPeanut, explain) {
     window.localGptCompanion = Object.freeze({notify: (cue, anger) => notify(cue, undefined, 0, anger)});
     document.addEventListener('click', event => {
         if (event.target.closest('[data-taco-chat]') && modelHelper) {
-            show('help', 0, false);
             const agent = panel.querySelector('[data-taco-agent]');
+            if (agent && !agent.hidden && lastAgentReply) {
+                agentSpeaking = true;
+                if (hits) hits.hidden = true;
+                voice.show({model:'Taco Gent'}, {description:'Browser model · advice'}, lastAgentReply, 0, false, true);
+            } else show('help', 0, false);
             if (agent && !agent.hidden) agent.querySelector('[data-agent-question] input')?.focus();
             else {
                 modelHelper.open = true;

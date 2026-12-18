@@ -1,5 +1,9 @@
 .browser-advisers { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .browser-advisers fieldset { display: grid; gap: .55rem; margin-block: .7rem; }
+.browser-advisers [data-tacologs] { margin-block: .6rem; }
+.browser-advisers [data-tacologs] ol { max-height: 36dvh; overflow: auto; padding-left: 1.6rem; }
+.browser-advisers [data-tacologs] ::deep label { display: block; padding-block: .5rem; cursor: pointer; }
+.browser-advisers [data-tacologs] ::deep button { margin: .25rem .4rem .25rem 0; }
 .browser-advisers legend { font-size: 1rem; }
 .browser-advisers label:not([hidden]) { display: block; }
 .browser-advisers [data-choice] ::deep button[aria-pressed=true] { outline: 2px solid currentColor; }
