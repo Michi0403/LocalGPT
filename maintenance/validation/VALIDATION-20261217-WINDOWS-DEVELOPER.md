@@ -133,3 +133,14 @@ On macOS and iOS, please check Safari playback, mute, Replay and touch layout. C
 ## Mac handoff
 
 Please rerun the documentation regression and normal developer build on macOS and verify the four tracked source files remain unchanged at the same version. Check the actual ASP.NET Core runtime bundled or required by each release target against [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53). Use the patched 10.0.16 or later servicing release for .NET 10. The WinUI package fix does not service a machine's installed runtime or prove the contents of a release bundle. No release, upload or deployment was performed here.
+
+## Windows stop and cleanup on 18 December 2026
+
+The owner stopped Windows testing. The recurring RX continuation was removed. No application, assessment, training, build or release was started during cleanup. The earlier isolated-profile results describe those runs only. They do not verify the owner's developer test database or the combined Mac and RX code.
+
+- The conversation results above cover the changes recorded in `9f461a27`. The later voice timing and outburst changes in `a4fdeca6` received a JavaScript syntax check and a listening check of a generated WAV sample. A full integrated build and real device speech check remain unverified.
+- The [coverage snapshot](VALIDATION-20261217-RX-NUTS-CALIBRATION.md) records 64,620 final and 15,773 outstanding positions. Final includes ungraded. The [G05 development result](VALIDATION-20261217-RX-ACORN.md) was ungraded after four valid JSON replies and no admitted program. Keep uncertain deliveries on hold and leave the original closed run closed.
+- The Mac main tip observed during cleanup was `a3bff122`. The RX source tip was `a4fdeca6`. The attempted earlier merge was aborted without subsequent edits. Review the overlapping Taco UI, browser worker, helper, JavaScript integrity and browser test changes together before making any release claim.
+- Removed 13 redundant Windows QA copies, 59 generated test app directories and five detached QA worktrees. Source differences, test evidence, generated documentation, packages and release tools were retained privately under the main checkout's ignored artifacts directory. Release outputs and historical release checkouts were excluded from cleanup.
+
+Future work uses the owner's existing checkout and configured developer test database under [the collaboration rules](../../AGENTS.md). If the target cannot be confirmed, stop and report it. No alternate profile or database is permitted.
