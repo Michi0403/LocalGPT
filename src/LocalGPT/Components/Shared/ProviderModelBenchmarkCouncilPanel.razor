@@ -32,9 +32,11 @@
         <span class="benchmark-count">@Models.Count selected</span>
     </header>
 
-    <details data-companion="chat-nuts">
-        <summary>NUTS role assessment</summary>
+    @* The interactive render replaces a disclosure opened during prerender. *@
+    <details data-companion="chat-nuts" inert="@(!RendererInfo.IsInteractive)">
+        <summary>@(RendererInfo.IsInteractive ? "NUTS role assessment" : "NUTS role assessment · connecting…")</summary>
         <BenchmarkPracticePanel OpenScenario="OpenPractice" Disabled="@isBusy" />
+        <ConversationPracticePanel OpenScenario="OpenPractice" Disabled="@isBusy" />
         <DxCheckBox @bind-Checked="runNutsScenario" Enabled="@(!isBusy)">
             Run this scenario on selected benchmark-capable models
         </DxCheckBox>

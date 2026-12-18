@@ -1,0 +1,48 @@
+.conversation-practice { margin-block: .9rem; overflow-wrap: anywhere; }
+.conversation-practice summary { cursor: pointer; font-weight: 650; }
+.conversation-practice h4 { margin: .4rem 0 .7rem; font-size: 1.06rem; }
+.conversation-practice blockquote {
+    margin: .45rem 0 .85rem;
+    padding: .3rem .85rem;
+    border-inline-start: .2rem solid var(--localgpt-sky-tint, currentColor);
+}
+.exchange { white-space: pre-line; }
+.practice-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
+.practice-grid, .findings, .alternatives { display: grid; gap: .55rem; }
+.practice-grid {
+    margin-block: .85rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.practice-grid > div {
+    padding: .95rem;
+    min-width: 0;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    background: color-mix(in srgb, var(--localgpt-sky-tint, currentColor) 6%, transparent);
+    border-radius: 1rem;
+}
+.findings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.alternatives { margin-bottom: .85rem; }
+.conversation-practice ::deep .dxbl-btn {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    border-radius: var(--localgpt-action-radius, .8rem);
+    line-height: 1.4;
+    padding: .55rem .7rem;
+}
+.practice-grid ::deep .dxbl-btn[aria-pressed] {
+    color: inherit;
+    text-shadow: none;
+    text-align: start;
+    justify-content: flex-start;
+}
+.practice-grid ::deep .dxbl-btn[aria-pressed]:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.practice-grid ::deep .dxbl-btn[aria-pressed]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.practice-grid ::deep .dxbl-btn[aria-pressed=true] {
+    color: inherit;
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+    background: color-mix(in srgb, var(--localgpt-sky-tint, currentColor) 19%, transparent);
+}

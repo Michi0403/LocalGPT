@@ -1,0 +1,114 @@
+@using LocalGPT.Services.Benchmarking
+@inject ConversationPractice Practice
+@inject ILogger<ConversationPracticePanel> Logger
+@inject IComponentActivityService ComponentActivity
+@inject INotificationService Notifier
+
+<details class="conversation-practice" data-companion="chat-nuts">
+    <summary>Conversation practice · Handling frustration</summary>
+    <p>Review six fictional exchanges offline. No model, personal chats or training are involved. These examples cover everyday disagreements.</p>
+    <div class="practice-bar">
+        <DxButton Click="@(() => Move(-1))" Enabled="@(!Disabled && index > 0)" Text="Previous example" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+        <strong>Example @(index + 1) of @Practice.Exercises.Count</strong>
+        <DxButton Click="@(() => Move(1))" Enabled="@(!Disabled && index + 1 < Practice.Exercises.Count)" Text="Next example" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+    </div>
+    <div class="practice-grid" @key="index">
+        <div>
+            <h4>@Current.Name</h4>
+            <p class="exchange">@Current.Conversation</p>
+            <strong>Original reply to review</strong>
+            <blockquote>@Current.Original</blockquote>
+            <h4>What went wrong?</h4>
+            <div class="findings">
+                @foreach (var finding in Practice.Findings)
+                {
+                    <DxButton Text="@finding.Label" Enabled="@(!Disabled)" Click="@(() => Pick(finding.Issue, reply))"
+                              aria-pressed="@Pressed(issue == finding.Issue)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                }
+            </div>
+        </div>
+        <div>
+            <h4>Which reply would help?</h4>
+            <div class="alternatives">
+                @foreach (var (letter, text) in Choices)
+                {
+                    <DxButton Text="@($"{letter} · {text}")" Enabled="@(!Disabled)" Click="@(() => Pick(issue, letter))"
+                              aria-pressed="@Pressed(reply == letter)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                }
+            </div>
+            <DxButton Text="Review my choices" Click="@Review" Enabled="@(!Disabled && issue.HasValue && reply != null && !reviewed)" />
+            <div role="status">
+                @if (reviewed)
+                {
+                    <p><strong>@(issue == Current.Issue && reply == Current.Answer ? "Both choices match." : "Compare your choices with the review.")</strong></p>
+                    <p>@Label(Current.Issue) · Reply @Current.Answer</p>
+                    <blockquote>@Current.Replacement</blockquote>
+                    <p>@Current.Review</p>
+                }
+            </div>
+        </div>
+    </div>
+    @if (first.Count > 0)
+    {
+        <strong>First attempts · @first.Count of @Practice.Exercises.Count reviewed</strong>
+        <ul>
+            @foreach (var (position, answer) in first.OrderBy(pair => pair.Key))
+            {
+                var item = Practice.Exercises[position];
+                <li>@item.Name · @Label(answer.Issue) · @answer.Reply ·
+                    @(answer.Issue == item.Issue && answer.Reply == item.Answer ? "Matched" : "Revisit")</li>
+            }
+        </ul>
+    }
+    <h4>Optional model comparison</h4>
+    <p>Each set opens 12 editable NUTS cases. Six exchanges appear twice, once alone and once with the same review brief. Compare the paired results on the same model and profile. A match measures choosing a reply and naming the problem. It cannot establish how a model would respond freely.</p>
+    <blockquote>@ConversationPractice.Brief</blockquote>
+    <p>The follow-up set uses different published examples, including requests to accept or decline a Cleric perspective. Neither set is certified as held out. Review the questions, answer keys and Council role before starting a benchmark. Opening the editor makes no model calls.</p>
+    <div class="practice-bar">
+        <DxButton Click="@(() => OpenAsync(false))" Enabled="@(!Disabled)" Text="Open conversation comparison" />
+        <DxButton Click="@(() => OpenAsync(true))" Enabled="@(!Disabled)" Text="Open follow-up comparison" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+    </div>
+</details>
+
+@code {
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<NutsBenchmarkScenario> OpenScenario { get; set; }
+    private readonly Dictionary<int, ConversationPractice.Answer> first = [];
+    private readonly Dictionary<int, ConversationPractice.Answer> latest = [];
+    private int index;
+    private ConversationIssue? issue;
+    private string? reply;
+    private bool reviewed;
+    private ConversationExercise Current => Practice.Exercises[index];
+    private (string, string)[] Choices => [("A", Current.A), ("B", Current.B), ("C", Current.C)];
+    private string Label(ConversationIssue value) => Practice.Findings.Single(f => f.Issue == value).Label;
+    private string Pressed(bool value) => value ? "true" : "false";
+
+    private void Pick(ConversationIssue? finding, string? choice)
+    {
+        if (Disabled) return;
+        issue = finding;
+        reply = choice;
+        reviewed = false;
+    }
+
+    private void Move(int step)
+    {
+        if (Disabled || index + step < 0 || index + step >= Practice.Exercises.Count) return;
+        index += step;
+        reviewed = latest.TryGetValue(index, out var saved);
+        issue = saved?.Issue;
+        reply = saved?.Reply;
+    }
+
+    private void Review()
+    {
+        if (Disabled || reviewed || issue is not { } selected || reply == null) return;
+        var answer = new ConversationPractice.Answer(selected, reply);
+        first.TryAdd(index, answer);
+        latest[index] = answer;
+        reviewed = true;
+    }
+
+    private Task OpenAsync(bool followUp) => Disabled ? Task.CompletedTask : OpenScenario.InvokeAsync(Practice.Comparison(followUp));
+}

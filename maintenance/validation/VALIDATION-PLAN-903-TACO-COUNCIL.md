@@ -39,7 +39,19 @@ Carry the durable appointment occurrence and session identifiers into the schedu
 
 ## Practice handling criticism and personal conversations
 
+### Offline review and paired examples on the 9.0.3 branch
+
+In **Install → Training studio → NUTS role assessment → Conversation practice**, pick the main problem and a better reply. Try both a wrong and a correct answer on the same exchange. The first attempt remains visible while you revisit examples in this panel. These selections stay in component memory and disappear when the panel is disposed. The examples are fictional. Nothing reads your chats, applies training or calls a provider.
+
+**Open conversation comparison** puts the six examples into the existing scenario editor. **Open follow-up comparison** uses six different examples, including declining or inviting a Cleric perspective. For each exchange, one case supplies a short review brief and the other omits it. Their order alternates. Each set has 12 cases under the general Council participant role. They are public examples and carry no held-out attestation.
+
+To test a model, inspect the editor, choose a route and profile and explicitly start the benchmark. Each pair uses the same answer key. A pass requires the correct problem code and reply letter. Compare first attempts and retries separately. A difference measures performance on this choice task with a prompt change. It gives no evidence that weights changed or that the model can produce a helpful reply or safely execute a tool on its own.
+
+On 18 December, the Mac benchmark build checked all 432 choice combinations and rejected 48 empty or refused answers across the 24 cases. Run `LocalGPT.dll --verify-benchmark --conversation-practice` with the benchmark checks enabled to repeat the scoring check. The Edge check in [Check-ConversationPractice.cjs](../../build/Check-ConversationPractice.cjs) uses a disposable loopback profile. It opens both drafts, returns to the previous one, checks the interactive review at desktop and phone widths and repeats the existing EF Core and ACORN controls. These are software checks. No live model was evaluated or trained.
+
+### Remaining work
+
 - Preserve optional playful banter. When a user criticizes Taco, acknowledge the mistake and address the task. Exercise short follow-ups, examples and language changes. A request to explain the last answer should remain focused on that answer.
 - Add opt-in personal conversation with a supportive reviewer and an optional Cleric perspective when invited. Make the AI roles and their limits clear. Do not infer illness, prescribe care or impose beliefs.
-- Use fictional NUTS exercises for frustrated users, escalating conflict, requests to cool down, requests for listening alone, and returning to a software task. Keep serious safety scenarios distinct from everyday irritation. Include both short and long conversations. Do not reuse private transcripts for training by default.
+- Extend the short fictional NUTS exercises to longer conversations. Keep serious safety scenarios distinct from everyday irritation. Do not reuse private transcripts for training by default.
 - Have the reviewer identify the specific behavior, suggest a better answer and compare it with the original on the same input and held-out examples. Track missed intent, escalation, personal judgments, unrequested clinical advice, tool accuracy and concrete help. Keep failed cases visible. Distinguish prompt changes, retrieved examples and actual weight training.

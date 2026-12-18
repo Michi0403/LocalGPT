@@ -468,6 +468,7 @@ namespace LocalGPT
                 builder.Services.AddScoped<IProviderModelBenchmarkService, ProviderModelBenchmarkService>();
                 builder.Services.AddScoped<NutsBenchmarkAssessment>();
                 builder.Services.AddScoped<Services.Benchmarking.BenchmarkReviewService>();
+                builder.Services.AddScoped<Services.Benchmarking.ConversationPractice>();
                 builder.Services.AddScoped<Services.Benchmarking.EfCoreFilterExercise>();
                 builder.Services.AddScoped<Services.Benchmarking.MediaTrainingPlanner>();
                 builder.Services.AddScoped<Services.Benchmarking.MediaRunService>();

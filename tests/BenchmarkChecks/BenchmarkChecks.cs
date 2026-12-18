@@ -24,6 +24,11 @@ internal sealed class BenchmarkChecks
             await new SchedulerChecks().VerifyImportAsync(database, selection, document, passageCount, tag);
             return;
         }
+        if (args is ["--conversation-practice"])
+        {
+            new ConversationPracticeChecks().Run();
+            return;
+        }
         if (args is ["--scheduler"])
         {
             await new SchedulerChecks().RunAsync();
