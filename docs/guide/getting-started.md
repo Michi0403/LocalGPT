@@ -1,5 +1,13 @@
 # Getting started
 
+## Try the companion
+
+Open Taco Gent and select **Armory** or pull the pool noodle. Pick **Overhead pen** and choose **Open Projects**. In a saved project, open **Architecture projector** and select a revision and a requirement. Follow the highlighted links to see which artifacts support it. For hardware plans, use **Open firmware projector** with an exported `wiring-draft.json` or `localgpt-plan.json`.
+
+To keep a browser conversation, save a snapshot and export it before closing the tab. In **Running session tools → Ask browser advisers → TacoLogs**, select the turns you want to share. Review the draft before sending it. Copying a question into a tool request also leaves submission up to you.
+
+For a short exercise without a model, open **Install → Training studio → NUTS role assessment → Conversation practice**. Pick a situation and compare the suggested replies.
+
 ## Application shape
 
 LocalGPT is one local application with several cooperating surfaces:

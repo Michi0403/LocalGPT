@@ -274,7 +274,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .localgpt-kawaii-sky span { animation: none !important; }
+  html:not([data-sky-playing="yes"]) .localgpt-kawaii-sky span { animation: none !important; }
   .localgpt-kawaii-shooting-star { display: none; }
 }
 @media (forced-colors: active), print {

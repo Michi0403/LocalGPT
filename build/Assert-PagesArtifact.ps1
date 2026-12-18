@@ -76,8 +76,8 @@ function Assert-Documentation([string]$Root, [string]$Version, [bool]$OnlyHtml) 
     }
     foreach ($item in @(
         @{ File='index.html'; Tokens=@('localgpt-kawaii-docs','data-localgpt-theme-bootstrap','data-localgpt-favicon','data-localgpt-kawaii-style','data-localgpt-kawaii-script') },
-        @{ File='styles/localgpt-kawaii.css'; Tokens=@('localgpt-theme-control','localgpt-kawaii-sky','localgpt-cursor-paw','--kawaii-docs-rail-width') },
-        @{ File='styles/localgpt-kawaii.js'; Tokens=@('mountThemeControl','localgpt-docs-theme','persistTheme','localgpt-cursor-paw') },
+        @{ File='styles/localgpt-kawaii.css'; Tokens=@('localgpt-theme-control','localgpt-kawaii-sky','localgpt-cursor-paw','--kawaii-docs-rail-width','@keyframes localgpt-kawaii-star-glide','@keyframes localgpt-kawaii-star-pulse','@keyframes localgpt-kawaii-satellite-orbit') },
+        @{ File='styles/localgpt-kawaii.js'; Tokens=@('mountThemeControl','localgpt-docs-theme','persistTheme','localgpt-cursor-paw','createKawaiiSky();','scheduleKawaiiShootingStars(sky)') },
         @{ File='favicon.svg'; Tokens=@('LocalGPT cat paw','<svg') }
     )) {
         $body = [IO.File]::ReadAllText((Join-Path $Root $item.File))

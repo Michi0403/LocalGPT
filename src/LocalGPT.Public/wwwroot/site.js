@@ -9,6 +9,9 @@ const read = key => {
     catch { return null; }
 };
 let animate = read('effects') !== 'off';
+// A historic 'on' was also saved by theme changes. Only an explicit play action
+// may opt this browser into sky motion while the system asks for reduced motion.
+let playSky = read('play-sky') === 'yes';
 let pawPreference = read('paw');
 let day = read('theme') === 'day';
 function update(save) {
@@ -20,8 +23,14 @@ function update(save) {
     cursor.disabled = contrast.matches;
     cursor.title = contrast.matches ? 'System pointer in high contrast' : 'Turn cat paw cursor ' + (showCursor ? 'off' : 'on');
     theme.setAttribute('aria-pressed', String(day));
-    effects.setAttribute('aria-pressed', String(root.dataset.effects === 'on'));
-    effects.disabled = reduced.matches || effects.dataset.unavailable === 'true';
+    const playing = animate && (!reduced.matches || playSky) && effects.dataset.unavailable !== 'true';
+    root.dataset.skyPlaying = playing ? 'yes' : 'no';
+    effects.setAttribute('aria-pressed', String(playing));
+    effects.disabled = effects.dataset.unavailable === 'true';
+    effects.title = effects.disabled ? 'Animation unavailable' : reduced.matches
+        ? (playing ? 'Pause the sky' : 'Reduced motion is on. Play the sky on this site only')
+        : (playing ? 'Pause animated stars, trails and scratch sounds' : 'Play animated stars, trails and scratch sounds');
+    effects.setAttribute('aria-label', effects.title);
     if (save) {
         try {
             localStorage.setItem('product-theme', root.dataset.theme);
@@ -31,7 +40,13 @@ function update(save) {
     }
 }
 theme.onclick = () => { day = !day; update(true); };
-effects.onclick = () => { animate = !animate; update(true); };
+effects.onclick = () => {
+    animate = root.dataset.skyPlaying !== 'yes';
+    playSky = reduced.matches && animate;
+    try { localStorage.setItem('product-play-sky', playSky ? 'yes' : 'no'); }
+    catch { /* The control still works without persistent storage. */ }
+    update(true);
+};
 cursor.onclick = () => { pawPreference = root.dataset.cursor === 'on' ? 'off' : 'on'; update(true); };
 reduced.addEventListener('change', () => update(false));
 contrast.addEventListener('change', () => update(false));
@@ -108,7 +123,7 @@ if (preview?.showModal) {
     }
 }
 // Basic controls and the CSS cursor work even when Edge cannot load the optional effects module.
-const sky = await import('./docfx-sky.js?v=1.5.7').catch(() => null);
+const sky = await import('./docfx-sky.js?v=1.6.8').catch(() => null);
 if (sky) attachEffects(sky);
 else {
     effects.dataset.unavailable = 'true';

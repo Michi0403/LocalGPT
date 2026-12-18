@@ -6,6 +6,19 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$skyAssets = @{
+    'wwwroot/css/docfx-stars.css' = 'src/LocalGPT.Public/wwwroot/docfx-stars.css'
+    'wwwroot/js/docfx-sky.js' = 'docs/templates/localgpt/public/main.js'
+    'wwwroot/js/localgpt-companion.js' = 'src/LocalGPT/wwwroot/js/localgpt-companion.js'
+}
+function Assert-SkyAsset([string]$Name, [string]$Text) {
+    $source = Join-Path (Split-Path -Parent $PSScriptRoot) $skyAssets[$Name]
+    $expected = [IO.File]::ReadAllText($source)
+    if ($Text.Replace("`r`n","`n") -cne $expected.Replace("`r`n","`n")) {
+        throw "Stale packaged sky asset: $Name"
+    }
+}
+
 function Assert-ComponentStyles([string]$Css) {
     foreach ($selector in '.localgpt-assistant-rail', '.activity-grid', '.localgpt-rounded-action') {
         if ($Css.IndexOf($selector, [StringComparison]::Ordinal) -lt 0) {
@@ -32,12 +45,22 @@ if ($PSCmdlet.ParameterSetName -eq 'Archive') {
         }
         $reader = [IO.StreamReader]::new($styleEntries[0].Open())
         try { Assert-ComponentStyles $reader.ReadToEnd() } finally { $reader.Dispose() }
+        foreach ($asset in $skyAssets.Keys) {
+            $entries = @($zip.Entries | Where-Object { $_.FullName -ceq "$folder$asset" })
+            if ($entries.Count -ne 1 -or $entries[0].Length -gt 2MB) { throw "Invalid packaged sky asset: $asset" }
+            $reader = [IO.StreamReader]::new($entries[0].Open())
+            try { Assert-SkyAsset $asset $reader.ReadToEnd() } finally { $reader.Dispose() }
+        }
     }
     finally { $zip.Dispose() }
 }
 else {
     $styles = Get-Item -LiteralPath (Join-Path $PublishDirectory 'wwwroot/LocalGPT.styles.css') -Force
     Assert-ComponentStyles ([IO.File]::ReadAllText($styles.FullName))
+    foreach ($asset in $skyAssets.Keys) {
+        $path = Get-Item -LiteralPath (Join-Path $PublishDirectory $asset) -Force
+        Assert-SkyAsset $asset ([IO.File]::ReadAllText($path.FullName))
+    }
     $configPath = Join-Path $PublishDirectory 'LocalGPT.runtimeconfig.json'
     $json = [IO.File]::ReadAllText((Get-Item -LiteralPath $configPath -Force).FullName)
 }

@@ -13,7 +13,20 @@ if (-not (Test-Path -LiteralPath $jsPath) -or -not (Test-Path -LiteralPath $cssP
 $js = Get-Content -LiteralPath $jsPath -Raw
 $css = Get-Content -LiteralPath $cssPath -Raw
 
+foreach ($entry in @{
+    'src/LocalGPT/Components/App.razor' = 'AppendVersion("css/docfx-stars.css")'
+    'src/LocalGPT/Components/Shared/TacoCompanion.razor' = 'Asset("js/docfx-sky.js")'
+    'src/LocalGPT/wwwroot/js/localgpt-companion.js' = 'shell.prepend(sky)'
+    'src/LocalGPT.Public/App.razor' = '/docfx-stars.css?v='
+    'src/LocalGPT.Public/wwwroot/site.js' = 'createKawaiiSky();'
+}.GetEnumerator()) {
+    if (!(Get-Content -LiteralPath (Join-Path $root $entry.Key) -Raw).Contains($entry.Value)) {
+        Fail "Missing animated sky integration in $($entry.Key)"
+    }
+}
+
 $requiredJs = @(
+    'createKawaiiSky();',
     'function ensureKawaiiPointerOverlay()',
     'overlay.className = "localgpt-pointer-overlay";',
     'overlay.appendChild(paw);',

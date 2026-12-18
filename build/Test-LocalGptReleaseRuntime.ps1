@@ -7,6 +7,12 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $verify = Join-Path $PSScriptRoot 'Assert-LocalGptReleaseRuntime.ps1'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('LocalGPT-runtime-' + [guid]::NewGuid().ToString('N'))
 $priorDirectory = [Environment]::CurrentDirectory
+$assets = @{
+    'wwwroot/css/docfx-stars.css' = 'src/LocalGPT.Public/wwwroot/docfx-stars.css'
+    'wwwroot/js/docfx-sky.js' = 'docs/templates/localgpt/public/main.js'
+    'wwwroot/js/localgpt-companion.js' = 'src/LocalGPT/wwwroot/js/localgpt-companion.js'
+}
+$cases = @('good', 'old core', 'old web', 'other line', 'empty styles', 'stale sky')
 
 function New-RuntimeFixture([string]$Name, [string]$Core, [string]$AspNet) {
     $directory = Join-Path $root $Name
@@ -24,6 +30,15 @@ function New-RuntimeFixture([string]$Name, [string]$Core, [string]$AspNet) {
         try { $writer.Write($config) } finally { $writer.Dispose() }
         $writer = [IO.StreamWriter]::new($zip.CreateEntry('LocalGPT/wwwroot/LocalGPT.styles.css').Open())
         try { $writer.Write($css) } finally { $writer.Dispose() }
+        foreach ($asset in $assets.Keys) {
+            $source = Join-Path (Split-Path -Parent $PSScriptRoot) $assets[$asset]
+            $text = if ($Name -eq 'stale sky' -and $asset.EndsWith('.css')) { '/* obsolete */' } else { [IO.File]::ReadAllText($source) }
+            $path = Join-Path $directory $asset
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+            [IO.File]::WriteAllText($path, $text)
+            $writer = [IO.StreamWriter]::new($zip.CreateEntry("LocalGPT/$asset").Open())
+            try { $writer.Write($text) } finally { $writer.Dispose() }
+        }
     }
     finally { $zip.Dispose() }
 }
@@ -62,6 +77,7 @@ function Test-PreviewIsolation {
 # Put a valid decoy in the latter so a wrong-file read cannot pass unnoticed.
 try {
     Test-PreviewIsolation
+    New-RuntimeFixture 'stale sky' '10.0.16' '10.0.16'
     New-RuntimeFixture 'good' '10.0.16' '10.0.17'
     New-RuntimeFixture 'empty styles' '10.0.16' '10.0.16'
     New-RuntimeFixture 'old core' '10.0.15' '10.0.16'
@@ -69,7 +85,7 @@ try {
     New-RuntimeFixture 'other line' '10.0.16' '10.1.0'
     [Environment]::CurrentDirectory = Join-Path $root 'good'
     $failures = @()
-    foreach ($case in @('good', 'old core', 'old web', 'other line', 'empty styles')) {
+    foreach ($case in $cases) {
         Push-Location -LiteralPath (Join-Path $root $case)
         try {
             foreach ($mode in @('PublishDirectory', 'Archive')) {
@@ -80,7 +96,7 @@ try {
                     if ($case -ne 'good') { $failures += "$mode accepted $case" }
                 }
                 catch {
-                    $expected = if ($case -eq 'empty styles') { '*missing required component styles*' } else { '*outside the reviewed*' }
+                    $expected = if ($case -eq 'stale sky') { '*Stale packaged sky asset*' } elseif ($case -eq 'empty styles') { '*missing required component styles*' } else { '*outside the reviewed*' }
                     if ($case -eq 'good' -or $_.Exception.Message -notlike $expected) { throw }
                 }
             }
@@ -91,12 +107,17 @@ try {
 }
 finally {
     [Environment]::CurrentDirectory = $priorDirectory
-    foreach ($case in @('good', 'old core', 'old web', 'other line', 'empty styles')) {
+    foreach ($case in $cases) {
         $directory = Join-Path $root $case
         if ([IO.Directory]::Exists($directory)) {
             [IO.File]::Delete((Join-Path $directory 'LocalGPT.runtimeconfig.json'))
             [IO.File]::Delete((Join-Path $directory 'app.zip'))
             [IO.File]::Delete((Join-Path $directory 'wwwroot/LocalGPT.styles.css'))
+            foreach ($asset in $assets.Keys) { [IO.File]::Delete((Join-Path $directory $asset)) }
+            foreach ($sub in 'css','js') {
+                $folder = Join-Path $directory "wwwroot/$sub"
+                if ([IO.Directory]::Exists($folder)) { [IO.Directory]::Delete($folder) }
+            }
             [IO.Directory]::Delete((Join-Path $directory 'wwwroot'))
             [IO.Directory]::Delete($directory)
         }

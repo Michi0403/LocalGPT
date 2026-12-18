@@ -1,5 +1,5 @@
 // Run with playwright-core and Edge against a disposable LocalGPT or public site fixture.
-// node build/Assert-DocfxSky.cjs app|site <loopback-port|live> [capture-directory]
+// node build/Assert-DocfxSky.cjs app|site|docs <loopback-port|live> [capture-directory]
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,7 +7,8 @@ const { chromium } = require('playwright-core');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const [surface, endpoint, output] = process.argv.slice(2);
-assert(['app', 'site'].includes(surface));
+assert(['app', 'site', 'docs'].includes(surface));
+const docsPage = surface === 'docs';
 const app = surface === 'app';
 assert((!app && endpoint === 'live') || (/^\d+$/.test(endpoint) && +endpoint > 0 && +endpoint <= 65535));
 const origin = endpoint === 'live' ? 'https://localgptbymichi0403.legendarymichi.eu' : 'http://127.0.0.1:' + endpoint;
@@ -66,12 +67,62 @@ async function paintedPixels(page, target) {
     }
 }
 
+// Sample the rendered field. A regenerated random layout or one moving
+// satellite must not hide a frozen star layer.
+async function movingField(page) {
+    const field = page.locator(sky);
+    await field.waitFor({state:'visible', timeout:15000});
+    const sample = () => field.locator('.localgpt-kawaii-star').evaluateAll(nodes =>
+        nodes.map(el => {
+            const rect = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return [rect.x, rect.y, Number(style.opacity), style.visibility];
+        }));
+    const first = await sample();
+    assert(first.length >= 48, 'Missing star field');
+    const anchor = await field.locator('.localgpt-kawaii-star').first().elementHandle();
+    await delay(1650);
+    const next = await sample();
+    assert(await anchor.evaluate(el => el.isConnected), 'Field was replaced during measurement');
+    assert.equal(first.length, next.length);
+    const count = test => next.filter(([x,y,a,visible],i) =>
+        visible === 'visible' && test(x-first[i][0],y-first[i][1],a-first[i][2])).length;
+    const drift = count((dx,dy) => Math.hypot(dx,dy) > .5);
+    const pulse = count((dx,dy,da) => Math.abs(da) > .04);
+    console.log(surface, page.viewportSize().width, 'drift', drift, 'pulse', pulse, 'of', first.length);
+    assert(drift >= first.length / 5 && pulse >= first.length / 5, 'Star drift or pulse stalled');
+}
+
+async function checkResume(page) {
+    const button = page.locator('#effects');
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'), 'false');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.locator('#effects[aria-pressed=false]').waitFor();
+    await page.locator(satellite).first().waitFor();
+    assert.equal(await page.locator(satellite).first().evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
+    await button.click();
+    await movingField(page);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.locator('#effects[aria-pressed=false]').waitFor();
+    assert.equal(await page.locator(satellite).first().evaluate(el => getComputedStyle(el).animationName), 'none');
+    await button.click();
+    await movingField(page);
+    await page.goto(origin + '/publisherstudio', {waitUntil:'domcontentloaded'});
+    await movingField(page);
+    assert.equal(await page.locator('html').getAttribute('data-effects'), 'off', 'Unrelated effects must stay off');
+    await button.click();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await button.click();
+    await movingField(page);
+}
+
 async function check(browser, width) {
     const desktop = width >= 768;
     const page = await browser.newPage({viewport: {width, height: 900}, deviceScaleFactor: 1, reducedMotion:'no-preference'});
     try {
         await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-        await page.goto(origin + (app ? '/chat' : '/'), {waitUntil:'domcontentloaded'});
+        await page.goto(origin + (app ? '/chat' : docsPage ? '/docs/' : '/'), {waitUntil:'domcontentloaded'});
         await page.locator('#interactive-startup-overlay').waitFor({state:'hidden'});
         const target = page.locator(satellite).first();
         await target.waitFor({timeout:15000});
@@ -86,6 +137,7 @@ async function check(browser, width) {
             const contracts = await page.locator('link[href*="localgpt-theme-contract.css"]').evaluateAll(els => els.map(el => el.href));
             assert(contracts.length > 0 && contracts.every(url => new URL(url).searchParams.get('v')));
         }
+        await movingField(page);
         const start = await target.boundingBox();
         if (output) {
             const dir = path.join(output, surface + '-' + width);
@@ -101,17 +153,25 @@ async function check(browser, width) {
         await page.waitForFunction(([selector,x]) =>
             Math.abs(document.querySelector(selector).getBoundingClientRect().x - x) > 1, [satellite,start.x], {timeout:16000});
         const end = await target.boundingBox();
+        if (docsPage) {
+            // DocFX permits the satellite path to cross the viewport boundary.
+            await page.emulateMedia({reducedMotion:'reduce'});
+            await page.waitForFunction(() => getComputedStyle(document.querySelector('.localgpt-kawaii-star')).animationName === 'none');
+            return;
+        }
         const painted = await paintedPixels(page, target);
         console.log(surface, width, 'satellite x', start.x.toFixed(1), end.x.toFixed(1), 'painted pixels', painted);
         assert(painted >= 30, 'Satellite is obscured');
         if (!app) {
+            if (desktop && endpoint !== 'live') await checkResume(page);
             await page.locator('#theme').click();
             assert.equal(await page.locator('html').getAttribute('data-theme'), 'day');
             assert(await paintedPixels(page, target) >= 30, 'Satellite is obscured in the day theme');
         }
         await page.emulateMedia({reducedMotion:'reduce'});
-        assert.equal(await page.locator(sky + ' span').evaluateAll(nodes =>
-            nodes.filter(el => getComputedStyle(el).animationName !== 'none').length), 0);
+        // Edge dispatches matchMedia changes asynchronously.
+        await page.waitForFunction(selector => Array.from(document.querySelectorAll(selector))
+            .every(el => getComputedStyle(el).animationName === 'none'), sky + ' span', {timeout:3000});
     } finally {
         await page.close();
     }

@@ -127,6 +127,8 @@ html[data-cursor=on]:is([data-paw=mouse],[data-paw=pen]):not(:has(dialog[open]))
 .scratch.finished{animation:fade 5s both}
 @keyframes fade{0%,68%{opacity:.96}to{opacity:0}}
 [data-theme=day] .localgpt-kawaii-sky span{opacity:.78}
-[data-effects=off] .localgpt-kawaii-sky span{animation-play-state:paused}
+[data-sky-playing=no] .localgpt-kawaii-sky span{animation-play-state:paused}
+#effects[aria-pressed=false]:enabled svg{display:none}
+#effects[aria-pressed=false]:enabled::before{content:"";border-block:.52rem solid transparent;border-left:.82rem solid currentColor;margin-left:.16rem}
 [data-effects=off] :is(.localgpt-paw-trail,.localgpt-kawaii-shooting-star){display:none}
 @media(prefers-reduced-motion:reduce){.scratch.finished{animation:none}.localgpt-paw-trail,.localgpt-kawaii-shooting-star{display:none}}

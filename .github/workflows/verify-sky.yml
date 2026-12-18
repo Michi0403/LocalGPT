@@ -1,0 +1,47 @@
+name: Animated sky
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'codex/**']
+    paths:
+      - '.github/workflows/verify-sky.yml'
+      - '.github/pages/**'
+      - 'build/**'
+      - 'docs/templates/**'
+      - 'src/LocalGPT/**'
+      - 'src/LocalGPT.Public/**'
+  pull_request:
+    paths:
+      - '.github/workflows/verify-sky.yml'
+      - '.github/pages/**'
+      - 'build/**'
+      - 'docs/templates/**'
+      - 'src/LocalGPT/**'
+      - 'src/LocalGPT.Public/**'
+
+permissions:
+  contents: read
+
+jobs:
+  sky:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.405'
+      - name: Check app wiring and test website and handbook motion in Edge
+        shell: pwsh
+        run: |
+          ./build/Assert-DocumentationPointerOverlay.ps1
+          $out = Join-Path $env:RUNNER_TEMP 'sky'
+          dotnet publish src/LocalGPT.Public/LocalGPT.Public.csproj -c Release -o "$out/site" -p:UseSharedCompilation=false
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm install --prefix "$out/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:NODE_PATH = "$out/tools/node_modules"
+          ./build/Test-PublishedSky.ps1 -Site "$out/site"
