@@ -6,7 +6,7 @@
 
 On the separate 9.0.3 branch, open Taco and choose **Armory**. You can also pull the noodle and release it. Wait for the last tap against the glass. Pick an item, then tap Taco to see its effect. For example, the movie camera leaves a strip of film. Pick **Pool noodle** to restore the original pose and glass crack. Escape closes the picker and returns focus to the Armory button. With reduced motion enabled, use the button to change the resting pose.
 
-The Blazor picker uses the existing companion and its help catalog. Equipping an item changes only the illustration in this page. Reopen Armory and choose **Explain the equipped task** for related guidance. This first version uses the project guide for the overhead pen. The architecture drawing below is now available. Firmware traces and permission-aware tool handoffs remain separate work.
+The Blazor picker uses the existing companion and its help catalog. Equipping an item changes only the illustration in this page. Reopen Armory and choose **Explain the equipped task** for related guidance. This first version uses the project guide for the overhead pen. The architecture and firmware drawings below are available. Permission-aware tool handoffs remain separate work.
 
 The Mac Edge check in [armory.cjs](../../build/taco-wasm/armory.cjs) covered a notification, tap, completed pull, cancellation, all seven alternative props, temporary marks, keyboard control, live resizing, reduced motion and return to the noodle. A separate emulated phone check exercised touch cancellation, dragging, selection and reset. Actual phone hardware remains untested.
 
@@ -17,6 +17,16 @@ In **Armory**, select **Overhead pen** and choose **Open Projects**. You can als
 The projector uses the project details already loaded in the editor. It excludes sensitive artifacts, artifact values, unrelated revisions and unlinked artifacts. It does not interpret source code or infer component dependencies. It sends nothing to a model or tool. Changing projects discards the previous view. Reduced motion shows the finished drawing immediately.
 
 In an isolated Mac profile, the [Edge check](../../build/taco-wasm/architecture-projector.cjs) used two synthetic projects from the existing `--companion` fixture. It followed the revision, requirement and artifact links without leaving the editor, switched to a parent with missing links, excluded a sensitive artifact and a mismatched revision, and opened an empty project. Pause, replay, zoom, reduced motion and a 390 px tab passed. The synchronized drawing was also inspected mid-stroke. Board wiring, narrated tracing and detailed dependency comparisons remain open.
+
+### Firmware projector · Mac check on 18 December
+
+In **Projects**, choose **Open firmware projector**. Open an exported `wiring-draft.json` or a `localgpt-plan.json` that contains a wiring draft. The app host reads the file into memory. The default file budget is 1 MiB, configurable with `Embedded:ProjectionBytes`. The same setting bounds repeated endpoint text. Closing the projector clears the view.
+
+Choose a connection or use **Next connection**. The acetate and the wall share one drawing. The selected connection shows its own warnings, while **Draft checks** lists the full review. Switch on **Protocol and firmware layer** to see a planned function when exactly one assignment matches the sensor node ID, pin, GPIO, protocol and bus. A bare draft supplies no firmware assignments. A unique telemetry destination belongs to the whole plan. Nothing is sent there.
+
+The board is a schematic using the catalog's canvas positions. A draft can have errors even when a line is visible. This view cannot confirm physical wiring, run code, flash hardware or grant approvals. Precise board outlines and synchronized spoken guidance remain open.
+
+The [Edge check](../../build/taco-wasm/firmware-projector.cjs) used a synthetic Arduino Uno R3 plan and a bare draft on the Mac. It checked the shared drawing, pause and replay, reduced motion, narrow viewport and zoom, missing endpoints, unresolved pins, ambiguous functions and routes, conflicting board keys, duplicate identifiers and oversized files. It used no physical device.
 
 ## Pull the noodle to equip Taco
 

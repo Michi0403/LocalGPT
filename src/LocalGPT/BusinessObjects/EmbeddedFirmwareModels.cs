@@ -523,7 +523,11 @@ public sealed class EmbeddedPinAssignment
 /// <param name="Message">Message value supplied to the embedded plan finding operation and used when producing its result.</param>
 /// <param name="Gpio">Gpio value supplied to the embedded plan finding operation and used when producing its result.</param>
 /// <param name="PinKey">Pin key value supplied to the embedded plan finding operation and used when producing its result.</param>
-public sealed record EmbeddedPlanFinding(string Severity, string Code, string Message, int? Gpio = null, string PinKey = "");
+public sealed record EmbeddedPlanFinding(string Severity, string Code, string Message, int? Gpio = null, string PinKey = "")
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ConnectionId { get; init; }
+}
 
 /// <summary>
 /// Represents an embedded transport contract application type, grouping the state and behavior that belong to that domain concept.

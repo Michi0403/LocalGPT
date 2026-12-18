@@ -15,29 +15,36 @@
         </pattern>
         <g id="@id" font-family="system-ui,sans-serif" text-anchor="middle" fill="#152e48">
             <rect width="608" height="188" rx="8" fill="@($"url(#{id}-grid)")" />
-            <path class="@Line(Requirement != null && Revision.Record.Id != Guid.Empty)" d="M81 86 H266" pathLength="1" />
-            <path class="@Line(LinkCount > 0)" d="M266 86 C355 86 382 38 498 38" pathLength="1" />
-            <path class="@Line(FileCount > 0)" d="M266 86 C355 86 382 130 498 130" pathLength="1" />
-            <g stroke="#162b47" stroke-width="3">
-                <circle cx="81" cy="86" r="20" fill="#f3bd55" />
-                <circle cx="266" cy="86" r="20" fill="@(Requirement == null ? "#ece9df" : "#6eccc4")" />
-                <circle cx="498" cy="38" r="20" fill="@(LinkCount == 0 ? "#ece9df" : "#ef9694")" />
-                <circle cx="498" cy="130" r="20" fill="@(FileCount == 0 ? "#ece9df" : "#9ba8ef")" />
-            </g>
-            <g font-size="18" font-weight="700">
-                <text x="81" y="52">@(Revision.Record.Id == Guid.Empty ? "Unassigned" : "Revision")</text>
-                <text x="266" y="52">Requirement</text>
-                <text x="498" y="82">Capabilities</text>
-                <text x="498" y="174">Artifacts</text>
-                <text x="81" y="92">@(Revision.Current ? "★" : "·")</text>
-                <text x="266" y="92">@(Requirement == null ? "?" : "1")</text>
-                <text x="498" y="44">@LinkCount</text>
-                <text x="498" y="136">@FileCount</text>
-            </g>
-            <g font-size="14">
-                <text x="81" y="133">@Short(Revision.Record.Label)</text>
-                <text x="266" y="133">@Short(Requirement?.Record.Label)</text>
-            </g>
+            @if (ChildContent != null)
+            {
+                @ChildContent
+            }
+            else if (Revision != null)
+            {
+                <path class="@Line(Requirement != null && Revision.Record.Id != Guid.Empty)" d="M81 86 H266" pathLength="1" />
+                <path class="@Line(LinkCount > 0)" d="M266 86 C355 86 382 38 498 38" pathLength="1" />
+                <path class="@Line(FileCount > 0)" d="M266 86 C355 86 382 130 498 130" pathLength="1" />
+                <g stroke="#162b47" stroke-width="3">
+                    <circle cx="81" cy="86" r="20" fill="#f3bd55" />
+                    <circle cx="266" cy="86" r="20" fill="@(Requirement == null ? "#ece9df" : "#6eccc4")" />
+                    <circle cx="498" cy="38" r="20" fill="@(LinkCount == 0 ? "#ece9df" : "#ef9694")" />
+                    <circle cx="498" cy="130" r="20" fill="@(FileCount == 0 ? "#ece9df" : "#9ba8ef")" />
+                </g>
+                <g font-size="18" font-weight="700">
+                    <text x="81" y="52">@(Revision.Record.Id == Guid.Empty ? "Unassigned" : "Revision")</text>
+                    <text x="266" y="52">Requirement</text>
+                    <text x="498" y="82">Capabilities</text>
+                    <text x="498" y="174">Artifacts</text>
+                    <text x="81" y="92">@(Revision.Current ? "★" : "·")</text>
+                    <text x="266" y="92">@(Requirement == null ? "?" : "1")</text>
+                    <text x="498" y="44">@LinkCount</text>
+                    <text x="498" y="136">@FileCount</text>
+                </g>
+                <g font-size="14">
+                    <text x="81" y="133">@Short(Revision.Record.Label)</text>
+                    <text x="266" y="133">@Short(Requirement?.Record.Label)</text>
+                </g>
+            }
         </g>
     </defs>
     <rect width="680" height="430" rx="20" fill="#18253b" />
@@ -62,9 +69,9 @@
     <g class="acetate">
         <rect x="230" y="298" width="220" height="68" rx="4" fill="#fff6cd" stroke="#abdbd7" stroke-width="3" />
         <use href="@("#" + id)" transform="translate(234 299) scale(.348)" />
-        @if (Requirement != null && Revision.Record.Id != Guid.Empty)
+        @if ((Requirement != null && Revision != null && Revision.Record.Id != Guid.Empty) || (MarkerX.HasValue && MarkerY.HasValue))
         {
-            <g class="marker">
+            <g class="marker" style="@MarkerStyle">
                 <ellipse cx="-18" cy="3" rx="32" ry="7" opacity=".2" />
                 <path d="M0 0 L-11 0 L-54 -23 L-48 -34 L-9 -10Z" fill="#edac46" stroke="#26364a" stroke-width="3" />
                 <path d="M0 0 L-10 0 L-7 -8Z" fill="#26364a" />
@@ -75,7 +82,13 @@
 </svg>
 
 @code {
-    [Parameter, EditorRequired] public ArchitectureSheet.Revision Revision { get; set; } = null!;
+    [Parameter] public ArchitectureSheet.Revision? Revision { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public int? MarkerX { get; set; }
+    [Parameter] public int? MarkerY { get; set; }
+    private string? MarkerStyle => MarkerX is int x && MarkerY is int y
+        ? FormattableString.Invariant($"--tip-x:{234 + .348 * x:0.##}px;--tip-y:{299 + .348 * y:0.##}px")
+        : null;
     [Parameter] public ArchitectureSheet.Requirement? Requirement { get; set; }
     [Parameter] public bool Paused { get; set; }
     private readonly string id = "trace-" + Guid.NewGuid().ToString("N");

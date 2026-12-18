@@ -1,0 +1,204 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Services
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@inject FirmwareProjectionService Projector
+@inject ILogger<FirmwareProjector> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<div class="firmware-projector" data-companion="projects">
+    <DxButton Click="Toggle" Enabled="@RendererInfo.IsInteractive" aria-expanded="@(open ? "true" : "false")"
+              Text="@(open ? "Close firmware projector" : "Open firmware projector")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+    @if (open)
+    {
+        <div class="workbench">
+            <h2>Trace a wiring draft</h2>
+            <p>Choose <code>wiring-draft.json</code> or a <code>localgpt-plan.json</code> containing a wiring draft.
+                LocalGPT reads this file in memory on the app host. No upload to a model, device access or telemetry publishing.</p>
+            <label>Open saved wiring
+                <InputFile OnChange="ReadAsync" accept=".json,application/json" disabled="@(active != null)" aria-label="Open saved wiring" />
+            </label>
+            <p role="status">@status</p>
+            @if (sheet is { } model)
+            {
+                <h3>@model.Board · @model.Review</h3>
+                <p>Draft only. The pin positions come from the catalog canvas. This schematic cannot verify physical wiring or authorize installation.</p>
+                @if (wire is { } selected)
+                {
+                    <label>Connection
+                        <DxComboBox TData="LocalGptSelectionOption<string>" TValue="string" Data="@options"
+                                    TextFieldName="Label" ValueFieldName="Value" Value="@selected.Id"
+                                    ValueChanged="Choose" aria-label="Connection to trace" />
+                    </label>
+                    <div class="actions">
+                        <DxButton Click="Next" Enabled="@(model.Wires.Length > 1)" Text="Next connection" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                        <DxButton Click="@(() => paused = !paused)" Text="@(paused ? "Resume" : "Pause")" CssClass="motion" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                        <DxButton Click="Replay" Text="Replay" CssClass="motion" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                        <DxButton Click="@(() => enlarged = !enlarged)" Text="@(enlarged ? "Fit drawing" : "Enlarge drawing")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                        <DxCheckBox @bind-Checked="details">Protocol and firmware layer</DxCheckBox>
+                    </div>
+                    <div class="@(enlarged ? "screen large" : "screen")" tabindex="0" role="region" aria-label="Wiring diagram">
+                        <TacoProjectionDrawing @key="playback" Paused="@paused" MarkerX="@(selected.Pin?.X)" MarkerY="@(selected.Pin?.Y)">
+                            <g class="circuit">
+                                <rect x="202" y="6" width="138" height="176" rx="14" fill="#215658" stroke="#142d3e" stroke-width="3" />
+                                <rect x="247" y="12" width="48" height="25" rx="4" fill="#bed3cc" />
+                                <rect x="246" y="67" width="50" height="52" rx="4" fill="#132c35" stroke="#9fae96" stroke-width="4" />
+                                @foreach (var dot in model.Pins)
+                                {
+                                    <circle cx="@dot.X" cy="@dot.Y" r="3" fill="#ecc578" data-pin="@dot.Key" />
+                                }
+                                @if (selected.Pin is { } pin)
+                                {
+                                    <path class="@(paused ? "trace still" : "trace")" d="@($"M81 86 L{pin.X} {pin.Y}")" pathLength="1" stroke="@(selected.Findings.Count > 0 ? "#b73a29" : "#166cad")" />
+                                    <circle cx="@pin.X" cy="@pin.Y" r="8" fill="#fff3a4" stroke="#54220c" stroke-width="3" />
+                                }
+                                <rect x="54" y="61" width="54" height="50" rx="12" fill="#ebbf65" stroke="#233d52" stroke-width="3" />
+                                <circle cx="81" cy="86" r="13" fill="#25495e" />
+                                <g font-size="16" font-weight="650">
+                                    <text x="81" y="37">@(selected.Sensor == null ? "Endpoint" : "Sensor")</text>
+                                    <text x="81" y="141">@Short(selected.Endpoint)</text>
+                                    <text x="271" y="99" fill="white">@Short(selected.Pin?.Key ?? "?", 4)</text>
+                                    <text x="472" y="28">Catalog pin</text>
+                                    <text x="472" y="52">@Short(selected.Pin?.Label ?? "Unresolved")</text>
+                                </g>
+                                @if (details)
+                                {
+                                    <g font-size="15">
+                                        <text x="472" y="91">@Short(selected.Protocol)</text>
+                                        <text x="472" y="119">@Short(selected.Function ?? "No match")</text>
+                                    </g>
+                                }
+                                @if (selected.Findings.Count > 0)
+                                {
+                                    <g fill="#a02b22" font-size="17" font-weight="700">
+                                        <text x="472" y="162">! Check connection</text>
+                                    </g>
+                                }
+                            </g>
+                        </TacoProjectionDrawing>
+                    </div>
+                    <div aria-live="polite">
+                        <strong>@selected.Id · @selected.From ↔ @selected.To</strong>
+                        <p>Catalog pin · @(selected.Pin is { } mapped ? $"{mapped.Key} ({mapped.Label})" : "No single matching board pin")</p>
+                        @if (details)
+                        {
+                            <p>Protocol · @selected.Protocol @selected.Bus</p>
+                            <p>Planned function · @(selected.Function ?? "No unique assignment matches this sensor, pin, protocol and bus.") @selected.Metric</p>
+                            <p>Plan-wide telemetry · @(model.Transport ?? "No unique LocalGPT telemetry binding.")</p>
+                            <small>A physical 1-Wire bus and a LocalGPT telemetry route are separate. A recorded target does not confirm delivery.</small>
+                        }
+                        @foreach (var finding in selected.Findings)
+                        {
+                            <p class="warning">@finding.Severity · @finding.Code · @finding.Message</p>
+                        }
+                    </div>
+                }
+                else { <p>No saved connections to trace.</p> }
+                <details>
+                    <summary>Draft checks · @model.Findings.Count</summary>
+                    @foreach (var finding in model.Findings)
+                    {
+                        <p>@finding.Severity · @finding.Code · @finding.Message</p>
+                    }
+                </details>
+                <details>
+                    <summary>Catalog pin labels · @model.Pins.Length</summary>
+                    <ul>
+                        @foreach (var pin in model.Pins)
+                        {
+                            <li>@pin.Key · @pin.Label</li>
+                        }
+                    </ul>
+                </details>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private FirmwareProjectionService.Sheet? sheet;
+    private FirmwareProjectionService.Wire? wire;
+    private LocalGptSelectionOption<string>[] options = [];
+    private CancellationTokenSource? active;
+    private bool open, paused, enlarged;
+    private bool details = true;
+    private int playback;
+    private string status = "";
+
+    private void Toggle()
+    {
+        open = !open;
+        active?.Cancel();
+        Reset();
+    }
+
+    private void Reset()
+    {
+        sheet = null;
+        wire = null;
+        options = [];
+        status = "";
+        enlarged = false;
+    }
+
+    private async Task ReadAsync(InputFileChangeEventArgs selection)
+    {
+        if (!open || active != null) return;
+        Reset();
+        using var owner = active = new CancellationTokenSource();
+        status = "Checking the wiring draft…";
+        try
+        {
+            var limit = Projector.MaximumBytes;
+            if (selection.File.Size > limit)
+            {
+                status = $"This host accepts wiring files up to {limit:N0} bytes. Check Embedded:ProjectionBytes.";
+                return;
+            }
+            await using var input = selection.File.OpenReadStream(limit, owner.Token);
+            var result = await Projector.ReadAsync(input, owner.Token);
+            owner.Token.ThrowIfCancellationRequested();
+            sheet = result;
+            options = sheet.Wires.Select(w => new LocalGptSelectionOption<string>(w.Id, $"{Short(w.Id, 36)} · {Short(w.From, 48)} ↔ {Short(w.To, 48)}")).ToArray();
+            if (options.Length > 0) Choose(options[0].Value);
+            status = $"Reviewed {options.Length} connections against {sheet.Key}.";
+        }
+        catch (OperationCanceledException) when (owner.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Wiring preview unavailable ({Reason}).", ex.GetType().Name);
+            Reset();
+            if (open && !owner.IsCancellationRequested)
+                status = "Could not read this draft. Check the exported JSON, unique node and connection IDs, and matching board profile keys.";
+        }
+        finally { active = null; }
+    }
+
+    private void Choose(string id)
+    {
+        wire = sheet?.Wires.FirstOrDefault(w => w.Id == id);
+        Replay();
+    }
+
+    private void Next()
+    {
+        if (sheet is { Wires.Length: > 1 } && wire != null)
+            Choose(sheet.Wires[(Array.FindIndex(sheet.Wires, item => item.Id == wire.Id) + 1) % sheet.Wires.Length].Id);
+    }
+
+    private void Replay()
+    {
+        playback++;
+        paused = false;
+    }
+
+    private string Short(string value, int width = 15)
+    {
+        var label = new StringInfo(value);
+        return label.LengthInTextElements > width ? label.SubstringByTextElements(0, width - 1) + "…" : value;
+    }
+
+    public void Dispose() => active?.Cancel();
+}

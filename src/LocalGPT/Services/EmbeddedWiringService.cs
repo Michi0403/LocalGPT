@@ -132,11 +132,12 @@ public sealed class EmbeddedWiringService(
                     findings.Add(new("Danger", "CONNECTION_NULL", "Wiring drafts may not contain null connections."));
                     continue;
                 }
+                var firstFinding = findings.Count;
                 if (string.IsNullOrWhiteSpace(connection.Id) || !connectionIds.Add(connection.Id.Trim()))
                     findings.Add(new("Danger", "CONNECTION_ID", "Every connection requires a unique stable id."));
                 if (!nodes.TryGetValue(connection.SourceNodeId ?? string.Empty, out var source) || !nodes.TryGetValue(connection.TargetNodeId ?? string.Empty, out var target))
                 {
-                    findings.Add(new("Danger", "CONNECTION_ENDPOINT", $"Connection '{connection.Id}' references a missing node."));
+                    findings.Add(new EmbeddedPlanFinding("Danger", "CONNECTION_ENDPOINT", $"Connection '{connection.Id}' references a missing node.") { ConnectionId = connection.Id });
                     continue;
                 }
                 if (string.Equals(source.Id, target.Id, StringComparison.OrdinalIgnoreCase))
@@ -149,6 +150,8 @@ public sealed class EmbeddedWiringService(
                 EvaluateElectricalConnection(connection, source, target, findings);
                 EvaluateBoardEndpoint(profile, request.RequireBoardPinProfileMatch, connection, source, findings, boardPinUse);
                 EvaluateBoardEndpoint(profile, request.RequireBoardPinProfileMatch, connection, target, findings, boardPinUse);
+                for (var i = firstFinding; i < findings.Count; i++)
+                    findings[i] = findings[i] with { ConnectionId = connection.Id };
             }
 
             var protocolDescriptors = await catalog.GetProtocolDescriptorsAsync(cancellationToken).ConfigureAwait(false);

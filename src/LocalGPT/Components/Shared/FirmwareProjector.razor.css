@@ -1,0 +1,29 @@
+.firmware-projector { min-width: 0; max-width: 100%; margin-block: .6rem; }
+.workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+    margin-top: .75rem;
+    padding: clamp(.6rem, 2vw, 1.4rem);
+    border: 1px solid color-mix(in srgb, currentColor 23%, transparent);
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    border-radius: 1.15rem;
+    overflow-wrap: anywhere;
+}
+.workbench > *, .actions > * { min-width: 0; }
+.workbench :is(h2,h3,p) { margin: 0; }
+.workbench label { display: grid; gap: .3rem; grid-template-columns: minmax(0, 1fr); }
+.workbench ::deep input[type=file] { min-width: 0; width: 100%; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.screen { width: 100%; overflow: auto; max-width: 52rem; margin: .5rem auto; }
+.large ::deep svg { width: max(150%, 42rem); }
+.warning { border-inline-start: .25rem solid #df8623; padding-inline-start: .6rem; }
+.trace { fill: none; stroke-width: 4; stroke-linecap: round; }
+@media (prefers-reduced-motion: no-preference) {
+    .trace { stroke-dasharray: 1; animation: draw-wire 1.2s linear .85s both; }
+    .trace.still { animation-play-state: paused; }
+}
+@keyframes draw-wire { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .actions ::deep .motion { display: none; }
+}

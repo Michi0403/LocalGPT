@@ -20,5 +20,5 @@ svg { width: 100%; display: block; }
 @keyframes write {
     0% { transform: translate(262.19px, 328.93px); opacity: 0; }
     5%, 95% { opacity: 1; }
-    100% { transform: translate(326.57px, 328.93px); opacity: 0; }
+    100% { transform: translate(var(--tip-x, 326.57px), var(--tip-y, 328.93px)); opacity: 0; }
 }

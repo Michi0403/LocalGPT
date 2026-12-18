@@ -322,6 +322,7 @@ namespace LocalGPT
                 builder.Services.AddScoped<IFeaturePersistenceService, FeaturePersistenceService>();
                 builder.Services.AddSingleton<IEmbeddedHardwareCatalogService, EmbeddedHardwareCatalogService>();
                 builder.Services.AddSingleton<IEmbeddedWiringService, EmbeddedWiringService>();
+                builder.Services.AddScoped<FirmwareProjectionService>();
                 builder.Services.AddSingleton<IEmbeddedTelemetryBridgeService, EmbeddedTelemetryBridgeService>();
                 builder.Services.AddSingleton<IEmbeddedTelemetryIngressService, EmbeddedTelemetryIngressService>();
                 builder.Services.AddScoped<IEmbeddedFirmwarePlanningService, EmbeddedFirmwarePlanningService>();
