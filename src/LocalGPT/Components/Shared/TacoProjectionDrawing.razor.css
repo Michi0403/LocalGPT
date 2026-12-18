@@ -3,6 +3,8 @@ svg { width: 100%; display: block; }
 .recorded { stroke: #177277; }
 .missing { stroke: #945040; stroke-dasharray: .023 .052; stroke-width: 3; }
 .marker { opacity: 0; }
+/* Keep the selector on the shape itself. Ancestor selectors miss the SVG use instances. */
+[data-narrated] { stroke: #ba3817; stroke-width: 4; }
 @media (prefers-reduced-motion: no-preference) {
     .beam { animation: warm .65s ease-out both; }
     .wall { animation: focus-sheet .85s ease-out both; }

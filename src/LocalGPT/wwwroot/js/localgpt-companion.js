@@ -262,6 +262,53 @@ function install(createPeanut, explain) {
         agentSpeaking = false;
         voice.show({model:'Weaponized Taco'}, {description:title}, answer.message, y, speak);
     }
+    // Tie the projector to the same words Taco actually highlights, including muted playback and replay.
+    // Only catalog keys enter this path. Never read project names, wiring labels or file contents.
+    function explainProjection(button) {
+        const scope = button.closest('[data-projector]');
+        const drawing = scope?.querySelector('svg .acetate')?.ownerSVGElement;
+        if (!drawing) return;
+        const steps = Array.from(drawing.querySelectorAll('[data-trace-help]'), target => ({
+            target, entry: explain('trace-' + target.dataset.traceHelp)
+        }));
+        if (!steps.length || steps.some(step => !step.entry)) return;
+        const text = steps.map(step => step.entry.message).join(' ');
+        const paragraph = panel.querySelector('#peanut-tip');
+        const rect = drawing.getBoundingClientRect();
+        show('projects', rect.top + rect.height / 2, true, 'help',
+            [{...steps[0].entry, message:text, displayOnly:true}]);
+
+        const words = Array.from(paragraph.children);
+        const targets = steps.flatMap(step => (step.entry.message.match(/\S+/gu) ?? []).map(() => step.target));
+        if (words.length !== targets.length || !words.length) return;
+        const byWord = new Map(words.map((word, i) => [word, targets[i]]));
+        let active;
+        function highlight(next) {
+            if (next === active) return;
+            active?.removeAttribute('data-narrated');
+            next?.setAttribute('data-narrated', '');
+            active = next;
+        }
+        const sync = new MutationObserver(() => {
+            const replaced = paragraph.firstElementChild !== words[0];
+            const stale = !drawing.isConnected || steps.some(step => !step.target.isConnected) ||
+                drawing.querySelectorAll('[data-trace-help]').length !== steps.length;
+            if (replaced || stale || panel.hidden) {
+                sync.disconnect();
+                highlight(null);
+                if (stale && !replaced && !panel.hidden) voice.dismiss();
+                return;
+            }
+            const word = paragraph.querySelector('.spoken');
+            if (word) highlight(byWord.get(word));
+            else if (!panel.classList.contains('talking')) highlight(null);
+        });
+        sync.observe(paragraph, {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
+        sync.observe(panel, {attributes:true, attributeFilter:['hidden','class']});
+        // Removing the projector itself when switching projects must also cancel playback.
+        const page = scope.closest('.projects-page');
+        sync.observe(page ?? scope, {childList:true, subtree:true});
+    }
     publisher.addEventListener('click', () => show('publisher', 0));
     // Both Blazor signals and gestures use the same presentation rules. Only gestures request audio.
     function notify(cue, target, y = 0, anger = 'Automatic') {
@@ -291,6 +338,11 @@ function install(createPeanut, explain) {
         }
     });
     document.addEventListener('click', event => {
+        const walkthrough = event.target.closest('[data-explain-projection]');
+        if (walkthrough) {
+            try { explainProjection(walkthrough); }
+            catch (error) { globalThis.localGptJavaScriptDiagnostics?.report('Projection help', error); }
+        }
         if (event.target.closest('[data-taco-chat]') && modelHelper) {
             const agent = panel.querySelector('[data-taco-agent]');
             if (agent && !agent.hidden && lastAgentReply) {

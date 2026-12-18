@@ -16,7 +16,7 @@ In **Armory**, select **Overhead pen** and choose **Open Projects**. You can als
 
 The projector uses the project details already loaded in the editor. It excludes sensitive artifacts, artifact values, unrelated revisions and unlinked artifacts. It does not interpret source code or infer component dependencies. It sends nothing to a model or tool. Changing projects discards the previous view. Reduced motion shows the finished drawing immediately.
 
-In an isolated Mac profile, the [Edge check](../../build/taco-wasm/architecture-projector.cjs) used two synthetic projects from the existing `--companion` fixture. It followed the revision, requirement and artifact links without leaving the editor, switched to a parent with missing links, excluded a sensitive artifact and a mismatched revision, and opened an empty project. Pause, replay, zoom, reduced motion and a 390 px tab passed. The synchronized drawing was also inspected mid-stroke. Board wiring, narrated tracing and detailed dependency comparisons remain open.
+In an isolated Mac profile, the [Edge check](../../build/taco-wasm/architecture-projector.cjs) used two synthetic projects from the existing `--companion` fixture. It followed the revision, requirement and artifact links without leaving the editor, switched to a parent with missing links, excluded a sensitive artifact and a mismatched revision, and opened an empty project. Pause, replay, zoom, reduced motion and a 390 px tab passed. The synchronized drawing was also inspected mid-stroke. Detailed dependency comparisons remain open.
 
 ### Firmware projector · Mac check on 18 December
 
@@ -24,9 +24,17 @@ In **Projects**, choose **Open firmware projector**. Open an exported `wiring-dr
 
 Choose a connection or use **Next connection**. The acetate and the wall share one drawing. The selected connection shows its own warnings, while **Draft checks** lists the full review. Switch on **Protocol and firmware layer** to see a planned function when exactly one assignment matches the sensor node ID, pin, GPIO, protocol and bus. A bare draft supplies no firmware assignments. A unique telemetry destination belongs to the whole plan. Nothing is sent there.
 
-The board is a schematic using the catalog's canvas positions. A draft can have errors even when a line is visible. This view cannot confirm physical wiring, run code, flash hardware or grant approvals. Precise board outlines and synchronized spoken guidance remain open.
+The board is a schematic using the catalog's canvas positions. A draft can have errors even when a line is visible. This view cannot confirm physical wiring, run code, flash hardware or grant approvals. Precise board outlines remain open.
 
 The [Edge check](../../build/taco-wasm/firmware-projector.cjs) used a synthetic Arduino Uno R3 plan and a bare draft on the Mac. It checked the shared drawing, pause and replay, reduced motion, narrow viewport and zoom, missing endpoints, unresolved pins, ambiguous functions and routes, conflicting board keys, duplicate identifiers and oversized files. It used no physical device.
+
+### Let Taco explain a drawing · Mac check on 18 December
+
+Open either projector and choose **Explain drawing**. Taco follows the selected evidence with the same word highlighting and voice controls as the rest of the app. A ring moves between the matching points on the acetate and the wall. Muting the voice keeps the words and ring in step. Use **Replay** in Taco’s bubble to hear the walkthrough again, or press Escape to dismiss it. The drawing’s own **Replay** button restarts the pen.
+
+For architecture, Taco points out missing capability links and visible artifacts. For wiring, Taco distinguishes unresolved pins from a usable catalog match and calls out connection warnings. Hiding the protocol and firmware layer skips its explanation. Changing the drawing closes its old walkthrough.
+
+The explanations come from editable companion records. Project names, artifact values, sensor labels and uploaded code stay out of the narration. No request goes to a model or tool. The [Edge check](../../build/taco-wasm/projector-guide.cjs) uses a disposable profile and samples rendered pixels on both copies of each drawing. It also checks muted guidance, replay, dismissal, switching projects, a hidden layer and a narrow viewport.
 
 ## Pull the noodle to equip Taco
 

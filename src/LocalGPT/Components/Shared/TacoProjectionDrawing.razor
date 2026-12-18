@@ -24,6 +24,15 @@
                 <path class="@Line(Requirement != null && Revision.Record.Id != Guid.Empty)" d="M81 86 H266" pathLength="1" />
                 <path class="@Line(LinkCount > 0)" d="M266 86 C355 86 382 38 498 38" pathLength="1" />
                 <path class="@Line(FileCount > 0)" d="M266 86 C355 86 382 130 498 130" pathLength="1" />
+                <g fill="none" stroke="none">
+                    <circle cx="81" cy="86" r="26" data-trace-help="@(Revision.Record.Id == Guid.Empty ? "unassigned" : "revision")" />
+                    <circle cx="266" cy="86" r="26" data-trace-help="@(Requirement == null ? "empty" : "requirement")" />
+                    @if (Requirement != null)
+                    {
+                        <circle cx="498" cy="38" r="26" data-trace-help="@(LinkCount > 0 ? "links" : "no-links")" />
+                        <circle cx="498" cy="130" r="26" data-trace-help="@(FileCount > 0 ? "files" : "no-files")" />
+                    }
+                </g>
                 <g stroke="#162b47" stroke-width="3">
                     <circle cx="81" cy="86" r="20" fill="#f3bd55" />
                     <circle cx="266" cy="86" r="20" fill="@(Requirement == null ? "#ece9df" : "#6eccc4")" />

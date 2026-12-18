@@ -78,6 +78,8 @@ internal static class CompanionFixture
         if (rows.Count < 20 || !rows.Any(x => x.Component == "home" && x.Reaction == "welcome") ||
             !rows.Any(x => x.Component == "publisher") || rows.Count != (await companion.ReadAsync(default)).Count)
             throw new InvalidDataException("Companion seeds missing.");
+        if (!rows.Any(x => x.Component == "trace-revision") || !rows.Any(x => x.Component == "trace-warning"))
+            throw new InvalidDataException("Projector guidance was not seeded.");
         var edited = rows.Single(x => x.Component == "chat");
         edited.Message = "Custom chat introduction";
         var welcome = rows.Single(x => x is { Component: "home", Reaction: "welcome" });

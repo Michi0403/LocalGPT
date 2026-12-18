@@ -8,7 +8,7 @@
 @inject IComponentActivityService ComponentActivity
 @implements IDisposable
 
-<div class="firmware-projector" data-companion="projects">
+<div class="firmware-projector" data-projector="firmware" data-companion="projects">
     <DxButton Click="Toggle" Enabled="@RendererInfo.IsInteractive" aria-expanded="@(open ? "true" : "false")"
               Text="@(open ? "Close firmware projector" : "Open firmware projector")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
     @if (open)
@@ -33,6 +33,7 @@
                                     ValueChanged="Choose" aria-label="Connection to trace" />
                     </label>
                     <div class="actions">
+                        <DxButton data-explain-projection="" Text="Explain drawing" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                         <DxButton Click="Next" Enabled="@(model.Wires.Length > 1)" Text="Next connection" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                         <DxButton Click="@(() => paused = !paused)" Text="@(paused ? "Resume" : "Pause")" CssClass="motion" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                         <DxButton Click="Replay" Text="Replay" CssClass="motion" RenderStyleMode="ButtonRenderStyleMode.Outline" />
@@ -76,6 +77,25 @@
                                         <text x="472" y="162">! Check connection</text>
                                     </g>
                                 }
+                                <g fill="none" stroke="none">
+                                    <circle cx="81" cy="86" r="19" data-trace-help="endpoint" />
+                                    @if (selected.Pin is { } mappedPin)
+                                    {
+                                        <circle cx="@mappedPin.X" cy="@mappedPin.Y" r="13" data-trace-help="pin" />
+                                    }
+                                    else
+                                    {
+                                        <rect x="372" y="7" width="200" height="58" rx="8" data-trace-help="no-pin" />
+                                    }
+                                    @if (details)
+                                    {
+                                        <rect x="369" y="72" width="206" height="61" rx="8" data-trace-help="@(selected.Function == null ? "no-function" : "function")" />
+                                    }
+                                    @if (selected.Findings.Count > 0)
+                                    {
+                                        <rect x="358" y="140" width="228" height="33" rx="8" data-trace-help="warning" />
+                                    }
+                                </g>
                             </g>
                         </TacoProjectionDrawing>
                     </div>

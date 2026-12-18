@@ -5,7 +5,7 @@
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
 
-<div class="projector" id="taco-projector" data-companion="projects">
+<div class="projector" id="taco-projector" data-projector="architecture" data-companion="projects">
     <DxButton Click="Toggle" Enabled="@RendererInfo.IsInteractive" data-projector-toggle=""
               Text="@(open ? "Close architecture projector" : "Open architecture projector")"
               aria-expanded="@(open ? "true" : "false")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
@@ -36,6 +36,7 @@
                     }
                 </div>
                 <div class="projector-actions">
+                    <DxButton data-explain-projection="" Text="Explain drawing" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                     <DxButton Click="@(() => paused = !paused)" Text="@(paused ? "Resume" : "Pause")"
                               CssClass="motion-control" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                     <DxButton Click="Replay" Text="Replay" CssClass="motion-control" RenderStyleMode="ButtonRenderStyleMode.Outline" />

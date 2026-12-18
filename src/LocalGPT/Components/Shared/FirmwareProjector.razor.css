@@ -19,6 +19,7 @@
 .large ::deep svg { width: max(150%, 42rem); }
 .warning { border-inline-start: .25rem solid #df8623; padding-inline-start: .6rem; }
 .trace { fill: none; stroke-width: 4; stroke-linecap: round; }
+[data-narrated] { stroke: #ba3817; stroke-width: 4; }
 @media (prefers-reduced-motion: no-preference) {
     .trace { stroke-dasharray: 1; animation: draw-wire 1.2s linear .85s both; }
     .trace.still { animation-play-state: paused; }
