@@ -9,7 +9,7 @@
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 
 <template id="companion-catalog" data-voice="@Asset("js/peanut.js")" data-effects="@Asset("js/docfx-sky.js")"
-          data-reaction="@Asset("js/taco-reaction.js")" data-toss="@Asset("images/taco-toss.webp")"
+          data-reaction="@Asset("js/taco-reaction.js")" data-armory="@Asset("js/taco-armory.js")" data-toss="@Asset("images/taco-toss.webp")"
           data-model-helper="@Asset("taco-model/helper.mjs")"
           data-controls-guide="@controlsGuide" data-setup-guide="@setupGuide">
     @foreach (var entry in explanations)
@@ -31,8 +31,12 @@
         <div class="peanut-bar">
             <DxButton id="peanut-replay" RenderStyleMode="ButtonRenderStyleMode.Text" Text="@Label("Replay", "Replay")" />
             <DxButton CssClass="peanut-voice" RenderStyleMode="ButtonRenderStyleMode.Text" aria-label="@Label("Voice", "Companion voice")" />
+            <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" data-armory-toggle="" hidden aria-controls="taco-armory" aria-expanded="false">
+                <span data-current-icon aria-hidden="true">🍜</span> @Label("Armory.Toggle", "Armory")
+            </DxButton>
             <DxButton id="peanut-close" RenderStyleMode="ButtonRenderStyleMode.Text" Text="×" aria-label="@Label("Close", "Close companion")" />
         </div>
+        <TacoArmory />
         <div role="status" aria-atomic="true">
             <strong id="peanut-task"></strong>
             <p id="peanut-tip" dir="auto"></p>

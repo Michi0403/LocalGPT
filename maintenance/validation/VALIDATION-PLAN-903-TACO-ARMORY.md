@@ -2,6 +2,14 @@
 
 **Planned for 9.0.3.** This is a design note. The signed 9.0.2 build keeps its original noodle, agent hat, chat and tool controls.
 
+## Mac development check · 18 December 2026
+
+On the separate 9.0.3 branch, open Taco and choose **Armory**. You can also pull the noodle and release it. Wait for the last tap against the glass. Pick an item, then tap Taco to see its effect. For example, the movie camera leaves a strip of film. Pick **Pool noodle** to restore the original pose and glass crack. Escape closes the picker and returns focus to the Armory button. With reduced motion enabled, use the button to change the resting pose.
+
+The Blazor picker uses the existing companion and its help catalog. Equipping an item changes only the illustration in this page. Reopen Armory and choose **Explain the equipped task** for related guidance. This first version uses the project guide for the overhead pen. Live architecture diagrams, firmware traces and permission-aware tool handoffs remain separate work.
+
+The Mac Edge check in [armory.cjs](../../build/taco-wasm/armory.cjs) covered a notification, tap, completed pull, cancellation, all seven alternative props, temporary marks, keyboard control, live resizing, reduced motion and return to the noodle. A separate emulated phone check exercised touch cancellation, dragging, selection and reset. Actual phone hardware remains untested.
+
 ## Pull the noodle to equip Taco
 
 1. Drag the pool noodle far enough for the Weaponized Taco to get angry. Keep the tug, catch, randomized smack and short-lived crack. On release, let the reaction finish, then fan out a few harmless, deliberately unimpressive icons beside the agent hat. A tap, canceled drag, regular greeting or unrelated angry notification should never open the Armory.

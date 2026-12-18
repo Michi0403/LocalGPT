@@ -144,7 +144,8 @@ function install(createPeanut, explain) {
     const voice = createPeanut({mascot: portrait});
     let defend;
     if (source.dataset.reaction) import(new URL(source.dataset.reaction, document.baseURI).href)
-        .then(module => { defend = module.installTacoReaction(panel, source.dataset.toss); })
+        .then(module => { defend = module.installTacoReaction(panel, source.dataset.toss,
+            source.dataset.armory, key => show(key, 0)); })
         .catch(error => globalThis.localGptJavaScriptDiagnostics?.report('Taco reaction', error));
     // A cached layout can still carry the previous, single-link version of the bubble.
     const guide = panel.querySelector('[data-guide-link]') ?? panel.querySelector('.peanut-links a');

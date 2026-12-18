@@ -49,6 +49,7 @@ foreach ($relative in @(
     'wwwroot/images/TacosLogos.svg',
     'wwwroot/images/taco-noodle.webp',
     'wwwroot/images/taco-toss.webp',
+    'wwwroot/js/taco-armory.js',
     'wwwroot/js/taco-reaction.js',
     'wwwroot/images/Information.svg'
 )) {

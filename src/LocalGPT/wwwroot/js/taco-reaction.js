@@ -1,6 +1,6 @@
 // javascript-diagnostics: guarded
 // Only the little portrait accepts input. The stage and the glass marks never take focus or clicks.
-export function installTacoReaction(panel, tossUrl) {
+export function installTacoReaction(panel, tossUrl, armoryUrl, explain) {
     const button = panel.querySelector('#taco-poke');
     const portrait = button.querySelector('[data-taco-portrait]');
     const original = portrait.querySelector('img');
@@ -12,7 +12,60 @@ export function installTacoReaction(panel, tossUrl) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)');
     const audible = () => panel.querySelector('.peanut-voice')?.getAttribute('aria-pressed') === 'true';
     const cracks = new Map();
-    let active, audio;
+    let active, audio, art, armory;
+    const resting = document.createElement('canvas');
+    resting.width = resting.height = 512;
+    resting.hidden = true;
+    resting.setAttribute('aria-hidden', 'true');
+    const ink = resting.getContext('2d');
+    if (armoryUrl && ink) {
+        Promise.all([import(new URL(armoryUrl, document.baseURI).href), original.decode(), torso.decode()])
+            .then(([module]) => {
+                art = module;
+                portrait.append(resting);
+                armory = art.installArmory(panel, drawResting, explain);
+            })
+            .catch(error => globalThis.localGptJavaScriptDiagnostics?.report('Taco Armory', error));
+    }
+
+    function drawResting(prop) {
+        if (active) return false;
+        if (prop === 'Noodle') {
+            delete panel.dataset.equipped;
+            resting.hidden = true;
+            return true;
+        }
+        ink.save();
+        ink.scale(resting.width/1254, resting.height/1254);
+        ink.clearRect(0,0,1254,1254);
+        ink.save();
+        ink.translate(730,965);
+        ink.rotate(-.2);
+        const painted = art.drawProp(ink, prop, 770);
+        ink.restore();
+        drawHands(ink, 730, 965, -.2, 0);
+        ink.restore();
+        if (!painted) return false;
+        panel.dataset.equipped = prop;
+        resting.hidden = false;
+        return true;
+    }
+
+    function drawHands(c, cx, cy, angle, offset) {
+        // Use the two actual mittens from the approved resting portrait in its 1254-unit artboard.
+        for (const [x,y,side] of [[590,1050,-1],[960,975,1]]) {
+            const grip = side * 190;
+            const px = cx + Math.cos(angle)*grip, py = cy + Math.sin(angle)*grip + 43 + offset;
+            c.save();
+            c.translate(px,py);
+            c.rotate(angle+.2);
+            c.beginPath();
+            c.ellipse(0,0,side<0 ? 44 : 27,27,-.55,0,Math.PI*2);
+            c.clip();
+            c.drawImage(original,-x,-y,1254,1254);
+            c.restore();
+        }
+    }
 
     function hitCount(anger, pull) {
         if (anger === 'Mild') return 1;
@@ -22,15 +75,16 @@ export function installTacoReaction(panel, tossUrl) {
         return roll < .06 + .15*pull ? 3 : roll < .36 + .32*pull ? 2 : 1;
     }
 
-    function finish() {
+    function finish(completed = false) {
         if (!active) return;
-        const {frame, stage, pointer} = active;
+        const {frame, stage, pointer, pulled} = active;
         active = null;
         cancelAnimationFrame(frame);
         stage.remove();
         if (pointer != null && button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
         delete panel.dataset.trick;
         portrait.style.removeProperty('--taco-lean');
+        if (completed && pulled) armory?.open();
         panel.dispatchEvent(new Event('taco-end'));
     }
 
@@ -59,6 +113,17 @@ export function installTacoReaction(panel, tossUrl) {
         if (!c) return;
         c.scale(ratio, ratio);
         c.translate(radius, radius);
+        if (panel.dataset.equipped && art) {
+            glass.dataset.mark = panel.dataset.equipped;
+            const accent = getComputedStyle(panel).getPropertyValue('--localgpt-sky-tint').trim();
+            art.printMark(c, panel.dataset.equipped, accent || getComputedStyle(panel).color);
+        } else fractureLines(c, radius);
+        document.body.append(glass);
+        const remove = () => { glass.remove(); cracks.delete(glass); };
+        cracks.set(glass, setTimeout(remove, 3100));
+    }
+
+    function fractureLines(c, radius) {
         const rand = (low, high) => low + (high-low) * Math.random();
         const polar = (a, r) => [Math.cos(a)*r, Math.sin(a)*r];
         function edge(vertices, width, opacity) {
@@ -122,9 +187,6 @@ export function installTacoReaction(panel, tossUrl) {
             c.lineTo(x+rand(-3,3),y+rand(-3,3));
             c.fill();
         }
-        document.body.append(glass);
-        const remove = () => { glass.remove(); cracks.delete(glass); };
-        cracks.set(glass, setTimeout(remove, 3100));
     }
 
     function snap(point, size) {
@@ -174,7 +236,7 @@ export function installTacoReaction(panel, tossUrl) {
         // Even at a slow frame rate, show the point of contact once before recoil.
         const recoil = a.hit === round ? Math.max(0, Math.min(1, (beat-.65)/.21)) : 0;
         const strike = swing*swing*(1-recoil)**2;
-        if (!held && beat >= .94) return finish();
+        if (!held && beat >= .94) return finish(true);
         const angle = -.2*(1-lift) - (1.24+a.angles[round])*strike;
         const dx = a.x*pull + 23*tug, dy = a.y*pull;
         const cx = 730 + dx - 110*lift - 125*strike;
@@ -208,34 +270,24 @@ export function installTacoReaction(panel, tossUrl) {
         c.save();
         c.translate(cx,cy);
         c.rotate(angle);
-        const foam = c.createLinearGradient(0,-55,0,85);
-        for (const [stop,color] of [[0,'#ffb3da'],[.25,'#ff78ae'],[.7,'#ed377e'],[1,'#aa1249']])
-            foam.addColorStop(stop,color);
-        c.strokeStyle = foam;
-        c.lineWidth = 105 + strike*38;
-        c.lineCap = 'round';
-        c.beginPath();
-        c.moveTo(-length/2,0);
-        c.quadraticCurveTo(0,bend,length/2,0);
-        c.stroke();
-        c.beginPath();
-        c.ellipse(-length/2,0,21,34,0,0,Math.PI*2);
-        c.fillStyle = '#ac124f';
-        c.fill();
-        c.restore();
-        // Use the two actual mittens from the approved resting portrait in its 1254-unit artboard.
-        for (const [x,y,side] of [[590,1050,-1],[960,975,1]]) {
-            const grip = side * 190;
-            const px = cx + Math.cos(angle)*grip, py = cy + Math.sin(angle)*grip + 43 + lift*a.height*.91;
-            c.save();
-            c.translate(px,py);
-            c.rotate(angle+.2);
+        if (!art?.drawProp(c, panel.dataset.equipped, length)) {
+            const foam = c.createLinearGradient(0,-55,0,85);
+            for (const [stop,color] of [[0,'#ffb3da'],[.25,'#ff78ae'],[.7,'#ed377e'],[1,'#aa1249']])
+                foam.addColorStop(stop,color);
+            c.strokeStyle = foam;
+            c.lineWidth = 105 + strike*38;
+            c.lineCap = 'round';
             c.beginPath();
-            c.ellipse(0,0,side<0 ? 44 : 27,27,-.55,0,Math.PI*2);
-            c.clip();
-            c.drawImage(original,-x,-y,1254,1254);
-            c.restore();
+            c.moveTo(-length/2,0);
+            c.quadraticCurveTo(0,bend,length/2,0);
+            c.stroke();
+            c.beginPath();
+            c.ellipse(-length/2,0,21,34,0,0,Math.PI*2);
+            c.fillStyle = '#ac124f';
+            c.fill();
         }
+        c.restore();
+        drawHands(c, cx, cy, angle, lift*a.height*.91);
         if (swing === 1 && a.hit !== round) {
             a.hit = round;
             panel.dataset.trick = 'smack';
@@ -293,11 +345,17 @@ export function installTacoReaction(panel, tossUrl) {
     });
     button.addEventListener('pointerup', event => {
         if (active?.pointer !== event.pointerId) return;
+        // Require an intentional pull at release. A tap or a notification still plays only the trick.
+        active.pulled = Math.hypot(event.clientX-active.fromX, event.clientY-active.fromY) >=
+            Math.max(18, 320 * active.scale);
         active.count = hitCount('Automatic', Math.min(1,Math.hypot(active.x,active.y)/300));
         active.pointer = null;
         active.previous = performance.now();
         active.elapsed = 0;
         panel.dataset.trick = 'toss';
+    });
+    button.addEventListener('pointercancel', event => {
+        if (active?.pointer === event.pointerId) clear();
     });
     button.addEventListener('lostpointercapture', event => {
         if (active?.pointer === event.pointerId) clear();

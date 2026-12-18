@@ -1,0 +1,41 @@
+@namespace LocalGPT.Components.Shared
+@inject ILogger<TacoArmory> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+
+<div role="group" id="taco-armory" hidden data-taco-dialog aria-label="@Label("Name", "Taco Armory")">
+    <strong>@Label("Title", "Pick a prop")</strong>
+    <p>@Label("Intro", "Just for show. Picking a prop never runs a tool.")</p>
+    <div class="taco-props">
+        @foreach (var prop in Props)
+        {
+            <DxButton RenderStyleMode="ButtonRenderStyleMode.Outline" data-prop="@prop.Kind" data-topic="@prop.Topic"
+                    aria-pressed="@(prop.Kind == Prop.Noodle ? "true" : "false")">
+                <span data-prop-icon aria-hidden="true">@prop.Icon</span>
+                <span><span data-prop-name>@Label(prop.Kind.ToString(), prop.Name)</span><small>@Label($"{prop.Kind}.Task", prop.Task)</small></span>
+            </DxButton>
+        }
+    </div>
+    <DxButton RenderStyleMode="ButtonRenderStyleMode.Outline" data-prop-help="" Text="@Label("Help", "Explain the equipped task")" />
+    <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" data-prop-close="" Text="@Label("Done", "Done")" />
+</div>
+
+@code {
+    private enum Prop { Noodle, Pencil, Brush, Palette, Camera, Projector, Ruler, Magnifier }
+
+    // Topics name existing guidance only. No prop is a function descriptor or an authorization.
+    private static readonly (Prop Kind, string Icon, string Name, string Task, string Topic)[] Props =
+    [
+        (Prop.Noodle, "🍜", "Pool noodle", "General help", "help"),
+        (Prop.Pencil, "✏️", "Tiny pencil", "Documents", "publisher"),
+        (Prop.Brush, "🖌️", "Short brush", "Illustration", "media-runs"),
+        (Prop.Palette, "🎨", "Paint palette", "Theme colors", "theme"),
+        (Prop.Camera, "🎥", "Movie camera", "Video", "media-runs"),
+        (Prop.Projector, "📽️", "Overhead pen", "Firmware and architecture", "projects"),
+        (Prop.Ruler, "📏", "Pocket ruler", "Spreadsheets", "publisher"),
+        (Prop.Magnifier, "🔍", "Toy magnifier", "Knowledge", "knowledge")
+    ];
+
+    private string Label(string key, string fallback) => Localization.Get($"Companion.Armory.{key}", fallback: fallback);
+}

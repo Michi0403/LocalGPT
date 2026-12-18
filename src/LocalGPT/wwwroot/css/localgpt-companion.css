@@ -195,6 +195,49 @@
     body:has(#peanut.voicing) [data-taco-portrait] { transform: translateY(-4%) rotate(3deg); }
     body:has(#peanut.voicing.accent) [data-taco-portrait] { transform: translateY(-6%) rotate(-3deg); }
 }
+/* Keep the chooser in the bubble's scroll area on narrow and short tabs. */
+#peanut #taco-armory { margin: .4rem 0 .85rem; font-size: .88rem; }
+#peanut #taco-armory p { margin: .2rem 0 .6rem; }
+#peanut .taco-props {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(9.4rem, 100%), 1fr));
+    gap: .35rem;
+    margin-bottom: .45rem;
+}
+#peanut #taco-armory button {
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    color: inherit;
+    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+    border-radius: var(--localgpt-action-radius, .8rem);
+    padding: .5rem;
+    text-align: start;
+    white-space: normal;
+    justify-content: start;
+    font: inherit;
+    max-width: 100%;
+    margin-bottom: .15rem;
+}
+#peanut #taco-armory button:is(:hover, :focus-visible, [aria-pressed=true]) {
+    background: color-mix(in srgb, var(--localgpt-sky-tint, currentColor) 18%, transparent);
+    border-color: currentColor;
+}
+#peanut #taco-armory button[aria-pressed=true] { outline: 2px solid currentColor; outline-offset: -3px; }
+#peanut #taco-armory button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+#peanut .taco-props button { display: flex; align-items: center; gap: .45rem; line-height: 1.24; }
+#peanut .taco-props button [data-prop-icon] { font-size: 1.25rem; }
+#peanut [data-current-icon] { margin-inline-end: .27em; }
+#peanut [data-prop-name] { font-weight: 650; }
+#peanut .taco-props small { display: block; font-size: .83em; }
+#peanut [data-taco-portrait] canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#peanut[data-trick] [data-taco-portrait] canvas { visibility: hidden; }
+#peanut[data-equipped] .peanut-face [data-taco-portrait] img:first-child { visibility: hidden; }
+#peanut[data-equipped] .peanut-face [data-taco-portrait] img + img { visibility: visible; }
+#peanut[data-equipped] .peanut-face [data-taco-portrait]::after { mask-image: url(../images/taco-toss.webp); }
+@media (min-width: 541px) {
+    #peanut:has([data-taco-dialog]:not([hidden])):where(:not([data-agent-ready])) {
+        width: min(52rem, 100% - max(.8rem, env(safe-area-inset-left)) - max(.8rem, env(safe-area-inset-right)));
+    }
+}
 /* Let the workspace follow the current tab while short notices keep their compact size. */
 @media (min-width: 541px) {
     #peanut:is([data-agent-ready], :has([data-taco-model][open], [data-taco-plan][open])) {
@@ -211,6 +254,9 @@
     #peanut { gap: .25rem; font-size: .92rem; }
     #peanut .peanut-bubble button { padding: .32rem .4rem; }
     #peanut .peanut-bar { row-gap: .5rem; }
+    #peanut .taco-props { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #peanut .taco-props button { flex-direction: column; text-align: center; gap: .1rem; }
+    #peanut #taco-armory button { padding: .3rem; }
     #peanut .peanut-face { width: clamp(3.5rem, 17vw, 5rem); }
 }
 @media (any-pointer: fine) {
