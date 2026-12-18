@@ -1,0 +1,8 @@
+.small-council { min-width:0; }
+.small-council [role=region] { min-width:0; overflow-wrap:anywhere; padding:clamp(.8rem,2cqw,1.35rem); border:1px solid color-mix(in srgb,currentColor 18%,transparent); border-radius:1rem; background:color-mix(in srgb,var(--learn-accent) 4%,transparent); }
+.small-council h3 { font-weight:700; font-size:1.28rem; }
+.small-council .choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.55rem; margin-block:1rem; }
+.small-council .platforms { display:flex; flex-wrap:wrap; gap:.4rem; }
+.small-council details { margin-block:.65rem; }
+.small-council summary { font-weight:600; }
+.small-council [data-council-coverage] { padding:.85rem; border-inline-start:.25rem solid var(--learn-accent); background:color-mix(in srgb,var(--learn-accent) 10%,transparent); }

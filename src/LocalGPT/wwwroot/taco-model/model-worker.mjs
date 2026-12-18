@@ -188,6 +188,7 @@ function beginReply({context, task, question, previous, intent, contextSize, cha
     const instruction = task === 'chat' ? 'Answer the software question directly in the user’s language. Feedback about your replies is for you. Ask what to improve. Do not assess the person or give personal advice.' :
         task === 'summary' ? 'Summarize the note for review in one sentence.' :
         task === 'check' ? 'Identify one piece of missing information in this proposal.' :
+        task === 'application' ? 'Explain one step for the connected app. Do not claim to execute it.' :
         task === 'install' ? 'Explain one installation step from the supplied note.' :
         'Give one short next step from the supplied help.';
     const clean = (text, limit) => text.slice(0, limit).replaceAll('<|', '< |').replaceAll('\0', ' ');

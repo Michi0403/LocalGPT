@@ -51,6 +51,8 @@
     <EmbeddedResource Include="Resources/Benchmark/StockLedger.json" LogicalName="LocalGPT.Nuts.StockLedger.json" />
     <Compile Include="../Shared/Learning/TrainingCatalog.cs" Link="Learning/TrainingCatalog.cs" />
     <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="Learning/BrowserHelperModelCatalog.cs" />
+    <Compile Include="../LocalGPT.Public/CouncilSnapshot.cs" Link="Learning/CouncilSnapshot.cs" />
+    <EmbeddedResource Include="../../public-results/council-results.json" LogicalName="LocalGPT.Nuts.CouncilResults.json" />
     <Compile Include="../Shared/Learning/TrainingModelGuidance.cs" Link="Learning/TrainingModelGuidance.cs" />
     <Compile Include="../Shared/Hyperlight/*.cs" Link="Hyperlight/%(Filename)%(Extension)" />
     <ProjectReference Include="..\LocalGPT.PluginContracts\LocalGPT.PluginContracts.csproj" />

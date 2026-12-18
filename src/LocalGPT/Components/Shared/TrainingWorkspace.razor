@@ -68,6 +68,12 @@
             <TrainingModelGuide />
         </div>
     }
+    @if (opened.Contains(5))
+    {
+        <div hidden="@(active != 5)">
+            <SmallCouncilWorkbench />
+        </div>
+    }
 </div>
 @code {
     [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
@@ -78,7 +84,8 @@
         ("ACORN & ZERG · Verify", "Find benchmark models under NUTS for model help. ACORN sets the expected output before execution. ZERG records the attempt and allows one reviewed revision after a measured mismatch."),
         ("LoRA · Learn and share", "Match an exact checkpoint to a role, review training candidates and exchange adapters for that model."),
         ("GRAFT · Media", "Prepare image, editing, speech and video examples. Review the split before requesting training."),
-        ("Which model?", "Choose a small experiment based on the exact model and its serving configuration.")
+        ("Which model?", "Choose a small experiment based on the exact model and its serving configuration."),
+        ("Small councils · llama.cpp", "Build a team in this browser or compare tested model combinations for a native Council.")
     ];
     private readonly CancellationTokenSource lifetime = new();
     private readonly HashSet<int> opened = [];

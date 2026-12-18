@@ -20,7 +20,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         get(name).addEventListener('click', () => {
             const value = String(!selected(name));
             get(name).setAttribute('aria-pressed', value);
-            if (name === 'short') sizing.refresh();
+            if (name === 'short') { sizing.refresh(); sizing.recommend(); }
             try { sessionStorage.setItem(key, value); }
             catch { get('status').textContent = 'This preference will reset when you reload.'; }
         }, {signal});
@@ -44,6 +44,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         reset?.();
         get('continue').hidden = true;
         get('simple').disabled = get('example').disabled = true;
+        sizing.recommend();
         revision++;
         history.replaceChildren();
         log.reset();
@@ -130,6 +131,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             if (new TextEncoder().encode((previous?.question ?? '') + (previous?.reply ?? '') + context).length > 1800) throw RangeError();
             const {response:content, usage, status} = await client(context,signal,true,intent,previous,settings);
             if (current !== revision) return;
+            sizing.recommend(usage);
             const answer = {role:'assistant',content};
             turn = [user,answer];
             if (intent === 'continue') history.lastElementChild?.remove();
@@ -144,6 +146,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             get('status').textContent = status + (usage ?
                 ' Prompt ≈' + usage.estimatedPrompt + ' · Generated ' + usage.generated +
                 ' · Context ' + usage.context + ' tokens.' : '') +
+                (usage && usage.reason !== 'stop' ? ' See Context and reply length.' : '') +
                 ' In memory until you clear, switch models, unload or reload.';
             speak?.(answer.content);
         } catch (error) {

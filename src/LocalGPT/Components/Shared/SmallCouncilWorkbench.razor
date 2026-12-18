@@ -1,0 +1,117 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Services.Benchmarking
+@inject ModelReadinessService Readiness
+@inject ILogger<SmallCouncilWorkbench> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="small-council" data-small-council>
+    <DxFormLayout CssClass="razor-component-layout-owner SmallCouncilWorkbench">
+    <DxFormLayoutItem ColSpanMd="12" ColSpanXl="6">
+        <Template Context="browser">
+        <div role="region" aria-label="Browser specialists">
+        <h3>Build a browser Council</h3>
+        <p>Pick small GGUFs you saved in Taco. Assign advisers to each job, then inspect their replies before sharing them.
+            The same assignments are available in Chat on this browser.</p>
+        <BrowserCouncilAdvisers Workbench="true" />
+        <a href="/install?modelCatalog=true#model-catalog">Find browser weights and native downloads</a>
+        </div>
+        </Template>
+    </DxFormLayoutItem>
+    <DxFormLayoutItem ColSpanMd="12" ColSpanXl="6">
+        <Template Context="native">
+        <div role="region" aria-label="Native comparison">
+        <h3>Compare native specialists</h3>
+        <p>Try combinations before installing larger models. A dense model or a compatible native mixture of experts can fill one seat.
+            LocalGPT routes work between models. Each model keeps its own weights.</p>
+        @if (platforms.Length == 0)
+        {
+            <p>No task-level calibration has been published for this build.</p>
+        }
+        else
+        {
+            <div class="platforms">
+                @foreach (var host in platforms)
+                {
+                    <DxButton Text="@host" Click="@(() => SelectPlatform(host))"
+                        RenderStyleMode="@(host == platform ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline)" />
+                }
+                <DxButton Text="Clear models" Click="ClearSelection" RenderStyleMode="ButtonRenderStyleMode.Text" />
+            </div>
+            <div class="choices">
+                @foreach (var model in candidates)
+                {
+                    <DxCheckBox ValidationEnabled="false" Checked="@chosen.Contains(model.Model)"
+                        CheckedChanged="@((bool value) => SelectModel(model.Model, value))">
+                        @model.Model · @model.Passed.Length/@Readiness.CalibrationTasks.Length
+                    </DxCheckBox>
+                }
+            </div>
+            <p role="status" data-council-coverage><strong>@(Readiness.CalibrationTasks.Length - missing.Length) / @Readiness.CalibrationTasks.Length tasks covered</strong>
+                · @chosen.Count selected · @platform</p>
+            <p>Each covered task has at least one selected model that passed on its first try at all @candidates[0].Settings requested settings.
+                This is a potential assignment, not a live Council result. Missing or ungraded results give no credit.</p>
+            <details>
+                <summary>Tasks to split or train · @missing.Length</summary>
+                <ul>
+                    @foreach (var example in missing)
+                    {
+                        <li>@example</li>
+                    }
+                </ul>
+            </details>
+            @foreach (var member in candidates.Where(m => chosen.Contains(m.Model)))
+            {
+                <details>
+                    <summary>@member.Model · tasks to try</summary>
+                    <ul>
+                    @foreach (var example in member.Passed)
+                    {
+                        <li>@example</li>
+                    }
+                </ul>
+                </details>
+            }
+        }
+        <p>Use a supported GGUF for each native seat. Refresh provider models after import and check permissions in Council Teams.</p>
+        <a href="/council-teams">Configure a native team</a>
+        </div>
+        </Template>
+    </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    private string[] platforms = [];
+    private string platform = string.Empty;
+    private ModelReadinessService.Specialist[] candidates = [];
+    private readonly HashSet<string> chosen = new(StringComparer.Ordinal);
+    private string[] missing = [];
+
+    protected override void OnInitialized()
+    {
+        platforms = Readiness.Specialists().Select(x => x.Platform).Distinct().Order().ToArray();
+        if (platforms.Length > 0) SelectPlatform(platforms[0]);
+    }
+
+    private void SelectPlatform(string host)
+    {
+        platform = host;
+        candidates = Readiness.Specialists().Where(x => x.Platform == host).OrderBy(x => x.Model).ToArray();
+        ClearSelection();
+    }
+
+    private void ClearSelection()
+    {
+        chosen.Clear();
+        missing = Readiness.CalibrationTasks;
+    }
+
+    private void SelectModel(string model, bool enabled)
+    {
+        if (enabled) chosen.Add(model);
+        else chosen.Remove(model);
+        missing = Readiness.CalibrationTasks.Except(candidates.Where(x => chosen.Contains(x.Model))
+            .SelectMany(x => x.Passed), StringComparer.Ordinal).ToArray();
+    }
+}

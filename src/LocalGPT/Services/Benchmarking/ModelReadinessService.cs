@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LocalGPT.Services.Benchmarking;
 
 /// <summary>Separate estimates, measured tasks, and approved sources. Do not equate any of them with weight updates.</summary>
-public sealed class ModelReadinessService(IDbContextFactory<LocalGptMemoryDbContext> database,
+public sealed partial class ModelReadinessService(IDbContextFactory<LocalGptMemoryDbContext> database,
     IProviderModelBenchmarkService benchmarks, ILogger<ModelReadinessService> logger)
 {
     internal sealed record Row(string Model, string Area, string Observation, string Next);

@@ -133,6 +133,7 @@ async function smoke(origin, fixture, assetsOnly) {
             await require('./taco-logs.cjs')(page);
             await require('./meeting-results.cjs')(page);
             await require('./armory.cjs')(page);
+            await require('./team.cjs')(page);
         }
         console.log(assetsOnly ? 'Isolated worker assets passed.' : 'LocalGPT Install model picker passed.');
         console.log('Verified corrupt mirror rejection, export, GGUF load, CPU generation, browser storage, reload and removal.');

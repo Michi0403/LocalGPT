@@ -4,6 +4,10 @@
 .browser-advisers [data-tacologs] ol { max-height: 36dvh; overflow: auto; padding-left: 1.6rem; }
 .browser-advisers [data-tacologs] ::deep label { display: block; padding-block: .5rem; cursor: pointer; }
 .browser-advisers [data-tacologs] ::deep button { margin: .25rem .4rem .25rem 0; }
+.browser-advisers .team-actions { display:flex; flex-wrap:wrap; gap:.4rem; margin-block:.6rem; }
+.browser-advisers [data-adviser-team] { border-block:1px solid color-mix(in srgb,currentColor 18%,transparent); padding-block:.7rem; }
+.browser-advisers [data-adviser-team] summary { font-weight:650; }
+.browser-advisers [data-adviser-team] ::deep [hidden] { display:none !important; }
 .browser-advisers legend { font-size: 1rem; }
 .browser-advisers label:not([hidden]) { display: block; }
 .browser-advisers [data-choice] ::deep button[aria-pressed=true] { outline: 2px solid currentColor; }

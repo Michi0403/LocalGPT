@@ -25,7 +25,61 @@ export function replySettings(box, signal, short) {
     const contextOf = button => Number(button.dataset.agentContext);
     const tokensOf = button => Number(button.dataset.agentTokens);
     const effective = () => short() ? Math.min(48, tokens) : tokens;
+    const noComparison = box.querySelector('[data-agent-unmeasured]');
+    const families = Array.from(budget.querySelectorAll('[data-agent-family]'));
+    const suggestion = box.querySelector('[data-agent-suggestion]');
+    const fit = box.querySelector('[data-agent-fit]');
+    let next;
+    function supports(size, count) {
+        return contexts.some(button => contextOf(button) === size) &&
+            sections.some(button => tokensOf(button) === count) && count <= size;
+    }
+    function apply(size, count) {
+        if (busy || !supports(size, count)) return;
+        contextSize = size;
+        tokens = count;
+        recommend();
+        save();
+    }
+    for (const preset of budget.querySelectorAll('[data-nuts-context]')) {
+        const size = Number(preset.dataset.nutsContext);
+        const count = Number(preset.dataset.nutsTokens);
+        preset.hidden = !supports(size, count);
+        preset.addEventListener('click', () => apply(size, count), {signal});
+    }
+    function compare(id) {
+        noComparison.hidden = false;
+        for (const family of families) {
+            family.hidden = !family.dataset.agentFamily.split(' ').includes(id);
+            if (!family.hidden) noComparison.hidden = true;
+        }
+    }
+    function recommend(usage) {
+        next = undefined;
+        fit.hidden = true;
+        suggestion.textContent = '';
+        if (!usage || usage.reason === 'stop') return;
+        const margin = Number(budget.dataset.margin);
+        const reserve = Number.isSafeInteger(margin) && margin >= 0 ? margin : 512;
+        const larger = sections.map(tokensOf).find(n => n > Math.max(usage.generated, tokens));
+        const count = usage.reason === 'length' && !short() && larger ? larger : tokens;
+        const size = contexts.map(contextOf).find(n => n >= contextSize &&
+            (usage.reason !== 'decode' || n > usage.context) && n >= usage.estimatedPrompt + count + reserve);
+        if (short()) {
+            suggestion.textContent = 'Short replies is on. Turn it off for longer answers.';
+        } else if (size && (size > contextSize || count > tokens)) {
+            next = {size, count};
+            suggestion.textContent = 'Try ' + size + ' context and ' + count +
+                ' reply tokens on the next question. Includes an estimated prompt and ' + reserve + ' tokens of headroom.';
+            fit.hidden = false;
+        } else {
+            suggestion.textContent = 'Ask for one checkable step at a time. Review the result before combining steps.';
+        }
+    }
+    fit.addEventListener('click', () => { if (next) apply(next.size, next.count); }, {signal});
     function refresh() {
+        fit.disabled = busy;
+        for (const preset of budget.querySelectorAll('[data-nuts-context]')) preset.disabled = busy;
         for (const button of contexts) {
             button.disabled = busy;
             button.setAttribute('aria-pressed', String(contextOf(button) === contextSize));
@@ -46,17 +100,16 @@ export function replySettings(box, signal, short) {
         refresh();
     }
     for (const button of contexts) button.addEventListener('click', () => {
-        contextSize = contextOf(button);
-        tokens = Math.min(tokens, contextSize);
-        save();
+        apply(contextOf(button), Math.min(tokens, contextOf(button)));
     }, {signal});
     for (const button of sections) button.addEventListener('click', () => {
-        tokens = tokensOf(button);
-        save();
+        apply(contextSize, tokensOf(button));
     }, {signal});
     function select(id) {
         key = profileKey(id);
         profile = readProfile(budget, id, 256);
+        compare(id);
+        recommend();
         ({contextSize, tokens, stored} = profile);
         refresh();
     }
@@ -71,5 +124,5 @@ export function replySettings(box, signal, short) {
         busy = value;
         if (key) refresh();
     }
-    return {request, select, refresh, disable};
+    return {request, select, refresh, disable, recommend};
 }

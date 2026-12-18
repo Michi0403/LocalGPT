@@ -11,7 +11,7 @@
     <summary>Ask browser advisers</summary>
     <p>Choose downloaded models or open small GGUFs from disk. Advisers work one at a time on this device.
         They see only the note below and have no tools, chat history or permissions.</p>
-    <details data-tacologs>
+    <details data-tacologs hidden="@Workbench">
         <summary>TacoLogs · saved in this tab</summary>
         <p role="status"></p>
         <ol></ol>
@@ -38,17 +38,35 @@
         <label data-adviser-task="@task">Task
             <DxComboBox Data="@Tasks" @bind-Value="task" ValueFieldName="Value" TextFieldName="Label" />
         </label>
+        <details data-adviser-team>
+            <summary>My browser Council · assign specialists</summary>
+            <p>Choose a task above. Select saved models, then save them for that task. Loading a team only selects advisers. Review the note and choose Ask to run them.</p>
+            <div class="team-actions">
+                <DxButton Text="Save selected for task" data-team-save="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <DxButton Text="Load task team" data-team-load="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <DxButton Text="Forget task team" data-team-forget="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+            </div>
+            <ul data-team-summary></ul>
+            <div class="team-actions">
+                <DxButton Text="Export Council" data-team-export="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <DxButton Text="Import Council" data-team-import="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <DxButton Text="Apply reviewed assignments" data-team-apply="" hidden />
+            </div>
+            <small>Assignments stay in this browser. Export includes task names and model hashes only. Import checks for matching local files. It cannot load weights, send a note or grant tools.</small>
+            <p role="status" data-team-status></p>
+        </details>
         <label>Note for advisers <DxMemo Rows="3" MaxLength="1800" @bind-Text="note" /></label>
     </fieldset>
     <DxButton Text="Ask selected advisers" data-consult="" />
     <DxButton Text="Stop" data-cancel="" RenderStyleMode="ButtonRenderStyleMode.Outline" disabled="disabled" />
     <p role="status" data-adviser-status>@status</p>
     <ol data-adviser-results></ol>
-    <p>Check suggestions before sharing. Enable human participation in a running Council to add reviewed text to your draft.</p>
-    <DxButton Text="Append checked suggestions to draft" Enabled="@CanDraft" Click="AppendAsync" />
+    <p hidden="@Workbench">Check suggestions before sharing. Enable human participation in a running Council to add reviewed text to your draft.</p>
+    <DxButton Visible="@(!Workbench)" Text="Append checked suggestions to draft" Enabled="@CanDraft" Click="AppendAsync" />
 </details>
 
 @code {
+    [Parameter] public bool Workbench { get; set; }
     [Parameter] public bool CanDraft { get; set; }
     [Parameter] public EventCallback<string> OnDraft { get; set; }
     private ElementReference panel;
@@ -58,7 +76,8 @@
     [
         new("install", "Explain an installation step"),
         new("check", "Check a proposed step for missing information"),
-        new("summary", "Summarize a note for the Council")
+        new("summary", "Summarize a note for the Council"),
+        new("application", "Explain a connected application step")
     ];
     private IJSObjectReference? controls;
     private string status = "";

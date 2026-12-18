@@ -1,6 +1,7 @@
 @namespace LocalGPT.Components.Shared
 @inject ILogger<TacoGent> Logger
 @inject CouncilRuntimeService CouncilRuntime
+@inject LocalGPT.Services.Benchmarking.ModelReadinessService Readiness
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
 
@@ -29,7 +30,7 @@
                     <DxButton Text="New chat" data-agent-clear="" RenderStyleMode="ButtonRenderStyleMode.Text" />
                     <DxButton Text="Unload" data-agent-stop="" RenderStyleMode="ButtonRenderStyleMode.Text" />
                 </div>
-                <details data-agent-budget data-characters-per-token="@CharactersPerToken" data-max-output="@MaximumOutput">
+                <details data-agent-budget data-characters-per-token="@CharactersPerToken" data-max-output="@MaximumOutput" data-margin="@Margin">
                     <summary>Context and reply length</summary>
                     <div role="group" aria-label="Context window">
                         <strong>Context window</strong>
@@ -51,6 +52,31 @@
                     </div>
                     <small>Saved for this model in this tab. The window includes your question, optional last turn and answer. A larger window uses more memory and reloads the model on your next new question. Continue reply keeps the original window.</small>
                     <small data-agent-sizing role="status"></small>
+                    <small data-agent-suggestion role="status"></small>
+                    <DxButton Text="Use suggested sizes" data-agent-fit="" hidden RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    <div data-agent-nuts>
+                        @foreach (var guide in Readiness.BrowserGuides())
+                        {
+                            <div data-agent-family="@guide.Fingerprints" hidden>
+                                <strong>@guide.Route · related native runs</strong>
+                                <p>@guide.Summary</p>
+                                @if (guide.Comparison.Length > 0)
+                                {
+                                    <p>@guide.Comparison</p>
+                                }
+                                @if (guide.Context is int window && guide.Output is int output && output <= MaximumOutput)
+                                {
+                                    <DxButton Text="@($"Try short task · {window} context / {output} reply")"
+                                              data-nuts-context="@window" data-nuts-tokens="@output" hidden
+                                              RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                                }
+                                <small>Compare with your own run. These hosts used different runtimes. Requested settings can exceed actual allocations.</small>
+                            </div>
+                        }
+                        <small data-agent-unmeasured>No matching NUTS comparison for this browser file. Test a known answer on this device.</small>
+                        <small>For a wrong answer, separate finding facts, writing and checking. Test one step at a time. If the same step still fails, train it with verified examples and check unseen cases.</small>
+                        <a href="/install?training=true#training">Open Training studio</a>
+                    </div>
                 </details>
                 <details data-agent-history>
                     <summary>Transcript</summary>
@@ -71,11 +97,13 @@
 @code {
     private string CharactersPerToken { get; set; } = "3.2";
     private int MaximumOutput { get; set; }
+    private int Margin { get; set; }
 
     protected override void OnInitialized()
     {
         var limits = CouncilRuntime.BrowserReplyPolicy(Logger);
         CharactersPerToken = limits.CharactersPerToken.ToString(System.Globalization.CultureInfo.InvariantCulture);
         MaximumOutput = limits.MaximumOutputTokens;
+        Margin = limits.Margin;
     }
 }

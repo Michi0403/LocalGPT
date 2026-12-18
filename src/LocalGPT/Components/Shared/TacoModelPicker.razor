@@ -91,19 +91,19 @@
                         <a href="@BrowserHelperModelCatalog.BackendGuide" target="_blank" rel="noopener noreferrer">@Label("BackendGuide", "llama.cpp hardware guide") ↗</a>
                     </details>
                 </div>
-                @if (!Selected.BrowserCandidate)
-                {
-                    <details class="native-handoff">
-                        <summary>@Label("NativeHelp", "Use this model with a native runtime")</summary>
-                        <p>@Label("NativeInstalled", "Already installed in Ollama? In Chat choose Refresh provider models and select the installed tag for solo chat or your Council team. The provider may use different weights.")</p>
-                        <p>@Label("NativeLocal", "To use this exact file, choose Save GGUF to disk. The browser verifies the saved copy first. Open it with a compatible llama.cpp runner or import it into Ollama if the architecture is supported.")</p>
-                        <p>@Label("NativeFrom", "For Ollama, put this line in a Modelfile beside the exported file. Check the filename if your browser renamed the download.")</p>
-                        <code>FROM ./@Selected.FileName</code>
-                        <p>@Label("NativeCreate", "Choose a new, unused local name. Run the following in that folder, then refresh provider models in Chat.")</p>
-                        <code>ollama create @Selected.SuggestedLocalTag -f Modelfile</code>
-                        <a href="https://docs.ollama.com/import" target="_blank" rel="noopener noreferrer">@Label("NativeGuide", "Ollama GGUF import guide") ↗</a>
-                    </details>
-                }
+                <details class="native-handoff">
+                    <summary>@Label("NativeHelp", "Use this model with a native runtime")</summary>
+                    <p>@Label("NativeInstalled", "Already installed in Ollama? In Chat choose Refresh provider models and select the installed tag for solo chat or your Council team. The provider may use different weights.")</p>
+                    <p>@Label("NativeLocal", "To use this exact file, choose Save GGUF to disk. The browser verifies the saved copy first. Open it with a compatible llama.cpp runner or import it into Ollama if the architecture is supported.")</p>
+                    <p>@Label("NativeFrom", "For Ollama, put this line in a Modelfile beside the exported file. Check the filename if your browser renamed the download.")</p>
+                    <code>FROM ./@Selected.FileName</code>
+                    <p>@Label("NativeCreate", "Choose a new, unused local name. Run the following in that folder, then refresh provider models in Chat.")</p>
+                    <code>ollama create @Selected.SuggestedLocalTag -f Modelfile</code>
+                    <a href="https://docs.ollama.com/import" target="_blank" rel="noopener noreferrer">@Label("NativeGuide", "Ollama GGUF import guide") ↗</a>
+                    <p>For a compatible LM Studio runtime, keep your original file with the copy option.</p>
+                    <code>lms import "./@Selected.FileName" --copy</code>
+                    <a href="https://lmstudio.ai/docs/cli/local-models/import" target="_blank" rel="noopener noreferrer">LM Studio import guide ↗</a>
+                </details>
                 <div class="model-picker-actions">
                     <DxButton Text="@Label("VerifySaved", "Verify saved copy")" data-taco-verify="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                     <DxButton Text="@Label("ReplaceSaved", "Show replacement downloads")" data-taco-replace="" aria-expanded="false" RenderStyleMode="ButtonRenderStyleMode.Text" />

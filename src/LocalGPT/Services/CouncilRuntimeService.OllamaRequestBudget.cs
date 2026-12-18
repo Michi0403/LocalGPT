@@ -167,10 +167,10 @@ namespace LocalGPT.Services
         /// <param name="logger">Logger of the calling chat client.</param>
         /// <returns>The current policy.</returns>
         // Only numeric policy values cross into the tab. Browser prompts stay on the device.
-        internal (double CharactersPerToken, int MaximumOutputTokens) BrowserReplyPolicy(ILogger logger)
+        internal (double CharactersPerToken, int MaximumOutputTokens, int Margin) BrowserReplyPolicy(ILogger logger)
         {
             var policy = ReadOllamaRequestBudgetPolicy(logger) ?? new OllamaRequestBudgetPolicy();
-            return (policy.EffectiveCharactersPerToken, Math.Max(64, policy.MaximumOutputTokens));
+            return (policy.EffectiveCharactersPerToken, Math.Max(64, policy.MaximumOutputTokens), Math.Max(0, policy.ContextSafetyMarginTokens));
         }
 
         private OllamaRequestBudgetPolicy ReadOllamaRequestBudgetPolicy(ILogger logger)

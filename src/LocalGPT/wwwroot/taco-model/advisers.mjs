@@ -1,3 +1,4 @@
+import { bindTeam } from './team.mjs';
 import {chat,model,models,subscribe} from './provider.mjs';
 import { readProfile } from './reply-settings.mjs';
 import { readLibrary } from './library.mjs';
@@ -16,6 +17,7 @@ export function attach(panel) {
     const logs = bindLogReview(panel, listeners.signal);
     // Keep multi-hundred-MiB files out of the InteractiveServer circuit.
     const disk = document.createElement('input');
+    const showTeam = bindTeam(panel, disk, listeners.signal);
     disk.type = 'file';
     disk.accept = '.gguf';
     disk.multiple = true;
@@ -64,11 +66,12 @@ export function attach(panel) {
             else visible++;
         }
         find('[data-adviser-empty]').hidden = visible > 0;
+        showTeam();
     }
 
     function consult(entry, context, task, signal) {
         if (entry.action === 'gent') {
-            const instruction = {summary:'Summarize this note.',check:'What information is missing?',install:'Suggest one installation step.'}[task] || 'Give one next step.';
+            const instruction = {application:'Explain one step for the connected app. Do not claim to execute it.',summary:'Summarize this note.',check:'What information is missing?',install:'Suggest one installation step.'}[task] || 'Give one next step.';
             return chat({model, messages:[{role:'user',content:instruction + '\n' + context}]},'ollama',signal)
                 .then(reply=>({text:reply.message.content, reason:reply.done_reason}));
         }
