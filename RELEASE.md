@@ -1,4 +1,20 @@
-# LocalGPT 9.0.5 · Dazed Duckling
+# LocalGPT 9.0.6 · Puzzled Platypus
+
+**In development.** [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.6 changelog](maintenance/changelogs/CHANGELOG-v9.0.6.md).
+
+## Build a tiny Council
+
+Open **Install → Build a tiny llama.cpp Council**. Drag saved browser models onto a role or select them and choose **Add selected**. Design a team avatar, review its Armory prop and take two saved teams into the Kernel Creature Tournament. You review the moves before the game engine resolves each turn.
+
+## Compare expert handoffs
+
+The Council results grid starts with bundled data. Choose **Check website for newer results** to refresh it. The ZERG replay compares saved answers and counts the extra checks needed for a second opinion. [See the benchmark method and limits](maintenance/validation/VALIDATION-20261218-SMALL-EXPERTS.md).
+
+## Customize Taco’s Armory
+
+Pull Taco’s prop and release over an icon to equip it. Open **Armory → Customize the pull wheel** to choose which icons appear in this browser.
+
+## Previously released · 9.0.5 · Dazed Duckling
 
 ## .NET 10.0.16 and DevExpress 26.2.3
 
