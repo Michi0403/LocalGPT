@@ -476,6 +476,11 @@ namespace LocalGPT
                 builder.Services.AddScoped<Services.Benchmarking.GalleryPublicationService>();
                 builder.Services.AddScoped<Services.Benchmarking.GalleryProgress>();
                 builder.Services.AddScoped<Services.Benchmarking.GalleryCouncil>();
+                builder.Services.AddHttpClient("LocalGPTCouncilResults", client =>
+                {
+                    client.Timeout = TimeSpan.FromSeconds(15);
+                    client.MaxResponseContentBufferSize = LocalGPT.PublicSite.CouncilSnapshot.Limit;
+                }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
                 builder.Services.AddScoped<Services.Benchmarking.ModelReadinessService>();
                 builder.Services.AddScoped<TacoToolService>();
                 builder.Services.AddScoped<NativeNutsAssessmentService>();

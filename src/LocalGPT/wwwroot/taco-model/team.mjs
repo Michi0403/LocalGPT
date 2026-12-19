@@ -1,5 +1,6 @@
 // A portable Council contains only role assignments to known SHA-256 identities.
 // Notes, file paths, executable actions and tool permissions are never part of a recipe.
+import {bindCraft,readAvatar,showAvatar} from './craft.mjs';
 const storageKey = 'localgpt.advisers.team.v1';
 const tasks = new Map([['install','Setup'], ['application','Connected app'], ['check','Review'], ['summary','Summary']]);
 
@@ -17,14 +18,22 @@ export function parseTeam(text) {
     return {schema:1, roles};
 }
 
-export function bindTeam(panel, disk, signal) {
+export function bindTeam(panel, disk, signal, design) {
     const find = name => panel.querySelector('[data-team-' + name + ']');
     const label = find('status');
     const apply = find('apply');
     const selectedTask = () => panel.querySelector('[data-adviser-task]').dataset.adviserTask;
     const rows = () => Array.from(panel.querySelectorAll('[data-choice]:not([hidden])'));
-    const digest = row => row.dataset.sha256 ?? row.dataset.key?.slice(0,64);
+    const digest = row => {
+        const id = row.dataset.sha256 ?? row.dataset.key?.slice(0,64);
+        return /^[a-f0-9]{64}$/.test(id ?? '') ? id : undefined;
+    };
     const options = {signal};
+    const activeBadge = find('active');
+    const resetBadge = () => activeBadge.replaceChildren();
+    panel.addEventListener('click', event => {
+        if (event.target.closest('[data-choice], [data-clear], [data-adviser-task], [data-browse]')) resetBadge();
+    }, options);
     let pending;
     const current = () => parseTeam(localStorage.getItem(storageKey) ?? '{"schema":1,"roles":{}}');
     function list() {
@@ -42,11 +51,13 @@ export function bindTeam(panel, disk, signal) {
     }
     function refresh() {
         try {
-            find('summary').replaceChildren(...describe(current()).map(line => {
+            const team = current();
+            find('summary').replaceChildren(...describe(team).map(line => {
                 const item = document.createElement('li');
                 item.textContent = line;
                 return item;
             }));
+            craft?.render(team);
         } catch { label.textContent = 'Cannot read this browser’s Council. Check site storage.'; }
     }
     function write(team) {
@@ -81,15 +92,22 @@ export function bindTeam(panel, disk, signal) {
         write(team);
         return 'Removed this task assignment. Model files are unchanged.';
     });
-    action('load', (team,task) => {
+    function load(team,task) {
         const choices = list();
         const ids = team.roles[task];
         if (!ids) return 'No team saved for this task. Selection unchanged.';
         if (disk.files.length) return 'Clear the disk selection before loading a saved team.';
         if (ids.some(id => !choices.has(id))) return 'A required model is unavailable. Selection unchanged.';
+        const avatar = readAvatar(task,ids);
         for (const button of panel.querySelectorAll('[data-choice] button')) button.setAttribute('aria-pressed','false');
         for (const id of ids) choices.get(id).setAttribute('aria-pressed','true');
-        return 'Selected ' + ids.length + ' for ' + tasks.get(task) + '. Review before asking.';
+        showAvatar(activeBadge,avatar,true);
+        if (avatar) document.querySelector('#peanut')?.dispatchEvent(new CustomEvent('taco-team-prop',{detail:avatar.prop}));
+        return true;
+    }
+    action('load', (team,task) => {
+        const result = load(team,task);
+        return result === true ? 'Selected ' + team.roles[task].length + ' for ' + tasks.get(task) + '. Review before asking.' : result;
     });
     action('export', team => {
         if (!Object.keys(team.roles).length) return 'Save a team first.';
@@ -125,6 +143,16 @@ export function bindTeam(panel, disk, signal) {
         write({schema:1,roles:{...team.roles,...proposal.roles}});
         return 'Saved reviewed assignments. Choose Load task team when ready.';
     });
-    window.addEventListener('storage', e => { if (e.key === storageKey) refresh(); }, options);
-    return refresh;
+    const craft = find('board') ? bindCraft(panel,{current,write,list,digest,rows,signal,disk,design,tasks}) : null;
+    window.addEventListener('storage', e => { if (e.key === storageKey || !e.key) refresh(); }, options);
+    return {refresh, craft, useRole(task) {
+        if (!craft || !tasks.has(task)) return false;
+        try {
+            const team = current();
+            const result = load(team,task);
+            if (result !== true) { craft.say(result); return false; }
+            craft.activate(task, team.roles[task]);
+            return true;
+        } catch { craft.say('Could not read the saved team.'); return false; }
+    }};
 }

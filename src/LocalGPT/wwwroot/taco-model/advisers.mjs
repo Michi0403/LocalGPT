@@ -17,7 +17,7 @@ export function attach(panel) {
     const logs = bindLogReview(panel, listeners.signal);
     // Keep multi-hundred-MiB files out of the InteractiveServer circuit.
     const disk = document.createElement('input');
-    const showTeam = bindTeam(panel, disk, listeners.signal);
+    const team = bindTeam(panel, disk, listeners.signal, design);
     disk.type = 'file';
     disk.accept = '.gguf';
     disk.multiple = true;
@@ -66,7 +66,7 @@ export function attach(panel) {
             else visible++;
         }
         find('[data-adviser-empty]').hidden = visible > 0;
-        showTeam();
+        team.refresh();
     }
 
     function consult(entry, context, task, signal) {
@@ -102,14 +102,30 @@ export function attach(panel) {
         });
     }
 
+    function entryFor(button) {
+        const {file, bytes, sha256, key} = button.closest('[data-choice]').dataset;
+        if (button.closest('[data-active-gent]')) return {name:'Taco Gent',action:'gent'};
+        return file ? {name:file, action:'load-catalog', file, bytes:Number(bytes), sha256}
+                    : {name:button.textContent.trim(), action:'saved', key:key ?? 'helper.gguf'};
+    }
+    async function design(button, context, task = 'avatar') {
+        if (active || listeners.signal.aborted) throw new Error('Busy');
+        active = new AbortController();
+        inputs.disabled = ask.disabled = true;
+        cancel.disabled = false;
+        status.textContent = task === 'avatar' ? 'Designing locally…' : 'Choosing a tournament move…';
+        try {
+            return (await consult(entryFor(button), context, task, active.signal)).text;
+        } finally {
+            inputs.disabled = ask.disabled = false;
+            cancel.disabled = true;
+            active = undefined;
+            status.textContent = '';
+        }
+    }
     async function run() {
         if (active) return;
-        const entries = Array.from(inputs.querySelectorAll('[data-choice]:not([hidden]) button[aria-pressed=true]'), button => {
-            const {file, bytes, sha256, key} = button.closest('[data-choice]').dataset;
-            if (button.closest('[data-active-gent]')) return {name:'Taco Gent',action:'gent'};
-            return file ? {name:file, action:'load-catalog', file, bytes:Number(bytes), sha256}
-                        : {name:button.textContent.trim(), action:'saved', key:key ?? 'helper.gguf'};
-        });
+        const entries = Array.from(inputs.querySelectorAll('[data-choice]:not([hidden]) button[aria-pressed=true]'), entryFor);
         for (const file of disk.files)
             entries.push({name:file.name, action:'local', file, remember:false});
         const context = find('textarea').value.trim();
@@ -161,7 +177,11 @@ export function attach(panel) {
     ask.addEventListener('click', run, options);
     cancel.addEventListener('click', () => active?.abort(), options);
     subscribe(refresh,listeners.signal);
+    if (panel.open) void refresh();
     return {
+        useRole: team.useRole,
+        entrants: team.craft?.entrants,
+        moves: team.craft?.moves,
         reviewedLog: logs.reviewed,
         reviewed() {
             const lines = Array.from(results.querySelectorAll('input:checked'), check =>

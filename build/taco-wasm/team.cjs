@@ -1,5 +1,22 @@
 const assert = require('node:assert/strict');
 
+if (require.main === module) {
+    Promise.all([import('../../src/LocalGPT/wwwroot/taco-model/team.mjs'),
+        import('../../src/LocalGPT/wwwroot/taco-model/craft.mjs')]).then(([{parseTeam},{parseDesign}])=>{
+        const id = 'a'.repeat(64);
+        const recipe = {schema:1, roles:{install:[id]}};
+        assert.deepEqual(parseTeam(JSON.stringify(recipe)),recipe);
+        assert.throws(()=>parseTeam(JSON.stringify({...recipe,avatar:'injected'})));
+        assert.throws(()=>parseTeam(JSON.stringify({schema:1,roles:{install:[id,id]}})));
+        const props = ['Brush','Pencil'];
+        assert.deepEqual(parseDesign('Mochi|#112233|✦|Pencil',props),
+            {name:'Mochi',color:'#112233',crest:'✦',prop:'Pencil'});
+        for (const invalid of ['X|#abcdef|✦|RunTool','X|red|✦|Brush','X|#abcdef|<img>|Brush','X|#abcdef|✦|Brush|extra'])
+            assert.equal(parseDesign(invalid,props),null);
+        console.log('Council recipe and avatar parser checks passed.');
+    });
+}
+
 module.exports = async function browserTeam(page) {
     // Use only the temporary OPFS copies left by the two-model fixture.
     const chat = page.locator('.chat-session-tools-ribbon details.browser-advisers');
@@ -48,6 +65,19 @@ module.exports = async function browserTeam(page) {
     await advisers.locator('[data-team-summary]').getByText(/SmolLM2/).waitFor();
     await advisers.locator('[data-team-load]').click();
     assert.equal(await selected(advisers).count(),1);
+    const board = advisers.locator('[data-team-board]');
+    const review = board.locator('[data-role-slot="check"]');
+    await review.locator('[data-role-add]').click();
+    await review.locator('[data-members]').getByText(/SmolLM2/).waitFor();
+    await review.locator('[data-design]').click();
+    await board.locator('[data-nickname]').fill('Mochi');
+    await board.locator('[data-prop-picker]').selectOption('Pencil');
+    await board.locator('[data-save-avatar]').click();
+    await review.locator('[data-badge]').filter({hasText:'Mochi'}).waitFor();
+    await review.getByRole('button',{name:'Use team'}).click();
+    await advisers.locator('[data-adviser-task="check"]').waitFor();
+    await advisers.locator('[data-team-active]').filter({hasText:'Mochi'}).waitFor();
+    assert.equal(await advisers.locator('[data-adviser-results] li').count(),0);
     await advisers.locator('textarea').fill('Open Install. Choose the saved model and verify its checksum.');
     await advisers.locator('[data-consult]').click();
     await advisers.locator('[data-adviser-results] input[type=checkbox]').waitFor({timeout:90000});
@@ -58,5 +88,6 @@ module.exports = async function browserTeam(page) {
     const coverage = workbench.locator('[data-council-coverage]');
     await coverage.filter({hasText:'2 selected'}).waitFor();
     assert.match(await coverage.innerText(), /65\s*\/\s*71/);
+    await workbench.locator('[data-expert-replay] tbody tr').filter({hasText:'qwen3:4b'}).filter({hasText:'61 / 66'}).waitFor();
     console.log('Verified hash-only team round trip, missing-model handling, Chat to Training studio, real advice and RX pair coverage.');
 };

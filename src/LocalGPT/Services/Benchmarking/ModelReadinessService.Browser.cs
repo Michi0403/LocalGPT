@@ -8,8 +8,6 @@ public sealed partial class ModelReadinessService
     internal sealed record BrowserGuide(string Fingerprints, string Route, string Summary,
         string Comparison, int? Context, int? Output);
 
-    internal sealed record Specialist(string Model, string Platform, string[] Passed, int Settings);
-
     internal IReadOnlyList<Specialist> Specialists()
     {
         _ = BrowserGuides();
@@ -18,16 +16,42 @@ public sealed partial class ModelReadinessService
 
     private IReadOnlyList<Specialist> specialists = [];
     internal string[] CalibrationTasks { get; private set; } = [];
+    internal CouncilSnapshot? Results { get; private set; }
+
+    internal async Task<string> RefreshGridAsync(CancellationToken token)
+    {
+        try
+        {
+            using var client = clients.CreateClient("LocalGPTCouncilResults");
+            using var response = await client.GetAsync("https://localgptbymichi0403.legendarymichi.eu/results/latest", token);
+            response.EnsureSuccessStatusCode();
+            var bytes = await response.Content.ReadAsByteArrayAsync(token);
+            var next = CouncilSnapshot.Read(bytes);
+            token.ThrowIfCancellationRequested();
+            if (Results is not { } current || next.Through <= current.Through) return "No newer results available.";
+            if (!next.Advances(current)) return "The published grid needs a newer catalog. Keeping the current results.";
+            ReadSpecialists(next);
+            return "Updated for this session.";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
+            or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            logger.LogWarning("Council results unavailable ({Type}).", ex.GetType().Name);
+            return "Could not verify the public results. Your current grid is still available.";
+        }
+    }
 
     private void ReadSpecialists(CouncilSnapshot results)
     {
+        Results = results;
         if (results.Tasks is not { Length: > 0 } tasks || results.Settings is not { Length: > 0 } settings) return;
         CalibrationTasks = tasks.Select(t => t.Name).ToArray();
         specialists = results.Models.Where(r => r.Calibration != null && r.Recovery == null)
             .Select(r => new Specialist(r.Model, r.Platform, r.Calibration!.TaskOutcomes
                 .Select((marks, index) => (marks, index))
                 .Where(x => x.marks.Length == settings.Length && x.marks.All(c => c == '0'))
-                .Select(x => tasks[x.index].Name).ToArray(), settings.Length)).ToArray();
+                .Select(x => tasks[x.index].Name).ToArray(), settings.Length, r.Calibration!.TaskOutcomes)).ToArray();
     }
 
     private IReadOnlyList<BrowserGuide>? browserGuides;

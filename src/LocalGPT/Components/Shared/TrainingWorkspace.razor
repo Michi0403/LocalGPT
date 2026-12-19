@@ -12,6 +12,7 @@
             <p>Start with a baseline, review the mistakes and test a change on an unseen example.</p>
         </div>
         <a href="/schedule">Schedule benchmarks and training</a>
+        <DxButton Text="Build a tiny llama.cpp Council" Click="@(() => Select(5))" />
         <DxButton Click='@(() => OpenSection.InvokeAsync("local-ai"))' Text="Runtime and job monitor" RenderStyleMode="ButtonRenderStyleMode.Outline" />
     </header>
     <div class="tracks" aria-label="Training areas">
@@ -70,7 +71,7 @@
     }
     @if (opened.Contains(5))
     {
-        <div hidden="@(active != 5)">
+        <div id="tiny-council" hidden="@(active != 5)">
             <SmallCouncilWorkbench />
         </div>
     }
@@ -78,6 +79,15 @@
 @code {
     [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
     [Parameter] public EventCallback<string> OpenSection { get; set; }
+    [Parameter] public int CouncilRequest { get; set; }
+    private int previousRequest;
+
+    protected override void OnParametersSet()
+    {
+        if (CouncilRequest == previousRequest) return;
+        previousRequest = CouncilRequest;
+        Select(5);
+    }
     private readonly (string Name, string Hint)[] tracks =
     [
         ("NUTS · Benchmark", "Open NUTS role assessment for Guided practice with .NET and ACORN or Conversation practice with fictional exchanges. Find benchmark models for a live comparison."),

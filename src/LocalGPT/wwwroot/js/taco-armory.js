@@ -116,9 +116,9 @@ export function installArmory(panel, drawResting, explain) {
     panel.addEventListener('taco-start', () => close(false));
     new MutationObserver(() => { if (panel.hidden) close(false); })
         .observe(panel, {attributes:true, attributeFilter:['hidden']});
-    function equip(choice) {
+    function equip(choice, fromTeam = false) {
         const prop = choice.dataset.prop;
-        if (panel.hidden || !choices.includes(choice)) return false;
+        if ((panel.hidden && !fromTeam) || !choices.includes(choice)) return false;
         try {
             if (!drawResting(prop)) return false;
         } catch (error) {
@@ -138,6 +138,11 @@ export function installArmory(panel, drawResting, explain) {
     }
     for (const choice of choices) choice.addEventListener('click', () => {
         if (!menu.hidden && equip(choice)) close();
+    });
+    panel.addEventListener('taco-team-prop', event => {
+        const choice = choices.find(c => c.dataset.prop === event.detail);
+        if (!choice || panel.hasAttribute('data-trick')) return;
+        equip(choice, true);
     });
     return {open, wheel, equip};
 }

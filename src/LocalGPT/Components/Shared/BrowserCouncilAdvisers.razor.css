@@ -13,3 +13,43 @@
 .browser-advisers [data-choice] ::deep button[aria-pressed=true] { outline: 2px solid currentColor; }
 .browser-advisers [data-choice] ::deep button[aria-pressed=true]::before { content: '✓ '; }
 .browser-advisers ol ::deep li { margin-block: .6rem; white-space: pre-wrap; }
+.browser-advisers:has(.craft-board) [data-choice]:not([hidden]),
+.browser-advisers:has(.craft-board) ::deep [data-import-choices] [data-choice]:not([hidden]) { display:inline-flex; margin:.2rem; }
+.browser-advisers:has(.craft-board) ::deep [draggable=true] button { cursor:grab; border-radius:1rem; padding:.65rem .9rem; }
+.craft-board { --craft:var(--learn-accent,#8a72ed); min-width:0; }
+.craft-roles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.65rem; margin:.6rem 0; }
+.craft-slot, .craft-board [data-designer] { min-width:0; padding:.85rem; border:1px dashed color-mix(in srgb,currentColor 40%,transparent); border-radius:1rem; background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--craft) 16%,transparent),transparent 80%); }
+.craft-slot:has([data-members] button) { border-style:solid; border-color:var(--craft); }
+.craft-slot [data-members] { padding-block:.5rem; font-size:.86rem; }
+.craft-slot [data-members] ::deep button { border:0; border-radius:1rem; background:color-mix(in srgb,var(--craft) 16%,transparent); color:inherit; padding:.3rem .6rem; margin:.1rem; overflow-wrap:anywhere; max-width:100%; }
+.browser-advisers ::deep .craft-aim { outline:3px solid var(--learn-accent,#8a72ed); outline-offset:2px; border-radius:1rem; }
+.craft-feedback { font-size:.93rem; padding-top:.35rem; }
+.craft-board [data-designer] :is(input,select) { max-width:100%; border-radius:.6rem; margin:.3rem; padding:.3rem; color:inherit; background:var(--bs-body-bg); border:1px solid currentColor; }
+.craft-board [data-designer] input[type=color] { width:3.6rem; height:2.3rem; }
+.browser-advisers ::deep .tiny-avatar { display:inline-grid; place-items:center; isolation:isolate; position:relative; vertical-align:middle; width:4.7rem; aspect-ratio:1; margin:1.15rem .7rem .6rem .3rem; background:radial-gradient(circle,var(--aura),transparent 71%); }
+.browser-advisers ::deep .tiny-avatar img { width:86%; filter:drop-shadow(0 .15rem .3rem var(--aura)); }
+.browser-advisers ::deep .tiny-avatar b { position:absolute; top:-.4rem; border-radius:60% 60% 20% 20%; padding:0 .45rem; background:var(--aura); color:white; text-shadow:0 1px 3px #101029; max-width:100%; overflow:hidden; white-space:nowrap; transform:rotate(-9deg); }
+.browser-advisers ::deep .tiny-avatar i { position:absolute; right:-.15rem; bottom:0; font-size:1.65rem; font-style:normal; }
+@media (prefers-reduced-motion:no-preference) {
+    .browser-advisers ::deep .evolving::before, .browser-advisers ::deep .evolving::after {
+        content:"✦"; position:absolute; font-size:1.7rem; color:white; text-shadow:0 0 .4rem var(--aura);
+        animation:tiny-orbit .86s ease-in both;
+    }
+    .browser-advisers ::deep .evolving::after { rotate:180deg; }
+    .browser-advisers ::deep .evolving { animation:tiny-shell 1.32s ease-out both; }
+    .browser-advisers ::deep .evolving > * { animation:tiny-hatch .55s .78s cubic-bezier(.2,.8,.25,1.3) both; }
+}
+@keyframes tiny-orbit {
+    from { transform:rotate(0turn) translateX(2.4rem); }
+    85% { opacity:1; }
+    to { transform:rotate(1turn) translateX(0); opacity:0; }
+}
+@keyframes tiny-shell {
+    0%,100% { box-shadow:0 0 0 transparent; border-radius:50%; }
+    56% { border-radius:60% 60% 48% 48% / 72% 72% 40% 40%; box-shadow:inset 0 0 1.5rem white,0 0 1.5rem var(--aura); }
+    68% { border-radius:50%; box-shadow:inset 0 0 0 .14rem var(--aura),0 0 2rem var(--aura); }
+}
+@keyframes tiny-hatch { from { scale:0; opacity:0; } to { scale:1; opacity:1; } }
+.browser-advisers ::deep .tiny-duel { margin:.85rem 0; padding:.75rem; border:1px solid color-mix(in srgb,currentColor 22%,transparent); border-radius:1rem; }
+.browser-advisers ::deep .duel-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:.65rem; }
+.browser-advisers ::deep .duel-frame { max-width:100%; overflow:auto; background:#15132a; color:#aff4ff; border-radius:.8rem; padding:.6rem; font-size:.75rem; }

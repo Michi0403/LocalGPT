@@ -1,0 +1,150 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.BusinessObjects.GameEngine
+@inject ICouncilGameSessionService Games
+@inject ILogger<TinyCouncilDuel> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IAsyncDisposable
+
+<details class="tiny-duel">
+    <summary>Kernel Creature Tournament · play with two teams</summary>
+    <p>Save an avatar for each role and check Enter tournament on two cards. Start creates a game session.
+        Your two teams keep their starting lineups for this match. The engine resolves every move.</p>
+    @if (session is null)
+    {
+        <DxButton Text="Start a two-team match" Enabled="@(!busy)" Click="StartAsync" />
+    }
+    else
+    {
+        <div class="duel-pair">
+            @foreach (var fighter in pair)
+            {
+                <div>
+                    <span class="tiny-avatar" style="@($"--aura:{fighter.Color}")">
+                        <img src="images/taco-noodle.webp" alt="" />
+                        <b>@fighter.Crest</b><i>@fighter.Icon</i>
+                    </span>
+                    <strong>@fighter.Name · @fighter.Role</strong>
+                    @if (playing)
+                    {
+                        <DxComboBox Data="@Moves" @bind-Value="fighter.Move" Enabled="@(!busy)" aria-label="@($"Move for {fighter.Name}")" />
+                    }
+                </div>
+            }
+        </div>
+        @if (playing)
+        {
+            <p>Ask runs each adviser once in sequence. The most votes win, with ties going to the first vote. Review both moves or choose your own.</p>
+            <DxButton Text="Ask teams for moves" Enabled="@(!busy)" Click="SuggestAsync" />
+            <DxButton Text="Play reviewed moves" Enabled="@(!busy && pair.All(f => Moves.Contains(f.Move)))" Click="PlayAsync" />
+        }
+        <DxButton Text="Close match" Enabled="@(!busy)" Click="CloseAsync" RenderStyleMode="ButtonRenderStyleMode.Text" />
+        <p>@session.FrameCaption</p>
+        <pre class="duel-frame">@session.FrameText</pre>
+    }
+    <p role="status">@message</p>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public Func<IJSObjectReference?> Controls { get; set; } = default!;
+    private static readonly string[] Moves = ["ATTACK", "GUARD", "RECOVER", "WAIT"];
+    private sealed record Fighter(string Role, string Name, string Color, string Crest, string Icon)
+    {
+        public string Move { get; set; } = "";
+        public string Member => $"Tiny {Role}";
+        public bool Valid => Role is "install" or "check" or "application" or "summary"
+            && Name is { Length: > 0 and <= 32 } && !Name.Any(char.IsControl)
+            && Crest is { Length: > 0 and <= 8 } && Icon is { Length: > 0 and <= 8 }
+            && Color is { Length: 7 } && Color[0] == '#' && Color.Skip(1).All(Uri.IsHexDigit);
+    }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private Fighter[] pair = [];
+    private CouncilGameSessionSnapshot? session;
+    private bool playing, busy;
+    private string message = "";
+
+    private async Task RunAsync(Func<Task> run)
+    {
+        if (busy || lifetime.IsCancellationRequested) return;
+        busy = true;
+        try { await run(); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Tiny Council tournament stopped ({Type}).", ex.GetType().Name);
+            message = "Check your saved teams and the Kernel Creature game project. No turn will be retried automatically.";
+        }
+        finally { busy = false; }
+    }
+
+    private Task StartAsync() => RunAsync(async () =>
+    {
+        if (session != null || Controls() is not { } controls) return;
+        pair = await controls.InvokeAsync<Fighter[]>("entrants", lifetime.Token);
+        if (pair is not [_, _] || pair.Any(f => f is null || !f.Valid) || pair[0].Role == pair[1].Role)
+        {
+            message = "Check Enter tournament on exactly two saved avatars.";
+            return;
+        }
+        session = await Games.StartAsync(new StartCouncilGameRequest { GameKey = "kernel-creature-tournament",
+            FrameWidth = 80, FrameHeight = 28, AutoplayEnabled = false }, lifetime.Token);
+        var result = await Games.AdvanceCouncilTurnAsync(new GameCouncilAdvanceRequest
+        {
+            SessionId = session.Id, InitializeOnly = true,
+            Entrants = pair.Select(f => new GameEntrantSeed
+            {
+                OwnerModelName = $"Council {f.Role}", MemberModelName = f.Member,
+                Texts = new() { ["member.name"] = f.Name, ["member.species"] = "Taco" }
+            }).ToArray()
+        }, lifetime.Token);
+        session = result.Session;
+        playing = !result.Completed;
+        message = "Choose both moves to begin.";
+    });
+
+    private Task SuggestAsync() => RunAsync(async () =>
+    {
+        if (!playing || session is null || Controls() is not { } controls) return;
+        foreach (var f in pair) f.Move = "";
+        message = "Asking local advisers. Stop cancels the consultation.";
+        var votes = await controls.InvokeAsync<string[]>("moves", lifetime.Token, session.Turn + 1);
+        if (votes is not [_, _]) throw new InvalidDataException();
+        for (int i = 0; i < pair.Length; i++) pair[i].Move = Moves.Contains(votes[i]) ? votes[i] : "";
+        message = pair.Any(f => f.Move.Length == 0) ? "Missing a valid vote. Pick a move manually." : "Review the proposed moves.";
+    });
+
+    private Task PlayAsync() => RunAsync(async () =>
+    {
+        if (!playing || session is null || pair.Any(f => !Moves.Contains(f.Move))) return;
+        playing = false;
+        var result = await Games.AdvanceCouncilTurnAsync(new GameCouncilAdvanceRequest
+        {
+            SessionId = session.Id,
+            Evidence = pair.Select(f => new GameCouncilEvidence
+                { Side = "member", ModelName = f.Member, Content = $"MOVE: {f.Move}" }).ToArray()
+        }, lifetime.Token);
+        session = result.Session;
+        message = result.SummaryMarkdown;
+        foreach (var f in pair) f.Move = "";
+        playing = !result.Completed;
+    });
+
+    private async Task EndMatchAsync()
+    {
+        if (session?.Status == "Running") await Games.EndAsync(session.Id);
+        playing = false;
+        session = null;
+        message = "";
+    }
+
+    private Task CloseAsync() => RunAsync(EndMatchAsync);
+
+    public async ValueTask DisposeAsync()
+    {
+        await lifetime.CancelAsync();
+        try { await EndMatchAsync(); }
+        catch (Exception ex) { Logger.LogWarning("Could not close the tiny match ({Type}).", ex.GetType().Name); }
+        lifetime.Dispose();
+    }
+}

@@ -7,8 +7,12 @@
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
 
-<details class="browser-advisers" data-companion="chat-contribution" @ref="panel">
-    <summary>Ask browser advisers</summary>
+<details class="browser-advisers" data-companion="chat-contribution" open="@Workbench" @ref="panel">
+    <summary>@(Workbench ? "Craft your team" : "Ask browser advisers")</summary>
+    @if (!Workbench)
+    {
+        <a href="/install#tiny-council" target="_blank" rel="noopener">Build a tiny llama.cpp Council ↗</a>
+    }
     <p>Choose downloaded models or open small GGUFs from disk. Advisers work one at a time on this device.
         They see only the note below and have no tools, chat history or permissions.</p>
     <details data-tacologs hidden="@Workbench">
@@ -19,7 +23,11 @@
         <DxButton Text="Append selected turns to Council draft" Enabled="@CanDraft" Click="AppendLogAsync" />
     </details>
     <fieldset data-adviser-inputs>
-        <legend>Browser downloads</legend>
+        <legend>@(Workbench ? "1 · Pick your saved models" : "Browser downloads")</legend>
+        @if (Workbench)
+        {
+            <p>Drag a model onto another to select both, or tap the models you want. Drop onto a role to save the team in this browser.</p>
+        }
         <div hidden data-choice data-active-gent><DxButton Text="Taco Gent · loaded in this tab" RenderStyleMode="ButtonRenderStyleMode.Outline" aria-pressed="false" /></div>
         @foreach (var entry in BrowserHelperModelCatalog.Models.Where(m => m.BrowserCandidate))
         {
@@ -29,7 +37,49 @@
         }
         <div data-choice hidden><DxButton Text="Saved Taco model" RenderStyleMode="ButtonRenderStyleMode.Outline" aria-pressed="false" /></div>
         <div data-import-choices></div>
-        <p data-adviser-empty>Save a model in Taco or on Install, or choose a file here.</p>
+        <p data-adviser-empty><a href="/install?modelCatalog=true#model-catalog">Download a Taco CPU model</a> to start assigning roles. You can also try files from disk without saving.</p>
+        @if (Workbench)
+        {
+            <div class="craft-board" data-team-board>
+                <strong>2 · Add to a role</strong>
+                <div class="craft-feedback" role="status" data-team-feedback></div>
+                <div class="craft-roles">
+                    @foreach (var role in Tasks)
+                    {
+                        <div class="craft-slot" data-role-slot="@role.Value">
+                            <strong>@role.Label</strong>
+                            <div data-badge></div>
+                            <label hidden data-contender><input type="checkbox" /> Enter tournament</label>
+                            <div data-members></div>
+                            <div class="team-actions">
+                                <DxButton Text="+ Add selected" data-role-add="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                                <DxButton Text="Use team" Click="@(() => UseRoleAsync(role.Value))" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                                <DxButton Text="Avatar" data-design="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div hidden data-designer>
+                    <strong data-design-title></strong>
+                    <p>The local designer chooses a name, color, crest and Armory prop for Taco. Only the role and your brief go to the model.</p>
+                    <label>Local designer <select data-artist></select></label>
+                    <label>Design brief <input data-brief maxlength="240" placeholder="A sleepy stargazer with a playful hat" /></label>
+                    <DxButton Text="Design locally" data-generate="" />
+                    <p role="status" data-design-status></p>
+                    <div class="craft-preview" data-preview></div>
+                    <label>Name <input data-nickname maxlength="32" /></label>
+                    <label>Crest <input data-crest maxlength="8" /></label>
+                    <label>Glow <input data-hue type="color" /></label>
+                    <label>Default prop <select data-prop-picker></select></label>
+                    <small>Use team equips this cosmetic prop. No tool permissions change.</small>
+                    <div class="team-actions">
+                        <DxButton Text="Save avatar" data-save-avatar="" />
+                        <DxButton Text="Close" data-close-avatar="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                    </div>
+                </div>
+                <strong>3 · Choose Use team, then review your note</strong>
+            </div>
+        }
         <div>
             <DxButton Text="Choose GGUFs from disk" RenderStyleMode="ButtonRenderStyleMode.Outline" data-browse="" />
             <DxButton Text="Clear selection" RenderStyleMode="ButtonRenderStyleMode.Text" data-clear="" />
@@ -38,8 +88,9 @@
         <label data-adviser-task="@task">Task
             <DxComboBox Data="@Tasks" @bind-Value="task" ValueFieldName="Value" TextFieldName="Label" />
         </label>
+        <div data-team-active></div>
         <details data-adviser-team>
-            <summary>My browser Council · assign specialists</summary>
+            <summary>@(Workbench ? "Manage saved roles · import and export" : "My browser Council · assign specialists")</summary>
             <p>Choose a task above. Select saved models, then save them for that task. Loading a team only selects advisers. Review the note and choose Ask to run them.</p>
             <div class="team-actions">
                 <DxButton Text="Save selected for task" data-team-save="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
@@ -57,6 +108,10 @@
         </details>
         <label>Note for advisers <DxMemo Rows="3" MaxLength="1800" @bind-Text="note" /></label>
     </fieldset>
+    @if (Workbench)
+    {
+        <TinyCouncilDuel Controls="@(() => controls)" />
+    }
     <DxButton Text="Ask selected advisers" data-consult="" />
     <DxButton Text="Stop" data-cancel="" RenderStyleMode="ButtonRenderStyleMode.Outline" disabled="disabled" />
     <p role="status" data-adviser-status>@status</p>
@@ -101,6 +156,17 @@
     }
 
     private Task AppendAsync() => AppendReviewedAsync("reviewed");
+
+    private async Task UseRoleAsync(string role)
+    {
+        if (controls is null || !Tasks.Any(t => t.Value == role)) return;
+        try
+        {
+            if (await controls.InvokeAsync<bool>("useRole", role)) task = role;
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { status = "Unable to load this team. Check the saved models."; }
+    }
     private Task AppendLogAsync() => AppendReviewedAsync("reviewedLog");
 
     private async Task AppendReviewedAsync(string method)

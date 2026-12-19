@@ -82,6 +82,13 @@ namespace LocalGPT.Components.Pages
     }
 
     private string ActiveInstallSection { get; set; } = "providers";
+    private int councilRequest;
+
+    private Task OpenTinyCouncil()
+    {
+        councilRequest++;
+        return OnInstallSectionChanged("training");
+    }
     /// <summary>Keeps the last opt-in CanIRun.ai score results available when the setup-guide tab is unmounted and reopened.</summary>
     /// <value>The last successfully fetched, attributed recommendation rows for this Install page instance.</value>
     private IReadOnlyList<CanIRunModelRecommendation> CanIRunRecommendationCache { get; set; } = [];
@@ -502,6 +509,7 @@ namespace LocalGPT.Components.Pages
         try
         {
             var fragment = requestedFragment ?? new Uri(Nav.Uri).Fragment.TrimStart('#');
+            if (fragment == "tiny-council") councilRequest++;
             ActiveInstallSection = fragment switch
             {
                 "provider-studio" or "providers" => "providers",
@@ -511,7 +519,7 @@ namespace LocalGPT.Components.Pages
                 "tls-certificate" or "tls" => "tls",
                 "setup-guide" or "guide" => "guide",
                 "toolchains" or "runtime-plugins" => "toolchains",
-                "training" => "training",
+                "training" or "tiny-council" => "training",
                 "model-catalog" => "model-catalog",
                 "local-ai" or "local-ai-runtime" => "local-ai",
                 "localization" or "languages" => "languages",

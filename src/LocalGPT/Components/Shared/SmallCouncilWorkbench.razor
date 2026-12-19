@@ -4,8 +4,61 @@
 @inject ILogger<SmallCouncilWorkbench> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
+@implements IDisposable
 
 <div class="small-council" data-small-council>
+    @if (Readiness.Results is { } results)
+    {
+        <details class="council-grid">
+            <summary>Council results · @results.Models.Length model and hardware combinations · @results.Through.ToString("yyyy-MM-dd")</summary>
+            <div class="platforms">
+                <DxButton Text="Check website for newer results" Click="RefreshAsync" Enabled="@(!refreshing)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                <a href="https://localgptbymichi0403.legendarymichi.eu/#models" target="_blank" rel="noopener noreferrer">Full grid ↗</a>
+            </div>
+            <p role="status">@gridStatus</p>
+            <p>✓ All first attempts passed · ↻ passed after retries · fractions show first passes out of graded answers · — unavailable.
+                Use Compare on rows with complete task records. Browser files can differ from these native builds.</p>
+            <label>Filter by model or hardware <input type="search" @bind="filter" @bind:event="oninput" @bind:after="ResetPage" /></label>
+            @{
+                var matching = results.Models.Where(r => r.Model.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                    r.Platform.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+            }
+            <div class="replay-scroll" tabindex="0" role="region" aria-label="Model results by Council role">
+                <table>
+                    <thead><tr><th scope="col">Model</th>
+                        @foreach (var role in results.Roles)
+                        {
+                            <th scope="col" title="@role.Key">@role.Key.Split('/').Last()</th>
+                        }
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var row in matching.Skip(offset).Take(PageSize))
+                        {
+                            <tr>
+                                <th scope="row">
+                                    @row.Platform · @row.Model
+                                    @if (row.Calibration != null && row.Platform == platform)
+                                    {
+                                        <DxButton Text="@(chosen.Contains(row.Model) ? "Remove" : "Compare")"
+                                            Click="@(() => SelectModel(row.Model, !chosen.Contains(row.Model)))" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                                    }
+                                </th>
+                                @foreach (var score in row.Scores)
+                                {
+                                    <td title="@ScoreDetail(score)">@Mark(score)</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="platforms">
+                <DxButton Text="Previous" Enabled="@(offset > 0)" Click="@(() => offset -= PageSize)" />
+                <span>@(matching.Length == 0 ? 0 : offset + 1)–@Math.Min(offset+PageSize,matching.Length) of @matching.Length</span>
+                <DxButton Text="Next" Enabled="@(offset+PageSize < matching.Length)" Click="@(() => offset += PageSize)" />
+            </div>
+        </details>
+    }
     <DxFormLayout CssClass="razor-component-layout-owner SmallCouncilWorkbench">
     <DxFormLayoutItem ColSpanMd="12" ColSpanXl="6">
         <Template Context="browser">
@@ -51,6 +104,66 @@
                 · @chosen.Count selected · @platform</p>
             <p>Each covered task has at least one selected model that passed on its first try at all @candidates[0].Settings requested settings.
                 This is a potential assignment, not a live Council result. Missing or ungraded results give no credit.</p>
+            <section class="expert-replay" data-expert-replay>
+                <h4>Try a ZERG handoff</h4>
+                @if (chosen.Count < 2)
+                {
+                    <p>Select two or more specialists above. Try a small model with a native MoE such as qwen3:30b.</p>
+                }
+                else if (comparison is { } replay)
+                {
+                    <p>Each row starts with one model or lets the router choose. Compare its first answer with
+                        one second opinion after a wrong or malformed answer. A task passes only at all @replay.Settings settings.</p>
+                    <div class="replay-scroll" tabindex="0" role="region" aria-label="Expert comparison">
+                        <table>
+                            <caption>@platform · @replay.Tasks paired examples · @(replay.Tasks * replay.Settings) graded or ungraded positions</caption>
+                            <thead><tr><th scope="col">First expert</th><th scope="col">Solo tasks</th>
+                                <th scope="col">With handoff</th><th scope="col">Extra checks</th><th scope="col">Recovered answers</th></tr></thead>
+                            <tbody>
+                                @foreach (var score in replay.Scores)
+                                {
+                                    <tr><th scope="row">@(score.FixedModel ?? "Route by example")</th>
+                                        <td>@score.FirstTasks / @replay.Tasks</td><td>@score.CheckedTasks / @replay.Tasks</td>
+                                        <td>@score.SecondChecks</td><td>@score.Saved</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <details>
+                        <summary>Inspect the router’s choices</summary>
+                        @foreach (var backup in replay.Backups)
+                        {
+                            var score = replay.Scores.First(s => s.FixedModel == backup.First);
+                            <p><strong>@backup.First</strong> · @score.FirstPasses first passes · @score.Uncertain retry passes or ungraded.
+                                Backup for example 2: @(backup.ForExampleTwo ?? "none"). Backup for example 1: @(backup.ForExampleOne ?? "none").</p>
+                        }
+                        <p>Example 1 predicts example 2, then the split reverses. The router prefers the model with the
+                            most first passes on the related example, then across the training half. The backup must have
+                            corrected at least one of that model’s mistakes there. Unpaired tasks stay out.</p>
+                        <ul>
+                            @foreach (var route in replay.Routes)
+                            {
+                                <li><strong>@route.Task</strong> · @route.First
+                                    @if (route.Checks > 0)
+                                    {
+                                        <span> → @route.Second · @route.Saved of @route.Checks recovered</span>
+                                    }
+                                    else if (route.Second is null)
+                                    {
+                                        <span> · No proven backup</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </details>
+                    <p>Replay uses independent saved answers. Retry passes and ungraded results never trigger a handoff.
+                        No models run or change here. A real ZERG revision still needs review.</p>
+                }
+                else
+                {
+                    <p>No matching pairs are available for this selection.</p>
+                }
+            </section>
             <details>
                 <summary>Tasks to split or train · @missing.Length</summary>
                 <ul>
@@ -87,6 +200,40 @@
     private ModelReadinessService.Specialist[] candidates = [];
     private readonly HashSet<string> chosen = new(StringComparer.Ordinal);
     private string[] missing = [];
+    private ModelReadinessService.ExpertComparison? comparison;
+    private readonly CancellationTokenSource lifetime = new();
+    private const int PageSize = 8;
+    private string filter = "";
+    private int offset;
+    private bool refreshing;
+    private string gridStatus = "Offline snapshot. Checking sends no team, model list or chat content.";
+    private void ResetPage() => offset = 0;
+    private static string Mark(int[]? s) => s is null || s[0] == s[3] ? "—"
+        : s[2] == s[0] ? "✓" : s[1] == s[0] ? "↻" : $"{s[2]}/{s[0]-s[3]}";
+    private static string ScoreDetail(int[]? s) => s is null ? "No result"
+        : $"{s[2]} first passes, {s[1]-s[2]} retry passes, {s[3]} ungraded, {s[0]} total";
+
+    private async Task RefreshAsync()
+    {
+        if (refreshing) return;
+        refreshing = true;
+        gridStatus = "Checking the LocalGPT website…";
+        try
+        {
+            gridStatus = await Readiness.RefreshGridAsync(lifetime.Token);
+            platforms = Readiness.Specialists().Select(x => x.Platform).Distinct().Order().ToArray();
+            if (platform.Length == 0 && platforms.Length > 0) SelectPlatform(platforms[0]);
+            else candidates = Readiness.Specialists().Where(x => x.Platform == platform).OrderBy(x => x.Model).ToArray();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { refreshing = false; }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
 
     protected override void OnInitialized()
     {
@@ -104,6 +251,7 @@
     private void ClearSelection()
     {
         chosen.Clear();
+        comparison = null;
         missing = Readiness.CalibrationTasks;
     }
 
@@ -111,7 +259,8 @@
     {
         if (enabled) chosen.Add(model);
         else chosen.Remove(model);
-        missing = Readiness.CalibrationTasks.Except(candidates.Where(x => chosen.Contains(x.Model))
-            .SelectMany(x => x.Passed), StringComparer.Ordinal).ToArray();
+        var selected = candidates.Where(x => chosen.Contains(x.Model)).ToArray();
+        missing = Readiness.CalibrationTasks.Except(selected.SelectMany(x => x.Passed), StringComparer.Ordinal).ToArray();
+        comparison = ModelReadinessService.CompareExperts(Readiness.CalibrationTasks, selected);
     }
 }

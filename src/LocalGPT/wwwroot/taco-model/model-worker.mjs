@@ -186,6 +186,8 @@ async function load(file, remember) {
 function beginReply({context, task, question, previous, intent, contextSize, charactersPerToken}) {
     resizeContext(contextSize);
     const instruction = task === 'chat' ? 'Answer the software question directly in the user’s language. Feedback about your replies is for you. Ask what to improve. Do not assess the person or give personal advice.' :
+        task === 'avatar' ? 'Design a friendly fictional Taco avatar. Reply on one line with name|#RRGGBB|one symbol|prop. Use a listed prop.' :
+        task === 'creature' ? 'Play a fictional turn-based game. Reply with exactly one move: ATTACK, GUARD, RECOVER or WAIT.' :
         task === 'summary' ? 'Summarize the note for review in one sentence.' :
         task === 'check' ? 'Identify one piece of missing information in this proposal.' :
         task === 'application' ? 'Explain one step for the connected app. Do not claim to execute it.' :

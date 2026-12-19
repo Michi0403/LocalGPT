@@ -7,7 +7,7 @@ namespace LocalGPT.Services.Benchmarking;
 
 /// <summary>Separate estimates, measured tasks, and approved sources. Do not equate any of them with weight updates.</summary>
 public sealed partial class ModelReadinessService(IDbContextFactory<LocalGptMemoryDbContext> database,
-    IProviderModelBenchmarkService benchmarks, ILogger<ModelReadinessService> logger)
+    IProviderModelBenchmarkService benchmarks, ILogger<ModelReadinessService> logger, IHttpClientFactory clients)
 {
     internal sealed record Row(string Model, string Area, string Observation, string Next);
     internal string Fit(IReadOnlyList<CanIRunModelRecommendation> scores, string model, string? quantization)
