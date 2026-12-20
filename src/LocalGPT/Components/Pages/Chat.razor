@@ -584,7 +584,7 @@
             <div class="chat-council-live-replay" role="region" aria-label="Live Council transcript and function activity" data-testid="chat-council-live-replay" data-companion="chat-transcript">
                 <header>
                     <strong>Live Council · @ShortCouncilRunId(currentLiveCouncil.RunId)</strong>
-                    <span>@currentLiveCouncil.StatusMessage · @liveActivities.Count participant lanes</span>
+                    <span>@currentLiveCouncil.StatusMessage · @(new CouncilTaskTotals(liveActivities.Select(a => a.TaskState)).Summary)</span>
                 </header>
                 @if (liveFeedTranscriptVisible)
                 {
@@ -607,8 +607,8 @@
                           Click="ToggleLiveFeedTranscript" />
                 @foreach (var activity in liveActivities)
                 {
-                    <details data-companion="chat-evidence" @key="activity.ActivityKey" class="chat-council-live-member" open="@activity.IsRunning">
-                        <summary>@activity.Role · @activity.ModelName · @activity.StatusMessage</summary>
+                    <details data-companion="chat-evidence" @key="(activity.ActivityKey, activity.TaskState)" class="chat-council-live-member" open="@(activity.TaskState == CouncilTaskState.Running)">
+                        <summary>@(activity.TaskState == CouncilTaskState.Succeeded ? "✓ " : "")@activity.TaskState · @activity.Role · @activity.ModelName · @activity.StatusMessage</summary>
                         @if (!string.IsNullOrWhiteSpace(activity.Content))
                         {
                             <pre>@activity.Content</pre>

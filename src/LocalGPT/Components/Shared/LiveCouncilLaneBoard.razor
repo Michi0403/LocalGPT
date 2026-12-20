@@ -24,12 +24,12 @@
             <div class="localgpt-live-participant-heading">
                 <span class="localgpt-live-participant-state @lane.StateCss" title="@lane.StateLabel" aria-hidden="true"></span>
                 <span>
-                    <strong>@lane.ModelName</strong>
+                    <strong>@lane.StateLabel · @lane.ModelName</strong>
                     <small>@lane.Detail</small>
                 </span>
                 <em>@lane.StatusMessage</em>
                 <span class="localgpt-live-participant-actions">
-                    @if (lane.HasStream)
+                    @if (lane.HasStream && lane.StateCss != "is-waiting")
                     {
                         <DxButton data-companion="chat-stream" CssClass="localgpt-live-participant-stream-toggle"
                                   RenderStyle="ButtonRenderStyle.Secondary"
@@ -54,7 +54,7 @@
                     <div class="localgpt-live-participant-content" data-localgpt-details-host>@((MarkupString)lane.StreamHtml)</div>
                 </div>
             }
-            else if (lane.IsRunning && !lane.HasStream)
+            else if (lane.StateCss == "is-running" && !lane.HasStream)
             {
                 <p class="localgpt-live-participant-waiting">Waiting for streamed model output…</p>
             }
@@ -296,28 +296,20 @@
             }
 
             var result = new List<LaneView>(activities.Count);
-            var running = 0;
-            var waiting = 0;
-            var complete = 0;
-            var closedCount = 0;
             foreach (var activity in activities)
             {
                 var content = activity.Content ?? string.Empty;
                 var hasStream = !string.IsNullOrWhiteSpace(content);
-                var hasFinal = !string.IsNullOrWhiteSpace(activity.FinalContent);
-                var (stateCss, stateLabel) = activity.IsRunning
-                    ? hasStream ? ("is-running", "Streaming") : ("is-waiting", "Waiting for the model runtime")
-                    : hasFinal ? ("is-complete", "Finished with an answer") : ("is-closed", "Closed without an answer");
-                switch (stateCss)
+                var stateCss = activity.TaskState switch
                 {
-                    case "is-running": running++; break;
-                    case "is-waiting": waiting++; break;
-                    case "is-complete": complete++; break;
-                    default: closedCount++; break;
-                }
-
+                    CouncilTaskState.Running => "is-running",
+                    CouncilTaskState.Queued => "is-waiting",
+                    CouncilTaskState.Succeeded => "is-complete",
+                    _ => "is-closed"
+                };
+                var stateLabel = activity.TaskState == CouncilTaskState.Succeeded ? "✓ Succeeded" : activity.TaskState.ToString();
                 var streamOpen = hasStream && (activity.IsRunning
-                    ? !closed.Contains(activity.ActivityKey)
+                    ? activity.TaskState == CouncilTaskState.Running && !closed.Contains(activity.ActivityKey)
                     : opened.Contains(activity.ActivityKey));
                 var streamHtml = string.Empty;
                 if (streamOpen)
@@ -346,7 +338,7 @@
                     stateLabel));
             }
 
-            var summary = $"{running} streaming · {waiting} waiting · {complete} finished · {closedCount} closed — each AI host/model updates independently; the ordered transcript is shown above.";
+            var summary = new CouncilTaskTotals(activities.Select(activity => activity.TaskState)).Summary;
             return (result, summary);
         }
         catch (Exception exception)
@@ -406,7 +398,7 @@
                 else
                 {
                     closedLaneKeys.Remove(lane.ActivityKey);
-                    openedLaneKeys.Add(lane.ActivityKey);
+                    if (!lane.IsRunning) openedLaneKeys.Add(lane.ActivityKey);
                 }
             }
             ScheduleRefresh(immediate: true);

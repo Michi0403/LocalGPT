@@ -206,7 +206,8 @@ public sealed class CouncilBenchmarkCalibrationService(
                             activityKey,
                             string.IsNullOrWhiteSpace(targetResult.Error)
                                 ? "Benchmark Subject completed with live provider measurement evidence."
-                                : "Benchmark Subject completed with explicit provider failure evidence.");
+                                : "Benchmark Subject completed with explicit provider failure evidence.",
+                            string.IsNullOrWhiteSpace(targetResult.Error) ? CouncilTaskState.Succeeded : CouncilTaskState.Failed);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
@@ -217,7 +218,7 @@ public sealed class CouncilBenchmarkCalibrationService(
                             hostReport.Targets.AddRange(partialReport.Targets);
                             hostReport.Warnings.AddRange(partialReport.Warnings);
                         }
-                        liveSessions.SetParticipantActivityStatus(request.CouncilRunId, activityKey, "Benchmark Subject cancelled by the owning Council run.");
+                        liveSessions.CompleteParticipantActivity(request.CouncilRunId, activityKey, "Benchmark Subject cancelled by the owning Council run.", CouncilTaskState.Cancelled);
                         break;
                     }
                     catch (Exception exception)
@@ -238,7 +239,7 @@ public sealed class CouncilBenchmarkCalibrationService(
                         liveSessions.CompleteParticipantActivity(
                             request.CouncilRunId,
                             activityKey,
-                            "Benchmark Subject failed unexpectedly; failure was retained and the host queue continued.");
+                            "Benchmark Subject failed unexpectedly; failure was retained and the host queue continued.", CouncilTaskState.Failed);
                         logger.LogError(
                             exception,
                             "Benchmark Subject {SelectionKey} failed unexpectedly inside the all-target host queue; remaining subjects will continue.",

@@ -452,6 +452,12 @@ namespace LocalGPT.Services
             }
         }
 
+        /// <summary>Classify this turn independently of overall task delivery.</summary>
+        private CouncilTaskState ParticipantOutcome(MultiModelCouncilStep step) =>
+            IsRoundSkippedStep(step) ? CouncilTaskState.Skipped :
+            IsUsableConfiguredRoundStep(step) ? CouncilTaskState.Succeeded :
+            string.IsNullOrWhiteSpace(step.Error) ? CouncilTaskState.Unverified : CouncilTaskState.Failed;
+
         /// <summary>Returns whether one Council step contains usable visible model work for round-completion accounting.</summary>
         /// <param name="step">Step value supplied to the multi model council operation and used when producing its result.</param>
         /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>

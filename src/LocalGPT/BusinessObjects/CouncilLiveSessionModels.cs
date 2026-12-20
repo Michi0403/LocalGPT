@@ -56,6 +56,8 @@ public sealed record CouncilLiveParticipantActivitySnapshot(
     public DateTime? AdmittedAtUtc { get; init; }
     /// <summary>Actual lane closure time, when observed.</summary>
     public DateTime? CompletedAtUtc { get; init; }
+    /// <summary>Queued until the scheduler admits this specific participant.</summary>
+    public CouncilTaskState TaskState { get; init; } = CouncilTaskState.Unverified;
 }
 
 
@@ -94,3 +96,49 @@ public sealed record CouncilLiveSessionSummary(
     DateTime UpdatedAtUtc,
     IReadOnlyList<string> CouncilMembers,
     string StatusMessage);
+
+
+/// <summary>Technical state of one model task, independent of the final delivery verdict.</summary>
+public enum CouncilTaskState { Queued, Running, Succeeded, Failed, Skipped, Cancelled, Unverified }
+
+/// <summary>Lightweight metadata without provider streams or model answers.</summary>
+public sealed record CouncilTaskProgress(string ActivityKey, string Model, string Phase, string Role, string Route,
+    CouncilTaskState State, DateTime QueuedAtUtc, DateTime? AdmittedAtUtc, DateTime? CompletedAtUtc, int StreamCharacters);
+
+/// <summary>Counts only tasks announced so far. Curator retries can add work later.</summary>
+public sealed class CouncilTaskTotals
+{
+    public CouncilTaskTotals(IEnumerable<CouncilTaskState> states)
+    {
+        foreach (var state in states)
+        {
+            Total++;
+            switch (state)
+            {
+                case CouncilTaskState.Queued: Queued++; break;
+                case CouncilTaskState.Running: Running++; break;
+                case CouncilTaskState.Succeeded: Succeeded++; break;
+                case CouncilTaskState.Failed: Failed++; break;
+                case CouncilTaskState.Skipped: Skipped++; break;
+                case CouncilTaskState.Cancelled: Cancelled++; break;
+                default: Unverified++; break;
+            }
+        }
+    }
+
+    public int Total { get; }
+    public int Queued { get; }
+    public int Running { get; }
+    public int Succeeded { get; }
+    public int Failed { get; }
+    public int Skipped { get; }
+    public int Cancelled { get; }
+    public int Unverified { get; }
+    public int Finished => Total - Queued - Running;
+
+    public string Summary => $"{Succeeded} of {Total} tasks succeeded · {Running} running · {Queued} queued"
+        + (Failed > 0 ? $" · {Failed} failed" : "")
+        + (Skipped > 0 ? $" · {Skipped} skipped" : "")
+        + (Cancelled > 0 ? $" · {Cancelled} cancelled" : "")
+        + (Unverified > 0 ? $" · {Unverified} unverified" : "");
+}

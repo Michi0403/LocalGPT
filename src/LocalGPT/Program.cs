@@ -233,6 +233,7 @@ namespace LocalGPT
             services.AddSingleton<ISupervisedTaskRunner, SupervisedTaskRunner>();
 
             // Keep the local interaction and approval capabilities on the same ambient context as ordinary readers.
+            services.AddSingleton<CouncilReadReviewService>();
             services.AddSingleton<AmbientLocalGptContext>();
             services.AddSingleton<IAmbientLocalGptContext>(provider => provider.GetRequiredService<AmbientLocalGptContext>());
             services.AddSingleton<ILocalHumanInteractionContext>(provider => provider.GetRequiredService<AmbientLocalGptContext>());

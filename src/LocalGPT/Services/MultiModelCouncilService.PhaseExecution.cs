@@ -271,7 +271,7 @@ namespace LocalGPT.Services
                                 activityKey,
                                 string.IsNullOrWhiteSpace(step.Error)
                                     ? "Model completed. Its live result is available in this lane and queued for transcript integration."
-                                    : step.IsProviderStartupTimeout ? step.VisibleContent : $"Model completed with an error: {step.Error}");
+                                    : step.IsProviderStartupTimeout ? step.VisibleContent : $"Model completed with an error: {step.Error}", ParticipantOutcome(step));
                             completedPrimarySteps.Enqueue(step);
 
                             // Only a first-response timeout is safe to hand off without reconciling
@@ -378,12 +378,12 @@ namespace LocalGPT.Services
                                                         completedTakeoverSteps.Enqueue(replacement);
                                                         liveCouncilSessions.SetParticipantActivityResult(chatRunId, replacementActivityKey, replacement.VisibleContent);
                                                         liveCouncilSessions.CompleteParticipantActivity(chatRunId, replacementActivityKey,
-                                                            IsUsableConfiguredRoundStep(replacement) ? notice : replacement.Error ?? notice);
+                                                            IsUsableConfiguredRoundStep(replacement) ? notice : replacement.Error ?? notice, ParticipantOutcome(replacement));
                                                     }
                                                     catch (OperationCanceledException)
                                                     {
                                                         liveCouncilSessions.CompleteParticipantActivity(chatRunId, replacementActivityKey,
-                                                            runtimePolicy.GetString("CouncilPhaseCancellationPreservedNotice"));
+                                                            runtimePolicy.GetString("CouncilPhaseCancellationPreservedNotice"), CouncilTaskState.Cancelled);
                                                         if (cancellationToken.IsCancellationRequested)
                                                             throw;
                                                         if (!roundSkipToken.IsCancellationRequested)
@@ -408,7 +408,7 @@ namespace LocalGPT.Services
                                                         };
                                                         ApplyHardwarePlan(replacementFailure, replacementPlan);
                                                         completedTakeoverSteps.Enqueue(replacementFailure);
-                                                        liveCouncilSessions.CompleteParticipantActivity(chatRunId, replacementActivityKey, exception.Message);
+                                                        liveCouncilSessions.CompleteParticipantActivity(chatRunId, replacementActivityKey, exception.Message, CouncilTaskState.Failed);
                                                     }
                                                     finally
                                                     {
@@ -434,7 +434,7 @@ namespace LocalGPT.Services
                             roundSkipToken.IsCancellationRequested &&
                             !cancellationToken.IsCancellationRequested)
                         {
-                            liveCouncilSessions.CompleteParticipantActivity((result.ChatRunId ?? result.RunId), activityKey, "Participant was skipped because the current Council phase was cancelled.");
+                            liveCouncilSessions.CompleteParticipantActivity((result.ChatRunId ?? result.RunId), activityKey, "Participant was skipped because the current Council phase was cancelled.", CouncilTaskState.Skipped);
                             var skippedStep = CreateRoundSkippedStep(
                                 modelName,
                                 councilMembers ?? participants,
@@ -450,7 +450,7 @@ namespace LocalGPT.Services
                             liveCouncilSessions.CompleteParticipantActivity(
                                 (result.ChatRunId ?? result.RunId),
                                 activityKey,
-                                "Participant stopped because the Council run was cancelled by its caller.");
+                                "Participant stopped because the Council run was cancelled by its caller.", CouncilTaskState.Cancelled);
                             throw;
                         }
                         catch (Exception ex)
@@ -464,7 +464,7 @@ namespace LocalGPT.Services
                             liveCouncilSessions.CompleteParticipantActivity(
                                 (result.ChatRunId ?? result.RunId),
                                 activityKey,
-                                $"Participant infrastructure failed: {ex.Message}");
+                                $"Participant infrastructure failed: {ex.Message}", CouncilTaskState.Failed);
                             var failedAtUtc = DateTime.UtcNow;
                             var failedStep = new MultiModelCouncilStep
                             {

@@ -69,7 +69,11 @@ public interface ICouncilLiveSessionService
     /// <param name="runId">Identifier of the run to use for this operation.</param>
     /// <param name="activityKey">Activity key value supplied to the council live session operation and used when producing its result.</param>
     /// <param name="statusMessage">Status message value supplied to the council live session operation and used when producing its result.</param>
-    void CompleteParticipantActivity(Guid runId, string activityKey, string statusMessage);
+    /// <param name="outcome">Explicit model result. Closing a lane alone cannot establish success.</param>
+    void CompleteParticipantActivity(Guid runId, string activityKey, string statusMessage, CouncilTaskState outcome = CouncilTaskState.Unverified);
+
+    /// <summary>Returns task progress without copying provider transcripts.</summary>
+    IReadOnlyList<CouncilTaskProgress> GetTaskProgress(Guid runId);
     /// <summary>
     /// Sets status as part of the council live session service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

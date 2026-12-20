@@ -250,13 +250,23 @@ public sealed class CouncilLiveSessionService(
         }
     }
 
+    /// <summary>Projects task state without copying model streams.</summary>
+    public IReadOnlyList<CouncilTaskProgress> GetTaskProgress(Guid runId)
+    {
+        if (!sessions.TryGetValue(runId, out var state)) return [];
+        lock (state.SyncRoot)
+            return state.ParticipantActivities.Values.OrderBy(item => item.StartedAtUtc)
+                .ThenBy(item => item.ActivityKey, StringComparer.Ordinal).Select(item => item.Progress()).ToArray();
+    }
+
     /// <summary>
     /// Marks one participant stream complete while leaving the final ordered transcript unchanged.
     /// </summary>
     /// <param name="runId">Identifier of the run to use for this operation.</param>
     /// <param name="activityKey">Activity key value supplied to the council live session operation and used when producing its result.</param>
     /// <param name="statusMessage">Status message value supplied to the council live session operation and used when producing its result.</param>
-    public void CompleteParticipantActivity(Guid runId, string activityKey, string statusMessage)
+    /// <param name="outcome">Explicit model result for this turn.</param>
+    public void CompleteParticipantActivity(Guid runId, string activityKey, string statusMessage, CouncilTaskState outcome = CouncilTaskState.Unverified)
     {
         try
         {
@@ -266,7 +276,9 @@ public sealed class CouncilLiveSessionService(
             {
                 if (!state.ParticipantActivities.TryGetValue(activityKey, out var activity))
                     return;
+                if (!activity.IsRunning) return;
                 activity.IsRunning = false;
+                activity.Outcome = outcome;
                 activity.CompletedAtUtc ??= DateTime.UtcNow;
                 activity.StatusMessage = string.IsNullOrWhiteSpace(statusMessage) ? "Participant completed; ordered transcript integration is pending." : statusMessage.Trim();
                 activity.UpdatedAtUtc = DateTime.UtcNow;
@@ -389,7 +401,8 @@ public sealed class CouncilLiveSessionService(
                 foreach (var activity in state.ParticipantActivities.Values.Where(activity => activity.IsRunning))
                 {
                     activity.IsRunning = false;
-                    activity.StatusMessage = "Council completed; this participant lane is closed.";
+                    activity.Outcome = state.Cancellation.IsCancellationRequested ? CouncilTaskState.Cancelled : CouncilTaskState.Unverified;
+                    activity.StatusMessage = "Council ended without a confirmed result for this participant.";
                     activity.CompletedAtUtc ??= completedAtUtc;
                     activity.UpdatedAtUtc = completedAtUtc;
                 }
@@ -431,6 +444,7 @@ public sealed class CouncilLiveSessionService(
                 foreach (var activity in state.ParticipantActivities.Values.Where(activity => activity.IsRunning))
                 {
                     activity.IsRunning = false;
+                    activity.Outcome = CouncilTaskState.Cancelled;
                     activity.StatusMessage = "Council cancellation requested; this participant lane is closed.";
                     activity.CompletedAtUtc ??= cancelledAtUtc;
                     activity.UpdatedAtUtc = cancelledAtUtc;
@@ -513,7 +527,7 @@ public sealed class CouncilLiveSessionService(
                         activity.FinalContent,
                         activity.IsRunning,
                         activity.StartedAtUtc,
-                        activity.UpdatedAtUtc) { AdmittedAtUtc = activity.AdmittedAtUtc, CompletedAtUtc = activity.CompletedAtUtc })
+                        activity.UpdatedAtUtc) { AdmittedAtUtc = activity.AdmittedAtUtc, CompletedAtUtc = activity.CompletedAtUtc, TaskState = activity.TaskState })
                     .ToArray();
             }
         }
@@ -578,7 +592,7 @@ public sealed class CouncilLiveSessionService(
                             activity.FinalContent,
                             activity.IsRunning,
                             activity.StartedAtUtc,
-                            activity.UpdatedAtUtc) { AdmittedAtUtc = activity.AdmittedAtUtc, CompletedAtUtc = activity.CompletedAtUtc };
+                            activity.UpdatedAtUtc) { AdmittedAtUtc = activity.AdmittedAtUtc, CompletedAtUtc = activity.CompletedAtUtc, TaskState = activity.TaskState };
                     })
                     .ToArray();
             }
@@ -622,7 +636,7 @@ public sealed class CouncilLiveSessionService(
                             : WindowForDisplay(activity.FinalContent, CompletedParticipantFinalDisplayCharacters, "completed participant answer"),
                         activity.IsRunning,
                         activity.StartedAtUtc,
-                        activity.UpdatedAtUtc) { AdmittedAtUtc = activity.AdmittedAtUtc, CompletedAtUtc = activity.CompletedAtUtc })
+                        activity.UpdatedAtUtc) { AdmittedAtUtc = activity.AdmittedAtUtc, CompletedAtUtc = activity.CompletedAtUtc, TaskState = activity.TaskState })
                     .ToArray();
             }
         }
@@ -806,7 +820,7 @@ public sealed class CouncilLiveSessionService(
                             activity.FinalContent,
                             activity.IsRunning,
                             activity.StartedAtUtc,
-                            activity.UpdatedAtUtc) { AdmittedAtUtc = activity.AdmittedAtUtc, CompletedAtUtc = activity.CompletedAtUtc })
+                            activity.UpdatedAtUtc) { AdmittedAtUtc = activity.AdmittedAtUtc, CompletedAtUtc = activity.CompletedAtUtc, TaskState = activity.TaskState })
                         .ToArray());
             }
     

@@ -76,7 +76,11 @@ public sealed partial class GoalExecutionService
                 thisAnswer = receipt.Answer.Length > 10000 ? receipt.Answer[..10000] : receipt.Answer,
                 evidence = receipt.Evidence.Where(item => item.ReadOperationId is null).Select(item => new { item.Kind, item.Source, item.Succeeded }),
                 dispatchedReads = receipt.Evidence.Where(item => item.ReadOperationId.HasValue)
-                    .TakeLast(24).Select(item => new { function = item.Source, item.Succeeded, operation = item.ReadOperationId }),
+                    .TakeLast(24).Select(item => new
+                    {
+                        function = item.Source, item.Succeeded, operation = item.ReadOperationId,
+                        observed = readReview?.ForReviewer(selected.IsLocal, result.RunId, item)
+                    }),
                 approvalGatedDelivery = IsApprovalGatedDeliveryGoal(checkpoint),
                 requiredCapabilities = checkpoint.RequiredCapabilities,
                 warnings = result.Warnings.Take(16).Select(warning => warning.Length > 500 ? warning[..500] : warning),
@@ -93,7 +97,7 @@ public sealed partial class GoalExecutionService
                 [new ChatMessage(ChatRole.System, runtimePolicy.GetString("GoalKeyaccountManagerSystemPrompt")
                     + Environment.NewLine + runtimePolicy.GetString("HelpEscalatorGlobalInstruction")
                     + (receipt.Evidence.Any(item => item.ReadOperationId.HasValue)
-                        ? "\nDispatched reads are service receipts for this run. A successful read proves invocation only, never its arguments, an external effect or file delivery. Do not demand a second call just to prove invocation. Evaluate the stated acceptance criteria, including any explicitly permitted fallback. If evidence cannot establish a required fact and repeating the same read cannot resolve it, ask for human review."
+                        ? "\nDispatched reads are service receipts for this run. A successful read proves invocation. When present, observed contains only facts from the matching built-in handler. A null model count is unknown. A read never proves an external effect or file delivery. Do not demand a second call just to prove invocation. Evaluate the stated acceptance criteria, including any explicitly permitted fallback. If evidence cannot establish a required fact and repeating the same read cannot resolve it, ask for human review."
                         : string.Empty)
                     + (setupChoice is null ? string.Empty : "\nUse confirmedSetupRequest to interpret the current scope of the setup task. If the user requested only a design, assess the design as the deliverable and treat future validation instructions as optional. Live changes still require evidence and approval.")),
                  new ChatMessage(ChatRole.User, reviewInput)],

@@ -685,13 +685,13 @@ namespace LocalGPT.Services
                             consensusActivityKey,
                             string.IsNullOrWhiteSpace(consensusStep.Error)
                                 ? "Consensus writer completed. Its response is available in this lane."
-                                : $"Consensus writer completed with an error: {consensusStep.Error}");
+                                : $"Consensus writer completed with an error: {consensusStep.Error}", ParticipantOutcome(consensusStep));
                     }
                     catch (Exception ex)
                     {
                         logger.LogError(ex, "Council consensus writer failed for run {RunId}.", result.RunId);
                         liveCouncilSessions.CompleteParticipantActivity(
-                            (result.ChatRunId ?? result.RunId), consensusActivityKey, $"Consensus writer failed: {ex.Message}");
+                            (result.ChatRunId ?? result.RunId), consensusActivityKey, $"Consensus writer failed: {ex.Message}", ex is OperationCanceledException ? CouncilTaskState.Cancelled : CouncilTaskState.Failed);
                         throw;
                     }
                     var consensusFunctionSteps = await AddCouncilStepAsync(result, consensusStep, request.StepCompleted,

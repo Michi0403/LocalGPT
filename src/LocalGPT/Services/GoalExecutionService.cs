@@ -14,6 +14,7 @@ namespace LocalGPT.Services;
 /// <param name="teams">Persisted, user-configurable Council team definitions.</param>
 /// <param name="council">The existing Council run engine.</param>
 /// <param name="gameBootstrap">Ensures the configured game session before delegating to Council.</param>
+/// <param name="readReview">Optional local-only facts for the active goal step.</param>
 /// <param name="logger">Execution diagnostics without user prompt or source contents.</param>
 /// <param name="providerModels">Bounded planning-only inference with registered model routes.</param>
 /// <param name="configuration">Live user configuration for preferred Council model selection when no explicit model route is assigned.</param>
@@ -56,7 +57,8 @@ public sealed partial class GoalExecutionService(
     IHumanCollaborationService humanCollaboration,
     CouncilLearningCandidateService learningCandidates,
     IServiceScopeFactory serviceScopeFactory,
-    ILogger<GoalExecutionService> logger) : IGoalExecutionService
+    ILogger<GoalExecutionService> logger,
+    CouncilReadReviewService? readReview = null) : IGoalExecutionService
 {
     /// <inheritdoc />
     public async Task<GoalExecutionResult> PlanAsync(GoalExecutionRequest request, CancellationToken cancellationToken = default)

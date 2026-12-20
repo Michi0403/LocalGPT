@@ -6,9 +6,12 @@ namespace LocalGPT.Services;
 /// <summary>
 /// Lets Chat and Council members inspect first-run readiness without changing installer or onboarding state.
 /// </summary>
+/// <param name="ambient">Current execution identity when called by a Council.</param>
+/// <param name="review">Optional transient local review scope.</param>
 /// <param name="onboarding">Builds the current bounded onboarding status.</param>
 [DocumentationUpdated("2.1.20")]
-public sealed class GetFirstRunOnboardingStatusFunction(IFirstRunOnboardingService onboarding) : IDxAiFunctionHandler
+public sealed class GetFirstRunOnboardingStatusFunction(IFirstRunOnboardingService onboarding,
+    IAmbientLocalGptContext? ambient = null, CouncilReadReviewService? review = null) : IDxAiFunctionHandler
 {
     /// <summary>
     /// Gets the descriptor value that forms part of the get first run onboarding status function state consumed or produced by the surrounding workflow.
@@ -59,6 +62,8 @@ public sealed class GetFirstRunOnboardingStatusFunction(IFirstRunOnboardingServi
                 report.Remove("localAiReachable");
                 result = report;
             }
+            if (!request.PreviewOnly)
+                review?.ObserveSetup(ambient?.Current.CouncilRunId, request.OperationId, refresh, status);
             return new DxAiFunctionInvocationResult
             {
                 Succeeded = true,

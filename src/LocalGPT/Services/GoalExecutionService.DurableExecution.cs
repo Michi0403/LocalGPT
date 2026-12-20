@@ -287,6 +287,7 @@ public sealed partial class GoalExecutionService
                         "Sending a bounded recovery work packet without replaying the old chat memory.");
                 }
                 await gameBootstrap.EnsureSessionAsync(request.CouncilRequest, cancellationToken).ConfigureAwait(false);
+                using var observedReads = checkpoint.KeyaccountReviewEnabled ? readReview?.Begin(councilRunId) : null;
                 MultiModelCouncilResult councilResult;
                 try
                 {

@@ -1,5 +1,6 @@
 @namespace LocalGPT.Components.Shared
 @inject IHumanCollaborationService Collaboration
+@inject ICouncilLiveSessionService Sessions
 @inject IDxAiFunctionInvocationAuditService Audit
 @inject ILogger<ChatProgressChecklist> Logger
 @inject INotificationService Notifier
@@ -7,10 +8,14 @@
 @implements IDisposable
 
 <DxButton Text="Progress checklist" Click="OpenAsync" RenderStyleMode="ButtonRenderStyleMode.Outline" data-companion="approval" />
+@if (totals.Total > 0)
+{
+    <small class="ms-2" role="status">@totals.Summary</small>
+}
 <DxPopup @bind-Visible="visible" HeaderText="Progress and human input" Width="min(94vw, 62rem)" MaxHeight="90dvh" Scrollable="true" ShowCloseButton="true">
     <BodyContentTemplate Context="checklist">
         <div class="p-2" data-companion="approval">
-            @if (Session is { } live)
+            @if (Session is { } live && live.RunId == RunId)
             {
                 <strong>@live.StatusMessage</strong>
                 @if (live.IsRunning && Stop.HasDelegate && live.RunId == RunId)
@@ -18,6 +23,42 @@
                     <DxButton Text="Stop this Council" data-companion="chat-stop" Click="@(() => Stop.InvokeAsync(live.RunId))" RenderStyle="ButtonRenderStyle.Danger" />
                 }
                 <p>@live.CouncilMembers.Count members · last update @live.UpdatedAtUtc.ToLocalTime().ToString("T")</p>
+            }
+            @if (totals.Total > 0)
+            {
+                <section aria-label="Model tasks" class="mb-3 text-break" data-testid="model-task-checklist">
+                    <h3 class="h6 mb-1">Model tasks · @totals.Finished of @totals.Total finished</h3>
+                    <progress class="w-100" value="@totals.Finished" max="@totals.Total" aria-label="Model tasks finished"></progress>
+                    <div role="status">@totals.Summary</div>
+                    <small>Counts cover tasks scheduled so far. A checkmark confirms a usable model response. Delivery is reviewed separately.</small>
+                    @foreach (var task in tasks)
+                    {
+                        var running = task.State == CouncilTaskState.Running;
+                        var successful = task.State == CouncilTaskState.Succeeded;
+                        var elapsed = (task.CompletedAtUtc ?? DateTime.UtcNow) - (task.AdmittedAtUtc ?? task.QueuedAtUtc);
+                        <details @key="(task.ActivityKey, task.State)" open="@running" data-task-state="@task.State" class="py-2 border-bottom">
+                            <summary>
+                                <strong class="@(successful ? "text-success" : task.State == CouncilTaskState.Failed ? "text-danger" : "")">
+                                    @(successful ? "✓ " : task.State == CouncilTaskState.Failed ? "! " : "")@task.State
+                                </strong>
+                                · @task.Model · @task.Role · @task.Phase
+                                <small> · @elapsed.TotalSeconds.ToString("N1") s</small>
+                            </summary>
+                            <div class="ps-3 small">
+                                <div>@task.Route · @task.StreamCharacters.ToString("N0") stream characters retained</div>
+                                Queued @task.QueuedAtUtc.ToLocalTime().ToString("T")
+                                @if (task.AdmittedAtUtc is DateTime admitted)
+                                {
+                                    <span> · Started @admitted.ToLocalTime().ToString("T")</span>
+                                }
+                                @if (task.CompletedAtUtc is DateTime finished)
+                                {
+                                    <span> · Ended @finished.ToLocalTime().ToString("T")</span>
+                                }
+                            </div>
+                        </details>
+                    }
+                </section>
             }
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 @if (RunId is Guid id)
@@ -29,8 +70,8 @@
             </div>
             @if (RunId is Guid receiptRun && reads.Any(r => r.CouncilRunId == receiptRun))
             {
-                <h3 class="h6 mt-3">Recorded function reads</h3>
-                <p>These entries confirm calls in the current run. They contain no arguments or answers. Refresh to see new calls.</p>
+                <h3 class="h6 mt-3">Recorded function reads · @reads.Count(r => r.Succeeded) of @reads.Count succeeded</h3>
+                <p class="small">Only dispatched read calls for this run are shown. Arguments and answers stay private.</p>
                 @foreach (var read in reads.Where(r => r.CouncilRunId == receiptRun))
                 {
                     <div class="d-flex flex-wrap gap-2" @key="read.OperationId">
@@ -44,20 +85,21 @@
                     .OrderBy(r => r.DecidedAtUtc.HasValue).ThenBy(r => r.RequestedAtUtc).ToArray();
                 var answered = items.Count(r => r.DecidedAtUtc.HasValue);
             }
-            <p class="mt-2">Recent requests · @answered of @items.Length answered. Decisions record human input. Check execution results separately.</p>
+            <h3 class="h6 mt-3">Human input</h3>
             @if (items.Length == 0)
             {
-                <p>Nothing waiting here. A model can ask for guidance using human.collaboration.request when enabled for its role.</p>
+                <p>No recent requests for human input.</p>
             }
             else
             {
+                <p>@answered of @items.Length answered · @(items.Length - answered) waiting. A decision records input only.</p>
                 <progress class="w-100" value="@answered" max="@items.Length" aria-label="Requests answered"></progress>
             }
             @foreach (var item in items)
             {
                 <details @key="item.Id" class="py-2 border-bottom">
                     <summary>
-                        @(item.DecidedAtUtc is null ? "○" : "✓") @item.Title · @item.Status
+                        @(item.DecidedAtUtc is null ? "○" : "●") @item.Title · @item.Status
                         <small class="d-block">@item.RequestedBy · @(item.CouncilRunId is Guid run ? $"Council {run.ToString("N")[..8]} · round {item.RequestedCouncilRound}" : "Shared inbox") · @item.GateMode</small>
                     </summary>
                     @if (item.DecidedAtUtc is null)
@@ -85,6 +127,49 @@
     private IReadOnlyList<HumanCollaborationRequest> loaded = [];
     private bool visible, busy, currentOnly = true;
     private string status = "";
+    private IReadOnlyList<CouncilTaskProgress> tasks = [];
+    private CouncilTaskTotals totals = new([]);
+    private Guid? displayedRun;
+    private (Guid Run, int Finished)? lastRead;
+    private bool reading;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (displayedRun != RunId)
+        {
+            displayedRun = RunId;
+            lastRead = null;
+            reads = [];
+        }
+        // Chat already coalesces scheduler updates. Do not query the audit on stream deltas.
+        tasks = RunId is Guid id ? Sessions.GetTaskProgress(id) : [];
+        totals = new(tasks.Select(task => task.State));
+        if (visible && !busy) await RefreshReadsAsync();
+    }
+
+    private async Task RefreshReadsAsync()
+    {
+        if (reading) return;
+        reading = true;
+        try
+        {
+            // A second task can finish or the chat can change while the first read is pending.
+            while (visible && !lifetime.IsCancellationRequested && RunId is Guid run && lastRead != (run, totals.Finished))
+            {
+                lastRead = (run, totals.Finished);
+                var result = await Audit.GetCouncilReadsAsync(run, lifetime.Token);
+                if (RunId == run) reads = result;
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Checklist receipts unavailable ({Type}).", ex.GetType().Name);
+            status = "Recorded reads may be out of date. Refresh to try again.";
+        }
+        finally { reading = false; }
+    }
+
     private Task OpenAsync()
     {
         visible = true;
@@ -101,8 +186,9 @@
         {
             if (Refresh.HasDelegate) await Refresh.InvokeAsync();
             else loaded = (await Collaboration.GetSnapshotAsync(true, 200, lifetime.Token)).Requests;
-            reads = RunId is Guid id ? await Audit.GetCouncilReadsAsync(id, lifetime.Token) : [];
             status = "";
+            lastRead = null;
+            await RefreshReadsAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex)

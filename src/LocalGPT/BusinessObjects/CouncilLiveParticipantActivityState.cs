@@ -70,6 +70,14 @@ internal sealed class CouncilLiveParticipantActivityState(
     /// </summary>
     /// <value>The is running value exposed by <see cref="CouncilLiveParticipantActivityState"/>.</value>
     public bool IsRunning { get; set; } = true;
+    public CouncilTaskState Outcome { get; set; } = CouncilTaskState.Unverified;
+    public CouncilTaskState TaskState => IsRunning
+        ? (AdmittedAtUtc.HasValue ? CouncilTaskState.Running : CouncilTaskState.Queued)
+        : Outcome;
+
+    public CouncilTaskProgress Progress() => new(ActivityKey, ModelName, Phase, Role, RouteLabel,
+        TaskState, StartedAtUtc, AdmittedAtUtc, CompletedAtUtc, Content.Length);
+
     /// <summary>
     /// Gets the started at UTC associated with this council live participant activity state, using the time semantics implied by the member name.
     /// </summary>

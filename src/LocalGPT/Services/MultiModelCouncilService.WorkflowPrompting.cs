@@ -325,7 +325,7 @@ namespace LocalGPT.Services
                     liveCouncilSessions.CompleteParticipantActivity(
                         (result.ChatRunId ?? result.RunId),
                         activityKey,
-                        "Participant was skipped because the current Council phase was cancelled.");
+                        "Participant was skipped because the current Council phase was cancelled.", CouncilTaskState.Skipped);
                 }
 
                 if (orderedPresentationBuffer is { Length: > 0 })
@@ -349,7 +349,8 @@ namespace LocalGPT.Services
                         activityKey,
                         string.IsNullOrWhiteSpace(participantStep.Error)
                             ? "Model completed. Its thinking, function activity and answer are already available in this live lane; the ordered transcript copy is synchronized separately."
-                            : $"Model completed with an error: {participantStep.Error}");
+                            : $"Model completed with an error: {participantStep.Error}",
+                        ParticipantOutcome(participantStep));
                 }
 
                 var functionSteps = await AddCouncilStepAsync(
@@ -411,7 +412,7 @@ namespace LocalGPT.Services
                     liveCouncilSessions.CompleteParticipantActivity(
                         (result.ChatRunId ?? result.RunId),
                         activityKey,
-                        "Configured participant was cancelled before its Council step completed.");
+                        "Configured participant was cancelled before its Council step completed.", CouncilTaskState.Cancelled);
                     logger.LogDebug(
                         "Configured Council participant {ModelName} was cancelled for round {Round}, phase {Phase}.",
                         modelName,
@@ -423,7 +424,7 @@ namespace LocalGPT.Services
                     liveCouncilSessions.CompleteParticipantActivity(
                         (result.ChatRunId ?? result.RunId),
                         activityKey,
-                        $"Configured participant failed before its Council step could complete: {__serviceMethodException.Message}");
+                        $"Configured participant failed before its Council step could complete: {__serviceMethodException.Message}", CouncilTaskState.Failed);
                     logger.LogError(__serviceMethodException, $"Service method {nameof(MultiModelCouncilService)}.{nameof(RunConfiguredParticipantAsync)} failed.");
                 }
                 throw;
