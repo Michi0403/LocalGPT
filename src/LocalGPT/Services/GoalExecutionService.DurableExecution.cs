@@ -317,6 +317,7 @@ public sealed partial class GoalExecutionService
                 receipt.ProjectRevisionId = councilResult.ProjectRevisionId;
                 receipt.Answer = councilResult.FinalAnswer;
                 receipt.Evidence = ObserveCouncil(councilResult);
+                await AttachReadReceiptsAsync(councilResult, receipt, cancellationToken).ConfigureAwait(false);
                 var requiresDevelopmentArtifact = developmentTeam && councilResult.CoordinatedSourceWork;
                 if (requiresDevelopmentArtifact)
                     checkpoint.KeyaccountExpectedArtifacts = Math.Max(1, checkpoint.KeyaccountExpectedArtifacts);
@@ -680,6 +681,36 @@ public sealed partial class GoalExecutionService
         logger.LogInformation("Goal {GoalId} replanned remaining steps after safe failure; count {Count}.",
             checkpoint.GoalId, checkpoint.ReplanCount);
         return true;
+    }
+
+    private async Task AttachReadReceiptsAsync(MultiModelCouncilResult result, GoalExecutionStepReceipt receipt,
+        CancellationToken cancellationToken)
+    {
+        if (result.RunId == Guid.Empty || receipt.CouncilRunId != result.RunId) return;
+        try
+        {
+            var scope = serviceScopeFactory.CreateAsyncScope();
+            await using var configuredScope = scope.ConfigureAwait(false);
+            var audit = scope.ServiceProvider.GetRequiredService<IDxAiFunctionInvocationAuditService>();
+            var reads = await audit.GetCouncilReadsAsync(result.RunId, cancellationToken).ConfigureAwait(false);
+            foreach (var read in reads)
+            {
+                if (!read.IsReadFor(result.RunId) || read.CreatedAtUtc < result.StartedAtUtc ||
+                    (result.CompletedAtUtc is DateTime completed && read.CreatedAtUtc > completed)) continue;
+                receipt.Evidence.Add(new GoalExecutionEvidence
+                {
+                    Kind = "DispatchedRead", Source = read.FunctionName, CouncilRunId = result.RunId,
+                    ReadOperationId = read.OperationId, Succeeded = read.Succeeded
+                });
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Read audit unavailable for Council {RunId} ({Type}). No functions were replayed.",
+                result.RunId, ex.GetType().Name);
+            result.Warnings.Add("Function evidence could not be loaded. Missing receipts cannot establish whether a call ran.");
+        }
     }
 
     /// <summary>Builds factual step, workspace and artifact evidence without taking assertions from model prose.</summary>

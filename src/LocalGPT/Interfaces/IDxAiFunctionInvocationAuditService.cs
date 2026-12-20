@@ -21,6 +21,9 @@ public interface IDxAiFunctionInvocationAuditService
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The collection produced by the operation.</returns>
     Task<IReadOnlyList<DxAiFunctionInvocationAuditEntry>> GetRecentAsync(int take = 30, CancellationToken cancellationToken = default);
+    /// <summary>Read-only calls dispatched under this exact Council identity, within the retained audit window.</summary>
+    Task<IReadOnlyList<DxAiFunctionInvocationAuditEntry>> GetCouncilReadsAsync(Guid runId, CancellationToken cancellationToken = default);
+
     /// <summary>Reads the current durable outcome of one operation.</summary>
     /// <param name="operationId">The exact invocation identifier.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>

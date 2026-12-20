@@ -29,6 +29,10 @@ public sealed record WorkbookBalanceCheck(string ContextSha256, string AnswerSha
 /// <summary>Provenance for an observed Council step, artifact or verified workspace read.</summary>
 public sealed class GoalExecutionEvidence
 {
+    /// <summary>Exact operation for a dispatched, read-only function. Never a delivery receipt.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ReadOperationId { get; set; }
+
     /// <summary>Identifies the kind of observed evidence, not a model assertion.</summary>
     /// <value>The source kind.</value>
     public string Kind { get; set; } = string.Empty;

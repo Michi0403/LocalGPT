@@ -1362,6 +1362,9 @@ namespace LocalGPT.Components.Pages
     
     }
 
+    private Task StopChecklistRunAsync(Guid runId) =>
+        ActiveLiveCouncilSession?.RunId == runId ? StopSelectedCouncilSessionAsync() : Task.CompletedTask;
+
     /// <summary>
     /// Stops selected council session for <see cref="Chat"/>, keeping the operation consistent with the state and invariants of the surrounding chat workflow.
     /// </summary>

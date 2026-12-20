@@ -873,7 +873,8 @@
             </DxPopup>
         </div>
         <ChatProgressChecklist Requests="@collaborationSnapshot.Requests" Session="@ActiveLiveCouncilSession"
-            RunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)" Refresh="RefreshHumanCollaborationAsync" />
+            RunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)" Refresh="RefreshHumanCollaborationAsync"
+            Stop="StopChecklistRunAsync" />
         @if (InlineChatRequests.Count > 0)
         {
             <DxFormLayout CssClass="razor-section-layout-owner">

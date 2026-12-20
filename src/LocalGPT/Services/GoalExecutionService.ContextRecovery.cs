@@ -43,7 +43,7 @@ public sealed partial class GoalExecutionService
         {
             if (result.Artifacts.Count != 0 || result.Steps.Count == 0 ||
                 receipt.Evidence.Any(item => item.Kind is
-                    "ApprovalGatedRequest" or "CouncilArtifact" or "VerifiedWorkspaceRead"))
+                    "ApprovalGatedRequest" or "CouncilArtifact" or "VerifiedWorkspaceRead" or "DispatchedRead"))
                 return false;
             var failures = result.Steps
                 .Where(step => !string.IsNullOrWhiteSpace(step.Error)).ToList();

@@ -1,5 +1,6 @@
 @namespace LocalGPT.Components.Shared
 @inject IHumanCollaborationService Collaboration
+@inject IDxAiFunctionInvocationAuditService Audit
 @inject ILogger<ChatProgressChecklist> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
@@ -12,6 +13,10 @@
             @if (Session is { } live)
             {
                 <strong>@live.StatusMessage</strong>
+                @if (live.IsRunning && Stop.HasDelegate && live.RunId == RunId)
+                {
+                    <DxButton Text="Stop this Council" data-companion="chat-stop" Click="@(() => Stop.InvokeAsync(live.RunId))" RenderStyle="ButtonRenderStyle.Danger" />
+                }
                 <p>@live.CouncilMembers.Count members · last update @live.UpdatedAtUtc.ToLocalTime().ToString("T")</p>
             }
             <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -22,6 +27,18 @@
                 <DxButton Click="ReloadAsync" Text="Refresh checklist" Enabled="@(!busy)" />
                 <span role="status">@status</span>
             </div>
+            @if (RunId is Guid receiptRun && reads.Any(r => r.CouncilRunId == receiptRun))
+            {
+                <h3 class="h6 mt-3">Recorded function reads</h3>
+                <p>These entries confirm calls in the current run. They contain no arguments or answers. Refresh to see new calls.</p>
+                @foreach (var read in reads.Where(r => r.CouncilRunId == receiptRun))
+                {
+                    <div class="d-flex flex-wrap gap-2" @key="read.OperationId">
+                        <span>@(read.Succeeded ? "✓" : "!") @read.FunctionName</span>
+                        <small>@read.CreatedAtUtc.ToLocalTime().ToString("T") · @read.Status · @read.OperationId.ToString("N")[..8]</small>
+                    </div>
+                }
+            }
             @{
                 var items = (Requests ?? loaded).Where(r => RunId is null || !currentOnly || r.CouncilRunId == RunId)
                     .OrderBy(r => r.DecidedAtUtc.HasValue).ThenBy(r => r.RequestedAtUtc).ToArray();
@@ -61,6 +78,8 @@
     [Parameter] public IReadOnlyList<HumanCollaborationRequest>? Requests { get; set; }
     [Parameter] public Guid? RunId { get; set; }
     [Parameter] public CouncilLiveSessionSummary? Session { get; set; }
+    [Parameter] public EventCallback<Guid> Stop { get; set; }
+    private IReadOnlyList<DxAiFunctionInvocationAuditEntry> reads = [];
     [Parameter] public EventCallback Refresh { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private IReadOnlyList<HumanCollaborationRequest> loaded = [];
@@ -82,6 +101,7 @@
         {
             if (Refresh.HasDelegate) await Refresh.InvokeAsync();
             else loaded = (await Collaboration.GetSnapshotAsync(true, 200, lifetime.Token)).Requests;
+            reads = RunId is Guid id ? await Audit.GetCouncilReadsAsync(id, lifetime.Token) : [];
             status = "";
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }

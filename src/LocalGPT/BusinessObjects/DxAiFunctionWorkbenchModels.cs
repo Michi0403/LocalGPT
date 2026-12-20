@@ -145,6 +145,11 @@ public sealed class DxAiFunctionInvocationPreview
 /// <summary>Sanitized durable invocation metadata, not arguments, prompts or tool output.</summary>
 public sealed class DxAiFunctionInvocationAuditEntry
 {
+    internal bool IsReadFor(Guid runId) =>
+        runId != Guid.Empty && CouncilRunId == runId && OperationId != Guid.Empty &&
+        DescriptorReadOnly == true && HandlerDispatched == true &&
+        FunctionName is { Length: > 0 and <= 256 } && !FunctionName.Any(char.IsControl);
+
     /// <summary>Authoritative Council execution identifier supplied by the ambient server context.</summary>
     public Guid? CouncilRunId { get; set; }
     /// <summary>Stable parent Chat run when available, distinct from a database conversation.</summary>

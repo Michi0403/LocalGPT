@@ -29,6 +29,17 @@ public sealed class DxAiFunctionInvocationAuditService(
     private const string Prefix = "DxInvocation.";
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<DxAiFunctionInvocationAuditEntry>> GetCouncilReadsAsync(
+        Guid runId, CancellationToken cancellationToken = default)
+    {
+        if (runId == Guid.Empty) return [];
+        // Audit storage retains 250 entries globally. Missing history never proves a call did not happen.
+        var recent = await GetRecentAsync(250, cancellationToken).ConfigureAwait(false);
+        return recent.Where(entry => entry.IsReadFor(runId))
+            .DistinctBy(entry => entry.OperationId).OrderBy(entry => entry.CreatedAtUtc)
+            .ThenBy(entry => entry.OperationId).ToArray();
+    }
+
     public async Task<DxAiFunctionInvocationAuditEntry?> GetOperationAsync(Guid operationId, CancellationToken cancellationToken = default)
     {
         try
