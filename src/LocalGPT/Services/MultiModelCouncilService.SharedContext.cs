@@ -8,7 +8,7 @@ public sealed partial class MultiModelCouncilService
     // Tool preferences are not grants. A shared role always uses two exclusive surfaces,
     // including for textual recovery. Only a strict persisted policy can add actions.
     private (CouncilAutomaticFunctionPolicyResolution Members, CouncilAutomaticFunctionPolicyResolution Curator)
-        SplitCouncilAuthority(CouncilAutomaticFunctionPolicyResolution configured,
+        SplitCouncilAuthority(CouncilAutomaticFunctionPolicyResolution configured, bool curatorCanRead,
             IReadOnlyList<(DxaichatFunctionInfo Function, DxAiFunctionCatalogEntry Policy)> catalog)
     {
         var scope = configured.AutomaticFunctionAllowList?.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -31,9 +31,10 @@ public sealed partial class MultiModelCouncilService
                                              function.SupportsDeferredApprovalRequest))
                 actions.Add(function.Name);
         }
-        actions.UnionWith(reads);
+        var actionCount = actions.Count;
+        if (curatorCanRead) actions.UnionWith(reads);
         return (new(reads.Count > 0, [.. reads], $"Member · {reads.Count} automatic reads", true),
-                new(actions.Count > 0, [.. actions], $"Curator · {reads.Count} reads and {actions.Count - reads.Count} scoped actions", true));
+                new(actions.Count > 0, [.. actions], $"Curator · {actions.Count - actionCount} reads and {actionCount} scoped actions", true));
     }
 
     private string ResolveSharedCurator(CouncilWorkflowStepDefinition step, IReadOnlyList<string> members)

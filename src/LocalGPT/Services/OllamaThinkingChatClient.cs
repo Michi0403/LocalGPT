@@ -344,7 +344,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
         {
             var chatSession = sessionContext?.Snapshot();
             var missingFinalAnswerNotice = await GetPromptAsync("MissingFinalAnswerNotice", cancellationToken).ConfigureAwait(false);
-            var formatter = formatterFactory.Create(protocolResolver.Resolve(providerOptions), missingFinalAnswerNotice);
+            var protocol = protocolResolver.Resolve(providerOptions);
             var conversation = await CreateConversationAsync(messages, cancellationToken).ConfigureAwait(false);
             var recovery = automaticToolsEnabled ? functionCallRecovery : null;
 
@@ -352,6 +352,7 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
             long calls = 0;
             for (long round = 0; roundLimit == 0 || round <= roundLimit; round++)
             {
+                var formatter = formatterFactory.Create(protocol, missingFinalAnswerNotice);
                 var preparedRequest = await CreateRequestAsync(conversation, options, stream: true, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(preparedRequest.PreflightFailure))
                 {
@@ -618,6 +619,10 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                     yield return CreateStreamingUpdate("\n\n" + stop);
                     yield break;
                 }
+                // Keep tool panels outside thinking. Otherwise their closing tags prematurely
+                // terminate the thinking filter and leak the remaining text into the next handoff.
+                foreach (var text in formatter.CompleteToolTurn())
+                    yield return CreateStreamingUpdate(text);
                 calls += toolCalls.Count;
 
                 conversation.Add(new OllamaChatMessage

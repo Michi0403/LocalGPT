@@ -24,6 +24,9 @@ public interface IChatResponseFormatter
     /// </summary>
     /// <returns>The collection produced by the operation.</returns>
     IEnumerable<string> Complete();
+
+    /// <summary>End this provider turn before the next tool panel. A tool call is not a missing answer.</summary>
+    IEnumerable<string> CompleteToolTurn() => Complete();
 }
 
 /// <summary>

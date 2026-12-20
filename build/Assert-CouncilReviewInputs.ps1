@@ -46,6 +46,16 @@ if ($status.ObservedModelCount -ne 0) { throw 'A measured empty inventory must r
 $status.InstalledModels.Add('sample')
 if ($status.ObservedModelCount -ne 1) { throw 'Measured count incorrect.' }
 
+$stepType = $assembly.GetType("LocalGPT.BusinessObjects.CouncilWorkflowStepDefinition", $true)
+$settings = [System.Text.Json.JsonSerializerOptions]::Web
+$step = [System.Text.Json.JsonSerializer]::Deserialize('{}', $stepType, $settings)
+if (!$step.CuratorCanReadIndependently) { throw 'Existing curator settings changed.' }
+$step.CuratorCanReadIndependently = $false
+$roundTrip = [System.Text.Json.JsonSerializer]::Serialize($step, $stepType, $settings)
+if ([System.Text.Json.JsonSerializer]::Deserialize($roundTrip, $stepType, $settings).CuratorCanReadIndependently) {
+    throw 'Investigator-only setting did not survive a round trip.'
+}
+
 $run = [Guid]::NewGuid()
 $entry = [LocalGPT.BusinessObjects.DxAiFunctionInvocationAuditEntry]::new()
 $matchesRun = $entry.GetType().GetMethod('IsReadFor', $internal)

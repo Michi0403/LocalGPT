@@ -37,6 +37,7 @@
                         @if (step.ExecutionMode == "SharedContextCouncil")
                         {
                             <span>Curator · @step.RoleResultSynthesisModelName</span>
+                            <span>@(step.CuratorCanReadIndependently ? "Independent reads allowed" : "Investigator reads only")</span>
                         }
                     </div>
                 }

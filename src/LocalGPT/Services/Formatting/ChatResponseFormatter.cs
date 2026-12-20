@@ -248,6 +248,11 @@ internal sealed class ChatResponseFormatter(
         }
     }
 
+    /// <inheritdoc />
+    public IEnumerable<string> CompleteToolTurn() => activeProtocol == ChatResponseProtocol.Harmony
+        ? CompleteHarmonyContent(finalTurn: false)
+        : CompleteTaggedContent();
+
     /// <summary>Flushes buffered tags/channels and emits a fallback when the provider supplied thinking without a final answer.</summary>
     /// <returns>The final renderer fragments for the response.</returns>
     public IEnumerable<string> Complete()
@@ -424,7 +429,7 @@ internal sealed class ChatResponseFormatter(
 
     /// <summary>Flushes the Harmony buffer and closes any open disclosure panel.</summary>
     /// <returns>The remaining safe renderer fragments.</returns>
-    private IEnumerable<string> CompleteHarmonyContent()
+    private IEnumerable<string> CompleteHarmonyContent(bool finalTurn = true)
     {
         try
         {
@@ -445,7 +450,7 @@ internal sealed class ChatResponseFormatter(
                         foreach (var chunk in EmitHarmonyDeltas(raw))
                             yield return chunk;
 
-                        if (emittedHarmonyFinalLength == 0 && emittedHarmonyThinkingLength > 0)
+                        if (finalTurn && emittedHarmonyFinalLength == 0 && emittedHarmonyThinkingLength > 0)
                         {
                             foreach (var chunk in CloseThinkingBlock())
                                 yield return chunk;

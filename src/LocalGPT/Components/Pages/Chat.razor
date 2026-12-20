@@ -78,7 +78,8 @@
                       Click="ClearHistoryAsync" />
             <MediaRuns @key="ActiveConversationId" ConversationId="@ActiveConversationId" />
             <DxButton Text="Taco chat" data-taco-chat="" RenderStyleMode="ButtonRenderStyleMode.Outline" CssClass="localgpt-rounded-action" />
-            <TacoTools ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation" />
+            <TacoTools ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation"
+                       CouncilRunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)" />
             <DxButton data-companion="chat-ascii" Text="@AsciiTerminalButtonText"
                       CssClass="@AsciiTerminalButtonCssClass"
                       RenderStyle="@AsciiTerminalButtonRenderStyle"

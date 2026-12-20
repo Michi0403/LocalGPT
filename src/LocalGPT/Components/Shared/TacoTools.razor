@@ -15,7 +15,7 @@
                 <DxFormLayout CssClass="razor-component-layout-owner TacoTools">
                     <DxFormLayoutItem ColSpanMd="12">
                         <Template Context="toolForm">
-                            <ChatProgressChecklist />
+                            <ChatProgressChecklist RunId="@CouncilRunId" />
                             <p>Use a local tool or a server allowed by the single-model settings for this chat. Taco sees your note and the selected input schema only.</p>
                             <DxComboBox Data="@choices" TextFieldName="Label" Value="@selected"
                                 Enabled="@(!busy)" ValueChanged="@((TacoToolService.Choice? choice) => Select(choice))" NullText="Choose an allowed tool" />
@@ -47,6 +47,7 @@
     </DxPopup>
 }
 @code {
+    [Parameter] public Guid? CouncilRunId { get; set; }
     [Parameter] public Guid? ConversationId { get; set; }
     [Parameter, EditorRequired] public Func<Guid> EnsureConversation { get; set; } = default!;
     private readonly CancellationTokenSource lifetime = new();

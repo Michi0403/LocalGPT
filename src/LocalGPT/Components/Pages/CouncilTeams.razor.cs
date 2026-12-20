@@ -377,6 +377,7 @@ namespace LocalGPT.Components.Pages
         step.RoleResultSynthesisModelName = curator.SelectionKey;
         step.AutomaticFunctionPolicyMode = CouncilAutomaticFunctionPolicyMode.StrictStepAllowList;
         step.AllowedAutomaticFunctions = ["localgpt.onboarding.status"];
+        step.CuratorCanReadIndependently = false;
         step.MemberFailureRecoveryMode = CouncilMemberFailureRecoveryMode.Disabled;
         step.MemberFailureRecoveryAttempts = 0;
         step.XFunctionsEnabled = step.XCanStartSingleModel = step.XRequiresHumanApproval = step.ZergReinforcements = true;

@@ -1,6 +1,7 @@
 @namespace LocalGPT.Components.Shared
 @inject IHumanCollaborationService Collaboration
 @inject ICouncilLiveSessionService Sessions
+@inject ISupervisedTaskRunner TaskRunner
 @inject IDxAiFunctionInvocationAuditService Audit
 @inject ILogger<ChatProgressChecklist> Logger
 @inject INotificationService Notifier
@@ -15,14 +16,16 @@
 <DxPopup @bind-Visible="visible" HeaderText="Progress and human input" Width="min(94vw, 62rem)" MaxHeight="90dvh" Scrollable="true" ShowCloseButton="true">
     <BodyContentTemplate Context="checklist">
         <div class="p-2" data-companion="approval">
-            @if (Session is { } live && live.RunId == RunId)
+            @if (currentSession is { } live && live.RunId == RunId)
             {
-                <strong>@live.StatusMessage</strong>
-                @if (live.IsRunning && Stop.HasDelegate && live.RunId == RunId)
-                {
-                    <DxButton Text="Stop this Council" data-companion="chat-stop" Click="@(() => Stop.InvokeAsync(live.RunId))" RenderStyle="ButtonRenderStyle.Danger" />
-                }
-                <p>@live.CouncilMembers.Count members · last update @live.UpdatedAtUtc.ToLocalTime().ToString("T")</p>
+                <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
+                    <strong>@live.CouncilMembers.Count members · last update @live.UpdatedAtUtc.ToLocalTime().ToString("T")</strong>
+                    @if (live.IsRunning && Stop.HasDelegate)
+                    {
+                        <DxButton Text="Stop this Council" data-companion="chat-stop" Click="@(() => Stop.InvokeAsync(live.RunId))" RenderStyle="ButtonRenderStyle.Danger" />
+                    }
+                </div>
+                <p class="small text-break">@live.StatusMessage</p>
             }
             @if (totals.Total > 0)
             {
@@ -35,14 +38,21 @@
                     {
                         var running = task.State == CouncilTaskState.Running;
                         var successful = task.State == CouncilTaskState.Succeeded;
-                        var elapsed = (task.CompletedAtUtc ?? DateTime.UtcNow) - (task.AdmittedAtUtc ?? task.QueuedAtUtc);
+                        var elapsed = task.CompletedAtUtc - (task.AdmittedAtUtc ?? task.QueuedAtUtc);
                         <details @key="(task.ActivityKey, task.State)" open="@running" data-task-state="@task.State" class="py-2 border-bottom">
                             <summary>
                                 <strong class="@(successful ? "text-success" : task.State == CouncilTaskState.Failed ? "text-danger" : "")">
                                     @(successful ? "✓ " : task.State == CouncilTaskState.Failed ? "! " : "")@task.State
                                 </strong>
                                 · @task.Model · @task.Role · @task.Phase
-                                <small> · @elapsed.TotalSeconds.ToString("N1") s</small>
+                                @if (elapsed is TimeSpan duration)
+                                {
+                                    <small> · @duration.TotalSeconds.ToString("N1") s</small>
+                                }
+                                else if (task.AdmittedAtUtc is DateTime start)
+                                {
+                                    <small> · since @start.ToLocalTime().ToString("T")</small>
+                                }
                             </summary>
                             <div class="ps-3 small">
                                 <div>@task.Route · @task.StreamCharacters.ToString("N0") stream characters retained</div>
@@ -130,10 +140,29 @@
     private IReadOnlyList<CouncilTaskProgress> tasks = [];
     private CouncilTaskTotals totals = new([]);
     private Guid? displayedRun;
+    private CouncilLiveSessionSummary? currentSession;
     private (Guid Run, int Finished)? lastRead;
     private bool reading;
 
-    protected override async Task OnParametersSetAsync()
+    protected override void OnInitialized() => Sessions.Changed += OnCouncilChanged;
+
+    private void OnCouncilChanged(Guid run)
+    {
+        // Chat can own the live stream without rendering its children on each delta.
+        // Use the session's coalesced updates. No extra heartbeat or polling loop.
+        if (lifetime.IsCancellationRequested || !visible || run != displayedRun) return;
+        TaskRunner.Run(nameof(ChatProgressChecklist), nameof(OnCouncilChanged),
+            token => InvokeAsync(async () =>
+            {
+                if (token.IsCancellationRequested || !visible || run != RunId) return;
+                await UpdateProgressAsync();
+                if (!token.IsCancellationRequested) StateHasChanged();
+            }), lifetime.Token);
+    }
+
+    protected override Task OnParametersSetAsync() => UpdateProgressAsync();
+
+    private async Task UpdateProgressAsync()
     {
         if (displayedRun != RunId)
         {
@@ -141,7 +170,8 @@
             lastRead = null;
             reads = [];
         }
-        // Chat already coalesces scheduler updates. Do not query the audit on stream deltas.
+        currentSession = RunId is Guid owner ? Sessions.GetSummary(owner) : null;
+        currentSession ??= Session?.RunId == RunId ? Session : null;
         tasks = RunId is Guid id ? Sessions.GetTaskProgress(id) : [];
         totals = new(tasks.Select(task => task.State));
         if (visible && !busy) await RefreshReadsAsync();
@@ -188,6 +218,7 @@
             else loaded = (await Collaboration.GetSnapshotAsync(true, 200, lifetime.Token)).Requests;
             status = "";
             lastRead = null;
+            await UpdateProgressAsync();
             await RefreshReadsAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -199,5 +230,10 @@
         finally { busy = false; }
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose()
+    {
+        Sessions.Changed -= OnCouncilChanged;
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
 }

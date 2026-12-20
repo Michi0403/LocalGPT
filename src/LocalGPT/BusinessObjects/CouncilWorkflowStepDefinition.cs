@@ -179,6 +179,10 @@ public sealed class CouncilWorkflowStepDefinition
     /// <value>The x maximum transitions value exposed by <see cref="CouncilWorkflowStepDefinition"/>.</value>
     public int XMaximumTransitions { get; set; } = 3;
 
+    /// <summary>Also offer the investigators’ approved automatic reads during shared role synthesis.</summary>
+    /// <value>Earlier saved configurations retain their original scope.</value>
+    public bool CuratorCanReadIndependently { get; set; } = true;
+
     /// <summary>Reserve shared role members for failed contributions and unfinished Goal objectives.</summary>
     /// <value>Each reinforcement requires a separate X-Round approval.</value>
     public bool ZergReinforcements { get; set; }

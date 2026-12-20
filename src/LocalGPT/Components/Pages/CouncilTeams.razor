@@ -704,6 +704,9 @@
                             <p class="hint">Members work in assignment order, one at a time. Each sees earlier contributions and can request approved reads.
                                 Select a specific role member below to curate the result. Only the curator can request the step’s selected actions.
                                 Choose a strict function list to include delivery tools. Normal approval rules still apply. A written proposal is not proof of delivery.</p>
+                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.CuratorCanReadIndependently" />
+                                <span>Allow the curator to repeat investigator reads</span></label>
+                            <p class="hint">Leave this off to use the investigators’ observations once. Selected actions and their approvals stay separate.</p>
                             <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.ZergReinforcements" />
                                 <span>ZERG · keep extra members in reserve</span></label>
                             @if (step.ZergReinforcements)
