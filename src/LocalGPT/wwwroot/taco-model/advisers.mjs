@@ -180,6 +180,9 @@ export function attach(panel) {
     if (panel.open) void refresh();
     return {
         useRole: team.useRole,
+        openDesign: team.craft?.openDesign,
+        proposeDesign: team.craft?.proposeDesign,
+        saveDesign: team.craft?.saveDesign,
         entrants: team.craft?.entrants,
         moves: team.craft?.moves,
         reviewedLog: logs.reviewed,

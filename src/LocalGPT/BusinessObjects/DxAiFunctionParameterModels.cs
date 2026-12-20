@@ -233,6 +233,25 @@ public sealed class ChatMemoryConversationListParameters
 /// </summary>
 public sealed class HumanCollaborationRequestParameters
 {
+    /// <summary>Optional typed answer for a checklist item. Empty retains the existing feedback editor.</summary>
+    public string? InputType { get; set; }
+
+    internal string EncodeLabel(IReadOnlyList<string> suggestions)
+    {
+        var type = InputType;
+        var caption = ResponsePrompt?.Trim() ?? "";
+        if (caption.StartsWith(HumanChecklistField.Prefix, StringComparison.Ordinal))
+            throw new System.Text.Json.JsonException("Use inputType for a structured response.");
+        if (string.IsNullOrWhiteSpace(type)) return caption;
+        var kind = type.Trim().ToLowerInvariant();
+        if (!new HumanChecklistField(kind, caption).IsSupported) throw new System.Text.Json.JsonException("Unsupported checklist input type.");
+        if (kind == "choice" && (suggestions.Count < 2 || suggestions.Any(s => s.Length > 200 || s.Any(char.IsControl))))
+            throw new System.Text.Json.JsonException("Choice needs at least two distinct single-line suggestions.");
+        var value = $"{HumanChecklistField.Prefix}{kind}] {caption}".TrimEnd();
+        if (value.Length > 500) throw new System.Text.Json.JsonException("Shorten the checklist response label.");
+        return value;
+    }
+
     /// <summary>
     /// Gets or sets the kind value that forms part of the human collaboration request parameters state consumed or produced by the surrounding workflow.
     /// </summary>

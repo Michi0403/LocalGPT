@@ -1,0 +1,74 @@
+@using LocalGPT.Services.Benchmarking
+@using LocalGPT.BusinessObjects
+@inject BenchmarkReviewService Reviews
+@inject IJSRuntime JavaScript
+@inject ILogger<BenchmarkContribution> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<details data-companion="chat-benchmark">
+    <summary>Contribute hardware and NUTS results by pull request</summary>
+    <p>Use a completed direct Ollama run of the public default team or stock exercises.
+        Enter only a public tag and generic hardware, without host names, accounts or serial numbers.
+        LocalGPT checks the saved receipts locally. No upload happens here.</p>
+    <div class="d-flex flex-wrap gap-2 align-items-end">
+        <label>Exact public model tag<DxTextBox @bind-Text="model" Enabled="@(!busy)" MaxLength="96" /></label>
+        <label>Device family<DxTextBox @bind-Text="device" Enabled="@(!busy)" MaxLength="64" /></label>
+        <label>Device or unified memory (GiB)<DxSpinEdit @bind-Value="memory" Enabled="@(!busy)" MinValue="1" MaxValue="65536" /></label>
+        <DxButton Click="PreviewAsync" Enabled="@(!busy)" Text="Check receipts and preview JSON" />
+        @if (busy)
+        {
+            <DxButton Click="@(() => operation?.Cancel())" Text="Stop check" />
+        }
+    </div>
+    <p role="status">@status</p>
+    @if (preview.Length > 0 && input == (model, device, memory))
+    {
+        <pre style="max-height:18rem;overflow:auto" tabindex="0">@preview</pre>
+        <DxButton Text="Download displayed JSON" Click="DownloadAsync" />
+        <a href="https://github.com/Michi0403/LocalGPT/tree/main/public-results" target="_blank" rel="noopener noreferrer">Pull request instructions ↗</a>
+        <p>Share only this file. Keep the full summary and audit archive private. Community reports require review before they can influence routing.</p>
+    }
+</details>
+@code {
+    [Parameter, EditorRequired] public ProviderModelBenchmarkReport Report { get; set; } = default!;
+    private string model = "", device = "", preview = "", status = "";
+    private int memory;
+    private (string, string, int) input;
+    private bool busy;
+    private CancellationTokenSource? operation;
+
+    private async Task PreviewAsync()
+    {
+        if (busy) return;
+        busy = true;
+        preview = "";
+        input = (model, device, memory);
+        using var source = operation = new();
+        status = "Checking the original public scenario and saved receipts…";
+        try
+        {
+            preview = await Reviews.ContributionAsync(Report, model.Trim(), device.Trim(), memory, source.Token);
+            status = "Review every field before sharing. The device is self-reported.";
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { status = "Review stopped."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Community projection unavailable ({Type}).", ex.GetType().Name);
+            status = "Check the tag and hardware fields. Only complete, matching public exercises with unambiguous receipts can be exported.";
+        }
+        finally { busy = false; operation = null; }
+    }
+
+    private async Task DownloadAsync()
+    {
+        if (preview.Length == 0 || input != (model, device, memory)) return;
+        var bytes = System.Text.Encoding.UTF8.GetBytes(preview);
+        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        using var reference = new DotNetStreamReference(new MemoryStream(bytes, false));
+        await JavaScript.InvokeVoidAsync("localGptChatUi.downloadBenchmarkEvidence", $"nuts-{digest}.json", reference);
+    }
+
+    public void Dispose() => operation?.Cancel();
+}

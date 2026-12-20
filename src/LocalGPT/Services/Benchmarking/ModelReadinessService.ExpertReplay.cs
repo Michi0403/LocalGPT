@@ -17,7 +17,7 @@ public sealed partial class ModelReadinessService
         ExpertBackup[] Backups);
 
     // Replay independent answers only. This code cannot submit a repair, grant approval or invoke a provider.
-    internal static ExpertComparison? CompareExperts(string[] tasks, Specialist[] selected)
+    internal ExpertComparison? CompareExperts(string[] tasks, Specialist[] selected)
     {
         if (selected.Length < 2 || selected.Select(m => m.Model).Distinct(StringComparer.Ordinal).Count() != selected.Length)
             return null;
@@ -38,7 +38,7 @@ public sealed partial class ModelReadinessService
             .Append(new ExpertScore(null, 0, 0, 0, 0, 0, 0)).ToArray();
         var routes = new List<ExpertRoute>();
         var choices = new Dictionary<string, ExpertBackup>(StringComparer.Ordinal);
-        static bool Mismatch(char mark) => mark is '2' or '3';
+        bool Mismatch(char mark) => mark is '2' or '3';
         foreach (bool reverse in new[] { false, true })
         {
             // Fit only on the opposite numbered examples. The five settings of a task stay together.

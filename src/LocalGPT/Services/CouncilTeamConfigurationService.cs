@@ -84,6 +84,7 @@ public sealed partial class CouncilTeamConfigurationService : ICouncilTeamConfig
         "AllMembersParallel",
         "AllMembersSequentialOnEachAIHostParallel",
         "AllMembersSequential",
+        "SharedContextCouncil",
         "LeaderSingle",
         "RoundRobinSingle",
         "AssignedModelSingle",

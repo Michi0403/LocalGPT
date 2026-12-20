@@ -84,6 +84,7 @@ namespace LocalGPT.Components.Pages
         [new(string.Empty, Localization.GetText("Automatic")),
          .. CouncilTeams.Select(team => new LocalGptSelectionOption<string>(team.Key, team.DisplayName))];
 
+    private int teamPreviewRequest;
     private string CouncilTeamSelection => CouncilTeamExplicitlySelected ? SelectedCouncilTeamKey : string.Empty;
 
     /// <summary>
@@ -1710,6 +1711,7 @@ namespace LocalGPT.Components.Pages
         try
         {
         SelectCouncilTeam(Convert.ToString(args.Value)?.Trim(), explicitlySelected: true);
+        teamPreviewRequest++;
         RefreshPromptSuggestions();
         SavePreparationConfiguration();
         return Task.CompletedTask;

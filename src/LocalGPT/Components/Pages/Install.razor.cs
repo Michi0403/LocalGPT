@@ -82,13 +82,7 @@ namespace LocalGPT.Components.Pages
     }
 
     private string ActiveInstallSection { get; set; } = "providers";
-    private int councilRequest;
-
-    private Task OpenTinyCouncil()
-    {
-        councilRequest++;
-        return OnInstallSectionChanged("training");
-    }
+    private Task OpenTinyCouncil() => OnInstallSectionChanged("tiny-council");
     /// <summary>Keeps the last opt-in CanIRun.ai score results available when the setup-guide tab is unmounted and reopened.</summary>
     /// <value>The last successfully fetched, attributed recommendation rows for this Install page instance.</value>
     private IReadOnlyList<CanIRunModelRecommendation> CanIRunRecommendationCache { get; set; } = [];
@@ -112,6 +106,7 @@ namespace LocalGPT.Components.Pages
         new("tls", T("Install.Workbench.Nav.Certificate", "TLS certificate"), T("Install.Workbench.Nav.CertificateHelp", "Create and select the HTTPS certificate")),
         new("guide", T("Install.Workbench.Nav.Guide", "Setup guide"), T("Install.Workbench.Nav.GuideHelp", "First-run status and quick starts")),
         new("toolchains", T("Install.Workbench.Nav.Toolchains", "Toolchains"), T("Install.Workbench.Nav.ToolchainsHelp", "Compilers and runtime discovery")),
+        new("tiny-council", T("Install.Fusion.Nav", "Council fusion"), T("Install.Fusion.Help", "Combine browser models, design a creature and test your team")),
         new("training", T("Install.Training.Nav", "Training studio"), T("Install.Training.Help", "Benchmark, verify and train language and media models")),
         new("model-catalog", T("Install.Models.Nav", "Model catalogs"), T("Install.Models.NavHelp", "Browser, mobile and desktop models and provider catalogs")),
         new("local-ai", T("Install.Workbench.Nav.LocalAi", "Local AI runtimes"), T("Install.Workbench.Nav.LocalAiHelp", "Direct model sources, Python capabilities, optional hubs"), LocalAiInstalledModels.Count.ToString(CultureInfo.InvariantCulture)),
@@ -509,7 +504,6 @@ namespace LocalGPT.Components.Pages
         try
         {
             var fragment = requestedFragment ?? new Uri(Nav.Uri).Fragment.TrimStart('#');
-            if (fragment == "tiny-council") councilRequest++;
             ActiveInstallSection = fragment switch
             {
                 "provider-studio" or "providers" => "providers",
@@ -519,7 +513,8 @@ namespace LocalGPT.Components.Pages
                 "tls-certificate" or "tls" => "tls",
                 "setup-guide" or "guide" => "guide",
                 "toolchains" or "runtime-plugins" => "toolchains",
-                "training" or "tiny-council" => "training",
+                "training" => "training",
+                "tiny-council" => "tiny-council",
                 "model-catalog" => "model-catalog",
                 "local-ai" or "local-ai-runtime" => "local-ai",
                 "localization" or "languages" => "languages",

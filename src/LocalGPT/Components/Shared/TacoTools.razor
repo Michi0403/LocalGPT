@@ -15,6 +15,7 @@
                 <DxFormLayout CssClass="razor-component-layout-owner TacoTools">
                     <DxFormLayoutItem ColSpanMd="12">
                         <Template Context="toolForm">
+                            <ChatProgressChecklist />
                             <p>Use a local tool or a server allowed by the single-model settings for this chat. Taco sees your note and the selected input schema only.</p>
                             <DxComboBox Data="@choices" TextFieldName="Label" Value="@selected"
                                 Enabled="@(!busy)" ValueChanged="@((TacoToolService.Choice? choice) => Select(choice))" NullText="Choose an allowed tool" />

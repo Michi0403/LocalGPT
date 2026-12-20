@@ -7,7 +7,7 @@ using LocalGPT.Services.OneWire;
 namespace LocalGPT.Services.Benchmarking;
 
 /// <summary>Reads local plan and receipt files. A review has no dispatch, reservation or training authority.</summary>
-internal sealed class BenchmarkReviewService(
+internal sealed partial class BenchmarkReviewService(
     NutsBenchmarkAssessment assessment, AcornWorkbookPolicy policy, ILocalGptApplicationPathService paths)
 {
     internal sealed record ReviewResult(CalibrationReview Summary, string Details, bool KnownWorkbook, bool IndependentlyPinned);
@@ -81,7 +81,7 @@ internal sealed class BenchmarkReviewService(
         }));
 
     internal Task<ReviewResult> ReviewAsync(Guid runId, NutsBenchmarkScenario scenario, string? expectedPlan,
-        CancellationToken token)
+        CancellationToken token, Action<ProviderBenchmarkPlannedProfile, NutsBenchmarkCase, int, ProviderModelBenchmarkTaskEvidenceArchive>? publication = null)
     {
         if (runId == Guid.Empty) throw new ArgumentException("Choose a saved run.");
         var pin = expectedPlan?.Trim();
@@ -113,7 +113,7 @@ internal sealed class BenchmarkReviewService(
             }
             using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
             var review = new DirectCalibrationReview(assessment, policy).Review(folder.FullName, copy, digest,
-                output, token, ledger, reviewBalances: ledger != null && File.Exists(Path.Combine(folder.FullName, "report.json")));
+                output, token, ledger, reviewBalances: ledger != null && File.Exists(Path.Combine(folder.FullName, "report.json")), publication: publication);
             return new ReviewResult(review, output.ToString(), ledger != null, !string.IsNullOrEmpty(pin));
         }, token);
     }

@@ -43,9 +43,11 @@ namespace LocalGPT.Components.Pages
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task SaveAsync()
     {
-        if (!_confirmed)
+        if (_busy) return;
+        if (!_confirmed || _reviewedDefinition != ReviewSnapshot())
         {
-            _status = "Review the team and check the confirmation box before saving.";
+            _confirmed = false;
+            _status = "Review the current team and check the confirmation box before saving.";
             _hasError = true;
             Notifier.ShowWarning(nameof(CouncilTeams), _status, "Review required");
             return;
@@ -61,7 +63,7 @@ namespace LocalGPT.Components.Pages
             RefreshAdvancedJson();
             var saved = await TeamConfigurations.SaveAsync(new SaveCouncilTeamConfigurationRequest
             {
-                Team = _editor,
+                Team = Clone(_editor),
                 IsEnabled = _editor.IsEnabled,
                 UserConfirmed = _confirmed
             }).ConfigureAwait(false);
@@ -262,8 +264,9 @@ namespace LocalGPT.Components.Pages
     {
         try
         {
+        _reviewedDefinition = _confirmed ? ReviewSnapshot() : null;
         _status = _confirmed
-            ? "Review confirmed. The Save reviewed team button is ready."
+            ? $"Review confirmed for {_editor.DisplayName} ({_editor.Key})."
             : "Review confirmation cleared.";
         _hasError = false;
     

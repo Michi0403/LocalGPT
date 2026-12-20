@@ -18,17 +18,16 @@
             <p role="status">@gridStatus</p>
             <p>✓ All first attempts passed · ↻ passed after retries · fractions show first passes out of graded answers · — unavailable.
                 Use Compare on rows with complete task records. Browser files can differ from these native builds.</p>
-            <label>Filter by model or hardware <input type="search" @bind="filter" @bind:event="oninput" @bind:after="ResetPage" /></label>
+            <label>Filter by model or hardware <DxTextBox @bind-Text="filter" @bind-Text:after="ResetPage" BindValueMode="BindValueMode.OnInput" /></label>
             @{
-                var matching = results.Models.Where(r => r.Model.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                    r.Platform.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+                var matching = Readiness.MatchingRows(results, filter);
             }
             <div class="replay-scroll" tabindex="0" role="region" aria-label="Model results by Council role">
                 <table>
                     <thead><tr><th scope="col">Model</th>
                         @foreach (var role in results.Roles)
                         {
-                            <th scope="col" title="@role.Key">@role.Key.Split('/').Last()</th>
+                            <th scope="col" title="@role.Key">@Readiness.RoleTitle(role.Key)</th>
                         }
                     </tr></thead>
                     <tbody>
@@ -60,7 +59,7 @@
         </details>
     }
     <DxFormLayout CssClass="razor-component-layout-owner SmallCouncilWorkbench">
-    <DxFormLayoutItem ColSpanMd="12" ColSpanXl="6">
+    <DxFormLayoutItem ColSpanMd="12" ColSpanXl="12">
         <Template Context="browser">
         <div role="region" aria-label="Browser specialists">
         <h3>Build a browser Council</h3>
@@ -71,7 +70,7 @@
         </div>
         </Template>
     </DxFormLayoutItem>
-    <DxFormLayoutItem ColSpanMd="12" ColSpanXl="6">
+    <DxFormLayoutItem ColSpanMd="12" ColSpanXl="12">
         <Template Context="native">
         <div role="region" aria-label="Native comparison">
         <h3>Compare native specialists</h3>
@@ -104,7 +103,7 @@
                 · @chosen.Count selected · @platform</p>
             <p>Each covered task has at least one selected model that passed on its first try at all @candidates[0].Settings requested settings.
                 This is a potential assignment, not a live Council result. Missing or ungraded results give no credit.</p>
-            <section class="expert-replay" data-expert-replay>
+            <div role="region" aria-label="Expert comparison results" class="expert-replay" data-expert-replay>
                 <h4>Try a ZERG handoff</h4>
                 @if (chosen.Count < 2)
                 {
@@ -163,7 +162,7 @@
                 {
                     <p>No matching pairs are available for this selection.</p>
                 }
-            </section>
+            </div>
             <details>
                 <summary>Tasks to split or train · @missing.Length</summary>
                 <ul>
@@ -208,9 +207,9 @@
     private bool refreshing;
     private string gridStatus = "Offline snapshot. Checking sends no team, model list or chat content.";
     private void ResetPage() => offset = 0;
-    private static string Mark(int[]? s) => s is null || s[0] == s[3] ? "—"
+    private string Mark(int[]? s) => s is null || s[0] == s[3] ? "—"
         : s[2] == s[0] ? "✓" : s[1] == s[0] ? "↻" : $"{s[2]}/{s[0]-s[3]}";
-    private static string ScoreDetail(int[]? s) => s is null ? "No result"
+    private string ScoreDetail(int[]? s) => s is null ? "No result"
         : $"{s[2]} first passes, {s[1]-s[2]} retry passes, {s[3]} ungraded, {s[0]} total";
 
     private async Task RefreshAsync()
@@ -261,6 +260,6 @@
         else chosen.Remove(model);
         var selected = candidates.Where(x => chosen.Contains(x.Model)).ToArray();
         missing = Readiness.CalibrationTasks.Except(selected.SelectMany(x => x.Passed), StringComparer.Ordinal).ToArray();
-        comparison = ModelReadinessService.CompareExperts(Readiness.CalibrationTasks, selected);
+        comparison = Readiness.CompareExperts(Readiness.CalibrationTasks, selected);
     }
 }

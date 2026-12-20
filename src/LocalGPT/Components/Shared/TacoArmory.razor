@@ -23,8 +23,8 @@
         <div class="taco-props">
             @foreach (var prop in Props)
             {
-                <label><input type="checkbox" checked data-wheel-prop="@prop.Kind" />
-                    @Label(prop.Kind.ToString(), prop.Name)</label>
+                <DxButton data-wheel-prop="@prop.Kind" aria-pressed="true" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                          Text="@Label(prop.Kind.ToString(), prop.Name)" />
             }
         </div>
     </details>

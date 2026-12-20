@@ -1,0 +1,108 @@
+@namespace LocalGPT.Components.Shared
+@inject ILogger<TinyCouncilDesigner> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+@if (draft is { } editor)
+{
+    <div data-designer role="group" aria-label="Design a fusion creature">
+        <strong>@editor.Title · team avatar</strong>
+        <p>Design by hand or ask a local adviser. Only the role, prop choices and brief go to the model.</p>
+        <DxFormLayout>
+            <DxFormLayoutItem Caption="Local designer" ColSpanMd="6">
+                <DxComboBox Data="@editor.Artists" @bind-Value="artist" Enabled="@(!busy)" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Design brief" ColSpanMd="6">
+                <DxTextBox @bind-Text="brief" MaxLength="240" NullText="A sleepy stargazer with a playful hat" Enabled="@(!busy)" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem ColSpanMd="12">
+                <DxButton Text="@(busy ? "Designing…" : "Design locally")" Click="GenerateAsync" Enabled="@(!busy && artist is not null)" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Name" ColSpanMd="5">
+                <div data-nickname><DxTextBox @bind-Text="avatar.Name" MaxLength="32" BindValueMode="BindValueMode.OnInput" /></div>
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Crest" ColSpanMd="3">
+                <DxTextBox @bind-Text="avatar.Crest" MaxLength="8" BindValueMode="BindValueMode.OnInput" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Glow" ColSpanMd="4">
+                <DxTextBox @bind-Text="avatar.Color" MaxLength="7" NullText="#8564ff" BindValueMode="BindValueMode.OnInput" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Default prop" ColSpanMd="12">
+                <div data-prop-picker>
+                    @foreach (var prop in editor.Tools)
+                    {
+                        <DxButton Text="@prop" Click="@(() => avatar.Prop = prop)" aria-pressed="@(avatar.Prop == prop ? "true" : "false")"
+                                  RenderStyleMode="@(avatar.Prop == prop ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline)" />
+                    }
+                </div>
+            </DxFormLayoutItem>
+        </DxFormLayout>
+        <div class="craft-preview">
+            <span class="tiny-avatar evolving" style="@($"--aura:{Glow}")"><img src="images/taco-noodle.webp" alt="" /><b>@avatar.Crest</b></span>
+            @avatar.Name · @avatar.Prop
+        </div>
+        <small>Use team equips this cosmetic prop. Tool permissions stay the same.</small>
+        <p role="status">@status</p>
+        <DxButton Text="Save avatar" data-save-avatar="" Click="SaveAsync" Enabled="@(!busy)" />
+        <DxButton Text="Close" Click="@(() => draft = null)" RenderStyleMode="ButtonRenderStyleMode.Text" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Func<IJSObjectReference?> Controls { get; set; } = default!;
+    private sealed record Draft(string Revision, string Title, string[] Artists, string[] Tools, Avatar Avatar);
+    private sealed class Avatar
+    {
+        public string Name { get; set; } = "";
+        public string Color { get; set; } = "";
+        public string Crest { get; set; } = "";
+        public string Prop { get; set; } = "";
+    }
+    private Draft? draft;
+    private Avatar avatar = new();
+    private string? artist;
+    private bool busy;
+    private string brief = "", status = "";
+    private string Glow => avatar.Color is { Length: 7 } c && c[0] == '#' && c.Skip(1).All(Uri.IsHexDigit) ? c : "#8564ff";
+
+    public async Task OpenAsync(string role)
+    {
+        if (busy || Controls() is not { } controls) return;
+        try
+        {
+            draft = await controls.InvokeAsync<Draft?>("openDesign", role);
+            if (draft is null) return;
+            avatar = draft.Avatar;
+            artist = draft.Artists.FirstOrDefault();
+            status = brief = "";
+        }
+        catch (JSException) { Notifier.ShowWarning("ComponentSafetyToasts", "Check the saved models and browser storage.", "Avatar"); }
+        finally { StateHasChanged(); }
+    }
+
+    private async Task GenerateAsync()
+    {
+        if (busy || draft is not { } editor || Controls() is not { } controls) return;
+        busy = true;
+        try
+        {
+            var proposal = await controls.InvokeAsync<Avatar?>("proposeDesign", editor.Revision, editor.Artists.ToList().FindIndex(item => item == artist), brief ?? "");
+            if (draft != editor) return;
+            if (proposal is not null) avatar = proposal;
+            status = proposal is null ? "No usable design. Try a simpler brief or fill in the fields." : "Review the proposal before saving.";
+        }
+        catch (JSException) { status = "Designer unavailable. Check your team and reopen Avatar."; }
+        finally { busy = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy || draft is not { } editor || Controls() is not { } controls) return;
+        try
+        {
+            if (await controls.InvokeAsync<bool>("saveDesign", editor.Revision, avatar)) draft = null;
+            else status = "Choose a short name, crest, six-digit hex color and prop. Avoid angle brackets and pipes.";
+        }
+        catch (JSException) { status = "Check your team and browser storage, then reopen Avatar."; }
+    }
+}

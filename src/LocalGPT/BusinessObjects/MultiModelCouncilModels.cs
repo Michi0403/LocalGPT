@@ -156,6 +156,8 @@ namespace LocalGPT.BusinessObjects
         /// </summary>
         public bool GoalRecoveryCompactContext { get; set; }
 
+        internal int GoalZergWave { get; set; }
+
         /// <summary>
         /// Gets or sets a value indicating whether save to memory applies to the multi model council state.
         /// </summary>

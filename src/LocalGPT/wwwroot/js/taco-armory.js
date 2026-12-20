@@ -72,15 +72,16 @@ export function installArmory(panel, drawResting, explain) {
     try {
         const hidden = JSON.parse(localStorage.getItem(storageKey) || '[]');
         if (Array.isArray(hidden))
-            for (const option of options) option.checked = !hidden.includes(option.dataset.wheelProp);
+            for (const option of options) option.setAttribute('aria-pressed',String(!hidden.includes(option.dataset.wheelProp)));
     } catch { /* The full wheel also works without storage. */ }
-    for (const option of options) option.addEventListener('change', () => {
-        const hidden = options.filter(o => !o.checked).map(o => o.dataset.wheelProp);
+    for (const option of options) option.addEventListener('click', () => {
+        option.setAttribute('aria-pressed',String(option.getAttribute('aria-pressed') !== 'true'));
+        const hidden = options.filter(o => o.getAttribute('aria-pressed') === 'false').map(o => o.dataset.wheelProp);
         try { localStorage.setItem(storageKey, JSON.stringify(hidden)); }
         catch { /* Keep this tab's choices in restricted browsers. */ }
     });
     function wheel(x,y,size) {
-        const visible = choices.filter(c => !options.some(o => o.dataset.wheelProp === c.dataset.prop && !o.checked));
+        const visible = choices.filter(c => !options.some(o => o.dataset.wheelProp === c.dataset.prop && o.getAttribute('aria-pressed') === 'false'));
         const layout = wheelLayout(x,y,innerWidth,innerHeight,visible.length,size);
         return layout && showWheel(layout, visible, selected);
     }

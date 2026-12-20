@@ -2167,6 +2167,7 @@ public sealed class RequestHumanCollaborationFunction(ILocalGptVocabularyService
             "description": { "type": "string", "maxLength": 2000 },
             "requestedRole": { "type": "string", "maxLength": 160 },
             "responsePrompt": { "type": "string", "maxLength": 500 },
+            "inputType": { "type": "string", "enum": ["text", "memo", "number", "date", "yesno", "choice"], "description": "Optional Chat checklist item. One question at a time. Use 2-8 suggestedResponses for choice. Answers never authorize execution." },
             "suggestedResponses": {
               "type": "array",
               "items": { "type": "string", "maxLength": 200 },
@@ -2229,6 +2230,13 @@ public sealed class RequestHumanCollaborationFunction(ILocalGptVocabularyService
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Take(8)
                 .ToArray();
+            var label = parameters.EncodeLabel(suggestions);
+            if (!string.IsNullOrWhiteSpace(parameters.InputType))
+            {
+                parameters.ResponsePrompt = label;
+                parameters.PrefillText = string.Empty;
+                parameters.AllowFreeText = parameters.InputType.Trim().ToLowerInvariant() is "text" or "memo" or "number" or "date";
+            }
             var earliestCouncilRound = gateMode == "NextRound"
                 ? Math.Max(0, ambient.CouncilRound + 1)
                 : Math.Max(0, ambient.CouncilRound);
@@ -2371,4 +2379,32 @@ public sealed class RequestHumanCollaborationFunction(ILocalGptVocabularyService
         throw;
     }
 }
+}
+
+/// <summary>Expose only question states for the ambient Council. Neither model input nor a conversation id selects a run.</summary>
+public sealed class CouncilChecklistStatusFunction(
+    IAmbientLocalGptContext context, IDbContextFactory<LocalGptMemoryDbContext> factory) : IDxAiFunctionHandler
+{
+    public DxaichatFunctionInfo Descriptor { get; } = new(
+        "human.collaboration.progress", "POST", "/api/dxai/functions/human.collaboration.progress/invoke",
+        "Inspect guidance and feedback progress for the active Council before asking again.",
+        "No parameters. Shows the last 100 questions in this run with round, decision status and gate.",
+        "Read-only. No answers, approval data or other sessions.",
+        IsReadOnly: true, AvailableToAi: true, RequiresHumanConfirmation: false, SupportsDirectInvocation: true,
+        SupportsAutomaticInvocation: true, Source: "DIHandler",
+        ParameterSchemaJson: """{"type":"object","properties":{},"additionalProperties":false}""");
+
+    public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (context.Current.CouncilRunId is not Guid run || run == Guid.Empty)
+            return new() { Succeeded = false, Status = "NoCouncil", Error = "Join a Council to inspect its checklist." };
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var questions = await db.HumanCollaborationRequests.AsNoTracking()
+            .Where(item => item.CouncilRunId == run && item.OperationKey == "human.collaboration.request")
+            .OrderByDescending(item => item.RequestedAtUtc).ThenBy(item => item.Id).Take(100)
+            .Select(item => new { item.Id, item.RequestedCouncilRound, item.GateMode, item.Status, Answered = item.DecidedAtUtc != null })
+            .ToArrayAsync(cancellationToken);
+        return new() { Succeeded = true, Status = "Read", Value = questions };
+    }
 }

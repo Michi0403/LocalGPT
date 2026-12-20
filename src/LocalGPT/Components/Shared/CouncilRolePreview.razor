@@ -1,0 +1,160 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Services.Benchmarking
+@inject ModelReadinessService Evidence
+@inject ILogger<CouncilRolePreview> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<DxButton Text="Preview rounds and model evidence" Click="Show" Enabled="@(Team != null)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+<DxPopup @bind-Visible="visible" HeaderText="@($"Council preview · {Team?.DisplayName}")" Width="min(94vw, 70rem)" MaxHeight="90vh" ShowCloseButton="true">
+    <BodyContentTemplate Context="preview">
+        @if (Team is { } team)
+        {
+            <div class="role-preview" data-companion="council-team-binding-model">
+                <p>These are eligible routes. Random selection, host readiness and human participation can change the lineup.
+                    Individual role scores cannot establish whether a combination delivers together.</p>
+                <div class="platform">
+                    <label>Compare with <DxComboBox Data="@platforms" @bind-Value="platform" /></label>
+                    <span>Results through @Evidence.Results?.Through.ToString("yyyy-MM-dd")</span>
+                    <label><DxCheckBox @bind-Checked="consent" /> Allow a public results download from the LocalGPT website</label>
+                    <DxButton Text="Refresh evidence" Enabled="@(consent && !busy)" Click="RefreshAsync" />
+                </div>
+                <p role="status">@status</p>
+                @if (Routes.Count == 0)
+                {
+                    <p class="alert alert-warning">No resolved model routes. Select installed models or check the provider connection.</p>
+                }
+                @if (!team.WorkflowSteps.Any(s => s.IsEnabled))
+                {
+                    <p>The team uses its built-in workflow. The runtime determines the exact rounds.</p>
+                }
+                @foreach (var entry in team.WorkflowSteps.Where(s => s.IsEnabled).Index())
+                {
+                    var step = entry.Item;
+                    <div class="round"><strong>@(entry.Index + 1) · @step.DisplayName</strong>
+                        @step.Role · @step.ExecutionMode
+                        @if (step.ExecutionMode == "SharedContextCouncil")
+                        {
+                            <span>Curator · @step.RoleResultSynthesisModelName</span>
+                        }
+                    </div>
+                }
+                @foreach (var role in team.Roles)
+                {
+                    var rows = Evidence.RoleEvidence(team.Key, role, platform, Routes);
+                    var bound = role.AiSelectionMode is CouncilRoleAiSelectionMode.AssignedModels or CouncilRoleAiSelectionMode.AssignedModelsRandomRange;
+                    var pool = rows.Where(r => !bound || r.Assigned).ToArray();
+                    var missing = bound && pool.Length < role.AssignedModelKeys.Count;
+                    var ungraded = !pool.Any(r => r.Graded > 0);
+                    <details open="@(missing || ungraded)">
+                        <summary>@role.Role · @role.AiSelectionMode · @pool.Length routes @(ungraded ? "· No role evidence" : "")</summary>
+                        @if (Editable)
+                        {
+                            <label>Compare with a public role
+                                <DxComboBox Data="@Evidence.EvidenceRoles()" @bind-Value="role.BenchmarkRoleKey" @bind-Value:after="ReferenceChanged"
+                                    NullText="Match this team and role" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                            </label>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(role.BenchmarkRoleKey))
+                        {
+                            <p>Reference role · @role.BenchmarkRoleKey. These scores describe the reference task.</p>
+                        }
+                        @if (missing || bound && pool.Length == 0)
+                        {
+                            <p class="alert alert-warning">A bound model is missing from this selection. Check the original host and model before running.</p>
+                        }
+                        @if (role.HumanParticipationMode == HumanParticipationMode.HumanOnly)
+                        {
+                            <p>This role waits for a human.</p>
+                        }
+                        else
+                        {
+                            var shown = rows.Where(row => Editable || !bound || row.Assigned).OrderByDescending(row => row.Assigned).ToArray();
+                            @if (shown.Length > 6)
+                            {
+                                <label><DxCheckBox @bind-Checked="showAll" /> Show all @shown.Length candidates per role</label>
+                            }
+                            @foreach (var row in shown.Take(showAll ? shown.Length : 6))
+                            {
+                                <div class="route">
+                                    <div><strong>@row.Model.ModelName</strong> · @row.Model.ProviderName
+                                        <small>@row.Model.Endpoint</small></div>
+                                    <span>@row.Summary</span>
+                                    @if (Editable && row.Eligible && !row.Assigned && row.Graded > 0)
+                                    {
+                                        <DxButton Text="Add to draft pool" Click="@(() => AddAsync(role, row.Model))" />
+                                    }
+                                    else if (row.Assigned)
+                                    {
+                                        <strong>Bound</strong>
+                                    }
+                                </div>
+                            }
+                        }
+                    </details>
+                }
+                @if (!Editable)
+                {
+                    <a href="/council-teams">Edit roles and execution order in Council Teams</a>
+                }
+            </div>
+        }
+    </BodyContentTemplate>
+</DxPopup>
+@code {
+    [Parameter] public OrganicCouncilTeamDefinition? Team { get; set; }
+    [Parameter] public IReadOnlyList<ProviderModelReference> Routes { get; set; } = [];
+    [Parameter] public bool Editable { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public int Request { get; set; }
+    private int previous;
+    private readonly CancellationTokenSource lifetime = new();
+    private bool visible, consent, busy, showAll;
+    private Task ReferenceChanged() => Changed.InvokeAsync();
+    private string status = "", platform = "";
+    private string[] platforms = [];
+
+    protected override void OnParametersSet()
+    {
+        if (previous == Request) return;
+        previous = Request;
+        if (Team is not null) Show();
+    }
+
+    private void Show()
+    {
+        platforms = Evidence.EvidencePlatforms();
+        platform = platforms.FirstOrDefault(x => x == platform) ?? platforms.FirstOrDefault() ?? "";
+        status = "Only exact model tags and matching role names are compared. Review the checkpoint, tools and available memory separately.";
+        visible = true;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (!consent || busy) return;
+        busy = true;
+        try
+        {
+            status = await Evidence.RefreshGridAsync(lifetime.Token);
+            platforms = Evidence.EvidencePlatforms();
+            if (!platforms.Any(x => x == platform)) platform = platforms.FirstOrDefault() ?? "";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = consent = false; }
+    }
+
+    private async Task AddAsync(OrganicCouncilRoleDefinition role, ProviderModelReference model)
+    {
+        if (!Editable || Team is null || !Team.Roles.Any(r => r == role) ||
+            !Evidence.RoleEvidence(Team.Key, role, platform, Routes).Any(row => row.Model.SelectionKey == model.SelectionKey &&
+              row.Eligible && !row.Assigned && row.Graded > 0)) return;
+        role.AssignedModelKeys.Add(model.SelectionKey);
+        if (role.AiSelectionMode != CouncilRoleAiSelectionMode.AssignedModelsRandomRange)
+            role.AiSelectionMode = CouncilRoleAiSelectionMode.AssignedModels;
+        status = $"Added {model.ModelName} to the exact pool for {role.Role}. Review selection limits and save the team to persist.";
+        await Changed.InvokeAsync();
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

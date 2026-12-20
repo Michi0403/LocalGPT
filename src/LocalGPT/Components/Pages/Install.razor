@@ -1566,9 +1566,18 @@
         </LocalGptFormLayoutSurface>
         </ConfigurationWorkbenchPanel>
 
+        <ConfigurationWorkbenchPanel SectionKey="tiny-council" ActiveKey="@ActiveInstallSection" AriaLabel="Council fusion">
+            <div id="tiny-council" class="installer-workbench-card install-workbench-region" data-companion="council-team-binding-model">
+                <span class="install-region-kicker">LLAMA.CPP · BROWSER WORKBENCH</span>
+                <h2>Council fusion</h2>
+                <p>Start with one saved model. Drop it on a job, give your team a face, then try a second lineup in the arena.
+                    The match checks whether your models can load and choose moves. Use a real task to test their skills.</p>
+                <SmallCouncilWorkbench />
+            </div>
+        </ConfigurationWorkbenchPanel>
         <ConfigurationWorkbenchPanel SectionKey="training" ActiveKey="@ActiveInstallSection" AriaLabel="Training studio">
             <div id="training" class="installer-workbench-card install-workbench-region">
-                <TrainingWorkspace Recommendations="@CanIRunRecommendationCache" OpenSection="OnInstallSectionChanged" CouncilRequest="@councilRequest" />
+                <TrainingWorkspace Recommendations="@CanIRunRecommendationCache" OpenSection="OnInstallSectionChanged" />
             </div>
         </ConfigurationWorkbenchPanel>
         <ConfigurationWorkbenchPanel SectionKey="model-catalog" ActiveKey="@ActiveInstallSection" AriaLabel="Model catalogs">
@@ -1897,7 +1906,14 @@
                                 <ModelHardwareEvidence @key="(model.InstallationId, model.InstalledAtUtc)" Model="@model" Recommendations="@CanIRunRecommendationCache" />
                                 <small>Custom code: @(model.TrustRemoteCode ? "explicitly enabled" : "disabled")</small>
                                 <small>Installed @(model.InstalledAtUtc.ToLocalTime().ToString("g"))</small>
-                                <DxButton data-companion="setup-delete" Text="Remove model" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!LocalAiBusy)" Click="@(() => RemoveLocalAiModelAsync(model.InstallationId))" />
+                                @if (model.IsExternal)
+                                {
+                                    <small>Linked storage · read-only. Keep the drive connected during inference. LocalGPT will never delete these files.</small>
+                                }
+                                else
+                                {
+                                    <DxButton data-companion="setup-delete" Text="Remove model" RenderStyle="ButtonRenderStyle.Danger" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!LocalAiBusy)" Click="@(() => RemoveLocalAiModelAsync(model.InstallationId))" />
+                                }
                             </article>
                         }
                     </div>

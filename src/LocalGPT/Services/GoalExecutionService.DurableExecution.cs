@@ -205,6 +205,7 @@ public sealed partial class GoalExecutionService
         var originalOutputBudget = request.CouncilRequest.MaxOutputTokens;
         var originalIncludeMemory = request.CouncilRequest.IncludeMemory;
         var originalCompactFlag = request.CouncilRequest.GoalRecoveryCompactContext;
+        var originalWave = request.CouncilRequest.GoalZergWave;
         var originalContextBudget = request.CouncilRequest.MaxContextTokens;
         var originalLoad = request.CouncilRequest.ResourceLoadPercent;
         var originalWorkbookFlag = request.CouncilRequest.PrepareVerifiedWorkbook;
@@ -275,6 +276,7 @@ public sealed partial class GoalExecutionService
                     ? (step.Key.StartsWith(ContextFitStepPrefix, StringComparison.OrdinalIgnoreCase) ? originalOutputBudget : FitGoalRecoveryOutputBudget(checkpoint))
                     : originalOutputBudget;
                 request.CouncilRequest.GoalRecoveryCompactContext = recoveryStep;
+                request.CouncilRequest.GoalZergWave = Math.Clamp(step.ZergWave, 0, Math.Max(0, checkpoint.KeyaccountContinuationLimit));
                 if (recoveryStep &&
                     !string.Equals(runtimePolicy.GetString("GoalExecutionResourceMode"), "Manual", StringComparison.OrdinalIgnoreCase))
                 {
@@ -407,6 +409,7 @@ public sealed partial class GoalExecutionService
                             checkpoint.Steps[stepIndex] = new GoalExecutionPlanStep
                             {
                                 Key = $"source-manifest-{checkpoint.KeyaccountContinuationsScheduled}", TeamKey = step.TeamKey,
+                                ZergWave = checkpoint.KeyaccountContinuationsScheduled,
                                 Objective = runtimePolicy.GetString("GoalDevelopmentManifestRetryObjective") + "\n" + recovery.Instruction
                             };
                             outcome.PlanSteps = checkpoint.Steps.ToList();
@@ -504,6 +507,7 @@ public sealed partial class GoalExecutionService
                             Key = (deliveryContinuation ? DeliveryStepKeyPrefix : "keyaccount-") +
                                 (checkpoint.KeyaccountContinuationsScheduled + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                             TeamKey = step.TeamKey,
+                            ZergWave = deliveryContinuation ? 0 : checkpoint.KeyaccountContinuationsScheduled + 1,
                             Objective = keyaccountReview.NextObjective.Trim()
                         });
                         logger.LogInformation("Goal {GoalId} Keyaccount Manager scheduled {Kind} continuation {Number} of {Limit}.",
@@ -589,6 +593,7 @@ public sealed partial class GoalExecutionService
             request.CouncilRequest.MaxOutputTokens = originalOutputBudget;
             request.CouncilRequest.IncludeMemory = originalIncludeMemory;
             request.CouncilRequest.GoalRecoveryCompactContext = originalCompactFlag;
+            request.CouncilRequest.GoalZergWave = originalWave;
             request.CouncilRequest.MaxContextTokens = originalContextBudget;
             request.CouncilRequest.ResourceLoadPercent = originalLoad;
             request.CouncilRequest.PrepareVerifiedWorkbook = originalWorkbookFlag;

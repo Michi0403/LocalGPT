@@ -69,7 +69,7 @@
                             <div><dt>Members</dt><dd>@Request.TargetMembersDisplay</dd></div>
                         }
                     </dl>
-                    @if (!IsOneRunModelHealthApproval && Request.SuggestedResponses.Count > 0)
+                    @if (Checklist is null && !IsOneRunModelHealthApproval && Request.SuggestedResponses.Count > 0)
                     {
                         <div data-companion="chat-respond" class="human-unified-suggestions" aria-label="Suggested responses">
                             @foreach (var suggestion in Request.SuggestedResponses)
@@ -78,7 +78,7 @@
                             }
                         </div>
                     }
-                    @if (!IsOneRunModelHealthApproval && !Request.AllowFreeText && !string.IsNullOrWhiteSpace(response))
+                    @if (Checklist is null && !IsOneRunModelHealthApproval && !Request.AllowFreeText && !string.IsNullOrWhiteSpace(response))
                     {
                         <p><strong>Selected answer:</strong> @response</p>
                     }
@@ -86,7 +86,18 @@
                         @if (!IsOneRunModelHealthApproval && (Request.AllowFreeText || !IsApproval))
                         {
                             <DxFormLayoutItem Caption="@ResponseCaption" ColSpanXs="12">
-                                <DxMemo @bind-Text="response" BindValueMode="BindValueMode.OnInput" MaxLength="1000000" Rows="3" CssClass="w-100" />
+                                @if (Checklist is { } field)
+                                {
+                                    <HumanChecklistEditor @key="Request.Id" Field="@field" Choices="@Request.SuggestedResponses" @bind-Value="response" />
+                                    @if (ChecklistError is { } error)
+                                    {
+                                        <small role="status">@error</small>
+                                    }
+                                }
+                                else
+                                {
+                                    <DxMemo @bind-Text="response" BindValueMode="BindValueMode.OnInput" MaxLength="1000000" Rows="3" CssClass="w-100" />
+                                }
                             </DxFormLayoutItem>
                         }
                         <DxFormLayoutItem Caption="Reason / team note (optional)" ColSpanXs="12">
@@ -129,7 +140,7 @@
                     }
                     else
                     {
-                        <DxButton data-companion="chat-respond" Text="@(IsStandaloneHelp ? "Reply to this task" : "Send to team")" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!isSubmitting && !string.IsNullOrWhiteSpace(response))" Click="@(() => SubmitAsync(null))" />
+                        <DxButton data-companion="chat-respond" Text="@(IsStandaloneHelp ? "Reply to this task" : "Send to team")" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!isSubmitting && ChecklistError is null && !string.IsNullOrWhiteSpace(response))" Click="@(() => SubmitAsync(null))" />
                     }
                     @if (!string.IsNullOrWhiteSpace(statusText))
                     {

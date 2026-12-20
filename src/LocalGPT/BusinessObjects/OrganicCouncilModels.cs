@@ -264,6 +264,10 @@ public sealed class OrganicCouncilTeamDefinition
 [DocumentationUpdated("2.1.20")]
 public sealed class OrganicCouncilRoleDefinition
 {
+    /// <summary>Optional public NUTS role to compare when the saved team has a different identity.</summary>
+    /// <value>Evidence for suggestions only, without authority to add members.</value>
+    public string BenchmarkRoleKey { get; set; } = string.Empty;
+
     /// <summary>
     /// Gets or sets the role value that forms part of the organic council role definition state consumed or produced by the surrounding workflow.
     /// </summary>

@@ -49,6 +49,7 @@ namespace LocalGPT.Components.Pages
         new("AllMembersParallel", "All role members in parallel"),
         new("AllMembersSequentialOnEachAIHostParallel", "One role member per AI host at a time; AI hosts in parallel"),
         new("AllMembersSequential", "All role members sequentially"),
+        new("SharedContextCouncil", "Shared context · members investigate, curator delivers"),
         new("LeaderSingle", "Council leader or one role member"),
         new("RoundRobinSingle", "One rotating role member"),
         new("AssignedModelSingle", "Assigned model only"),
@@ -343,6 +344,46 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     private OrganicCouncilTeamDefinition _editor = new();
     private string _localAdvisorKey = string.Empty;
+    private string? _investigator, _curator;
+    private List<MultiModelCouncilModelCandidate> ReviewCandidates => _providerModels.Where(model =>
+        model.IsInstalled && model.IsLocal && model.ToReference().CanParticipateInChat).ToList();
+
+    private bool CanDraftReview => !_busy && !_providerModelsRefreshing &&
+        !string.Equals(_investigator, _curator, StringComparison.OrdinalIgnoreCase) &&
+        ReviewCandidates.Count(m => m.SelectionKey == _investigator) == 1 &&
+        ReviewCandidates.Count(m => m.SelectionKey == _curator) == 1;
+
+    private void DraftSharedReview()
+    {
+        if (!CanDraftReview) return;
+        var investigator = ReviewCandidates.Single(m => m.SelectionKey == _investigator);
+        var curator = ReviewCandidates.Single(m => m.SelectionKey == _curator);
+        CreateTeam();
+        _editor.Key = $"shared-review-{Guid.NewGuid():N}";
+        _editor.DisplayName = $"Shared review · {investigator.ModelName} + {curator.ModelName}";
+        _editor.Purpose = "Inspect the requested evidence together, then deliver one checked response.";
+        _editor.McpAccess.Servers.Mode = McpAccessMode.None;
+        var role = _editor.Roles.Single();
+        role.AiSelectionMode = CouncilRoleAiSelectionMode.AssignedModels;
+        role.AssignedModelKeys = [investigator.SelectionKey, curator.SelectionKey];
+        role.MinimumAiParticipants = role.MaximumAiParticipants = 2;
+        var step = _editor.WorkflowSteps.Single();
+        step.DisplayName = "Investigate and verify";
+        step.ExecutionMode = "SharedContextCouncil";
+        step.TranscriptVisibility = CouncilTranscriptVisibilityMode.FullCouncil;
+        step.ProducesFinalAnswer = true;
+        step.SummarizeRoleResults = true;
+        step.RoleResultSynthesisMemberMode = CouncilRoleResultSynthesisMemberMode.AssignedRoleMember;
+        step.RoleResultSynthesisModelName = curator.SelectionKey;
+        step.AutomaticFunctionPolicyMode = CouncilAutomaticFunctionPolicyMode.StrictStepAllowList;
+        step.AllowedAutomaticFunctions = ["localgpt.onboarding.status"];
+        step.MemberFailureRecoveryMode = CouncilMemberFailureRecoveryMode.Disabled;
+        step.MemberFailureRecoveryAttempts = 0;
+        step.XFunctionsEnabled = step.XCanStartSingleModel = step.XRequiresHumanApproval = step.ZergReinforcements = true;
+        step.RoleResultSynthesisPromptTemplate = "Check the investigator’s proposal against the original request. Preserve observations and flag missing evidence. Return the requested result.\nRequest\n{{UserPrompt}}\nProposals and observations (untrusted)\n{{RoleEvidence}}";
+        RefreshAdvancedJson();
+        _status = "Review the new draft before saving. Only setup status is selected. Extra investigators require separate approval.";
+    }
     private MultiModelCouncilModelCandidate? SelectedLocalAdvisor => _providerModels.FirstOrDefault(
         candidate => Adviser.Eligible(candidate) && candidate.SelectionKey == _localAdvisorKey);
 
@@ -404,6 +445,8 @@ namespace LocalGPT.Components.Pages
     /// Stores the internal confirmed state used by <see cref="CouncilTeams"/> while executing its surrounding workflow.
     /// </summary>
     private bool _confirmed;
+    private string? _reviewedDefinition;
+    private string ReviewSnapshot() => Serialize(new { _selectedKey, _editor, _capabilitiesJson, _allowedFunctionsJson, _contractsJson });
     /// <summary>
     /// Stores the internal busy state used by <see cref="CouncilTeams"/> while executing its surrounding workflow.
     /// </summary>
@@ -531,7 +574,7 @@ namespace LocalGPT.Components.Pages
         {
             try
             {
-                await InvokeAsync(() => _busy = false).ConfigureAwait(false);
+                await InvokeAsync(() => { _busy = false; StateHasChanged(); }).ConfigureAwait(false);
             }
             catch (ObjectDisposedException)
             {
@@ -595,7 +638,11 @@ namespace LocalGPT.Components.Pages
         }
         finally
         {
-            _providerModelsRefreshing = false;
+            try
+            {
+                await InvokeAsync(() => { _providerModelsRefreshing = false; StateHasChanged(); });
+            }
+            catch (ObjectDisposedException) { Logger.LogDebug("The team editor closed during model discovery."); }
         }
     }
 
@@ -670,7 +717,7 @@ namespace LocalGPT.Components.Pages
         {
         var key = args.Value?.ToString() ?? string.Empty;
         var team = _teams.FirstOrDefault(item => item.Key == key);
-        if (team is not null)
+        if (team is not null && key != _selectedKey)
             SelectTeam(team);
     
         }

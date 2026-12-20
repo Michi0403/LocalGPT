@@ -1,0 +1,50 @@
+.kernel-arena {
+    isolation:isolate; position:relative; overflow:hidden; min-height:20rem; height:clamp(20rem,31vw,28rem);
+    border-radius:1.35rem; margin:.9rem 0; color:white; background:
+        radial-gradient(ellipse at 50% 130%, #df61fa 2%, #794bec60 34%, transparent 63%),
+        linear-gradient(175deg, #090c23, #1d2347 51%, #473579 68%, #201344 69%, #060c22);
+    box-shadow:inset 0 0 4rem #02011799; container-type:inline-size;
+}
+.sky i { position:absolute; width:3px; height:3px; background:white; border-radius:50%; box-shadow:0 0 8px #ded3ff; animation:twinkle 3s alternate infinite; }
+.sky i:nth-child(4n) { width:5px; height:5px; background:#b9edff; }
+.floor { position:absolute; left:-50%; width:200%; top:66%; height:130%; transform:perspective(10rem) rotateX(63deg); transform-origin:top;
+    background-image:linear-gradient(90deg, #bdbcff42 1px, transparent 1px),linear-gradient(#bdbcff42 1px,transparent 1px);
+    background-size:5rem 2rem; border-top:3px solid #e4caff; box-shadow:0 -1rem 3rem #9878fb; }
+.arena-title,.versus { position:absolute; left:50%; transform:translateX(-50%); text-align:center; font-weight:800; letter-spacing:.12em; }
+.arena-title { top:5%; font-size:.72rem; color:#d5d9ff; width:100%; }
+.versus { top:43%; font-size:clamp(.95rem,4cqw,2rem); font-style:italic; color:#fff9dd; text-shadow:0 0 16px #b279ff; }
+.combatant { position:absolute; width:40%; height:100%; text-align:center; --dir:1; }
+.side-0 { left:5%; }
+.side-1 { right:5%; --dir:-1; }
+.nameplate { position:absolute; top:14%; left:6%; width:88%; line-height:1.25; display:grid; gap:.3rem; text-shadow:0 2px 6px #03031c; }
+.nameplate strong { font-size:clamp(.88rem,2.7cqw,1.35rem); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nameplate small { color:#eeeaff; font-size:.75rem; }
+.meter { width:100%; height:.45rem; border-radius:2rem; background:#010817a8; }
+.meter div { background:var(--aura); height:100%; box-shadow:0 0 10px var(--aura); border-radius:inherit; }
+.pedestal { position:absolute; top:71%; left:11%; width:78%; height:12%; border:2px solid var(--aura); border-radius:50%;
+    background:radial-gradient(ellipse,#02051799 12%,transparent 73%); box-shadow:0 0 25px var(--aura),inset 0 0 15px var(--aura),0 .6rem #10143a; }
+.creature { position:absolute; left:50%; bottom:22%; width:min(73%,16rem); height:40%; translate:-50% 0; transform-origin:50% 85%; animation:arrive .65s ease-out both; }
+.creature img { width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 0 .75rem var(--aura)); transform:scaleX(var(--dir)); animation:breathe 3.2s ease-in-out infinite; }
+.creature b,.creature i { position:absolute; font-style:normal; font-size:clamp(1.05rem,4cqw,2.45rem); text-shadow:0 0 1rem var(--aura); }
+.creature b { left:50%; top:-12%; translate:-50% -23%; color:var(--aura); animation:breathe 3s ease-in-out infinite; }
+.creature i { right:8%; bottom:5%; rotate:16deg; }
+.side-1 i { left:8%; right:auto; rotate:-16deg; }
+.aura,.guard { position:absolute; height:100%; aspect-ratio:1; top:0; left:50%; translate:-50% 0; border-radius:50%; }
+.aura { box-shadow:inset 0 0 3rem var(--aura); opacity:.52; animation:pulse 3s ease-in-out infinite; }
+.move { position:absolute; bottom:4%; width:100%; font-size:.76rem; letter-spacing:.18em; font-weight:850; color:var(--aura); }
+.ATTACK .creature { animation:lunge 1.65s both; }
+.ATTACK .spark { position:absolute; top:52%; left:50%; height:.8rem; width:16%; background:white; opacity:0; border-radius:100%;
+    box-shadow:0 0 1rem .35rem var(--aura); animation:bolt 1.65s ease-out both; }
+.GUARD .guard { border:2px solid #e7fbff; box-shadow:0 0 1rem var(--aura),inset 0 0 2rem var(--aura); animation:block 1.8s both; }
+.RECOVER .aura { animation:heal 1.25s ease-out 2; box-shadow:inset 0 0 2rem #8cfcad,0 0 1.5rem #8cfcad; }
+.champion .creature { animation:celebrate 1.5s ease-in-out infinite; }
+@keyframes twinkle { to { opacity:.15; transform:translateY(-1rem); } }
+@keyframes breathe { 50% { translate:0 -4%; } }
+@keyframes pulse { 50% { opacity:.22; scale:1.15; } }
+@keyframes arrive { from { opacity:0; scale:.3; rotate:-13deg; } 80% { scale:1.12; } }
+@keyframes lunge { 25% { translate:calc(-50% - var(--dir)*10%) 0; } 47%,57% { translate:calc(-50% + var(--dir)*35%) -10%; rotate:calc(var(--dir)*12deg); } }
+@keyframes bolt { 0%,42% { opacity:0; } 47% { opacity:1; } 65% { opacity:1; transform:translateX(calc(var(--dir)*580%)); } 80%,100% { opacity:0; transform:translateX(calc(var(--dir)*580%)) scale(2,7); } }
+@keyframes block { 0%,29%,100% { opacity:0; scale:.4; } 54%,84% { opacity:1; scale:1.17; } }
+@keyframes heal { from { scale:.6; opacity:1; } to { scale:1.5; opacity:0; } }
+@keyframes celebrate { 50% { translate:-50% -21%; rotate:8deg; } }
+@media (prefers-reduced-motion: reduce) { .kernel-arena * { animation:none !important; } }

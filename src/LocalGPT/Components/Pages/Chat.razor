@@ -377,6 +377,8 @@
             </label>
             <span class="memory-status">Final goal review is applied to every Council team. Extra rounds reuse the selected team and still obey human approvals. Unfinished goals stay visible in their durable checkpoint.</span>
             <a data-companion="council-teams" class="btn btn-outline-secondary btn-sm" href="/council-teams" data-enhance-nav="false">Edit teams and workflow</a>
+            <CouncilPresetFinder Teams="@CouncilTeams" Routes="@SelectedCouncilProviderModels" />
+            <CouncilRolePreview Team="@CouncilTeams.FirstOrDefault(t => t.Key == SelectedCouncilTeamKey)" Routes="@SelectedCouncilProviderModels" Request="@teamPreviewRequest" />
             <ChatMcpOptions @key="(ActiveConversationId, true)" Council="true" TeamKey="@SelectedCouncilTeamKey" ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation" />
         </div>
         @if (CouncilStarterSuggestions.Count > 0)
@@ -870,6 +872,8 @@
                 </BodyContentTemplate>
             </DxPopup>
         </div>
+        <ChatProgressChecklist Requests="@collaborationSnapshot.Requests" Session="@ActiveLiveCouncilSession"
+            RunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)" Refresh="RefreshHumanCollaborationAsync" />
         @if (InlineChatRequests.Count > 0)
         {
             <DxFormLayout CssClass="razor-section-layout-owner">

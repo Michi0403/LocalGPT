@@ -108,6 +108,8 @@ namespace LocalGPT.Services
         /// Stores the council DevExpress function orchestrator dependency used by <see cref="MultiModelCouncilService"/> to delegate that application responsibility to its owning collaborator.
         /// </summary>
         private readonly ICouncilDxFunctionOrchestrator councilDxFunctions;
+        private readonly IDxAiFunctionCatalogService sharedFunctionCatalog;
+        private readonly Benchmarking.ModelReadinessService roleReadiness;
         /// <summary>
         /// Stores the council hardware road planner dependency used by <see cref="MultiModelCouncilService"/> to delegate that application responsibility to its owning collaborator.
         /// </summary>
@@ -201,6 +203,8 @@ namespace LocalGPT.Services
         /// <param name="councilPreflight">Injected dependency used by the service.</param>
         /// <param name="councilAutomaticFunctionPolicy">Injected dependency used by the service.</param>
         /// <param name="councilDxPolicy">Injected dependency used by the service.</param>
+        /// <param name="roleReadiness">Local, reviewed role results for opt-in ZERG ranking.</param>
+        /// <param name="sharedFunctionCatalog">Registered function descriptors for role-scoped execution.</param>
         /// <param name="councilDxFunctions">Injected dependency used by the service.</param>
         /// <param name="hardwareRoadPlanner">Injected dependency used by the service.</param>
         /// <param name="hardwareRoadConfiguration">Constructs automatic roads from the persisted runtime policy and run budgets.</param>
@@ -251,6 +255,8 @@ namespace LocalGPT.Services
             ICouncilAutomaticFunctionPolicyService councilAutomaticFunctionPolicy,
             ICouncilDxFunctionPolicyDataService councilDxPolicy,
             ICouncilDxFunctionOrchestrator councilDxFunctions,
+            IDxAiFunctionCatalogService sharedFunctionCatalog,
+            Benchmarking.ModelReadinessService roleReadiness,
             ICouncilHardwareRoadPlanner hardwareRoadPlanner,
             ICouncilHardwareRoadConfigurationService hardwareRoadConfiguration,
             ICouncilRunConfigurationService runConfigurations,
@@ -299,6 +305,8 @@ namespace LocalGPT.Services
             this.councilAutomaticFunctionPolicy = councilAutomaticFunctionPolicy;
             this.councilDxPolicy = councilDxPolicy;
             this.councilDxFunctions = councilDxFunctions;
+            this.sharedFunctionCatalog = sharedFunctionCatalog;
+            this.roleReadiness = roleReadiness;
             this.hardwareRoadPlanner = hardwareRoadPlanner;
             this.hardwareRoadConfiguration = hardwareRoadConfiguration;
             this.runConfigurations = runConfigurations;

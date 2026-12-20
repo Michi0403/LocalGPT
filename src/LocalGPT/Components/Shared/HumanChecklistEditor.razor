@@ -1,0 +1,34 @@
+@namespace LocalGPT.Components.Shared
+@using System.Globalization
+@inject ILogger<HumanChecklistEditor> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+@switch (Field.Kind)
+{
+    case "number":
+        <DxSpinEdit Value="@Number" ValueChanged="@((decimal? number) => ValueChanged.InvokeAsync(number?.ToString(CultureInfo.InvariantCulture) ?? ""))" />
+        break;
+    case "date":
+        <DxDateEdit Date="@Date" DateChanged="@((DateTime? date) => ValueChanged.InvokeAsync(date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""))" />
+        break;
+    case "choice":
+    case "yesno":
+        <DxComboBox Data="@(Field.Kind == "yesno" ? BooleanOptions : Choices)" Value="@Value" ValueChanged="@((string value) => ValueChanged.InvokeAsync(value))" NullText="Choose an answer" />
+        break;
+    case "text":
+        <DxTextBox Text="@Value" TextChanged="@ValueChanged" BindValueMode="BindValueMode.OnInput" MaxLength="500" />
+        break;
+    default:
+        <DxMemo Text="@Value" TextChanged="@ValueChanged" BindValueMode="BindValueMode.OnInput" MaxLength="4000" Rows="3" />
+        break;
+}
+@code {
+    [Parameter, EditorRequired] public HumanChecklistField Field { get; set; } = default!;
+    [Parameter] public IReadOnlyList<string> Choices { get; set; } = [];
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    private IReadOnlyList<string> BooleanOptions { get; } = ["Yes", "No"];
+    private decimal? Number => decimal.TryParse(Value, CultureInfo.InvariantCulture, out var number) ? number : null;
+    private DateTime? Date => DateTime.TryParseExact(Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+}

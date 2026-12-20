@@ -160,6 +160,10 @@ public sealed class GoalExecutionSummary
 /// <summary>A proposed subgoal executed by one configured Council team; keys are scoped to one goal.</summary>
 public sealed class GoalExecutionPlanStep
 {
+    /// <summary>Number of additional perspectives requested for a new objective following a failed or incomplete one.</summary>
+    /// <value>Zero on the original plan. It never grants dispatch or tool permissions.</value>
+    public int ZergWave { get; set; }
+
     /// <summary>Stable plan-local step identity.</summary><value>The step identifier.</value>
     public string Key { get; set; } = string.Empty;
     /// <summary>Concrete objective derived from the original user goal, not an approval instruction.</summary><value>The step objective.</value>

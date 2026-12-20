@@ -22,6 +22,10 @@
         <p>Enable human participation in a running Council to add selected turns to your draft. Review the draft before sending it.</p>
         <DxButton Text="Append selected turns to Council draft" Enabled="@CanDraft" Click="AppendLogAsync" />
     </details>
+    @if (Workbench)
+    {
+        <TinyCouncilDuel Controls="@(() => controls)" />
+    }
     <fieldset data-adviser-inputs>
         <legend>@(Workbench ? "1 · Pick your saved models" : "Browser downloads")</legend>
         @if (Workbench)
@@ -49,34 +53,17 @@
                         <div class="craft-slot" data-role-slot="@role.Value">
                             <strong>@role.Label</strong>
                             <div data-badge></div>
-                            <label hidden data-contender><input type="checkbox" /> Enter tournament</label>
+                            <div hidden data-contender><DxButton Text="Enter tournament" aria-pressed="false" RenderStyleMode="ButtonRenderStyleMode.Outline" /></div>
                             <div data-members></div>
                             <div class="team-actions">
                                 <DxButton Text="+ Add selected" data-role-add="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                                 <DxButton Text="Use team" Click="@(() => UseRoleAsync(role.Value))" RenderStyleMode="ButtonRenderStyleMode.Text" />
-                                <DxButton Text="Avatar" data-design="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                                <DxButton Text="Avatar" data-design="" Click="@(() => designer!.OpenAsync(role.Value))" RenderStyleMode="ButtonRenderStyleMode.Text" />
                             </div>
                         </div>
                     }
                 </div>
-                <div hidden data-designer>
-                    <strong data-design-title></strong>
-                    <p>The local designer chooses a name, color, crest and Armory prop for Taco. Only the role and your brief go to the model.</p>
-                    <label>Local designer <select data-artist></select></label>
-                    <label>Design brief <input data-brief maxlength="240" placeholder="A sleepy stargazer with a playful hat" /></label>
-                    <DxButton Text="Design locally" data-generate="" />
-                    <p role="status" data-design-status></p>
-                    <div class="craft-preview" data-preview></div>
-                    <label>Name <input data-nickname maxlength="32" /></label>
-                    <label>Crest <input data-crest maxlength="8" /></label>
-                    <label>Glow <input data-hue type="color" /></label>
-                    <label>Default prop <select data-prop-picker></select></label>
-                    <small>Use team equips this cosmetic prop. No tool permissions change.</small>
-                    <div class="team-actions">
-                        <DxButton Text="Save avatar" data-save-avatar="" />
-                        <DxButton Text="Close" data-close-avatar="" RenderStyleMode="ButtonRenderStyleMode.Text" />
-                    </div>
-                </div>
+                <TinyCouncilDesigner @ref="designer" Controls="@(() => controls)" />
                 <strong>3 · Choose Use team, then review your note</strong>
             </div>
         }
@@ -108,10 +95,6 @@
         </details>
         <label>Note for advisers <DxMemo Rows="3" MaxLength="1800" @bind-Text="note" /></label>
     </fieldset>
-    @if (Workbench)
-    {
-        <TinyCouncilDuel Controls="@(() => controls)" />
-    }
     <DxButton Text="Ask selected advisers" data-consult="" />
     <DxButton Text="Stop" data-cancel="" RenderStyleMode="ButtonRenderStyleMode.Outline" disabled="disabled" />
     <p role="status" data-adviser-status>@status</p>
@@ -134,6 +117,7 @@
         new("summary", "Summarize a note for the Council"),
         new("application", "Explain a connected application step")
     ];
+    private TinyCouncilDesigner? designer;
     private IJSObjectReference? controls;
     private string status = "";
 

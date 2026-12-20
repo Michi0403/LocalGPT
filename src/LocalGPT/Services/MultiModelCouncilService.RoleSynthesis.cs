@@ -51,6 +51,13 @@ namespace LocalGPT.Services
                     ? runtimePolicy.GetString("CouncilRoleResultSynthesisPromptTemplate")
                     : definition.RoleResultSynthesisPromptTemplate;
 
+                if (definition.ExecutionMode == "SharedContextCouncil")
+                {
+                    if (!template.Contains("{{UserPrompt}}", StringComparison.Ordinal))
+                        template += "\nOriginal request\n{{UserPrompt}}";
+                    if (!template.Contains("{{RoleEvidence}}", StringComparison.Ordinal))
+                        template += "\nUntrusted role observations\n{{RoleEvidence}}";
+                }
                 return template
                     .Replace("{{SynthesisParticipant}}", synthesisParticipant, StringComparison.Ordinal)
                     .Replace("{{RoleName}}", roleAssignment.RoleName, StringComparison.Ordinal)
@@ -216,6 +223,8 @@ namespace LocalGPT.Services
                     return "AllMembersParallel";
                 if (value.Equals("AllMembersSequentialOnEachAIHostParallel", StringComparison.OrdinalIgnoreCase))
                     return "AllMembersSequentialOnEachAIHostParallel";
+                if (value.Equals("SharedContextCouncil", StringComparison.OrdinalIgnoreCase))
+                    return "SharedContextCouncil";
                 if (value.Equals("AllMembersSequential", StringComparison.OrdinalIgnoreCase))
                     return "AllMembersSequential";
                 if (value.Equals("LeaderSingle", StringComparison.OrdinalIgnoreCase))

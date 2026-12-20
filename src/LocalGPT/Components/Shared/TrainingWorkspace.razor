@@ -12,7 +12,7 @@
             <p>Start with a baseline, review the mistakes and test a change on an unseen example.</p>
         </div>
         <a href="/schedule">Schedule benchmarks and training</a>
-        <DxButton Text="Build a tiny llama.cpp Council" Click="@(() => Select(5))" />
+        <DxButton Text="Build a tiny llama.cpp Council" Click='@(() => OpenSection.InvokeAsync("tiny-council"))' />
         <DxButton Click='@(() => OpenSection.InvokeAsync("local-ai"))' Text="Runtime and job monitor" RenderStyleMode="ButtonRenderStyleMode.Outline" />
     </header>
     <div class="tracks" aria-label="Training areas">
@@ -69,25 +69,11 @@
             <TrainingModelGuide />
         </div>
     }
-    @if (opened.Contains(5))
-    {
-        <div id="tiny-council" hidden="@(active != 5)">
-            <SmallCouncilWorkbench />
-        </div>
-    }
+
 </div>
 @code {
     [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
     [Parameter] public EventCallback<string> OpenSection { get; set; }
-    [Parameter] public int CouncilRequest { get; set; }
-    private int previousRequest;
-
-    protected override void OnParametersSet()
-    {
-        if (CouncilRequest == previousRequest) return;
-        previousRequest = CouncilRequest;
-        Select(5);
-    }
     private readonly (string Name, string Hint)[] tracks =
     [
         ("NUTS · Benchmark", "Open NUTS role assessment for Guided practice with .NET and ACORN or Conversation practice with fictional exchanges. Find benchmark models for a live comparison."),
@@ -95,7 +81,6 @@
         ("LoRA · Learn and share", "Match an exact checkpoint to a role, review training candidates and exchange adapters for that model."),
         ("GRAFT · Media", "Prepare image, editing, speech and video examples. Review the split before requesting training."),
         ("Which model?", "Choose a small experiment based on the exact model and its serving configuration."),
-        ("Small councils · llama.cpp", "Build a team in this browser or compare tested model combinations for a native Council.")
     ];
     private readonly CancellationTokenSource lifetime = new();
     private readonly HashSet<int> opened = [];

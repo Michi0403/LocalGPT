@@ -666,10 +666,8 @@ public sealed partial class LocalAiRuntimeService(
     {
         var modelRoot = ResolveModelRoot(CurrentConfig());
         var manifests = Path.Combine(modelRoot, ".localgpt", "manifests");
-        if (!Directory.Exists(manifests))
-            return [];
         var result = new List<LocalAiModelInstallation>();
-        foreach (var file in Directory.EnumerateFiles(manifests, "*.json", SearchOption.TopDirectoryOnly))
+        foreach (var file in Directory.Exists(manifests) ? Directory.EnumerateFiles(manifests, "*.json", SearchOption.TopDirectoryOnly) : Array.Empty<string>())
         {
             try
             {
@@ -682,6 +680,7 @@ public sealed partial class LocalAiRuntimeService(
                 logger.LogWarning("Skipped an unreadable local-AI model manifest after {ExceptionType}; exception text, path and model identity were omitted from logs.", exception.GetType().Name);
             }
         }
+        AddLinkedModels(modelRoot, result);
         return result.OrderByDescending(item => item.InstalledAtUtc).ToList();
     }
 
@@ -729,7 +728,8 @@ public sealed partial class LocalAiRuntimeService(
         var localPath = Path.Combine(modelRoot, installationId);
         if (!platform.IsSameOrDescendantPath(modelRoot, localPath))
             throw new InvalidOperationException("Resolved model path escaped the managed model root.");
-        if (Directory.Exists(localPath) || File.Exists(ManifestPath(modelRoot, installationId)))
+        if (Directory.Exists(localPath) || File.Exists(ManifestPath(modelRoot, installationId)) ||
+            GetInstalledModels().Any(m => m.IsExternal && m.InstallationId.Equals(installationId, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("This model revision is already installed or has an existing managed path. Remove it before reinstalling.");
 
         var incomingRoot = Path.Combine(modelRoot, ".localgpt", "incoming");
@@ -870,7 +870,8 @@ public sealed partial class LocalAiRuntimeService(
             var localPath = Path.Combine(modelRoot, installationId);
             if (!platform.IsSameOrDescendantPath(modelRoot, localPath))
                 throw new InvalidOperationException("Resolved Whisper model path escaped the managed model root.");
-            if (Directory.Exists(localPath) || File.Exists(ManifestPath(modelRoot, installationId)))
+            if (Directory.Exists(localPath) || File.Exists(ManifestPath(modelRoot, installationId)) ||
+            GetInstalledModels().Any(m => m.IsExternal && m.InstallationId.Equals(installationId, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("This OpenAI Whisper variant is already installed or has an existing managed path. Remove it before reinstalling.");
 
             var incomingRoot = Path.Combine(modelRoot, ".localgpt", "incoming");
@@ -946,7 +947,7 @@ public sealed partial class LocalAiRuntimeService(
         RequireConfirmation(userConfirmed, "removing a managed local-AI model");
         var model = FindInstallation(installationId);
         var modelRoot = ResolveModelRoot(CurrentConfig());
-        if (!platform.IsSameOrDescendantPath(modelRoot, model.LocalPath))
+        if (model.IsExternal || !platform.IsSameOrDescendantPath(modelRoot, model.LocalPath))
             throw new InvalidOperationException("The installed model path is outside the managed model root.");
         try
         {

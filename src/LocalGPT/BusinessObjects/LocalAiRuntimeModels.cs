@@ -355,6 +355,10 @@ public sealed class LocalAiModelInstallRequest
 /// </summary>
 public sealed class LocalAiModelInstallation
 {
+    /// <summary>Owner-linked model files are never modified or removed by the managed library.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsExternal { get; internal set; }
+
     /// <summary>
     /// Gets or sets the stable installation identifier used to identify or correlate this local AI model installation instance with related application state.
     /// </summary>

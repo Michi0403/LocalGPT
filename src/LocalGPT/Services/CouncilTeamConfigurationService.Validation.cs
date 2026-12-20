@@ -175,6 +175,18 @@ namespace LocalGPT.Services
                     : Math.Clamp(step.ToolResultContinuationRounds, 1, runtimePolicy.GetJson<CouncilExecutionRuntimeParameters>("CouncilExecutionRuntimeParametersJson").MaximumContinuationRounds);
                 step.RepeatCount = Math.Clamp(step.RepeatCount, 1, MaxExpandedWorkflowSteps);
                 step.ExecutionMode = NormalizeExecutionMode(step.ExecutionMode);
+                if (step.ZergReinforcements && (step.ExecutionMode != "SharedContextCouncil" ||
+                    !step.XFunctionsEnabled || !step.XCanStartSingleModel || step.ZergInitialMembers < 1))
+                    throw new InvalidOperationException($"For ZERG in {step.DisplayName}, choose Shared Council, enable X-Rounds and selected model subtasks, and request at least one initial investigator.");
+                if (step.ExecutionMode == "SharedContextCouncil")
+                {
+                    if (!step.IncludePriorTranscript || step.TranscriptVisibility == CouncilTranscriptVisibilityMode.None)
+                        throw new InvalidOperationException($"Enable transcript sharing for {step.DisplayName} before using a shared Council.");
+                    if (step.RoleResultSynthesisMemberMode != CouncilRoleResultSynthesisMemberMode.AssignedRoleMember ||
+                        string.IsNullOrWhiteSpace(step.RoleResultSynthesisModelName))
+                        throw new InvalidOperationException($"Select a specific role member to curate {step.DisplayName}. No fallback model will receive action access.");
+                    step.SummarizeRoleResults = true;
+                }
                 step.LoopGroup = step.LoopGroup?.Trim() ?? string.Empty;
                 step.MaximumLoopIterations = string.IsNullOrWhiteSpace(step.LoopGroup)
                     ? 1
@@ -192,7 +204,7 @@ namespace LocalGPT.Services
                 step.ContextIdentityStepKeys = NormalizeStepKeyList(step.ContextIdentityStepKeys);
                 step.ContextIdentityStepLimit = Math.Clamp(step.ContextIdentityStepLimit, 0, MaxExpandedWorkflowSteps);
                 step.ContextRecentStepLimit = Math.Clamp(step.ContextRecentStepLimit, 0, MaxExpandedWorkflowSteps);
-                if (step.ProducesAsciiFrame && step.ExecutionMode is "AllMembersParallel" or "AllMembersSequentialOnEachAIHostParallel" or "AllMembersSequential")
+                if (step.ProducesAsciiFrame && step.ExecutionMode is "AllMembersParallel" or "AllMembersSequentialOnEachAIHostParallel" or "AllMembersSequential" or "SharedContextCouncil")
                     throw new InvalidOperationException($"ASCII frame step '{step.DisplayName}' must use a single-member execution mode so one AI owns the complete frame.");
                 if (string.IsNullOrWhiteSpace(step.LoopGroup) && !string.IsNullOrWhiteSpace(step.LoopCompletionMarker))
                     throw new InvalidOperationException($"Workflow step '{step.DisplayName}' defines a loop completion marker without a loop group.");

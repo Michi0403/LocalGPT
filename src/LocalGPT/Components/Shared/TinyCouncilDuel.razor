@@ -6,10 +6,53 @@
 @inject IComponentActivityService ComponentActivity
 @implements IAsyncDisposable
 
-<details class="tiny-duel">
+<details class="tiny-duel" open>
     <summary>Kernel Creature Tournament · play with two teams</summary>
     <p>Save an avatar for each role and check Enter tournament on two cards. Start creates a game session.
         Your two teams keep their starting lineups for this match. The engine resolves every move.</p>
+    <div class="kernel-arena" @key="animation" aria-label="Kernel Creature Tournament arena">
+        <div class="sky" aria-hidden="true">
+            @for (int i = 1; i <= 42; i++)
+            {
+                <i style="@($"left:{i*79%101}%;top:{i*i*11%71}%;animation-delay:-{i%9}s")"></i>
+            }
+        </div>
+        <div class="floor"></div>
+        <div class="arena-title">@(session is null ? "ANIMATION PREVIEW" : $"ROUND {session.Progression.Round}  /  TURN {session.Turn}")</div>
+        <div class="versus">VS</div>
+        @foreach (var entry in (session is null ? preview : pair).Index())
+        {
+            var f = entry.Item;
+            var owner = session?.Actors.FirstOrDefault(a => a.Texts.GetValueOrDefault("memberModel") == f.Member);
+            var active = owner?.Texts.GetValueOrDefault("activeMember");
+            var creature = session?.Actors.FirstOrDefault(a => a.Key == active);
+            var hp = creature?.Stats.GetValueOrDefault("health");
+            var maximum = creature?.Stats.GetValueOrDefault("health:max");
+            var champion = owner != null && session?.Progression.ChampionKey == owner.Key;
+            <div class="@($"combatant side-{entry.Index} {f.LastMove} {(champion ? "champion" : "")}")"
+                 style="@($"--aura:{f.Color}")">
+                <div class="nameplate">
+                    <strong>@(champion ? "♛ " : "")@(creature?.Name ?? f.Name)</strong>
+                    @if (hp.HasValue && maximum > 0)
+                    {
+                        <div class="meter"><div style="@($"width:{Math.Clamp(100 * hp.Value / maximum.Value, 0, 100)}%")"></div></div>
+                        <small>@hp / @maximum HP · @f.Role</small>
+                    }
+                    else { <small>@f.Role</small> }
+                </div>
+                <div class="pedestal"></div>
+                <div class="creature">
+                    <div class="aura"></div>
+                    <img src="images/taco-noodle.webp" alt="@f.Name" />
+                    <b>@f.Crest</b><i>@f.Icon</i>
+                    <div class="guard"></div>
+                </div>
+                <div class="spark"></div>
+                <div class="move">@f.LastMove</div>
+            </div>
+        }
+    </div>
+    <DxButton Text="Replay animation" Click="@(() => animation++)" RenderStyleMode="ButtonRenderStyleMode.Text" />
     @if (session is null)
     {
         <DxButton Text="Start a two-team match" Enabled="@(!busy)" Click="StartAsync" />
@@ -20,10 +63,6 @@
             @foreach (var fighter in pair)
             {
                 <div>
-                    <span class="tiny-avatar" style="@($"--aura:{fighter.Color}")">
-                        <img src="images/taco-noodle.webp" alt="" />
-                        <b>@fighter.Crest</b><i>@fighter.Icon</i>
-                    </span>
                     <strong>@fighter.Name · @fighter.Role</strong>
                     @if (playing)
                     {
@@ -40,16 +79,17 @@
         }
         <DxButton Text="Close match" Enabled="@(!busy)" Click="CloseAsync" RenderStyleMode="ButtonRenderStyleMode.Text" />
         <p>@session.FrameCaption</p>
-        <pre class="duel-frame">@session.FrameText</pre>
+        <details><summary>Inspect engine frame</summary><pre class="duel-frame">@session.FrameText</pre></details>
     }
     <p role="status">@message</p>
 </details>
 
 @code {
     [Parameter, EditorRequired] public Func<IJSObjectReference?> Controls { get; set; } = default!;
-    private static readonly string[] Moves = ["ATTACK", "GUARD", "RECOVER", "WAIT"];
+    private readonly string[] Moves = ["ATTACK", "GUARD", "RECOVER", "WAIT"];
     private sealed record Fighter(string Role, string Name, string Color, string Crest, string Icon)
     {
+        public string LastMove { get; set; } = "";
         public string Move { get; set; } = "";
         public string Member => $"Tiny {Role}";
         public bool Valid => Role is "install" or "check" or "application" or "summary"
@@ -59,6 +99,12 @@
     }
 
     private readonly CancellationTokenSource lifetime = new();
+    private int animation;
+    private readonly Fighter[] preview =
+    [
+        new("Preview", "Solar", "#ffae58", "✦", "✎") { LastMove = "ATTACK" },
+        new("Preview", "Lunar", "#63eeff", "☾", "🖌") { LastMove = "GUARD" }
+    ];
     private Fighter[] pair = [];
     private CouncilGameSessionSnapshot? session;
     private bool playing, busy;
@@ -99,6 +145,7 @@
             }).ToArray()
         }, lifetime.Token);
         session = result.Session;
+        animation++;
         playing = !result.Completed;
         message = "Choose both moves to begin.";
     });
@@ -106,7 +153,8 @@
     private Task SuggestAsync() => RunAsync(async () =>
     {
         if (!playing || session is null || Controls() is not { } controls) return;
-        foreach (var f in pair) f.Move = "";
+        foreach (var f in pair) { f.LastMove = f.Move; f.Move = ""; }
+        animation++;
         message = "Asking local advisers. Stop cancels the consultation.";
         var votes = await controls.InvokeAsync<string[]>("moves", lifetime.Token, session.Turn + 1);
         if (votes is not [_, _]) throw new InvalidDataException();
@@ -126,7 +174,8 @@
         }, lifetime.Token);
         session = result.Session;
         message = result.SummaryMarkdown;
-        foreach (var f in pair) f.Move = "";
+        foreach (var f in pair) { f.LastMove = f.Move; f.Move = ""; }
+        animation++;
         playing = !result.Completed;
     });
 

@@ -832,7 +832,13 @@ namespace LocalGPT.Services
             try
             {
                 var requestedModel = directive.ModelName?.Trim() ?? string.Empty;
-                var selectedModel = string.IsNullOrWhiteSpace(requestedModel)
+                var shared = sourceDefinition.ExecutionMode == "SharedContextCouncil";
+                if (shared && !participants.Contains(requestedModel, StringComparer.OrdinalIgnoreCase))
+                {
+                    result.Warnings.Add("Shared X-Round requests require an exact participating route. No replacement was launched.");
+                    return string.Empty;
+                }
+                var selectedModel = shared ? requestedModel : string.IsNullOrWhiteSpace(requestedModel)
                     ? leaderModel
                     : participants.FirstOrDefault(model =>
                         string.Equals(model, requestedModel, StringComparison.OrdinalIgnoreCase) ||
@@ -871,8 +877,9 @@ namespace LocalGPT.Services
                         modelTimeoutSeconds,
                         request.StreamUpdate,
                         cancellationToken,
-                        allowRecovery: true,
+                        allowRecovery: !shared,
                         fallbackPlan: plan,
+                        enableAutomaticTools: !shared,
                         progressMessage: request.ProgressMessage).ConfigureAwait(false);
                 }
 

@@ -1,5 +1,24 @@
 # Council results
 
+## Contribute a hardware result
+
+1. In LocalGPT, run the unchanged public default team NUTS scenario or ACORN stock revision 1 or 2 as a direct Ollama benchmark. Keep the original plan, receipts and terminal report private.
+2. Open **Saved benchmark audit evidence** in the benchmark panel, load the completed report and expand **Contribute hardware and NUTS results by pull request**. Enter the exact public model tag, a generic device family and its memory in GiB. Never enter a hostname, account name or serial number.
+3. Choose **Check receipts and preview JSON**. Check **every field** for private information. Download the displayed JSON only. The regular summary, plan and task files can contain private information. The application does not send anything to GitHub.
+4. Put the unchanged `nuts-<sha256>.json` download in this directory. Open a pull request against LocalGPT main with just that file. Mention the LocalGPT version, operating system, quantization and public model revision if known. State whether other workloads shared the device. Leave internal URLs, logs, prompts, model output and local paths out of the pull request.
+
+Maintainers can review the new file with the validator from the trusted branch. Run this command in PowerShell from the checkout, substituting the actual file name.
+
+```powershell
+./build/Assert-NutsContribution.ps1 -Path public-results/nuts-<sha256>.json |
+    Group-Object Device,Model,Context,Output,Thinking,Team,Role,Outcome |
+    Select-Object Count,Name
+```
+
+The validator expands each profile in public exercise order. Each character uses the grid's 0–4 outcome codes. The definition fingerprint fixes the exercise revision. Requested token budgets, reported thinking mode and retry counts belong to a profile. Missing thinking information stays unrecorded.
+
+The digest checks file identity only. Hardware and model identity are self-reported. Check for duplicate runs, verify the revision, inspect ungraded and operational failures, reproduce a representative subset and review privacy before merging. Treat a community report as a separate observation. Promotion into the reviewed grid requires a separate catalog review and the checks below. A direct exercise cannot qualify a combined Council, prove a delivered workbook or override any user's tool settings.
+
 [View the Council grid](https://localgptbymichi0403.legendarymichi.eu/#models) or [download the public aggregate](council-results.json). Every system uses the same capability columns. Each row represents a model and a platform. Select a hardware label to filter the rows, or search for a model across systems. Matching model names alone cannot confirm matching revisions or thinking settings.
 
 The UTC timestamp `through` comes from the newest included NUTS receipt. Each nonempty NUTS or workbook cell lists completed cases, passes, first-attempt passes and ungraded outcomes, in that order. Subtract ungraded outcomes from completed cases to get the graded denominator. A null NUTS cell is pending. A null workbook cell means the separate control was not tested and contributes nothing to the row denominator.

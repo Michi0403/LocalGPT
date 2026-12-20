@@ -70,8 +70,8 @@ module.exports = async function browserTeam(page) {
     await review.locator('[data-role-add]').click();
     await review.locator('[data-members]').getByText(/SmolLM2/).waitFor();
     await review.locator('[data-design]').click();
-    await board.locator('[data-nickname]').fill('Mochi');
-    await board.locator('[data-prop-picker]').selectOption('Pencil');
+    await board.locator('[data-nickname] input').fill('Mochi');
+    await board.locator('[data-prop-picker]').getByRole('button',{name:'Pencil'}).click();
     await board.locator('[data-save-avatar]').click();
     await review.locator('[data-badge]').filter({hasText:'Mochi'}).waitFor();
     await review.getByRole('button',{name:'Use team'}).click();

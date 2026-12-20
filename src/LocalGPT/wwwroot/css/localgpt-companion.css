@@ -201,7 +201,9 @@
 #peanut[data-equipped=Projector] .armory-projects { display: block; margin-block: .55rem 1rem; }
 #peanut #taco-armory p { margin: .2rem 0 .6rem; }
 #peanut .taco-wheel-options { margin-block: .6rem; }
-#peanut .taco-wheel-options label { display: flex; align-items: center; gap: .45rem; cursor: pointer; }
+#peanut .taco-wheel-options button { margin: .2rem; }
+#peanut .taco-wheel-options button[aria-pressed=true]::before { content: "✓ "; }
+#peanut .taco-wheel-options button[aria-pressed=false] { opacity:.67; }
 .taco-wheel {
     --rim: var(--localgpt-sky-tint, #88ccff);
     position: fixed;

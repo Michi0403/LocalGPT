@@ -3,6 +3,7 @@
 @attribute [LocalGptUiLayoutSurface("page", "Council Teams", "/council-teams", CanHide = false)]
 @attribute [LocalGptUiLayoutSurface("editor", "Council Teams · editor", "/council-teams")]
 @inject ICouncilTeamConfigurationService TeamConfigurations
+@inject LocalGPT.Services.Benchmarking.ModelReadinessService RoleResults
 @inject LocalAdvisorPreset Adviser
 @inject IMultiModelCouncilService CouncilService
 @inject ICouncilRuntimeClassService RuntimeClasses
@@ -32,6 +33,20 @@
         <DxButton CssClass="btn btn-secondary" Click="ReloadAsync" Enabled="@(!_busy)">Reload</DxButton>
     </header>
 
+    <details class="council-advanced-section">
+        <summary>Start a shared review with two local models</summary>
+        <p>Choose an investigator and a curator. This opens a new, unsaved draft and replaces any unsaved editor changes.
+            The draft can read setup status only. MCP is off. You can add reserves and choose a public reference role in Preview rounds.</p>
+        <div class="d-flex flex-wrap gap-2 align-items-end">
+            <label>Investigator<DxComboBox Data="@ReviewCandidates" @bind-Value="_investigator" ValueFieldName="SelectionKey"
+                TextFieldName="DisplayName" SearchMode="ListSearchMode.AutoSearch" NullText="Choose investigator" /></label>
+            <label>Curator<DxComboBox Data="@ReviewCandidates" @bind-Value="_curator" ValueFieldName="SelectionKey"
+                TextFieldName="DisplayName" SearchMode="ListSearchMode.AutoSearch" NullText="Choose curator" /></label>
+            <DxButton Text="Refresh available models" Click="RefreshProviderModelsAsync" Enabled="@(!_providerModelsRefreshing)" />
+            <CouncilPresetFinder Teams="@_teams" Routes="@ReviewCandidates.Select(m => m.ToReference()).ToArray()" OpenTeam="SelectTeam" />
+            <DxButton Text="Draft shared review" Click="DraftSharedReview" Enabled="@CanDraftReview" />
+        </div>
+    </details>
     @if (!string.IsNullOrWhiteSpace(_status))
     {
         <div class="alert @(_hasError ? "alert-danger" : "alert-info")" role="status">@_status</div>
@@ -80,7 +95,7 @@
 <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext003">
-        <div class="council-team-editor">
+        <div class="council-team-editor" @key="_editor">
             <div class="council-structure-mode @(UsesDefaultWorkflow(_editor) ? "default-mode" : "custom-mode")">
                 <strong>@WorkflowLabel(_editor)</strong>
                 <span>Untouched supplied teams use the established LocalGPT orchestration. Saving any edit creates a user-owned literal workflow; duplicating keeps the supplied default untouched.</span>
@@ -308,6 +323,9 @@
                     </div>
                     <DxButton CssClass="btn btn-outline-primary btn-sm" Click="AddRole">Add role</DxButton>
                 </header>
+                <a class="btn btn-outline-secondary" href="/install#tiny-council">Council fusion · browser teams and tournament</a>
+                <CouncilPresetFinder Teams="@_teams" Routes="@ReviewCandidates.Select(m => m.ToReference()).ToArray()" OpenTeam="SelectTeam" />
+                <CouncilRolePreview Team="@_editor" Editable="true" Routes="@_providerModels.Select(m => m.ToReference()).ToArray()" Changed="@(() => _confirmed = false)" />
                 <details class="mb-2" data-companion="council-team-binding-model">
                     <summary>Add a local GGUF adviser</summary>
                     <p>Serve the GGUF with llama.cpp or LM Studio and connect it as a local OpenAI-compatible provider on
@@ -681,14 +699,33 @@
                                 </Template>
                             </DxFormLayoutItem>
                         </DxFormLayout>
-                        <details class="council-advanced-section" open="@(step.EnableRolePeerReview || step.SummarizeRoleResults)">
+                        @if (step.ExecutionMode == "SharedContextCouncil")
+                        {
+                            <p class="hint">Members work in assignment order, one at a time. Each sees earlier contributions and can request approved reads.
+                                Select a specific role member below to curate the result. Only the curator can request the step’s selected actions.
+                                Choose a strict function list to include delivery tools. Normal approval rules still apply. A written proposal is not proof of delivery.</p>
+                            <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.ZergReinforcements" />
+                                <span>ZERG · keep extra members in reserve</span></label>
+                            @if (step.ZergReinforcements)
+                            {
+                                <div class="council-step-options">
+                                    <label>Initial investigators, excluding curator<DxSpinEdit @bind-Value="step.ZergInitialMembers" MinValue="1" /></label>
+                                    <label>Optional NUTS comparison platform<DxComboBox Data="@RoleResults.EvidencePlatforms()" @bind-Value="step.ZergEvidencePlatform"
+                                        NullText="Use assigned order" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" /></label>
+                                </div>
+                                <p class="hint">Enable X-Rounds and selected model subtasks below. Each extra member needs your approval and one transition.
+                                    Empty responses and unfinished Goal reviews can call in a fresh perspective. The curator keeps action rights.
+                                    Use Preview rounds to check evidence or request newer website results. A model tag can refer to different weights.</p>
+                            }
+                        }
+                        <details class="council-advanced-section" open="@(step.EnableRolePeerReview || step.SummarizeRoleResults || step.ExecutionMode == "SharedContextCouncil")">
                             <summary>Role-member coordination @(step.EnableRolePeerReview || step.SummarizeRoleResults ? "· enabled" : "· disabled")</summary>
                             <p class="hint">Optional and off by default. Primary role members still execute exactly as configured above. Peer review adds a small role-local usefulness/vote pass without DX side effects. Role synthesis can then ask one assigned role member to merge the primary answers into one authoritative result for this role before the next workflow step.</p>
                             <div class="council-step-options">
                                 <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.EnableRolePeerReview" CssClass="localgpt-check" /><span>Peer-review role-member answers, report usefulness and vote for the strongest role result</span></label>
                                 <label class="localgpt-check-row"><DxCheckBox @bind-Checked="step.SummarizeRoleResults" CssClass="localgpt-check" /><span>Summarize multiple role-member answers into one final result of this role</span></label>
                             </div>
-                            @if (step.SummarizeRoleResults)
+                            @if (step.SummarizeRoleResults || step.ExecutionMode == "SharedContextCouncil")
                             {
                                 <div class="council-workflow-fields">
                                     <label>
@@ -1009,7 +1046,7 @@
             <div class="council-team-savebar">
                 <span class="council-expanded-count">@EnabledRoundCount enabled step(s), up to @ExpandedRoundCount expanded round(s)</span>
                 <label class="localgpt-check-row"><DxCheckBox @bind-Checked="_editor.IsEnabled" CssClass="localgpt-check" /><span>Enabled</span></label>
-                <label class="localgpt-check-row"><DxCheckBox @bind-Checked="_confirmed" @bind-Checked:after="ReviewConfirmationChanged" CssClass="localgpt-check" /><span>I reviewed this social structure and its prompts</span></label>
+                <label class="localgpt-check-row"><DxCheckBox @bind-Checked="_confirmed" @bind-Checked:after="ReviewConfirmationChanged" CssClass="localgpt-check" /><span>I reviewed this social structure and its prompts</span><strong>@_editor.DisplayName · @_editor.Key</strong></label>
                 <DxButton CssClass="btn btn-primary" Click="SaveAsync" Enabled="@(!(_busy || _editor.IsDeleted))">Save reviewed team</DxButton>
             </div>
         </div>

@@ -178,6 +178,18 @@ public sealed class CouncilWorkflowStepDefinition
     /// <summary>Gets or sets the maximum number of X-Round transitions accepted from this source step in one run.</summary>
     /// <value>The x maximum transitions value exposed by <see cref="CouncilWorkflowStepDefinition"/>.</value>
     public int XMaximumTransitions { get; set; } = 3;
+
+    /// <summary>Reserve shared role members for failed contributions and unfinished Goal objectives.</summary>
+    /// <value>Each reinforcement requires a separate X-Round approval.</value>
+    public bool ZergReinforcements { get; set; }
+
+    /// <summary>Number of investigators to request before asking for extra members. The curator is separate.</summary>
+    /// <value>The initial contribution target.</value>
+    public int ZergInitialMembers { get; set; } = 1;
+
+    /// <summary>Optional comparison platform for ranking eligible role members by reviewed NUTS results.</summary>
+    /// <value>Empty preserves the configured member order.</value>
+    public string ZergEvidencePlatform { get; set; } = string.Empty;
     /// <summary>Gets or sets whether every X-Round request from this step must be approved by a local human before it changes control flow.</summary>
     /// <value>The x requires human approval value exposed by <see cref="CouncilWorkflowStepDefinition"/>.</value>
     public bool XRequiresHumanApproval { get; set; }

@@ -48,6 +48,18 @@ public enum HumanApprovalReuseScope
 /// </summary>
 public sealed class HumanCollaborationRequest
 {
+    internal HumanChecklistField? ReadChecklist()
+    {
+        const string Prefix = HumanChecklistField.Prefix;
+        if (OperationKey != "human.collaboration.request" || ResponsePrompt is not { } prompt ||
+            !prompt.StartsWith(Prefix, StringComparison.Ordinal)) return null;
+        var end = prompt.IndexOf(']', Prefix.Length);
+        if (end < 0) return null;
+        var caption = prompt[(end + 1)..].Trim();
+        var field = new HumanChecklistField(prompt[Prefix.Length..end], caption.Length == 0 ? "Your answer" : caption);
+        return field.IsSupported ? field : null;
+    }
+
     /// <summary>Without a Council run this reply belongs exclusively to its originating help task.</summary>
     internal const string HelpEscalationOperation = "ai.help.escalate";
 

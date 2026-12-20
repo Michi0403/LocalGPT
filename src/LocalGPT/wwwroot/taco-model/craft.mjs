@@ -38,7 +38,6 @@ export function bindCraft(panel,{current,write,list,digest,rows,signal,disk,desi
     const slots = [...board.querySelectorAll('[data-role-slot]')];
     const say = text => {
         get('team-feedback').textContent = text;
-        if (!get('designer').hidden) get('design-status').textContent = text;
     };
     const options = {signal};
     const picked = () => rows().filter(r=>r.querySelector('button').getAttribute('aria-pressed')==='true');
@@ -67,11 +66,11 @@ export function bindCraft(panel,{current,write,list,digest,rows,signal,disk,desi
             showAvatar(slot.querySelector('[data-badge]'),avatar);
             const contender = slot.querySelector('[data-contender]');
             contender.hidden = !avatar || ids.some(id=>!choices.has(id));
-            const check = contender.querySelector('input');
+            const check = contender.querySelector('button');
             const key = avatarKey(role,ids);
-            if (contender.hidden || check.dataset.combo !== key) check.checked = false;
+            if (contender.hidden || check.dataset.combo !== key) check.setAttribute('aria-pressed','false');
             check.dataset.combo = key;
-            if (editing?.role === role && editing.key !== avatarKey(role,ids)) close();
+            if (editing?.role === role && editing.key !== avatarKey(role,ids)) editing = null;
         }
     }
     function evolve(slot,role,ids) {
@@ -131,33 +130,45 @@ export function bindCraft(panel,{current,write,list,digest,rows,signal,disk,desi
     },options);
     panel.addEventListener('dragend',resetDrag,options);
     window.addEventListener('blur',resetDrag,options);
-    function close() { editing = null; get('designer').hidden = true; }
-    function fill(a) {
-        get('nickname').value=a.name;
-        get('crest').value=a.crest;
-        get('hue').value=a.color;
-        get('prop-picker').value=a.prop;
-        showAvatar(get('preview'),a,true);
-    }
-    function draft() {
-        return parseDesign(['nickname','hue','crest','prop-picker'].map(k=>get(k).value).join('|'),props().map(p=>p.dataset.prop));
-    }
-    function open(role) {
+    function openDesign(role) {
         const ids = current().roles[role];
         if (!ids?.length) return say('Assign models before designing an avatar.');
         const choices = list();
-        if (!props().length) return say('Open Taco to make the Armory available.');
-        editing = {role,key:avatarKey(role,ids)};
-        get('design-title').textContent = tasks.get(role)+' · '+ids.length+' advisers';
-        get('artist').replaceChildren(...ids.filter(id=>choices.has(id)).map(id=>new Option(choices.get(id).textContent.trim(),id)));
-        get('prop-picker').replaceChildren(...props().map(b=>new Option(icon(b)+' '+b.dataset.prop,b.dataset.prop)));
-        get('designer').hidden=false;
-        get('design-status').textContent='';
-        get('brief').value='';
-        fill(readAvatar(role,ids) || {name:'',color:'#8564ff',crest:'✦',prop:props()[0].dataset.prop});
-        get('brief').focus();
+        const tools = props().map(p=>p.dataset.prop);
+        if (!tools.length) return say('Open Taco to make the Armory available.');
+        const artists = ids.filter(id=>choices.has(id));
+        editing = {role,key:avatarKey(role,ids),artists,revision:crypto.randomUUID()};
+        return {revision:editing.revision,title:tasks.get(role),tools,
+            artists:artists.map(id=>choices.get(id).textContent.trim()),
+            avatar:readAvatar(role,ids) || {name:'',color:'#8564ff',crest:'✦',prop:tools[0]}};
     }
-    get('designer').addEventListener('input',()=>showAvatar(get('preview'),draft()),options);
+    function checkDesign(revision) {
+        if (!editing || disabled() || editing.revision!==revision ||
+            editing.key!==avatarKey(editing.role,current().roles[editing.role] ?? [])) throw new Error('Reopen Avatar');
+        return editing;
+    }
+    async function proposeDesign(revision,index,brief) {
+        const original=checkDesign(revision);
+        const artist=list().get(original.artists[index]);
+        if (!artist) return null;
+        const allowed=props().map(p=>p.dataset.prop);
+        const text=await design(artist,'Role: '+tasks.get(original.role)+'. Props: '+allowed.join(', ')+'. Brief: '+brief.slice(0,240));
+        if (signal.aborted || original!==editing) return null;
+        return parseDesign(text,allowed);
+    }
+    function saveDesign(revision,avatar) {
+        const {key,role}=checkDesign(revision);
+        const value=[avatar.name,avatar.color,avatar.crest,avatar.prop].join('|');
+        const a=parseDesign(value,props().map(p=>p.dataset.prop));
+        if (!a) return false;
+        localStorage.setItem(key,value);
+        const team=current();
+        editing=null;
+        render(team);
+        evolve(slots.find(s=>s.dataset.roleSlot===role),role,team.roles[role]);
+        say(a.name+' saved for this combination.');
+        return true;
+    }
     board.addEventListener('click',async e=>{
         const button=e.target.closest('button');
         if (!button || disabled()) return;
@@ -173,33 +184,10 @@ export function bindCraft(panel,{current,write,list,digest,rows,signal,disk,desi
                 write(team);
                 return say('Removed from '+tasks.get(role)+'. Files are unchanged.');
             }
-            if (button.hasAttribute('data-design')) return open(role);
-            if (!editing) return;
-            if (button.hasAttribute('data-close-avatar')) return close();
-            if (button.hasAttribute('data-generate')) {
-                const original=editing;
-                const artist=list().get(get('artist').value);
-                if (!artist) return say('Choose an available saved designer.');
-                const allowed=props().map(p=>p.dataset.prop);
-                say('Designing with '+artist.textContent.trim()+'…');
-                const text=await design(artist,'Role: '+tasks.get(original.role)+'. Props: '+allowed.join(', ')+'. Brief: '+get('brief').value.slice(0,240));
-                if (signal.aborted || original!==editing) return;
-                const proposal=parseDesign(text,allowed);
-                if (!proposal) return say('No usable design returned. Try a simpler brief or fill in the fields.');
-                fill(proposal);
-                say('Preview ready. Review before saving.');
-            }
-            if (button.hasAttribute('data-save-avatar')) {
-                const a=draft();
-                if (!a) return say('Choose a short name, crest, color and prop. Avoid angle brackets and pipes.');
-                const team=current();
-                const ids=team.roles[editing.role] ?? [];
-                if (editing.key!==avatarKey(editing.role,ids)) return say('The team changed. Reopen Avatar.');
-                localStorage.setItem(editing.key,[a.name,a.color,a.crest,a.prop].join('|'));
-                render(team);
-                evolve(slots.find(s=>s.dataset.roleSlot===editing.role),editing.role,ids);
-                say(a.name+' saved for this combination.');
-                close();
+            if (button.closest('[data-contender]')) {
+                const entered = button.getAttribute('aria-pressed')==='true';
+                button.setAttribute('aria-pressed',String(!entered));
+                say(tasks.get(role)+(entered?' withdrawn.':' ready for the tournament.'));
             }
         } catch { say('Could not complete the change. Check the local model and browser storage.'); }
     },options);
@@ -207,12 +195,12 @@ export function bindCraft(panel,{current,write,list,digest,rows,signal,disk,desi
     function entrants() {
         const team = current();
         const choices = list();
-        lineup = slots.filter(slot=>slot.querySelector('[data-contender]:not([hidden]) input:checked')).map(slot=>{
+        lineup = slots.filter(slot=>slot.querySelector('[data-contender]:not([hidden]) button[aria-pressed="true"]')).map(slot=>{
             const role = slot.dataset.roleSlot;
             const ids = team.roles[role];
             const avatar = readAvatar(role,ids);
             if (!avatar || ids.some(id=>!choices.has(id)) ||
-                slot.querySelector('[data-contender] input').dataset.combo !== avatarKey(role,ids)) throw new Error('Roster changed');
+                slot.querySelector('[data-contender] button').dataset.combo !== avatarKey(role,ids)) throw new Error('Roster changed');
             return {role,ids,avatar};
         });
         return lineup.map(({role,avatar})=>({role,name:avatar.name,color:avatar.color,crest:avatar.crest,
@@ -234,7 +222,7 @@ export function bindCraft(panel,{current,write,list,digest,rows,signal,disk,desi
         }
         return results;
     }
-    return {render,say,entrants,moves,activate(role,ids) {
+    return {render,say,entrants,moves,openDesign,proposeDesign,saveDesign,activate(role,ids) {
         const a=readAvatar(role,ids);
         say((a?.name || tasks.get(role))+' selected. Review the note before asking.');
     }};

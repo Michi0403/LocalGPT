@@ -536,12 +536,22 @@ namespace LocalGPT.Components.Pages
                 return;
             }
 
+            // Persistence can yield while the control is switching providers. Snapshot first and
+            // keep all DevExpress state changes on this circuit's renderer.
+            var previous = ChatClientProvider.SelectedSession;
+            var currentMessages = DxAiChat.SaveMessages().ToList();
+            var carry = currentMessages.Count == 0 ? canonicalConversationMessages.ToList() : currentMessages;
+            if (currentMessages.Count > 0)
+            {
+                SaveMessagesForSelectedSession(currentMessages);
+                carry = canonicalConversationMessages.ToList();
+                await PersistMessagesAsync(carry, force: true, showToast: false);
+            }
+            if (isDisposed || !ReferenceEquals(previous, ChatClientProvider.SelectedSession)) return;
             pendingSavedProvider = null;
             hasUserSelectedSession = true;
             await VariableStore.SetAsync(SystemVariables.LastChatProviderSession.Name, value.Name);
-            var currentMessages = DxAiChat.SaveMessages().ToList();
-            SaveMessagesForSelectedSession(currentMessages);
-            await PersistMessagesAsync(currentMessages, force: true, showToast: false).ConfigureAwait(false);
+            if (isDisposed || !ReferenceEquals(previous, ChatClientProvider.SelectedSession)) return;
 
             ChatClientProvider.LockedSessionName = null;
             ChatClientProvider.ForcedMaxOutputTokens = null;
@@ -557,16 +567,14 @@ namespace LocalGPT.Components.Pages
                 lastAttachedLiveCouncilUpdatedAtUtc = default;
             }
 
-            if (ReuseContextWhenSwitching)
+            if (ReuseContextWhenSwitching && carry.Count > 0)
             {
-                var canonical = currentMessages.Count > 0 ? currentMessages : canonicalConversationMessages;
                 value.Messages.Clear();
-                value.Messages.AddRange(canonical);
-                canonicalConversationMessages.Clear();
-                canonicalConversationMessages.AddRange(canonical);
+                value.Messages.AddRange(carry);
             }
-
-            DxAiChat.LoadMessages(value.Messages);
+            canonicalConversationMessages.Clear();
+            canonicalConversationMessages.AddRange(value.Messages);
+            DxAiChat.LoadMessages(value.Messages.ToList());
         }
         catch (Exception ex)
         {

@@ -634,7 +634,7 @@ namespace LocalGPT.Components.Pages
             modelStatus = $"The session for {model.SelectionKey} is no longer available. Refresh provider models.";
             return;
         }
-        await OnModelChanged(session).ConfigureAwait(false);
+        await InvokeAsync(() => OnModelChanged(session));
         modelStatus = $"Using {model.SelectionKey} in Chat.";
     
         }

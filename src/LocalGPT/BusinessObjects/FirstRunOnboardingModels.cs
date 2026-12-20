@@ -57,6 +57,10 @@ public sealed record CouncilQuickStart(
 [DocumentationUpdated("2.1.20")]
 public sealed class FirstRunOnboardingStatus
 {
+    /// <summary>A skipped or failed discovery cannot establish a zero inventory.</summary>
+    public string ModelInventoryStatus { get; set; } = "Not checked. The model count is unknown.";
+    public int? ObservedModelCount => LocalAiReachable ? InstalledModels.Count : null;
+
     /// <summary>
     /// Gets or sets the version value that forms part of the first run onboarding status state consumed or produced by the surrounding workflow.
     /// </summary>

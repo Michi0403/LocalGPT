@@ -556,6 +556,8 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                 if (!isApproval && string.IsNullOrWhiteSpace(submission.Response))
                     throw new InvalidOperationException("Feedback and guidance requests require a response.");
 
+                if (!isApproval && request.ReadChecklist()?.Error(submission.Response, request.SuggestedResponses) is string error)
+                    throw new InvalidOperationException(error);
                 var previousStatus = request.Status;
                 var reconsidered = isApproval && previousStatus == vocabulary.Get().HumanStatusDeclined &&
                     request.ConsumedAtUtc == null && submission is { Approved: true, ExpectedDecisionVersion: > 0, RequirePending: false };

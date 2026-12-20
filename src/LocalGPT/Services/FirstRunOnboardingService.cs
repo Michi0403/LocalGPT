@@ -60,7 +60,6 @@ public sealed class FirstRunOnboardingService(
         try
         {
             var hosts = await connectivityProbe.DiscoverLocalHostsAsync(cancellationToken).ConfigureAwait(false);
-            status.LocalAiReachable = hosts.Any(host => host.IsReachable);
             status.InstalledModels = hosts
                 .Where(host => host.IsReachable)
                 .SelectMany(host => host.Models)
@@ -69,6 +68,10 @@ public sealed class FirstRunOnboardingService(
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+            status.LocalAiReachable = hosts.Any(host => host.IsReachable);
+            status.ModelInventoryStatus = status.LocalAiReachable
+                ? "Distinct model names reported by reachable local providers."
+                : "No provider answered. The model count is unknown.";
             if (!status.LocalAiReachable)
                 status.Warnings.Add("No supported loopback AI provider answered. Open Install before starting a council run.");
             else if (status.InstalledModels.Count == 0)
@@ -80,6 +83,7 @@ public sealed class FirstRunOnboardingService(
         }
         catch (Exception exception)
         {
+            status.ModelInventoryStatus = "Discovery failed. The model count is unknown.";
             logger.LogInformation(exception, "Optional first-run local AI discovery did not complete.");
             status.Warnings.Add("Local AI discovery did not complete. Use Install to refresh connectivity manually.");
         }

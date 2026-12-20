@@ -1,0 +1,97 @@
+@namespace LocalGPT.Components.Shared
+@inject IHumanCollaborationService Collaboration
+@inject ILogger<ChatProgressChecklist> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<DxButton Text="Progress checklist" Click="OpenAsync" RenderStyleMode="ButtonRenderStyleMode.Outline" data-companion="approval" />
+<DxPopup @bind-Visible="visible" HeaderText="Progress and human input" Width="min(94vw, 62rem)" MaxHeight="90dvh" Scrollable="true" ShowCloseButton="true">
+    <BodyContentTemplate Context="checklist">
+        <div class="p-2" data-companion="approval">
+            @if (Session is { } live)
+            {
+                <strong>@live.StatusMessage</strong>
+                <p>@live.CouncilMembers.Count members · last update @live.UpdatedAtUtc.ToLocalTime().ToString("T")</p>
+            }
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                @if (RunId is Guid id)
+                {
+                    <label><DxCheckBox @bind-Checked="currentOnly" /> Only Council @id.ToString("N")[..8]</label>
+                }
+                <DxButton Click="ReloadAsync" Text="Refresh checklist" Enabled="@(!busy)" />
+                <span role="status">@status</span>
+            </div>
+            @{
+                var items = (Requests ?? loaded).Where(r => RunId is null || !currentOnly || r.CouncilRunId == RunId)
+                    .OrderBy(r => r.DecidedAtUtc.HasValue).ThenBy(r => r.RequestedAtUtc).ToArray();
+                var answered = items.Count(r => r.DecidedAtUtc.HasValue);
+            }
+            <p class="mt-2">Recent requests · @answered of @items.Length answered. Decisions record human input. Check execution results separately.</p>
+            @if (items.Length == 0)
+            {
+                <p>Nothing waiting here. A model can ask for guidance using human.collaboration.request when enabled for its role.</p>
+            }
+            else
+            {
+                <progress class="w-100" value="@answered" max="@items.Length" aria-label="Requests answered"></progress>
+            }
+            @foreach (var item in items)
+            {
+                <details @key="item.Id" class="py-2 border-bottom">
+                    <summary>
+                        @(item.DecidedAtUtc is null ? "○" : "✓") @item.Title · @item.Status
+                        <small class="d-block">@item.RequestedBy · @(item.CouncilRunId is Guid run ? $"Council {run.ToString("N")[..8]} · round {item.RequestedCouncilRound}" : "Shared inbox") · @item.GateMode</small>
+                    </summary>
+                    @if (item.DecidedAtUtc is null)
+                    {
+                        <HumanCollaborationRequestCard Request="@item" DecisionSaved="ReloadAsync" />
+                    }
+                    else
+                    {
+                        <p>@item.Description</p>
+                        <span>Recorded @item.DecidedAtUtc.Value.ToLocalTime().ToString("g") · @item.Status</span>
+                    }
+                </details>
+            }
+        </div>
+    </BodyContentTemplate>
+</DxPopup>
+@code {
+    [Parameter] public IReadOnlyList<HumanCollaborationRequest>? Requests { get; set; }
+    [Parameter] public Guid? RunId { get; set; }
+    [Parameter] public CouncilLiveSessionSummary? Session { get; set; }
+    [Parameter] public EventCallback Refresh { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<HumanCollaborationRequest> loaded = [];
+    private bool visible, busy, currentOnly = true;
+    private string status = "";
+    private Task OpenAsync()
+    {
+        visible = true;
+        currentOnly = true;
+        return ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        status = "Loading…";
+        try
+        {
+            if (Refresh.HasDelegate) await Refresh.InvokeAsync();
+            else loaded = (await Collaboration.GetSnapshotAsync(true, 200, lifetime.Token)).Requests;
+            status = "";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Checklist refresh unavailable ({Type}).", ex.GetType().Name);
+            status = "Could not refresh the inbox. Previous entries may be out of date.";
+        }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

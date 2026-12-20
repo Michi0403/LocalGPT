@@ -19,7 +19,7 @@ public sealed class GetFirstRunOnboardingStatusFunction(IFirstRunOnboardingServi
         "POST",
         "/api/dxai/functions/localgpt.onboarding.status/invoke",
         "Returns first-run readiness, installed local models, seeded Council teams, model presets, installer profiles, documentation route and safe Chat quick starts.",
-        "Set refreshConnectivity to true only when a current loopback provider probe is needed.",
+        "Use compact=true for a short setup check. Model count is unknown unless refreshConnectivity=true and at least one local provider answers.",
         "Read-only. It never installs, downloads, starts, stops or removes models or repositories.",
         IsReadOnly: true,
         AvailableToAi: true,
@@ -27,7 +27,7 @@ public sealed class GetFirstRunOnboardingStatusFunction(IFirstRunOnboardingServi
         SupportsDirectInvocation: true,
         SupportsAutomaticInvocation: true,
         Source: "FirstRunOnboardingDxAiFunction",
-        ParameterSchemaJson: "{\"type\":\"object\",\"properties\":{\"refreshConnectivity\":{\"type\":\"boolean\"}},\"additionalProperties\":false}");
+        ParameterSchemaJson: "{\"type\":\"object\",\"properties\":{\"refreshConnectivity\":{\"type\":\"boolean\"},\"compact\":{\"type\":\"boolean\"}},\"additionalProperties\":false}");
 
     /// <summary>
     /// Invokes the read-only onboarding status operation.
@@ -44,12 +44,26 @@ public sealed class GetFirstRunOnboardingStatusFunction(IFirstRunOnboardingServi
             var refresh = request.Parameters.ValueKind == System.Text.Json.JsonValueKind.Object
                 && request.Parameters.TryGetProperty("refreshConnectivity", out var value)
                 && value.ValueKind is System.Text.Json.JsonValueKind.True;
+            var compact = request.Parameters.ValueKind == System.Text.Json.JsonValueKind.Object
+                && request.Parameters.TryGetProperty("compact", out var option)
+                && option.ValueKind is System.Text.Json.JsonValueKind.True;
             var status = await onboarding.GetStatusAsync(refresh, cancellationToken).ConfigureAwait(false);
+            object result = status;
+            if (compact)
+                result = new { status.Version, status.DocumentationRoute, status.ModelInventoryStatus, status.ObservedModelCount };
+            else if (status.ObservedModelCount is null)
+            {
+                // Keep the full setup guide but suppress misleading default values for unobserved facts.
+                var report = System.Text.Json.JsonSerializer.SerializeToNode(status, System.Text.Json.JsonSerializerOptions.Web)!.AsObject();
+                report.Remove("installedModels");
+                report.Remove("localAiReachable");
+                result = report;
+            }
             return new DxAiFunctionInvocationResult
             {
                 Succeeded = true,
                 Status = "Completed",
-                Value = status
+                Value = result
             };
     
     }

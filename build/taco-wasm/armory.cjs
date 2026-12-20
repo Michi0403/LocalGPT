@@ -74,7 +74,7 @@ module.exports = async function checkArmory(page) {
     await toggle.click();
     await menu.locator('.taco-wheel-options summary').click();
     const option = menu.locator('[data-wheel-prop="Brush"]');
-    await option.uncheck();
+    await option.click();
     await menu.locator('[data-prop-close]').click();
     await pull();
     assert.equal(await brush.count(), 0);
@@ -84,7 +84,7 @@ module.exports = async function checkArmory(page) {
     assert.ok(await menu.isHidden(), 'Chooser opened before the reaction finished');
     await visible();
     assert.equal(await panel.getAttribute('data-trick'), null);
-    await option.check();
+    await option.click();
     await menu.locator('.taco-wheel-options summary').click();
     await page.keyboard.press('Escape');
     assert.ok(await menu.isHidden() && await panel.isVisible());

@@ -1,0 +1,6 @@
+.role-preview { padding: .5rem; overflow-wrap:anywhere; }
+.platform,.round,.route { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin:.45rem 0; }
+.platform { background:color-mix(in srgb,var(--bs-primary,#7971ec) 9%,transparent); border-radius:1rem; padding:.75rem; }
+.round,.route { justify-content:space-between; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); padding:.45rem; }
+.route small { display:block; opacity:.85; }
+summary { padding:.65rem 0; font-weight:600; cursor:pointer; }

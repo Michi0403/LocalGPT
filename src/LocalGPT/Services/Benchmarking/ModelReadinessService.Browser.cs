@@ -18,6 +18,13 @@ public sealed partial class ModelReadinessService
     internal string[] CalibrationTasks { get; private set; } = [];
     internal CouncilSnapshot? Results { get; private set; }
 
+    internal string RoleTitle(string key) => key.Split('/', 3).Last();
+
+    internal CouncilRow[] MatchingRows(CouncilSnapshot results, string? filter) =>
+        results.Models.Where(r => string.IsNullOrWhiteSpace(filter) ||
+            r.Model.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            r.Platform.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+
     internal async Task<string> RefreshGridAsync(CancellationToken token)
     {
         try

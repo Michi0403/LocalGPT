@@ -23,6 +23,8 @@
 .craft-slot [data-members] { padding-block:.5rem; font-size:.86rem; }
 .craft-slot [data-members] ::deep button { border:0; border-radius:1rem; background:color-mix(in srgb,var(--craft) 16%,transparent); color:inherit; padding:.3rem .6rem; margin:.1rem; overflow-wrap:anywhere; max-width:100%; }
 .browser-advisers ::deep .craft-aim { outline:3px solid var(--learn-accent,#8a72ed); outline-offset:2px; border-radius:1rem; }
+.craft-slot ::deep [data-contender] button[aria-pressed=true] { box-shadow:0 0 .7rem #65f8bf88; border-color:#26be88; }
+.craft-slot ::deep [data-contender] button[aria-pressed=true]::before { content:'✓ '; }
 .craft-feedback { font-size:.93rem; padding-top:.35rem; }
 .craft-board [data-designer] :is(input,select) { max-width:100%; border-radius:.6rem; margin:.3rem; padding:.3rem; color:inherit; background:var(--bs-body-bg); border:1px solid currentColor; }
 .craft-board [data-designer] input[type=color] { width:3.6rem; height:2.3rem; }

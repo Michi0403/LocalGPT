@@ -118,6 +118,18 @@ namespace LocalGPT.Components.Pages
             if (preset is null)
                 return;
 
+            // Reject an unrelated benchmark before saving any preparation changes.
+            var matching = ParseModelRoutes(preset.ModelRoutesJson)
+                .Count(route => CouncilEditorModelNames.Contains(route.ModelName, StringComparer.OrdinalIgnoreCase));
+            if (matching == 0)
+            {
+                modelStatus = CouncilEditorModelNames.Count == 0
+                    ? "Select Council members before applying a hardware preset. Your current settings are unchanged."
+                    : $"No selected model and host matches {preset.Name}. Choose a benchmark for these exact routes or benchmark them in Training studio.";
+                Notifier.ShowWarning(toastName, modelStatus, "Performance preset unchanged");
+                return;
+            }
+
             int applied;
             if (EditingRunningCouncilConfiguration && ActiveCouncilConfigurationRunId is Guid runId)
             {

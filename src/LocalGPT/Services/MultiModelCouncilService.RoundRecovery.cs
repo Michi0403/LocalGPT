@@ -110,7 +110,7 @@ namespace LocalGPT.Services
                     runConfigurations.GetRoundCancellationToken(result.RunId, round, phase).IsCancellationRequested)
                     return [];
 
-                var allMemberExecution = executionMode is "AllMembersParallel" or "AllMembersSequentialOnEachAIHostParallel" or "AllMembersSequential";
+                var allMemberExecution = executionMode is "AllMembersParallel" or "AllMembersSequentialOnEachAIHostParallel" or "AllMembersSequential" or "SharedContextCouncil";
                 var failedSlots = new List<string>();
                 if (allMemberExecution)
                 {

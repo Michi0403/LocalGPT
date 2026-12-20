@@ -42,6 +42,10 @@
         @if (loadedReport is not null)
         {
             <DxButton Text="Export benchmark summary JSON" Enabled="@(!isBusy)" Click="ExportAsync" />
+            @if (loadedReport.NutsScenarioIdentity is not null)
+            {
+                <BenchmarkContribution @key="loadedReport.RunId" Report="loadedReport" />
+            }
             <ProviderModelBenchmarkReportAuditSummary Report="loadedReport" />
             <p><strong>Run @ShortRunId(loadedReport.RunId)</strong> · started @(loadedReport.StartedAtUtc == default ? "Unknown" : FormatTimestamp(loadedReport.StartedAtUtc)) · @FormatCompletion(loadedReport)</p>
             <p>Execution mode · @(loadedReport.ExecutionKind ?? "Unknown (legacy report)")</p>

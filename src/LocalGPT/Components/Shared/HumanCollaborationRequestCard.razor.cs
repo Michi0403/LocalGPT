@@ -54,7 +54,9 @@ public partial class HumanCollaborationRequestCard
     private bool IsOneRunModelHealthApproval => IsApproval && Collaboration.IsOneRunModelHealthOperation(Request.OperationKey);
     /// <summary>Read-only caption for the common DevExpress response editor.</summary>
     /// <value>The response caption value exposed by <see cref="HumanCollaborationRequestCard"/>.</value>
-    private string ResponseCaption => string.IsNullOrWhiteSpace(Request.ResponsePrompt) ? "Your answer or guidance" : Request.ResponsePrompt;
+    private string ResponseCaption => Checklist?.Caption ?? (string.IsNullOrWhiteSpace(Request.ResponsePrompt) ? "Your answer or guidance" : Request.ResponsePrompt);
+    private HumanChecklistField? Checklist => IsApproval ? null : Request.ReadChecklist();
+    private string? ChecklistError => Checklist?.Error(response, Request.SuggestedResponses);
     /// <summary>Identifies an exact request without displaying its full fingerprint in the review card.</summary>
     /// <value>The fingerprint preview value exposed by <see cref="HumanCollaborationRequestCard"/>.</value>
     private string FingerprintPreview => Request.ParameterFingerprint.Length <= 12
