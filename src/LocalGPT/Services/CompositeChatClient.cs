@@ -754,15 +754,7 @@ public class CompositeChatClient : IChatClient
                 ? text.Text : null;
             var uploadWorkspacePrompt = await SaveUploadedMessageContentAsync(messageList, conversationId, outgoingUploads, cancellationToken).ConfigureAwait(false);
             if (singleChat)
-            {
-                var current = messageList.FindLastIndex(turn => turn.Role == ChatRole.User);
-                for (var index = current; index >= 0; index--)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    messageList[index] = _councilText.WithChatTextAttachments(messageList[index],
-                        index == current ? outgoingUploads : [], _logger);
-                }
-            }
+                _councilText.PrepareChatTextAttachments(messageList, outgoingUploads, ForcedMaxPromptCharacters, _logger, cancellationToken);
 
             var runtimeDecisionPolicy = _promptConfigService is null
                 ? string.Empty

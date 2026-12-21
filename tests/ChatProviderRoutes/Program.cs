@@ -24,6 +24,7 @@ var policy = Stub.For<ILocalGptRuntimePolicyDataService>((method, args) => metho
 {
     "GetString" when args![0] is "CouncilSessionName" => "AI Council",
     "GetString" when args![0] is "DetectedOllamaSessionPrefix" => "Detected ",
+    "GetInt" when args![0] is "DefaultContextTokens" or "DefaultMaxPromptCharacters" => 4096,
     "GetInt" when args![0] is "MaxSingleConversationMessageCharacters" => 4096,
     "GetInt" when args![0] is "MaxExcerptCharactersPerFile" => 128,
     "GetInt" => 10,
@@ -56,6 +57,10 @@ Check(bounded.Text.Contains("\"truncated\":true") && !bounded.Text.Contains("END
 var system = new ChatMessage(ChatRole.System, [upload]);
 Check(ReferenceEquals(system, text.WithChatTextAttachments(system, [], log)), "never promote attachments into system text");
 
+var history = new List<ChatMessage> { prior, new(ChatRole.Assistant, "Acknowledged"), original };
+text.PrepareChatTextAttachments(history, [new("facts.md", "text/markdown", note.Length, note)], 230, log, default);
+Check(history[2].Text.EndsWith("Read this") && history[2].Text.Contains("facts.md"), "user instruction follows newest evidence");
+Check(!history[0].Text.Contains("old.md") && history[0].Text.Length + history[2].Text.Length <= 230, "newest evidence takes precedence within one request budget");
 var target = new MultiModelCouncilModelCandidate("fixture:1", "Ollama", "http://127.0.0.1:1143", true, true, false, null);
 var adjacent = target with { Endpoint = "http://127.0.0.1:11434" };
 var otherTag = target with { ModelName = "fixture:10" };
