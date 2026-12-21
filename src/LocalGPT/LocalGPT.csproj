@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <Version>9.0.6</Version>
+    <Version>9.0.7</Version>
     <Product>LocalGPT</Product>
-    <ReleaseCodename>Puzzled Platypus</ReleaseCodename>
+    <ReleaseCodename>Stumbling Stoat</ReleaseCodename>
     <AssemblyTitle>$(Product) $(Version) · $(ReleaseCodename)</AssemblyTitle>
     <ApplicationIcon>wwwroot\favicon.ico</ApplicationIcon>
 	  <TargetFramework>net10.0</TargetFramework>

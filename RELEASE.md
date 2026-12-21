@@ -1,4 +1,8 @@
-# LocalGPT 9.0.6 · Puzzled Platypus
+# LocalGPT 9.0.7 · Stumbling Stoat
+
+**In development.** [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.7 changelog](maintenance/changelogs/CHANGELOG-v9.0.7.md).
+
+## 9.0.6 · Puzzled Platypus
 
 [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.6 changelog](maintenance/changelogs/CHANGELOG-v9.0.6.md).
 
