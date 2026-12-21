@@ -24,6 +24,8 @@ var policy = Stub.For<ILocalGptRuntimePolicyDataService>((method, args) => metho
 {
     "GetString" when args![0] is "CouncilSessionName" => "AI Council",
     "GetString" when args![0] is "DetectedOllamaSessionPrefix" => "Detected ",
+    "GetInt" when args![0] is "MaxSingleConversationMessageCharacters" => 4096,
+    "GetInt" when args![0] is "MaxExcerptCharactersPerFile" => 128,
     "GetInt" => 10,
     "GetString" => string.Empty,
     _ => throw new KeyNotFoundException(method.Name)
@@ -32,6 +34,28 @@ var catalog = new LocalGptCatalogService(policy, NullLogger<LocalGptCatalogServi
 var text = new CouncilTextService(null!, catalog, policy, NullLogger<CouncilTextService>.Instance);
 var runtime = new CouncilRuntimeService(text, catalog, policy, null!, null!, NullLogger<CouncilRuntimeService>.Instance);
 var log = NullLogger.Instance;
+// Model adapters consume text. Keep attachment text on its user turn and keep original bytes intact.
+var note = System.Text.Encoding.UTF8.GetBytes("# Council results\nNUTS and ACORN");
+var upload = new DataContent(note, "application/octet-stream");
+var original = new ChatMessage(ChatRole.User, [new TextContent("Read this"), upload]);
+var expanded = text.WithChatTextAttachments(original, [new("facts.md", "text/markdown", note.Length, note)], log);
+Check(expanded.Text.Contains("Council results") && expanded.Text.Contains("facts.md") &&
+    expanded.Role == ChatRole.User && expanded.Contents.All(item => item is TextContent), "read submitted Markdown");
+Check(original.Contents[1] == upload && original.Text == "Read this", "retain the original attachment");
+Check(ReferenceEquals(original, text.WithChatTextAttachments(original, [new("other.md", "text/markdown", 1, new byte[] { 1 })], log)),
+    "unrelated metadata cannot reinterpret binary bytes");
+var prior = new ChatMessage(ChatRole.User, [new DataContent(note, "text/markdown") { Name = "old.md" }]);
+Check(text.WithChatTextAttachments(prior, [], log).Text.Contains("old.md"), "history retains the file name");
+var binary = new ChatMessage(ChatRole.User, [new DataContent(note, "image/png")]);
+Check(ReferenceEquals(binary, text.WithChatTextAttachments(binary, [], log)), "retain multimodal inputs");
+var invalid = new ChatMessage(ChatRole.User, [new DataContent(new byte[] { 0xff, 0x00 }, "text/plain")]);
+Check(text.WithChatTextAttachments(invalid, [], log).Text.Contains("cannot be displayed"), "reject invalid UTF-8");
+var longerText = new ChatMessage(ChatRole.User, [new DataContent(System.Text.Encoding.UTF8.GetBytes(new string('a', 127) + "🙂END"), "text/plain")]);
+var bounded = text.WithChatTextAttachments(longerText, [], log);
+Check(bounded.Text.Contains("\"truncated\":true") && !bounded.Text.Contains("END"), "bounded UTF-8 excerpt");
+var system = new ChatMessage(ChatRole.System, [upload]);
+Check(ReferenceEquals(system, text.WithChatTextAttachments(system, [], log)), "never promote attachments into system text");
+
 var target = new MultiModelCouncilModelCandidate("fixture:1", "Ollama", "http://127.0.0.1:1143", true, true, false, null);
 var adjacent = target with { Endpoint = "http://127.0.0.1:11434" };
 var otherTag = target with { ModelName = "fixture:10" };

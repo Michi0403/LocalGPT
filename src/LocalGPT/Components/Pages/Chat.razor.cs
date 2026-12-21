@@ -190,6 +190,10 @@ namespace LocalGPT.Components.Pages
     /// Gets the selected provider session name value that forms part of the chat state consumed or produced by the surrounding workflow.
     /// </summary>
     /// <value>The selected provider session name value exposed by <see cref="Chat"/>.</value>
+    bool SingleChatAdvisers => ChatClientProvider?.SelectedSession is { } selected
+        && !selected.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase)
+        && !IsLiveCouncilInteractionAvailable && AttachedLiveCouncilRunId is null;
+
     string SelectedProviderSessionName => ChatClientProvider?.SelectedSession?.Name ?? string.Empty;
     /// <summary>
     /// Stores the internal toast name state used by <see cref="Chat"/> while executing its surrounding workflow.

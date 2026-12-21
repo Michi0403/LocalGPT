@@ -1648,6 +1648,19 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                         throw error;
                     }
                 },
+                appendAdviserDraft(value) {
+                    const host = document.querySelector(hostSelector);
+                    if (councilComposerRunId || host?.dataset.adviserDraft !== 'single' || !value) return false;
+                    const editor = host.querySelector('textarea,[contenteditable="true"],[role="textbox"]');
+                    if (!editor || editor.disabled || editor.readOnly || editor.getAttribute('aria-disabled') === 'true'
+                        || !(editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement || editor.isContentEditable)) return false;
+                    const current = editorText(editor);
+                    const next = current ? current + '\n\n' + value : value;
+                    if (editor.maxLength >= 0 && next.length > editor.maxLength) return false;
+                    this.restoreComposerDraft(next);
+                    editor.focus();
+                    return true;
+                },
                 restoreComposerDraft(value) {
                     try {
                         const text = String(value ?? '');

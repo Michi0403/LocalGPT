@@ -13,7 +13,7 @@ internal static class ChatSelectionFixture
     private sealed class Bootstrap : LocalGPT.Interfaces.IAiContextBootstrapService
     {
         public Task<string> BuildBootstrapPromptAsync(CancellationToken cancellationToken = default,
-            int? contextTokens = null, bool includeReferenceContext = true) => Task.FromResult("Local guidance");
+            int? contextTokens = null, bool includeReferenceContext = true, bool includeRecentWorkspaces = true) => Task.FromResult("Local guidance");
     }
 
     internal static async Task VerifyAsync(TestFactory factory,
@@ -64,7 +64,7 @@ internal static class ChatSelectionFixture
         var prepare = typeof(CompositeChatClient).GetMethod("AddBootstrapContextOffDispatcherAsync",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
         Task<IReadOnlyList<ChatMessage>> Prepare(params ChatMessage[] messages) =>
-            (Task<IReadOnlyList<ChatMessage>>)prepare.Invoke(composite, [messages, CancellationToken.None])!;
+            (Task<IReadOnlyList<ChatMessage>>)prepare.Invoke(composite, [messages, false, CancellationToken.None])!;
         MultiModelCouncilRequest Prepared(IReadOnlyList<ChatMessage> messages) =>
             (MultiModelCouncilRequest)create.Invoke(chat, [messages])!;
         var enriched = await Prepare(User());

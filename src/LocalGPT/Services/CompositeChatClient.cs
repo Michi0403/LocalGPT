@@ -167,7 +167,7 @@ public class CompositeChatClient : IChatClient
             if (selectedSession is null)
                 return CreateFailureResponse(UnavailableSessionNotice);
 
-            var enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, cancellationToken).ConfigureAwait(false);
+            var enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, selectedSession.Client is not CouncilChatClient, cancellationToken).ConfigureAwait(false);
             var resolvedOptions = await ApplyDefaultOptionsAsync(options, cancellationToken).ConfigureAwait(false);
             return await GetResponseAndReportAsync(selectedSession, enrichedMessages, resolvedOptions, cancellationToken).ConfigureAwait(false);
         }
@@ -463,7 +463,7 @@ public class CompositeChatClient : IChatClient
         string? startupFailure = null;
         try
         {
-            enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, cancellationToken).ConfigureAwait(false);
+            enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, session.Client is not CouncilChatClient, cancellationToken).ConfigureAwait(false);
             resolvedOptions = await ApplyDefaultOptionsAsync(options, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -703,7 +703,7 @@ public class CompositeChatClient : IChatClient
     /// <param name="messages">Chat message dependency used by the composite chat workflow to provide the corresponding application capability.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The enriched message collection produced by <see cref="AddBootstrapContextAsync"/>.</returns>
-    private Task<IReadOnlyList<ChatMessage>> AddBootstrapContextOffDispatcherAsync(IEnumerable<ChatMessage> messages, CancellationToken cancellationToken)
+    private Task<IReadOnlyList<ChatMessage>> AddBootstrapContextOffDispatcherAsync(IEnumerable<ChatMessage> messages, bool singleChat, CancellationToken cancellationToken)
     {
         try
         {
@@ -711,7 +711,7 @@ public class CompositeChatClient : IChatClient
             var messageSnapshot = messages.ToList();
             var conversationId = _sessionContext.ConversationId;
             var outgoingUploads = _sessionContext.TakeOutgoingUploads(conversationId);
-            return Task.Run(() => AddBootstrapContextAsync(messageSnapshot, conversationId, outgoingUploads, cancellationToken), cancellationToken);
+            return Task.Run(() => AddBootstrapContextAsync(messageSnapshot, conversationId, outgoingUploads, singleChat, cancellationToken), cancellationToken);
         }
         catch (Exception ex)
         {
@@ -741,7 +741,7 @@ public class CompositeChatClient : IChatClient
     /// <returns>The collection produced by the operation.</returns>
     /// <param name="conversationId">Owning Chat captured before leaving the renderer dispatcher.</param>
     /// <param name="outgoingUploads">Native attachment metadata captured from the composer.</param>
-    private async Task<IReadOnlyList<ChatMessage>> AddBootstrapContextAsync(IEnumerable<ChatMessage> messages, Guid? conversationId, IReadOnlyList<ChatUploadWorkspaceInputFile> outgoingUploads, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ChatMessage>> AddBootstrapContextAsync(IEnumerable<ChatMessage> messages, Guid? conversationId, IReadOnlyList<ChatUploadWorkspaceInputFile> outgoingUploads, bool singleChat, CancellationToken cancellationToken)
     {
         try
         {
@@ -751,6 +751,17 @@ public class CompositeChatClient : IChatClient
                 messageList is [{ Role: var role, Contents: [TextContent text] }] && role == ChatRole.User
                 ? text.Text : null;
             var uploadWorkspacePrompt = await SaveUploadedMessageContentAsync(messageList, conversationId, outgoingUploads, cancellationToken).ConfigureAwait(false);
+            if (singleChat)
+            {
+                var current = messageList.FindLastIndex(turn => turn.Role == ChatRole.User);
+                for (var index = current; index >= 0; index--)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    messageList[index] = _councilText.WithChatTextAttachments(messageList[index],
+                        index == current ? outgoingUploads : [], _logger);
+                }
+            }
+
             var runtimeDecisionPolicy = _promptConfigService is null
                 ? string.Empty
                 : await _promptConfigService
@@ -775,7 +786,7 @@ public class CompositeChatClient : IChatClient
             _councilText.AddOptionalSystemMessage(systemMessages, codeGenerationRoutingPolicy, _logger);
             if (!SuppressBootstrapContext && _bootstrapService is not null)
             {
-                var bootstrapPrompt = await _bootstrapService.BuildBootstrapPromptAsync(cancellationToken).ConfigureAwait(false);
+                var bootstrapPrompt = await _bootstrapService.BuildBootstrapPromptAsync(cancellationToken, includeRecentWorkspaces: conversationId is null).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(bootstrapPrompt))
                     systemMessages.Add(new ChatMessage(ChatRole.System, bootstrapPrompt));
             }

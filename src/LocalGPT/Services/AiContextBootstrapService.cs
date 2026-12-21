@@ -50,7 +50,7 @@ namespace LocalGPT.Services
         /// <param name="contextTokens">Effective context ceiling for this shared background, or the configured default.</param>
         /// <param name="includeReferenceContext">Whether optional memory and reference evidence should be included.</param>
         /// <returns>The string produced by the operation.</returns>
-        public async Task<string> BuildBootstrapPromptAsync(CancellationToken cancellationToken = default, int? contextTokens = null, bool includeReferenceContext = true)
+        public async Task<string> BuildBootstrapPromptAsync(CancellationToken cancellationToken = default, int? contextTokens = null, bool includeReferenceContext = true, bool includeRecentWorkspaces = true)
         {
             var operationPolicy = string.Empty;
             try
@@ -62,7 +62,7 @@ namespace LocalGPT.Services
                     .AppendLine(runtimePolicy.GetString("HelpEscalatorGlobalInstruction"))
                     .AppendLine();
 
-                var runtimeIdentity = await BuildRuntimeIdentityBriefingAsync(includeReferenceContext, cancellationToken).ConfigureAwait(false);
+                var runtimeIdentity = await BuildRuntimeIdentityBriefingAsync(includeReferenceContext && includeRecentWorkspaces, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(runtimeIdentity))
                 {
                     builder.AppendLine("Current LocalGPT runtime and artifact workspace facts:")

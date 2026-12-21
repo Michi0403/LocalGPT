@@ -694,7 +694,7 @@
         {
             <ChatOfficeDownloads @key="conversationId" ConversationId="conversationId" />
         }
-        <div data-companion="chat-compose" id="localgpt-chat-host" data-testid="dxaichat-host">
+        <div data-companion="chat-compose" id="localgpt-chat-host" data-testid="dxaichat-host" data-adviser-draft="@(SingleChatAdvisers ? "single" : null)">
             <DxAIChat @key="chatControlGeneration" Initialized="ChatInitialized"
                       MessageSending="CaptureOutgoingConversation"
                       ResponseContentFormat="ResponseContentFormat.Markdown"
@@ -867,6 +867,10 @@
                 </BodyContentTemplate>
             </DxPopup>
         </div>
+        @if (SingleChatAdvisers)
+        {
+            <BrowserCouncilAdvisers @key="(SelectedProviderSessionName, chatControlGeneration)" SingleChat="true" CanDraft="true" />
+        }
         <ChatProgressChecklist Requests="@collaborationSnapshot.Requests" Session="@ActiveLiveCouncilSession"
             RunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)" Refresh="RefreshHumanCollaborationAsync"
             Stop="StopChecklistRunAsync" />
@@ -1029,10 +1033,13 @@
             {
                 <span class="badge text-bg-success">Human Council member enabled</span>
             }
-            <BrowserCouncilAdvisers @key="ActiveCouncilInteractionRunId"
-                CanDraft="@(IsLiveCouncilInteractionAvailable && collaborationSnapshot.Profile.IsEnabled)"
-                OnDraft="@((string suggestion) => RunningCouncilContribution = string.IsNullOrWhiteSpace(RunningCouncilContribution)
-                    ? suggestion : RunningCouncilContribution + Environment.NewLine + suggestion)" />
+            @if (!SingleChatAdvisers)
+            {
+                <BrowserCouncilAdvisers @key="ActiveCouncilInteractionRunId"
+                    CanDraft="@(IsLiveCouncilInteractionAvailable && collaborationSnapshot.Profile.IsEnabled)"
+                    OnDraft="@((string suggestion) => RunningCouncilContribution = string.IsNullOrWhiteSpace(RunningCouncilContribution)
+                        ? suggestion : RunningCouncilContribution + Environment.NewLine + suggestion)" />
+            }
             <label data-companion="chat-contribution" class="live-contribution-editor" title="This does not cancel the current model. It enters at the next council heartbeat as a human peer contribution.">
                 <span>Ask AI Assistant / Council correction</span>
                 <DxTextBox @bind-Text="RunningCouncilContribution" CssClass="localgpt-editor" Enabled="@(!(!IsLiveCouncilInteractionAvailable))" NullText="Add a correction or new information. Without a member/topic target it is shared with all Council members at the next heartbeat." />

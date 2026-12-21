@@ -210,6 +210,9 @@ namespace LocalGPT.Services
         {
             try
             {
+                if (!string.IsNullOrWhiteSpace(content.Name))
+                    return content.Name;
+
                 foreach (var key in new[] { "name", "fileName", "filename", "FileName", "Name" })
                 {
                     if (content.AdditionalProperties?.TryGetValue(key, out var value) == true &&

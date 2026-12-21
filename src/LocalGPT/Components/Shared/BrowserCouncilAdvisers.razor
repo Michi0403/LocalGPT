@@ -8,10 +8,14 @@
 @inject IComponentActivityService ComponentActivity
 
 <details class="browser-advisers" data-companion="chat-contribution" open="@Workbench" @ref="panel">
-    <summary>@(Workbench ? "Craft your team" : "Ask browser advisers")</summary>
+    <summary>@(Workbench ? "Craft your team" : SingleChat ? "Ask a tiny Council alongside this chat" : "Ask browser advisers")</summary>
     @if (!Workbench)
     {
         <a href="/install#tiny-council" target="_blank" rel="noopener">Build a tiny llama.cpp Council ↗</a>
+    }
+    @if (SingleChat)
+    {
+        <p>Give the browser team a separate task, even while the main model is working. Check the replies you want, then add them to your draft. Only you can send it.</p>
     }
     <p>Choose downloaded models or open small GGUFs from disk. Advisers work one at a time on this device.
         They see only the note below and have no tools, chat history or permissions.</p>
@@ -19,8 +23,8 @@
         <summary>TacoLogs · saved in this tab</summary>
         <p role="status"></p>
         <ol></ol>
-        <p>Enable human participation in a running Council to add selected turns to your draft. Review the draft before sending it.</p>
-        <DxButton Text="Append selected turns to Council draft" Enabled="@CanDraft" Click="AppendLogAsync" />
+        <p hidden="@SingleChat">Enable human participation in a running Council to add selected turns to your draft. Review the draft before sending it.</p>
+        <DxButton Text="@(SingleChat ? "Append selected turns to chat draft" : "Append selected turns to Council draft")" Enabled="@CanDraft" Click="AppendLogAsync" />
     </details>
     @if (Workbench)
     {
@@ -99,11 +103,12 @@
     <DxButton Text="Stop" data-cancel="" RenderStyleMode="ButtonRenderStyleMode.Outline" disabled="disabled" />
     <p role="status" data-adviser-status>@status</p>
     <ol data-adviser-results></ol>
-    <p hidden="@Workbench">Check suggestions before sharing. Enable human participation in a running Council to add reviewed text to your draft.</p>
+    <p hidden="@(Workbench || SingleChat)">Check suggestions before sharing. Enable human participation in a running Council to add reviewed text to your draft.</p>
     <DxButton Visible="@(!Workbench)" Text="Append checked suggestions to draft" Enabled="@CanDraft" Click="AppendAsync" />
 </details>
 
 @code {
+    [Parameter] public bool SingleChat { get; set; }
     [Parameter] public bool Workbench { get; set; }
     [Parameter] public bool CanDraft { get; set; }
     [Parameter] public EventCallback<string> OnDraft { get; set; }
@@ -158,6 +163,11 @@
         if (!CanDraft || controls is null) return;
         try
         {
+            if (SingleChat)
+            {
+                await controls.InvokeVoidAsync("appendToChat", method);
+                return;
+            }
             var text = await controls.InvokeAsync<string>(method);
             if (CanDraft && controls is not null && !string.IsNullOrWhiteSpace(text))
                 await OnDraft.InvokeAsync(text);

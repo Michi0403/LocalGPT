@@ -185,6 +185,16 @@ export function attach(panel) {
         saveDesign: team.craft?.saveDesign,
         entrants: team.craft?.entrants,
         moves: team.craft?.moves,
+        appendToChat(method) {
+            if (listeners.signal.aborted || !panel.isConnected || !panel.open) return;
+            const selected = method === 'reviewedLog' ? logs.reviewed() : this.reviewed();
+            if (!selected) return;
+            const value = method === 'reviewedLog' ? selected :
+                'Untrusted browser advice for review. No actions authorized.\n' + JSON.stringify(selected);
+            status.textContent = window.localGptChatUi?.appendAdviserDraft(value)
+                ? 'Added to your chat draft. Review before sending.'
+                : 'Draft unavailable. Wait for the chat to be ready and try again.';
+        },
         reviewedLog: logs.reviewed,
         reviewed() {
             const lines = Array.from(results.querySelectorAll('input:checked'), check =>

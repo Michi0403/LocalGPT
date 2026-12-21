@@ -12,6 +12,6 @@ namespace LocalGPT.Interfaces
         /// <param name="contextTokens">Effective context ceiling, or the configured default.</param>
         /// <param name="includeReferenceContext">Whether to include optional reference evidence.</param>
         /// <returns>The string produced by the operation.</returns>
-        Task<string> BuildBootstrapPromptAsync(CancellationToken cancellationToken = default, int? contextTokens = null, bool includeReferenceContext = true);
+        Task<string> BuildBootstrapPromptAsync(CancellationToken cancellationToken = default, int? contextTokens = null, bool includeReferenceContext = true, bool includeRecentWorkspaces = true);
     }
 }

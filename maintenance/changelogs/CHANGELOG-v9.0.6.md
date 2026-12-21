@@ -4,6 +4,9 @@
 
 ## Taco and tiny Councils
 
+- Ask browser advisers from single chat while the main provider works. Only checked suggestions or selected TacoLog turns enter your editable draft. They receive no tools or chat history.
+- Read bounded UTF-8 text attachments directly in the user turn on single-model routes. A bound chat no longer picks up the latest unrelated upload or generated workspace in its startup briefing.
+
 - Pull a prop to open the customizable Armory wheel. The button chooser remains available for keyboard users and reduced motion.
 - Open the tiny Council builder from Setup, Training Studio or Chat. Combine saved browser models by dragging or tapping, then assign them to roles.
 - Ask a local adviser for an avatar design. Review the name, crest, glow and cosmetic prop before saving them for that combination in this browser.
