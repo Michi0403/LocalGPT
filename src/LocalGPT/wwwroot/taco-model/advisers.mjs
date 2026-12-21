@@ -178,6 +178,27 @@ export function attach(panel) {
     cancel.addEventListener('click', () => active?.abort(), options);
     subscribe(refresh,listeners.signal);
     if (panel.open) void refresh();
+    function reviewed() {
+        const lines = Array.from(results.querySelectorAll('input:checked'), check =>
+            'Browser model suggestion for review · ' + check.parentElement.textContent.trim());
+        if (!lines.length) status.textContent = 'Check at least one reviewed suggestion first.';
+        return lines.join('\n');
+    }
+
+    // Single chat stays in the browser until Send. Council drafts still require the server participation check.
+    panel.addEventListener('click', event => {
+        const button = event.target.closest('[data-adviser-append]');
+        if (!button || button.disabled || !panel.isConnected || !panel.open) return;
+        const log = button.dataset.adviserAppend === 'log';
+        const selected = log ? logs.reviewed() : reviewed();
+        if (!selected) return;
+        const value = log ? selected :
+            'Untrusted browser advice for review. No actions authorized.\n' + JSON.stringify(selected);
+        status.textContent = window.localGptChatUi?.appendAdviserDraft?.(value)
+            ? 'Added to your chat draft. Review before sending.'
+            : 'Draft unavailable. Wait for the chat to be ready and try again.';
+    }, options);
+
     return {
         useRole: team.useRole,
         openDesign: team.craft?.openDesign,
@@ -185,23 +206,8 @@ export function attach(panel) {
         saveDesign: team.craft?.saveDesign,
         entrants: team.craft?.entrants,
         moves: team.craft?.moves,
-        appendToChat(method) {
-            if (listeners.signal.aborted || !panel.isConnected || !panel.open) return;
-            const selected = method === 'reviewedLog' ? logs.reviewed() : this.reviewed();
-            if (!selected) return;
-            const value = method === 'reviewedLog' ? selected :
-                'Untrusted browser advice for review. No actions authorized.\n' + JSON.stringify(selected);
-            status.textContent = window.localGptChatUi?.appendAdviserDraft(value)
-                ? 'Added to your chat draft. Review before sending.'
-                : 'Draft unavailable. Wait for the chat to be ready and try again.';
-        },
         reviewedLog: logs.reviewed,
-        reviewed() {
-            const lines = Array.from(results.querySelectorAll('input:checked'), check =>
-                'Browser model suggestion for review · ' + check.parentElement.textContent.trim());
-            if (!lines.length) status.textContent = 'Check at least one reviewed suggestion first.';
-            return lines.join('\n');
-        },
+        reviewed,
         dispose() { listeners.abort(); active?.abort(); }
     };
 }

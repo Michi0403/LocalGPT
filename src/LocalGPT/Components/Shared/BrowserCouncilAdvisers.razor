@@ -24,7 +24,14 @@
         <p role="status"></p>
         <ol></ol>
         <p hidden="@SingleChat">Enable human participation in a running Council to add selected turns to your draft. Review the draft before sending it.</p>
-        <DxButton Text="@(SingleChat ? "Append selected turns to chat draft" : "Append selected turns to Council draft")" Enabled="@CanDraft" Click="AppendLogAsync" />
+        @if (SingleChat)
+        {
+            <DxButton Text="Append selected turns to chat draft" Enabled="@CanDraft" data-adviser-append="log" />
+        }
+        else
+        {
+            <DxButton Text="Append selected turns to Council draft" Enabled="@CanDraft" Click="AppendLogAsync" />
+        }
     </details>
     @if (Workbench)
     {
@@ -104,7 +111,14 @@
     <p role="status" data-adviser-status>@status</p>
     <ol data-adviser-results></ol>
     <p hidden="@(Workbench || SingleChat)">Check suggestions before sharing. Enable human participation in a running Council to add reviewed text to your draft.</p>
-    <DxButton Visible="@(!Workbench)" Text="Append checked suggestions to draft" Enabled="@CanDraft" Click="AppendAsync" />
+    @if (SingleChat)
+    {
+        <DxButton Text="Append checked suggestions to draft" Enabled="@CanDraft" data-adviser-append="suggestions" />
+    }
+    else
+    {
+        <DxButton Visible="@(!Workbench)" Text="Append checked suggestions to draft" Enabled="@CanDraft" Click="AppendAsync" />
+    }
 </details>
 
 @code {
@@ -163,11 +177,6 @@
         if (!CanDraft || controls is null) return;
         try
         {
-            if (SingleChat)
-            {
-                await controls.InvokeVoidAsync("appendToChat", method);
-                return;
-            }
             var text = await controls.InvokeAsync<string>(method);
             if (CanDraft && controls is not null && !string.IsNullOrWhiteSpace(text))
                 await OnDraft.InvokeAsync(text);
