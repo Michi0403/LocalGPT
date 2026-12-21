@@ -4,7 +4,9 @@
 
 ## Taco and tiny Councils
 
-- Ask browser advisers from single chat while the main provider works. Only checked suggestions or selected TacoLog turns enter your editable draft. They receive no tools or chat history.
+- Give a browser model or tiny Council a separate note with **Run with next send** in Chat. Browser advisers run alongside the host, one at a time on the device. They receive no chat history, attachments, tools or approval rights. Private advice and manual draft selection are still available.
+- Let advisers check a previous suggestion, or ask the same local Ollama model for one tool-free review in single chat. Both options start off. Cancel the subtask independently or set its time budget.
+- Join eligible running teams from **Install → Council fusion → Find live Councils**. The next member can consider completed advice without creating a round or awarding task credit. The saved report identifies browser participation separately. Native assessment runs stay isolated.
 - Read bounded UTF-8 text attachments directly in the user turn on single-model routes. A bound chat no longer picks up the latest unrelated upload or generated workspace in its startup briefing.
 
 - Pull a prop to open the customizable Armory wheel. The button chooser remains available for keyboard users and reduced motion.

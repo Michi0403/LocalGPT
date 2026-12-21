@@ -387,6 +387,7 @@ namespace LocalGPT
                 builder.Services.AddScoped<IPublicServiceMethodInvoker, PublicServiceMethodInvoker>();
                 builder.Services.AddScoped<IPublicServiceMethodDirectoryService, PublicServiceMethodDirectoryService>();
                 builder.Services.AddHostedService<DxAiFunctionCatalogHostedService>();
+                builder.Services.AddSingleton<BrowserSubcouncilRuns>();
                 builder.Services.AddScoped<IChatSessionContext, ChatSessionContext>();
                 builder.Services.AddScoped<IDxAiFunctionServiceClient, DxAiFunctionServiceClient>();
 

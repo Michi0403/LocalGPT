@@ -12,6 +12,22 @@ namespace LocalGPT.Services;
 /// </summary>
 public class CompositeChatClient : IChatClient
 {
+    // This instance belongs to one chat circuit. Never look up a "last active" browser.
+    private BrowserAssignment? pendingBrowser;
+
+    internal void ArmBrowser(BrowserAssignment assignment) =>
+        Interlocked.Exchange(ref pendingBrowser, assignment)?.Dispose();
+
+    internal void DetachBrowser(BrowserAssignment assignment) =>
+        Interlocked.CompareExchange(ref pendingBrowser, null, assignment);
+
+    internal BrowserAssignment? TakeBrowser(string route)
+    {
+        var job = Volatile.Read(ref pendingBrowser);
+        return job != null && job.Matches(route) &&
+            ReferenceEquals(Interlocked.CompareExchange(ref pendingBrowser, null, job), job) ? job : null;
+    }
+
       /// <summary>
       /// Gets the available chat clients collection maintained or exposed by this composite chat instance for downstream processing.
       /// </summary>
@@ -423,10 +439,14 @@ public class CompositeChatClient : IChatClient
     {
         try
         {
+            using var browser = session.Client is CouncilChatClient ? null : TakeBrowser(session.Name);
+            var replies = browser?.Start(cancellationToken);
             var response = await session.Client.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
             if (session.Client is not CouncilChatClient)
                 await WriteMissingFeatureReportIfNeededAsync(session.Name, response.Text, cancellationToken).ConfigureAwait(false);
             await WriteKnowledgeRequestsIfNeededAsync(session.Name, response.Text, cancellationToken).ConfigureAwait(false);
+            if (browser != null && replies != null)
+                response.Messages.Add(new ChatMessage(ChatRole.Assistant, await browser.JoinChatAsync(replies, cancellationToken).ConfigureAwait(false)));
             return response;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -484,6 +504,8 @@ public class CompositeChatClient : IChatClient
 
         ArgumentNullException.ThrowIfNull(enrichedMessages);
         ArgumentNullException.ThrowIfNull(resolvedOptions);
+        using var browser = session.Client is CouncilChatClient ? null : TakeBrowser(session.Name);
+        var replies = browser?.Start(cancellationToken);
         var responseText = new StringBuilder();
         var sawProviderStatus = false;
         string? streamFailure = null;
@@ -625,6 +647,9 @@ public class CompositeChatClient : IChatClient
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
+        if (browser != null && replies != null && !cancellationToken.IsCancellationRequested)
+            yield return new ChatResponseUpdate(ChatRole.Assistant,
+                [new TextContent(await browser.JoinChatAsync(replies, cancellationToken).ConfigureAwait(false))]);
     }
 
     /// <summary>

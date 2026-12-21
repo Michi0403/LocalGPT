@@ -146,6 +146,11 @@ namespace LocalGPT.Services
                     ? [.. participants, $"Human: {humanProfile.DisplayName}"]
                     : participants;
                 humanCollaboration.BeginCouncilRun(result.RunId, collaborationMembers);
+                using var browserSlot = request.NativeAssessmentTeam is null && !request.GoalRecoveryCompactContext
+                    ? browserRuns?.Open(result.RunId, result.CouncilTeamKey, humanProfile.IsEnabled,
+                        request.BrowserAssignment, cancellationToken, text => result.BrowserAdviceReceipt = text)
+                    : null;
+                request.BrowserAssignment = null;
                 councilSpooler.Begin(result);
                 request.StreamUpdate?.Invoke($"\n<!-- localgpt-council-evidence:{result.RunId:N} -->\n\n");
 

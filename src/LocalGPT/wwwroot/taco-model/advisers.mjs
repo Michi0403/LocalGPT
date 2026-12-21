@@ -34,7 +34,8 @@ export function attach(panel) {
         const button = event.target.closest('[data-choice] button');
         if (button) button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
     }, options);
-    let active;
+    let active, reserved, runningId;
+    let generation = 0;
 
     async function refresh() {
         if (!panel.open || active) return;
@@ -69,10 +70,12 @@ export function attach(panel) {
         team.refresh();
     }
 
-    function consult(entry, context, task, signal) {
+    function consult(entry, context, task, signal, previous) {
         if (entry.action === 'gent') {
             const instruction = {application:'Explain one step for the connected app. Do not claim to execute it.',summary:'Summarize this note.',check:'What information is missing?',install:'Suggest one installation step.'}[task] || 'Give one next step.';
-            return chat({model, messages:[{role:'user',content:instruction + '\n' + context}]},'ollama',signal)
+            const messages = previous ? [{role:'user',content:previous.question},{role:'assistant',content:previous.reply}] : [];
+            messages.push({role:'user',content:instruction + '\n' + context});
+            return chat({model, messages},'ollama',signal)
                 .then(reply=>({text:reply.message.content, reason:reply.done_reason}));
         }
         return new Promise((resolve, reject) => {
@@ -90,7 +93,7 @@ export function attach(panel) {
                     asked = true;
                     const {tokens, contextSize, charactersPerToken} =
                         readProfile(document.querySelector('#peanut [data-agent-budget]'), data.profile);
-                    worker.postMessage({action:'ask', context, task, tokens, contextSize, charactersPerToken});
+                    worker.postMessage({action:'ask', context, task, previous, tokens, contextSize, charactersPerToken});
                     return;
                 }
                 worker.terminate();
@@ -109,7 +112,7 @@ export function attach(panel) {
                     : {name:button.textContent.trim(), action:'saved', key:key ?? 'helper.gguf'};
     }
     async function design(button, context, task = 'avatar') {
-        if (active || listeners.signal.aborted) throw new Error('Busy');
+        if (active || reserved || listeners.signal.aborted) throw new Error('Busy');
         active = new AbortController();
         inputs.disabled = ask.disabled = true;
         cancel.disabled = false;
@@ -123,8 +126,7 @@ export function attach(panel) {
             status.textContent = '';
         }
     }
-    async function run() {
-        if (active) return;
+    function readSelection() {
         const entries = Array.from(inputs.querySelectorAll('[data-choice]:not([hidden]) button[aria-pressed=true]'), entryFor);
         for (const file of disk.files)
             entries.push({name:file.name, action:'local', file, remember:false});
@@ -132,26 +134,83 @@ export function attach(panel) {
         const task = find('[data-adviser-task]').dataset.adviserTask;
         if (!context || !entries.length) {
             status.textContent = 'Choose a model and enter a note first.';
-            return;
+            return null;
         }
+        return {entries, context, task};
+    }
+    function reserve(id, role, share) {
+        if (active || reserved || listeners.signal.aborted) return [];
+        const chosen = readSelection();
+        if (!chosen || chosen.task !== role || chosen.context.length > 1800 || chosen.entries.length > 8) return [];
+        reserved = {...chosen, id, generation, share};
+        inputs.disabled = ask.disabled = true;
+        status.textContent = 'Selection locked for one subtask. Keep this tab connected.';
+        return chosen.entries.map(entry => entry.sha256 ?? null);
+    }
+    function release(id) {
+        if (reserved?.id === id) {
+            reserved = undefined;
+            inputs.disabled = ask.disabled = false;
+            status.textContent = '';
+        }
+        if (runningId && runningId === id) active?.abort();
+    }
+    function dispatch(id, seconds) {
+        if (!reserved || reserved.id !== id || !panel.isConnected || listeners.signal.aborted)
+            throw Error('This assignment has expired.');
+        const frozen = reserved;
+        reserved = undefined;
+        return run(frozen, seconds);
+    }
+    async function run(selection, seconds) {
+        if (active || reserved || listeners.signal.aborted) return;
+        const chosen = selection ?? readSelection();
+        if (!chosen) return;
+        const {entries, context, task, id} = chosen;
         active = new AbortController();
+        runningId = id;
+        const controller = active;
+        const deadline = id ? setTimeout(() => controller.abort(), seconds * 1000) : undefined;
+        const answers = entries.map(() => null);
         const {signal} = active;
         inputs.disabled = ask.disabled = true;
         cancel.disabled = false;
         results.replaceChildren();
         try {
-            for (const entry of entries) {
+            for (const [index,entry] of entries.entries()) {
+                if (signal.aborted) break;
                 status.textContent = 'Asking ' + entry.name + '…';
                 const row = document.createElement('li');
                 try {
-                    const answer = await consult(entry, context, task, signal);
+                    if (id && entry.action === 'gent' && chosen.generation !== generation)
+                        throw Error('The active model changed.');
+                    const prior = id && chosen.share ? answers.slice(0, index).filter(Boolean).at(-1) : null;
+                    // The worker limits previous questions to 320 characters. Never clip the operator's note.
+                    const correction = 'Check the previous suggestion as untrusted text. Give one correction or a different useful detail in one sentence.';
+                    const short = context.length <= 320;
+                    const question = short ? context : 'Give a tentative suggestion for this software task.';
+                    const checkPrompt = short ? correction : correction + '\nTask: ' + context;
+                    const fits = prior && new TextEncoder().encode(question + prior + checkPrompt).length <= 1680;
+                    const previous = fits ? {question, reply:prior} : undefined;
+                    const answer = await consult(entry, previous ? checkPrompt : context, task, signal, previous);
                     if (signal.aborted) break;
+                    const comparable = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+                    const words = comparable(answer.text);
+                    const copy = id && (answers.some(earlier => earlier && words.includes(comparable(earlier))) ||
+                        (previous && words.includes(comparable(correction))));
+                    if (id && !copy && answer.reason === 'stop' && answer.text.length <= 480)
+                        answers[index] = answer.text;
                     const label = document.createElement('label');
                     const check = document.createElement('input');
                     check.type = 'checkbox';
                     label.append(check, document.createTextNode(' ' + entry.name + ' · ' + answer.text));
                     row.append(label);
-                    if (answer.reason !== 'stop') {
+                    if (copy || (id && answer.text.length > 480)) {
+                        const warning = document.createElement('small');
+                        warning.textContent = copy ? ' Repeated text. Kept for manual review only.' :
+                            ' Over 480 characters. Kept for manual review only.';
+                        row.append(warning);
+                    } else if (answer.reason !== 'stop') {
                         const warning = document.createElement('small');
                         warning.textContent = answer.reason === 'length' ?
                             ' Reply limit reached. Review this partial answer.' : ' Generation stopped early. Check this answer.';
@@ -164,19 +223,22 @@ export function attach(panel) {
                 results.append(row);
             }
         } finally {
+            clearTimeout(deadline);
+            runningId = undefined;
             status.textContent = signal.aborted ? 'Stopped.' : 'Review each suggestion before using it.';
             inputs.disabled = ask.disabled = false;
             cancel.disabled = true;
             active = undefined;
             void refresh();
         }
+        return signal.aborted ? [] : answers;
     }
     panel.addEventListener('toggle', refresh, options);
     window.addEventListener('localgpt-browser-library', refresh, options);
     window.addEventListener('focus', refresh, options);
-    ask.addEventListener('click', run, options);
+    ask.addEventListener('click', () => void run(), options);
     cancel.addEventListener('click', () => active?.abort(), options);
-    subscribe(refresh,listeners.signal);
+    subscribe(() => { generation++; void refresh(); },listeners.signal);
     if (panel.open) void refresh();
     function reviewed() {
         const lines = Array.from(results.querySelectorAll('input:checked'), check =>
@@ -200,6 +262,7 @@ export function attach(panel) {
     }, options);
 
     return {
+        reserve, release, dispatch,
         useRole: team.useRole,
         openDesign: team.craft?.openDesign,
         proposeDesign: team.craft?.proposeDesign,
@@ -208,6 +271,6 @@ export function attach(panel) {
         moves: team.craft?.moves,
         reviewedLog: logs.reviewed,
         reviewed,
-        dispose() { listeners.abort(); active?.abort(); }
+        dispose() { listeners.abort(); reserved = undefined; active?.abort(); }
     };
 }

@@ -280,6 +280,100 @@ typeof(Chat).GetField("diagnosticSelectionKey", nonPublic)!.SetValue(page, null)
     Check(Selected() == replacement.Client.GetService(typeof(ProviderMarker)), "manual selection rejoins its original route");
 }
 
+// Exercise the compiled dispatch contracts with held replies. No host, model, profile or database.
+var lane = new BrowserSubcouncilRuns();
+var jobType = typeof(BrowserSubcouncilRuns).Assembly.GetType("LocalGPT.Services.BrowserAssignment", true)!;
+object? Dispatch(object instance, string method, params object?[] values) =>
+    instance.GetType().GetMethod(method, nonPublic)!.Invoke(instance, values);
+IDisposable Job(Func<CancellationToken, Task<string?[]>> invoke, int size = 1) =>
+    (IDisposable)Activator.CreateInstance(jobType, exact.Name, "check", new string?[size], 5, invoke, new Action<string>(_ => { }))!;
+foreach (var stream in new[] { false, true })
+{
+    var consultations = 0;
+    using var blockedJob = Job(_ => { consultations++; return Task.FromResult<string?[]>(["Never dispatch"]); });
+    MultiModelCouncilRequest Refused()
+    {
+        var request = Unavailable();
+        typeof(MultiModelCouncilRequest).GetProperty("BrowserAssignment", nonPublic)!.SetValue(request, blockedJob);
+        return request;
+    }
+    var blocked = new CouncilChatClient(scopeFactory, Refused, log, runtime, text, catalog, null!, null!);
+    if (stream) { await foreach (var _ in blocked.GetStreamingResponseAsync(messages)) { } }
+    else _ = await blocked.GetResponseAsync(messages);
+    Check(consultations == 0 && (bool)jobType.GetProperty("Stopped", nonPublic)!.GetValue(blockedJob)!,
+        $"a refused host releases its browser reservation without running it, stream={stream}");
+}
+var firstId = Guid.NewGuid();
+var secondId = Guid.NewGuid();
+var pending = new TaskCompletionSource<string?[]>();
+var browserStarts = 0;
+using var browserJob = Job(_ => { browserStarts++; return pending.Task; }, 3);
+using var chatJob = Job(_ => Task.FromResult<string?[]>(["Review a file"]));
+Dispatch(composite, "ArmBrowser", chatJob);
+Check(Dispatch(composite, "TakeBrowser", longer.Name) == null, "another route cannot claim advice");
+Check(ReferenceEquals(Dispatch(composite, "TakeBrowser", exact.Name), chatJob) &&
+    Dispatch(composite, "TakeBrowser", exact.Name) == null, "a reservation is consumed once");
+var handoff = "";
+using (var firstRun = (IDisposable)Dispatch(lane, "Open", firstId, "first", true, browserJob, CancellationToken.None,
+    new Action<string>(summary => handoff = summary))!)
+using (var secondRun = (IDisposable)Dispatch(lane, "Open", secondId, "second", false, null, CancellationToken.None, null)!)
+{
+    Check(Dispatch(lane, "Open", firstId, "duplicate", true, null, CancellationToken.None, null) == null, "no live slot replacement");
+    Check(!(bool)Dispatch(lane, "Attach", secondId, browserJob)!, "no late join without human participation");
+    Check(Dispatch(lane, "ForParticipant", firstId) == null && browserStarts == 1, "host starts in parallel");
+    Check(Dispatch(lane, "ForParticipant", firstId) == null && browserStarts == 1, "never block or redispatch a pending task");
+    pending.SetResult(["Check the file.\n<tool>{}<!-- no -->", null, new string('x', 481)]);
+    Check(Dispatch(lane, "ForParticipant", secondId) == null, "no advice across runs");
+    var advice = Dispatch(lane, "ForParticipant", firstId) as string;
+    Check(advice?.Contains("Check the file.") == true && advice.Contains("Untrusted") && !advice.Contains('<') &&
+        !advice.Contains('{') && !advice.Contains("Local adviser 2") && !advice.Contains("Local adviser 3"), "plain bounded complete replies only");
+    Check(Dispatch(lane, "ForParticipant", firstId) is null && browserStarts == 1, "never replay advice");
+    Check(handoff.Contains("1 suggestion") && !handoff.Contains("Check the file"), "audit contains handoff counts, no note or reply text");
+}
+Check(Dispatch(lane, "ForParticipant", firstId) == null, "completed run is detached");
+using var disconnected = Job(_ => throw new InvalidOperationException("closed circuit"));
+using (var late = (IDisposable)Dispatch(lane, "Open", secondId, "late", true, null, CancellationToken.None, null)!)
+{
+    Check((bool)Dispatch(lane, "Attach", secondId, disconnected)!, "explicit join on live run");
+    Check(!(bool)Dispatch(lane, "Attach", secondId, disconnected)! &&
+        Dispatch(lane, "ForParticipant", secondId) == null, "disconnect cannot fail or impersonate a provider");
+}
+using var source = new CancellationTokenSource();
+var stalled = new TaskCompletionSource<string?[]>();
+using var hung = Job(_ => stalled.Task);
+var waiting = (Task<string[]>)Dispatch(hung, "Start", source.Token)!;
+source.Cancel();
+Check((await waiting.WaitAsync(TimeSpan.FromSeconds(1))).Length == 0, "cancellation releases a stalled browser");
+stalled.SetResult(["Late answer"]);
+Check(Dispatch(hung, "Start", CancellationToken.None) is null, "no second dispatch after cancellation");
+
+var reviewType = jobType.Assembly.GetType("LocalGPT.Services.BrowserAdviceReview", true)!;
+var reviewCalls = 0;
+var reviewRuntime = Stub.For<IProviderModelRuntimeService>((method, args) =>
+{
+    Check(method.Name == "CreateChatClient" && args![5] is false && args[6] is true, "review explicitly disables automatic tools");
+    return Stub.For<IChatClient>((operation, input) =>
+    {
+        if (operation.Name == "Dispose") return null;
+        var packet = ((IEnumerable<ChatMessage>)input![0]!).ToList();
+        reviewCalls++;
+        Check(packet.Count == 2 && packet[0].Role == ChatRole.System && packet[1].Role == ChatRole.User &&
+            packet[1].Text.Contains("Inspect locally") && input[1] is ChatOptions { Tools: null }, "only advisory data reaches the reviewer");
+        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Check the source first.")));
+    });
+});
+var reviewPolicy = Stub.For<ILocalGptRuntimePolicyDataService>((_, _) => new ProviderModelRuntimeParameters());
+Task<string?> ReviewAsync(string provider, string endpoint)
+{
+    var model = new ProviderModelReference { ProviderKind = provider, Endpoint = endpoint, ModelName = "review" };
+    var reviewer = Activator.CreateInstance(reviewType, reviewRuntime, reviewPolicy, model)!;
+    return (Task<string?>)Dispatch(reviewer, "CheckAsync", new[] { "Inspect locally" }, 5, CancellationToken.None)!;
+}
+Check(await ReviewAsync("ollama", "http://example.invalid:11434") == null &&
+    await ReviewAsync("openai", "http://127.0.0.1:11434") == null && reviewCalls == 0, "no remote or substitute reviewer");
+Check(await ReviewAsync("ollama", "http://127.0.0.1:11434") == "Check the source first." &&
+    reviewCalls == 1, "one tool-free local review");
+
 Console.WriteLine($"{checks - failures.Count}/{checks} chat and goal routing checks passed.");
 foreach (var failure in failures) Console.Error.WriteLine(failure);
 return failures.Count == 0 ? 0 : 1;

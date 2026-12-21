@@ -867,10 +867,12 @@
                 </BodyContentTemplate>
             </DxPopup>
         </div>
-        @if (SingleChatAdvisers)
-        {
-            <BrowserCouncilAdvisers @key="(SelectedProviderSessionName, chatControlGeneration)" SingleChat="true" CanDraft="true" />
-        }
+        <BrowserCouncilAdvisers @key="(SelectedProviderSessionName, chatControlGeneration)"
+            Host="@ChatClientProvider" Route="@SelectedProviderSessionName" SingleChat="@SingleChatAdvisers"
+            CanDraft="@(SingleChatAdvisers || (IsLiveCouncilInteractionAvailable && collaborationSnapshot.Profile.IsEnabled))"
+            LiveRunId="@(IsLiveCouncilInteractionAvailable ? ActiveCouncilInteractionRunId : null)"
+            OnDraft="@((string suggestion) => RunningCouncilContribution = string.IsNullOrWhiteSpace(RunningCouncilContribution)
+                ? suggestion : RunningCouncilContribution + Environment.NewLine + suggestion)" />
         <ChatProgressChecklist Requests="@collaborationSnapshot.Requests" Session="@ActiveLiveCouncilSession"
             RunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)" Refresh="RefreshHumanCollaborationAsync"
             Stop="StopChecklistRunAsync" />
@@ -1032,13 +1034,6 @@
             @if (collaborationSnapshot.Profile.IsEnabled)
             {
                 <span class="badge text-bg-success">Human Council member enabled</span>
-            }
-            @if (!SingleChatAdvisers)
-            {
-                <BrowserCouncilAdvisers @key="ActiveCouncilInteractionRunId"
-                    CanDraft="@(IsLiveCouncilInteractionAvailable && collaborationSnapshot.Profile.IsEnabled)"
-                    OnDraft="@((string suggestion) => RunningCouncilContribution = string.IsNullOrWhiteSpace(RunningCouncilContribution)
-                        ? suggestion : RunningCouncilContribution + Environment.NewLine + suggestion)" />
             }
             <label data-companion="chat-contribution" class="live-contribution-editor" title="This does not cancel the current model. It enters at the next council heartbeat as a human peer contribution.">
                 <span>Ask AI Assistant / Council correction</span>

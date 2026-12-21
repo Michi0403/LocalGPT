@@ -311,6 +311,11 @@ namespace LocalGPT.Services
                     if (projectContext != null)
                         foreach (var reference in projectContext.References.Values)
                             messages.Add(new ChatMessage(ChatRole.User, reference));
+                    if (councilRunId is Guid browserRunId && browserRuns?.ForParticipant(browserRunId) is { } advice)
+                    {
+                        messages.Add(new ChatMessage(ChatRole.User, advice));
+                        streamUpdate?.Invoke("\n\n_Tiny Council · untrusted suggestions supplied for review._\n\n");
+                    }
                     messages.Add(new ChatMessage(ChatRole.User, prompt));
                     logger.LogInformation("Council request assembly for {Model} in {Phase}: bootstrap {BootstrapChars}, participant policy {PolicyChars}, task {TaskChars}, context {ContextTokens}, compact {Compact}.",
                         modelName, phase, participantBootstrap?.Length ?? 0, systemPrompt.Length, prompt.Length, maxContextTokens, compactOllamaPrompt);

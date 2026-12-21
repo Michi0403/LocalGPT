@@ -19,6 +19,7 @@ namespace LocalGPT.BusinessObjects
     public sealed class MultiModelCouncilRequest
     {
         internal OrganicCouncilTeamDefinition? NativeAssessmentTeam { get; set; }
+        internal LocalGPT.Services.BrowserAssignment? BrowserAssignment { get; set; }
         internal bool PrepareVerifiedWorkbook { get; set; }
 
         /// <summary>
@@ -386,6 +387,8 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilResult
     {
+        internal string? BrowserAdviceReceipt { get; set; }
+
         /// <summary>Native preflight rejected the requested participant roster before model execution.</summary>
         public const string ParticipantSelectionFailed = "CouncilParticipantSelectionFailed";
 

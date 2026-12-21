@@ -358,6 +358,7 @@ namespace LocalGPT.Components.Pages
             RejoinCouncilRunId = request.RunId;
             SelectedCouncilRunId = request.RunId;
             ownsLiveCouncilStream = true;
+            request.BrowserAssignment = ChatClientProvider?.TakeBrowser(Catalog.CouncilSessionName);
             return request;
         }
         catch (OperationCanceledException ex) when (isDisposed || componentLifetimeToken.IsCancellationRequested)

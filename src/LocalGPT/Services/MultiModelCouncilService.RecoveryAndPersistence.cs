@@ -666,6 +666,9 @@ namespace LocalGPT.Services
                     $"## Council members for this round{Environment.NewLine}{string.Join(", ", result.ModelNames)}",
                     new List<AIChatUploadFileInfo>()));
 
+                if (result.BrowserAdviceReceipt is { } receipt)
+                    messages.Add(new BlazorChatMessage(ChatRole.Assistant, receipt, new List<AIChatUploadFileInfo>()));
+
                 if (result.ContinuedFromConversationId is Guid continuedFrom)
                 {
                     messages.Add(new BlazorChatMessage(

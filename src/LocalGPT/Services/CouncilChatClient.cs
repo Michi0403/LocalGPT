@@ -91,6 +91,7 @@ public sealed partial class CouncilChatClient(
             () => Interlocked.Exchange(ref attached, 0));
 
         var request = CreateRequest(messages);
+        using var browserReservation = request?.BrowserAssignment;
         if (request is null)
         {
             // A stale Blazor circuit can outlive the component that supplied requestFactory.
@@ -322,6 +323,7 @@ public sealed partial class CouncilChatClient(
         try
         {
             var request = CreateRequest(messages);
+            using var browserReservation = request?.BrowserAssignment;
             if (request is null)
                 return "The Chat circuit could not prepare this Council request. Reconnect and rejoin any existing Council session; no new run was started.";
             if (request.UnavailableModelSelections.Count > 0)
@@ -447,6 +449,7 @@ public sealed partial class CouncilChatClient(
             .AppendLine(result.ModelNames.Count == 0 ? "none" : string.Join(", ", result.ModelNames))
             .AppendLine();
 
+            if (result.BrowserAdviceReceipt is { } receipt) builder.AppendLine(receipt).AppendLine();
             if (result.ProjectId is Guid projectId)
             {
                 builder.Append("Database project: ").Append(projectId);

@@ -15,7 +15,7 @@
     }
     @if (SingleChat)
     {
-        <p>Give the browser team a separate task, even while the main model is working. Check the replies you want, then add them to your draft. Only you can send it.</p>
+        <p>Ask privately and check replies to add to your draft, or choose Run with next send to return short suggestions automatically.</p>
     }
     <p>Choose downloaded models or open small GGUFs from disk. Advisers work one at a time on this device.
         They see only the note below and have no tools, chat history or permissions.</p>
@@ -89,7 +89,7 @@
         <div data-team-active></div>
         <details data-adviser-team>
             <summary>@(Workbench ? "Manage saved roles · import and export" : "My browser Council · assign specialists")</summary>
-            <p>Choose a task above. Select saved models, then save them for that task. Loading a team only selects advisers. Review the note and choose Ask to run them.</p>
+            <p>Choose a task above. Select saved models, then save them for that task. Loading a team only selects advisers. Review the note before asking privately or assigning one parallel task.</p>
             <div class="team-actions">
                 <DxButton Text="Save selected for task" data-team-save="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                 <DxButton Text="Load task team" data-team-load="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
@@ -109,6 +109,8 @@
     <DxButton Text="Ask selected advisers" data-consult="" />
     <DxButton Text="Stop" data-cancel="" RenderStyleMode="ButtonRenderStyleMode.Outline" disabled="disabled" />
     <p role="status" data-adviser-status>@status</p>
+    <BrowserSubcouncilDispatch Controls="@(() => controls)" Host="@Host" Route="@Route" Role="@task"
+        Workbench="@Workbench" SingleChat="@SingleChat" LiveRunId="@LiveRunId" CanJoin="@CanDraft" />
     <ol data-adviser-results></ol>
     <p hidden="@(Workbench || SingleChat)">Check suggestions before sharing. Enable human participation in a running Council to add reviewed text to your draft.</p>
     @if (SingleChat)
@@ -122,6 +124,9 @@
 </details>
 
 @code {
+    [Parameter] public CompositeChatClient? Host { get; set; }
+    [Parameter] public string Route { get; set; } = "";
+    [Parameter] public Guid? LiveRunId { get; set; }
     [Parameter] public bool SingleChat { get; set; }
     [Parameter] public bool Workbench { get; set; }
     [Parameter] public bool CanDraft { get; set; }

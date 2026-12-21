@@ -1,0 +1,199 @@
+@namespace LocalGPT.Components.Shared
+@inject BrowserSubcouncilRuns Runs
+@inject IProviderModelRuntimeService Providers
+@inject ILocalGptRuntimePolicyDataService Policy
+@inject ILogger<BrowserSubcouncilDispatch> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IAsyncDisposable
+
+<div class="dispatch" data-companion="chat-contribution">
+    <strong>Parallel subcouncil · one task</strong>
+    @if (Workbench)
+    {
+        <p>Join a running team, including scheduled or connected workflows. Only runs open to human input are listed. Native NUTS assessments stay separate.</p>
+        <div class="dispatch-row">
+            <DxButton Text="Find live Councils" Click="Refresh" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!busy)" />
+            @if (targets.Length > 0)
+            {
+                <DxComboBox Data="@targets" TextFieldName="Label" ValueFieldName="Id" @bind-Value="target"
+                            NullText="Choose one run" Enabled="@(!busy)" />
+            }
+        </div>
+    }
+    else if (SingleChat)
+    {
+        <p>Send your next message normally. The selected advisers will work on just your note while the main model answers. Their suggestions will appear in chat and can enter later context.</p>
+    }
+    else
+    {
+        <p>Let the browser start with the first Council member or join a live run. A later member can review the replies. No extra round runs just for advice.</p>
+    }
+    <DxCheckBox @bind-Checked="share" Enabled="@(!busy)">Let each adviser check the last complete suggestion if it fits beside the note</DxCheckBox>
+    @if (LocalSession is not null)
+    {
+        <DxCheckBox @bind-Checked="review" Enabled="@(!busy)">Ask this local Ollama model to review the suggestions once, without tools</DxCheckBox>
+    }
+    <small>Up to eight advisers. Only complete replies of 480 characters or less return to LocalGPT. Council providers may see them. No files, tools or approvals are delegated. Keep this tab open. The time budget applies separately to the group and any optional review.</small>
+    <div class="dispatch-row">
+        <label>Time budget in seconds <DxSpinEdit @bind-Value="seconds" MinValue="5" MaxValue="300" Enabled="@(!busy)" /></label>
+        @if (Workbench || LiveRunId.HasValue)
+        {
+            <DxButton Text="Join this Council" Click="AssignAsync" Enabled="@(!busy && (Workbench ? target != Guid.Empty : CanJoin))" />
+        }
+        else
+        {
+            <DxButton Text="Run with next send" Click="AssignAsync" Enabled="@(!busy && Host is not null && Route.Length > 0)" />
+        }
+        @if (busy)
+        {
+            <DxButton Text="Cancel subtask" Click="CancelAsync" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+        }
+    </div>
+    <span role="status">@status</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Func<IJSObjectReference?> Controls { get; set; } = default!;
+    [Parameter] public CompositeChatClient? Host { get; set; }
+    [Parameter] public string Route { get; set; } = "";
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public bool SingleChat { get; set; }
+    [Parameter] public bool Workbench { get; set; }
+    [Parameter] public bool CanJoin { get; set; }
+    [Parameter] public Guid? LiveRunId { get; set; }
+
+    private BrowserSubcouncilRuns.Target[] targets = [];
+    private Guid target;
+    private int seconds = 45;
+    private bool review, share;
+    private ChatClientSession? LocalSession => SingleChat && Host?.SelectedSession is { } session &&
+        session.Name == Route && string.Equals(session.Provider, ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) &&
+        Uri.TryCreate(session.Endpoint, UriKind.Absolute, out var endpoint) && endpoint.IsLoopback
+        ? session : null;
+    private string status = "";
+    private bool busy;
+    private bool disposed;
+    private string? key;
+    private BrowserAssignment? assignment;
+
+    private void Refresh()
+    {
+        targets = Runs.Available();
+        target = Guid.Empty;
+        status = targets.Length == 0 ? "No open Council. Enable human participation before starting the host." : "";
+    }
+
+    private async Task AssignAsync()
+    {
+        if (busy || Controls() is not { } controls || Role is not ("install" or "check" or "summary" or "application")
+            || seconds is < 5 or > 300) return;
+        var run = Workbench ? target : LiveRunId;
+        if (run == Guid.Empty || (!Workbench && run.HasValue && !CanJoin)) return;
+        var role = Role;
+        var budget = seconds;
+        var id = Guid.NewGuid().ToString("N");
+        key = id;
+        busy = true;
+        try
+        {
+            var models = await controls.InvokeAsync<string?[]>("reserve", id, role, share);
+            var count = models.Length;
+            if (disposed || key != id) return;
+            if (count is < 1 or > 8)
+            {
+                await CancelAsync();
+                status = "Choose one to eight models, a task and a note first. Finish any other browser request.";
+                return;
+            }
+            assignment = new BrowserAssignment(Route, role, models, budget,
+                token => ConsultAsync(controls, id, budget, token),
+                text => Update(id, text))
+            {
+                Finished = () => Finish(id),
+                Review = review && LocalSession is { } local ? new BrowserAdviceReview(Providers, Policy, Providers.FromSession(local)) : null
+            };
+            if (run is Guid runId)
+            {
+                if (Runs.Attach(runId, assignment)) return;
+                await CancelAsync();
+                status = "That run is closed or already has a subcouncil. No note was sent.";
+                return;
+            }
+            if (Host is null) { await CancelAsync(); return; }
+            Host.ArmBrowser(assignment);
+            status = $"Ready for the next send · {count} adviser(s) · {role}. Cancel to change this selection.";
+        }
+        catch (JSException)
+        {
+            await CancelAsync();
+            status = "Browser unavailable. The host can still run.";
+        }
+    }
+
+    private void Update(string id, string text)
+    {
+        if (!disposed) _ = InvokeAsync(() =>
+        {
+            if (disposed || key != id) return;
+            status = text;
+            StateHasChanged();
+        });
+    }
+
+    private void Finish(string id)
+    {
+        if (disposed || key != id) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (disposed || key != id) return;
+            if (assignment is { } job) Host?.DetachBrowser(job);
+            await ReleaseAsync(id);
+            if (disposed || key != id) return;
+            busy = false;
+            StateHasChanged();
+        });
+    }
+
+    private async Task<string?[]> ConsultAsync(IJSObjectReference controls, string id, int budget, CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            return await controls.InvokeAsync<string?[]>("dispatch", token, id, budget);
+        }
+        finally
+        {
+            if (!disposed && key == id && token.IsCancellationRequested) await ReleaseAsync(id);
+        }
+    }
+
+    private async Task ReleaseAsync(string id)
+    {
+        try { if (Controls() is { } controls) await controls.InvokeVoidAsync("release", id); }
+        catch (JSException) { Logger.LogDebug("The browser assignment is no longer connected."); }
+        catch (ObjectDisposedException) { }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task CancelAsync()
+    {
+        var id = key;
+        key = null;
+        if (assignment is { } job)
+        {
+            Host?.DetachBrowser(job);
+            job.Dispose();
+            assignment = null;
+        }
+        if (id != null) await ReleaseAsync(id);
+        busy = false;
+        status = "Subtask cancelled. The host is unchanged.";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await CancelAsync();
+    }
+}

@@ -50,6 +50,7 @@ namespace LocalGPT.Services
                 .AppendLine(result.Prompt)
                 .AppendLine();
 
+                if (result.BrowserAdviceReceipt is { } receipt) builder.AppendLine(receipt).AppendLine();
                 builder.AppendLine("## Model Selection Audit").AppendLine();
                 if (result.ModelSelectionReasons.Count == 0)
                     builder.AppendLine("Model selection provenance was unavailable for this run.");

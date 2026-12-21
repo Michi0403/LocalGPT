@@ -120,6 +120,7 @@ namespace LocalGPT.Services
         /// Stores the council run configuration service dependency used by <see cref="MultiModelCouncilService"/> to delegate that application responsibility to its owning collaborator.
         /// </summary>
         private readonly ICouncilRunConfigurationService runConfigurations;
+        private readonly BrowserSubcouncilRuns? browserRuns;
         private readonly IHardwarePerformancePresetService? performancePresets;
         /// <summary>
         /// Stores the model capability self assessment service dependency used by <see cref="MultiModelCouncilService"/> to delegate that application responsibility to its owning collaborator.
@@ -226,6 +227,7 @@ namespace LocalGPT.Services
         /// <param name="promptConfig">Provides the persisted Council prompts.</param>
         /// <param name="performancePresets">Approved per-model thinking settings for the acquired hardware profile.</param>
         /// <param name="publisherMediaDelivery">Associates generated media with the paired peer that requested the run.</param>
+        /// <param name="browserRuns">Live, explicit browser assignments for the active run only.</param>
         public MultiModelCouncilService(
             ILocalGptVocabularyService vocabulary,
             IOptionsMonitor<BusinessObjects.ConfigurationRoot> optionsRoot,
@@ -275,7 +277,8 @@ namespace LocalGPT.Services
             CouncilTextService councilText,
             LocalGptCatalogService catalog,
             OneWire.PublisherMediaDeliveryService publisherMediaDelivery,
-            IHardwarePerformancePresetService? performancePresets = null)
+            IHardwarePerformancePresetService? performancePresets = null,
+            BrowserSubcouncilRuns? browserRuns = null)
         {
             this.vocabulary = vocabulary;
             this.optionsRoot = optionsRoot;
@@ -326,6 +329,7 @@ namespace LocalGPT.Services
             this.catalog = catalog;
             this.publisherMediaDelivery = publisherMediaDelivery;
             this.performancePresets = performancePresets;
+            this.browserRuns = browserRuns;
         }
 
 
