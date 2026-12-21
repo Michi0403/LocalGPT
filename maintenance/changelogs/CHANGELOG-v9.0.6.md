@@ -21,6 +21,7 @@
 - Start a two-model shared review in Council Teams. An investigator can use permitted automatic reads. The selected curator sees the proposal and can request scoped actions. New shared reviews leave investigator reads to the investigator. Enable independent curator reads per step when you need a second check. Existing teams retain their previous access. Extra ZERG investigators require approval within the X-Round budget.
 - In Chat, each model task opens when its turn starts and folds when it ends. The checklist shows task outcomes and timings, recorded function reads and human requests separately. Only usable responses receive a success checkmark.
 - Track human input from Chat or Taco tools using **Progress checklist**. Guidance and feedback support text, memo, number, date, yes/no and choice fields. Execution approvals retain their own controls.
+- The progress checklist, Council model finder, role preview and goal review keep each checkbox beside its clickable label. Long labels can wrap on small screens.
 - The setup status tool distinguishes an unknown inventory from an observed empty list and supports a compact response. A matching local reviewer can verify the route and discovery result during the step.
 - Ollama closes the thinking panel before showing tool calls and results, keeping later reasoning out of the visible handoff.
 - The team editor and preset list start together on desktop. Phone layouts have a bounded list above the editor.

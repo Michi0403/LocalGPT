@@ -364,10 +364,9 @@
                             TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                             ValueChanged="@((string value) => OnCouncilTeamChanged(new ChangeEventArgs { Value = value }))" />
             </label>
-            <label data-companion="chat-goal-review" title="Run Keyaccount Manager for User completion review for every Council step, regardless of team.">
-                <DxCheckBox @bind-Checked="KeyaccountReviewEnabled" />
-                <span>Keyaccount Manager: check full user goal</span>
-            </label>
+            <div data-companion="chat-goal-review" class="d-flex align-items-center" title="Run Keyaccount Manager for User completion review for every Council step, regardless of team.">
+                <DxCheckBox @bind-Checked="KeyaccountReviewEnabled" CssClass="text-wrap">Keyaccount Manager: check full user goal</DxCheckBox>
+            </div>
             <label data-companion="chat-extra-rounds" title="Keyaccount Manager for User reviews each Council result against the original goal, then may request additional distinct rounds. This is a per-run limit, not the total lifetime of your goal.">
                 <span>Keyaccount extra rounds (0=DB default)</span>
                 <DxSpinEdit @bind-Value="KeyaccountContinuationRounds" MinValue="0" MaxValue="100" Increment="1" CssClass="localgpt-editor" />

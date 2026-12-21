@@ -70,14 +70,22 @@
                     }
                 </div>
             }
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-                @if (RunId is Guid id)
-                {
-                    <label><DxCheckBox @bind-Checked="currentOnly" /> Only Council @id.ToString("N")[..8]</label>
-                }
-                <DxButton Click="ReloadAsync" Text="Refresh checklist" Enabled="@(!busy)" />
-                <span role="status">@status</span>
-            </div>
+            <DxFormLayout CssClass="razor-component-layout-owner ChatProgressChecklist">
+                <DxFormLayoutItem ColSpanXs="12">
+                    <Template Context="filterItem">
+                        <div class="d-flex flex-wrap align-items-center gap-2 border rounded-3 p-2">
+                            @if (RunId is Guid id)
+                            {
+                                <DxCheckBox @bind-Checked="currentOnly" CssClass="text-wrap">
+                                    Only Council @id.ToString("N")[..8]
+                                </DxCheckBox>
+                            }
+                            <DxButton Click="ReloadAsync" Text="Refresh checklist" Enabled="@(!busy)" />
+                            <span role="status">@status</span>
+                        </div>
+                    </Template>
+                </DxFormLayoutItem>
+            </DxFormLayout>
             @if (RunId is Guid receiptRun && reads.Any(r => r.CouncilRunId == receiptRun))
             {
                 <h3 class="h6 mt-3">Recorded function reads · @reads.Count(r => r.Succeeded) of @reads.Count succeeded</h3>

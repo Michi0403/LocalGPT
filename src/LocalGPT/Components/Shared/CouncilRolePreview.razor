@@ -17,8 +17,16 @@
                 <div class="platform">
                     <label>Compare with <DxComboBox Data="@platforms" @bind-Value="platform" /></label>
                     <span>Results through @Evidence.Results?.Through.ToString("yyyy-MM-dd")</span>
-                    <label><DxCheckBox @bind-Checked="consent" /> Allow a public results download from the LocalGPT website</label>
-                    <DxButton Text="Refresh evidence" Enabled="@(consent && !busy)" Click="RefreshAsync" />
+                    <DxFormLayout CssClass="razor-component-layout-owner CouncilRolePreview">
+                        <DxFormLayoutItem ColSpanXs="12">
+                            <Template Context="evidenceItem">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <DxCheckBox @bind-Checked="consent" CssClass="text-wrap">Allow a public results download from the LocalGPT website</DxCheckBox>
+                                    <DxButton Text="Refresh evidence" Enabled="@(consent && !busy)" Click="RefreshAsync" />
+                                </div>
+                            </Template>
+                        </DxFormLayoutItem>
+                    </DxFormLayout>
                 </div>
                 <p role="status">@status</p>
                 @if (Routes.Count == 0)
@@ -74,7 +82,7 @@
                             var shown = rows.Where(row => Editable || !bound || row.Assigned).OrderByDescending(row => row.Assigned).ToArray();
                             @if (shown.Length > 6)
                             {
-                                <label><DxCheckBox @bind-Checked="showAll" /> Show all @shown.Length candidates per role</label>
+                                <DxCheckBox @bind-Checked="showAll" CssClass="text-wrap">Show all @shown.Length candidates per role</DxCheckBox>
                             }
                             @foreach (var row in shown.Take(showAll ? shown.Length : 6))
                             {

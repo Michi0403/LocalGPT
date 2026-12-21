@@ -13,12 +13,22 @@
         <div class="p-2" data-companion="council-team-binding-model">
             <p>Compare @(OpenTeam.HasDelegate ? "installed" : "selected") local Ollama routes with public NUTS results.
                 First-try success ranks ahead of retries. A matching tag gives a shortlist, never proof that two checkpoints or a team perform alike.</p>
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-                <label>Reference hardware<DxComboBox Data="@platforms" @bind-Value="platform" @bind-Value:after="Compare" Enabled="@(!busy)" /></label>
-                <label>Filter by team<DxTextBox @bind-Text="filter" BindValueMode="BindValueMode.OnInput" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" /></label>
-                <label><DxCheckBox @bind-Checked="consent" /> Download public scores from the LocalGPT website</label>
-                <DxButton Text="Refresh evidence" Enabled="@(consent && !busy)" Click="RefreshAsync" />
-            </div>
+            <DxFormLayout CssClass="razor-component-layout-owner CouncilPresetFinder" CaptionPosition="CaptionPosition.Vertical">
+                <DxFormLayoutItem Caption="Reference hardware" ColSpanXs="12" ColSpanMd="6">
+                    <DxComboBox Data="@platforms" @bind-Value="platform" @bind-Value:after="Compare" Enabled="@(!busy)" />
+                </DxFormLayoutItem>
+                <DxFormLayoutItem Caption="Filter by team" ColSpanXs="12" ColSpanMd="6">
+                    <DxTextBox @bind-Text="filter" BindValueMode="BindValueMode.OnInput" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                </DxFormLayoutItem>
+                <DxFormLayoutItem ColSpanXs="12">
+                    <Template Context="evidenceItem">
+                        <div class="d-flex flex-wrap align-items-center gap-2 border rounded-3 p-2">
+                            <DxCheckBox @bind-Checked="consent" CssClass="text-wrap">Download public scores from the LocalGPT website</DxCheckBox>
+                            <DxButton Text="Refresh evidence" Enabled="@(consent && !busy)" Click="RefreshAsync" />
+                        </div>
+                    </Template>
+                </DxFormLayoutItem>
+            </DxFormLayout>
             <p role="status">@status</p>
             @if (OpenTeam.HasDelegate)
             {
