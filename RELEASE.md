@@ -1,4 +1,10 @@
-# LocalGPT 9.0.7 · Stumbling Stoat
+# LocalGPT 9.0.8 · Muddled Mink
+
+**In development.** [Current release](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.8 changelog](maintenance/changelogs/CHANGELOG-v9.0.8.md)
+
+This cycle focuses on small expert models, their avatars and the evidence behind Council combinations.
+
+## LocalGPT 9.0.7 · Stumbling Stoat
 
 [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.7 changelog](maintenance/changelogs/CHANGELOG-v9.0.7.md).
 
