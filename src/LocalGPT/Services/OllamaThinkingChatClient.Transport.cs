@@ -15,6 +15,10 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed partial class OllamaThinkingChatClient
 {
+    // Remember only the successful request shape on this client. Tool definitions and permissions
+    // are rebuilt on every turn, even when the previous call needed a compatibility retry.
+    private volatile bool preferCompactToolCatalog;
+
     /// <summary>
     /// Performs send request with tool fallback for <see cref="OllamaThinkingChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding Ollama thinking chat workflow.
     /// </summary>
@@ -63,6 +67,7 @@ public sealed partial class OllamaThinkingChatClient
             // Retry once with the shared discovery broker and upload-workspace readers
             // before concluding that this provider cannot execute native functions.
             // An explicit strict tool policy is never broadened or silently rewritten.
+            var reducedCatalog = false;
             if (automaticFunctionAllowList is null && request.Tools is { Count: > 48 } && GetDiscoveryBrokerTools(request.Tools) is { } compactTools)
             {
                 var originalToolCount = request.Tools.Count;
@@ -74,8 +79,13 @@ public sealed partial class OllamaThinkingChatClient
                 logger.LogInformation(
                     "Ollama model {Model} native-tool compatibility retry: {OriginalToolCount} schemas reduced to {CompactToolCount}; HTTP {StatusCode}. Shared discovery/invocation and workspace tools remain available.",
                     model, originalToolCount, compactTools.Count, (int)compactResponse.StatusCode);
-                if (compactResponse.IsSuccessStatusCode ||
-                    compactResponse.StatusCode is not (System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotImplemented) ||
+                if (compactResponse.IsSuccessStatusCode)
+                {
+                    preferCompactToolCatalog = true;
+                    return (compactResponse, null);
+                }
+                reducedCatalog = true;
+                if (compactResponse.StatusCode is not (System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotImplemented) ||
                     await IsTerminalOllamaChatRejectionAsync(compactResponse, cancellationToken).ConfigureAwait(false))
                     return (compactResponse, null);
                 response = compactResponse;
@@ -93,6 +103,7 @@ public sealed partial class OllamaThinkingChatClient
                     return (null, withoutThinkingFailure);
                 if (withoutThinking.IsSuccessStatusCode)
                 {
+                    if (reducedCatalog) preferCompactToolCatalog = true;
                     councilRuntime.OllamaThinkingChatClientRememberExplicitThinkingRejected(http.BaseAddress, model, logger);
                     return (withoutThinking, null);
                 }

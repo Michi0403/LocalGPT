@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 var failures = 0;
 foreach (var (lane, stream) in new[] {
+    ("compact", false), ("compact", true),
     ("native", false), ("bare", false), ("native", true), ("bare", true),
     ("tagged", true), ("thinking", true),
     ("legacy", false), ("legacy", true), ("rounds", false), ("rounds", true),
@@ -19,6 +20,7 @@ foreach (var (lane, stream) in new[] {
     foreach (var effort in new OllamaThinkingChoice?[] { null, new(false, null), new(true, null), new(null, "medium") })
     foreach (var enabled in new[] { false, true })
     {
+        if (lane == "compact" && (effort is not null || !enabled)) continue;
         var policy = Stub.Create<ILocalGptRuntimePolicyDataService>((method, args) => method.Name switch
         {
             "GetInt" when args![0] is "OllamaMaximumAutomaticToolRounds" => lane switch
@@ -38,7 +40,7 @@ foreach (var (lane, stream) in new[] {
         var runtime = new CouncilRuntimeService(null!, catalog, policy, null!, null!,
             NullLogger<CouncilRuntimeService>.Instance);
         var prompts = Stub.Create<IPromptConfigService>((_, _) => Task.FromResult(string.Empty));
-        var registry = new FixtureRegistry();
+        var registry = new FixtureRegistry(lane == "compact");
         var directory = Stub.Create<IDxAiFunctionCatalogService>((method, _) => method.Name == "GetAiFunctionsAsync"
             ? Task.FromResult<IReadOnlyList<(DxaichatFunctionInfo, DxAiFunctionCatalogEntry)>>(
                 registry.GetFunctions().Select(function => (function, new DxAiFunctionCatalogEntry { FunctionName = function.Name })).ToList())
@@ -49,7 +51,7 @@ foreach (var (lane, stream) in new[] {
         using var provider = new FixtureTransport(lane);
         using var client = new OllamaThinkingChatClient(
             new OllamaCoreOptions { ModelName = "qa-fixture:latest", Uri = endpoint.ToString() },
-            NullLogger.Instance, runtime, contextLength: 4096,
+            NullLogger.Instance, runtime, contextLength: lane == "compact" ? 131072 : 4096,
             formatterFactory: formatter, protocolResolver: formatter, promptConfigService: prompts,
             functionRegistry: registry, functionCallRecovery: recovery, functionCatalog: directory,
             enableAutomaticTools: enabled, throwOnFailure: true);
@@ -74,6 +76,24 @@ foreach (var (lane, stream) in new[] {
         else
         {
             presented.Append((await client.GetResponseAsync(messages, options)).Text);
+        }
+
+        if (lane == "compact")
+        {
+            // First call rejects the thinking flag even with a reduced catalog. Turn two should
+            // keep the successful shape but must rebuild its functions under current permissions.
+            registry.IncludeWorkspace = false;
+            messages = [.. messages, new(ChatRole.Assistant, presented.ToString()), new(ChatRole.User, "Repeat the status.")];
+            if (stream)
+                await foreach (var update in client.GetStreamingResponseAsync(messages, options))
+                    presented.Append(update.Text);
+            else
+                presented.Append((await client.GetResponseAsync(messages, options)).Text);
+            var valid = provider.ToolCounts is [> 48, 4, 4, 3] && registry.Invocations == 0 &&
+                presented.ToString().Contains(FixtureTransport.FollowUp, StringComparison.Ordinal);
+            Console.WriteLine($"{(valid ? "PASS" : "FAIL")} compact stream={stream} advertised={string.Join(",", provider.ToolCounts)}");
+            if (!valid) failures++;
+            continue;
         }
 
         var expectedText = !enabled ? provider.InitialText : lane switch
@@ -119,15 +139,25 @@ sealed class PassThrough : IChatResponseFormatter, IChatResponseFormatterFactory
     public IEnumerable<string> Complete() => [];
 }
 
-sealed class FixtureRegistry : IDxAiFunctionRegistry
+sealed class FixtureRegistry(bool large) : IDxAiFunctionRegistry
 {
     public const string Function = "qa.fixture.status";
     public const string Alias = "qa_fixture_status";
     public int Invocations { get; private set; }
 
-    public IReadOnlyList<DxaichatFunctionInfo> GetFunctions() =>
-        [new(Function, "GET", "/qa-fixture", "Synthetic status", "None", "Read only",
-            SupportsDirectInvocation: true, SupportsAutomaticInvocation: true)];
+    public bool IncludeWorkspace { get; set; } = true;
+    public IReadOnlyList<DxaichatFunctionInfo> GetFunctions()
+    {
+        var names = new List<string> { Function };
+        if (large)
+        {
+            names.AddRange(["dxai.tools.discover", "dxai.tools.preview", "dxai.tools.invoke"]);
+            if (IncludeWorkspace) names.Add("chat.upload_workspace_read");
+            names.AddRange(Enumerable.Range(1, 50).Select(n => $"qa.fixture.status{n}"));
+        }
+        return names.Select(name => new DxaichatFunctionInfo(name, "GET", "/qa-fixture", "Synthetic status", "None", "Read only",
+            SupportsDirectInvocation: true, SupportsAutomaticInvocation: true)).ToList();
+    }
 
     public Task<DxAiFunctionInvocationResult> InvokeAsync(
         string name, DxAiFunctionInvocationRequest request, CancellationToken token)
@@ -176,6 +206,7 @@ sealed class FixtureTransport(string lane) : HttpMessageHandler
 {
     public const string Proposal = """{"functionName":"qa.fixture.status","arguments":{}}""";
     public const string FollowUp = "Synthetic status complete.";
+    public List<int> ToolCounts { get; } = [];
     public int ChatRequests { get; private set; }
     public bool FirstRequestAdvertisedTools { get; private set; }
     public string InitialText => lane switch
@@ -199,6 +230,13 @@ sealed class FixtureTransport(string lane) : HttpMessageHandler
             throw new InvalidOperationException("Unexpected fake provider route.");
         ChatRequests++;
         using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+        if (lane == "compact")
+        {
+            ToolCounts.Add(body.RootElement.TryGetProperty("tools", out var list) ? list.GetArrayLength() : 0);
+            if (body.RootElement.TryGetProperty("think", out var flag) && flag.ValueKind == JsonValueKind.True)
+                return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("thinking unavailable") };
+            return Json(JsonSerializer.Serialize(new { message = new { role = "assistant", content = FollowUp }, done = true }) + "\n");
+        }
         if (ExpectedEffort is { } expected)
         {
             var literal = expected.Level is { } level ? JsonSerializer.Serialize(level) : JsonSerializer.Serialize(expected.Enabled);

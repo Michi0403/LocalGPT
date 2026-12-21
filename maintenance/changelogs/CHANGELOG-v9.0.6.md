@@ -12,6 +12,8 @@
 - Ask a local adviser for an avatar design. Review the name, crest, glow and cosmetic prop before saving them for that combination in this browser.
 - Enter two saved teams in the Kernel Creature Tournament. Review the proposed moves before playing a round.
 
+- Single chat remembers when an Ollama client needed a compact DX function list to answer. Each turn rebuilds that list from current permissions, including attachment readers and tool discovery when available.
+
 ## Runtime plugins
 
 - Open **File review example** beside **New plugin** in Install. Review a proposed text edit and its hashes. The example starts disabled, has no path or write parameter, and uses the same source as the standalone .NET 10 plugin project.
