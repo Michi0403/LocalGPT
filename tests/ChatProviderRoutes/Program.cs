@@ -297,9 +297,9 @@ foreach (var stream in new[] { false, true })
         typeof(MultiModelCouncilRequest).GetProperty("BrowserAssignment", nonPublic)!.SetValue(request, blockedJob);
         return request;
     }
-    var blocked = new CouncilChatClient(scopeFactory, Refused, log, runtime, text, catalog, null!, null!);
-    if (stream) { await foreach (var _ in blocked.GetStreamingResponseAsync(messages)) { } }
-    else _ = await blocked.GetResponseAsync(messages);
+    var refusedHost = new CouncilChatClient(scopeFactory, Refused, log, runtime, text, catalog, null!, null!);
+    if (stream) { await foreach (var _ in refusedHost.GetStreamingResponseAsync(messages)) { } }
+    else _ = await refusedHost.GetResponseAsync(messages);
     Check(consultations == 0 && (bool)jobType.GetProperty("Stopped", nonPublic)!.GetValue(blockedJob)!,
         $"a refused host releases its browser reservation without running it, stream={stream}");
 }
