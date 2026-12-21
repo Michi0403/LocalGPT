@@ -2142,7 +2142,14 @@
     background: var(--bs-body-bg);
 }
 
-.inline-dx-check,
+.inline-dx-check {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .benchmark-check {
     display: grid !important;
     grid-template-columns: auto minmax(0, 1fr);
@@ -2153,7 +2160,6 @@
     white-space: normal !important;
 }
 
-.inline-dx-check > span,
 .benchmark-check > span {
     min-width: 0;
     overflow-wrap: anywhere;

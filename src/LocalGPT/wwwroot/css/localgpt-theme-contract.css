@@ -716,3 +716,15 @@ body [role="dialog"]:has(input, textarea, select):not(.localgpt-chat-settings-su
         max-height: calc(100dvh - .5rem) !important;
     }
 }
+
+/* These three form layouts reach the viewport width on phones. Account for
+   both outer margins so the checkbox labels and close button remain reachable. */
+dxbl-modal-dialog.dxbl-popup:has(.ChatProgressChecklist, .CouncilPresetFinder, .CouncilRolePreview) {
+    margin-inline: min(3vw, 1.75rem) !important;
+    margin-block: min(4dvh, 1.75rem) !important;
+}
+@media (max-width: 760px) {
+    dxbl-modal-dialog.dxbl-popup:has(.ChatProgressChecklist, .CouncilPresetFinder, .CouncilRolePreview) {
+        margin: .25rem !important;
+    }
+}

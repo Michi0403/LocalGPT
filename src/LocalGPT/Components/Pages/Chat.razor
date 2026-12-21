@@ -143,20 +143,17 @@
                 </DxFormLayoutItem>
                 <DxFormLayoutItem ColSpanMd="3">
                     <div data-companion="chat-reuse" class="inline-dx-check" title="Keeps the current chat visible when switching to another configured AI.">
-                        <DxCheckBox @bind-Checked="ReuseContextWhenSwitching" />
-                        <span>Reuse context when switching AI</span>
+                        <DxCheckBox @bind-Checked="ReuseContextWhenSwitching" CssClass="text-wrap">Reuse context when switching AI</DxCheckBox>
                     </div>
                 </DxFormLayoutItem>
                 <DxFormLayoutItem ColSpanMd="2">
                     <div data-companion="chat-autoload" class="inline-dx-check" title="Loads the most recent saved memory thread automatically when the Chat page opens. Leave off for a clean local-model context.">
-                        <DxCheckBox @bind-Checked="AutoLoadLatestConversation" />
-                        <span>Auto-load latest memory</span>
+                        <DxCheckBox @bind-Checked="AutoLoadLatestConversation" CssClass="text-wrap">Auto-load latest memory</DxCheckBox>
                     </div>
                 </DxFormLayoutItem>
                 <DxFormLayoutItem ColSpanMd="2">
                     <div data-companion="chat-fun" class="inline-dx-check" title="When the ASCII terminal is open, models may occasionally add small contextual ASCII pictures or bounded frame sequences. Real interactive games continue through LocalGPT's Council game runtime.">
-                        <DxCheckBox @bind-Checked="AsciiFunModeEnabled" />
-                        <span>ASCII fun mode (contextual)</span>
+                        <DxCheckBox @bind-Checked="AsciiFunModeEnabled" CssClass="text-wrap">ASCII fun mode (contextual)</DxCheckBox>
                     </div>
                 </DxFormLayoutItem>
             </DxFormLayout>
@@ -341,10 +338,9 @@
                 <span>Preset name</span>
                 <DxTextBox @bind-Text="ModelPresetName" BindValueMode="BindValueMode.OnInput" CssClass="localgpt-editor" MaxLength="160" NullText="My council team" />
             </label>
-            <label data-companion="chat-project-run" class="inline-dx-check" title="Creates a database-first project/revision for each explicit AI Council run when no project is selected.">
-                <DxCheckBox @bind-Checked="CreateProjectPerCouncilRun" />
-                <span>New project per council run</span>
-            </label>
+            <div data-companion="chat-project-run" class="inline-dx-check" title="Creates a database-first project/revision for each explicit AI Council run when no project is selected.">
+                <DxCheckBox @bind-Checked="CreateProjectPerCouncilRun" CssClass="text-wrap">New project per council run</DxCheckBox>
+            </div>
             <details class="component-actions-menu">
                 <summary class="btn btn-outline-secondary">Preset actions</summary>
                 <div class="component-actions-menu-items" role="menu">
@@ -364,7 +360,7 @@
                             TextFieldName="@nameof(LocalGptSelectionOption<string>.Label)"
                             ValueChanged="@((string value) => OnCouncilTeamChanged(new ChangeEventArgs { Value = value }))" />
             </label>
-            <div data-companion="chat-goal-review" class="d-flex align-items-center" title="Run Keyaccount Manager for User completion review for every Council step, regardless of team.">
+            <div data-companion="chat-goal-review" class="inline-dx-check" title="Run Keyaccount Manager for User completion review for every Council step, regardless of team.">
                 <DxCheckBox @bind-Checked="KeyaccountReviewEnabled" CssClass="text-wrap">Keyaccount Manager: check full user goal</DxCheckBox>
             </div>
             <label data-companion="chat-extra-rounds" title="Keyaccount Manager for User reviews each Council result against the original goal, then may request additional distinct rounds. This is a per-run limit, not the total lifetime of your goal.">
@@ -506,10 +502,9 @@
                 </label>
             </div>
             <div class="architecture-poll-actions">
-                <label data-companion="chat-discretion" class="architecture-consent" title="When checked, the council may choose remaining non-dangerous sandbox defaults if your prompt already describes the intended design well enough. It still may not integrate features into LocalGPT without explicit approval.">
-                    <DxCheckBox @bind-Checked="AllowCouncilToChooseSandboxDetails" />
-                    <span>Let council choose safe sandbox details when my design intent is clear</span>
-                </label>
+                <div data-companion="chat-discretion" class="architecture-consent" title="When checked, the council may choose remaining non-dangerous sandbox defaults if your prompt already describes the intended design well enough. It still may not integrate features into LocalGPT without explicit approval.">
+                    <DxCheckBox @bind-Checked="AllowCouncilToChooseSandboxDetails" CssClass="text-wrap">Let council choose safe sandbox details when my design intent is clear</DxCheckBox>
+                </div>
                 <label data-companion="chat-notes" title="Optional detail for the next council answer, for example an app to recode or special backend constraints.">
                     <span>Extra direction</span>
                     <DxTextBox @bind-Text="ArchitecturePollNotes" NullText="Example: ask me first if target platform, framework, data model, or deployment are unclear." />
