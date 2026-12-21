@@ -9,13 +9,16 @@ export function wheelLayout(x, y, width, height, count, portraitSize) {
     const cx = clamp(x, width), cy = clamp(y, height);
     const band = Math.min(64 + growth * 22, radius * .52);
     const orbit = radius - band / 2;
+    // Let a quick pull overshoot the visible rim a little, especially on wide
+    // displays. Keep the empty center and a release far away as cancellation.
+    const outerTolerance = Math.min(16, band / 5);
     const step = 2 * Math.PI / count;
     const slots = Array.from({length:count}, (_, index) => ({
         x:cx + orbit * Math.sin(index * step), y:cy - orbit * Math.cos(index * step)
     }));
     function hit(px, py) {
         const distance = Math.hypot(px - cx, py - cy);
-        if (distance < radius - band || distance > radius + 6) return -1;
+        if (distance < radius - band || distance > radius + outerTolerance) return -1;
         return (Math.round(Math.atan2(px - cx, cy - py) / step) + count) % count;
     }
     return {cx, cy, radius, band, slots, hit};

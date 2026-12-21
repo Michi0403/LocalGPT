@@ -5,6 +5,9 @@ if (require.main === module) {
     import('../../src/LocalGPT/wwwroot/js/taco-armory.js').then(({wheelLayout}) => {
         assert.equal(wheelLayout(50,50,390,844,0,66), null);
         assert.equal(wheelLayout(40,40,120,600,8,66), null);
+        const desktop = wheelLayout(2394,1469.5,3016,1680,8,202.5);
+        assert.equal(desktop.hit(2394,1222), 0, 'allow a small overshoot when returning to the noodle');
+        assert.equal(desktop.hit(2394,1170), -1, 'release beyond the wheel');
         let hits = 0;
         for (const [w,h,size] of [[320,568,60],[390,844,66],[668,360,80],[1440,940,150],[3840,2160,162]]) {
             for (const x of [40,w/2,w-40]) for (const y of [40,h/2,h-40]) {
