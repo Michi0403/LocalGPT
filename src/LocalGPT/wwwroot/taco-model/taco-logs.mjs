@@ -28,6 +28,14 @@ function text(turn) {
     return 'You · ' + turn.question + '\nTaco Gent · ' + turn.answer;
 }
 
+// Called only by the explicit preview button. Never expose the session store as a tool.
+export function latestForReview() {
+    const snapshot = read().filter(row => row.turns.length).sort((a,b) => b.saved.localeCompare(a.saved))[0];
+    if (!snapshot) return '';
+    const turn = snapshot.turns.at(-1);
+    return (snapshot.model + '\n' + text(turn)).slice(0, 8001);
+}
+
 export function transcript(box, signal) {
     const find = name => box.querySelector('[data-agent-' + name + ']');
     const status = find('status');

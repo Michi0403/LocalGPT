@@ -54,16 +54,28 @@ namespace LocalGPT
         /// <param name="requestedPort">Requested port value supplied to the program operation and used when producing its result.</param>
         /// <param name="args">Args value supplied to the program operation and used when producing its result.</param>
         /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
+        /// <param name="browserOrigin">The installed app's preferred loopback port for browser storage.</param>
         /// <returns>The int produced by the operation.</returns>
-        private static int ConfigureKestrel(WebApplicationBuilder builder, int requestedPort, string[]? args, ILogger logger)
+        private static int ConfigureKestrel(WebApplicationBuilder builder, int requestedPort, string[]? args, ILogger logger,
+            BrowserOriginPreference browserOrigin)
         {
             try
             {
-                var requestedLoopbackPort = requestedPort > 0 ? requestedPort : GetFreePort(logger);
                 // Remote TLS is optional. Invalid network settings must not prevent the local UI,
                 // MFA configuration, 1-Wire transport or project services from starting.
                 var remote = ResolveRemoteWebEndpoint(args, builder.Configuration, builder.Environment.ContentRootPath, builder.Environment.ApplicationName, logger);
                 var mcp = ResolveMcpGatewayOptions(builder.Configuration, builder.Environment.ContentRootPath, logger);
+                var requestedLoopbackPort = requestedPort;
+                if (requestedPort <= 0)
+                {
+                    int[] reserved = [OneWirePort, OneWireDiscoveryPort, remote?.Port ?? 0,
+                        mcp.Enabled && mcp.DedicatedListenerEnabled ? mcp.Port : 0];
+                    var preferred = browserOrigin.Read();
+                    requestedLoopbackPort = preferred is int candidate && !reserved.Contains(candidate) &&
+                        ProbeLoopbackPort(candidate) is null ? candidate : GetFreePortExcluding(logger, reserved);
+                    if (preferred.HasValue && preferred != requestedLoopbackPort)
+                        logger.LogWarning("The usual browser port is busy. Taco downloads stay at the original address. Close the other app and restart LocalGPT to return there.");
+                }
                 var port = ResolvePrimaryListenerPortForStartup(requestedLoopbackPort, remote, mcp, logger);
                 System.Threading.Volatile.Write(ref runtimePort, port);
                 try

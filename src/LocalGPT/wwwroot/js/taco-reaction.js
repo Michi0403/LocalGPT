@@ -360,7 +360,7 @@ export function installTacoReaction(panel, tossUrl, armoryUrl, explain) {
             const choice = active.wheel.move(event.clientX, event.clientY);
             active.wheel.remove();
             active.wheel = null;
-            if (choice && armory.equip(choice)) active.pulled = false;
+            if (active.pulled && choice && armory.equip(choice)) active.pulled = false;
         }
         active.previous = performance.now();
         active.elapsed = 0;

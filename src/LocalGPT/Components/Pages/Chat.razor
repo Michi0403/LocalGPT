@@ -78,7 +78,8 @@
                       Click="ClearHistoryAsync" />
             <MediaRuns @key="ActiveConversationId" ConversationId="@ActiveConversationId" />
             <DxButton Text="Taco chat" data-taco-chat="" RenderStyleMode="ButtonRenderStyleMode.Outline" CssClass="localgpt-rounded-action" />
-            <TacoTools ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation"
+            <TacoTools @ref="tacoTools" @key="SelectedProviderSessionName" ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation"
+                       SingleChat="@SingleChatAdvisers"
                        CouncilRunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)" />
             <DxButton data-companion="chat-ascii" Text="@AsciiTerminalButtonText"
                       CssClass="@AsciiTerminalButtonCssClass"
@@ -780,6 +781,11 @@
                         {
                             @(new MarkupString(RenderChatMessageHtml(messageContext.Text)))
                             <ChatArtifactPreview Content="@messageContext.Text" />
+                            @if (!string.IsNullOrWhiteSpace(messageContext.Text))
+                            {
+                                <DxButton Text="Review with Taco" RenderStyleMode="ButtonRenderStyleMode.Text"
+                                          Click="@(() => tacoTools?.ReviewMessageAsync(messageContext.Text) ?? Task.CompletedTask)" />
+                            }
                         }
                         @if (liveCouncilMessage is not null)
                         {

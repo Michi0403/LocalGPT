@@ -484,6 +484,7 @@ namespace LocalGPT
                 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
                 builder.Services.AddScoped<Services.Benchmarking.ModelReadinessService>();
                 builder.Services.AddScoped<TacoToolService>();
+                builder.Services.AddScoped<TacoReviewService>();
                 builder.Services.AddScoped<NativeNutsAssessmentService>();
                 builder.Services.AddScoped<ModelAdapterRevisionService>();
                 builder.Services.AddSingleton<NutsNeuralRanker>();
@@ -575,6 +576,12 @@ namespace LocalGPT
         /// Defines the product name constant used by <see cref="LocalGptApplicationDataPaths"/> so callers and internal logic share the same stable value.
         /// </summary>
         public const string ProductName = "LocalGPT";
+
+        /// <summary>Locate the native Mac launcher's log only for the installed app bundle.</summary>
+        internal static string? MacLauncherLog => RuntimeInformation.IsOSPlatform(OSPlatform.OSX) &&
+            Environment.ProcessPath?.EndsWith(".app/Contents/Resources/app/LocalGPT", StringComparison.Ordinal) == true
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "Library", "Logs", ProductName, "launcher.log") : null;
     
         /// <summary>Resolves the host's per-user local application-data base with durable fallbacks.</summary>
         /// <returns>The string produced by the operation.</returns>

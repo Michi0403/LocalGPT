@@ -10,7 +10,7 @@ export function attachStorageCatalog(root) {
 }
 export { detachPicker as detachStorageCatalog };
 
-export function attachPicker(root, observer, storageOnly) {
+export async function attachPicker(root, observer, storageOnly) {
     detachPicker(root);
     const listeners = new AbortController();
     const options = {signal: listeners.signal};
@@ -51,6 +51,7 @@ export function attachPicker(root, observer, storageOnly) {
         if (unavailable) unavailable.hidden = available;
         root.querySelector('[data-taco-count]').textContent = count + ' · ' + formatSize(total);
         select();
+        return catalog;
     }
     // The catalog selection is a preference, never permission to start a worker or a transfer.
     const choiceKey = storageOnly ? 'localgpt.install.selection' : 'localgpt.gent.selection';
@@ -59,8 +60,8 @@ export function attachPicker(root, observer, storageOnly) {
         select();
         const file = root.querySelector('[data-taco-catalog]')?.dataset.file;
         if (file && known(file)) {
-            try { sessionStorage.setItem(choiceKey, file); }
-            catch { /* The picker remains usable when storage is disabled. */ }
+            try { sessionStorage.setItem(choiceKey, file); } catch { /* Optional tab preference. */ }
+            try { localStorage.setItem(choiceKey, file); } catch { /* Optional browser preference. */ }
         }
     });
     selection.observe(root, {attributes:true, attributeFilter:['data-file'], subtree:true});
@@ -74,11 +75,18 @@ export function attachPicker(root, observer, storageOnly) {
     window.addEventListener('focus', refresh, options);
     root.closest('details[data-taco-model]')?.addEventListener('toggle', refresh, options);
     pickers.set(root, () => { listeners.abort(); selection.disconnect(); controls?.dispose(); });
-    void refresh();
-    try {
-        const previous = sessionStorage.getItem(choiceKey);
-        return previous && known(previous) ? previous : null;
-    } catch { return null; }
+    const initial = refresh();
+    let previous;
+    try { previous = sessionStorage.getItem(choiceKey); } catch { /* Use the durable preference. */ }
+    if (previous && known(previous)) return previous;
+    try { previous = localStorage.getItem(choiceKey); } catch { /* Browser storage disabled. */ }
+    if (previous && known(previous)) return previous;
+    // An upgrade may have no selection yet. Prefer a complete local download over
+    // a prompt for the first catalog item. Selecting never starts a model.
+    const catalog = await initial;
+    if (!catalog || listeners.signal.aborted) return null;
+    return Array.from(choices).find(row =>
+        catalog.get(row.dataset.tacoStored) === Number(row.dataset.size))?.dataset.tacoStored ?? null;
 }
 
 export function detachPicker(root) {

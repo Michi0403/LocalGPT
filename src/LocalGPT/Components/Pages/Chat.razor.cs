@@ -194,6 +194,8 @@ namespace LocalGPT.Components.Pages
         && !selected.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase)
         && !IsLiveCouncilInteractionAvailable && AttachedLiveCouncilRunId is null;
 
+    private TacoTools? tacoTools;
+
     string SelectedProviderSessionName => ChatClientProvider?.SelectedSession?.Name ?? string.Empty;
     /// <summary>
     /// Stores the internal toast name state used by <see cref="Chat"/> while executing its surrounding workflow.

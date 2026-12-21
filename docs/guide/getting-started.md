@@ -97,6 +97,17 @@ LocalGPT stores durable application state in SQLite through EF Core. Depending o
 
 The database is not an authority source by itself. A stored row can describe a prior approval or preference, but it cannot manufacture a new approval for a consequential action.
 
+## Work with Taco Gent
+
+Open **Taco chat** in Chat. Choose a saved model and load it in this tab. The browser keeps downloads by profile and address, including the port displayed in the model picker. If the library looks empty, check both before downloading again. The installed Mac app tries its previous local port first. If that port is occupied, it can open at a temporary address.
+
+Choose **Armory** or pull the prop toward an icon. The check mark shows your choice. Choose **Explain the equipped task** for guidance. Changing a prop does not start a task.
+
+1. Choose **Review with Taco** beside a chat message. Remove private details and keep a short question. **Draft in Taco** fills the browser model’s input for review. Choose **Send** when ready.
+2. After an answer, choose **Save to TacoLogs**. In **Taco tools**, preview the last saved turn. You can also select individual turns under **Ask browser advisers**. Saved snapshots belong to the tab.
+3. Use **Append to chat draft** to ask the selected chat provider for help. Alternatively, **Share with taco.review** lets a permitted model request the edited snapshot in this chat. The provider may be remote. **Stop sharing** prevents future reads of that snapshot. It cannot retract text already sent.
+4. To use a function, select a permitted MCP tool or opt into the local AI Chat catalog. Check the note, schema and arguments before submitting. Review consequential requests separately in **Approvals & team**. A model reply cannot grant permission.
+
 ## Report a problem
 
 Open **Help** to find your LocalGPT version. Email [info@legendarymichi.eu](mailto:info@legendarymichi.eu) with the version, operating system, time and time zone, the steps you took, what you expected and what happened. The email link attaches nothing. You can report an issue without a log.

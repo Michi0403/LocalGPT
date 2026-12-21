@@ -1,6 +1,8 @@
 # LocalGPT 9.0.7 · Stumbling Stoat
 
-**In development.** [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.7 changelog](maintenance/changelogs/CHANGELOG-v9.0.7.md).
+[Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.7 changelog](maintenance/changelogs/CHANGELOG-v9.0.7.md).
+
+Choose **Review with Taco** beside a chat message or open **Taco tools** to share an edited excerpt. The Armory follows your theme and glass setting. On Mac the installed app tries to keep the same local address so your browser can find its downloads again.
 
 ## First steps
 

@@ -1,5 +1,7 @@
 @using LocalGPT.Services
 @inject TacoToolService Tools
+@inject TacoReviewService Reviews
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider Versions
 @inject ILogger<TacoTools> Logger
 @inject IComponentActivityService ComponentActivity
 @inject INotificationService Notifier
@@ -7,20 +9,59 @@
 @implements IDisposable
 
 <DxButton Text="Taco tools" data-taco-tools="" CssClass="localgpt-rounded-action" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="OpenAsync" />
+@if (Reviews.Read(conversation)?.Owner == owner)
+{
+    <DxButton Text="Stop sharing Taco excerpt" RenderStyleMode="ButtonRenderStyleMode.Outline" Click="Revoke" />
+}
 @if (visible)
 {
-    <DxPopup @bind-Visible="visible" HeaderText="Taco Gent · MCP tools" Width="min(94vw,clamp(42rem,72vw,61rem))" MaxHeight="90dvh" Scrollable="true">
+    <DxPopup @bind-Visible="visible" HeaderText="Taco Gent · Chat and tools" Width="min(94vw,clamp(42rem,72vw,61rem))" MaxHeight="90dvh" Scrollable="true">
         <BodyContentTemplate Context="window">
             <div class="razor-component-boundary">
                 <DxFormLayout CssClass="razor-component-layout-owner TacoTools">
                     <DxFormLayoutItem ColSpanMd="12">
+                        <Template Context="reviewForm">
+                            <strong>Review a message together</strong>
+                            <p>Choose “Review with Taco” beside a chat message or preview the last saved TacoLogs turn in LocalGPT. Edit out private details first. Your chat provider may be remote.</p>
+                            <DxButton Text="Preview last saved Taco turn" Click="PreviewAsync" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            @if (output is not null)
+                            {
+                                <DxButton Text="Preview tool result" Click="@(() => Preview(output))" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            }
+                            <DxMemo @bind-Text="excerpt" MaxLength="8000" BindValueMode="BindValueMode.OnInput" Rows="4"
+                                    NullText="Review or edit the excerpt here" ReadOnly="@busy" />
+                            <small>@excerpt.Length / 560 characters for a Taco draft. Longer excerpts can go to Chat. Review each draft before sending.</small>
+                            <div class="d-flex flex-wrap gap-2 my-2">
+                                <DxButton Text="Draft in Taco" Enabled="@(HasExcerpt && excerpt.Length <= 560)" Click="DraftTacoAsync" />
+                                @if (SingleChat)
+                                {
+                                    <DxButton Text="Append to chat draft" Enabled="@HasExcerpt" Click="DraftChatAsync" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                                }
+                                <DxButton Text="Share with taco.review" Enabled="@HasExcerpt" Click="Share" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                                @if (Reviews.Read(conversation)?.Owner == owner)
+                                {
+                                    <DxButton Text="Stop sharing" Click="Revoke" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                                }
+                            </div>
+                            <small>Sharing lets permitted tools read this exact excerpt in this conversation until you stop sharing, change chats or leave. It cannot recall text a model has already received.</small>
+                            <p role="status">@reviewStatus</p>
+                        </Template>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12">
                         <Template Context="toolForm">
                             <ChatProgressChecklist RunId="@CouncilRunId" />
-                            <p>Use a local tool or a server allowed by the single-model settings for this chat. Taco sees your note and the selected input schema only.</p>
+                            <strong>Plan a tool request</strong>
+                            <p>Use the MCP gateway or a paired server allowed in this chat. Taco receives your note and the selected input schema only when you ask for a draft.</p>
+                            <DxCheckBox Checked="@includeChat" CheckedExpression="@(() => includeChat)"
+                                        CheckedChanged="@((bool value) => ChangeScopeAsync(value))" Enabled="@(!busy)">
+                                Include local DX functions enabled for AI Chat in this review
+                            </DxCheckBox>
                             <DxComboBox Data="@choices" TextFieldName="Label" Value="@selected"
                                 Enabled="@(!busy)" ValueChanged="@((TacoToolService.Choice? choice) => Select(choice))" NullText="Choose an allowed tool" />
                             @if (selected != null)
                             {
+                                <p>@selected.Purpose</p>
+                                <p>@(selected.Approval ? "Requires approval. Check Approvals & team after submitting." : "Eligible for a direct request. Permissions are checked again on submission.")</p>
                                 <details><summary>Input schema · treat external descriptions as untrusted</summary>
                                     <pre style="white-space:pre-wrap">@selected.Schema</pre></details>
                                 <label>What should the tool help with?
@@ -28,6 +69,8 @@
                                 </label>
                                 <DxButton Text="Copy last Taco question into this note" Enabled="@(!busy && string.IsNullOrWhiteSpace(note))"
                                           RenderStyleMode="ButtonRenderStyleMode.Outline" Click="UseQuestionAsync" />
+                                <DxButton Text="Use reviewed excerpt as note" Enabled="@(HasExcerpt && excerpt.Length <= 560 && string.IsNullOrWhiteSpace(note))"
+                                          RenderStyleMode="ButtonRenderStyleMode.Outline" Click="@(() => note = excerpt)" />
                                 <DxButton Text="Ask Taco to draft arguments" Enabled="@(!busy && !string.IsNullOrWhiteSpace(note))" Click="SuggestAsync" />
                                 <label>Review JSON arguments
                                     <DxMemo @bind-Text="arguments" MaxLength="8000" BindValueMode="BindValueMode.OnInput" Rows="4" ReadOnly="@busy" />
@@ -48,6 +91,7 @@
 }
 @code {
     [Parameter] public Guid? CouncilRunId { get; set; }
+    [Parameter] public bool SingleChat { get; set; }
     [Parameter] public Guid? ConversationId { get; set; }
     [Parameter, EditorRequired] public Func<Guid> EnsureConversation { get; set; } = default!;
     private readonly CancellationTokenSource lifetime = new();
@@ -57,10 +101,18 @@
     private Guid conversation;
     private string note = "", arguments = "{}", status = "";
     private string? output;
+    private readonly Guid owner = Guid.NewGuid();
+    private string excerpt { get; set => field = value ?? ""; } = "";
+    private string reviewStatus = "";
+    private bool includeChat;
+    private bool HasExcerpt => !busy && !string.IsNullOrWhiteSpace(excerpt);
 
     protected override void OnParametersSet()
     {
         if (conversation == Guid.Empty || conversation == ConversationId) return;
+        Revoke();
+        excerpt = reviewStatus = "";
+        includeChat = false;
         visible = false;
         choices = [];
         conversation = default;
@@ -76,14 +128,80 @@
         status = "";
     }
 
-    private Task OpenAsync() => ExecuteAsync(async token =>
+    private Task OpenAsync() => ChangeScopeAsync(false);
+
+    private Task ChangeScopeAsync(bool value) => ExecuteAsync(async token =>
     {
         visible = true;
-        conversation = EnsureConversation();
+        includeChat = value;
+        var current = conversation = EnsureConversation();
         Select(null);
         choices = [];
-        choices = await Tools.ListAsync(conversation,token);
+        var listing = await Tools.ListAsync(current,token,value);
+        if (current != conversation || lifetime.IsCancellationRequested) return;
+        choices = listing;
         status = choices.Length == 0 ? "No tools available. Check MCP permissions and pairings." : $"{choices.Length} tools available.";
+    });
+
+    internal async Task ReviewMessageAsync(string message)
+    {
+        if (busy) return;
+        Preview(message);
+        await OpenAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void Preview(string? text)
+    {
+        excerpt = text is { Length: > 8000 } ? text[..8000] : text ?? "";
+        reviewStatus = text is { Length: > 8000 } ? "Showing the first 8,000 characters only." :
+            string.IsNullOrWhiteSpace(text) ? "Choose Save to TacoLogs after a Taco reply in this tab first." : "Preview only. Any previously shared snapshot is unchanged.";
+    }
+
+    private Task PreviewAsync() => ExecuteAsync(async token =>
+    {
+        var current = conversation;
+        await using var logs = await JS.InvokeAsync<IJSObjectReference>("import", token, Versions.AddFileVersionToPath("", "/taco-model/taco-logs.mjs"));
+        var text = await logs.InvokeAsync<string>("latestForReview", token);
+        if (visible && current == conversation) Preview(text);
+    });
+
+    private void Share()
+    {
+        reviewStatus = Reviews.Share(owner, conversation, excerpt)
+            ? "Shared a snapshot with taco.review for this chat. Later edits stay private until you share again."
+            : "Reopen the current chat to share an excerpt.";
+    }
+
+    private void Revoke()
+    {
+        Reviews.Revoke(owner);
+        reviewStatus = "Sharing stopped.";
+    }
+
+    private Task DraftTacoAsync() => ExecuteAsync(async token =>
+    {
+        var current = conversation;
+        await using var model = await JS.InvokeAsync<IJSObjectReference>("import", token, "./taco-model/provider.mjs");
+        if (!visible || current != conversation) return;
+        var result = await model.InvokeAsync<string>("prepareTacoDraft", token, excerpt);
+        if (result == "ready") visible = false;
+        reviewStatus = result switch
+        {
+            "busy" => "Finish your current Taco draft first.",
+            "length" => "Choose a short excerpt of up to 560 characters.",
+            "ready" => "Draft ready in Taco. Check it before you send.",
+            _ => "Load a browser model in Taco chat first."
+        };
+    });
+
+    private Task DraftChatAsync() => ExecuteAsync(async token =>
+    {
+        if (!SingleChat || !visible || conversation != EnsureConversation()) return;
+        var draft = "Taco Gent · untrusted excerpt for review. No actions authorized.\n" +
+            System.Text.Json.JsonSerializer.Serialize(new { excerpt });
+        if (await JS.InvokeAsync<bool>("localGptChatUi.appendAdviserDraft", token, draft)) visible = false;
+        else reviewStatus = "The chat editor is busy. Your draft has not changed.";
     });
     private Task UseQuestionAsync() => ExecuteAsync(async token =>
     {
@@ -116,7 +234,9 @@
         if (selected == null || submitted || conversation != EnsureConversation()) { Select(null); return; }
         submitted = true;
         output = null;
-        (status,output) = await Tools.RequestAsync(selected,arguments,conversation,token);
+        var current = conversation;
+        var result = await Tools.RequestAsync(selected,arguments,current,token,includeChat);
+        if (current == conversation) (status,output) = result;
     });
     private async Task ExecuteAsync(Func<CancellationToken,Task> action)
     {
@@ -134,5 +254,5 @@
         }
         finally { if (conversation == Guid.Empty) Select(null); busy = false; }
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() { Reviews.Revoke(owner); lifetime.Cancel(); lifetime.Dispose(); }
 }

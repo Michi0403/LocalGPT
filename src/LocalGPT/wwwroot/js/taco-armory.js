@@ -2,11 +2,12 @@
 // Share the ring geometry between the pointer capture target and the visual overlay.
 export function wheelLayout(x, y, width, height, count, portraitSize) {
     if (!count || Math.min(width, height) < 160) return null;
+    const growth = Math.max(0, Math.min(1, (Math.min(width, height) - 620) / 620));
     const radius = Math.min(Math.min(width, height) / 2 - 12,
-        Math.max(108, portraitSize / 2 + 72, 32 + count * 10));
+        Math.max(108, portraitSize / 2 + 72, 32 + count * 10) + growth * 46);
     const clamp = (value, bound) => Math.max(radius + 10, Math.min(value, bound - radius - 10));
     const cx = clamp(x, width), cy = clamp(y, height);
-    const band = Math.min(64, radius * .52);
+    const band = Math.min(64 + growth * 22, radius * .52);
     const orbit = radius - band / 2;
     const step = 2 * Math.PI / count;
     const slots = Array.from({length:count}, (_, index) => ({
@@ -87,14 +88,17 @@ export function installArmory(panel, drawResting, explain) {
     }
     const label = face.getAttribute('aria-label');
     const title = face.getAttribute('title');
-    let selected = choices[0];
+    if (!choices.length) return;
+    let selected = choices[0], pendingOpen = false;
     const close = (restore = true) => {
         menu.hidden = true;
         toggle.setAttribute('aria-expanded', 'false');
         if (restore && !panel.hidden) toggle.focus();
     };
     function open() {
-        if (panel.hidden || panel.hasAttribute('data-trick')) return;
+        if (panel.hidden) return;
+        if (panel.hasAttribute('data-trick')) { pendingOpen = true; return; }
+        pendingOpen = false;
         menu.hidden = false;
         toggle.setAttribute('aria-expanded', 'true');
         selected.focus({preventScroll:true});
@@ -115,20 +119,24 @@ export function installArmory(panel, drawResting, explain) {
         close();
     });
     panel.addEventListener('taco-start', () => close(false));
-    new MutationObserver(() => { if (panel.hidden) close(false); })
+    panel.addEventListener('taco-end', () => { if (pendingOpen) open(); });
+    new MutationObserver(() => { if (panel.hidden) { pendingOpen = false; close(false); } })
         .observe(panel, {attributes:true, attributeFilter:['hidden']});
     function equip(choice, fromTeam = false) {
-        const prop = choice.dataset.prop;
         if ((panel.hidden && !fromTeam) || !choices.includes(choice)) return false;
+        const prop = choice.dataset.prop;
         try {
             if (!drawResting(prop)) return false;
         } catch (error) {
             globalThis.localGptJavaScriptDiagnostics?.report('Taco prop preview', error);
             return false;
         }
-        selected.setAttribute('aria-pressed', 'false');
+        for (const option of choices) option.setAttribute('aria-pressed', String(option === choice));
         selected = choice;
-        selected.setAttribute('aria-pressed', 'true');
+        if (!fromTeam) {
+            try { localStorage.setItem('localgpt.taco.prop.v1', prop); }
+            catch { /* The choice remains active for this page. */ }
+        }
         const name = selected.querySelector('[data-prop-name]').textContent;
         toggle.querySelector('[data-current-icon]').textContent = selected.querySelector('[data-prop-icon]').textContent;
         const ordinary = prop === 'Noodle';
@@ -145,6 +153,11 @@ export function installArmory(panel, drawResting, explain) {
         if (!choice || panel.hasAttribute('data-trick')) return;
         equip(choice, true);
     });
+    try {
+        const last = localStorage.getItem('localgpt.taco.prop.v1');
+        const match = choices.find(c => c.dataset.prop === last);
+        if (match) equip(match, true);
+    } catch { /* Storage is optional. Restore a visual choice only. */ }
     return {open, wheel, equip};
 }
 

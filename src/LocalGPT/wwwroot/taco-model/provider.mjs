@@ -19,6 +19,19 @@ export function register(client, getQuestion) {
 }
 export function models() { return active ? [model] : []; }
 
+// A draft is a user gesture, separate from Send. Keep unsent work intact.
+export function prepareTacoDraft(value) {
+    const input = document.querySelector('[data-taco-agent]:not([hidden]) [data-taco-prompt]');
+    const open = document.querySelector('button[data-taco-chat]');
+    if (!active || !input || !open || open.disabled) return 'unloaded';
+    if (input.disabled || input.readOnly || input.value.trim()) return 'busy';
+    if (!value?.trim() || value.length > input.maxLength) return 'length';
+    input.value = value;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    open.click();
+    return 'ready';
+}
+
 // Non-streaming text requests only. Reject incompatible operations instead of forwarding elsewhere.
 export async function chat(request, dialect = 'openai', signal) {
     const current = active;

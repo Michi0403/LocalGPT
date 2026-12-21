@@ -37,7 +37,7 @@ module.exports = async function checkArmory(page) {
     const visible = async () => {
         await menu.waitFor();
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-        assert.equal(await menu.locator('[aria-pressed=true]').count(), 1);
+        assert.equal(await menu.locator('[data-prop][aria-pressed=true]').count(), 1);
         assert.ok(await panel.locator('.peanut-bubble').evaluate(el =>
             el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().top >= 0 &&
             el.getBoundingClientRect().bottom <= innerHeight + 1));

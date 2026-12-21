@@ -186,7 +186,8 @@ namespace LocalGPT
             logger.LogInformation("Created builder with startup service-provider validation enabled.");
             ConfigureAppConfiguration(builder, logger);
             logger.LogInformation("Configured app configuration.");
-            System.Threading.Volatile.Write(ref runtimePort, ResolveRequestedPort(args, builder.Configuration, logger));
+            var requestedPort = ResolveRequestedPort(args, builder.Configuration, logger);
+            System.Threading.Volatile.Write(ref runtimePort, requestedPort);
             System.Threading.Volatile.Write(ref runtimeOneWirePort, ResolveConfiguredPort(args, builder.Configuration, "--onewire-port", "LOCALGPT_ONEWIRE_PORT", $"{OneWireOptions.SectionName}:ServicePort", DefaultOneWirePort, allowDynamic: false, logger));
             System.Threading.Volatile.Write(ref runtimeOneWireDiscoveryPort, ResolveConfiguredPort(args, builder.Configuration, "--onewire-discovery-port", "LOCALGPT_ONEWIRE_DISCOVERY_PORT", $"{OneWireOptions.SectionName}:DiscoveryPort", DefaultOneWireDiscoveryPort, allowDynamic: false, logger));
             ConfigureLogging(builder, logger);
@@ -196,7 +197,8 @@ namespace LocalGPT
             logger.LogInformation("Configured options and services.");
             ConfigureSignalR(builder.Services, logger);
             logger.LogInformation("Configured SignalR.");
-            System.Threading.Volatile.Write(ref runtimePort, ConfigureKestrel(builder, Port, args, logger));
+            var browserOrigin = new BrowserOriginPreference(logger);
+            System.Threading.Volatile.Write(ref runtimePort, ConfigureKestrel(builder, Port, args, logger, browserOrigin));
             ValidatePortContracts(logger);
             var port = Port;
             logger.LogInformation("Configured authoritative LocalGPT loopback endpoint on http://127.0.0.1:{Port}.", port);
@@ -221,6 +223,7 @@ namespace LocalGPT
             app.Lifetime.ApplicationStarted.Register(() =>
             {
                 WriteRuntimeEndpointFile(Port, runtimeEndpointLogger);
+                if (requestedPort == 0) browserOrigin.Remember(Port);
                 runtimeEndpointLogger.LogInformation("Wrote runtime endpoint file after the LocalGPT listener started.");
             });
             app.Lifetime.ApplicationStopped.Register(() => DeleteRuntimeEndpointFile(runtimeEndpointLogger));

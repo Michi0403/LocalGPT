@@ -100,11 +100,13 @@
     overflow: auto;
     overflow-wrap: anywhere;
     pointer-events: auto;
-    border: 1px solid color-mix(in srgb, currentColor 30%, var(--localgpt-sky-tint));
-    border-radius: 1.35rem 1.35rem 1.35rem .3rem;
+    border: 1px solid color-mix(in srgb, var(--taco-tint) 33%, transparent);
+    border-radius: 1.55rem 1.55rem 1.55rem .85rem;
     padding: clamp(.8rem, 2vw, 1.15rem);
-    background: linear-gradient(140deg, var(--localgpt-sky-glow), transparent 70%),
-                var(--localgpt-shell-surface-bg, var(--bs-body-bg));
+    background: radial-gradient(ellipse at 9% 0%, color-mix(in srgb, var(--taco-tint) 12%, transparent), transparent 60%),
+                var(--taco-glass);
+    -webkit-backdrop-filter: var(--localgpt-glass-filter);
+    backdrop-filter: var(--localgpt-glass-filter);
     box-shadow: var(--localgpt-shadow-raised);
 }
 #peanut :is(.peanut-bar, .peanut-links) {
@@ -196,7 +198,18 @@
     body:has(#peanut.voicing.accent) [data-taco-portrait] { transform: translateY(-6%) rotate(-3deg); }
 }
 /* Keep the chooser in the bubble's scroll area on narrow and short tabs. */
-#peanut #taco-armory { margin: .4rem 0 .85rem; font-size: .88rem; }
+#peanut, .taco-wheel {
+    --taco-tint: var(--localgpt-sky-tint, var(--bs-primary));
+    --taco-surface: var(--localgpt-shell-surface-bg, var(--bs-body-bg));
+    --taco-glass: color-mix(in srgb, var(--taco-surface) var(--localgpt-glass-base, 100%), transparent);
+    --taco-ink: var(--localgpt-shell-foreground, var(--bs-body-color));
+}
+#peanut #taco-armory {
+    margin: .65rem 0 1rem;
+    font-size: clamp(.9rem, .8rem + .23vw, 1.12rem);
+}
+#peanut #taco-armory > strong { font-size: 1.22em; letter-spacing: -.02em; }
+#peanut #taco-armory summary { cursor: pointer; padding-block: .4rem; }
 #peanut .armory-projects { display: none; }
 #peanut[data-equipped=Projector] .armory-projects { display: block; margin-block: .55rem 1rem; }
 #peanut #taco-armory p { margin: .2rem 0 .6rem; }
@@ -205,7 +218,7 @@
 #peanut .taco-wheel-options button[aria-pressed=true]::before { content: "✓ "; }
 #peanut .taco-wheel-options button[aria-pressed=false] { opacity:.67; }
 .taco-wheel {
-    --rim: var(--localgpt-sky-tint, #88ccff);
+    --rim: color-mix(in srgb, var(--taco-tint) 50%, transparent);
     position: fixed;
     z-index: 2147483502;
     pointer-events: none;
@@ -214,9 +227,8 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    box-shadow: 0 0 0 2px #fff9, 0 0 20px #11183588;
-    background: radial-gradient(closest-side, transparent calc(100% - var(--band) - 2px),
-        var(--rim) calc(100% - var(--band) - 1px), #171837ef calc(100% - var(--band)), #10112ffa);
+    box-shadow: 0 0 0 1px var(--rim), 0 .65rem 2rem color-mix(in srgb, var(--taco-tint) 23%, transparent);
+    color: var(--taco-ink);
 }
 .taco-wheel::before {
     content: "";
@@ -224,21 +236,25 @@
     inset: 0;
     border-radius: 50%;
     mask-image: radial-gradient(closest-side, transparent calc(100% - var(--band)), black calc(100% - var(--band) + 1px));
-    background: repeating-conic-gradient(from calc(var(--step) / -2), #eef4ff66 0deg 1deg, transparent 1deg var(--step)),
-        conic-gradient(from calc(var(--aim, 0deg) - var(--step) / 2), var(--sector, transparent) var(--step), transparent 0);
+    -webkit-backdrop-filter: var(--localgpt-glass-filter);
+    backdrop-filter: var(--localgpt-glass-filter);
+    background: repeating-conic-gradient(from calc(var(--step) / -2), var(--rim) 0deg .45deg, transparent .45deg var(--step)),
+        conic-gradient(from calc(var(--aim, 0deg) - var(--step) / 2), var(--sector, transparent) var(--step), transparent 0),
+        linear-gradient(140deg, color-mix(in srgb, var(--taco-tint) 18%, transparent), transparent 76%),
+        var(--taco-glass);
 }
-.taco-wheel.aiming { --sector: #007f9e; }
+.taco-wheel.aiming { --sector: color-mix(in srgb, var(--taco-tint) 42%, transparent); }
 .taco-wheel > [data-slot] {
     position: absolute;
     transform: translate(-50%, -50%);
     line-height: 1;
-    text-shadow: 0 2px 6px #000;
+    text-shadow: 0 2px 6px var(--rim);
     transition: transform .1s ease-out;
 }
-.taco-wheel > .equipped { border-bottom: 3px solid #ffca64; }
+.taco-wheel > .equipped { border-bottom: 3px solid var(--localgpt-ink-accent, currentColor); }
 .taco-wheel > .aimed {
     transform: translate(-50%, -50%) scale(1.24);
-    filter: drop-shadow(0 0 5px #fff);
+    filter: drop-shadow(0 0 6px var(--taco-tint));
 }
 .taco-wheel > span:first-child:not(:empty) {
     position: relative;
@@ -246,9 +262,8 @@
     max-width: 46%;
     overflow-wrap: anywhere;
     text-align: center;
-    background: #10112ff5;
-    color: #fff;
-    border: 1px solid #a6eaff;
+    background: var(--taco-surface);
+    border: 1px solid var(--rim);
     padding: .3em .55em;
     border-radius: 1rem;
     font: 600 .85rem/1.2 var(--localgpt-display-font, sans-serif);
@@ -257,15 +272,16 @@
 #peanut .taco-props {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(9.4rem, 100%), 1fr));
-    gap: .35rem;
+    gap: clamp(.4rem, .62vw, .9rem);
     margin-bottom: .45rem;
 }
 #peanut #taco-armory button {
-    background: color-mix(in srgb, currentColor 4%, transparent);
+    background: linear-gradient(125deg, color-mix(in srgb, var(--taco-tint) 9%, transparent), transparent),
+        color-mix(in srgb, var(--taco-surface) 38%, transparent);
     color: inherit;
-    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-    border-radius: var(--localgpt-action-radius, .8rem);
-    padding: .5rem;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    border-radius: calc(var(--localgpt-action-radius, .8rem) + .25rem);
+    padding: clamp(.55rem, .76vw, 1rem);
     text-align: start;
     white-space: normal;
     justify-content: start;
@@ -275,12 +291,15 @@
 }
 #peanut #taco-armory button:is(:hover, :focus-visible, [aria-pressed=true]) {
     background: color-mix(in srgb, var(--localgpt-sky-tint, currentColor) 18%, transparent);
-    border-color: currentColor;
+    border-color: var(--taco-tint);
 }
-#peanut #taco-armory button[aria-pressed=true] { outline: 2px solid currentColor; outline-offset: -3px; }
+#peanut #taco-armory button[aria-pressed=true] {
+    box-shadow: inset 0 0 0 1px var(--taco-tint), 0 .3rem .9rem color-mix(in srgb, var(--taco-tint) 14%, transparent);
+}
+#peanut [data-prop][aria-pressed=true] [data-prop-name]::after { content: " ✓"; }
 #peanut #taco-armory button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 #peanut .taco-props button { display: flex; align-items: center; gap: .45rem; line-height: 1.24; }
-#peanut .taco-props button [data-prop-icon] { font-size: 1.25rem; }
+#peanut .taco-props button [data-prop-icon] { font-size: clamp(1.35rem, 1.6vw, 2rem); }
 #peanut [data-current-icon] { margin-inline-end: .27em; }
 #peanut [data-prop-name] { font-weight: 650; }
 #peanut .taco-props small { display: block; font-size: .83em; }
@@ -296,15 +315,26 @@
 }
 /* Let the workspace follow the current tab while short notices keep their compact size. */
 @media (min-width: 541px) {
-    #peanut:is([data-agent-ready], :has([data-taco-model][open], [data-taco-plan][open])) {
+    #peanut:is([data-agent-ready], :has([data-taco-model][open], [data-taco-plan][open], #taco-armory:not([hidden]))) {
         width: min(clamp(38rem, max(74vw, min(88vw, 50rem)), 61rem),
                    100% - max(.8rem, env(safe-area-inset-left)) - max(.8rem, env(safe-area-inset-right)));
     }
-    #peanut:is([data-agent-ready], :has([data-taco-model][open], [data-taco-plan][open])) .peanut-bubble {
+    #peanut:is([data-agent-ready], :has([data-taco-model][open], [data-taco-plan][open], #taco-armory:not([hidden]))) .peanut-bubble {
         max-height: min(82dvh, 100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
         overscroll-behavior: contain;
     }
     #peanut { --taco-history-height: clamp(12rem, 32dvh, 24rem); }
+}
+@media (min-width: 1000px) {
+    #peanut:has(#taco-armory:not([hidden])) {
+        width: min(81vw, clamp(59rem, 64vw, 76rem));
+    }
+    #peanut .taco-props { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #peanut .taco-props button { min-width: 0; overflow-wrap: anywhere; }
+    #peanut .taco-props button[data-prop] { min-height: 5rem; }
+}
+@media (forced-colors: active) {
+    #peanut #taco-armory button[aria-pressed=true] { outline: 2px solid Highlight; }
 }
 @media (max-width: 540px) {
     #peanut { gap: .25rem; font-size: .92rem; }
