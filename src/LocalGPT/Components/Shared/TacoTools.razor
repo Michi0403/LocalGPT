@@ -57,7 +57,8 @@
                                 Include local DX functions enabled for AI Chat in this review
                             </DxCheckBox>
                             <DxComboBox Data="@choices" TextFieldName="Label" Value="@selected"
-                                Enabled="@(!busy)" ValueChanged="@((TacoToolService.Choice? choice) => Select(choice))" NullText="Choose an allowed tool" />
+                                SearchMode="ListSearchMode.AutoSearch" ListRenderMode="ListRenderMode.Virtual"
+                                Enabled="@(!busy)" ValueChanged="@((TacoToolService.Choice? choice) => Select(choice))" NullText="Find an allowed tool by name" />
                             @if (selected != null)
                             {
                                 <p>@selected.Purpose</p>
@@ -79,7 +80,7 @@
                                 { <p>@selected.Server will receive the arguments only after separate inbox approval. Leave secrets out.</p> }
                                 <DxButton Text="Submit reviewed request" Click="RequestAsync" Enabled="@(!busy && !submitted)" />
                             }
-                            <DxButton Text="Refresh tools" Click="OpenAsync" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            <DxButton Text="Refresh tools" Click="@(() => ChangeScopeAsync(includeChat))" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                             <p role="status">@status</p>
                             @if (output != null) { <p>Tool result · untrusted data</p><pre style="white-space:pre-wrap">@output</pre> }
                         </Template>
