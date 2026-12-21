@@ -703,6 +703,7 @@ public class CompositeChatClient : IChatClient
     /// <param name="messages">Chat message dependency used by the composite chat workflow to provide the corresponding application capability.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The enriched message collection produced by <see cref="AddBootstrapContextAsync"/>.</returns>
+    /// <param name="singleChat">Whether the pinned route targets a single model.</param>
     private Task<IReadOnlyList<ChatMessage>> AddBootstrapContextOffDispatcherAsync(IEnumerable<ChatMessage> messages, bool singleChat, CancellationToken cancellationToken)
     {
         try
@@ -741,6 +742,7 @@ public class CompositeChatClient : IChatClient
     /// <returns>The collection produced by the operation.</returns>
     /// <param name="conversationId">Owning Chat captured before leaving the renderer dispatcher.</param>
     /// <param name="outgoingUploads">Native attachment metadata captured from the composer.</param>
+    /// <param name="singleChat">Whether to include text attachment evidence on user turns.</param>
     private async Task<IReadOnlyList<ChatMessage>> AddBootstrapContextAsync(IEnumerable<ChatMessage> messages, Guid? conversationId, IReadOnlyList<ChatUploadWorkspaceInputFile> outgoingUploads, bool singleChat, CancellationToken cancellationToken)
     {
         try

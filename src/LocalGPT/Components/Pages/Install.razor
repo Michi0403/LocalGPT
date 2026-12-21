@@ -1284,6 +1284,7 @@
                 <p class="field-help">Use a Hyperlight WebAssembly plugin for a WASI command that needs no network or access to host files. A signed .NET plugin runs with LocalGPT’s permissions. Review the inputs and decide whether the AI should see the function before you load it.</p>
                 <div class="toolchain-actions">
                     <DxButton Text="New plugin" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!RuntimePluginBusy)" Click="NewRuntimePlugin" />
+                    <DxButton Text="File review example" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!RuntimePluginBusy)" Click="NewFileReviewPlugin" />
                     <DxButton Text="Refresh plugins" Enabled="@(!RuntimePluginBusy)" Click="RefreshRuntimePluginsAsync" />
                 </div>
                 @if (!string.IsNullOrWhiteSpace(RuntimePluginStatus))

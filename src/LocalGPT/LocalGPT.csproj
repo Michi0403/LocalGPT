@@ -35,6 +35,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Update="wwwroot/browser-compiler/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../LocalGPT.FileReviewPlugin.cs" LogicalName="LocalGPT.FileReviewPlugin.cs" />
     <EmbeddedResource Include="GameTemplates/GodotSceneRuntime.cs.txt" />
     <EmbeddedResource Include="Services/HyperlightPowerShellBootstrap.ps1" LogicalName="LocalGPT.HyperlightPowerShellBootstrap.ps1" />
     <!-- System games are database content: these documents seed their game projects and rule rows. -->

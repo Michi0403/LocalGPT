@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>LocalGptUserRuntimePlugin</AssemblyName>
+    <Nullable>enable</Nullable>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="LocalGPT.FileReviewPlugin.cs" />
+    <ProjectReference Include="LocalGPT.PluginContracts/LocalGPT.PluginContracts.csproj" Private="false" />
+  </ItemGroup>
+</Project>

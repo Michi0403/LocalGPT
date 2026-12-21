@@ -74,4 +74,7 @@ public interface IRuntimePluginService
     /// <param name="kind">Kind value supplied to the runtime plugin operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
     string GetTemplate(RuntimePluginKind kind);
+
+    /// <summary>Creates a disabled, unsaved example of a compiled Council function.</summary>
+    RuntimePluginDefinition CreateFileReviewDraft();
 }

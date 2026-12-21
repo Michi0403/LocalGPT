@@ -528,6 +528,42 @@ public sealed class RuntimePluginService(
         return runtime.GetInstalledModels().FirstOrDefault(model => model.InstallationId == installationId);
     }
 
+    /// <inheritdoc/>
+    public RuntimePluginDefinition CreateFileReviewDraft()
+    {
+        using var source = typeof(RuntimePluginService).Assembly.GetManifestResourceStream("LocalGPT.FileReviewPlugin.cs")
+            ?? throw new InvalidOperationException("The bundled file review example is unavailable.");
+        using var reader = new StreamReader(source);
+        return new RuntimePluginDefinition
+        {
+            Name = "File review · one proposed edit",
+            FunctionName = "plugin.file_review",
+            Purpose = "Preview one unique text replacement in an approved excerpt. Returns the edit and UTF-8 text hashes. Never writes a file.",
+            SafetyNotes = "Managed code runs inside LocalGPT. Review the source before loading. This example takes text only. Verify the current source and request separate approval for any write.",
+            Kind = RuntimePluginKind.CompiledAssembly,
+            EntryAssemblyName = RuntimePluginDefinitionSupport.GeneratedAssemblyName,
+            EntryTypeName = "LocalGptUserRuntimePlugin",
+            IsEnabled = false,
+            AvailableToAi = false,
+            SupportsAutomaticInvocation = false,
+            RequiresHumanConfirmation = true,
+            IsReadOnly = false,
+            SourceCode = reader.ReadToEnd(),
+            ParameterSchemaJson = """
+                {
+                  "type":"object",
+                  "properties":{
+                    "source":{"type":"string","minLength":1,"maxLength":32768},
+                    "find":{"type":"string","minLength":1,"maxLength":2048},
+                    "replacement":{"type":"string","maxLength":2048}
+                  },
+                  "required":["source","find","replacement"],
+                  "additionalProperties":false
+                }
+                """
+        };
+    }
+
     /// <summary>
     /// Retrieves template as part of the runtime plugin service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

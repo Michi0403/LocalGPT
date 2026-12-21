@@ -255,20 +255,39 @@ public partial class Install
     {
         try
         {
-        RuntimePluginDraft = NewPluginDraft();
-        RuntimePluginSourceContext = new RuntimePluginSourceEditContext { PluginId = RuntimePluginDraft.Id };
-        RuntimePluginSourceRevisions = [];
-        RuntimePluginSourceFiles = [];
-        RuntimePluginSourceStatus = string.Empty;
-        SyncRuntimePluginEditorFromDraft();
-        RuntimePluginEditorVisible = true;
-    
+            OpenNewPluginDraft(NewPluginDraft());
         }
         catch (Exception __componentMethodException)
         {
             Logger.LogError(__componentMethodException, "Component method Install.RuntimePlugins.NewRuntimePlugin failed.");
             throw;
         }
+    }
+
+    private void NewFileReviewPlugin()
+    {
+        try
+        {
+            var draft = RuntimePlugins.CreateFileReviewDraft();
+            draft.CompilerInstallationId = NewPluginDraft().CompilerInstallationId;
+            OpenNewPluginDraft(draft);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to open the file review starter.");
+            Notifier.ShowError("Runtime plugins", "Unable to open the file review example.", "Source unavailable");
+        }
+    }
+
+    private void OpenNewPluginDraft(RuntimePluginDefinition draft)
+    {
+        RuntimePluginDraft = draft;
+        RuntimePluginSourceContext = new RuntimePluginSourceEditContext { PluginId = RuntimePluginDraft.Id };
+        RuntimePluginSourceRevisions = [];
+        RuntimePluginSourceFiles = [];
+        RuntimePluginSourceStatus = string.Empty;
+        SyncRuntimePluginEditorFromDraft();
+        RuntimePluginEditorVisible = true;
     }
 
     /// <summary>Copies a persisted runtime extension into the editor.</summary>
