@@ -25,6 +25,10 @@ The UTC timestamp `through` comes from the newest included NUTS receipt. Each no
 
 The closed Mac and RTX comparison contains 56,800 NUTS positions with role totals. New calibration rows include 71 tasks at five requested settings. A task's `role` is a zero-based index into `roles`. Each string in `calibration.taskOutcomes` corresponds to one task in catalog order. Read its characters in `settings` order, with 0 for first-try pass, 1 for retry pass, 2 for format failure, 3 for wrong answer and 4 for ungraded. Retry calls are counted separately. Sampled allocation records observed contexts, which may be capped below the requested values.
 
+## Candidates for future testing
+
+Qwen4, Muse and newer DeepSeek variants are suggestions for a future round. Confirm the provider, exact model ID, revision, quantization and supported task before selecting a test. Reuse verified local weights where possible. Check free disk space against the download, unpacking and output sizes, then check available memory at the proposed context length. If a candidate does not fit, defer it and record the hardware it needs. Keep untested candidates out of the results grid until there are reviewed receipts.
+
 ## Media in the same grid
 
 Choose [Image, video & audio](https://localgptbymichi0403.legendarymichi.eu/?coverage=media#models) to filter the same table. The optional `media` entries identify a model, host platform and operation (`kind`). For installed models, `files` counts decoded outputs from `requests` and `verified` counts matches to available saved hashes. Zero requests means no matching receipt. For the CPU exchange check, all five decoded RGB hashes matched the [Mac reference](../maintenance/validation/VALIDATION-20261213-LEARNING-EXCHANGE.md#exchange). See [Windows evidence and dates](../maintenance/validation/VALIDATION-20261217-RX-MEDIA.md) for what was measured.

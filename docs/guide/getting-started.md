@@ -97,6 +97,18 @@ LocalGPT stores durable application state in SQLite through EF Core. Depending o
 
 The database is not an authority source by itself. A stored row can describe a prior approval or preference, but it cannot manufacture a new approval for a consequential action.
 
+## Report a problem
+
+Open **Help** to find your LocalGPT version. Email [info@legendarymichi.eu](mailto:info@legendarymichi.eu) with the version, operating system, time and time zone, the steps you took, what you expected and what happened. The email link attaches nothing. You can report an issue without a log.
+
+If a few lines would help, look on the computer running LocalGPT. These are the default locations unless you chose a different log path.
+
+- Windows `%LOCALAPPDATA%\LocalGPT\LocalGPT.log`
+- macOS `~/Library/Application Support/LocalGPT/LocalGPT.log`
+- Linux `~/.local/share/LocalGPT/LocalGPT.log` or `$XDG_DATA_HOME/LocalGPT/LocalGPT.log` when set
+
+Copy only the lines around the error. Remove names, private paths, prompts, chat content, keys, tokens and passwords. Never send the full log or database. If you are unsure, omit the excerpt.
+
 ## Read-only work versus execution
 
 LocalGPT separates four stages:

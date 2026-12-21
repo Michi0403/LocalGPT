@@ -232,6 +232,8 @@ For company use, the LocalGPT project strongly recommends a **DMZ-style isolatio
 
 ## Contributions and support expectations
 
+To report a problem, email [info@legendarymichi.eu](mailto:info@legendarymichi.eu) with your version and steps to reproduce it. See [how to share a short, redacted error excerpt](docs/guide/getting-started.md#report-a-problem) if useful. Please keep full logs and databases private.
+
 Issues, technical discussion, documentation improvements, and focused pull requests may be useful, but acceptance, response time, compatibility work, and implementation are not guaranteed.
 
 The maintainer may prioritize personal use, friends, architectural experiments, current research interests, or major internal changes over general-user requests. Forking and adapting the project is an expected and encouraged path—not a failure of upstream support.

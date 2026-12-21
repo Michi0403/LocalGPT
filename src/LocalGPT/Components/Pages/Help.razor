@@ -91,6 +91,27 @@
 
     <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
+        <Template Context="supportContext">
+        <section class="help-panel help-wide" aria-labelledby="help-report-heading">
+            <h2 id="help-report-heading">Report a problem</h2>
+            <p>Email <a href="mailto:info@@legendarymichi.eu?subject=LocalGPT%20error%20report">info@@legendarymichi.eu</a> with
+                <strong>@Version.ReleaseTitle</strong>, your operating system, the time and time zone, what you tried,
+                what you expected and what happened. The link opens your email app without attaching anything.</p>
+            <details>
+                <summary>Where can I find the optional error log?</summary>
+                <p>Look on the computer running LocalGPT. Unless you changed the log location, use the path for that computer.</p>
+                <ul>
+                    <li>Windows <code>%LOCALAPPDATA%\LocalGPT\LocalGPT.log</code></li>
+                    <li>macOS <code>~/Library/Application Support/LocalGPT/LocalGPT.log</code></li>
+                    <li>Linux <code>~/.local/share/LocalGPT/LocalGPT.log</code> or <code>$XDG_DATA_HOME/LocalGPT/LocalGPT.log</code> when set</li>
+                </ul>
+                <p>Copy only a few lines around the error. Remove names, private paths, prompts, chat content, keys, tokens and passwords.
+                    Never send the full log or database. If you’re unsure, leave the excerpt out.</p>
+            </details>
+        </section>
+        </Template>
+    </DxFormLayoutItem>
+    <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext004">
         <div class="help-panel help-wide">
         <h2>Build behavior</h2>
