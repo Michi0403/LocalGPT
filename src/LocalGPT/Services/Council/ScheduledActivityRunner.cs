@@ -231,7 +231,7 @@ public sealed class ScheduledActivityRunner(
         {
             var result = await Service<IMultiModelCouncilService>().RunAsync(new MultiModelCouncilRequest
             {
-                RunId = id, ChatRunId = id, ChatSession = session.Snapshot(), Title = plan.Title,
+                IsScheduledActivity = true, RunId = id, ChatRunId = id, ChatSession = session.Snapshot(), Title = plan.Title,
                 Prompt = prompt, GoalText = plan.Prompt, UseOrganicCouncilWorkflow = true,
                 CouncilTeamKey = plan.TeamKey, PreserveSelectedTeam = true,
                 ModelSelections = models, ModelNames = models.Select(m => m.ModelName).ToList(),
@@ -250,7 +250,8 @@ public sealed class ScheduledActivityRunner(
                 .Select(item => new ScheduledFile(item.FileName, item.DownloadUrl)));
             return Service<ScheduledAnswerReview>().Assess(plan, new(result.FinalAnswer, result.MemoryConversationId, result.RunId, files, result.UserPoll != null,
                 !string.IsNullOrWhiteSpace(result.FailureCode) || result.UserPoll == null &&
-                (string.IsNullOrWhiteSpace(result.FinalAnswer) || result.MemoryConversationId == null)));
+                (string.IsNullOrWhiteSpace(result.FinalAnswer) || result.MemoryConversationId == null),
+                BrowserAdviceReceipt: result.BrowserAdviceReceipt));
         }
 
         var messages = new List<BlazorChatMessage>();

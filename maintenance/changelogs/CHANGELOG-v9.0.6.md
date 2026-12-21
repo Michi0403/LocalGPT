@@ -1,12 +1,10 @@
 # LocalGPT 9.0.6 · Puzzled Platypus
 
-**In development** · The first changes in this cycle landed in `46f2180a` and `fe3658be` after the 9.0.5 release.
-
 ## Taco and tiny Councils
 
 - Give a browser model or tiny Council a separate note with **Run with next send** in Chat. Browser advisers run alongside the host, one at a time on the device. They receive no chat history, attachments, tools or approval rights. Private advice and manual draft selection are still available.
 - Let advisers check a previous suggestion, or ask the same local Ollama model for one tool-free review in single chat. Both options start off. Cancel the subtask independently or set its time budget.
-- Join eligible running teams from **Install → Council fusion → Find live Councils**. The next member can consider completed advice without creating a round or awarding task credit. The saved report identifies browser participation separately. Native assessment runs stay isolated.
+- Join eligible running teams from **Install → Council fusion → Find live Councils**. The next member can consider completed advice without creating a round or awarding task credit. The saved report identifies browser participation separately. The picker distinguishes Calendar, 1-Wire and other Councils. Calendar results include the advisory receipt. Human participation can stay off. MFA, approval gates and human draft controls remain independent. Native assessments and recovery runs stay isolated.
 - Read bounded UTF-8 text attachments directly in the user turn on single-model routes. A bound chat no longer picks up the latest unrelated upload or generated workspace in its startup briefing.
 
 - Pull a prop to open the customizable Armory wheel. The button chooser remains available for keyboard users and reduced motion.
@@ -25,6 +23,11 @@
 - Browse the bundled Council results and optionally check the project website for newer results.
 - Compare individual experts, routing and a checked second opinion using saved answers. The [comparison notes](../validation/VALIDATION-20261218-SMALL-EXPERTS.md) describe the paired examples and limitations.
 - Optionally preview and download a small, locally verified [contribution file](../../public-results/README.md) for a public benchmark. LocalGPT has no upload action for these results.
+
+## Connected requests
+
+- Limit reuse of 1-Wire target approvals to the same requesting peer. A different peer needs its own decision, even if an earlier decision was persistent.
+- Allow a successful, independently reviewed read to answer a PublisherStudio context question without demanding a file. File creation and delivery still require their own evidence.
 
 ## Shared Council work
 

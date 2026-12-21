@@ -110,7 +110,7 @@
     <DxButton Text="Stop" data-cancel="" RenderStyleMode="ButtonRenderStyleMode.Outline" disabled="disabled" />
     <p role="status" data-adviser-status>@status</p>
     <BrowserSubcouncilDispatch Controls="@(() => controls)" Host="@Host" Route="@Route" Role="@task"
-        Workbench="@Workbench" SingleChat="@SingleChat" LiveRunId="@LiveRunId" CanJoin="@CanDraft" />
+        Workbench="@Workbench" SingleChat="@SingleChat" LiveRunId="@LiveRunId" />
     <ol data-adviser-results></ol>
     <p hidden="@(Workbench || SingleChat)">Check suggestions before sharing. Enable human participation in a running Council to add reviewed text to your draft.</p>
     @if (SingleChat)

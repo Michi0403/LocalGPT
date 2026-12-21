@@ -34,6 +34,7 @@
                     @if (Entry.Result is { } result)
                     {
                         @if (Entry.Error && result.Warning != null) { <strong>@result.Warning</strong> }
+                        @if (result.BrowserAdviceReceipt is { } receipt) { <p>@receipt</p> }
                         <div class="report-text">@result.Summary</div>
                         <ChatArtifactPreview Content="@Reports.MediaLinks(result)" />
                         @if (Entry.Plan.CapabilityKey == "publisher.input.result" && Entry.Item.Phase == ActivityPhase.Completed)

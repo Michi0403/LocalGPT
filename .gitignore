@@ -146,3 +146,6 @@ src/LocalGPT/Runtime/Python/__pycache__/
 # Site-specific contact details and verified installer copies stay on the host.
 /src/LocalGPT.Public/site-settings.json
 /src/LocalGPT.Public/release-files/
+
+# Finder metadata can also appear in explicitly included source trees.
+.DS_Store

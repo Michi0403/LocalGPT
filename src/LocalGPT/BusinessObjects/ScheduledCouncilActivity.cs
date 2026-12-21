@@ -93,7 +93,7 @@ public sealed record ScheduledFile(string Name, string Url, string? Digest = nul
 public sealed record ScheduledOutcome(string Summary, Guid? Conversation = null,
     Guid? Run = null, List<ScheduledFile>? Files = null, bool NeedsReview = false, bool Failed = false,
     string? ReviewHash = null, string? Revision = null, List<Guid>? Operations = null, string? Warning = null, string? ApprovalNote = null,
-    ScheduledBrowserCheck? BrowserCheck = null);
+    ScheduledBrowserCheck? BrowserCheck = null, string? BrowserAdviceReceipt = null);
 public sealed record ScheduledBrowserCheck(Guid RequestId, Guid? TabId);
 public sealed record ActivityEntry(ScheduledCouncilActivity Item, CouncilActivityPlan Plan, ScheduledOutcome? Result)
 {

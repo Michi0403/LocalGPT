@@ -1,10 +1,16 @@
 # LocalGPT 9.0.6 · Puzzled Platypus
 
-**In development.** [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.6 changelog](maintenance/changelogs/CHANGELOG-v9.0.6.md).
+[Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.6 changelog](maintenance/changelogs/CHANGELOG-v9.0.6.md).
 
 ## Build a tiny Council
 
 Open **Install → Build a tiny llama.cpp Council**. Drag saved browser models onto a role or select them and choose **Add selected**. Design a team avatar, review its Armory prop and take two saved teams into the Kernel Creature Tournament. You review the moves before the game engine resolves each turn.
+
+## Invite browser advisers to a live Council
+
+Open **Install → Council fusion → Find live Councils**, match the source, team and run ID, then choose **Join this Council**. Leave the tab open. Advisers see only your separate note and, if you opt in, the previous suggestion. The next available member can review their replies. Human participation can stay off. Approval and MFA requirements still apply.
+
+Scheduled results record whether advisers joined and how many suggestions reached a member. Browser suggestions never count as completed work. If the run finishes first, the host skips the suggestions.
 
 ## Compare expert handoffs
 

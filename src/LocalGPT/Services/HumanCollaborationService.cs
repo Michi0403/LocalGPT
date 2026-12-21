@@ -340,8 +340,22 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
                             CorrelationId: normalizedCorrelationId) { ExistingReviewCard = true };
                     }
                 }
-                var candidates = await db.HumanCollaborationRequests
-                    .Where(item => item.OperationKey == normalizedOperationKey && item.RequestKind == requestKind)
+                var decisions = db.HumanCollaborationRequests
+                    .Where(item => item.OperationKey == normalizedOperationKey && item.RequestKind == requestKind);
+                // Operation keys such as onewire.council.run are shared by all connected peers.
+                // Scope even pending decisions before applying the reuse window and the user's chosen duration.
+                const string wireSource = nameof(OneWire.OneWireMessageDispatcher);
+                if (request.Source == wireSource)
+                {
+                    var peer = Normalize(request.RequestedBy, 160);
+                    if (peer.Length == 0 || peer != request.RequestedBy)
+                        return new HumanApprovalGateResult(false, true, null, vocabulary.Get().HumanStatusDeclined,
+                            "The 1-Wire peer identity cannot be recorded exactly.");
+                    decisions = decisions.Where(item => item.Source == wireSource && item.RequestedBy == peer);
+                }
+                else
+                    decisions = decisions.Where(item => item.Source != wireSource);
+                var candidates = await decisions
                     .OrderByDescending(item => item.UpdatedAtUtc)
                     .Take(64)
                     .ToListAsync(cancellationToken)

@@ -145,10 +145,18 @@ public sealed class BrowserSubcouncilRuns
     internal Target[] Available() => runs.Values.Where(s => s.Available)
         .Select(s => new Target(s.Id, $"{s.Team} · {s.Id.ToString("N")[..8]}")).OrderBy(t => t.Label).ToArray();
 
-    internal IDisposable? Open(Guid id, string team, bool allowJoin, BrowserAssignment? pending, CancellationToken token, Action<string>? receipt)
+    internal IDisposable? Open(Guid id, string team, MultiModelCouncilRequest request, BrowserAssignment? pending, CancellationToken token, Action<string>? receipt)
     {
+        if (request.NativeAssessmentTeam is not null || request.GoalRecoveryCompactContext ||
+            id == Guid.Empty || token.IsCancellationRequested)
+        {
+            pending?.Dispose();
+            return null;
+        }
+        var source = request.IsScheduledActivity ? "Calendar" :
+            !string.IsNullOrWhiteSpace(request.OneWireCorrelationId) ? "1-Wire" : "Council";
         var job = pending?.TryBind() == true ? pending : null;
-        var slot = new Slot(this, id, team, allowJoin, job, token, receipt);
+        var slot = new Slot(this, id, $"{source} · {team}", job, token, receipt);
         if (runs.TryAdd(id, slot)) return slot;
         job?.Dispose();
         return null;
@@ -160,7 +168,7 @@ public sealed class BrowserSubcouncilRuns
     internal string? ForParticipant(Guid id) =>
         runs.TryGetValue(id, out var slot) ? slot.ForParticipant() : null;
 
-    private sealed class Slot(BrowserSubcouncilRuns owner, Guid id, string team, bool allowJoin,
+    private sealed class Slot(BrowserSubcouncilRuns owner, Guid id, string team,
         BrowserAssignment? pending, CancellationToken token, Action<string>? receipt) : IDisposable
     {
         internal Guid Id => id;
@@ -172,7 +180,7 @@ public sealed class BrowserSubcouncilRuns
         private bool delivered;
         internal bool Available
         {
-            get { lock (gate) return allowJoin && !closed && !token.IsCancellationRequested && assignment is null; }
+            get { lock (gate) return !closed && !token.IsCancellationRequested && assignment is null; }
         }
 
         internal bool Attach(BrowserAssignment job)

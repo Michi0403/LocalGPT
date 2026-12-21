@@ -304,6 +304,25 @@ foreach (var stream in new[] { false, true })
         $"a refused host releases its browser reservation without running it, stream={stream}");
 }
 var firstId = Guid.NewGuid();
+var contextGoal = new GoalExecutionCheckpoint { RequiredCapabilities = ["publisher.business-context"] };
+var readStep = new GoalExecutionStepReceipt { CouncilRunId = firstId };
+bool ContextRead() => (bool)Dispatch(planner, "IsContextRead", contextGoal, readStep)!;
+Check(!ContextRead(), "Publisher context alone is not evidence");
+var readFact = new GoalExecutionEvidence { Kind = "DispatchedRead", Source = "localgpt.onboarding.status",
+    Succeeded = true, CouncilRunId = firstId, ReadOperationId = Guid.NewGuid() };
+readStep.Evidence.Add(readFact);
+Check(ContextRead(), "Publisher context and scoped read can be reviewed without a file");
+readFact.CouncilRunId = Guid.NewGuid();
+Check(!ContextRead(), "read evidence cannot cross runs");
+readFact.CouncilRunId = firstId;
+readFact.Succeeded = false;
+Check(!ContextRead(), "a failed read cannot close a question");
+readFact.Succeeded = true;
+contextGoal.KeyaccountExpectedArtifacts = 1;
+Check(!ContextRead(), "expected files still require verification");
+contextGoal.KeyaccountExpectedArtifacts = 0;
+contextGoal.RequiredCapabilities.Add("publisher.text.propose");
+Check(!ContextRead(), "mixed delivery still needs approval evidence");
 var secondId = Guid.NewGuid();
 var pending = new TaskCompletionSource<string?[]>();
 var browserStarts = 0;
@@ -314,12 +333,29 @@ Check(Dispatch(composite, "TakeBrowser", longer.Name) == null, "another route ca
 Check(ReferenceEquals(Dispatch(composite, "TakeBrowser", exact.Name), chatJob) &&
     Dispatch(composite, "TakeBrowser", exact.Name) == null, "a reservation is consumed once");
 var handoff = "";
-using (var firstRun = (IDisposable)Dispatch(lane, "Open", firstId, "first", true, browserJob, CancellationToken.None,
-    new Action<string>(summary => handoff = summary))!)
-using (var secondRun = (IDisposable)Dispatch(lane, "Open", secondId, "second", false, null, CancellationToken.None, null)!)
+var normal = new MultiModelCouncilRequest();
+var scheduled = new MultiModelCouncilRequest();
+typeof(MultiModelCouncilRequest).GetProperty("IsScheduledActivity", nonPublic)!.SetValue(scheduled, true);
+var connected = new MultiModelCouncilRequest { OneWireCorrelationId = "private-correlation" };
+foreach (var host in new[] { scheduled, connected })
 {
-    Check(Dispatch(lane, "Open", firstId, "duplicate", true, null, CancellationToken.None, null) == null, "no live slot replacement");
-    Check(!(bool)Dispatch(lane, "Attach", secondId, browserJob)!, "no late join without human participation");
+    using var live = (IDisposable)Dispatch(lane, "Open", firstId, "team", host, null, CancellationToken.None, null)!;
+    var listed = (Array)Dispatch(lane, "Available")!;
+    var label = listed.GetValue(0)!.ToString()!;
+    Check(listed.Length == 1 && label.Contains(host == scheduled ? "Calendar" : "1-Wire") &&
+        !label.Contains("private-correlation"), "live picker distinguishes workflows without correlation data");
+    using var helper = Job(_ => Task.FromResult<string?[]>(["Review the facts"]));
+    Check((bool)Dispatch(lane, "Attach", firstId, helper)! && ((Array)Dispatch(lane, "Available")!).Length == 0 &&
+        Dispatch(lane, "ForParticipant", firstId) is string, "advisory join independent of human input and exclusive to one browser");
+}
+Check(Dispatch(lane, "Open", secondId, "recovery", new MultiModelCouncilRequest { GoalRecoveryCompactContext = true },
+    null, CancellationToken.None, null) == null, "recovery has no live slot");
+using (var firstRun = (IDisposable)Dispatch(lane, "Open", firstId, "first", normal, browserJob, CancellationToken.None,
+    new Action<string>(summary => handoff = summary))!)
+using (var secondRun = (IDisposable)Dispatch(lane, "Open", secondId, "second", normal, null, CancellationToken.None, null)!)
+{
+    Check(Dispatch(lane, "Open", firstId, "duplicate", normal, null, CancellationToken.None, null) == null, "no live slot replacement");
+    Check(!(bool)Dispatch(lane, "Attach", secondId, browserJob)!, "cannot reuse a reserved assignment across runs");
     Check(Dispatch(lane, "ForParticipant", firstId) == null && browserStarts == 1, "host starts in parallel");
     Check(Dispatch(lane, "ForParticipant", firstId) == null && browserStarts == 1, "never block or redispatch a pending task");
     pending.SetResult(["Check the file.\n<tool>{}<!-- no -->", null, new string('x', 481)]);
@@ -332,7 +368,7 @@ using (var secondRun = (IDisposable)Dispatch(lane, "Open", secondId, "second", f
 }
 Check(Dispatch(lane, "ForParticipant", firstId) == null, "completed run is detached");
 using var disconnected = Job(_ => throw new InvalidOperationException("closed circuit"));
-using (var late = (IDisposable)Dispatch(lane, "Open", secondId, "late", true, null, CancellationToken.None, null)!)
+using (var late = (IDisposable)Dispatch(lane, "Open", secondId, "late", normal, null, CancellationToken.None, null)!)
 {
     Check((bool)Dispatch(lane, "Attach", secondId, disconnected)!, "explicit join on live run");
     Check(!(bool)Dispatch(lane, "Attach", secondId, disconnected)! &&

@@ -99,6 +99,7 @@ public sealed partial class GoalExecutionService
                     + (receipt.Evidence.Any(item => item.ReadOperationId.HasValue)
                         ? "\nDispatched reads are service receipts for this run. A successful read proves invocation. When present, observed contains only facts from the matching built-in handler. A null model count is unknown. A read never proves an external effect or file delivery. Do not demand a second call just to prove invocation. Evaluate the stated acceptance criteria, including any explicitly permitted fallback. If evidence cannot establish a required fact and repeating the same read cannot resolve it, ask for human review."
                         : string.Empty)
+                    + (IsContextRead(checkpoint, receipt) ? "\nPublisher context is available for this question. It does not by itself require a generated file. Check the original goal against the actual reads and answer. A read cannot prove a write, delivery or other external action." : string.Empty)
                     + (setupChoice is null ? string.Empty : "\nUse confirmedSetupRequest to interpret the current scope of the setup task. If the user requested only a design, assess the design as the deliverable and treat future validation instructions as optional. Live changes still require evidence and approval.")),
                  new ChatMessage(ChatRole.User, reviewInput)],
                 new ChatOptions
@@ -131,7 +132,7 @@ public sealed partial class GoalExecutionService
             // Approval-gated delivery goals are evaluated by ApplyApprovalGatedDeliveryRule from recorded delivery
             // requests; a local file artifact is not the expected evidence for a PublisherStudio text proposal.
             if ((checkpoint.RequiredFunctions.Count > 0 || checkpoint.RequiredCapabilities.Count > 0) &&
-                !IsApprovalGatedDeliveryGoal(checkpoint))
+                !IsApprovalGatedDeliveryGoal(checkpoint) && !IsContextRead(checkpoint, receipt))
             {
                 if (!receipt.Evidence.Any(item => item.Succeeded && item.Kind == "CouncilArtifact"))
                 {

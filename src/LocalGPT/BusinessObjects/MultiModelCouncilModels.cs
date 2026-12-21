@@ -20,6 +20,7 @@ namespace LocalGPT.BusinessObjects
     {
         internal OrganicCouncilTeamDefinition? NativeAssessmentTeam { get; set; }
         internal LocalGPT.Services.BrowserAssignment? BrowserAssignment { get; set; }
+        internal bool IsScheduledActivity { get; set; }
         internal bool PrepareVerifiedWorkbook { get; set; }
 
         /// <summary>

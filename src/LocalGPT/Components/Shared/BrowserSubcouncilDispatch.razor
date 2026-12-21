@@ -11,13 +11,13 @@
     <strong>Parallel subcouncil · one task</strong>
     @if (Workbench)
     {
-        <p>Join a running team, including scheduled or connected workflows. Only runs open to human input are listed. Native NUTS assessments stay separate.</p>
+        <p>Join a running team, including scheduled or connected workflows. Select one live run to offer advice. Human participation can stay off. Native assessments and recovery runs stay separate.</p>
         <div class="dispatch-row">
             <DxButton Text="Find live Councils" Click="Refresh" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!busy)" />
             @if (targets.Length > 0)
             {
                 <DxComboBox Data="@targets" TextFieldName="Label" ValueFieldName="Id" @bind-Value="target"
-                            NullText="Choose one run" Enabled="@(!busy)" />
+                            NullText="Choose one run" aria-label="Live Council" Enabled="@(!busy)" />
             }
         </div>
     }
@@ -39,7 +39,7 @@
         <label>Time budget in seconds <DxSpinEdit @bind-Value="seconds" MinValue="5" MaxValue="300" Enabled="@(!busy)" /></label>
         @if (Workbench || LiveRunId.HasValue)
         {
-            <DxButton Text="Join this Council" Click="AssignAsync" Enabled="@(!busy && (Workbench ? target != Guid.Empty : CanJoin))" />
+            <DxButton Text="Join this Council" Click="AssignAsync" Enabled="@(!busy && (!Workbench || target != Guid.Empty))" />
         }
         else
         {
@@ -60,7 +60,6 @@
     [Parameter] public string Role { get; set; } = "";
     [Parameter] public bool SingleChat { get; set; }
     [Parameter] public bool Workbench { get; set; }
-    [Parameter] public bool CanJoin { get; set; }
     [Parameter] public Guid? LiveRunId { get; set; }
 
     private BrowserSubcouncilRuns.Target[] targets = [];
@@ -81,7 +80,7 @@
     {
         targets = Runs.Available();
         target = Guid.Empty;
-        status = targets.Length == 0 ? "No open Council. Enable human participation before starting the host." : "";
+        status = targets.Length == 0 ? "No eligible Council is running without an adviser. Refresh after the first member starts." : "";
     }
 
     private async Task AssignAsync()
@@ -89,7 +88,7 @@
         if (busy || Controls() is not { } controls || Role is not ("install" or "check" or "summary" or "application")
             || seconds is < 5 or > 300) return;
         var run = Workbench ? target : LiveRunId;
-        if (run == Guid.Empty || (!Workbench && run.HasValue && !CanJoin)) return;
+        if (run == Guid.Empty) return;
         var role = Role;
         var budget = seconds;
         var id = Guid.NewGuid().ToString("N");
@@ -150,6 +149,12 @@
             if (assignment is { } job) Host?.DetachBrowser(job);
             await ReleaseAsync(id);
             if (disposed || key != id) return;
+            if (Workbench)
+            {
+                targets = Runs.Available();
+                target = Guid.Empty;
+            }
+            assignment = null;
             busy = false;
             StateHasChanged();
         });

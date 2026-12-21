@@ -385,6 +385,12 @@ public sealed partial class GoalExecutionService
                     checkpoint.KeyaccountPendingObjective = keyaccountReview.Complete
                         ? string.Empty : keyaccountReview.NextObjective;
                 }
+                if (nativeOutcome == GoalExecutionState.NeedsVerification && !requiresDevelopmentArtifact &&
+                    !approvalGatedDelivery && councilResult.Artifacts.Count == 0 && councilResult.ChangeReview is null &&
+                    !request.CouncilRequest.GenerateImplementationArtifact &&
+                    keyaccountReview is { ReviewerResponded: true, Complete: true, NeedsHumanReview: false } &&
+                    IsContextRead(checkpoint, receipt))
+                    nativeOutcome = GoalExecutionState.Completed;
                 receipt.State = nativeOutcome;
                 receipt.UpdatedAtUtc = DateTime.UtcNow;
                 await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false); // completion commit before next step

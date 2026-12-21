@@ -59,12 +59,24 @@ public sealed partial class GoalExecutionService
                 continue;
             }
 
-            if (!string.Equals(capability, "publisher.business-context", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(capability, "publisher.documentation.profile", StringComparison.OrdinalIgnoreCase))
-                return false;
+            if (!IsPublisherContext(capability)) return false;
         }
         return hasDelivery;
     }
+
+    private bool IsPublisherContext(string capability) =>
+        string.Equals(capability, "publisher.business-context", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(capability, "publisher.documentation.profile", StringComparison.OrdinalIgnoreCase);
+
+    // PublisherStudio supplies context even for a question. It is not a request for a file.
+    // Require a successful local read from this exact step and a separate positive review.
+    internal bool IsContextRead(GoalExecutionCheckpoint checkpoint, GoalExecutionStepReceipt receipt) =>
+        checkpoint.KeyaccountReviewEnabled && checkpoint.KeyaccountExpectedArtifacts == 0 &&
+        checkpoint.RequiredFunctions.Count == 0 && checkpoint.RequiredCapabilities.Count > 0 &&
+        checkpoint.RequiredCapabilities.All(IsPublisherContext) && receipt.CouncilRunId != Guid.Empty &&
+        receipt.Evidence.All(item => item.Kind is "CouncilStep" or "VerifiedWorkspaceRead" or "DispatchedRead" &&
+            item.Succeeded && item.CouncilRunId == receipt.CouncilRunId) &&
+        receipt.Evidence.Any(item => item.Kind == "DispatchedRead" && item.ReadOperationId is Guid id && id != Guid.Empty);
 
     /// <summary>Reads the approval-gated function requests one Council run recorded and turns them into goal evidence.</summary>
     /// <param name="checkpoint">Goal with the exact requested delivery capabilities.</param>

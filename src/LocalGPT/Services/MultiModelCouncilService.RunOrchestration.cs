@@ -146,10 +146,9 @@ namespace LocalGPT.Services
                     ? [.. participants, $"Human: {humanProfile.DisplayName}"]
                     : participants;
                 humanCollaboration.BeginCouncilRun(result.RunId, collaborationMembers);
-                using var browserSlot = request.NativeAssessmentTeam is null && !request.GoalRecoveryCompactContext
-                    ? browserRuns?.Open(result.RunId, result.CouncilTeamKey, humanProfile.IsEnabled,
-                        request.BrowserAssignment, cancellationToken, text => result.BrowserAdviceReceipt = text)
-                    : null;
+                // Human contributions and advisory browser tasks have separate permission boundaries.
+                using var browserSlot = browserRuns?.Open(result.RunId, organicTeam.DisplayName, request,
+                    request.BrowserAssignment, cancellationToken, text => result.BrowserAdviceReceipt = text);
                 request.BrowserAssignment = null;
                 councilSpooler.Begin(result);
                 request.StreamUpdate?.Invoke($"\n<!-- localgpt-council-evidence:{result.RunId:N} -->\n\n");
