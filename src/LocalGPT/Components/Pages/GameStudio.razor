@@ -28,6 +28,7 @@
                                 <DxButton Text="Refresh projects" Enabled="@(!Busy)" Click="ReloadAsync" RenderStyle="ButtonRenderStyle.Secondary" />
                             </Actions>
                         </WorkbenchHeader>
+                        <CouncilCreatureLibrary Scene="@Draft?.Scene" Editable="@CanEdit" Changed="@PreviewNow" />
                         <div class="game-studio-toolbar">
                             <label>Game project
                                 <DxComboBox Data="@GameProjects" Value="@SelectedProjectId" ValueChanged="@((Guid value) => SelectProjectAsync(value))"

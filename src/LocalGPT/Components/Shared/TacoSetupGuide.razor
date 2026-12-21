@@ -40,6 +40,11 @@
                         }
                     </ol>
                 </div>
+                @if (topic is Topic.Teams or Topic.Providers)
+                {
+                    <a href="/council-teams?findModels=true" data-companion="council-team-binding-model">@T("MatchTeams", "Find teams for my models")</a>
+                    <a href="/install#tiny-council">@T("TinyTeams", "Build a team in this browser")</a>
+                }
                 @if (topic == Topic.Mcp && Local)
                 {
                     <DxButton Text="@T("Pairs", "Check saved pairings")" Click="CheckPairings" RenderStyleMode="ButtonRenderStyleMode.Outline" />

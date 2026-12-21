@@ -14,6 +14,10 @@ export function readAvatar(role, ids) {
     const value = localStorage.getItem(avatarKey(role,ids));
     return value && parseDesign(value,props().map(p=>p.dataset.prop));
 }
+export function appearance(role, avatar) {
+    return {role, name:avatar.name, color:avatar.color, crest:avatar.crest, prop:avatar.prop,
+        icon:icon(props().find(p=>p.dataset.prop===avatar.prop))};
+}
 export function showAvatar(box, avatar, evolve = false) {
     box.replaceChildren();
     if (!avatar) return;
@@ -152,7 +156,8 @@ export function bindCraft(panel,{current,write,list,digest,rows,signal,disk,desi
         const artist=list().get(original.artists[index]);
         if (!artist) return null;
         const allowed=props().map(p=>p.dataset.prop);
-        const text=await design(artist,'Role: '+tasks.get(original.role)+'. Props: '+allowed.join(', ')+'. Brief: '+brief.slice(0,240));
+        const text=await design(artist,'Role: '+tasks.get(original.role)+'. Props: '+allowed.join(', ')+'. Brief: '+brief.slice(0,240)+
+            '\nExample format: Nova|#5489cf|✦|'+allowed[0]+'. Return only your own four fields.');
         if (signal.aborted || original!==editing) return null;
         return parseDesign(text,allowed);
     }
@@ -203,8 +208,7 @@ export function bindCraft(panel,{current,write,list,digest,rows,signal,disk,desi
                 slot.querySelector('[data-contender] button').dataset.combo !== avatarKey(role,ids)) throw new Error('Roster changed');
             return {role,ids,avatar};
         });
-        return lineup.map(({role,avatar})=>({role,name:avatar.name,color:avatar.color,crest:avatar.crest,
-            icon:icon(props().find(p=>p.dataset.prop===avatar.prop))}));
+        return lineup.map(({role,avatar})=>appearance(role,avatar));
     }
     async function moves(turn) {
         if (lineup.length !== 2 || !Number.isSafeInteger(turn) || turn < 0) throw new Error('Choose a pair');

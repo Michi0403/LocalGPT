@@ -2,6 +2,12 @@
 
 **In development.** [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.7 changelog](maintenance/changelogs/CHANGELOG-v9.0.7.md).
 
+## First steps
+
+Choose **Find teams for my models** in Install or Taco’s setup guide to review a suggested Council. Check the reference hardware and role results, then save only if the assignments suit your setup.
+
+Choose **Reuse a creature** in Council fusion or Game Studio to preview an avatar, add it to an open draft or download its animation for another engine.
+
 ## 9.0.6 · Puzzled Platypus
 
 [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.6 changelog](maintenance/changelogs/CHANGELOG-v9.0.6.md).

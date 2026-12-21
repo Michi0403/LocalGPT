@@ -1,0 +1,10 @@
+.creature-library summary { cursor: pointer; font-weight: 600; }
+.poses { display: grid; background: #171828; border-radius: .85rem; padding: 1rem; }
+.poses > * { grid-area: 1 / 1; margin: 0; font: bold .94rem/1 monospace; animation: creaturePose .74s steps(1) infinite; }
+.poses > :nth-child(2) { animation-name: creatureReturn; }
+@keyframes creaturePose { 0% { opacity: 1 } 56.76% { opacity: 0 } }
+@keyframes creatureReturn { 0% { opacity: 0 } 56.76% { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) {
+    .poses > * { animation: none; }
+    .poses > :nth-child(2) { display: none; }
+}

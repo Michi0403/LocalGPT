@@ -1,6 +1,6 @@
 // A portable Council contains only role assignments to known SHA-256 identities.
 // Notes, file paths, executable actions and tool permissions are never part of a recipe.
-import {bindCraft,readAvatar,showAvatar} from './craft.mjs';
+import {bindCraft,readAvatar,showAvatar,appearance} from './craft.mjs';
 const storageKey = 'localgpt.advisers.team.v1';
 const tasks = new Map([['install','Setup'], ['application','Connected app'], ['check','Review'], ['summary','Summary']]);
 
@@ -16,6 +16,46 @@ export function parseTeam(text) {
         roles[task] = ids;
     }
     return {schema:1, roles};
+}
+
+// Share only reviewed cosmetics with Game Studio. A saved recipe stays on the client.
+export function savedCreatures() {
+    const team = parseTeam(localStorage.getItem(storageKey) ?? '{"schema":1,"roles":{}}');
+    return Object.entries(team.roles).flatMap(([role,ids])=>{
+        const avatar=readAvatar(role,ids);
+        return avatar ? [appearance(role,avatar)] : [];
+    });
+}
+
+// Render only palette cells. No image URLs, external resources or user markup are needed.
+export async function saveCreatureStrip(sprites) {
+    if (!Array.isArray(sprites) || sprites.length !== 2) throw TypeError('Expected two frames');
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 12;
+    const ctx = canvas.getContext('2d');
+    for (const [i,sprite] of sprites.entries()) {
+        if (sprite.pixelRows.length !== canvas.height) throw TypeError('Invalid frame height');
+        for (const [y,row] of sprite.pixelRows.entries()) {
+            if (row.length !== 16) throw TypeError('Invalid frame width');
+            for (let x=0; x<row.length; x++) {
+                if (row[x] === ' ') continue;
+                const ink = sprite.palette[row[x]];
+                if (!/^#[a-f0-9]{6}$/i.test(ink)) throw TypeError('Invalid palette');
+                ctx.fillStyle = ink;
+                ctx.fillRect(i*16+x,y,1,1);
+            }
+        }
+    }
+    const blob = await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if (!blob) throw Error('PNG encoding failed');
+    const url = URL.createObjectURL(blob);
+    try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'council-creature.png';
+        link.click();
+    } finally { setTimeout(()=>URL.revokeObjectURL(url), 1000); }
 }
 
 export function bindTeam(panel, disk, signal, design) {

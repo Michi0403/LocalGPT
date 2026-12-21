@@ -30,8 +30,16 @@
             <h1>AI Council social structures</h1>
             <p>The supplied LocalGPT council remains available as the default. Create or duplicate a team to define any role set and any workflow from one round up to the technical run limit.</p>
         </div>
-        <DxButton CssClass="btn btn-secondary" Click="ReloadAsync" Enabled="@(!_busy)">Reload</DxButton>
+        <div class="d-flex flex-wrap gap-2">
+            <CouncilPresetFinder Teams="@_teams" Routes="@ReviewCandidates.Select(m => m.ToReference()).ToArray()" OpenTeam="SelectTeam"
+                                 OpenOnArrival="@(FindModels && discoveryFinished && !_busy && !_providerModelsRefreshing)" />
+            <DxButton CssClass="btn btn-secondary" Click="ReloadAsync" Enabled="@(!_busy)">Reload</DxButton>
+        </div>
     </header>
+    @if (FindModels && !discoveryFinished)
+    {
+        <p role="status">Checking your installed models for Council roles…</p>
+    }
 
     <details class="council-advanced-section">
         <summary>Start a shared review with two local models</summary>
@@ -43,7 +51,6 @@
             <label>Curator<DxComboBox Data="@ReviewCandidates" @bind-Value="_curator" ValueFieldName="SelectionKey"
                 TextFieldName="DisplayName" SearchMode="ListSearchMode.AutoSearch" NullText="Choose curator" /></label>
             <DxButton Text="Refresh available models" Click="RefreshProviderModelsAsync" Enabled="@(!_providerModelsRefreshing)" />
-            <CouncilPresetFinder Teams="@_teams" Routes="@ReviewCandidates.Select(m => m.ToReference()).ToArray()" OpenTeam="SelectTeam" />
             <DxButton Text="Draft shared review" Click="DraftSharedReview" Enabled="@CanDraftReview" />
         </div>
     </details>

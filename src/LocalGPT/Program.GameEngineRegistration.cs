@@ -33,6 +33,7 @@ namespace LocalGPT
             try
             {
                 // Core services shared by all primitives.
+                services.AddSingleton<ICouncilCreatureService, CouncilCreatureService>();
                 services.AddSingleton<IGameParameterReader, GameParameterReader>();
                 services.AddSingleton<IGameTemplateFormatter, GameTemplateFormatter>();
                 services.AddSingleton<IGameTextService, GameTextService>();

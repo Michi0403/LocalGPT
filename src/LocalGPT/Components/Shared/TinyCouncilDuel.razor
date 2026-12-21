@@ -1,6 +1,7 @@
 @namespace LocalGPT.Components.Shared
 @using LocalGPT.BusinessObjects.GameEngine
 @inject ICouncilGameSessionService Games
+@inject LocalGPT.Interfaces.GameEngine.ICouncilCreatureService Creatures
 @inject ILogger<TinyCouncilDuel> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
@@ -43,7 +44,7 @@
                 <div class="pedestal"></div>
                 <div class="creature">
                     <div class="aura"></div>
-                    <img src="images/taco-noodle.webp" alt="@f.Name" />
+                    <img src="images/taco-noodle.webp" alt="@(creature?.Name ?? f.Name)" />
                     <b>@f.Crest</b><i>@f.Icon</i>
                     <div class="guard"></div>
                 </div>
@@ -87,15 +88,12 @@
 @code {
     [Parameter, EditorRequired] public Func<IJSObjectReference?> Controls { get; set; } = default!;
     private readonly string[] Moves = ["ATTACK", "GUARD", "RECOVER", "WAIT"];
-    private sealed record Fighter(string Role, string Name, string Color, string Crest, string Icon)
+    private sealed record Fighter(string Role, string Name, string Color, string Crest, string Icon, string Prop = "")
     {
         public string LastMove { get; set; } = "";
         public string Move { get; set; } = "";
         public string Member => $"Tiny {Role}";
-        public bool Valid => Role is "install" or "check" or "application" or "summary"
-            && Name is { Length: > 0 and <= 32 } && !Name.Any(char.IsControl)
-            && Crest is { Length: > 0 and <= 8 } && Icon is { Length: > 0 and <= 8 }
-            && Color is { Length: 7 } && Color[0] == '#' && Color.Skip(1).All(Uri.IsHexDigit);
+        public CouncilCreature Appearance => new(Role, Name, Color, Crest, Icon, Prop);
     }
 
     private readonly CancellationTokenSource lifetime = new();
@@ -128,7 +126,7 @@
     {
         if (session != null || Controls() is not { } controls) return;
         pair = await controls.InvokeAsync<Fighter[]>("entrants", lifetime.Token);
-        if (pair is not [_, _] || pair.Any(f => f is null || !f.Valid) || pair[0].Role == pair[1].Role)
+        if (pair is not [_, _] || pair.Any(f => f is null || !f.Appearance.Valid) || pair[0].Role == pair[1].Role)
         {
             message = "Check Enter tournament on exactly two saved avatars.";
             return;
@@ -138,11 +136,7 @@
         var result = await Games.AdvanceCouncilTurnAsync(new GameCouncilAdvanceRequest
         {
             SessionId = session.Id, InitializeOnly = true,
-            Entrants = pair.Select(f => new GameEntrantSeed
-            {
-                OwnerModelName = $"Council {f.Role}", MemberModelName = f.Member,
-                Texts = new() { ["member.name"] = f.Name, ["member.species"] = "Taco" }
-            }).ToArray()
+            Entrants = pair.Select(f => Creatures.Entrant(f.Appearance, $"Council {f.Role}", f.Member)).ToArray()
         }, lifetime.Token);
         session = result.Session;
         animation++;

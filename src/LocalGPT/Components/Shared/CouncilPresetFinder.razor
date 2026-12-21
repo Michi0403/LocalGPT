@@ -30,6 +30,26 @@
                 </DxFormLayoutItem>
             </DxFormLayout>
             <p role="status">@status</p>
+            @if (!Routes.Any(route => route.IsReachable && route.IsLocal && route.CanParticipateInChat &&
+                string.Equals(route.ProviderKind, ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase)))
+            {
+                <p>No reachable Ollama chat model in this selection. <a href="/install#model-catalog">Find a model</a>
+                    or <a href="/install#tiny-council">build a browser team</a>. Other chat providers still work with manual team selection.</p>
+            }
+            else if (!matches.Any(m => m.Roles.Any(r => r.Options.Length > 0)))
+            {
+                <p>No matching passes on this reference hardware. Try another reference or start in <a href="/chat">single chat</a>.
+                    An untested model can still work. No model will be assigned on a guess.</p>
+            }
+            else if (OpenTeam.HasDelegate && BestDraft is { } best && string.IsNullOrWhiteSpace(filter))
+            {
+                <div class="p-3 mb-2 border rounded-3" data-companion="council-team-binding-model">
+                    <strong>Start here · @best.Team.DisplayName</strong>
+                    <p>@best.Roles.Count(r => r.Fill) of @best.Roles.Length AI roles can be filled from measured passes.
+                        Expand the team below to see results. Review the draft before saving.</p>
+                    <DxButton Text="Review suggested team" Enabled="@(!busy)" Click="@(() => StageAsync(best))" />
+                </div>
+            }
             @if (OpenTeam.HasDelegate)
             {
                 <p>Opening a draft replaces unsaved edits. Existing bindings, paired roles, human roles and neural policies stay as configured.
@@ -71,6 +91,19 @@
     [Parameter] public IReadOnlyList<OrganicCouncilTeamDefinition> Teams { get; set; } = [];
     [Parameter] public IReadOnlyList<ProviderModelReference> Routes { get; set; } = [];
     [Parameter] public EventCallback<OrganicCouncilTeamDefinition> OpenTeam { get; set; }
+    [Parameter] public bool OpenOnArrival { get; set; }
+    private bool opened;
+    private Match? BestDraft => matches.FirstOrDefault(m => m.Team.IsEnabled && m.Roles.Any(r => r.Fill));
+
+    protected override void OnParametersSet()
+    {
+        if (OpenOnArrival && !opened && Teams.Count > 0)
+        {
+            opened = true;
+            Show();
+        }
+    }
+
     private sealed record Fit(int Index, OrganicCouncilRoleDefinition Role, ModelReadinessService.RouteEvidence[] Options, int Count, bool Fill);
     private sealed record Match(OrganicCouncilTeamDefinition Team, Fit[] Roles);
     private readonly CancellationTokenSource lifetime = new();
@@ -81,8 +114,16 @@
 
     private void Show()
     {
+        opened = true;
         platforms = Evidence.EvidencePlatforms();
-        platform = platforms.FirstOrDefault(x => x == platform) ?? platforms.FirstOrDefault() ?? "";
+        // Use the reference with the greatest coverage of installed tags, without guessing the user's hardware.
+        platform = platforms.FirstOrDefault(x => x == platform) ?? platforms
+            .OrderByDescending(key => Evidence.Results?.Models.Where(m => m.Platform == key && m.Recovery is null &&
+                Routes.Any(route => route.IsReachable && route.IsLocal && route.CanParticipateInChat &&
+                    string.Equals(route.ProviderKind, ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(route.ModelName, m.Model, StringComparison.OrdinalIgnoreCase)))
+                .Select(m => m.Model).Distinct(StringComparer.OrdinalIgnoreCase).Count() ?? 0)
+            .FirstOrDefault() ?? "";
         consent = false;
         Compare();
         visible = true;
@@ -104,7 +145,13 @@
                     !team.Roles.Any(r => string.Equals(r.PairedRole, role.Role, StringComparison.OrdinalIgnoreCase)) &&
                     picks.Length >= Math.Max(1, role.MinimumAiParticipants) && role.MinimumAiParticipants > 0;
                 return new Fit(entry.Index, role, picks, count, fill);
-            }).ToArray())).ToArray();
+            }).ToArray()))
+            .OrderByDescending(m => m.Team.IsEnabled)
+            .ThenByDescending(m => m.Roles.Any(r => r.Fill))
+            .ThenByDescending(m => m.Roles.Count(r => r.Fill) / (double)Math.Max(1, m.Roles.Length))
+            .ThenByDescending(m => m.Roles.Where(r => r.Fill).SelectMany(r => r.Options.Take(r.Count))
+                .Select(p => (p.First + 1d) / (p.Graded + 2d)).DefaultIfEmpty().Average())
+            .ThenBy(m => m.Roles.Length).ToArray();
         status = $"{matches.Length} presets compared · {Routes.Count} routes · results through {Evidence.Results?.Through:yyyy-MM-dd}. No teams changed.";
     }
 

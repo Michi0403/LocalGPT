@@ -36,12 +36,16 @@
             <div class="first-run-status-grid">
                 <article class="first-run-status-card @(_onboarding.LocalAiReachable ? "approved" : "warning")">
                     <strong>@(_onboarding.LocalAiReachable ? L("Home.FirstRun.LocalAiDetected", "Local AI detected") : L("Home.FirstRun.LocalAiRequired", "Local AI setup required"))</strong>
-                    <span>@_onboarding.InstalledModels.Count @L("Home.FirstRun.InstalledModels", "installed model(s) discovered")</span>
+                    <span>@(_onboarding.ObservedModelCount is int count ? $"{count} {L("Home.FirstRun.InstalledModels", "installed model(s) discovered")}" : L("Home.FirstRun.UnknownModels", "Model inventory unverified"))</span>
                     <a href="@NavigationUrls.GetUrl(_onboarding.InstallerRoute, ToggledSidebar)">@L("Home.FirstRun.OpenInstall", "Open installer and provider setup")</a>
                 </article>
                 <article class="first-run-status-card approved">
-                    <strong>@_onboarding.CouncilTeamKeys.Count @L("Home.FirstRun.CouncilTeamsReady", "council team(s) ready")</strong>
+                    <strong>@_onboarding.CouncilTeamKeys.Count @L("Home.FirstRun.CouncilTeamsReady", "Council presets available")</strong>
                     <span>@L("Home.FirstRun.CouncilTeamsHelp", "Includes benchmark, GameDirector and language-specific development workflows.")</span>
+                    @if (_onboarding.ObservedModelCount > 0)
+                    {
+                        <a href="/council-teams?findModels=true" data-companion="council-team-binding-model">@L("Home.FirstRun.MatchTeams", "Find teams for my models")</a>
+                    }
                     <a href="@NavigationUrls.GetUrl(_onboarding.CouncilTeamsRoute, ToggledSidebar)">@L("Home.FirstRun.InspectCouncilTeams", "Inspect council teams")</a>
                 </article>
                 <article class="first-run-status-card approved">

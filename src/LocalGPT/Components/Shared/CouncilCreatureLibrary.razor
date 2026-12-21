@@ -1,0 +1,192 @@
+@namespace LocalGPT.Components.Shared
+@using System.Text.Json
+@using LocalGPT.BusinessObjects.GameEngine
+@inject LocalGPT.Interfaces.GameEngine.ICouncilCreatureService Creatures
+@inject GameSceneEngine Engine
+@inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider Versions
+@inject ILogger<CouncilCreatureLibrary> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<details class="creature-library border rounded-3 p-2 my-2" data-companion="council-team-binding-model">
+    <summary>Reuse a creature · Game Studio, Godot and sprite sheets</summary>
+    <p>Pick a saved team avatar or open a creature file. Only appearance data travels with it.
+        Council recipes, model files and permissions stay separate.</p>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <DxButton Text="Show my creatures" Click="LoadAsync" Enabled="@(!busy)" />
+        <label>Open creature JSON <InputFile OnChange="ImportAsync" accept=".json" disabled="@busy" /></label>
+        @if (Changed.HasDelegate)
+        {
+            <a href="/install#tiny-council">Design a team avatar</a>
+        }
+        else
+        {
+            <a href="/game-studio">Open Game Studio</a>
+        }
+    </div>
+    @if (selected is not null)
+    {
+        <DxFormLayout CssClass="razor-component-layout-owner CouncilCreatureLibrary" CaptionPosition="CaptionPosition.Vertical">
+            <DxFormLayoutItem Caption="Creature" ColSpanXs="12" ColSpanMd="5">
+                <DxComboBox Data="@choices" TextFieldName="@nameof(CouncilCreature.Label)" @bind-Value="selected" @bind-Value:after="Preview" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Animation" ColSpanXs="12" ColSpanMd="3">
+                <DxComboBox Data="@poses" @bind-Value="pose" @bind-Value:after="Preview" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Representation" ColSpanXs="12" ColSpanMd="4">
+                <DxComboBox Data="@modes" @bind-Value="mode" @bind-Value:after="Preview" />
+            </DxFormLayoutItem>
+        </DxFormLayout>
+        @if (sample is not null)
+        {
+            <div class="d-flex gap-3 flex-wrap align-items-center">
+                <div class="poses" @key="sample" aria-label="Creature animation">
+                    @foreach (var (index, frame) in frames.Index())
+                    {
+                        @if (mode == GameSceneArtworkMode.AuthoredPixel)
+                        {
+                            var sprite = sample.Sprites[index];
+                            <svg viewBox="0 0 16 12" width="160" height="120" shape-rendering="crispEdges" aria-hidden="true">
+                                @foreach (var (row, cells) in sprite.PixelRows.Index())
+                                {
+                                    @foreach (var (column, cell) in cells.Index())
+                                    {
+                                        @if (sprite.Palette.TryGetValue(cell.ToString(), out var fill))
+                                        {
+                                            <rect x="@column" y="@row" width="1" height="1" fill="@fill" />
+                                        }
+                                    }
+                                }
+                            </svg>
+                        }
+                        else
+                        {
+                            <pre style="color:@(mode == GameSceneArtworkMode.AuthoredAnsi ? selected.Color : "#fff3df")">@frame</pre>
+                        }
+                    }
+                </div>
+                <div>
+                    <strong>@selected.Crest @selected.Label @selected.Icon</strong>
+                    <p>Keep the creature file to reuse all poses. The scene and PNG contain this animation only.</p>
+                    <div class="d-flex flex-wrap gap-3 align-items-center">
+                        <a download="council-creature.json" href="@Data(selected)">Creature JSON</a>
+                        <a download="scene.json" href="@Data(sample)">Game Studio / Godot scene</a>
+                        <DxButton Text="Save PNG strip" Click="SaveStripAsync" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                    </div>
+                </div>
+            </div>
+            @if (Changed.HasDelegate && Scene is { } scene && Editable)
+            {
+                <div class="d-flex flex-wrap gap-2 align-items-end">
+                    <label>World X<DxSpinEdit @bind-Value="x" MinValue="0" MaxValue="@(scene.WorldWidth - 1)" /></label>
+                    <label>World Y<DxSpinEdit @bind-Value="y" MinValue="0" MaxValue="@(scene.WorldHeight - 1)" /></label>
+                    <DxButton Text="Place in preview" Click="PlaceAsync" Enabled="@(!busy)" />
+                </div>
+                <small>The draft keeps its renderer. Review the preview before saving the scene.</small>
+            }
+        }
+    }
+    <p role="status" class="mb-0">@message</p>
+</details>
+
+@code {
+    [Parameter] public GameSceneDocument? Scene { get; set; }
+    [Parameter] public bool Editable { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private readonly CreaturePose[] poses = Enum.GetValues<CreaturePose>();
+    private readonly GameSceneArtworkMode[] modes = Enum.GetValues<GameSceneArtworkMode>();
+    private readonly JsonSerializerOptions json = new(JsonSerializerDefaults.Web)
+    {
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        MaxDepth = 16
+    };
+    private CouncilCreature[] choices = [];
+    private CouncilCreature? selected;
+    private GameSceneDocument? sample;
+    private string[] frames = [];
+    private string message = "";
+    private int x, y;
+    private CreaturePose pose = CreaturePose.Evolve;
+    private GameSceneArtworkMode mode = GameSceneArtworkMode.AuthoredPixel;
+    private bool busy;
+
+    private string Data<T>(T value) => "data:application/json;base64," +
+        Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(value, json));
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        message = "";
+        try { await action(); }
+        catch (JSDisconnectedException) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Creature operation rejected ({Type}).", ex.GetType().Name);
+            message = "Could not use that creature. Check the file, browser storage and scene position.";
+        }
+        finally { busy = false; }
+    }
+
+    private Task<IJSObjectReference> ModuleAsync() => JS.InvokeAsync<IJSObjectReference>("import",
+        Versions.AddFileVersionToPath("", "/taco-model/team.mjs")).AsTask();
+
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+        await using var module = await ModuleAsync();
+        var saved = await module.InvokeAsync<CouncilCreature[]>("savedCreatures");
+        choices = saved.Where(c => c is { Valid: true }).Distinct().ToArray();
+        selected = choices.FirstOrDefault();
+        Preview();
+        if (selected is null) message = "Save an avatar on a role in Council fusion, then choose Show my creatures.";
+    });
+
+    private Task ImportAsync(InputFileChangeEventArgs args) => RunAsync(async () =>
+    {
+        await using var stream = args.File.OpenReadStream(4096);
+        var creature = await JsonSerializer.DeserializeAsync<CouncilCreature>(stream, json);
+        if (creature is not { Valid: true }) throw new InvalidDataException();
+        choices = [creature, .. choices.Where(c => c != creature)];
+        selected = creature;
+        Preview();
+        message = "File opened for preview only. Saved teams are unchanged.";
+    });
+
+    private void Preview()
+    {
+        sample = null;
+        message = "";
+        if (selected is null) return;
+        try
+        {
+            var scene = Creatures.Scene(selected, pose, mode);
+            frames = new[] { 0d, scene.Animations[0].Frames[0].DurationWorldSeconds }
+                .Select(time => Engine.Preview(scene, new GameSceneClock { WorldSeconds = time }).Text).ToArray();
+            sample = scene;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Creature preview stopped ({Type}).", ex.GetType().Name);
+            message = "Cannot display this creature in the selected mode.";
+        }
+    }
+
+    private Task PlaceAsync() => RunAsync(async () =>
+    {
+        if (!Editable || Scene is null || selected is null || sample is null || !Changed.HasDelegate) return;
+        try { Creatures.Place(Scene, selected, pose, x, y); }
+        catch (InvalidOperationException ex) { message = ex.Message; return; }
+        await Changed.InvokeAsync();
+        message = "Placed in preview. Save the scene to keep it.";
+    });
+
+    private Task SaveStripAsync() => RunAsync(async () =>
+    {
+        if (sample is null) return;
+        await using var module = await ModuleAsync();
+        await module.InvokeVoidAsync("saveCreatureStrip", sample.Sprites);
+        message = "PNG requested · two 16 × 12 frames, left to right.";
+    });
+}

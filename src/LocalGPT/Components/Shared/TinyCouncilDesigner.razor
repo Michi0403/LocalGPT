@@ -13,7 +13,7 @@
                 <DxComboBox Data="@editor.Artists" @bind-Value="artist" Enabled="@(!busy)" />
             </DxFormLayoutItem>
             <DxFormLayoutItem Caption="Design brief" ColSpanMd="6">
-                <DxTextBox @bind-Text="brief" MaxLength="240" NullText="A sleepy stargazer with a playful hat" Enabled="@(!busy)" />
+                <DxTextBox @bind-Text="brief" MaxLength="240" NullText="Try a short description, like a sleepy stargazer" Enabled="@(!busy)" />
             </DxFormLayoutItem>
             <DxFormLayoutItem ColSpanMd="12">
                 <DxButton Text="@(busy ? "Designing…" : "Design locally")" Click="GenerateAsync" Enabled="@(!busy && artist is not null)" />

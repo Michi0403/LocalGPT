@@ -14,6 +14,12 @@ This site is the maintained product and architecture documentation. It deliberat
 
 ### 🌸 Use LocalGPT
 
+**After installing your first chat model**, open **Install → Find teams for my models**. Check the reference hardware and expand a team to see first-try and overall passes. Open a suggested draft, review each role and save when ready. With no matching results, try single chat first. Downloading newer scores is optional.
+
+**For browser models**, open **Install → Council fusion**. Select two saved models, tap **Add selected** on a role, then choose **Avatar**. Review the design or edit it by hand. To play, repeat for another role, select **Enter tournament** on both cards and start a match.
+
+**To reuse a character**, open **Reuse a creature** from Council fusion or Game Studio. Choose **Show my creatures**, then a pose and display style. A creature JSON file reopens in this picker. A scene JSON file carries one animated actor for Game Studio and its Godot runtime. The transparent PNG has two 16 × 12 frames lasting 420 and 320 milliseconds. To move model assignments separately, use **Export Council** and install the matching models in the destination browser.
+
 Start with the application concepts, common workflows, and the boundaries around actions that can change files, run tools, or operate hardware.
 
 [Open the user guide](guide/index.md)

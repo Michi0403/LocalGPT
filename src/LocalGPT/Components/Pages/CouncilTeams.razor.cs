@@ -345,6 +345,10 @@ namespace LocalGPT.Components.Pages
     private OrganicCouncilTeamDefinition _editor = new();
     private string _localAdvisorKey = string.Empty;
     private string? _investigator, _curator;
+    [SupplyParameterFromQuery(Name = "findModels")]
+    private bool FindModels { get; set; }
+    private bool discoveryFinished;
+
     private List<MultiModelCouncilModelCandidate> ReviewCandidates => _providerModels.Where(model =>
         model.IsInstalled && model.IsLocal && model.ToReference().CanParticipateInChat).ToList();
 
@@ -641,7 +645,7 @@ namespace LocalGPT.Components.Pages
         {
             try
             {
-                await InvokeAsync(() => { _providerModelsRefreshing = false; StateHasChanged(); });
+                await InvokeAsync(() => { _providerModelsRefreshing = false; discoveryFinished = true; StateHasChanged(); });
             }
             catch (ObjectDisposedException) { Logger.LogDebug("The team editor closed during model discovery."); }
         }
