@@ -1,0 +1,36 @@
+localgpt-peanut{display:block;min-width:0;margin-block:1rem;scroll-margin-top:1rem;--nut:var(--lilac,var(--bs-primary,#946bd4));--edge:color-mix(in srgb,currentColor 22%,transparent);--wash:color-mix(in srgb,var(--nut) 9%,transparent)}
+localgpt-peanut [hidden]{display:none!important}
+.nut-guide{color:inherit;border:1px solid var(--edge);background:linear-gradient(125deg,var(--wash),transparent 82%);border-radius:1.55rem;padding:.65rem clamp(.8rem,2vw,1.65rem);backdrop-filter:blur(10px)}
+.nut-guide>summary{list-style:none;display:flex;align-items:center;gap:1rem;cursor:pointer}
+.nut-guide>summary::-webkit-details-marker{display:none}
+.nut-guide>summary strong{font-size:clamp(1.15rem,1.65vw,1.5rem);display:block}
+.nut-guide svg{flex:none;width:clamp(3.2rem,6vw,5.25rem);filter:drop-shadow(0 4px 8px var(--wash))}
+.nut-guide .peanut-mouth,localgpt-peanut[data-talking] .peanut-smile{display:none}
+localgpt-peanut[data-talking] .peanut-mouth{display:block}
+.nut-toggle{margin-inline-start:auto;font-size:1.65rem;color:var(--nut)}
+.nut-guide[open] .nut-toggle{transform:rotate(45deg)}
+.nut-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:clamp(1rem,3vw,2.4rem);padding-block:1rem}
+.nut-talk,.nut-plan{min-width:0;display:grid;gap:.8rem;align-content:start}
+.nut-body p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.nut-history{overflow:auto;max-height:17rem;display:grid;gap:.65rem;padding:.35rem}
+.nut-history p{padding:.75rem 1rem;background:var(--wash);border-radius:1.2rem 1.2rem 1.2rem .25rem;justify-self:start;max-width:95%}
+.nut-history [data-by=you]{justify-self:end;border-radius:1.2rem 1.2rem .25rem;background:color-mix(in srgb,#42cbac 14%,transparent)}
+.nut-body pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;color:#c1fada;background:#211f38;border-radius:1rem;user-select:all;margin:0}
+.nut-body label{margin:0;display:grid;gap:.3rem;min-width:0}
+.nut-chips,.nut-ask{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.nut-pickers,.nut-goals{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))}
+.nut-body button,.nut-body select,.nut-body input[type=text],.nut-open,.nut-goals label{font:inherit;color:inherit;border:1px solid var(--edge);background:var(--wash);padding:.5rem .85rem;border-radius:1rem;min-width:0;max-width:100%;min-height:2.6rem}
+.nut-body select option{background:Canvas;color:CanvasText}
+.nut-goals label{display:flex;align-items:center;gap:.55rem;cursor:pointer}
+.nut-goals label:has(:checked),.nut-body button:not(:disabled):hover,.nut-open:hover{border-color:var(--nut);background:color-mix(in srgb,var(--nut) 16%,transparent)}
+.nut-goals input{accent-color:var(--nut);width:1.1rem;height:1.1rem}
+.nut-body button,.nut-open{cursor:pointer}
+.nut-body button:disabled{opacity:.55}
+.nut-ask input{flex:1 1 11rem}
+.nut-open{position:relative;overflow:hidden}
+.nut-open input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.nut-open:focus-within{outline:2px solid currentColor}
+.nut-extra input{max-width:100%}
+.nut-extra summary{cursor:pointer}
+.nut-body small,.nut-chips{font-size:.91em}
+@media(prefers-reduced-motion:no-preference){localgpt-peanut[data-talking] svg{animation:nut-hello .32s ease-in-out alternate infinite}@keyframes nut-hello{to{transform:rotate(-7deg) translateY(-4px)}}}

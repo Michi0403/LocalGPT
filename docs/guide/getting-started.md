@@ -143,6 +143,16 @@ The documentation theme selector supports **Light**, **Dark**, and **Auto**. The
 
 Continue with [Chat and AI Council](chat-and-council.md), or jump to [Projects and workspaces](projects-and-workspaces.md) when your goal is code, documents, firmware, or another maintained artifact.
 
+## Plan a first model set with Peanut
+
+1. In **Install → AI providers**, open **Ask Peanut**. Two small browser classifiers compare your question against setup examples. They can suggest a topic or ask you to clarify. The guide works without a GGUF.
+2. Choose a reference computer and an upper limit in billions of parameters per model. The reference describes where the tests ran. Check memory, storage and license requirements separately for your machine.
+3. Pick one or more tasks. Peanut considers reviewed tags with complete results for that role. It requires at least half the cases to pass, then prefers more passes, more first tries and smaller models, in that order. Each model appears once in the command list.
+4. Choose **Save plan** to download a small JSON file. **Open plan** recalculates the selections using the current catalog. Rebuild stale plans by selecting your tasks again. Files, questions and replies stay in the browser.
+5. To use the commands, install and start [Ollama](https://ollama.com/download). Inspect each [model pull](https://docs.ollama.com/cli) and run only the commands you want in your terminal. Return to LocalGPT to detect Ollama, refresh models and choose **Find teams for my models**.
+
+For optional free-form explanations, select a reviewed GGUF under **Optional local chat model**. Its size and SHA-256 must match a supported entry. The browser loads it with llama.cpp in a WebAssembly worker. Treat its replies as suggestions. They cannot modify the plan or execute commands. Close the guide to unload the model or use **Clear chat** to remove the transcript.
+
 ## Build a specialist and review its evidence
 
 1. Open **Install → Council fusion**. Choose a pack and **Build in this browser**. The small mixture learns a gate and separate tool classifiers from example phrases. It leaves the original language model files intact.

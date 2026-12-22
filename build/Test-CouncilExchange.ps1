@@ -9,6 +9,15 @@ $verify=$apiType.GetMethod('Verify',$flags)
 $opts=$apiType.GetField('format',$flags).GetValue($api)
 $seal=$apiType.GetMethod('Seal',$flags)
 if(!$cards.Count){throw 'No example cards for the exchange tests.'}
+$appearance=$apiType.GetMethod('AppearanceKey',$flags)
+$sample=$cards[0]
+$key=$appearance.Invoke($api,@($sample))
+$oldMembers=$sample.Members
+try {
+    $sample.Members=[string[]]@('Another local team')
+    if ($appearance.Invoke($api,@($sample)) -eq $key) { throw 'Two teams share an avatar slot.' }
+} finally { $sample.Members=$oldMembers }
+if ($appearance.Invoke($api,@($sample)) -ne $key) { throw 'Avatar key is unstable.' }
 foreach($mode in 'ordered','independent'){
     $routes=$apiType.GetMethod('Routes',$flags).Invoke($api,@('de'))
     $reviews=[array]::CreateInstance($reviewType,$routes.Length)

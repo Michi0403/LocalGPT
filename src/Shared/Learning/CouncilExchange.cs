@@ -32,6 +32,12 @@ internal sealed class CouncilExchange
     internal T Read<T>(ReadOnlySpan<byte> bytes) where T:class =>
         bytes.Length is > 0 and <= Limit ? JsonSerializer.Deserialize<T>(bytes, format) ?? throw Invalid() : throw Invalid();
     internal string Digest<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(Write(value)));
+    // Two Councils can share the same router weights. Redesigning one must leave the other intact.
+    internal string AppearanceKey(ExpertCard card) => Digest(new
+    {
+        card.ModelSha256, card.Members, card.Generation, card.Variant, card.Form,
+        Partners = (card.Partners ?? []).Order(StringComparer.Ordinal).ToArray()
+    });
     private InvalidDataException Invalid() => new("Invalid Council exchange record.");
     private bool Text(string? value, int length) => !string.IsNullOrWhiteSpace(value) && value.Length <= length &&
         !value.Any(c => char.IsControl(c) || c is '<' or '>' or '\u061c' or '\u200e' or '\u200f'

@@ -1,8 +1,10 @@
 # LocalGPT 9.0.8 · Muddled Mink
 
-**In development.** [Current release](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.8 changelog](maintenance/changelogs/CHANGELOG-v9.0.8.md)
+[Latest published version](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.8 changelog](maintenance/changelogs/CHANGELOG-v9.0.8.md)
 
-This cycle focuses on small expert models, their avatars and the evidence behind Council combinations.
+Open **Install → AI providers → Ask Peanut** to plan a small set of Ollama models. Choose a reference machine, a parameter limit and the tasks you care about. Inspect the results, save the plan or copy the commands. The browser guide works without downloading a language model.
+
+Use **Council fusion** to train a tool selector, compare measured combinations and create a signed text report. In **Council Teams**, let each member propose a creature or choose another local designer. You stay in control of which proposals to save and which tool requests to submit.
 
 ## LocalGPT 9.0.7 · Stumbling Stoat
 

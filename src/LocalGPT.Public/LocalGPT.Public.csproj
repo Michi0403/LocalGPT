@@ -8,6 +8,9 @@
     <Version>1.6.8</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../Shared/Learning/PeanutSetup.razor;../Shared/Learning/PeanutFigure.razor" Link="Components/Shared/%(Filename)%(Extension)" />
+    <Content Include="../LocalGPT/wwwroot/taco-model/peanut-panel.mjs;../LocalGPT/wwwroot/taco-model/peanut-panel.css;../LocalGPT/wwwroot/taco-model/peanut-plan.mjs;../LocalGPT/wwwroot/taco-model/expert-mixture.mjs;../LocalGPT/wwwroot/taco-model/model-worker.mjs;../LocalGPT/wwwroot/taco-model/meowreal-llama.mjs;../LocalGPT/wwwroot/taco-model/meowreal-llama.wasm;../LocalGPT/wwwroot/taco-model/LICENSE.llama.cpp.txt;../LocalGPT/wwwroot/taco-model/NOTICE.txt" Link="wwwroot/taco-model/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LocalGPT/wwwroot/js/vendor/noble-hashes/_md.js;../LocalGPT/wwwroot/js/vendor/noble-hashes/_u64.js;../LocalGPT/wwwroot/js/vendor/noble-hashes/sha2.js;../LocalGPT/wwwroot/js/vendor/noble-hashes/utils.js;../LocalGPT/wwwroot/js/vendor/noble-hashes/LICENSE.txt" Link="wwwroot/js/vendor/noble-hashes/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../Shared/Learning/CouncilExchange.cs" Link="Learning/CouncilExchange.cs" />
     <Compile Include="../Shared/Learning/ExpertPortrait.cs" Link="Learning/ExpertPortrait.cs" />
     <EmbeddedResource Include="../../public-results/expert-index.json" LogicalName="LocalGPT.ExpertIndex.json" />

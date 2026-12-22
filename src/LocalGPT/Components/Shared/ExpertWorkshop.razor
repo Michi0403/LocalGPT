@@ -245,7 +245,7 @@
         card=subject with {Avatar=avatar};
     });
     private Task SaveAvatarAsync()=>RunAsync(async token=>{
-        await module!.InvokeVoidAsync("avatar",token,"mixture",card!.ModelSha256,avatar);
+        await module!.InvokeVoidAsync("avatar",token,"mixture",Exchange.AppearanceKey(card!),avatar);
         status="Saved. Choose Show my creatures in Game Studio.";
     });
     public async ValueTask DisposeAsync()

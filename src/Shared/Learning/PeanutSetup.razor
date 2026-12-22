@@ -1,0 +1,90 @@
+@namespace LocalGPT.Learning
+
+@* Native controls have no server bindings. A single browser component owns the transcript and files. *@
+<localgpt-peanut id="peanut-setup" data-voice="@(Website ? "/peanut.js" : "/js/peanut.js")">
+    <details class="nut-guide">
+        <summary>
+            <svg viewBox="60 30 250 260" aria-hidden="true"><PeanutFigure /></svg>
+            <span><strong>Ask Peanut</strong><small>Plan your Ollama downloads · private browser chat</small></span>
+            <span class="nut-toggle" aria-hidden="true">＋</span>
+        </summary>
+        <div class="nut-body">
+            <div class="nut-talk">
+                <small>LOCAL SETUP COUNCIL · <span data-engine>Open to start</span></small>
+                <div class="nut-history" role="log" aria-label="Peanut chat" aria-live="polite">
+                    <p>Hi, I’m Peanut. Want help choosing a model, installing Ollama, or saving a plan?</p>
+                </div>
+                <div class="nut-chips">
+                    <button type="button" data-ask>Which installer?</button>
+                    <button type="button" data-ask>How much RAM?</button>
+                    <button type="button" data-ask>What next?</button>
+                </div>
+                <div class="nut-ask">
+                    <input type="text" aria-label="Ask Peanut" placeholder="Ask a setup question…" maxlength="320" autocomplete="off" spellcheck="false" />
+                    <button type="button" data-send>Ask</button>
+                </div>
+                <div class="nut-chips">
+                    <button type="button" data-speak>Hear reply</button>
+                    <button type="button" data-reset>Clear chat</button>
+                    <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Get Ollama ↗</a>
+                    <a href="@(Website ? "#downloads" : "https://github.com/Michi0403/LocalGPT/releases/latest")">LocalGPT @Version ↓</a>
+                </div>
+                <details class="nut-extra">
+                    <summary>Optional local chat model</summary>
+                    <p>Choose a reviewed GGUF from the <a href="@(Website ? "#taco-models" : "https://localgptbymichi0403.legendarymichi.eu/#taco-models")">model library</a>.
+                        Smallest option · SmolLM2 135M Q2_K. Allow about 2 GiB free memory. We verify its hash and load it into this tab only.</p>
+                    <label>Open GGUF <input data-model type="file" accept=".gguf" /></label>
+                    <div hidden>
+                        @foreach (var entry in BrowserHelperModelCatalog.Models.Where(BrowserHelperModelCatalog.MayMirror))
+                        {
+                            <span data-bytes="@entry.Bytes" data-sha="@entry.Sha256"></span>
+                        }
+                    </div>
+                    <button type="button" data-stop disabled>Stop and unload</button>
+                    <p role="status" data-runtime>Optional. No download starts automatically.</p>
+                </details>
+                <small>Chat stays in this tab. The guide cannot run commands or read other files.</small>
+            </div>
+            <div class="nut-plan">
+                <strong>Build a model set</strong>
+                <div class="nut-pickers">
+                    <label>Reference hardware
+                        <select data-platform>
+                            <option value="Mac">M1 Max</option>
+                            <option value="RTX">RTX 3060</option>
+                            <option value="RX">RX 7900 XTX</option>
+                        </select>
+                    </label>
+                    <label>Max per model
+                        <select data-limit>
+                            @foreach (var size in new[]{2,4,8,14,32})
+                            {
+                                <option value="@size" selected="@(size==4)">@size B parameters</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+                <div class="nut-goals" role="group" aria-label="Choose model tasks">
+                    <label><input type="checkbox" value="general" checked /> Chat</label>
+                    <label><input type="checkbox" value="code" /> C# and .NET</label>
+                    <label><input type="checkbox" value="web" /> Web design</label>
+                    <label><input type="checkbox" value="sheet" /> Spreadsheets</label>
+                </div>
+                <p data-result role="status">Choose tasks to see the measured results.</p>
+                <small>Ranked by graded role passes, then first tries and smaller size. Reference scores cannot predict memory fit. Tags can change.</small>
+                <pre data-commands hidden></pre>
+                <div class="nut-chips">
+                    <button type="button" data-copy disabled>Copy commands</button>
+                    <button type="button" data-save disabled>Save plan</button>
+                    <label class="nut-open">Open plan <input data-open type="file" accept=".json" /></label>
+                </div>
+                <p data-file role="status">Check disk space and model licenses before running the commands in your terminal.</p>
+            </div>
+        </div>
+    </details>
+</localgpt-peanut>
+
+@code {
+    [Parameter] public bool Website { get; set; }
+    [Parameter] public string Version { get; set; } = "";
+}

@@ -211,7 +211,8 @@ function beginReply({context, task, question, previous, intent, contextSize, cha
             'Explain this software answer in plain language for a beginner.') +
             '\nAnswer to explain:\n' + clean(previous.reply.slice(-520), 520)
         : question ? 'LocalGPT help:\n' + clean(context, previous ? 640 : 1200) + '\n\n' + request : clean(context, 1800);
-    const prompt = turn('system', 'You are Taco Gent, a friendly LocalGPT helper. Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
+    const identity = task === 'peanut' ? 'You are Peanut, a local setup guide. Use the supplied guide. Give a brief explanation without commands, links or code. ' : 'You are Taco Gent, a friendly LocalGPT helper. ';
+    const prompt = turn('system', identity + 'Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
         'Never claim to run actions or grant permission.' + (question ? '' : ' ' + instruction)) +
         history + turn('user', user) + '<|im_start|>assistant\n';
     const result = engine.ccall('meowreal_llama_prompt', 'number', ['string'], [prompt]);
@@ -268,7 +269,12 @@ self.onmessage = async ({ data }) => {
     if (busy) return;
     busy = true;
     try {
-        if (data.action === 'local') {
+        if (data.action === 'peanut') {
+            await check(data.file);
+            await verify(data.file, data.bytes, data.sha256);
+            await load(data.file, false);
+            postMessage({ status:'Peanut is ready · CPU WebAssembly', loaded });
+        } else if (data.action === 'local') {
             const saved = await load(data.file, data.remember);
             postMessage({ status: `Model ready · CPU WebAssembly.${saved.message ?? ''}`, loaded, modelName:data.file.name, savedKey:saved.key, profile:saved.key?.slice(0,64) ?? data.file.name + ':' + data.file.size });
         } else if (data.action === 'saved') {

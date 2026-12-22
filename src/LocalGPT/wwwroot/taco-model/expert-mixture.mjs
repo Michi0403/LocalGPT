@@ -26,7 +26,8 @@ function input(words, vocab) {
     const norm = Math.hypot(...pairs.map(p=>p[1])) || 1;
     return pairs.map(([i,x])=>[i,x/norm]);
 }
-const predict = (layer,x) => softmax(layer.weights.map(w=>x.reduce((s,[i,v])=>s+w[i]*v,0)));
+const dot = (w,x) => x.reduce((s,[i,v])=>s+w[i]*v,0);
+const predict = (layer,x,score=dot) => softmax(layer.weights.map(w=>score(w,x)));
 function fit(rows,labels,size) {
     const layer={labels,weights:labels.map(()=>Array(size).fill(0))};
     const targets = rows.map(r=>labels.indexOf(r.label));
@@ -71,11 +72,11 @@ export function train(lessons,corrections=[]) {
     return {schema:1,vocabulary,gate,experts};
 }
 const indices=vocab=>new Map(vocab.map(([w,s],i)=>[w,[i,s]]));
-export function route(model,text) {
+export function route(model,text,score=dot) {
     const x=input(features(text.slice(0,560)),indices(model.vocabulary));
     if (!x.length) return null;
-    const active=predict(model.gate,x).map((p,i)=>({p,i})).sort((a,b)=>b.p-a.p).slice(0,2);
-    const scores=active.flatMap(({p,i})=>predict(model.experts[i],x).map((v,j)=>({
+    const active=predict(model.gate,x,score).map((p,i)=>({p,i})).sort((a,b)=>b.p-a.p).slice(0,2);
+    const scores=active.flatMap(({p,i})=>predict(model.experts[i],x,score).map((v,j)=>({
         area:model.gate.labels[i],tool:model.experts[i].labels[j],score:p*v
     }))).sort((a,b)=>b.score-a.score);
     const first=scores[0];
