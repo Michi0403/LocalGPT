@@ -1,4 +1,12 @@
-# LocalGPT 9.0.8 · Muddled Mink
+# LocalGPT 9.0.9 · Dizzy Dormouse
+
+**In development** · [Latest published version](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.9 changelog](maintenance/changelogs/CHANGELOG-v9.0.9.md)
+
+This cycle covers avatar proposals, specialist reviews, chat drafts, benchmark receipts and Art School delivery through PublisherStudio.
+
+## LocalGPT 9.0.8 · Muddled Mink
+
+Skipped after installed testing. No public installers were released.
 
 [Latest published version](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.8 changelog](maintenance/changelogs/CHANGELOG-v9.0.8.md)
 
