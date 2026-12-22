@@ -17,6 +17,9 @@ public sealed partial class OllamaThinkingChatClient
 {
     internal const string PreferVisibleAnswerOption = "LocalGPT.Ollama.PreferVisibleAnswer";
 
+    private JsonElement? ResponseSchema(ChatOptions? options) =>
+        !automaticToolsEnabled && options?.ResponseFormat is ChatResponseFormatJson json ? json.Schema : null;
+
     /// <summary>
     /// Creates conversation for <see cref="OllamaThinkingChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding Ollama thinking chat workflow.
     /// </summary>
@@ -184,6 +187,7 @@ public sealed partial class OllamaThinkingChatClient
                 ProjectContext = contextDelivery,
                 Model = model,
                 Stream = stream,
+                Format = stream ? null : ResponseSchema(options),
                 Think = effort is null ? think : null,
                 Effort = effort,
                 KeepAlive = keepAlive,

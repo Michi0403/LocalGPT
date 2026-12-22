@@ -57,7 +57,7 @@
                                 Include local DX functions enabled for AI Chat in this review
                             </DxCheckBox>
                             <label>What should the tool help with?
-                                <DxMemo @bind-Text="note" MaxLength="560" BindValueMode="BindValueMode.OnInput" Rows="2" ReadOnly="@busy" />
+                                <DxMemo @bind-Text="note" MaxLength="560" BindValueMode="BindValueMode.OnDelayedInput" Rows="2" ReadOnly="@busy" />
                             </label>
                             <DxButton Text="Suggest a tool" Enabled="@(!busy && !string.IsNullOrWhiteSpace(note))" Click="PredictAsync" />
                             <a href="/install#tiny-council" target="_blank" rel="noopener">Train a local selector</a>
@@ -124,12 +124,12 @@
         visible = false;
         choices = [];
         conversation = default;
+        note = "";
         Select(null);
     }
     private void Select(TacoToolService.Choice? value)
     {
         selected = value;
-        if (value is null) note = "";
         arguments = "{}";
         output = null;
         submitted = false;
@@ -144,7 +144,6 @@
         var current = conversation;
         var question = note;
         Select(null);
-        note = question;
         await using var model = await JS.InvokeAsync<IJSObjectReference>("import",token,
             Versions.AddFileVersionToPath("", "/taco-model/expert-mixture.mjs"));
         var guess = await model.InvokeAsync<Guess?>("recommend",token,question);
@@ -173,7 +172,9 @@
     {
         visible = true;
         includeChat = value;
-        var current = conversation = EnsureConversation();
+        var current = EnsureConversation();
+        if (current != conversation) note = "";
+        conversation = current;
         Select(null);
         choices = [];
         var listing = await Tools.ListAsync(current,token,value);

@@ -264,7 +264,8 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
             if (request.CollectEvidence is null)
                 await PersistPlanAsync(report, tasks, plannedProfiles, runToken).ConfigureAwait(false);
 
-            var startingRevisions = scenario?.HeldOut == true
+            // Public cards and held-out readiness both need an unchanged revision during the run.
+            var startingRevisions = scenario is not null
                 ? await ReadBenchmarkRevisionsAsync(runToken).ConfigureAwait(false)
                 : null;
             Publish(

@@ -21,6 +21,11 @@ public sealed class OllamaChatRequest
     /// </summary>
     /// <value>The stream value exposed by <see cref="OllamaChatRequest"/>.</value>
     public bool Stream { get; set; }
+
+    /// <summary>Optional response schema for a structured, tool-free request.</summary>
+    [JsonPropertyName("format")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Format { get; init; }
     /// <summary>
     /// Gets or sets whether Ollama should return provider-supplied thinking/reasoning when the selected model supports it.
     /// </summary>

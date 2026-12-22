@@ -18,7 +18,7 @@ public sealed partial class ProviderModelBenchmarkService
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Provider revisions could not be verified for the held-out benchmark.");
+            logger.LogWarning(exception, "Provider revisions could not be verified for the NUTS benchmark.");
             return new(StringComparer.OrdinalIgnoreCase);
         }
     }

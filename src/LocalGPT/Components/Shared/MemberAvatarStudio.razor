@@ -87,6 +87,7 @@
             }
         }
         catch (OperationCanceledException) { status="Stopped."; }
+        catch (InvalidDataException) { status="The designer returned an invalid avatar. Your saved design is unchanged. Choose another local designer or try again."; }
         catch (Exception ex) { Logger.LogWarning("Avatar not available ({Type})",ex.GetType().Name); status="No valid design. Check models and storage or choose a teammate."; }
         finally { busy=false; }
     }

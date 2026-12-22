@@ -483,6 +483,7 @@ namespace LocalGPT
                     client.MaxResponseContentBufferSize = LocalGPT.PublicSite.CouncilSnapshot.Limit;
                 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
                 builder.Services.AddScoped<Services.Benchmarking.ModelReadinessService>();
+                builder.Services.AddSingleton<Services.Benchmarking.ExpertReplyPolicy>();
                 builder.Services.AddScoped<Services.Benchmarking.ExpertCouncilService>();
                 builder.Services.AddSingleton<LocalGPT.Learning.Exchange.CouncilExchange>();
                 builder.Services.AddScoped<TacoToolService>();

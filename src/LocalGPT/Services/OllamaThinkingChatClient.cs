@@ -302,6 +302,9 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
                 return CreateFailureResponse("Ollama returned no response. Verify that the selected model is available and the local runtime is healthy.");
             }
 
+            // JSON consumers must receive the final payload without HTML or thinking markup.
+            if (ResponseSchema(options).HasValue)
+                return new ChatResponse(new ChatMessage(ChatRole.Assistant, response.Message?.Content ?? string.Empty));
             var responseContents = await CreateContentsAsync(response, cancellationToken).ConfigureAwait(false);
             if (automaticToolTrace.Length > 0)
                 responseContents.Insert(0, new TextContent(automaticToolTrace.ToString()));

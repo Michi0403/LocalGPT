@@ -134,7 +134,9 @@
         token.ThrowIfCancellationRequested();
         raw=Exchange.Write(complete);
         packet=complete;
-        status="Chain checked. Nothing uploaded.";
+        status=complete.Rows.Any(row=>row.Review.Verdict=="hold")
+            ? "Review on hold. Check the findings below. The signature preserves this decision. Nothing uploaded."
+            : "Review passed. Chain checked. Nothing uploaded.";
     });
     private async Task<byte[]> ReadAsync(InputFileChangeEventArgs e,CancellationToken token)
     {

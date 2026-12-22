@@ -4,6 +4,7 @@
 @using System.Runtime.InteropServices
 @inject LocalGPT.Services.Benchmarking.ExpertCouncilService Experts
 @inject IProviderModelBenchmarkService Benchmarks
+@inject LocalGPT.Services.Benchmarking.ExpertReplyPolicy Replies
 @inject CouncilExchange Exchange
 @inject IJSRuntime JS
 @inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider Versions
@@ -66,14 +67,15 @@
     }
     <details>
         <summary>Build a card from an existing NUTS run</summary>
-        <p>Use a completed public NUTS or ACORN run. Enter a public model tag and a generic device family, without host names or serial numbers. Each row reports context, output budget, thinking and retries.</p>
+        <p>Choose a completed direct NUTS or ACORN run with unchanged public exercises. Only uniquely identified Ollama models verified before and after the run appear. Enter a generic device family without host names or serial numbers.</p>
         <DxButton Text="Find benchmark reports" Click="ReportsAsync" Enabled="@(!busy)" />
-        <DxComboBox Data="@reports" @bind-Value="report" TextFieldName="StoredAtUtc" NullText="Choose the report date" Enabled="@(!busy)" />
+        <DxComboBox Data="@reports" @bind-Value="report" @bind-Value:after="InspectReportAsync" TextFieldName="StoredAtUtc" NullText="Choose the report date" Enabled="@(!busy)" />
+        <p role="status">@reportHint</p>
         <div class="actions">
-            <label>Exact public tag <DxTextBox @bind-Text="tag" MaxLength="96" Enabled="@(!busy)" /></label>
+            <label>Public model tag <DxComboBox Data="@tags" @bind-Value="tag" Enabled="@(!busy && tags.Length>0)" NullText="Choose a verified model" /></label>
             <label>Device family <DxTextBox @bind-Text="device" MaxLength="64" Enabled="@(!busy)" /></label>
             <label>Memory (GiB) <DxSpinEdit @bind-Value="memory" MinValue="1" MaxValue="65536" Enabled="@(!busy)" /></label>
-            <DxButton Text="Check receipts and build card" Enabled="@(!busy && report is not null && memory>0)" Click="EvidenceAsync" />
+            <DxButton Text="Check receipts and build card" Enabled="@(!busy && report is not null && tag!=null && tags.Contains(tag) && !string.IsNullOrWhiteSpace(device) && memory>0)" Click="EvidenceAsync" />
         </div>
     </details>
     @if (card is not null)
@@ -113,8 +115,10 @@
     private MultiModelCouncilModelCandidate? designer;
     private ProviderModelBenchmarkStoredEvidence[] reports=[];
     private ProviderModelBenchmarkStoredEvidence? report;
-    private string tag="",device="";
-    private int memory;
+    private string? tag;
+    private string[] tags=[];
+    private string device="",reportHint="";
+    private int? memory;
     private bool busy;
     private Fit? fit;
     private InputFile? weightsInput;
@@ -228,18 +232,39 @@
         models=await Experts.ModelsAsync(token);
         status=$"{models.Length} installed loopback models. Choose one for each job.";
     });
-    private Task ReportsAsync()=>RunAsync(async token=>{reports=(await Benchmarks.GetStoredEvidenceAsync(cancellationToken:token)).ToArray();});
+    private Task ReportsAsync()=>RunAsync(async token=>{
+        report=null; tags=[]; tag=null;
+        reports=(await Benchmarks.GetStoredEvidenceAsync(cancellationToken:token)).ToArray();
+        reportHint=reports.Length==0 ? "No local reports yet. Start a direct public benchmark in Test Lab." : "Choose a date to check model revisions.";
+    });
+    private Task InspectReportAsync()=>RunAsync(async token=>{
+        tags=[]; tag=null; reportHint="";
+        if (report==null) return;
+        try
+        {
+            var stored=await Benchmarks.LoadStoredEvidenceAsync(report.RunId,token) ?? throw new InvalidDataException();
+            tags=Replies.VerifiedTags(stored);
+            if (tags.Length==1) tag=tags[0];
+            reportHint=tags.Length==0
+                ? "No unique verified revision. Run the public exercises again with one installed copy of each tag and keep the model unchanged throughout."
+                : $"{tags.Length} verified model(s). Select a public tag and check the receipts before sharing.";
+        }
+        catch (InvalidDataException) { reportHint="Choose a completed direct public run. Held-out and incomplete reports stay private."; }
+    });
     private Task EvidenceAsync()=>RunAsync(async token=>{
         try
         {
-            Pick(await Experts.EvidenceAsync(report!.RunId,tag,device,memory,token));
+            if (report==null || tag==null || memory==null || string.IsNullOrWhiteSpace(device)) return;
+            Pick(await Experts.EvidenceAsync(report.RunId,tag,device.Trim(),memory.Value,token));
             status="Receipts checked against the public exercises. Inspect the aggregate scores.";
         }
         catch (InvalidDataException) { status="Check the public scenario, tag, digest, hardware fields and complete receipts."; }
     });
     private Task DesignAsync()=>RunAsync(async token=>{
         var subject=card!;
-        var proposal=await Experts.DesignAsync(designer!,subject.Name,subject.Avatar.Role,token);
+        CouncilCreature proposal;
+        try { proposal=await Experts.DesignAsync(designer!,subject.Name,subject.Avatar.Role,token); }
+        catch (InvalidDataException) { status="The designer returned an invalid avatar. Your current design is unchanged. Choose another local designer or try again."; return; }
         if (card!=subject) return;
         avatar=proposal;
         card=subject with {Avatar=avatar};

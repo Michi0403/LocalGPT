@@ -18,6 +18,52 @@ try {
     if ($appearance.Invoke($api,@($sample)) -eq $key) { throw 'Two teams share an avatar slot.' }
 } finally { $sample.Members=$oldMembers }
 if ($appearance.Invoke($api,@($sample)) -ne $key) { throw 'Avatar key is unstable.' }
+$expert=$lib.GetType('LocalGPT.Services.Benchmarking.ExpertReplyPolicy',$true)
+$policy=[activator]::CreateInstance($expert)
+$readAvatar=$expert.GetMethod('ReadAvatar',$flags)
+$validAvatar='{"name":"Pip","color":"#6688cc","crest":"✦","prop":"Pencil"}'
+if (!$readAvatar.Invoke($policy,@($validAvatar,'application')).Valid) { throw 'Structured avatar rejected.' }
+foreach ($bad in @($validAvatar.Replace('Pencil','Unknown'),$validAvatar.Replace('#6688cc','blue'),
+        $validAvatar.Replace('Pip','<Pip>'),('<details>trace</details>'+$validAvatar),
+        $validAvatar.Replace('{','{"name":"Other",'))) {
+    try { $null=$readAvatar.Invoke($policy,@($bad,'application')); throw 'Malformed avatar accepted.' }
+    catch [System.IO.InvalidDataException] {}
+}
+$classify=$expert.GetMethod('Classify',$flags)
+foreach ($case in @(
+    @('{"finding":"public"}','security',$false,$false,'pass'),
+    @('{"finding":"public","reason":"Untrusted report"}','security',$false,$false,'hold'),
+    @('{"finding":"public","finding":"unsafe"}','security',$false,$false,'hold'),
+    @('PASS|untrusted report','security',$false,$false,'hold'),
+    @('{"finding":"public"}','identity',$false,$false,'hold'),
+    @('{"finding":"complete"}','evidence',$true,$false,'hold'),
+    @('{"finding":"accepted"}','decision',$false,$true,'hold'),
+    @('{"finding":"accepted"}','decision',$true,$false,'hold'),
+    @('{"finding":"accepted"}','decision',$false,$false,'pass')
+)) {
+    $result=$classify.Invoke($policy,@($case[0],$case[1],'test',$case[2],$case[3]))
+    if ($result.Verdict -ne $case[4]) { throw "Unexpected verdict for $($case[1])." }
+}
+$verified=$expert.GetMethod('VerifiedTags',$flags)
+$report=[activator]::CreateInstance($lib.GetType('LocalGPT.BusinessObjects.ProviderModelBenchmarkReport',$true))
+$report.Disposition='Completed'
+$report.ExecutionKind='DirectProvider'
+$report.NutsScenarioIdentity=[activator]::CreateInstance($report.GetType().GetProperty('NutsScenarioIdentity').PropertyType,@($null,$null,('1'*64)))
+$target=[activator]::CreateInstance($lib.GetType('LocalGPT.BusinessObjects.ProviderModelBenchmarkTargetResult',$true))
+$target.Model.ModelName='public:1b'
+$report.Targets.Add($target)
+foreach ($invalid in @('',('x'*64),('other:'+('a'*64)))) {
+    $target.VerifiedRevisionDigest=$invalid
+    if ($verified.Invoke($policy,@($report)).Length) { throw 'Unverified target offered.' }
+}
+$target.VerifiedRevisionDigest='sha256:'+('a'*64)
+if ($verified.Invoke($policy,@($report))[0] -ne 'public:1b') { throw 'Verified model missing.' }
+$report.Targets.Add($target)
+if ($verified.Invoke($policy,@($report)).Length) { throw 'Ambiguous target offered.' }
+$report.NutsHeldOutScenarioSha256='b'*64
+try { $null=$verified.Invoke($policy,@($report)); throw 'Held-out scenario accepted.' }
+catch [System.IO.InvalidDataException] {}
+Write-Output 'Structured avatars, review barriers and model eligibility passed.'
 foreach($mode in 'ordered','independent'){
     $routes=$apiType.GetMethod('Routes',$flags).Invoke($api,@('de'))
     $reviews=[array]::CreateInstance($reviewType,$routes.Length)
